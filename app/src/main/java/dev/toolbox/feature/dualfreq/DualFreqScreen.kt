@@ -103,6 +103,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** 双频实验入口。签名固定，导航图直接调用。 */
@@ -451,8 +452,9 @@ private fun failureText(failure: ShiftFailure): String = when (failure) {
 @Composable
 private fun SignalPicture(row: TecRow?) {
     val colors = ToolboxTheme.colors
+    // 仰角一秒报一次，每次差零点零几度：到半度才转，不为看不出的差别一直转
     val elevation = animateFloatAsState(
-        (rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat(),
+        ((rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat() * 2).roundToInt() / 2f,
         ToolboxTheme.motion.dialTurn(),
         label = "dualfreq-elevation",
     )
@@ -463,7 +465,7 @@ private fun SignalPicture(row: TecRow?) {
     val low = remember(measurer, style, lowText) { measurer.measure(lowText, style) }
     val high = remember(measurer, style, highText) { measurer.measure(highText, style) }
     val path = remember { Path() }
-    Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+    LiveCanvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val radius = 420.dp.toPx()
         val earth = Offset(size.width / 2, size.height - 34.dp.toPx() + radius)
         val side = 74.dp.toPx()
