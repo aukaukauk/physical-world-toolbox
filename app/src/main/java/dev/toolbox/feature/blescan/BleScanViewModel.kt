@@ -2,6 +2,10 @@ package dev.toolbox.feature.blescan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.bluetooth.BlePacket
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
@@ -31,15 +35,18 @@ import kotlinx.coroutines.flow.update
  * 快照和页面操作合并成一条流按顺序交给 [BleScanTracker]，信号历史在它里面，不会被两个线程同时改。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
+class BleScanViewModel(
+    private val source: BluetoothScanSource?,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
     private val active = MutableStateFlow(false)
     private val shown = MutableStateFlow(true)
-    private val controls = MutableStateFlow(BleControls())
+    private val controls = MutableStateFlow(BleControls(sort = options.choice(OptionKey.SORT, BleSort.SIGNAL)))
     private val tracker = BleScanTracker()
 
     /** 上一次交给 [tracker] 的操作。只在合并后的那条流里读写。 */
-    private var applied = BleControls()
+    private var applied = controls.value
 
     /** 权限（Android 11 及以下还有定位开关）到位后由页面置 true。 */
     fun setActive(value: Boolean) {
@@ -53,7 +60,10 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
 
     fun toggleRunning() = controls.update { it.copy(running = !it.running) }
 
-    fun setSort(sort: BleSort) = controls.update { it.copy(sort = sort) }
+    fun setSort(sort: BleSort) {
+        controls.update { it.copy(sort = sort) }
+        options.put(OptionKey.SORT, sort)
+    }
 
     fun setQuery(query: String) = controls.update { if (it.filter.query == query) it else it.copy(filter = it.filter.copy(query = query)) }
 
@@ -104,5 +114,5 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
         merge(controls.map { Input.Controls(it) }, scanInputs(source))
             .map(::reduce)
             .flowOn(Dispatchers.Default)
-    }.stateInScreen(viewModelScope, BleScanUiState(present = source != null))
+    }.stateInScreen(viewModelScope, BleScanUiState(present = source != null, sort = controls.value.sort))
 }

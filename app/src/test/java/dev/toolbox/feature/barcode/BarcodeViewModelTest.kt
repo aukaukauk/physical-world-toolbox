@@ -1,5 +1,6 @@
 package dev.toolbox.feature.barcode
 
+import dev.toolbox.core.settings.MemoryToolOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -30,6 +31,17 @@ class BarcodeViewModelTest {
         val vm = BarcodeViewModel(compute = dispatcher)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
+    }
+
+    @Test
+    fun `remembers the kind and the level but not the text`() = runTest(dispatcher) {
+        val options = MemoryToolOptions()
+        BarcodeViewModel(dispatcher, options).run {
+            selectKind(CodeKind.WIFI)
+            selectLevel(QrLevel.H)
+            setSsid("cafe")
+        }
+        assertEquals(BarcodeInputs(kind = CodeKind.WIFI, level = QrLevel.H), BarcodeViewModel(dispatcher, options).state.value.inputs)
     }
 
     @Test

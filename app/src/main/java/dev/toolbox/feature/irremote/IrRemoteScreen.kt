@@ -67,8 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.ir.toPronto
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.ir.IrProtocol
+import dev.toolbox.core.ir.toPronto
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
@@ -76,24 +77,24 @@ import dev.toolbox.feature.irlibrary.IrLibraryUiState
 import dev.toolbox.feature.irlibrary.IrNameField
 import dev.toolbox.feature.irlibrary.MAX_SIGNAL_NAME
 import dev.toolbox.feature.irlibrary.MAX_TITLE
-import dev.toolbox.feature.irlibrary.librarySignal
 import dev.toolbox.feature.irlibrary.SaveFailure
 import dev.toolbox.feature.irlibrary.SaveNotice
 import dev.toolbox.feature.irlibrary.SaveTarget
 import dev.toolbox.feature.irlibrary.libraryBarSpec
-import dev.toolbox.feature.irlibrary.view
+import dev.toolbox.feature.irlibrary.librarySignal
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
+import dev.toolbox.feature.irlibrary.view
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -111,7 +112,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun IrRemoteRoute(nav: AppNavigator) {
     val context = LocalContext.current
-    val vm = appViewModel { IrRemoteViewModel(context) }
+    val vm = appViewModel { IrRemoteViewModel(context, options = it.options.of(ToolId.IR_REMOTE)) }
     val state by vm.state.collectAsStateWithLifecycle()
     // 「文件」这一来源：已导入的遥控器
     val libraryVm = rememberIrLibraryViewModel()

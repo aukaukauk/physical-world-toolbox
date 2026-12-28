@@ -35,6 +35,7 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MetronomeRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { MetronomeViewModel(context, hasSpeaker = it.hardware.has(Hardware.SPEAKER)) }
+    val vm = appViewModel { MetronomeViewModel(context, hasSpeaker = it.hardware.has(Hardware.SPEAKER), options = it.options.of(ToolId.METRONOME)) }
     val state by vm.state.collectAsStateWithLifecycle()
     AudioPageEffects(playing = state.running, onStop = vm::stop)
 

@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.rememberPermissionGate
@@ -35,6 +36,7 @@ fun UsbRoute(nav: AppNavigator) {
             usb = appContext.getSystemService(UsbManager::class.java),
             cameraManager = appContext.getSystemService(CameraManager::class.java),
             hostSupported = it.hardware.has(Hardware.USB_HOST),
+            options = it.options.of(ToolId.USB),
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

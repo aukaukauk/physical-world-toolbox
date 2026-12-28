@@ -9,6 +9,11 @@ import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputConfig
 import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.StopReason
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,7 +57,11 @@ data class BeatIndicator(val beatInBar: Int, val meter: Meter)
  * - 指示灯：页面每帧问 [beatAt]，按此刻放出来的帧号查节拍表，和声音同步。
  * - 退到后台、离开页面立即停止（页面里的 `AudioPageEffects`）；拔耳机时声音那一路停下，振动也跟着停。
  */
-class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
+class MetronomeViewModel(
+    context: Context,
+    hasSpeaker: Boolean,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
     private val output = AudioOutput(
         context,
@@ -68,7 +77,11 @@ class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
 
     private val _state = MutableStateFlow(
         MetronomeUiState(
-            settings = MetronomeSettings(output = if (BeatOutput.BOTH in outputs) BeatOutput.BOTH else outputs.first()),
+            settings = MetronomeSettings(
+                bpm = MetronomeMath.clampBpm(options.int(OptionKey.BPM, MetronomeMath.DEFAULT_BPM, 1..Int.MAX_VALUE)),
+                meter = options.choice(OptionKey.METER, Meter.FOUR_FOUR),
+                output = options.choice(OptionKey.OUTPUT, BeatOutput.BOTH).takeIf { it in outputs } ?: outputs.first(),
+            ),
             outputs = outputs,
         ),
     )
@@ -141,11 +154,13 @@ class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
         val clamped = MetronomeMath.clampBpm(bpm)
         _state.update { it.copy(settings = it.settings.copy(bpm = clamped)) }
         clock?.requestBpm(clamped)
+        options.put(OptionKey.BPM, clamped)
     }
 
     fun selectMeter(meter: Meter) {
         _state.update { it.copy(settings = it.settings.copy(meter = meter)) }
         clock?.requestMeter(meter)
+        options.put(OptionKey.METER, meter)
     }
 
     /** 选输出方式：声音、振动、声音 + 振动（只接受本机能用的）。 */
@@ -153,6 +168,7 @@ class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
         val current = _state.value.settings.output
         if (next == current || next !in outputs) return
         _state.update { it.copy(settings = it.settings.copy(output = next)) }
+        options.put(OptionKey.OUTPUT, next)
         if (!_state.value.running) return
         if (next.sound != current.sound) {
             // 要不要音频流变了（换了时基）：重新开始

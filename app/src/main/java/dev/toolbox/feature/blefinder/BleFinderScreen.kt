@@ -39,6 +39,7 @@ import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -88,7 +89,13 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 fun BleFinderRoute(nav: AppNavigator, address: String?) {
     val context = LocalContext.current
     val vm = appViewModel(key = "blefinder-${address ?: "pick"}") {
-        BleFinderViewModel(context.applicationContext, it.sources.bluetooth, address, hasSpeaker = it.hardware.has(Hardware.SPEAKER))
+        BleFinderViewModel(
+            context.applicationContext,
+            it.sources.bluetooth,
+            address,
+            hasSpeaker = it.hardware.has(Hardware.SPEAKER),
+            options = it.options.of(ToolId.BLE_FINDER),
+        )
     }
     // 页面展开完才收集，扫描也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()

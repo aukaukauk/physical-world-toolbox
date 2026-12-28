@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irremote.SendBlock
@@ -88,7 +89,11 @@ import kotlin.math.sin
 fun IrShutterRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val vm = appViewModel {
-        IrShutterViewModel(SystemShutterEmitter(IrTransmitter(context.applicationContext)), SystemClock::elapsedRealtime)
+        IrShutterViewModel(
+            SystemShutterEmitter(IrTransmitter(context.applicationContext)),
+            options = it.options.of(ToolId.IR_SHUTTER),
+            nowMillis = SystemClock::elapsedRealtime,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
 

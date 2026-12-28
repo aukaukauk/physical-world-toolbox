@@ -84,6 +84,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.camera.TorchFailure
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
@@ -116,7 +117,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun FlashRoute(nav: AppNavigator) {
     val context = LocalContext.current
-    val vm = appViewModel { FlashViewModel(context) }
+    val vm = appViewModel { FlashViewModel(context, options = it.options.of(ToolId.FLASH)) }
     val state by vm.state.collectAsStateWithLifecycle()
     val lit = vm.lit.collectAsStateWithLifecycle()
     val mark = vm.mark.collectAsStateWithLifecycle()

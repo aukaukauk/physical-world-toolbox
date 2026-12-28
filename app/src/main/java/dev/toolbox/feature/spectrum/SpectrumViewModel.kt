@@ -8,6 +8,10 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
@@ -77,9 +81,18 @@ class SpectrumViewModel(
     private val calibration: SoundCalibration,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
     private val active = MutableStateFlow(false)
-    private val settings = MutableStateFlow(SpectrumSettings())
+    private val settings = MutableStateFlow(
+        SpectrumSettings().let {
+            SpectrumSettings(
+                view = options.choice(OptionKey.VIEW, it.view),
+                axis = options.choice(OptionKey.AXIS, it.axis),
+                averaging = options.choice(OptionKey.AVERAGING, it.averaging),
+            )
+        },
+    )
 
     /**
      * 录制器。时间戳用麦克风帧自带的 `elapsedRealtimeNanos`，所以时钟也用它。
@@ -115,16 +128,19 @@ class SpectrumViewModel(
     fun selectView(index: Int) {
         val v = SpectrumView.entries.getOrNull(index) ?: return
         settings.update { it.copy(view = v) }
+        options.put(OptionKey.VIEW, v)
     }
 
     fun selectAxis(index: Int) {
         val a = FrequencyAxis.entries.getOrNull(index) ?: return
         settings.update { it.copy(axis = a) }
+        options.put(OptionKey.AXIS, a)
     }
 
     fun selectAveraging(index: Int) {
         val a = Averaging.entries.getOrNull(index) ?: return
         settings.update { it.copy(averaging = a) }
+        options.put(OptionKey.AVERAGING, a)
     }
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
@@ -194,7 +210,7 @@ class SpectrumViewModel(
         calibration.offsets,
     ) { frame, status, s, offsets ->
         reducer.reduce(frame, status, s, offsets, microphone?.info?.audioSource, fallbackNyquist)
-    }.stateInScreen(viewModelScope, SpectrumUiState())
+    }.stateInScreen(viewModelScope, SpectrumUiState(settings = settings.value))
 }
 
 /**

@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
@@ -70,7 +71,7 @@ import dev.toolbox.ui.theme.drawSmoothRoundRect
 /** 声学秒表入口。签名固定，导航图直接调用。 */
 @Composable
 fun AcousticTimerRoute(nav: AppNavigator) {
-    val vm = appViewModel { AcousticTimerViewModel(it.sources.microphone) }
+    val vm = appViewModel { AcousticTimerViewModel(it.sources.microphone, options = it.options.of(ToolId.ACOUSTIC_STOPWATCH)) }
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }

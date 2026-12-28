@@ -6,6 +6,8 @@ import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.settings.AppSettings
 import dev.toolbox.core.settings.PreferencesAppSettings
+import dev.toolbox.core.settings.PreferencesToolOptionStore
+import dev.toolbox.core.settings.ToolOptionStore
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
@@ -32,6 +34,9 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
 
     /** 应用设置：首次启动的体检做过没有，加上设置页里的选项。 */
     val settings: AppSettings = PreferencesAppSettings(app)
+
+    /** 各工具上次用的选项。 */
+    val options: ToolOptionStore = PreferencesToolOptionStore(app) { settings.preferences.value.rememberOptions }
 
     /** 全部数据源。 */
     val sources: DataSources = DataSources(app, hardware, foreground, appScope)

@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
@@ -59,7 +60,7 @@ import dev.toolbox.ui.theme.rememberPageSettled
  */
 @Composable
 fun NfcRoute(nav: AppNavigator) {
-    val vm = appViewModel { NfcViewModel(it.hce) }
+    val vm = appViewModel { NfcViewModel(it.hce, options = it.options.of(ToolId.NFC)) }
     val state by vm.state.collectAsStateWithLifecycle()
     val content by vm.contentState.collectAsStateWithLifecycle()
     val context = LocalContext.current

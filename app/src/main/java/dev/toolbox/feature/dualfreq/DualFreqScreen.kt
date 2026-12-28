@@ -55,6 +55,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -111,6 +112,7 @@ fun DualFreqRoute(nav: AppNavigator) {
             measurements = it.sources.gnssMeasurements?.readings,
             satellites = it.sources.gnssStatus?.readings,
             elapsedNanos = SystemClock::elapsedRealtimeNanos,
+            options = it.options.of(ToolId.DUAL_FREQ),
         )
     }
     val state by vm.state.collectAsStateWhenSettled()

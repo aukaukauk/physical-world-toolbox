@@ -1,134 +1,147 @@
 package dev.toolbox.feature.dice
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
-import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PlainStepper
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
-/** 物理骰子入口。签名固定，导航图直接调用。 */
+/** 骰子入口。签名固定，导航图直接调用。 */
 @Composable
 fun DiceRoute(nav: AppNavigator) {
-    val vm = appViewModel { DiceViewModel(it.sources) }
+    val vm = appViewModel { DiceViewModel(it.sources, it.options.of(ToolId.DICE)) }
     val state by vm.state.collectAsStateWhenSettled()
-    // 「减少动态效果」时不乱跳、不滚，直接出结果
-    val reduced = ToolboxTheme.motion.reduced
-    LaunchedEffect(reduced) { vm.setReducedMotion(reduced) }
-    // 出结果那一刻确认一下。只在前台收：在后台滚完的那次回来时不补振，否则振动和任何操作都对不上
     val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(vm, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            vm.settled.collect { haptics.perform(HapticKind.CONFIRM, "dice") }
-        }
+    val actions = remember(vm, nav) {
+        DiceActions(
+            onBack = nav::back,
+            onRoll = vm::roll,
+            onFling = vm::fling,
+            // 停住、出结果的那一刻确认一下。动画只在前台走，不会在后台补振
+            onStopped = { number ->
+                vm.onStopped(number)
+                haptics.perform(HapticKind.CONFIRM, "dice")
+            },
+            onAdd = vm::add,
+            onRemove = vm::remove,
+            onToggleHeld = vm::toggleHeld,
+            onModifier = vm::changeModifier,
+            onPick = vm::select,
+            onClear = vm::clear,
+        )
     }
-    DiceScreen(
-        state = state,
-        onBack = nav::back,
-        onRoll = vm::roll,
-        onSelectKind = vm::selectKind,
-        onCount = vm::changeCount,
-        onClear = vm::clear,
-    )
+    DiceScreen(state, actions)
 }
 
+/** 骰子页的动作。 */
+class DiceActions(
+    val onBack: () -> Unit,
+    val onRoll: () -> Unit,
+    val onFling: (angle: Float, strength: Float) -> Unit,
+    val onStopped: (throwNumber: Int) -> Unit,
+    val onAdd: (DieKind) -> Unit,
+    val onRemove: (id: Int) -> Unit,
+    val onToggleHeld: (id: Int) -> Unit,
+    val onModifier: (delta: Int) -> Unit,
+    val onPick: (DicePick) -> Unit,
+    val onClear: () -> Unit,
+)
+
 /**
- * 物理骰子页面（无状态）。
- *
- * @param onSelectKind 选了第几种（下标和 [DieKind.entries] 一致）。
- * @param onCount 个数加一或减一。
+ * 骰子页（无状态）。上面是盘，点下面的骰子栏往盘里加；再下面是加减的数和怎么取。
+ * 只说几颗、几面、加减多少，不带任何一种游戏的说法。
  */
 @Composable
-fun DiceScreen(
-    state: DiceUiState,
-    onBack: () -> Unit,
-    onRoll: () -> Unit,
-    onSelectKind: (Int) -> Unit,
-    onCount: (Int) -> Unit,
-    onClear: () -> Unit,
-) {
+fun DiceScreen(state: DiceUiState, actions: DiceActions) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.OTHER.color
-    val missing = stringResource(R.string.value_missing)
-    val kindLabels = stringArrayResource(R.array.dice_kinds).toList()
-    val kindDescriptions = stringArrayResource(R.array.dice_kind_descriptions).toList()
     ToolScaffold(
         title = stringResource(R.string.tool_dice),
-        onBack = onBack,
+        onBack = actions.onBack,
         backContentDescription = stringResource(R.string.action_back),
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.dice_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (!state.available) {
-            null
-        } else {
-            {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(R.string.dice_roll),
-                            onClick = onRoll,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    secondary = {
-                        SecondaryActionButton(
-                            text = stringResource(R.string.dice_clear),
-                            onClick = onClear,
-                            enabled = state.history.isNotEmpty(),
-                        )
-                    },
-                )
-            }
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.anyHeld && state.canRoll) R.string.dice_roll_rest else R.string.dice_roll),
+                        onClick = actions.onRoll,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = state.canRoll,
+                    )
+                },
+                secondary = {
+                    SecondaryActionButton(stringResource(R.string.dice_clear), actions.onClear, enabled = state.canClear)
+                },
+            )
         },
         overlay = {
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
-                accentColor = category.container,
+                accentColor = Category.OTHER.color.container,
                 title = stringResource(R.string.dice_info_title),
                 closeContentDescription = stringResource(R.string.dice_close_info),
                 rows = listOf(
@@ -140,239 +153,278 @@ fun DiceScreen(
             )
         },
     ) {
-        if (!state.available) {
-            MotionUnsupportedPanel(
-                chip = stringResource(R.string.dice_status_unsupported),
-                text = stringResource(R.string.dice_unsupported_text),
+        TrayPanel(state, actions)
+        DiceDock(state, actions)
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap), verticalAlignment = Alignment.CenterVertically) {
+            PlainStepper(
+                value = DiceMath.formatModifier(state.modifier),
+                onDecrement = { actions.onModifier(-1) },
+                onIncrement = { actions.onModifier(1) },
+                modifier = Modifier.weight(1f),
+                canDecrement = state.modifier > -DiceMath.MAX_MODIFIER,
+                canIncrement = state.modifier < DiceMath.MAX_MODIFIER,
             )
-            NoteBar(text = stringResource(R.string.dice_limit), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
-        }
-        ReadingPanel(state, kindLabels, kindDescriptions)
-        ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.dice_card_intensity),
-                value = state.intensity?.let(DiceMath::formatIntensityG) ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.dice_unit_g),
-            )
-            ReadingCard(
-                label = stringResource(R.string.dice_card_tumble),
-                value = state.tumbleMillis?.let(DiceMath::formatSeconds) ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.dice_unit_seconds),
-            )
-            ReadingCard(
-                label = stringResource(R.string.dice_card_rolls),
-                value = state.rollCount.toString(),
-                size = ReadingCardSize.Small,
+            OptionGroup(
+                labels = stringArrayResource(R.array.dice_picks).toList(),
+                selectedIndex = state.pick.ordinal,
+                onSelect = { actions.onPick(DicePick.entries[it]) },
+                modifier = Modifier.weight(1f),
             )
         }
-        ControlCard(title = stringResource(R.string.dice_control_title)) {
-            ScrollingOptionGroup(
-                labels = kindLabels,
-                selectedIndex = state.kind.ordinal,
-                onSelect = onSelectKind,
-                descriptions = kindDescriptions,
-            )
-            StepperRow(
-                value = state.shownCount.toString(),
-                caption = stringResource(R.string.dice_count_caption),
-                onDecrement = { onCount(-1) },
-                onIncrement = { onCount(1) },
-                canDecrement = state.canDecreaseCount,
-                canIncrement = state.canIncreaseCount,
-            )
-        }
-        ResultHistoryCard(
-            title = stringResource(R.string.dice_history),
-            emptyText = stringResource(R.string.dice_history_empty),
-            // 只给要画的那几行取字符串；总数另给，用来写「还有几条」
-            rows = state.history.take(HISTORY_ROWS).map { roll ->
-                val name = kindLabels[roll.kind.ordinal]
-                HistoryRow(
-                    key = roll.number,
-                    label = if (roll.faces.size > 1) {
-                        stringResource(R.string.dice_history_multiple, roll.number, name, roll.faces.size)
-                    } else {
-                        stringResource(R.string.dice_history_single, roll.number, name)
-                    },
-                    value = when (val v = roll.historyValue()) {
-                        is DiceValue.Face -> stringResource(v.res)
-                        is DiceValue.Number -> v.text
-                        null -> missing
-                    },
-                    detail = roll.historyDetail(),
-                )
-            },
-            // 历史只存最近 50 条，总数按已掷次数算，和编号、「已掷」对得上
-            total = state.rollCount,
-            moreText = { n -> stringResource(R.string.dice_history_more, n) },
-        )
-        NoteBar(text = stringResource(R.string.dice_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
-/**
- * 主读数区：状态、点数（硬币是正面 / 反面）、一句说明。
- *
- * @param kindDescriptions 读屏念的种类名（「六面骰」），屏幕上写的是 [kindLabels]（「D6」）。
- */
+/** 主读数区：左上角是结果和盘里有什么，下面整块是盘。 */
 @Composable
-private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>, kindDescriptions: List<String>) {
+private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
     val category = Category.OTHER.color
-    val typography = ToolboxTheme.typography
-    val faces = state.faces
-    val spokenName = kindDescriptions[state.kind.ordinal]
-    val value = when {
-        faces.isNullOrEmpty() -> stringResource(R.string.value_missing)
-        state.isCoin -> stringResource(DiceUiState.coinFace(faces.first()))
-        else -> DiceMath.total(faces).toString()
+    val description = trayDescription(state)
+    val names = stringArrayResource(R.array.dice_kind_descriptions)
+    val holdLabel = stringResource(R.string.dice_action_hold)
+    val releaseLabel = stringResource(R.string.dice_action_release)
+    // 读屏点不中盘里的某一颗：每颗给一个动作
+    val holdActions = if (state.phase != DicePhase.RESTING) {
+        emptyList()
+    } else {
+        state.dice.filter { it.face != null }.map { die ->
+            CustomAccessibilityAction("${if (die.held) releaseLabel else holdLabel} ${names[die.kind.ordinal]} ${die.face}") {
+                actions.onToggleHeld(die.id)
+                true
+            }
+        }
     }
-    // 乱跳时描述固定是「滚动中」，读屏不会跟着每一次跳动念；停下才念结果
-    val result = when {
-        state.rolling -> stringResource(R.string.dice_description_rolling)
-        faces.isNullOrEmpty() -> stringResource(R.string.dice_description_none)
-        state.isCoin -> stringResource(R.string.dice_description_coin, value)
-        faces.size == 1 -> stringResource(R.string.dice_description_single, spokenName, faces.first())
-        else -> stringResource(
-            R.string.dice_description_multiple,
-            faces.size,
-            spokenName,
-            DiceMath.formatTerms(faces),
-            DiceMath.total(faces),
-        )
-    }
-    // 结果前面带上第几次：同样的点数连着出也会再念一遍
-    val description = state.spokenNumber()?.let { stringResource(R.string.dice_description_numbered, it, result) } ?: result
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(state.statusLabel()))
-        HeroReading(
-            value = value,
-            unit = null,
-            style = typography.readingPanelCompact,
-            modifier = Modifier.semantics(mergeDescendants = true) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(PanelHeight)
+            .clip(ToolboxTheme.shapes.panel)
+            .background(category.container),
+    ) {
+        DiceTray(
+            state = state,
+            topInset = ReadingHeight,
+            onToggleHeld = actions.onToggleHeld,
+            onRemove = actions.onRemove,
+            onFling = actions.onFling,
+            onStopped = actions.onStopped,
+            modifier = Modifier.fillMaxSize().clearAndSetSemantics {
                 contentDescription = description
                 liveRegion = LiveRegionMode.Polite
+                customActions = holdActions
             },
         )
-        val n = state.note()
-        val note = when (n) {
-            is DiceNote.Text -> stringResource(n.res)
-            is DiceNote.Terms -> n.text
-            is DiceNote.KindName -> kindLabels[n.kind.ordinal]
+        Column(Modifier.padding(start = 22.dp, top = 18.dp, end = 22.dp).clearAndSetSemantics { }) {
+            Total(state)
+            NumericText(
+                DiceMath.formula(state.dice.map { it.kind }, state.modifier),
+                style = ToolboxTheme.typography.readingRow,
+                color = category.onContainerSecondary,
+                // 和大字的字形左边对齐
+                modifier = Modifier.padding(start = 3.dp),
+            )
         }
-        // 写的是「D6」，读屏念「六面骰」
-        val spokenNote = if (n is DiceNote.KindName) kindDescriptions[n.kind.ordinal] else note
-        Text(
-            text = note,
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-            modifier = Modifier.semantics {
-                contentDescription = spokenNote
-                liveRegion = LiveRegionMode.Polite
-            },
+    }
+}
+
+/** 结果。掷出去时旧的淡掉，停住了新的淡进来；滚着的时候什么都不写。 */
+@Composable
+private fun Total(state: DiceUiState) {
+    val resting = state.phase == DicePhase.RESTING
+    val alpha by animateFloatAsState(if (resting) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dice-total")
+    val text = state.total?.let(DiceMath::formatTotal) ?: stringResource(R.string.value_missing)
+    // 淡出的过程中还是旧的数
+    val last = remember { arrayOf(text) }
+    if (resting) last[0] = text
+    HeroReading(
+        value = last[0],
+        unit = null,
+        style = ToolboxTheme.typography.readingPanelCompact,
+        modifier = Modifier.graphicsLayer { this.alpha = alpha },
+    )
+}
+
+@Composable
+private fun trayDescription(state: DiceUiState): String {
+    val names = stringArrayResource(R.array.dice_kind_descriptions)
+    val total = state.total
+    return when {
+        state.phase != DicePhase.RESTING -> stringResource(R.string.dice_description_rolling)
+        state.dice.isEmpty() -> stringResource(R.string.dice_description_empty)
+        total == null -> stringResource(R.string.dice_description_waiting, state.dice.joinToString("、") { names[it.kind.ordinal] })
+        else -> stringResource(
+            R.string.dice_description_result,
+            // 点数一样的两把念的话也不一样，读屏才会再念一遍
+            state.lastThrow?.number ?: 1,
+            DiceMath.formatTotal(total),
+            state.dice.joinToString("、") { "${names[it.kind.ordinal]} ${it.face}" },
         )
     }
 }
 
-// ---- 预览 ----
-
-private val sampleHistory = listOf(
-    DiceRoll(4, DieKind.D6, listOf(4, 2, 6)),
-    DiceRoll(3, DieKind.COIN, listOf(2)),
-    DiceRoll(2, DieKind.D20, listOf(17)),
-    DiceRoll(1, DieKind.D6, listOf(3, 3)),
-)
-
+/** 骰子栏：点一下往盘里加一颗，长按拿掉一颗，角上是盘里有几颗。 */
 @Composable
-private fun DicePreview(state: DiceUiState) {
-    ToolboxTheme(reducedMotion = true) {
-        DiceScreen(state, {}, {}, {}, {}, {})
+private fun DiceDock(state: DiceUiState, actions: DiceActions) {
+    val palette = rememberDicePalette()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(DockHeight)
+            .clip(ToolboxTheme.shapes.card)
+            .background(ToolboxTheme.colors.card)
+            .padding(horizontal = 6.dp),
+    ) {
+        DieKind.entries.forEach { kind ->
+            DockCell(
+                kind = kind,
+                count = state.count(kind),
+                enabled = state.canAdd(kind),
+                palette = palette,
+                onAdd = { actions.onAdd(kind) },
+                onRemoveOne = { state.dice.lastOrNull { it.kind == kind }?.let { actions.onRemove(it.id) } },
+            )
+        }
     }
 }
 
-@Preview(name = "骰子 · 等你摇", widthDp = 390, heightDp = 1000)
 @Composable
-private fun DiceIdlePreview() = DicePreview(DiceUiState())
+private fun RowScope.DockCell(
+    kind: DieKind,
+    count: Int,
+    enabled: Boolean,
+    palette: DicePalette,
+    onAdd: () -> Unit,
+    onRemoveOne: () -> Unit,
+) {
+    val colors = ToolboxTheme.colors
+    val name = stringArrayResource(R.array.dice_kind_descriptions)[kind.ordinal]
+    val countText = stringResource(R.string.dice_dock_count, count)
+    val lit by animateFloatAsState(if (count > 0) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dock-lit")
+    val spent by animateFloatAsState(if (enabled) 0f else 1f, ToolboxTheme.motion.controlColor(), label = "dock-spent")
+    val badge by animateFloatAsState(if (count > 0) 1f else 0f, ToolboxTheme.motion.control(), label = "dock-badge")
+    val last = remember { intArrayOf(count) }
+    if (count > 0) last[0] = count
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .pressable(
+                onClickLabel = stringResource(R.string.dice_dock_add),
+                onLongClickLabel = stringResource(R.string.dice_dock_remove),
+                onLongClick = onRemoveOne,
+                onClick = { if (enabled) onAdd() },
+            )
+            .clearAndSetSemantics {
+                contentDescription = name
+                stateDescription = countText
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val mark = stringArrayResource(R.array.dice_kinds)[kind.ordinal]
+        Spacer(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val round = DockRound.toPx()
+                    val path = Path()
+                    DockShape.corners(kind, DockSide.toPx(), round).forEachIndexed { i, (x, y) ->
+                        if (i == 0) path.moveTo(size.width / 2 + x, size.height / 2 + y) else path.lineTo(size.width / 2 + x, size.height / 2 + y)
+                    }
+                    path.close()
+                    val rim = Stroke(2 * round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        val color = lerp(lerp(palette.container, colors.card, spent * DOCK_SPENT), palette.held.light, lit)
+                        drawPath(path, color)
+                        drawPath(path, color, style = rim)
+                    }
+                },
+        )
+        NumericText(
+            mark,
+            // 三角形上窄下宽，数字放低一点才在中间
+            Modifier.offset(y = if (kind == DieKind.D4) 4.5.dp else 0.dp),
+            style = ToolboxTheme.typography.readingInline,
+            color = lerp(lerp(palette.deep, palette.container, spent * DOCK_SPENT), palette.held.ink, lit),
+        )
+        Box(
+            Modifier
+                .offset(x = 15.dp, y = (-17).dp)
+                .graphicsLayer {
+                    scaleX = badge
+                    scaleY = badge
+                }
+                .size(21.dp)
+                .border(1.5.dp, colors.card, CircleShape)
+                .padding(1.5.dp)
+                .background(colors.inkFill, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            NumericText(last[0].toString(), style = ToolboxTheme.typography.numericCaption, color = colors.onInk)
+        }
+    }
+}
 
-@Preview(name = "骰子 · 滚动中", widthDp = 390, heightDp = 1000)
+private val PanelHeight = 404.dp
+
+/** 盘的上面给结果和算式留的高度，骰子不停在这里。 */
+private val ReadingHeight = 124.dp
+private val DockHeight = 72.dp
+
+/** 骰子栏里每个图标的面积和这么大的方块一样。 */
+private val DockSide = 31.dp
+private val DockRound = 3.dp
+
+/** 盘放满、加不进去时，骰子栏里没用到的几种淡下去多少。 */
+private const val DOCK_SPENT = 0.6f
+
+// ── 预览 ──
+
 @Composable
-private fun DiceTumblingPreview() = DicePreview(
+private fun DicePreviewFrame(state: DiceUiState) = ToolboxTheme(reducedMotion = true) {
+    DiceScreen(state, DiceActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}))
+}
+
+private fun rolled(vararg dice: Pair<DieKind, Int>, held: Set<Int> = emptySet()) =
+    dice.mapIndexed { i, (kind, face) -> TrayDie(i, kind, face, i in held) }
+
+@Preview(name = "混着掷", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiceMixedPreview() = DicePreviewFrame(
+    DiceUiState(rolled(DieKind.D8 to 7, DieKind.D6 to 5, DieKind.D6 to 2, DieKind.D4 to 3), modifier = 4),
+)
+
+@Preview(name = "留下几颗", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiceHeldPreview() = DicePreviewFrame(
+    DiceUiState(rolled(DieKind.D6 to 6, DieKind.D6 to 6, DieKind.D6 to 3, DieKind.D6 to 5, DieKind.D6 to 2, held = setOf(0, 1))),
+)
+
+@Preview(name = "取最高", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiceHighestPreview() = DicePreviewFrame(
+    DiceUiState(rolled(DieKind.D20 to 8, DieKind.D20 to 14), modifier = -2, pick = DicePick.HIGHEST),
+)
+
+@Preview(name = "放满 · 有百面骰", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiceFullPreview() = DicePreviewFrame(
     DiceUiState(
-        count = 3,
-        phase = DicePhase.TUMBLING,
-        faces = listOf(5, 1, 3),
-        history = sampleHistory.drop(1),
-        rollCount = 3,
-        intensity = 11.2f,
-        tumbleMillis = 1460L,
+        rolled(
+            DieKind.D4 to 1, DieKind.D6 to 4, DieKind.D8 to 8, DieKind.D10 to 10, DieKind.D10 to 6, DieKind.D12 to 9,
+            DieKind.D12 to 12, DieKind.D20 to 20, DieKind.D20 to 1, DieKind.D20 to 11, DieKind.D100 to 90,
+        ),
     ),
 )
 
-@Preview(name = "骰子 · 结果（3 个 D6）", widthDp = 390, heightDp = 1100)
+@Preview(name = "还没掷", widthDp = 390, heightDp = 844)
 @Composable
-private fun DiceResultPreview() = DicePreview(
-    DiceUiState(
-        count = 3,
-        phase = DicePhase.SETTLED,
-        faces = listOf(4, 2, 6),
-        history = sampleHistory,
-        rollCount = 4,
-        intensity = 11.2f,
-        tumbleMillis = 1460L,
-    ),
-)
+private fun DiceWaitingPreview() = DicePreviewFrame(DiceUiState.restore(null, 0, DicePick.SUM))
 
-@Preview(name = "骰子 · 硬币", widthDp = 390, heightDp = 1100)
+@Preview(name = "盘是空的", widthDp = 390, heightDp = 844)
 @Composable
-private fun DiceCoinPreview() = DicePreview(
-    DiceUiState(
-        kind = DieKind.COIN,
-        count = 3,
-        phase = DicePhase.SETTLED,
-        faces = listOf(1),
-        history = listOf(DiceRoll(5, DieKind.COIN, listOf(1))) + sampleHistory,
-        rollCount = 5,
-        tumbleMillis = 600L,
-    ),
-)
+private fun DiceEmptyPreview() = DicePreviewFrame(DiceUiState())
 
-@Preview(name = "骰子 · 加速度计没有读数", widthDp = 390, heightDp = 1000)
+@Preview(name = "360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
-private fun DiceSensorFailedPreview() = DicePreview(DiceUiState(sensorFailed = true))
-
-@Preview(name = "骰子 · 本机不支持", widthDp = 390, heightDp = 844)
-@Composable
-private fun DiceUnsupportedPreview() = DicePreview(DiceUiState(available = false))
-
-@Preview(name = "骰子 · 360dp 大字体", widthDp = 360, heightDp = 1400, fontScale = 1.5f)
-@Composable
-private fun DiceNarrowPreview() = DicePreview(
-    DiceUiState(
-        kind = DieKind.COIN,
-        phase = DicePhase.SETTLED,
-        faces = listOf(2),
-        history = (1..9).map { DiceRoll(10 - it, DieKind.D100, listOf(it * 11, 100 - it)) },
-        rollCount = 9,
-        intensity = 6.4f,
-        tumbleMillis = 900L,
-    ),
-)
-
-// 历史行最长的情况：六个 D100，明细换行，总和不被挤掉
-@Preview(name = "骰子 · 360dp 大字体 · 六个 D100", widthDp = 360, heightDp = 1400, fontScale = 1.5f)
-@Composable
-private fun DiceNarrowManyPreview() = DicePreview(
-    DiceUiState(
-        kind = DieKind.D100,
-        count = 6,
-        phase = DicePhase.SETTLED,
-        faces = listOf(37, 82, 5, 91, 64, 100),
-        history = (1..9).map { n -> DiceRoll(60 - n, DieKind.D100, List(6) { 100 - n * it }) },
-        rollCount = 59,
-        intensity = 6.4f,
-        tumbleMillis = 900L,
-        resultNumber = 59,
-    ),
+private fun DiceLargeFontPreview() = DicePreviewFrame(
+    DiceUiState(rolled(DieKind.D20 to 17, DieKind.D12 to 6, DieKind.D100 to 100), modifier = 12),
 )

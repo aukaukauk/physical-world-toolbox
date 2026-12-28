@@ -54,6 +54,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
@@ -88,6 +89,7 @@ fun LightMeterRoute(nav: AppNavigator) {
             back = container.hardware.backLight?.let { container.sources.sensor(it.key) }?.let(::LightInput),
             records = { container.records },
             appScope = container.appScope,
+            options = container.options.of(ToolId.LIGHT_METER),
         )
     }
     // 转场走完再订阅：光线传感器不在页面展开的中途注册，读数也不在转场里逐帧重组页面。

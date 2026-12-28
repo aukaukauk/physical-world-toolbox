@@ -9,6 +9,10 @@ import dev.toolbox.core.audio.AudioFocusMode
 import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputConfig
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
@@ -52,6 +56,7 @@ class BleFinderViewModel(
     private val source: BluetoothScanSource?,
     initialAddress: String?,
     hasSpeaker: Boolean,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val output = AudioOutput(
@@ -67,7 +72,10 @@ class BleFinderViewModel(
     /** 最近一份快照的扫描状态（权限没了时为 null）。在合并后的那条流里写，提示的开关读。 */
     private val scan = MutableStateFlow<BleScanState?>(null)
     private val controls = MutableStateFlow(
-        FinderControls(target = initialAddress, mode = defaultMode(vibrator.available, hasSpeaker)),
+        FinderControls(
+            target = initialAddress,
+            mode = defaultMode(vibrator.available, hasSpeaker).let { d -> options.choice(OptionKey.MODE, d).takeIf { it in modes } ?: d },
+        ),
     )
     private val model = FinderModel(initialAddress)
 
@@ -111,6 +119,7 @@ class BleFinderViewModel(
 
     fun setMode(mode: FinderMode) {
         controls.update { if (mode in modes) it.copy(mode = mode) else it }
+        options.put(OptionKey.MODE, controls.value.mode)
         releaseSound()
     }
 

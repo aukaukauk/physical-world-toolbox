@@ -11,6 +11,11 @@ import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.audio.observeOutputRoute
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.flag
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.stateInScreen
 import java.time.DateTimeException
@@ -53,6 +58,7 @@ class RadioClockViewModel(
     private val hasSpeaker: Boolean,
     private val gnssPresent: Boolean,
     private val audioCheckAvailable: Boolean,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val output = AudioOutput(context)
@@ -79,7 +85,16 @@ class RadioClockViewModel(
         val reference: TimeReference,
     )
 
-    private val controls = MutableStateFlow(Controls(reference = baseReference))
+    private val controls = MutableStateFlow(
+        Controls(
+            settings = RadioClockSettings(
+                station = options.choice(OptionKey.STATION, TimeStation.BPC),
+                alternateTone = options.flag(OptionKey.ALTERNATE_TONE, false),
+                square = options.flag(OptionKey.WAVEFORM, false),
+            ),
+            reference = baseReference,
+        ),
+    )
 
     /** 只在拼界面状态的那个协程里用。 */
     private val minuteMasks = MinuteMasks()
@@ -116,7 +131,8 @@ class RadioClockViewModel(
         )
     }.stateInScreen(
         viewModelScope,
-        RadioClockUiState.opening(hasSpeaker, gnssPresent, audioCheckAvailable, baseReference.kind),
+        RadioClockUiState.opening(hasSpeaker, gnssPresent, audioCheckAvailable, baseReference.kind)
+            .copy(settings = controls.value.settings),
     )
 
     init {
@@ -208,16 +224,19 @@ class RadioClockViewModel(
         if (station == controls.value.settings.station) return
         stop()
         controls.update { it.copy(settings = it.settings.copy(station = station)) }
+        options.put(OptionKey.STATION, station)
     }
 
     fun selectTone(alternate: Boolean) {
         if (controls.value.session.active) return
         controls.update { it.copy(settings = it.settings.copy(alternateTone = alternate)) }
+        options.put(OptionKey.ALTERNATE_TONE, alternate)
     }
 
     fun selectSquare(square: Boolean) {
         if (controls.value.session.active) return
         controls.update { it.copy(settings = it.settings.copy(square = square)) }
+        options.put(OptionKey.WAVEFORM, square)
     }
 
     // ── 卫星校时 ──

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.dualfreq
 
+import dev.toolbox.core.settings.MemoryToolOptions
 import dev.toolbox.core.source.TestFrameClock
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssRawStatus
@@ -66,6 +67,14 @@ class DualFreqViewModelTest {
     private fun TestScope.epoch(t: Double) {
         measurements.tryEmit(Fx.snapshot(nowNanos(), scene.observations(t)))
         runCurrent()
+    }
+
+    @Test
+    fun `opens on the tab used last time`() {
+        val options = MemoryToolOptions()
+        fun open() = DualFreqViewModel(measurements, satellites, ::nowNanos, TestFrameClock(scheduler), dispatcher, options)
+        open().selectTab(DualFreqTab.SHIFT)
+        assertEquals(DualFreqTab.SHIFT, open().state.value.tab)
     }
 
     @Test

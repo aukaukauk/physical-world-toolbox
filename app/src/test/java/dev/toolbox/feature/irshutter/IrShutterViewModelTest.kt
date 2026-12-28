@@ -1,6 +1,7 @@
 package dev.toolbox.feature.irshutter
 
 import dev.toolbox.core.ir.IrPattern
+import dev.toolbox.core.settings.MemoryToolOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -68,6 +69,33 @@ class IrShutterViewModelTest {
     private fun IrShutterViewModel.fastest() {
         repeat(INTERVAL_LADDER_SECONDS.size) { stepInterval(up = false) }
         repeat(SHOTS_LADDER.size) { stepShots(up = false) }
+    }
+
+    @Test
+    fun `opens with the camera and the steps used last time`() = runTest(dispatcher) {
+        val options = MemoryToolOptions()
+        val emitter = FakeEmitter(scheduler)
+        val first = IrShutterViewModel(emitter, options) { scheduler.currentTime }
+        first.selectBrand(CameraBrand.entries.last())
+        first.stepInterval(up = true)
+        first.stepShots(up = true)
+        val before = first.state.value
+        val after = IrShutterViewModel(emitter, options) { scheduler.currentTime }.state.value
+        assertEquals(before.brand, after.brand)
+        assertEquals(before.command, after.command)
+        assertEquals(before.intervalIndex, after.intervalIndex)
+        assertEquals(before.shotsIndex, after.shotsIndex)
+        assertEquals(false, after.running)
+    }
+
+    @Test
+    fun `a stored command the camera does not have falls back`() = runTest(dispatcher) {
+        val brand = CameraBrand.entries.first { ShutterCodes.commands(it).size < ShutterCommand.entries.size }
+        val missing = ShutterCommand.entries.first { it !in ShutterCodes.commands(brand) }
+        val options = MemoryToolOptions(mutableMapOf("brand" to brand.name, "command" to missing.name))
+        val state = IrShutterViewModel(FakeEmitter(scheduler), options) { scheduler.currentTime }.state.value
+        assertEquals(brand, state.brand)
+        assertEquals(ShutterCommand.SHUTTER, state.command)
     }
 
     @Test

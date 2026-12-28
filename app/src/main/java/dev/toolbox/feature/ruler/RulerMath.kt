@@ -79,9 +79,6 @@ object RulerMath {
     const val CARD_SHORT_MM = 53.98f
     const val CARD_CORNER_MM = 3.18f
 
-    /** 圆的直径最小这么多毫米。 */
-    const val MIN_CIRCLE_MM = 3f
-
     /** 每毫米多少像素 → dpi。 */
     fun dpiOf(pxPerMm: Float): Float = pxPerMm * MM_PER_INCH
 

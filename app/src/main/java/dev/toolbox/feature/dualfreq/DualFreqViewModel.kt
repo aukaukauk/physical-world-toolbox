@@ -2,6 +2,10 @@ package dev.toolbox.feature.dualfreq
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
@@ -275,12 +279,13 @@ class DualFreqViewModel(
     private val elapsedNanos: () -> Long,
     frameClock: FrameClock = DisplayFrameClock,
     compute: CoroutineDispatcher = Dispatchers.Default,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     val gnssPresent: Boolean = measurements != null
 
     private val active = MutableStateFlow(false)
-    private val tab = MutableStateFlow(DualFreqTab.IONO)
+    private val tab = MutableStateFlow(options.choice(OptionKey.VIEW, DualFreqTab.IONO))
     private val commands = MutableSharedFlow<DualFreqEvent>(extraBufferCapacity = COMMAND_BUFFER)
     private val reducer = DualFreqReducer()
 
@@ -291,6 +296,7 @@ class DualFreqViewModel(
 
     fun selectTab(value: DualFreqTab) {
         tab.value = value
+        options.put(OptionKey.VIEW, value)
     }
 
     /** 开始测位移；条件不够时归约里不理会。 */
@@ -345,7 +351,7 @@ class DualFreqViewModel(
         .flowOn(compute)
         .perFrame(frameClock, maxHz = UI_MAX_HZ)
         .combine(tab) { s, t -> s.copy(tab = t) }
-        .stateInScreen(viewModelScope, DualFreqUiState(gnssPresent = gnssPresent))
+        .stateInScreen(viewModelScope, DualFreqUiState(gnssPresent = gnssPresent, tab = tab.value))
 
     private companion object {
         const val TICK_MILLIS = 250L

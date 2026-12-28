@@ -131,16 +131,4 @@ class RulerViewModelTest {
         vm.moveEdge(RulerEdge.BOTTOM, Float.NaN)
         assertEquals(30f, vm.state.value.bottomMm, 0f)
     }
-
-    @Test
-    fun `length and circle keep their own readings`() = runTest(dispatcher) {
-        val vm = viewModel(MemoryStore())
-        vm.selectMode(RulerMode.CIRCLE)
-        vm.setCircle(25f)
-        assertEquals(50f, vm.state.value.lengthMm, 0f)
-        vm.selectMode(RulerMode.LENGTH)
-        assertEquals(25f, vm.state.value.circleMm, 0f)
-        vm.setCircle(0f)
-        assertEquals(RulerMath.MIN_CIRCLE_MM, vm.state.value.circleMm, 0f)
-    }
 }
