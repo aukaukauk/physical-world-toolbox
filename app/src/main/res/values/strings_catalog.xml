@@ -225,119 +225,118 @@
 
     <!-- 工具：光学 -->
     <string name="tool_light_meter">照度计</string>
-    <string name="tool_light_meter_blurb">环境照度与曝光参考</string>
+    <string name="tool_light_meter_blurb">环境光强与曝光参考</string>
     <string name="tool_color_picker">取色仪</string>
-    <string name="tool_color_picker_blurb">读出色值与色名</string>
+    <string name="tool_color_picker_blurb">色值与色名识别</string>
     <string name="tool_color_temperature">色温计</string>
     <string name="tool_color_temperature_blurb">光源色温与照度</string>
     <string name="tool_laser_distance">激光测距</string>
-    <string name="tool_laser_distance_blurb">到墙或物体有多远</string>
+    <string name="tool_laser_distance_blurb">前方物体距离测量</string>
     <string name="tool_flash">闪光</string>
     <string name="tool_flash_blurb">频闪与摩斯电码</string>
     <string name="tool_color_generator">颜色发生器</string>
-    <string name="tool_color_generator_blurb">纯色屏幕补光与验屏</string>
+    <string name="tool_color_generator_blurb">纯色补光与屏幕检测</string>
     <string name="tool_barcode">条码生成</string>
     <string name="tool_barcode_blurb">二维码与一维码</string>
     <string name="tool_light_code">光码传输</string>
-    <string name="tool_light_code_blurb">用屏幕和相机传文件</string>
+    <string name="tool_light_code_blurb">屏幕与相机文件传输</string>
     <string name="tool_text_board">大字板</string>
-    <string name="tool_text_board_blurb">打字代替说话</string>
+    <string name="tool_text_board_blurb">全屏大字显示</string>
 
     <!-- 工具：声学 -->
     <string name="tool_sound_level">声级计</string>
-    <string name="tool_sound_level_blurb">电平统计与频谱</string>
+    <string name="tool_sound_level_blurb">环境噪声与频谱</string>
     <string name="tool_pitch">音高</string>
-    <string name="tool_pitch_blurb">音名偏差与音高曲线</string>
+    <string name="tool_pitch_blurb">音名与音分偏差</string>
     <string name="tool_oscilloscope">示波器</string>
-    <string name="tool_oscilloscope_blurb">实时波形</string>
-    <string name="tool_spectrum">频谱分析仪</string>
-    <string name="tool_spectrum_blurb">最高到 24 kHz</string>
+    <string name="tool_oscilloscope_blurb">麦克风实时波形</string>
+    <string name="tool_spectrum">频谱仪</string>
+    <string name="tool_spectrum_blurb">声音频率分布</string>
     <string name="tool_acoustic_stopwatch">声学秒表</string>
-    <string name="tool_acoustic_stopwatch_blurb">两次响声之间计时</string>
+    <string name="tool_acoustic_stopwatch_blurb">两次声响间隔计时</string>
     <string name="tool_sound_generator">声音发生器</string>
     <string name="tool_sound_generator_blurb">单音扫频与噪声</string>
     <string name="tool_metronome">节拍器</string>
-    <string name="tool_metronome_blurb">声音或振动</string>
+    <string name="tool_metronome_blurb">声音与振动节拍</string>
     <string name="tool_hearing_test">听力上限</string>
-    <string name="tool_hearing_test_blurb">最高能听到几 kHz</string>
-    <string name="tool_radio_clock">电波钟对时</string>
-    <string name="tool_radio_clock_blurb">模拟电波授时信号</string>
+    <string name="tool_hearing_test_blurb">最高可听频率测试</string>
+    <string name="tool_radio_clock">电波对时</string>
+    <string name="tool_radio_clock_blurb">电波钟表时间校准</string>
 
     <!-- 工具：惯性 -->
-    <string name="tool_g_meter">G 值仪表</string>
-    <string name="tool_g_meter_blurb">以 g 计的三轴加速度</string>
+    <string name="tool_g_meter">G 值表</string>
+    <string name="tool_g_meter_blurb">三轴加速度测量</string>
     <string name="tool_attitude">姿态仪</string>
-    <string name="tool_attitude_blurb">人工地平线</string>
-    <string name="tool_vibration_spectrum">振动频谱 / 转速</string>
-    <string name="tool_vibration_spectrum_blurb">默认到约 100 Hz</string>
+    <string name="tool_attitude_blurb">俯仰横滚与航向</string>
+    <string name="tool_vibration_spectrum">振动分析</string>
+    <string name="tool_vibration_spectrum_blurb">振动频率与转速</string>
     <string name="tool_pedometer">计步</string>
-    <string name="tool_pedometer_blurb">系统计步传感器</string>
+    <string name="tool_pedometer_blurb">步数步频与距离</string>
     <string name="tool_level">水平仪</string>
-    <string name="tool_level_card">水平仪 / 倾角仪</string>
-    <string name="tool_level_blurb">倾角分辨率 0.1°</string>
+    <string name="tool_level_blurb">表面倾斜角度测量</string>
     <string name="tool_gyro_angle">转角仪</string>
-    <string name="tool_gyro_angle_blurb">转动手机量夹角</string>
-    <string name="tool_sextant">电子六分仪</string>
-    <string name="tool_sextant_blurb">看北极星或太阳算纬度</string>
+    <string name="tool_gyro_angle_blurb">陀螺仪夹角测量</string>
+    <string name="tool_sextant">六分仪</string>
+    <string name="tool_sextant_blurb">天体观测与纬度推算</string>
 
     <!-- 工具：定位 -->
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北与真北方位</string>
-    <string name="tool_altitude_pressure">海拔与气压趋势</string>
-    <string name="tool_altitude_pressure_blurb">气压、沸点和含氧量</string>
+    <string name="tool_altitude_pressure">海拔气压</string>
+    <string name="tool_altitude_pressure_blurb">气压趋势与沸点</string>
     <string name="tool_gps">GPS</string>
     <string name="tool_gps_blurb">经纬度海拔与精度</string>
-    <string name="tool_sky_view">卫星天空图</string>
-    <string name="tool_sky_view_blurb">各星座和信噪比</string>
+    <string name="tool_sky_view">卫星图</string>
+    <string name="tool_sky_view_blurb">卫星方位与信号强度</string>
     <string name="tool_speedometer">速度表</string>
-    <string name="tool_speedometer_blurb">水平和垂直速度</string>
+    <string name="tool_speedometer_blurb">水平与垂直速度</string>
     <string name="tool_gnss_time">卫星授时</string>
-    <string name="tool_gnss_time_blurb">手机时钟差几毫秒</string>
+    <string name="tool_gnss_time_blurb">手机时钟误差检测</string>
     <string name="tool_dual_freq">双频实验</string>
     <string name="tool_dual_freq_blurb">电离层延迟与位移</string>
 
     <!-- 工具：射频 -->
     <string name="tool_cellular">蜂窝信号</string>
-    <string name="tool_cellular_blurb">制式频段与信号强度</string>
+    <string name="tool_cellular_blurb">基站制式频段与强度</string>
     <string name="tool_wifi_signal">Wi-Fi 信号</string>
     <string name="tool_wifi_signal_blurb">强度信道与速率</string>
     <string name="tool_ble_scan">蓝牙扫描</string>
-    <string name="tool_ble_scan_blurb">周围设备和强度</string>
+    <string name="tool_ble_scan_blurb">周边设备与广播解析</string>
     <string name="tool_nfc">NFC</string>
     <string name="tool_nfc_blurb">标签交通卡与银行卡</string>
     <string name="tool_ir_remote">红外发射</string>
-    <string name="tool_ir_remote_blurb">导入码库或自己填码</string>
+    <string name="tool_ir_remote_blurb">遥控码库与手动编码</string>
     <string name="tool_ble_finder">蓝牙寻物</string>
-    <string name="tool_ble_finder_blurb">越近响得越急</string>
+    <string name="tool_ble_finder_blurb">按信号强度查找设备</string>
     <string name="tool_tracker_radar">跟踪器雷达</string>
-    <string name="tool_tracker_radar_blurb">附近的 AirTag 类跟踪器</string>
+    <string name="tool_tracker_radar_blurb">附近 AirTag 类设备检测</string>
     <string name="tool_bluetooth_hid">蓝牙遥控</string>
     <string name="tool_bluetooth_hid_blurb">翻页鼠标与按键脚本</string>
     <string name="tool_reader_probe">读卡器探测</string>
-    <string name="tool_reader_probe_blurb">看读卡器在找哪类卡</string>
+    <string name="tool_reader_probe_blurb">读卡器卡类型识别</string>
     <string name="tool_ir_shutter">红外快门</string>
-    <string name="tool_ir_shutter_blurb">相机无线快门</string>
-    <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
+    <string name="tool_ir_shutter_blurb">相机遥控拍摄</string>
+    <string name="tool_wifi_rtt">Wi-Fi 测距</string>
     <!-- 新稿里这张卡只有标签，没有说明 -->
-    <string name="tool_wifi_rtt_blurb">到路由器的距离</string>
+    <string name="tool_wifi_rtt_blurb">路由器距离测量</string>
 
     <!-- 工具：综合 -->
     <string name="tool_ruler">直尺</string>
-    <string name="tool_ruler_blurb">量比屏幕短的东西</string>
+    <string name="tool_ruler_blurb">屏幕边缘长度测量</string>
     <string name="tool_dice">骰子</string>
-    <string name="tool_dice_blurb">四面到百面随便混</string>
+    <string name="tool_dice_blurb">四面至百面混合投掷</string>
     <string name="tool_noise_rng">随机数</string>
-    <string name="tool_noise_rng_blurb">数字、密码、密钥、硬币</string>
+    <string name="tool_noise_rng_blurb">数字密码与硬币</string>
 
     <!-- 工具：设备本体 -->
     <string name="tool_hardware_check">硬件体检</string>
-    <string name="tool_hardware_check_blurb">本机硬件与频响</string>
-    <string name="tool_battery">充电与电池</string>
+    <string name="tool_hardware_check_blurb">硬件清单与声音检测</string>
+    <string name="tool_battery">电池</string>
     <string name="tool_battery_blurb">电压电流功率与温度</string>
     <string name="tool_usb">USB</string>
     <string name="tool_usb_blurb">串口与 UVC 摄像头</string>
-    <string name="tool_sensor_list">全传感器列表</string>
-    <string name="tool_sensor_list_blurb">含厂商私有传感器</string>
+    <string name="tool_sensor_list">传感器列表</string>
+    <string name="tool_sensor_list_blurb">全部传感器与参数</string>
     <string name="tool_input_test">手柄与键盘</string>
     <string name="tool_input_test_blurb">摇杆按键与震动</string>
 </resources>

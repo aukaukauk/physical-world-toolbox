@@ -17,7 +17,7 @@ import dev.toolbox.ui.components.ToolTileStatus
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 目录里的一张工具卡 → v2 的 [ToolTile]：卡片名（[dev.toolbox.core.catalog.Tool.cardTitle]）、说明、硬件要求标签、
+ * 目录里的一张工具卡 → v2 的 [ToolTile]：名称、说明、硬件要求标签、
  * 「待做 / 本机不支持」状态。
  *
  * 分类页每一栏用 [TileGrid] 两列排这些卡，同一行等高；一栏是单数张时最后一张横跨整行（[wide]）。
@@ -35,7 +35,7 @@ fun CatalogToolTile(
 ) {
     val tool = card.tool
     ToolTile(
-        name = stringResource(tool.cardTitle),
+        name = stringResource(tool.name),
         blurb = stringResource(tool.blurb),
         onClick = { onTool(tool.id) },
         modifier = modifier,

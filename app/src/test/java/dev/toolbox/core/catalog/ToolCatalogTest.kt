@@ -184,12 +184,6 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `card names`() {
-        assertEquals(R.string.tool_level_card, ToolCatalog[ToolId.LEVEL].cardTitle)
-        assertEquals(R.string.tool_compass, ToolCatalog[ToolId.COMPASS].cardTitle)
-    }
-
-    @Test
     fun `NFC measures and emits, every other tool has one direction`() {
         val nfc = ToolCatalog[ToolId.NFC]
         assertEquals(setOf(Direction.MEASURE, Direction.EMIT), nfc.directions)
