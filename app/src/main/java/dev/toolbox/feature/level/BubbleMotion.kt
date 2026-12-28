@@ -71,7 +71,7 @@ internal class BubbleMotion {
     /** 页面看不见时手里的那份读数。 */
     private var stale: Trajectory<LevelBubble>? = null
 
-    /** 气泡停在读数的位置上、不动了。 */
+    /** 气泡停在读数的位置上、不动了：离得不到三分之一个像素，剩下的速度也冲不出这么远。 */
     val atRest: Boolean
         get() = !running ||
             (abs(x - targetX) < REST_DISTANCE && abs(y - targetY) < REST_DISTANCE && hypot(vx, vy) < REST_SPEED)
@@ -130,8 +130,17 @@ internal class BubbleMotion {
                 targetY = nextY.toDouble()
             }
             move(dt, nextX.toDouble(), nextY.toDouble())
+            if (atRest) park()
         }
         return BubblePose(x.toFloat(), y.toFloat(), vx.toFloat(), vy.toFloat(), true)
+    }
+
+    /** 停稳了：正好停在读数上，剩下的一点点速度不要了。 */
+    private fun park() {
+        x = targetX
+        y = targetY
+        vx = 0.0
+        vy = 0.0
     }
 
     private fun move(dt: Double, nextX: Double, nextY: Double) {
@@ -176,13 +185,14 @@ internal class BubbleMotion {
 
         /** 气泡中心最远能到哪：比读数贴边时的位置多一点点。 */
         const val RIM = LevelMath.BUBBLE_MAX_RADIUS + 5.0
-        const val REST_DISTANCE = 0.05
-        const val REST_SPEED = 0.5
+        const val REST_DISTANCE = 0.1
+        const val REST_SPEED = 2.5
     }
 }
 
 /**
- * 每个显示帧走一步 [BubbleMotion]，返回的 State 在绘制阶段读，只重绘不重组。读数和气泡都停稳后不再按帧醒来。
+ * 每个显示帧走一步 [BubbleMotion]，返回的 State 在绘制阶段读，只重绘不重组。读数和气泡都停稳后不再按帧醒来：
+ * 手机放着不动时读数仍在零点几个像素里晃，离画着的位置差不出来的，连一步都不走。
  * 「减少动态效果」打开时没有惯性，气泡直接画在读数上。
  */
 @Composable
@@ -202,9 +212,11 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
                 pose.value = BubblePose.at(current.at(System.nanoTime()))
                 return@collectLatest
             }
+            // 都和上次画出来的比，慢慢挪也不会漏掉
+            val now = System.nanoTime()
+            if (motion.atRest && current.isSettled(now) && BubblePose.at(current.at(now)).looksLike(pose.value)) return@collectLatest
             while (true) {
                 val t = withFrameNanos { it }
-                // 手机放着不动时读数仍有细小的抖动，看不出差别就不重画。和上次画出来的比，慢慢挪也不会漏掉
                 val next = motion.step(t, current)
                 if (!next.looksLike(pose.value)) pose.value = next
                 if (current.isSettled(t) && motion.atRest) break

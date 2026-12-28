@@ -78,6 +78,25 @@ class BubbleMotionTest {
         var n = START + FRAME
         repeat(240) { n += FRAME; motion.step(n, LevelBubble(1f, 1f, true)) }
         assertTrue(motion.atRest)
+        assertEquals(BubblePose.at(LevelBubble(1f, 1f, true)), motion.step(n + FRAME, LevelBubble(1f, 1f, true)))
+    }
+
+    /** 抖动只有零点几个像素时，几帧就停稳，不会为它一直走下去。 */
+    @Test
+    fun `sensor noise settles within a few frames`() {
+        val motion = BubbleMotion()
+        var n = START
+        motion.step(n, LevelBubble(1f, 0f, true))
+        for (noise in listOf(0.2f, -0.2f, 0.25f)) {
+            val target = LevelBubble(1f + noise / units, 0f, true)
+            var frames = 0
+            do {
+                n += FRAME
+                motion.step(n, target)
+                frames++
+            } while (!motion.atRest)
+            assertTrue("$noise: $frames", frames <= 24)
+        }
     }
 
     @Test
