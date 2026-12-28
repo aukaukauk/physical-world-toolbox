@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlinx.coroutines.delay
 
 /** 声音发生器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -146,6 +149,9 @@ fun SoundGenRoute(nav: AppNavigator) {
 }
 
 private const val WAV_MIME = "audio/wav"
+
+/** 等导出结果那一条展开完。 */
+private const val REVEAL_DELAY_MILLIS = 450L
 private const val NOT_SWEEPING = -1f
 
 /** 页面上能做的事。 */
@@ -251,8 +257,14 @@ fun SoundGenScreen(
             gap = ToolboxDimens.SectionGapCompact,
             above = { AdjustCard(state.settings, pad, actions) },
         ) { export ->
+            // 这一条在最底下，展开完滚上来，不被底部按钮挡住；「已保存」那句话多出一行时再滚一次
+            val reveal = remember { BringIntoViewRequester() }
+            LaunchedEffect(export) {
+                delay(REVEAL_DELAY_MILLIS)
+                reveal.bringIntoView()
+            }
             // 换成另一种结果（写好了、没写成、已保存）时文字有过渡
-            PanelSwap(target = export, key = { (it as? WavExportState.Done)?.notice ?: it::class }) { shown ->
+            PanelSwap(target = export, modifier = Modifier.bringIntoViewRequester(reveal), key = { (it as? WavExportState.Done)?.notice ?: it::class }) { shown ->
                 ExportResult(shown, actions.onShareExport, actions.onSaveExport)
             }
         }
