@@ -20,13 +20,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -55,7 +52,7 @@ data class GpsUiState(
 }
 
 /**
- * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销，锁定时也先停下。
+ * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GpsViewModel(
@@ -82,31 +79,14 @@ class GpsViewModel(
         active.value = value && gnssPresent
     }
 
-    /**
-     * 定位和卫星颗数。锁定时读数停在那一刻，定位用不着，先关掉；解锁后重新打开，新的定位到之前写的还是锁定时的。
-     */
-    private val readings: Flow<GpsUiState> = flow {
-        var before: GpsUiState? = null
-        val phases = combine(active, controls.map { it.held }.distinctUntilChanged(), ::Pair)
-        emitAll(
-            phases.flatMapLatest { (on, held) ->
-                val from = before
-                before = held
-                if (!on) flowOf(GpsUiState()) else if (held != null) flowOf(held.copy(lostSeconds = 0)) else measure(from)
-            },
-        )
-    }
+    /** 定位和卫星颗数。锁定时照样收：点「继续」马上就是现在的位置，不用重新等卫星。 */
+    private val readings: Flow<GpsUiState> = active.flatMapLatest { on -> if (on) measure() else flowOf(GpsUiState()) }
 
-    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。[from] 是锁定时的读数，解锁后从它接着来。 */
-    private fun measure(from: GpsUiState?): Flow<GpsUiState> = flow {
+    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。 */
+    private fun measure(): Flow<GpsUiState> = flow {
         val start = SystemClock.elapsedRealtimeNanos()
         var clock = start
-        var now = GpsUiState(
-            fix = from?.fix,
-            usedSatellites = from?.usedSatellites,
-            visibleSatellites = from?.visibleSatellites,
-            firstFixNanos = from?.firstFixNanos,
-        )
+        var now = GpsUiState()
         emit(now)
         merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
             when (event) {
@@ -121,8 +101,7 @@ class GpsViewModel(
                 }
                 is Long -> clock = event
             }
-            // 解锁后还没等到新的定位时，从解锁算起
-            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(maxOf(it.timestampNanos, start), clock) } ?: 0))
+            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(it.timestampNanos, clock) } ?: 0))
         }
     }
 

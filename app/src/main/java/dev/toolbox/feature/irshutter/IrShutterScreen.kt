@@ -368,11 +368,15 @@ private fun rememberShotProgress(state: IrShutterUiState): FloatState {
             return@LaunchedEffect
         }
         val start = withFrameNanos { it }
-        do {
-            if (step > 0) delay(step)
-            val left = next - (withFrameNanos { it } - start) / 1_000_000f
+        var now = start
+        while (true) {
+            // 先画这一刻的：刚拍完要立刻归零，之后才隔 step 画一次
+            val left = next - (now - start) / 1_000_000f
             progress.floatValue = intervalProgress(left, interval)
-        } while (left > 0f)
+            if (left <= 0f) break
+            if (step > 0) delay(step)
+            now = withFrameNanos { it }
+        }
     }
     return progress
 }

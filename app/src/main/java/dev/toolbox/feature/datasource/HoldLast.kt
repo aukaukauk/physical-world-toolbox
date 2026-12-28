@@ -7,6 +7,7 @@ import dev.toolbox.core.source.HISTORY_BUCKETS
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.MAX_REFRESH_HZ
+import dev.toolbox.core.source.MIN_FRAME_INTERVAL_NANOS
 import dev.toolbox.core.source.NO_FRAME
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SpanHistory
@@ -116,7 +117,8 @@ internal fun Flow<SensorReading>.recordHeld(
                         if (late > 0) {
                             send(rested.movedBy(late))
                             frames.awaitFrame()
-                            lastFrame = frames.awaitFrame()
+                            // 重新起步，落在大家共用的拍子上
+                            lastFrame = frames.awaitPacedFrame(NO_FRAME, MIN_FRAME_INTERVAL_NANOS)
                         }
                     }
                     shown = line.version

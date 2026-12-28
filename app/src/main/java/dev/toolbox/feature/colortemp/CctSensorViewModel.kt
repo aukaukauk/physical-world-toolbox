@@ -17,6 +17,7 @@ import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.Smoother
@@ -25,6 +26,7 @@ import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,7 +35,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /**
  * 后置色温传感器的一条读数。
@@ -165,13 +169,18 @@ class CctSensorViewModel(
         }
     }
 
+    /** 最后一条读数留着：切走一会儿再回来，先写着它，不空着等传感器重新打开。 */
+    private val samples: Flow<CctSample>? = sensor?.let {
+        measure(it.readings).shareIn(viewModelScope + SensorThread.dispatcher, SharingStarted.WhileSubscribed(), replay = 1)
+    }
+
     /** 平滑、拼状态都在读数到达的那条线程上做，看得出变化了主线程才醒；每秒最多刷新 60 次。 */
-    val state: StateFlow<ColorTempUiState> = if (sensor == null) {
+    val state: StateFlow<ColorTempUiState> = if (samples == null) {
         MutableStateFlow(ColorTempUiState())
     } else {
         combine(
             merge(
-                measure(sensor.readings).map { CctInput(back = it) },
+                samples.map { CctInput(back = it) },
                 (frontLight?.readings ?: emptyFlow()).map { CctInput(front = it.x) },
             )
                 .smoothPerFrame({ CctSmoother() })

@@ -134,7 +134,10 @@ fun NoiseRngRoute(nav: AppNavigator) {
     val settled = rememberPageSettled()
     val leaving = rememberPageLeaving()
     LaunchedEffect(session, vm, settled, leaving) {
-        combine(vm.cameraWanted, snapshotFlow { settled.value to leaving.value }) { wanted, (_, away) -> away || !wanted }
+        combine(vm.cameraWanted, session.status, snapshotFlow { settled.value to leaving.value }) { wanted, status, (_, away) ->
+            // 没开着时不拦它打开：退到后台马上又回来，先开好再歇着，不留到按「生成」的时候
+            away || (!wanted && status is CameraStatus.Open)
+        }
             .collect { session.setQuiet(it) }
     }
 

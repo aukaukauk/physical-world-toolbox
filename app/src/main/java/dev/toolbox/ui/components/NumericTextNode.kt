@@ -180,8 +180,14 @@ internal class NumericTextNode(
                 invalidateMeasurement()
             }
             text != before -> onTextChanged()
-            repaint -> if (result != null) redraw()
+            repaint -> result?.let(::recolor)
         }
+    }
+
+    /** 只换了颜色。[laid] 里可能还是换过之前的数字，要按新颜色重新取一次笔才写得出现在的；取不出来就重新排。 */
+    private fun recolor(laid: TextLayoutResult) {
+        if (laid.layoutInput.text.text != text && !swapsInto(laid)) layOut(requireDensity(), requireLayoutDirection(), laidConstraints)
+        redraw()
     }
 
     /** [text] 换过了：能照原来的位置直接写上新数字的，只重画；不能的重新排。 */

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 
 /** 声音从哪里出来。工具页「输出」一格显示它的名称。 */
 enum class OutputRoute(@StringRes val label: Int) {
@@ -104,6 +107,16 @@ fun observeOutputRoute(context: Context): Flow<OutputRoute> = callbackFlow<Audio
     .map { if (it == null) OutputRoute.SPEAKER else currentRoute(it) }
     .flowOn(Dispatchers.IO)
     .distinctUntilChanged()
+
+/**
+ * 同 [observeOutputRoute]，问到之前先给上次的结果（第一次是扬声器），界面状态不用等它。
+ *
+ * 回到页面时会重新问一遍，中间隔着一次音频服务回话。这段时间按扬声器算的话，连着耳机时提示条会收起又弹出来。
+ */
+fun outputRouteOrLast(context: Context): Flow<OutputRoute> {
+    val last = AtomicReference(OutputRoute.SPEAKER)
+    return observeOutputRoute(context).onEach { last.set(it) }.onStart { emit(last.get()) }
+}
 
 private fun currentRoute(audioManager: AudioManager): OutputRoute {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

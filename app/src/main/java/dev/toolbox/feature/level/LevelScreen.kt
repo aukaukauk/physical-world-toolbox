@@ -276,6 +276,8 @@ private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: ()
             Modifier
                 .fillMaxSize()
                 .spoken(clear = false) { stageText + "，" + if (withNumber) "$status，${number()}" else status },
+            // 气泡贴边冲过头时比仪表区大一点点，在边上切平
+            bleed = 0.dp,
         ) {
             val pose = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
             val filled = pour.value

@@ -12,7 +12,7 @@ import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
-import dev.toolbox.core.audio.observeOutputRoute
+import dev.toolbox.core.audio.outputRouteOrLast
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.location.GnssLocation
@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -236,7 +235,7 @@ class GnssTimeViewModel(
     val state: StateFlow<GnssTimeUiState> = combine(
         readings,
         output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        outputRouteOrLast(context),
         autoStop,
     ) { reading, out, predicted, stopped ->
         GnssTimeUiState(

@@ -603,6 +603,9 @@ internal class LineMesh : LineEnvelope() {
 internal class TapePair<T : LineTape>(private val whole: T, private val half: T) {
     private var base = 0L
 
+    /** 上次画的是哪份数据。 */
+    private var source: TimeSeriesBuffer? = null
+
     /** 选中的那份要往右平移多少像素，整数。 */
     var shift = 0f
         private set
@@ -614,6 +617,11 @@ internal class TapePair<T : LineTape>(private val whole: T, private val half: T)
 
     /** 跟上 [data] 现在的样子，返回这一帧画哪份；没有数据时为 null。 */
     fun sync(data: TimeSeriesBuffer, line: Int, first: Int, plot: PlotMapping, width: Float): T? {
+        // 换了一份数据就从头来：记录里换一列看，两列的范围和首尾可能正好一样，光比内容认不出来
+        if (data !== source) {
+            forget()
+            source = data
+        }
         if (data.size == 0) {
             forget()
             return null

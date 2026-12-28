@@ -284,7 +284,9 @@ internal class LivePicture(private val paint: (Canvas) -> Unit) {
     /** 内容变了：下一帧画之前重录。 */
     fun invalidate() {
         dirty = true
-        frames?.request(this)
+        val frames = frames ?: return
+        // 在屏幕外面等着的，可能刚被挪回来（上面的内容一下子收起来了）又没有别的东西在动：自己请一帧
+        if (queued && !onScreen && isOnScreen()) frames.wake() else frames.request(this)
     }
 
     fun setBounds(left: Int, top: Int, right: Int, bottom: Int) {
@@ -359,6 +361,9 @@ private class LiveFrames private constructor(private val root: View) : ViewTreeO
         if (pending.isEmpty()) askForFrame()
         pending += picture
     }
+
+    /** 在外面等着的有一块回到屏幕上了：走一帧，画之前会补录。 */
+    fun wake() = askForFrame()
 
     /**
      * 请系统走一帧，但不让 [root] 自己失效：只告诉它的上级「里面有东西变了」。[root] 的内容不用重录，

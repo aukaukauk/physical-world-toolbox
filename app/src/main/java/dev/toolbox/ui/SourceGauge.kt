@@ -403,7 +403,8 @@ internal object GaugeMath {
                 same(dots(from) == dots(to)) + moved(13f) { fraction(it[0], 0f, 5f) }
             }
             SourceGauge.LASER -> moved(14f, ::laser)
-            SourceGauge.STEPS -> moved(9f, ::stride)
+            // 按走了几步算：差两步的两头画出来一样，中间两只脚要换一轮
+            SourceGauge.STEPS -> 9f * PI.toFloat() / 2f * abs(from[0] - to[0])
             SourceGauge.BATTERY -> {
                 fun filled(v: FloatArray) = 16f * fraction(v[0], 0f, 100f) > 0.5f
                 same(filled(from) == filled(to)) + moved(16f) { fraction(it[0], 0f, 100f) }

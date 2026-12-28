@@ -28,7 +28,6 @@ import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,11 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -352,26 +348,17 @@ class AltitudeViewModel(
     /**
      * 自动校准：页面在前台、精确位置权限和定位开关都有时调用，取消即停止听卫星。
      * 比现在的参考气压更准时才换上（[Reference.errorMeters]），精度够好、次数够多就结束。
-     * 用户这次自己定过参考气压时不动它；录制中也不动，免得录下的海拔中间跳一截。
-     *
-     * 听了也用不上的时候不开着卫星定位：用户一定下参考气压就结束，不等下一次定位（室内可能一直没有）；录制中先停下，录完接着听。
+     * 用户这次自己定过参考气压时不动它；录制中也不动，免得录下的海拔中间跳一截，但照样听着，录完马上换上准的。
+     * 用户一定下参考气压就结束，不等下一次定位（室内可能一直没有）。
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun autoCalibrate() {
         if (!gnssSupported || controls.value.chosenByUser) return
         controls.first { it.loaded }
-        val estimator = GnssReferenceEstimator()
-        val finished = recorder.state.map { it.isActive }
-            .distinctUntilChanged()
-            .flatMapLatest { recording -> if (recording) emptyFlow() else freshFixes() }
-            .filter { useFix(it, estimator) }
-        merge(finished, controls.filter { it.chosenByUser }).first()
-    }
-
-    /** 从现在起的卫星定位；重放的旧定位、模拟位置不算。 */
-    private fun freshFixes(): Flow<GnssLocation> = flow {
         val start = SystemClock.elapsedRealtimeNanos()
-        emitAll(location.gnssLocations.filter { it.timestampNanos >= start && !it.isMock })
+        val estimator = GnssReferenceEstimator()
+        // 重放的旧定位、模拟位置不算
+        val finished = location.gnssLocations.filter { it.timestampNanos >= start && !it.isMock && useFix(it, estimator) }
+        merge(finished, controls.filter { it.chosenByUser }).first()
     }
 
     /** 自动校准收进一次定位，更准就换上。返回是不是够准了、不用再听。 */

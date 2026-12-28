@@ -86,7 +86,35 @@ class BubbleMotionTest {
         assertFalse(motion.step(START + FRAME, LevelBubble.Hidden).visible)
         assertEquals(-2 * units, motion.step(START + 2 * FRAME, LevelBubble(-2f, 0f, true)).x, 1e-3f)
         // 切走一会儿再回来也一样
+        motion.forget()
         assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
+        // 跑到一半画面停了很久
+        motion.step(START + 3_000_000_000L + FRAME, LevelBubble(1f, 0f, true))
+        assertFalse(motion.atRest)
+        assertEquals(0f, motion.step(START + 5_000_000_000L, LevelBubble(0f, 0f, true)).x, 1e-3f)
+    }
+
+    /** 停稳以后界面不再按帧走；这时置零、从平放换成立着，落点突然变了，气泡照样滑过去，和一直按帧走时一样。 */
+    @Test
+    fun `springs to a target that jumps after a long rest`() {
+        for (target in listOf(LevelBubble(0f, 0f, true), LevelBubble.upright(3f))) {
+            val (rested, busy) = listOf(3_000_000_000L, FRAME * 2).map { pause ->
+                val motion = BubbleMotion()
+                motion.step(START, LevelBubble(2f, 0f, true))
+                motion.step(START + FRAME, LevelBubble(2f, 0f, true))
+                List(120) { i -> motion.step(START + FRAME + pause + i * FRAME, target) }
+            }
+            rested.zip(busy).forEach { (a, b) ->
+                assertEquals(b.x, a.x, 1e-3f)
+                assertEquals(b.y, a.y, 1e-3f)
+            }
+            val (x, y) = target.offset()
+            val (fromX, fromY) = LevelBubble(2f, 0f, true).offset()
+            val whole = hypot(x - fromX, y - fromY)
+            assertTrue(hypot(rested[0].x - fromX, rested[0].y - fromY) < whole * 0.4f)
+            assertEquals(x, rested.last().x, 0.1f)
+            assertEquals(y, rested.last().y, 0.1f)
+        }
     }
 
     @Test

@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.measure.Trajectory
-import kotlinx.coroutines.delay
+import dev.toolbox.core.source.DisplayFrameClock
+import dev.toolbox.core.source.MIN_FRAME_INTERVAL_NANOS
+import dev.toolbox.core.source.NO_FRAME
+import dev.toolbox.core.source.minFrameIntervalNanos
 import kotlinx.coroutines.flow.collectLatest
 
 /*
@@ -407,28 +410,26 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
 }
 
 /**
- * 同 [rememberLoopProgress]，但每秒只更新约 [hz] 次，给一个小点明暗这类一帧只差一点点的循环用：
- * 逐帧更新时，画面上别的都没动，整个屏幕也要每秒画 60 次。更新落在屏幕的帧上；页面上别的东西正在动时，和它画在同一帧里。
+ * 同 [rememberLoopProgress]，给一个小点明暗这类一帧只差一点点的循环用。页面上有曲线在滚时和它同一拍，不为小点多画一帧；
+ * 别的都没动时一秒约 [COARSE_LOOP_HZ] 次，不用为一个小点让整个屏幕每秒画 60 次。
  */
 @Composable
-fun rememberCoarseLoopProgress(periodMillis: Int, hz: Int = 30): State<Float>? {
+fun rememberCoarseLoopProgress(periodMillis: Int): State<Float>? {
     if (ToolboxTheme.motion.reduced) return null
     val progress = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(periodMillis, hz) {
-        // 睡到要更新的那一帧前面一点，再等那一帧
-        val sleep = 1000L / hz - COARSE_LOOP_LEAD_MILLIS
+    LaunchedEffect(periodMillis) {
         val start = withInfiniteAnimationFrameNanos { it }
+        val alone = minFrameIntervalNanos(COARSE_LOOP_HZ)
+        var frame = NO_FRAME
         while (true) {
-            delay(sleep)
-            withInfiniteAnimationFrameNanos { now ->
-                progress.floatValue = ((now - start) / 1_000_000L % periodMillis) / periodMillis.toFloat()
-            }
+            frame = DisplayFrameClock.follow(frame, if (DisplayFrameClock.isDriven()) MIN_FRAME_INTERVAL_NANOS else alone)
+            progress.floatValue = ((frame - start).coerceAtLeast(0L) / 1_000_000L % periodMillis) / periodMillis.toFloat()
         }
     }
     return progress
 }
 
-private const val COARSE_LOOP_LEAD_MILLIS = 8L
+private const val COARSE_LOOP_HZ = 30
 
 /**
  * 平滑读数的图形位置：在每个显示帧的帧时间上求 [trajectory] 的值（见 `core.measure.Trajectory`）。

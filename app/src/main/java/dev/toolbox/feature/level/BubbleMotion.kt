@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.flow.collectLatest
@@ -71,14 +73,24 @@ internal class BubbleMotion {
         get() = !running ||
             (abs(x - targetX) < REST_DISTANCE && abs(y - targetY) < REST_DISTANCE && hypot(vx, vy) < REST_SPEED)
 
-    /** 走到 [nanos] 这一帧，读数指在 [bubble]。第一帧、看不见以后重新出现、隔了很久才来下一帧时直接停在读数上。 */
+    /** 页面看不见了：回来时直接停在读数上，不从原来的地方飞过去。 */
+    fun forget() {
+        running = false
+    }
+
+    /**
+     * 走到 [nanos] 这一帧，读数指在 [bubble]。第一帧、看不见以后重新出现、跑到一半隔了很久才来下一帧时直接停在读数上。
+     *
+     * 停稳以后界面不再按帧走，下一步隔多久都当成只过了一帧：落点突然换了（置零、换放法），照样由弹簧拉过去。
+     */
     fun step(nanos: Long, bubble: LevelBubble): BubblePose {
         if (!bubble.visible) {
             running = false
             return BubblePose.Hidden
         }
         val (nextX, nextY) = bubble.offset()
-        val dt = (nanos - lastNanos) / 1e9
+        val gap = (nanos - lastNanos) / 1e9
+        val dt = if (atRest) minOf(gap, FRAME_SECONDS) else gap
         if (!running || dt > MAX_FRAME_SECONDS) {
             running = true
             upright = bubble.isUpright
@@ -142,6 +154,7 @@ internal class BubbleMotion {
         const val TARGET_SPEED_SECONDS = 0.03
         const val MAX_STEP_SECONDS = 0.004
         const val MAX_FRAME_SECONDS = 0.1
+        const val FRAME_SECONDS = 1.0 / 60
 
         /** 气泡中心最远能到哪：比读数贴边时的位置多一点点。 */
         const val RIM = LevelMath.BUBBLE_MAX_RADIUS + 5.0
@@ -160,6 +173,7 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
     val motion = remember { BubbleMotion() }
     val latest by rememberUpdatedState(trajectory)
     val reduced = ToolboxTheme.motion.reduced
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget() }
     LaunchedEffect(reduced) {
         snapshotFlow { latest() }.collectLatest { current ->
             if (current == null) {

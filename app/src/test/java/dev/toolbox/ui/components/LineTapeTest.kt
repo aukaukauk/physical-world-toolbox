@@ -192,6 +192,18 @@ class LineTapeTest {
         assertTrue("重来了 ${curve.restarts} 次", curve.restarts <= 4)
     }
 
+    /** 记录里换一列看：时间、最低最高、第一个和倒数第三个都一样，中间不一样。 */
+    @Test
+    fun `another column that starts and ends the same still starts over`() {
+        val square = { half: Int -> Feed().apply { repeat(40) { add(it * 250L, if (it % (2 * half) < half) 1f else -1f) }; publish() } }
+        val curve = Curve()
+        for ((note, feed) in listOf("第一列" to square(4), "换到另一列" to square(5))) {
+            val plot = plot(feed.data)
+            curve.sync(feed.data, plot)
+            assertSame(curve, feed.data, plot, note)
+        }
+    }
+
     @Test
     fun `other data, a cleared buffer or a new scale start over`() {
         val random = Random(13)

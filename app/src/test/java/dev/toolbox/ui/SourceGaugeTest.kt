@@ -186,7 +186,7 @@ class SourceGaugeTest {
         ),
         SourceGauge.PROXIMITY to listOf(floatArrayOf(2f), floatArrayOf(2.01f), floatArrayOf(5f)),
         SourceGauge.LASER to listOf(floatArrayOf(843f), floatArrayOf(844f), floatArrayOf(2_000f)),
-        SourceGauge.STEPS to listOf(floatArrayOf(1_000f), floatArrayOf(1_002f), floatArrayOf(1_001f)),
+        SourceGauge.STEPS to listOf(floatArrayOf(1_000f), floatArrayOf(1_000.001f), floatArrayOf(1_002f)),
         SourceGauge.BATTERY to listOf(floatArrayOf(57f), floatArrayOf(57.1f), floatArrayOf(58f)),
     )
 

@@ -271,7 +271,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             sensorKind,
             mode,
             tilt = shownFlat.update(flat, needed = mode == LevelMode.FLAT, nanos = frame.nanos),
-            upright = shownUpright.update(upright, needed = mode == LevelMode.UPRIGHT, nanos = frame.nanos),
+            upright = shownUpright.update(upright, needed = UprightMath.showsEdge(mode, raw.total), nanos = frame.nanos),
             zeroed = zeroed,
         )
     }
