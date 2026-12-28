@@ -142,7 +142,7 @@ private fun rememberRulerDisplay(): RulerDisplay {
 /**
  * 直尺页面（无状态）。
  *
- * 和别的工具页不同：整页都是分类色，刻度一直画到屏幕左右两边，手机边靠着东西就能量，所以不用 `ToolScaffold`
+ * 底色、顶栏和别的工具页一样，只有夹住的那一段是分类色。刻度一直画到屏幕左右两边，手机边靠着东西就能量，所以不用 `ToolScaffold`
  * （它左右留白，内容可以滚动）。顶栏和底部操作行的位置跟别的工具页一样。
  * 左边一排厘米，右边一排英寸，不用切换单位。拖动时手指不用按在线上：按在哪都行，动的是离得近的那条，不挡住要对的位置。
  */
@@ -153,7 +153,7 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
     val motion = ToolboxTheme.motion
     val calibrating = state.draftPxPerMm != null
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-    Box(modifier.fillMaxSize().background(tint)) {
+    Box(modifier.fillMaxSize().background(ToolboxTheme.colors.background)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
             ToolTopBar(
                 title = stringResource(R.string.tool_ruler),
@@ -165,7 +165,7 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
                 onInfo = { showInfo = true },
                 infoContentDescription = stringResource(R.string.ruler_show_info),
             )
-            // 两种画法都没有自己的底色：旧的先淡出，新的再淡入，底下始终是整页的分类色
+            // 两种画法都没有自己的底色：旧的先淡出，新的再淡入，底下始终是页面的底色
             AnimatedContent(
                 targetState = calibrating,
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -226,10 +226,11 @@ private fun CalibrationActions(scale: RulerScale?, actions: RulerActions) {
     )
 }
 
-/** 量长度：左右两排刻度，两条横线夹住要量的东西，中间垫一层半透明的白，读数在两条线中间。 */
+/** 量长度：左右两排刻度，两条横线夹住要量的东西，中间垫一层分类色，读数在两条线中间。 */
 @Composable
 private fun LengthPane(state: RulerUiState, onMoveEdge: (RulerEdge, Float) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val colors = ToolboxTheme.colors
+    val tint = Category.OTHER.color.container
     val density = LocalDensity.current
     val zero = with(density) { ZeroInset.toPx() }
     val area = constraints.maxHeight.toFloat()
@@ -286,7 +287,7 @@ private fun LengthPane(state: RulerUiState, onMoveEdge: (RulerEdge, Float) -> Un
         val top = zero + topMm * pxPerMm
         val bottom = zero + bottomMm * pxPerMm
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Glass, Offset(0f, top), Size(size.width, bottom - top))
+            drawRect(tint, Offset(0f, top), Size(size.width, bottom - top))
             rows.forEachIndexed { side, ticks ->
                 val left = side == 0
                 ticks.forEach { tick ->
@@ -365,6 +366,7 @@ private fun CardPane(draftPxPerMm: Float?, onDraft: (Float) -> Unit) {
     if (draftPxPerMm != null) last[0] = draftPxPerMm
     val pxPerMm = last[0]
     val colors = ToolboxTheme.colors
+    val tint = Category.OTHER.color.container
     val typography = ToolboxTheme.typography
     val latest by rememberUpdatedState(pxPerMm)
     val resize by rememberUpdatedState(onDraft)
@@ -395,7 +397,7 @@ private fun CardPane(draftPxPerMm: Float?, onDraft: (Float) -> Unit) {
             val line = LineWidth.toPx()
             val outer = Size(card.width + line, card.height + line)
             val visible = min(size.height, top + card.height)
-            drawRoundRect(Glass, Offset(left, top), card, corner)
+            drawRoundRect(tint, Offset(left, top), card, corner)
             drawRoundRect(colors.ink, Offset(left - line / 2f, top - line / 2f), outer, corner, Stroke(line))
             grip(colors.ink, min(visible + line / 2f, size.height - GripHeight.toPx()))
         }
@@ -470,9 +472,6 @@ private fun tickAlpha(level: TickLevel): Float = when (level) {
     TickLevel.HALF -> 0.8f
     else -> 0.5f
 }
-
-/** 夹住的那一段和卡片框里垫的半透明白。 */
-private val Glass = Color.White.copy(alpha = 0.38f)
 
 /** 零刻度离直尺区顶边：给「0」留半个字高。 */
 private val ZeroInset = 16.dp
