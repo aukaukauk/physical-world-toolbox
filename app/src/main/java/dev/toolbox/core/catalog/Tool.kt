@@ -10,7 +10,7 @@ import dev.toolbox.core.permission.AppPermission
 enum class ToolId {
     // 光学
     LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, FLICKER_DETECTOR, LASER_DISTANCE,
-    FLASHLIGHT, COLOR_GENERATOR, STROBE,
+    FLASH, COLOR_GENERATOR,
     BARCODE, QR_TRANSFER, TEXT_BOARD,
 
     // 声学

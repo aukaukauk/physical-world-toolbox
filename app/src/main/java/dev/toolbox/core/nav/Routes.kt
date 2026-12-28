@@ -36,9 +36,8 @@ object Routes {
     const val COLOR_TEMP = "tool/color_temp"
     const val FLICKER = "tool/flicker"
     const val LASER_DISTANCE = "tool/laser_distance"
-    const val TORCH = "tool/torch"
+    const val FLASH = "tool/flash"
     const val COLOR_GEN = "tool/color_gen"
-    const val STROBE = "tool/strobe"
     const val BARCODE = "tool/barcode"
     const val QR_TRANSFER = "tool/qr_transfer"
     const val TEXT_BOARD = "tool/text_board"
@@ -166,9 +165,8 @@ object Routes {
         ToolId.COLOR_PICKER -> COLOR_PICK
         ToolId.COLOR_TEMPERATURE -> COLOR_TEMP
         ToolId.FLICKER_DETECTOR -> FLICKER
-        ToolId.FLASHLIGHT -> TORCH
+        ToolId.FLASH -> FLASH
         ToolId.COLOR_GENERATOR -> COLOR_GEN
-        ToolId.STROBE -> STROBE
         ToolId.PITCH -> PITCH
         ToolId.VOICE_PITCH -> VOICE_PITCH
         ToolId.OSCILLOSCOPE -> SCOPE

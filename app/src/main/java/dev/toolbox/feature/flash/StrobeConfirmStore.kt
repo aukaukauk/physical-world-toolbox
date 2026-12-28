@@ -1,4 +1,4 @@
-package dev.toolbox.feature.strobe
+package dev.toolbox.feature.flash
 
 import android.content.Context
 import androidx.core.content.edit

@@ -227,12 +227,10 @@
     <string name="tool_flicker_detector_blurb">灯与屏幕的闪烁频率</string>
     <string name="tool_laser_distance">激光测距</string>
     <string name="tool_laser_distance_blurb">到墙或物体有多远</string>
-    <string name="tool_flashlight">手电</string>
-    <string name="tool_flashlight_blurb">常亮与摩尔斯码</string>
+    <string name="tool_flash">闪光</string>
+    <string name="tool_flash_blurb">频闪与摩斯电码</string>
     <string name="tool_color_generator">颜色发生器</string>
     <string name="tool_color_generator_blurb">纯色屏幕补光与验屏</string>
-    <string name="tool_strobe">频闪灯</string>
-    <string name="tool_strobe_blurb">用定频闪光观测转动</string>
     <string name="tool_barcode">条码生成</string>
     <string name="tool_barcode_blurb">二维码与一维码</string>
     <string name="tool_qr_transfer">二维码传输</string>

@@ -78,7 +78,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(13, 12, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(12, 12, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -98,8 +98,8 @@ class CategoryModelTest {
     @Test
     fun `header counts come from the catalog`() {
         val light = state(Category.LIGHT_COLOR).header
-        assertEquals(13, light.total)
-        assertEquals(listOf(5, 8), light.parts.map { it.count })
+        assertEquals(12, light.total)
+        assertEquals(listOf(5, 7), light.parts.map { it.count })
         assertEquals(listOf(6, 6), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
@@ -120,7 +120,7 @@ class CategoryModelTest {
                 else -> error("unexpected string $id")
             }
         }
-        assertEquals("13 个工具 · 5 个测量，8 个发出", text)
+        assertEquals("12 个工具 · 5 个测量，7 个发出", text)
     }
 
     // ── 工具卡 ──
@@ -149,7 +149,7 @@ class CategoryModelTest {
     fun `the first seven light tools open, the camera ones need a back camera`() {
         val firstSeven = setOf(
             ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE,
-            ToolId.FLICKER_DETECTOR, ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE,
+            ToolId.FLICKER_DETECTOR, ToolId.FLASH, ToolId.COLOR_GENERATOR,
         )
         assertTrue(
             cards(Category.LIGHT_COLOR).filterKeys { it in firstSeven }.values.all { it.status == ToolCardStatus.READY },

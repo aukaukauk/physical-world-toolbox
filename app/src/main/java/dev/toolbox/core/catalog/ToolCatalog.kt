@@ -95,19 +95,13 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.TOF)),
             implemented = true,
         ),
-        // 手电筒模式（CameraManager.setTorchMode）不需要相机权限
+        // 闪光灯或屏幕，屏幕总是有，所以不设硬件要求；用闪光灯（CameraManager.setTorchMode）也不需要相机权限
         Tool(
-            ToolId.FLASHLIGHT, R.string.tool_flashlight, R.string.tool_flashlight_blurb, LIGHT_COLOR, E,
-            requires = listOf(needs(Hardware.FLASH)),
+            ToolId.FLASH, R.string.tool_flash, R.string.tool_flash_blurb, LIGHT_COLOR, E,
             implemented = true,
         ),
         Tool(
             ToolId.COLOR_GENERATOR, R.string.tool_color_generator, R.string.tool_color_generator_blurb, LIGHT_COLOR, E,
-            implemented = true,
-        ),
-        // 闪光灯或屏幕，屏幕总是有，所以不设硬件要求；用闪光灯也不需要相机权限
-        Tool(
-            ToolId.STROBE, R.string.tool_strobe, R.string.tool_strobe_blurb, LIGHT_COLOR, E,
             implemented = true,
         ),
         Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E, implemented = true),
@@ -411,7 +405,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
-                    ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
+                    ToolId.FLASH, ToolId.COLOR_GENERATOR, ToolId.BARCODE,
                     ToolId.QR_TRANSFER, ToolId.TEXT_BOARD,
                     // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
                     ToolId.IR_REMOTE, ToolId.IR_SHUTTER,

@@ -4,7 +4,6 @@ import android.content.Context
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -29,7 +28,7 @@ enum class TorchFailure {
     ERROR,
 }
 
-/** 一次开 / 关的结果。[Done.elapsedNanos] 是这次系统调用花的时间，频闪灯用它估计闪光灯能跟上的频率。 */
+/** 一次开 / 关的结果。[Done.elapsedNanos] 是这次系统调用花的时间，频闪用它估计闪光灯能跟上的频率。 */
 sealed interface TorchResult {
     data class Done(val elapsedNanos: Long) : TorchResult
     data class Failed(val reason: TorchFailure) : TorchResult
@@ -39,13 +38,11 @@ sealed interface TorchResult {
 }
 
 /**
- * 手电筒模式（`CameraManager.setTorchMode`）：不打开相机、不需要相机权限。手电和频闪灯的闪光灯模式共用。
+ * 手电筒模式（`CameraManager.setTorchMode`）：不打开相机、不需要相机权限。「闪光」用。
  *
  * - 用第一个有闪光灯的摄像头，优先后置。
  * - [lit] 是系统回调报告的实际状态（不是我们以为的状态）；[available] 为 false 表示系统说现在点不了（相机被占用）。
  *   本 app 刚放掉的相机还没关好的那一小会儿（刚离开相机工具）不算：那是暂时的，过了这段还点不了才变 false。
- * - Android 13 起、设备支持多档亮度（`FLASH_INFO_STRENGTH_MAXIMUM_LEVEL` > 1）时，[maxStrengthLevel] > 1，
- *   [setOn] 可以带亮度档。
  * - [setOn] 里的系统调用是阻塞的（一般几毫秒），在后台线程调用。所有开关串行执行（同一把锁）。
  *   刚离开相机工具时开灯可能要等相机关好再试一次（最多约 1 s），等的时候不占着锁。
  * - **关灯不会被晚到的开灯盖掉**：开灯前先拿凭证 [claim]，开灯时带上；[off] 会让之前的凭证全部作废。
@@ -59,23 +56,8 @@ class TorchController(context: Context) {
     private val manager: CameraManager? = context.getSystemService(CameraManager::class.java)
     private val executor = ContextCompat.getMainExecutor(context)
 
-    /** 点灯用的摄像头；本机没有闪光灯时为 null。 */
-    val cameraId: String?
-
-    /** 亮度档数；1 表示只能开关。 */
-    val maxStrengthLevel: Int
-
-    /** 系统默认的亮度档。 */
-    val defaultStrengthLevel: Int
-
-    init {
-        // 一般已经由 CameraWarmup 在后台线程读好了；没读好就在这里读（几次系统调用）
-        val info = flashInfo(manager)
-        cameraId = info.cameraId
-        maxStrengthLevel = info.maxStrengthLevel
-        defaultStrengthLevel = info.defaultStrengthLevel
-        Log.i(TAG, "camera=$cameraId levels=$maxStrengthLevel default=$defaultStrengthLevel")
-    }
+    /** 点灯用的摄像头；本机没有闪光灯时为 null。一般已经由 CameraWarmup 在后台线程读好了；没读好就在这里读（几次系统调用）。 */
+    val cameraId: String? = flashInfo(manager).cameraId
 
     val hasFlash: Boolean get() = cameraId != null
 
@@ -170,11 +152,11 @@ class TorchController(context: Context) {
             CameraArbiter.torchOff(this)
             return TorchResult.Done(0L)
         }
-        setOnLocked(false, null)
+        setOnLocked(false)
     }
 
     /**
-     * 开或关。[level] 只在开、而且设备支持多档亮度时有用；为 null 用默认档。
+     * 开或关，亮度用系统默认的一档。
      * [claim] 给了且已作废（之后调用过 [off]）时不开灯，返回 [TorchResult.Revoked]。
      * 系统调用是阻塞的，在后台线程用。
      *
@@ -182,11 +164,11 @@ class TorchController(context: Context) {
      * 再试一次（[retryWhileCameraCloses]）。等的时候不占着锁；这期间关过灯（[off]）就作废，不再点。
      * [TorchResult.Done.elapsedNanos] 只算点亮的那一次系统调用，不含等待。
      */
-    suspend fun setOn(on: Boolean, level: Int? = null, claim: Long? = null): TorchResult {
+    suspend fun setOn(on: Boolean, claim: Long? = null): TorchResult {
         val seenReports = availableReports.value
         val (ticket, first) = synchronized(lock) {
             if (on && claim != null && claim != generation) return TorchResult.Revoked
-            generation to setOnLocked(on, level)
+            generation to setOnLocked(on)
         }
         if (!on) return first
         return retryWhileCameraCloses(first, CameraArbiter.closingLeftMillis(), availableReports, seenReports) {
@@ -194,23 +176,19 @@ class TorchController(context: Context) {
                 if (ticket != generation) {
                     TorchResult.Revoked
                 } else {
-                    setOnLocked(true, level).also { Log.i(TAG, "相机关好后再开一次灯：$it") }
+                    setOnLocked(true).also { Log.i(TAG, "相机关好后再开一次灯：$it") }
                 }
             }
         }
     }
 
-    private fun setOnLocked(on: Boolean, level: Int?): TorchResult {
+    private fun setOnLocked(on: Boolean): TorchResult {
         val id = cameraId ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
         val m = manager ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
         if (on && (closed || !CameraArbiter.torchLit(this))) return TorchResult.Failed(TorchFailure.IN_USE)
         val start = System.nanoTime()
         return try {
-            if (on && level != null && maxStrengthLevel > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                m.turnOnTorchWithStrengthLevel(id, level.coerceIn(1, maxStrengthLevel))
-            } else {
-                m.setTorchMode(id, on)
-            }
+            m.setTorchMode(id, on)
             commandedOn = on
             if (on) _preempted.value = false else CameraArbiter.torchOff(this)
             TorchResult.Done(System.nanoTime() - start)
@@ -253,8 +231,8 @@ class TorchController(context: Context) {
         Log.i(TAG, "close")
     }
 
-    /** 点灯用的摄像头和亮度档。整个进程不变，读一次缓存起来。 */
-    internal class FlashInfo(val cameraId: String?, val maxStrengthLevel: Int, val defaultStrengthLevel: Int)
+    /** 点灯用的摄像头。整个进程不变，读一次缓存起来。 */
+    internal class FlashInfo(val cameraId: String?)
 
     internal companion object {
         private const val TAG = "TorchController"
@@ -270,8 +248,6 @@ class TorchController(context: Context) {
         fun flashInfo(manager: CameraManager?): FlashInfo {
             cached?.let { return it }
             var id: String? = null
-            var max = 1
-            var default = 1
             var complete = manager != null
             try {
                 val candidates = manager?.cameraIdList.orEmpty().mapNotNull { cid ->
@@ -280,13 +256,7 @@ class TorchController(context: Context) {
                 }
                 val pick = candidates.firstOrNull { it.second.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
                     ?: candidates.firstOrNull()
-                if (pick != null) {
-                    id = pick.first
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        max = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
-                        default = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL) ?: max
-                    }
-                }
+                id = pick?.first
             } catch (e: CameraAccessException) {
                 complete = false
                 Log.w(TAG, "读不到摄像头列表", e)
@@ -294,8 +264,7 @@ class TorchController(context: Context) {
                 complete = false
                 Log.w(TAG, "读不到摄像头特性", e)
             }
-            val maxLevel = max.coerceAtLeast(1)
-            val info = FlashInfo(id, maxLevel, default.coerceIn(1, maxLevel))
+            val info = FlashInfo(id)
             // 读失败（相机服务一时不可用）不缓存，下次再读
             if (complete) cached = info
             return info

@@ -153,7 +153,7 @@ fun ToggleHaptic(on: Boolean, origin: String) {
     LaunchedEffect(on) {
         if (on != last[0]) {
             last[0] = on
-            // 退到后台时页面自己关掉（手电、频闪、发声）：用户不在看，不振
+            // 退到后台时页面自己关掉（闪光、发声）：用户不在看，不振
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 haptics.perform(if (on) HapticKind.TOGGLE_ON else HapticKind.TOGGLE_OFF, origin)
             }

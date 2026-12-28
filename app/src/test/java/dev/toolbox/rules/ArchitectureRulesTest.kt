@@ -50,8 +50,6 @@ class ArchitectureRulesTest {
 
     @Test
     fun `feature flows avoid fixed sample intervals, unapproved eager sharing and direct SensorManager`() {
-        // TorchViewModel 仅合并内存中的本地 StateFlow，不订阅传感器，且在 onCleared 中释放手电控制器。
-        val eagerAllowlist = setOf("src/main/java/dev/toolbox/feature/torch/TorchViewModel.kt")
         val sensorManagerAllowlist = setOf(
             "src/main/java/dev/toolbox/feature/sensorlist/SensorListRoute.kt",
             "src/main/java/dev/toolbox/feature/sensorlist/SensorListViewModel.kt",
@@ -68,7 +66,7 @@ class ArchitectureRulesTest {
                 if (sampleRx.containsMatchIn(line)) {
                     violations += "$path:${idx + 1} 禁止使用 Flow.sample(...)，请改用 perFrame()/smoothPerFrame()"
                 }
-                if (path !in eagerAllowlist && eagerRx.containsMatchIn(line)) {
+                if (eagerRx.containsMatchIn(line)) {
                     violations += "$path:${idx + 1} 禁止使用 SharingStarted.Eagerly，请改用 stateInScreen(...)"
                 }
                 if (path !in sensorManagerAllowlist && sensorRx.containsMatchIn(line)) {

@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +67,6 @@ internal val LocalFloatingActions = staticCompositionLocalOf { false }
  *
  * @param recordDot 文字前加录制圆点；进行中时圆点变成圆角方块（停止），和圆角用同一个弹簧。
  * @param textKey 文字的种类。变了才做文字过渡；同一种类里文字怎么变都原地更新。
- * @param instant 底色和文字色立刻换，不过渡：按下去效果马上就看得到的开关（手电）用，圆角照常变形。
  *   文字也要立刻换时，[textKey] 传一个开关时不变的值。
  */
 @Composable
@@ -82,11 +80,10 @@ fun PrimaryActionButton(
     recordDot: Boolean = false,
     enabled: Boolean = true,
     textKey: Any? = active,
-    instant: Boolean = false,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    val colorSpec: FiniteAnimationSpec<Color> = if (instant) snap() else motion.controlColor()
+    val colorSpec: FiniteAnimationSpec<Color> = motion.controlColor()
     // 底色、圆角、圆点形状、阴影的轮廓都在绘制阶段读（graphicsLayer / drawBehind）：变形的那几百毫秒里只重画，不重组按钮
     val container = animateColorAsState(
         targetValue = when {
