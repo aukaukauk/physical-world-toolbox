@@ -6,10 +6,16 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -32,6 +38,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -57,9 +64,13 @@ import kotlinx.coroutines.flow.map
 /*
  * 页面转场（打开、关闭工具和页面）。
  *
- * - 从卡片打开：页面从那张卡片的位置和大小展开到整屏（容器变换）。圆角从卡片的圆角变成直角，卡片的颜色被页面盖住，
- *   页面内容按卡片宽度缩小后淡入。关闭时反过来，页面收回卡片里。
- * - 找不到卡片（应用刚启动的第一页、配置变化后重建、卡片已经滚出屏幕）：整屏横向滑动，下面那页错开四分之一并稍微压暗。
+ * 只有两种，看点的是什么：
+ * - 成格的卡片（首页的读数和分类色块、分类页的工具卡、数据源格子）：页面从那张卡片展开到整屏，关闭时收回卡片（容器变换）。
+ *   卡片的底色先铺满容器、盖掉卡片上的字，再退掉露出页面，两边的字不重叠；圆角从卡片的圆角变成直角。
+ *   下面那页原地不动、稍微压暗，展开的这一块才看得出边。
+ * - 其余（通栏的列表行、设置项、按钮和图标，以及找不到卡片时：配置变化后重建、卡片已经滚出屏幕）：
+ *   整屏从右侧滑入，下面那页错开四分之一，压暗的程度和上面一样。
+ * - 转场里每帧只改图层的位置、缩放、透明度和裁剪，不重新排版，不用模糊和阴影；停下以后没有任何开销。
  * - 返回只走系统的返回手势（和返回键）：系统显示它自己的返回提示，松手后才返回，页面照常收回卡片或横滑出去。
  *   不做「页面跟着手指缩」的预测性返回（清单里关掉了 enableOnBackInvokedCallback），免得和系统手势打架。
  * - 「减少动态效果」打开时没有转场。
@@ -76,15 +87,20 @@ object PageMotion {
     /** 整屏横向滑动：临界阻尼、不回弹。约 170 ms 走完九成，300 ms 走完 99%；被打断时带着速度接着走。 */
     val SlideStiffness = 450f
 
-    /** 卡片 ↔ 页面的容器变换：轻微欠阻尼（约 1% 的回弹，看不出来，但落位更利落）。 */
-    val ContainerStiffness = 380f
-    const val ContainerDamping = 0.9f
+    /**
+     * 卡片 ↔ 页面的容器变换：左右和上下各走一根弹簧。展开时宽先到、高跟上，像把卡片拉开；收回时高先收、宽跟上，
+     * 很快就变回卡片的比例。展开不回弹（到屏幕边就停），收回带约 1% 的回弹，落位更利落。
+     */
+    const val ContainerFastStiffness = 600f
+    const val ContainerSlowStiffness = 450f
+    const val ContainerOpenDamping = 1f
+    const val ContainerCloseDamping = 0.86f
 
     /** 滑动时下面那页错开的比例。 */
     const val Parallax = 0.25f
 
-    /** 滑动时压在下面那页上的颜色。 */
-    val Veil = Color(0x14000000)
+    /** 压在下面那页上的颜色，两种转场一样。 */
+    val Veil = Color(0x1F000000)
 
     /** 转场结束后才出现的内容（相机画面）淡入、离开时盖回占位的时长。 */
     const val ContentFadeMillis = 150
@@ -92,14 +108,82 @@ object PageMotion {
     fun <T> slide(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
         spring(Spring.DampingRatioNoBouncy, SlideStiffness, visibilityThreshold)
 
-    fun <T> container(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
-        spring(ContainerDamping, ContainerStiffness, visibilityThreshold)
+    internal val ContainerOpen = SidesSpring(
+        horizontal = FloatSpringSpec(ContainerOpenDamping, ContainerFastStiffness, BoundsThreshold),
+        vertical = FloatSpringSpec(ContainerOpenDamping, ContainerSlowStiffness, BoundsThreshold),
+    )
+    internal val ContainerClose = SidesSpring(
+        horizontal = FloatSpringSpec(ContainerCloseDamping, ContainerSlowStiffness, BoundsThreshold),
+        vertical = FloatSpringSpec(ContainerCloseDamping, ContainerFastStiffness, BoundsThreshold),
+    )
 
     /** 相机画面这类晚到的内容的淡入淡出；「减少动态效果」时直接切换。 */
     fun <T> contentFade(reduced: Boolean): FiniteAnimationSpec<T> =
         if (reduced) snap() else tween(ContentFadeMillis, easing = LinearEasing)
 
     internal val SlideOffset: FiniteAnimationSpec<IntOffset> = slide(IntOffset.VisibilityThreshold)
+}
+
+/** 容器边界差到多少像素以内算到位。 */
+private const val BoundsThreshold = 0.5f
+
+/**
+ * 矩形的弹簧：左右两边用 [horizontal]，上下两边用 [vertical]。
+ * 自带的 `spring<Rect>` 四条边只能同快同慢；中途被打断时和它一样带着速度接着走。
+ */
+internal class SidesSpring(
+    private val horizontal: FloatSpringSpec,
+    private val vertical: FloatSpringSpec,
+) : FiniteAnimationSpec<Rect> {
+    override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<Rect, V>): VectorizedFiniteAnimationSpec<V> {
+        @Suppress("UNCHECKED_CAST") // Rect 的向量就是（左、上、右、下）四维
+        return Vectorized(horizontal, vertical) as VectorizedFiniteAnimationSpec<V>
+    }
+
+    private class Vectorized(
+        private val x: FloatSpringSpec,
+        private val y: FloatSpringSpec,
+    ) : VectorizedFiniteAnimationSpec<AnimationVector4D> {
+
+        override fun getValueFromNanos(
+            playTimeNanos: Long,
+            initialValue: AnimationVector4D,
+            targetValue: AnimationVector4D,
+            initialVelocity: AnimationVector4D,
+        ) = AnimationVector4D(
+            x.getValueFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            y.getValueFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            x.getValueFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            y.getValueFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+        )
+
+        override fun getVelocityFromNanos(
+            playTimeNanos: Long,
+            initialValue: AnimationVector4D,
+            targetValue: AnimationVector4D,
+            initialVelocity: AnimationVector4D,
+        ) = AnimationVector4D(
+            x.getVelocityFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            y.getVelocityFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            x.getVelocityFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            y.getVelocityFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+        )
+
+        override fun getDurationNanos(
+            initialValue: AnimationVector4D,
+            targetValue: AnimationVector4D,
+            initialVelocity: AnimationVector4D,
+        ): Long = maxOf(
+            maxOf(
+                x.getDurationNanos(initialValue.v1, targetValue.v1, initialVelocity.v1),
+                x.getDurationNanos(initialValue.v3, targetValue.v3, initialVelocity.v3),
+            ),
+            maxOf(
+                y.getDurationNanos(initialValue.v2, targetValue.v2, initialVelocity.v2),
+                y.getDurationNanos(initialValue.v4, targetValue.v4, initialVelocity.v4),
+            ),
+        )
+    }
 }
 
 /**
@@ -109,13 +193,14 @@ object PageMotion {
 @Stable
 class PageTransitions(internal val scope: SharedTransitionScope) {
 
-    /** 当前组合里带 [sharedCard] 的卡片：键 → 个数、圆角（px）、圆角的平滑度。只在主线程读写。 */
+    /** 当前组合里带 [sharedCard] 的卡片：键 → 个数、圆角（px）、圆角的平滑度、底色。只在主线程读写。 */
     private val cardCounts = HashMap<String, Int>()
     private val cardRadii = HashMap<String, Float>()
     private val cardSmoothings = HashMap<String, Float>()
+    private val cardColors = HashMap<String, Color>()
 
-    /** SharedTransitionLayout 的宽度（px），用来按页面缩小的程度算圆角。 */
-    internal var rootWidth: Float = 0f
+    /** SharedTransitionLayout 的大小（px），用来按页面缩小的程度算圆角。 */
+    internal var rootSize: Size = Size.Zero
 
     /**
      * 本次转场里展开或收起的那一页（上面那页）的键；不走容器变换时为 null。导航图在选转场时设置。
@@ -135,10 +220,11 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
     /** 现在有没有这个键的卡片（打开页面时据此决定用容器变换还是横向滑动）。 */
     fun hasCard(key: String): Boolean = (cardCounts[key] ?: 0) > 0
 
-    internal fun addCard(key: String, radiusPx: Float, smoothing: Float) {
+    internal fun addCard(key: String, radiusPx: Float, smoothing: Float, color: Color) {
         cardCounts[key] = (cardCounts[key] ?: 0) + 1
         cardRadii[key] = radiusPx
         cardSmoothings[key] = smoothing
+        cardColors[key] = color
     }
 
     internal fun removeCard(key: String) {
@@ -150,12 +236,18 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
 
     internal fun cardSmoothing(key: String): Float = cardSmoothings[key] ?: 0f
 
-    internal val boundsTransform = BoundsTransform { _, _ -> PageMotion.container(Rect.VisibilityThreshold) }
+    internal fun cardColor(key: String): Color = cardColors[key] ?: Color.Transparent
+
+    /** 变大是展开，变小是收回。 */
+    internal val boundsTransform = BoundsTransform { from, to ->
+        if (to.height >= from.height) PageMotion.ContainerOpen else PageMotion.ContainerClose
+    }
 
     internal fun clipFor(key: String, rampPx: Float): SharedTransitionScope.OverlayClip = MorphClip(key, rampPx)
 
     /**
-     * 容器的圆角：按当前边界比整屏窄了多少插值，整屏时为 0（直角），窄了 [rampPx] 以上就是卡片的圆角。
+     * 容器的圆角：按当前边界比整屏小了多少插值（宽和高里差得多的那个，通栏的卡片一开始就和屏幕差不多宽），
+     * 整屏时为 0（直角），小了 [rampPx] 以上就是卡片的圆角。
      * 卡片和页面两边用同一个公式，所以在同一个边界上圆角一致；读的是每帧的边界，不触发重组。
      * 圆角和卡片的形状一样是平滑圆角（平滑度取卡片形状的），收回卡片的最后一帧和卡片自己的轮廓完全重合，不会跳一下。
      */
@@ -168,7 +260,7 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
             layoutDirection: LayoutDirection,
             density: Density,
         ): Path {
-            val shrink = (rootWidth - bounds.width).coerceAtLeast(0f)
+            val shrink = maxOf(rootSize.width - bounds.width, rootSize.height - bounds.height, 0f)
             val t = if (rampPx > 0f) (shrink / rampPx).coerceIn(0f, 1f) else 1f
             val radius = cardRadius(key) * t
             return path.update(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, cardSmoothing(key))
@@ -373,7 +465,7 @@ private object AlwaysFalse : State<Boolean> {
     override val value: Boolean get() = false
 }
 
-/** 圆角从 0 长到卡片圆角所需的「比整屏窄多少」。 */
+/** 圆角从 0 长到卡片圆角所需的「比整屏小多少」。 */
 private val CornerRamp = 64.dp
 
 /** 读圆角大小时假设的卡片尺寸（px），只对百分比圆角有影响。 */
@@ -384,11 +476,13 @@ private val CornerProbeSize = Size(400f, 400f)
  *
  * - [key] 用目标页面的路由（`Routes.tool(id)`、`Routes.category(c)`、`Routes.dataSource(key)`），为 null 时什么也不做
  *   （例如还没实现的工具）。同一屏上不要有两张同键的卡片。
- * - [shape] 是卡片的形状（`ToolboxTheme.shapes.card` 这类圆角矩形），转场时页面的圆角从它的圆角开始变。
+ * - [shape] 是卡片的形状（`ToolboxTheme.shapes.card` 这类圆角矩形），转场时页面的圆角从它的圆角开始变；
+ *   [color] 是卡片的底色，展开的开头和收回的末尾由它铺满容器。
+ * - 只给成格的卡片用；通栏的列表行、设置项和按钮不加，从那里打开的页面整屏滑入。
  * - 放在卡片修饰符链的最前面（在 clip、background、点击之前），这样整张卡片（连底色和形状）都参与变换。
  *   外边距（列表行之间的 padding）放在它前面，不算进卡片。
  */
-fun Modifier.sharedCard(key: String?, shape: Shape): Modifier =
+fun Modifier.sharedCard(key: String?, shape: Shape, color: Color): Modifier =
     if (key == null) this else this then Modifier.composed {
         val transitions = LocalPageTransitions.current
         val page = LocalPageVisibilityScope.current
@@ -398,8 +492,8 @@ fun Modifier.sharedCard(key: String?, shape: Shape): Modifier =
         val radiusPx = (shape as? CornerBasedShape)?.topStart?.toPx(CornerProbeSize, density) ?: 0f
         // 普通圆角（RoundedCornerShape）按平滑度 0 处理，转场里的圆角和卡片一样
         val smoothing = (shape as? SmoothCornerShape)?.smoothing ?: 0f
-        DisposableEffect(transitions, key, radiusPx, smoothing) {
-            transitions.addCard(key, radiusPx, smoothing)
+        DisposableEffect(transitions, key, radiusPx, smoothing, color) {
+            transitions.addCard(key, radiusPx, smoothing, color)
             onDispose { transitions.removeCard(key) }
         }
         val clip = remember(transitions, key, density) { transitions.clipFor(key, with(density) { CornerRamp.toPx() }) }
@@ -411,15 +505,16 @@ fun Modifier.sharedCard(key: String?, shape: Shape): Modifier =
                 enter = EnterTransition.None,
                 exit = ExitTransition.None,
                 boundsTransform = transitions.boundsTransform,
-                // 卡片按变换中的大小重新排版：底色和圆角始终铺满容器（卡片内容少，重排很便宜）
-                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                // 只缩放、不重排：容器的底色由页面那边的 cardCover 铺
+                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
                 clipInOverlayDuringTransition = clip,
             )
         }
     }
 
 /**
- * 页面这一边：整页按卡片宽度缩放（不重排，页面再重也只是缩放绘制），打开时淡入、关闭时最后才淡出，盖在卡片上面。
+ * 页面这一边：整页按卡片宽度缩放（不重排，页面再重也只是缩放绘制），盖在卡片上面，页面上再盖一层卡片的底色。
+ * 打开时这层底色先盖掉卡片上的字，跟着退掉露出页面；关闭时先盖住页面，收到卡片大小再淡出，露出卡片上的字。
  * 由导航图给每个目的地加上；没有同键卡片时什么也不做。
  */
 fun Modifier.sharedPage(key: String?): Modifier =
@@ -429,21 +524,43 @@ fun Modifier.sharedPage(key: String?): Modifier =
         if (transitions == null || page == null || ToolboxTheme.motion.reduced) return@composed Modifier
         val density = LocalDensity.current
         val clip = remember(transitions, key, density) { transitions.clipFor(key, with(density) { CornerRamp.toPx() }) }
+        val cover = page.transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) {
+                    tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing)
+                } else {
+                    tween(CoverInMillis, delayMillis = CoverInDelayMillis, easing = LinearEasing)
+                }
+            },
+            label = "cardCover",
+        ) { if (it == EnterExitState.Visible) 0f else 1f }
+        val covered = Modifier.drawWithContent {
+            drawContent()
+            // 只在绘制阶段读，不重组；横滑时没有卡片，不盖
+            val alpha = cover.value
+            if (alpha > 0f && transitions.activeKey == key) drawRect(transitions.cardColor(key), alpha = alpha)
+        }
         with(transitions.scope) {
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key, transitions.contentConfig),
                 animatedVisibilityScope = page,
-                enter = fadeIn(tween(PageFadeInMillis)),
+                enter = fadeIn(tween(PageFadeInMillis, easing = LinearEasing)),
                 // 关闭时先让页面缩回去，快到卡片时再淡出露出卡片
                 exit = fadeOut(tween(PageFadeOutMillis, delayMillis = PageFadeOutDelayMillis)),
                 boundsTransform = transitions.boundsTransform,
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
                 zIndexInOverlay = 1f,
                 clipInOverlayDuringTransition = clip,
-            )
+            ).then(covered)
         }
     }
 
-private const val PageFadeInMillis = 150
-private const val PageFadeOutMillis = 120
+/** 打开：页面（被底色盖着）淡入盖掉卡片上的字，然后底色退掉。 */
+private const val PageFadeInMillis = 50
+private const val CoverOutMillis = 130
+
+/** 关闭：底色先盖住页面，容器收到卡片大小时再一起淡出。 */
+private const val CoverInDelayMillis = 60
+private const val CoverInMillis = 120
 private const val PageFadeOutDelayMillis = 200
+private const val PageFadeOutMillis = 100

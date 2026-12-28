@@ -118,7 +118,7 @@ fun ReadingCard(
     Column(
         modifier = (if (metrics != null) Modifier.layoutId(metrics) else Modifier)
             .then(modifier)
-            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card, container).pressable(onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick) else Modifier)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 12.dp),

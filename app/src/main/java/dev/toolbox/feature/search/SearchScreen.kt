@@ -96,7 +96,6 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.rememberPageSettled
-import dev.toolbox.ui.theme.sharedCard
 
 /** 搜索页入口。签名固定，导航图直接调用；首页右上角的搜索按钮打开这一页。 */
 @Composable
@@ -366,7 +365,6 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
     )
     val interaction = if (ready) {
         Modifier
-            .sharedCard(result.target.route, ToolboxTheme.shapes.row)
             .pressable(onClick = onClick)
     } else {
         Modifier.semantics(mergeDescendants = true) { if (statusLabel != null) stateDescription = statusLabel }

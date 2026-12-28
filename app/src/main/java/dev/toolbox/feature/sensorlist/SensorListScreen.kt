@@ -63,7 +63,6 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
-import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
@@ -91,7 +90,6 @@ import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.sharedCard
 
 /**
  * 全传感器列表页面（无状态）。
@@ -203,7 +201,7 @@ fun SensorListScreen(
         val rows = remember(groups) { SensorListLogic.rows(groups) }
         if (rows.isNotEmpty()) {
             // 分组标题和传感器行摊平在同一列里、各有自己的键：换排序、换分组、筛选时同一个传感器还是同一行，
-            // 滑到新位置（跨组也一样），新出现的淡入。每行只有一份，打开数据源页的卡片（sharedCard）不会同键两张
+            // 滑到新位置（跨组也一样），新出现的淡入
             val rowMotion = rememberRowMotion()
             // 「展开参数」同时改变每一行的高度：这时行的位置不补位（补位会按展开后的位置先跳过去、中间空出缝），
             // 跟着展开一起自然往下推；展开完再恢复补位
@@ -465,7 +463,6 @@ private fun SensorRow(item: SensorListItem, title: String?, details: Transition<
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .sharedCard(Routes.dataSource(e.key), ToolboxTheme.shapes.row)
             .pressable(onClick = onClick)
             .clip(ToolboxTheme.shapes.row)
             .background(colors.card)

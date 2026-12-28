@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.toSize
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -134,7 +135,7 @@ fun ToolboxNavHost(
             ToolboxNavGraph(
                 navController = navController,
                 spec = spec,
-                modifier = Modifier.onSizeChanged { transitions.rootWidth = it.width.toFloat() },
+                modifier = Modifier.onSizeChanged { transitions.rootSize = it.toSize() },
             )
         }
     }

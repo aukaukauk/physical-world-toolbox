@@ -143,7 +143,7 @@ private fun SourceCell(
     Row(
         modifier = modifier
             .heightIn(min = 68.dp)
-            .sharedCard(Routes.dataSource(row.key), ToolboxTheme.shapes.row)
+            .sharedCard(Routes.dataSource(row.key), ToolboxTheme.shapes.row, colors.card)
             .pressable(onClick = onClick)
             .clip(ToolboxTheme.shapes.row)
             .background(colors.card)
