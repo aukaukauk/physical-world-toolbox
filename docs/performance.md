@@ -37,3 +37,29 @@ adb -s <序列号> shell dumpsys package dev.toolbox | Select-String "status="  
 - **关键指标**：对比前后改动主要看**超时帧数/比例（overrun > 0 ms）**与 **超时 P90 / P99**；单条路径 P99 突然放大通常表示某一帧在主线程做了重活，可从设备 `/sdcard/Android/media/dev.toolbox.baselineprofile/` 拉取 `*.perfetto-trace` 用 Perfetto 排查。
 - **手动场景**：装 `profile` 包后用 `.\tools\perf\frames.ps1 -Serial <序列号> -Action reset` → 手动操作 → `-Action dump` 看 `gfxinfo`。
 - **应用内掉帧日志**：`profile` 包离开页面或退后台会打印 `adb -s <序列号> logcat -s ToolboxJank`（含 `jankInTransition` 与 `cameraRelease` 统计）；`debug` / `release` 包中 `BuildConfig.JANK_STATS = false` 不采集。
+
+## 逐页巡检
+
+每一页「打开时」和「停稳后」各用多少 CPU、每秒画几帧，一条命令走完全部页面（约 15 分钟）：
+
+```powershell
+adb -s <序列号> install -r app\build\outputs\apk\benchmarkRelease\app-benchmarkRelease.apk
+adb -s <序列号> shell cmd package compile -m speed -f dev.toolbox
+.\tools\perf\walk-pages.ps1 -Serial <序列号>
+.\tools\perf\walk-pages.ps1 -Serial <序列号> -Pages 加速度计,照度计 -Compare build\perf-results\pages-<上一次>.json
+```
+
+- 只在同一台手机、同样的编译方式下比。装完包先走一遍再计数：头几分钟系统还在编译代码，数字偏大。
+- 手机平放在桌上，亮度固定；屏幕每秒刷新多少次、「减少动画」开没开，新旧两次要一样。工具会记住上次选的单位和档位，比之前先对齐。
+- 停稳后没有东西在动的页面，帧/秒应该接近 0。不为 0 就是有地方在空转。
+
+## 画面怎么写才不费电
+
+Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放变了也一样。所以每帧都变的东西按下面的写法（公共控件里已经是这样）：
+
+- **会动的图形**用 `LiveCanvas` / `Modifier.liveDraw` / `liveDrawWithCache`（`ui/components/LiveDraw.kt`），不用 `Canvas` / `drawBehind` / `drawWithCache`：图形录在自己的一块里，变了只重画它。里面不动的部分（刻度、网格、文字）用 `StillPicture` 录一次反复贴，凡是会改变样子的输入都要写进 key。
+- **每帧变的值**只在绘制或 `graphicsLayer { }` 里读，不在组合里、也不在 `Modifier.layout` / `offset { }` 里读。组合里只关心「有没有读数、是哪一种状态」时用 `rememberStructure`，不用 `derivedStateOf`。
+- **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。
+- **圆角**：面板里的图形离边够远就不裁（`clipContent = false`）。每帧变的内容不要套 `clip(平滑圆角)`，那要在 CPU 上每帧画一张蒙版；纯色底用 `background(颜色, 形状)`，画面用 `SmoothCornerCovers` 盖角。
+- **看不出变化就不发**：给界面的读数用 `stateInScreenWhenChanged`；慢的刷新用定时节拍，不等屏幕的帧。录制、统计照旧吃每一条原始读数，不受影响。
+- 相机、视频这类普通 View 放进页面时，外面包一层 `LiveViewHost`。
