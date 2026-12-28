@@ -52,9 +52,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -708,6 +710,7 @@ internal fun SegmentRow(
     role: Role,
     hapticOrigin: String,
     sharedSelectionHaptic: SelectionHaptic? = null,
+    icons: List<ImageVector>? = null,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -819,12 +822,24 @@ internal fun SegmentRow(
                         .padding(horizontal = SegmentFit.CapsulePadding, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(text = label, style = cellStyle, color = fg)
+                    if (icons == null) {
+                        BasicText(text = label, style = cellStyle, color = fg)
+                    } else {
+                        val painter = rememberVectorPainter(icons[index])
+                        Box(
+                            Modifier
+                                .size(SegmentIconSize)
+                                .semantics { contentDescription = label }
+                                .drawBehind { with(painter) { draw(size, colorFilter = ColorFilter.tint(fg())) } },
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private val SegmentIconSize = 22.dp
 
 /** 断行迭代器在当前文字上的全部断点（含开头和末尾）。 */
 private fun BreakIterator.boundaries(): IntArray {

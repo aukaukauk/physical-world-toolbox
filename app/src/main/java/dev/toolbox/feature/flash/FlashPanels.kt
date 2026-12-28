@@ -1,12 +1,14 @@
 package dev.toolbox.feature.flash
 
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,10 +51,10 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -61,38 +63,30 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** 主读数区多高：两种模式一样高，换模式时下面的控件不动。 */
-private val PanelHeight = 318.dp
+private val PanelHeight = 372.dp
+
+/** 直接输入频率时的高度：下边收上去一点，正好露在数字键盘上面，不被切掉；大数字和刻度不动。 */
+private val PanelHeightTyping = 328.dp
 
 /** 数字键盘在输哪个数：这一页只有频率能直接输入。 */
 internal const val HZ_FIELD = "hz"
 
 internal fun hzEntry(hz: Double): NumberEntry = NumberEntry(StrobeMath.format(hz), maxDecimals = 2, maxLength = 5)
 
-/**
- * 频闪：上面是频率，两边「−」「+」一步 0.1 Hz、按住连续走；下面是可以拖的刻度。
- * 点频率可以直接输入，说明里的次/分跟着输入的数换算；刻度留在原处不动。
- */
+/** 频闪：上面是频率，下面是可以拖的刻度。点频率可以直接输入，刻度留在原处不动。 */
 @Composable
-internal fun StrobePanel(hz: Double, maxHz: Double, pad: NumberPadState, onHz: (Double) -> Unit, onStep: (up: Boolean) -> Unit) {
+internal fun StrobePanel(hz: Double, maxHz: Double, pad: NumberPadState, onHz: (Double) -> Unit) {
     val entry = pad.entryFor(HZ_FIELD)
-    Column(Modifier.fillMaxWidth().height(PanelHeight)) {
-        Spacer(Modifier.height(StepperTop))
-        StepperRow(
+    val height by animateDpAsState(if (entry != null) PanelHeightTyping else PanelHeight, ToolboxTheme.motion.layoutChange(), label = "flash-panel")
+    Box(Modifier.fillMaxWidth().height(height)) {
+        EditableHeroReading(
             value = StrobeMath.format(hz),
-            caption = stringResource(R.string.flash_hz_caption, StrobeMath.rpm(entry?.value ?: hz)),
-            onDecrement = { onStep(false) },
-            onIncrement = { onStep(true) },
-            modifier = Modifier.padding(horizontal = ToolboxDimens.PanelPadding),
-            canDecrement = hz > StrobeMath.MIN_HZ,
-            canIncrement = hz < maxHz,
-            valueStyle = ToolboxTheme.typography.readingStepperLarge,
-            captionColor = Category.LIGHT_COLOR.color.onContainerSecondary,
-            decrementContentDescription = stringResource(R.string.flash_slower),
-            incrementContentDescription = stringResource(R.string.flash_faster),
+            unit = stringResource(R.string.flash_hz),
             entry = entry,
-            onValueClick = { pad.open(HZ_FIELD, hzEntry(hz)) { typed -> typed.value?.let(onHz) } },
+            onEdit = { pad.open(HZ_FIELD, hzEntry(hz)) { typed -> typed.value?.let(onHz) } },
+            description = stringResource(R.string.flash_hz_field),
+            modifier = Modifier.padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding),
         )
-        Spacer(Modifier.weight(1f))
         FrequencyRuler(
             hz = hz,
             maxHz = maxHz,
@@ -101,15 +95,16 @@ internal fun StrobePanel(hz: Double, maxHz: Double, pad: NumberPadState, onHz: (
                 if (pad.isOpen) pad.close()
                 onHz(it)
             },
-            modifier = Modifier.fillMaxWidth().height(RulerHeight),
+            modifier = Modifier.padding(top = RulerTop).fillMaxWidth().height(RulerHeight),
         )
-        Spacer(Modifier.height(RulerBottom))
     }
 }
 
-private val StepperTop = 34.dp
-private val RulerHeight = 122.dp
-private val RulerBottom = 24.dp
+private val RulerTop = 174.dp
+private val RulerHeight = 144.dp
+private val TickTop = 14.dp
+private val TickShort = 60.dp
+private val TickLong = 94.dp
 private val TickGap = 11.5.dp
 
 /** 一小格是多少 Hz；每 5 格一条长线，每 10 格写一个数。 */
@@ -159,7 +154,7 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
                 }
             },
     ) {
-        val top = 14.dp.toPx()
+        val top = TickTop.toPx()
         val gap = TickGap.toPx()
         val half = size.width / 2 / gap + 2
         val now = position / TICK_HZ.toFloat()
@@ -172,16 +167,16 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
             drawLine(
                 color = colors.onInk.copy(alpha = if (long) 1f else 0.6f),
                 start = Offset(x, top),
-                end = Offset(x, top + (if (long) 62.dp else 38.dp).toPx()),
+                end = Offset(x, top + (if (long) TickLong else TickShort).toPx()),
                 strokeWidth = 4.dp.toPx(),
                 cap = StrokeCap.Round,
             )
             if (k % 10 == 0) {
                 val label = measurer.measure((k / 5).toString(), labelStyle, softWrap = false, maxLines = 1)
-                drawText(label, labelColor, Offset(x - label.size.width / 2f, top + 74.dp.toPx()))
+                drawText(label, labelColor, Offset(x - label.size.width / 2f, top + (TickLong + 12.dp).toPx()))
             }
         }
-        drawLine(colors.ink, Offset(center.x, 4.dp.toPx()), Offset(center.x, top + 66.dp.toPx()), 7.dp.toPx(), StrokeCap.Round)
+        drawLine(colors.ink, Offset(center.x, 4.dp.toPx()), Offset(center.x, top + (TickLong + 4.dp).toPx()), 7.dp.toPx(), StrokeCap.Round)
     }
 }
 
