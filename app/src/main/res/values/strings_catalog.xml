@@ -17,11 +17,10 @@
     <!-- 分类页的栏（ToolSection）和头部统计 -->
     <string name="section_measure">测量</string>
     <string name="section_emit">发出</string>
-    <string name="section_handy">随手量</string>
     <string name="section_ranging">测距</string>
     <string name="section_angle">角度</string>
     <string name="section_random">随机</string>
-    <string name="section_face_to_face">面对面</string>
+    <string name="section_display">显示</string>
     <string name="section_tools">工具</string>
     <string name="section_note_no_permission">不需要权限</string>
     <string name="section_note_location">需要定位权限</string>
