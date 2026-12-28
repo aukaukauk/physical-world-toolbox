@@ -10,11 +10,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -67,7 +69,6 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
@@ -80,10 +81,10 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -270,45 +271,37 @@ fun BarcodeScreen(
             }
         }
 
-        ControlCard(title = stringResource(R.string.barcode_kind_title)) {
-            // 按文字宽度排：等宽四格里「EAN-13」「Code 128」会折成两行
-            ScrollingOptionGroup(
-                labels = stringArrayResource(R.array.barcode_kinds).toList(),
-                selectedIndex = inputs.kind.ordinal,
-                onSelect = { actions.onKind(CodeKind.entries[it]) },
+        KindPicker(selected = inputs.kind, onSelect = actions.onKind)
+
+        // 输入框直接放在页面上；平常没有提示，快到上限、线太细这些才在下面写一行
+        val current = InputHint.of(inputs, result, fullscreenPx)
+        FollowedBy(
+            value = current,
+            gap = 8.dp,
+            above = {
+                val fields = rememberValueSwap(inputs.kind, inputs)
+                Box(Modifier.animateContentSize(resize).graphicsLayer { alpha = fields.alpha() }) {
+                    key(fields.shown.kind) {
+                        ContentFields(fields.shown, actions)
+                    }
+                }
+            },
+        ) {
+            Text(
+                hintText(it),
+                style = typography.note,
+                color = if (it.alert) colors.alert else colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = FieldPadding),
             )
         }
 
-        ControlCard(title = stringResource(R.string.barcode_content_title), modifier = Modifier.animateContentSize(resize)) {
-            val fields = rememberValueSwap(inputs.kind, inputs)
-            Box(Modifier.graphicsLayer { alpha = fields.alpha() }) {
-                key(fields.shown.kind) {
-                    ContentFields(fields.shown, actions)
-                }
-            }
-            val current = InputHint.of(inputs, result, fullscreenPx)
-            val hint = rememberValueSwap(current?.let { it::class to it.alert }, current)
-            hint.shown?.let {
-                Text(
-                    hintText(it),
-                    style = typography.note,
-                    color = if (it.alert) colors.alert else colors.inkSecondary,
-                    modifier = Modifier.graphicsLayer { alpha = hint.alpha() },
-                )
-            }
-        }
-
-        // 纠错等级只有二维码有；和下一块的间距放在收起的那一块里，收到最后不跳
+        // 只有二维码有的设置；和下一块的间距放在收起的那一块里，收到最后不跳
         Column {
+            // 收起的过程中还按上一种二维码画，不会边收边少两行
+            val qrKind = rememberLastNonNull(inputs.kind.takeIf { it.isQr })
             AnimatedVisibility(visible = inputs.kind.isQr, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
-                    ControlCard(title = stringResource(R.string.barcode_level_title)) {
-                        OptionGroup(
-                            labels = stringArrayResource(R.array.barcode_levels).toList(),
-                            selectedIndex = inputs.level.ordinal,
-                            onSelect = { actions.onLevel(QrLevel.entries[it]) },
-                        )
-                    }
+                    QrOptions(inputs, wifi = qrKind == CodeKind.WIFI, actions = actions)
                 }
             }
             // 二维码和一维码的三格标签不同，整排换；同一排里只有数字和「自动」「—」之间过渡
@@ -333,43 +326,29 @@ fun BarcodeScreen(
 @Composable
 private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
     when (inputs.kind) {
-        CodeKind.WIFI -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FollowedBy(
-                value = Unit.takeIf { inputs.security != WifiSecurity.OPEN },
-                gap = 10.dp,
-                above = {
-                    CodeField(
-                        initial = inputs.ssid,
-                        hint = stringResource(R.string.barcode_ssid_hint),
-                        description = stringResource(R.string.barcode_ssid_field),
-                        singleLine = true,
-                        keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
-                        onText = actions.onSsid,
-                    )
-                },
-            ) {
-                // 明文显示，方便核对；不用密码掩码
+        CodeKind.WIFI -> FollowedBy(
+            value = Unit.takeIf { inputs.security != WifiSecurity.OPEN },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
                 CodeField(
-                    initial = inputs.password,
-                    hint = stringResource(R.string.barcode_password_hint),
-                    description = stringResource(R.string.barcode_password_field),
+                    initial = inputs.ssid,
+                    hint = stringResource(R.string.barcode_ssid_hint),
+                    description = stringResource(R.string.barcode_ssid_field),
                     singleLine = true,
-                    keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    onText = actions.onPassword,
-                    saveable = false,
+                    keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                    onText = actions.onSsid,
                 )
-            }
-            LabeledOptions(
-                label = stringResource(R.string.barcode_security_label),
-                labels = stringArrayResource(R.array.barcode_wifi_security).toList(),
-                selectedIndex = inputs.security.ordinal,
-                onSelect = { actions.onSecurity(WifiSecurity.entries[it]) },
-            )
-            LabeledOptions(
-                label = stringResource(R.string.barcode_visibility_label),
-                labels = stringArrayResource(R.array.barcode_wifi_visibility).toList(),
-                selectedIndex = if (inputs.hidden) 1 else 0,
-                onSelect = { actions.onHidden(it == 1) },
+            },
+        ) {
+            // 明文显示，方便核对；不用密码掩码
+            CodeField(
+                initial = inputs.password,
+                hint = stringResource(R.string.barcode_password_hint),
+                description = stringResource(R.string.barcode_password_field),
+                singleLine = true,
+                keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                onText = actions.onPassword,
+                saveable = false,
             )
         }
         CodeKind.TEXT -> CodeField(
@@ -401,16 +380,61 @@ private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
     }
 }
 
+/** 二维码的设置，一行一项。[wifi] 为 true 时前面多两行：加密方式和是不是隐藏网络。 */
 @Composable
-private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.fillMaxWidth())
+private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActions) {
+    val motion = ToolboxTheme.motion
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(ToolboxTheme.colors.card)
+            .padding(start = FieldPadding, end = 10.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        AnimatedVisibility(visible = wifi, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Column {
+                OptionLine(
+                    label = stringResource(R.string.barcode_security_label),
+                    labels = stringArrayResource(R.array.barcode_wifi_security).toList(),
+                    selectedIndex = inputs.security.ordinal,
+                    onSelect = { actions.onSecurity(WifiSecurity.entries[it]) },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                OptionLine(
+                    label = stringResource(R.string.barcode_visibility_label),
+                    labels = stringArrayResource(R.array.barcode_wifi_visibility).toList(),
+                    selectedIndex = if (inputs.hidden) 1 else 0,
+                    onSelect = { actions.onHidden(it == 1) },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+        }
+        OptionLine(
+            label = stringResource(R.string.barcode_level_label),
+            labels = stringArrayResource(R.array.barcode_levels).toList(),
+            selectedIndex = inputs.level.ordinal,
+            onSelect = { actions.onLevel(QrLevel.entries[it]) },
+        )
+    }
+}
+
+/** 名称在左、选项在右的一行。 */
+@Composable
+private fun OptionLine(
+    label: String,
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
+        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.padding(start = 20.dp).weight(1f))
     }
 }
 
 /**
- * 输入框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。
+ * 输入框：白底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。
  * [saveable] 为 false 时内容不进 saved state（密码不该随进程回收写进系统保存的状态里）；
  * 转屏时 ViewModel 还在，初值照样能从它那里取回。
  */
@@ -433,29 +457,33 @@ private fun CodeField(
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
-    Box(
-        Modifier
+    BasicTextField(
+        state = field,
+        inputTransformation = transformation,
+        textStyle = typography.cardTitle.copy(color = colors.ink),
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+        cursorBrush = SolidColor(colors.ink),
+        keyboardOptions = keyboard,
+        onKeyboardAction = if (singleLine) KeyboardActionHandler { focus.clearFocus() } else null,
+        // 整块白底都算输入框，点哪都能开始打字
+        decorator = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(ToolboxTheme.shapes.card)
+                    .background(colors.card)
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = FieldPadding, vertical = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (field.text.isEmpty()) Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
+                inner()
+            }
+        },
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.track)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        if (field.text.isEmpty()) {
-            Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
-        }
-        BasicTextField(
-            state = field,
-            inputTransformation = transformation,
-            textStyle = typography.cardTitle.copy(color = colors.ink),
-            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = keyboard,
-            onKeyboardAction = if (singleLine) KeyboardActionHandler { focus.clearFocus() } else null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = description },
-        )
-    }
+            .semantics { contentDescription = description },
+    )
 }
 
 /** EAN-13 输入框只留数字（全角转半角），最多 13 位。 */
@@ -620,9 +648,12 @@ private fun FullscreenCode(
 }
 
 private const val HINT_MILLIS = 3_000L
-private val QrPreviewHeight = 240.dp
+private val QrPreviewHeight = 208.dp
 private val LinearPreviewHeight = 132.dp
 private val FullscreenMargin = 16.dp
+
+/** 输入框、设置行里的字离白底左边多远；提示行也对齐到这里。 */
+private val FieldPadding = 18.dp
 
 // ── 预览 ──
 
@@ -643,6 +674,10 @@ private fun BarcodeSamplePreview() = BarcodePreviewFrame(BarcodeInputs())
 @Composable
 private fun BarcodeWifiPreview() =
     BarcodePreviewFrame(BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home-5G", password = "correct horse"))
+
+@Preview(name = "文字 · 快到上限", widthDp = 390, heightDp = 1100)
+@Composable
+private fun BarcodeNearLimitPreview() = BarcodePreviewFrame(BarcodeInputs(text = "physical world toolbox ".repeat(19)))
 
 @Preview(name = "EAN-13 · 缺位", widthDp = 390, heightDp = 1100)
 @Composable

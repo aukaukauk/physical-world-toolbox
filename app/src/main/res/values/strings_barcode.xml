@@ -26,7 +26,6 @@
     <string name="barcode_issue_no_password">输入密码，或选「无密码」</string>
 
     <!-- 类型 -->
-    <string name="barcode_kind_title">类型</string>
     <string-array name="barcode_kinds">
         <item>二维码</item>
         <item>EAN-13</item>
@@ -35,12 +34,11 @@
     </string-array>
 
     <!-- 内容 -->
-    <string name="barcode_content_title">内容</string>
     <string name="barcode_ssid_hint">Wi-Fi 名称</string>
     <string name="barcode_ssid_field">Wi-Fi 名称输入框</string>
     <string name="barcode_password_hint">密码</string>
     <string name="barcode_password_field">Wi-Fi 密码输入框，明文显示</string>
-    <string name="barcode_security_label">加密方式</string>
+    <string name="barcode_security_label">加密</string>
     <string-array name="barcode_wifi_security">
         <item>WPA</item>
         <item>WEP</item>
@@ -48,8 +46,8 @@
     </string-array>
     <string name="barcode_visibility_label">网络</string>
     <string-array name="barcode_wifi_visibility">
-        <item>普通网络</item>
-        <item>隐藏网络</item>
+        <item>普通</item>
+        <item>隐藏</item>
     </string-array>
     <string name="barcode_text_hint">文字或网址</string>
     <string name="barcode_text_field">二维码内容输入框</string>
@@ -65,7 +63,7 @@
     <string name="barcode_hint_thin">线宽仅 %1$d\u00A0px，可能扫不出，建议缩短内容</string>
 
     <!-- 纠错等级 -->
-    <string name="barcode_level_title">纠错等级</string>
+    <string name="barcode_level_label">纠错</string>
     <string-array name="barcode_levels">
         <item>L</item>
         <item>M</item>

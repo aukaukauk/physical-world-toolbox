@@ -267,7 +267,7 @@ object BarcodeMath {
 }
 
 /**
- * 输入框下面那一行提示。页面按种类取文案；[alert] 时用警示色。EAN-13 平常不写提示（缺几位、校验位不对写在主读数区）。
+ * 输入框下面那一行提示。页面按种类取文案；[alert] 时用警示色。平常不写提示；内容不合规的原因写在主读数区。
  */
 sealed interface InputHint {
     val alert: Boolean
@@ -290,14 +290,10 @@ sealed interface InputHint {
 
     companion object {
         /**
-         * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 平常的用量提示（内容不合规时标成警示色）；EAN-13 没有用量提示，返回 null。
-         * 什么都没填、Wi-Fi 还没填名称都不算不合规，不该是警示色。
-         * [inputs] 传用户实际填的（不带示例内容）：用量按用户填的算，空着就是 0。
-         * [fullscreenModulePx] 是全屏时每个模块的像素数，不知道时传 null。
+         * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 用量快到上限（超出时标成警示色）。都没有时返回 null，页面不留这一行。
+         * [inputs] 传用户实际填的（不带示例内容）。[fullscreenModulePx] 是全屏时每个模块的像素数，不知道时传 null。
          */
         fun of(inputs: BarcodeInputs, result: CodeResult, fullscreenModulePx: Int?): InputHint? {
-            val invalid = result is CodeResult.Invalid &&
-                result.issue != CodeIssue.EMPTY && result.issue != CodeIssue.WIFI_NO_SSID
             if (result !is CodeResult.Invalid && BarcodeMath.wpaLengthSuspicious(inputs)) return WpaLength
             if (result !is CodeResult.Invalid && fullscreenModulePx != null &&
                 fullscreenModulePx < BarcodeLayout.thinThreshold(inputs.kind)
@@ -305,16 +301,24 @@ sealed interface InputHint {
                 return ThinLines(fullscreenModulePx)
             }
             return when (inputs.kind) {
-                CodeKind.WIFI -> Bytes(
-                    used = if (inputs.ssid.isEmpty()) 0 else BarcodeMath.utf8Size(BarcodeEncoder.wifiContent(inputs)),
-                    max = BarcodeMath.QR_MAX_BYTES,
-                    alert = invalid,
-                )
-                CodeKind.TEXT -> Bytes(BarcodeMath.utf8Size(inputs.text), BarcodeMath.QR_MAX_BYTES, invalid)
+                CodeKind.WIFI -> bytes(if (inputs.ssid.isEmpty()) 0 else BarcodeMath.utf8Size(BarcodeEncoder.wifiContent(inputs)))
+                CodeKind.TEXT -> bytes(BarcodeMath.utf8Size(inputs.text))
                 CodeKind.EAN13 -> null
-                CodeKind.CODE128 -> Chars(inputs.code128.length, BarcodeMath.CODE128_MAX_CHARS, invalid)
+                CodeKind.CODE128 -> {
+                    val used = inputs.code128.length
+                    val max = BarcodeMath.CODE128_MAX_CHARS
+                    if (nearLimit(used, max)) Chars(used, max, alert = used > max) else null
+                }
             }
         }
+
+        private fun bytes(used: Int): Bytes? {
+            val max = BarcodeMath.QR_MAX_BYTES
+            return if (nearLimit(used, max)) Bytes(used, max, alert = used > max) else null
+        }
+
+        /** 用到八成才算快到上限。 */
+        private fun nearLimit(used: Int, max: Int): Boolean = used * 5 >= max * 4
     }
 }
 
