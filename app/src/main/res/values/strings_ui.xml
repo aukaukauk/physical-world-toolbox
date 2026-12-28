@@ -15,6 +15,10 @@
     <string name="ui_number_edit">直接输入</string>
     <string name="ui_number_entering">正在输入</string>
 
+    <!-- 输入框右边的小图标 -->
+    <string name="ui_field_paste">粘贴</string>
+    <string name="ui_field_clear">清空</string>
+
     <!-- 底部导航 -->
     <string name="ui_main_navigation">主导航</string>
 

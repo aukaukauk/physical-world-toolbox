@@ -24,7 +24,6 @@
     <string name="lightcode_text_field">要发送的文本</string>
     <string name="lightcode_no_file">未选择文件</string>
     <string name="lightcode_pick_file">选择文件</string>
-    <string name="lightcode_paste">粘贴</string>
     <string name="lightcode_back_to_text">改发文本</string>
     <string name="lightcode_change_file">换文件</string>
     <string name="lightcode_text_size">%1$s / 256\u00A0KB</string>

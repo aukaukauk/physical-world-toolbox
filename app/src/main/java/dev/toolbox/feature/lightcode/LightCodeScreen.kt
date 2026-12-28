@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -90,6 +89,8 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -169,13 +170,6 @@ fun LightCodeRoute(nav: AppNavigator) {
             onMode = vm::selectMode,
             onKind = vm::selectKind,
             onText = vm::setText,
-            onPaste = {
-                context.getSystemService(ClipboardManager::class.java)?.primaryClip
-                    ?.takeIf { it.itemCount > 0 }
-                    ?.getItemAt(0)
-                    ?.coerceToText(context)
-                    ?.toString()
-            },
             onPickFile = {
                 try {
                     openLauncher.launch(arrayOf("*/*"))
@@ -243,8 +237,6 @@ class LightCodeActions(
     val onMode: (TransferMode) -> Unit = {},
     val onKind: (PayloadKind) -> Unit = {},
     val onText: (String) -> Unit = {},
-    /** 读剪贴板里的文字；没有时为 null。 */
-    val onPaste: () -> String? = { null },
     val onPickFile: () -> Unit = {},
     val onFps: (Int) -> Unit = {},
     val onStart: () -> Unit = {},
@@ -285,14 +277,12 @@ fun LightCodeScreen(
     ToggleHaptic(on = send.playing, origin = "lightcode")
     TransitionHaptic(phase, origin = "lightcode") { from, to -> receiveHaptic(from, to) }
 
-    // 输入框的内容放在这一层：粘贴按钮（不管放在哪）都能改它；切到文件再切回来也还在
+    // 输入框的内容放在这一层：切到文件再切回来也还在
     val textField = remember { TextFieldState(send.text) }
     val onText by rememberUpdatedState(actions.onText)
     LaunchedEffect(textField) {
         snapshotFlow { textField.text.toString() }.collect { onText(it) }
     }
-    // 整段换成剪贴板里的文字；剪贴板空着时什么也不做
-    val paste = { actions.onPaste()?.takeIf { it.isNotEmpty() }?.let { textField.setTextAndPlaceCursorAtEnd(it) } ?: Unit }
 
     val slot = transferSlot(state)
     ToolScaffold(
@@ -366,7 +356,7 @@ fun LightCodeScreen(
         AnimatedContent(targetState = slot, transitionSpec = { motion.contentSwap() }, label = "lightcode-details") { shown ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
                 when (shown) {
-                    TransferSlot.SEND -> SendControls(send, actions, textField, paste)
+                    TransferSlot.SEND -> SendControls(send, actions, textField)
                     TransferSlot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
                     TransferSlot.UNSUPPORTED -> Unit
                 }
@@ -430,11 +420,11 @@ private fun sendIssue(send: SendUiState): String? = when {
 }
 
 /**
- * 内容卡。没有「文字 / 文件」切换：平时是输入框，下面「粘贴」「选择文件」；选了文件就发文件，
+ * 内容卡。没有「文字 / 文件」切换：平时是输入框（右上角粘贴、清空），下面「选择文件」；选了文件就发文件，
  * 文件那一行有「改发文字」回到输入框（写过的文字还在）。
  */
 @Composable
-private fun SendControls(send: SendUiState, actions: LightCodeActions, textField: TextFieldState, paste: () -> Unit) {
+private fun SendControls(send: SendUiState, actions: LightCodeActions, textField: TextFieldState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
@@ -456,10 +446,7 @@ private fun SendControls(send: SendUiState, actions: LightCodeActions, textField
                         when (shown.kind) {
                             PayloadKind.TEXT -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextFieldBox(textField, Modifier.fillMaxWidth())
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SmallPillButton(stringResource(R.string.lightcode_paste), paste, containerColor = colors.track)
-                                    SmallPillButton(stringResource(R.string.lightcode_pick_file), actions.onPickFile, containerColor = colors.track)
-                                }
+                                SmallPillButton(stringResource(R.string.lightcode_pick_file), actions.onPickFile, containerColor = colors.track)
                             }
                             PayloadKind.FILE -> FileRow(shown, actions)
                         }
@@ -569,11 +556,11 @@ private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
     Box(
         modifier
             .clip(ToolboxTheme.shapes.card)
-            .background(colors.track)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(colors.track),
     ) {
+        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
         if (field.text.isEmpty()) {
-            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary)
+            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary, modifier = inset)
         }
         BasicTextField(
             state = field,
@@ -583,8 +570,10 @@ private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
             modifier = Modifier
                 .fillMaxWidth()
+                .then(inset)
                 .semantics { contentDescription = description },
         )
+        PasteClearButton(field, Modifier.align(Alignment.TopEnd))
     }
 }
 

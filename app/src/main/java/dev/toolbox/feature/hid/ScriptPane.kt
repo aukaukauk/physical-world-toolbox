@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +53,7 @@ import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SignalList
@@ -262,7 +265,7 @@ internal fun ScriptEditor(draft: ScriptDraft, actions: ScriptActions) {
 private val EditorHeight = 380.dp
 
 @Composable
-private fun DraftText(initial: String, onText: (String) -> Unit) {
+private fun BoxScope.DraftText(initial: String, onText: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     // 行距和「运行」上面的全文差不多
     val style = ToolboxTheme.typography.bodyStrong.copy(lineHeight = 1.4.em)
@@ -280,6 +283,8 @@ private fun DraftText(initial: String, onText: (String) -> Unit) {
         // 点框里哪儿都能开始写
         modifier = Modifier.fillMaxSize().semantics { contentDescription = description },
     )
+    // 只在空着时出现，不占文字的地方；整份脚本不给一键清空，误点了找不回来。往外挪一点，图标和卡片右边的距离同别处一样
+    PasteClearButton(field, Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-18).dp), clearable = false)
 }
 
 @Composable

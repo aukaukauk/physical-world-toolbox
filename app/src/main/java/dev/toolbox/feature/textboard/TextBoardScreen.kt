@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -85,6 +86,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -286,32 +288,36 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
     }
 }
 
-/** 黄色卡片，整块都是输入框，空着时不放提示文字。最小字号还放不下时在框里滚动。 */
+/** 黄色卡片，整块都是输入框，空着时不放提示文字。最小字号还放不下时在框里滚动。空着时右上角有「粘贴」，清空在下面。 */
 @Composable
 private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, modifier: Modifier = Modifier) {
     val category = Category.LIGHT_COLOR.color
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.textboard_field)
-    BoxWithConstraints(
-        modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.panel)
-            .background(category.container)
-            .padding(ToolboxDimens.PanelPadding),
-    ) {
-        // 光标要占一点宽度，留出来，免得字号刚好时多折一行。还没打字时光标就是第一个字的高度
-        val fit = rememberBigTextFit(field.text.toString(), BigStyle, maxWidth - 4.dp, maxHeight)
-        val style = BigStyle.copy(fontSize = fit.size)
-        BasicTextField(
-            state = field,
-            inputTransformation = InputTransformation.maxLengthReject(MAX_TEXT),
-            textStyle = style.copy(color = ink),
-            cursorBrush = SolidColor(ink),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier
-                .fillMaxSize()
-                .focusRequester(focusRequester)
-                .semantics { contentDescription = description },
+    Box(modifier.fillMaxWidth().clip(ToolboxTheme.shapes.panel).background(category.container)) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().padding(ToolboxDimens.PanelPadding),
+        ) {
+            // 光标要占一点宽度，留出来，免得字号刚好时多折一行。还没打字时光标就是第一个字的高度
+            val fit = rememberBigTextFit(field.text.toString(), BigStyle, maxWidth - 4.dp, maxHeight)
+            val style = BigStyle.copy(fontSize = fit.size)
+            BasicTextField(
+                state = field,
+                inputTransformation = InputTransformation.maxLengthReject(MAX_TEXT),
+                textStyle = style.copy(color = ink),
+                cursorBrush = SolidColor(ink),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRequester(focusRequester)
+                    .semantics { contentDescription = description },
+            )
+        }
+        PasteClearButton(
+            field = field,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp),
+            clearable = false,
+            transformation = InputTransformation.maxLengthTrim(MAX_TEXT),
         )
     }
 }

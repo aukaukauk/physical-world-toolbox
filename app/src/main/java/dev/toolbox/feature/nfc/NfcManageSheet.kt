@@ -125,6 +125,7 @@ private fun PasswordStep(@StringRes text: Int, action: TagAction, onConfirm: (By
                 initial = "",
                 keyboardType = KeyboardType.Password,
                 secret = true,
+                paste = false,
                 onText = { input = it },
             )
         }
