@@ -148,10 +148,19 @@ class CheckupModelTest {
         assertEquals(HardwareCell.entries.toSet(), cells.keys)
     }
 
+    @Test
+    fun `missing hardware comes last, each part in the declared order`() {
+        val present = everything - setOf(Hardware.BAROMETER, Hardware.WIFI_RTT)
+        val cells = buildCheckupReport(ToolCatalog, present).cells()
+        val missing = listOf(HardwareCell.BAROMETER, HardwareCell.WIFI_RTT)
+        assertEquals(HardwareCell.entries - missing.toSet() + missing, cells.map { it.first })
+        assertEquals(missing, cells.filterNot { it.second }.map { it.first })
+    }
+
     // ── 硬件 / 声音 ──
 
     private fun page(hardware: Set<Hardware>, options: ToolOptions, openSound: Boolean = false) =
-        CheckupViewModel(ToolCatalog, HardwareInventory(hardware), MemoryAppSettings(), options, openSound)
+        CheckupViewModel(ToolCatalog, HardwareInventory(hardware), options, openSound)
 
     @Test
     fun `the last tab is remembered and a direct link does not overwrite it`() {

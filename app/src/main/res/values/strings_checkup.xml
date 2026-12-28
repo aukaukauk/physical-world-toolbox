@@ -15,9 +15,6 @@
     <string name="checkup_tab_hardware">硬件</string>
     <string name="checkup_tab_sound">声音</string>
     <string name="checkup_of_total">/\u00A0%1$d</string>
-    <string name="checkup_summary_all">全部工具都能用</string>
-    <string name="checkup_summary_hidden">可用工具，其余缺硬件，已隐藏</string>
-    <string name="checkup_summary_shown">可用工具，其余标为本机不支持</string>
     <string name="checkup_missing">本机没有</string>
     <string name="checkup_blocked">用不了：%1$s</string>
     <string name="checkup_grid_present">本机有：%1$s。</string>
