@@ -1,0 +1,590 @@
+package dev.toolbox.feature.qrtransfer
+
+import dev.toolbox.core.camera.CameraFrame
+import dev.toolbox.core.camera.PlaneView
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/** 一帧画面读到哪一步。 */
+enum class DotCodeStage { NO_BORDER, NO_FIT, UNREADABLE, READ }
+
+/**
+ * 在相机画面里读彩点码。画面中心必须落在码里。
+ *
+ * 1. 从中心往外放射状地找「深色之后一段纯底色」，得到边框外沿；
+ * 2. 拟合四条直边，交出四个角，算出透视关系；
+ * 3. 用边框上每个小点的位置把透视关系修准；
+ * 4. 每个格子取色，靠颜色已知的校色点认方向、校正偏色和明暗，再逐格认色、纠错。
+ *
+ * 不是线程安全的，相机分析线程自己持有一个。
+ */
+class DotCodeReader {
+    private var luma = ByteArray(0)
+    private var width = 0
+    private var height = 0
+    private var small = FloatArray(0)
+    private var smallW = 0
+    private var smallH = 0
+
+    private val layout = DotCodeLayout
+    private val cells = layout.cellX.size
+    private val features = FloatArray(cells * 3)
+
+    /** 最近一次 [read] 停在哪一步。 */
+    var stage: DotCodeStage = DotCodeStage.NO_BORDER
+        private set
+
+    /** 最近一次认出的颜色，按格子排；只在走到取色之后有意义。 */
+    internal val colors = ByteArray(cells)
+
+    /** 读出一帧的字节；没读到返回 null，不抛异常。 */
+    fun read(frame: CameraFrame): ByteArray? {
+        stage = DotCodeStage.NO_BORDER
+        if (!load(frame.y, frame.width, frame.height)) return null
+        val turn = locate(frame)
+        if (turn < 0) return null
+        stage = DotCodeStage.UNREADABLE
+        val bytes = classify(turn) ?: return null
+        stage = DotCodeStage.READ
+        return bytes
+    }
+
+    // ── 亮度 ──
+
+    private fun load(plane: PlaneView, w: Int, h: Int): Boolean {
+        if (plane.pixelStride != 1 || w < MIN_SIDE || h < MIN_SIDE) return false
+        if ((h - 1).toLong() * plane.rowStride + w > plane.buffer.limit()) return false
+        if (luma.size != w * h) luma = ByteArray(w * h)
+        width = w
+        height = h
+        val buffer = plane.buffer.duplicate()
+        for (row in 0 until h) {
+            buffer.position(row * plane.rowStride)
+            buffer.get(luma, row * w, w)
+        }
+        smallW = w / 2
+        smallH = h / 2
+        if (small.size != smallW * smallH) small = FloatArray(smallW * smallH)
+        for (y in 0 until smallH) for (x in 0 until smallW) {
+            val at = 2 * y * w + 2 * x
+            small[y * smallW + x] = (px(at) + px(at + 1) + px(at + w) + px(at + w + 1)) / 4f
+        }
+        return true
+    }
+
+    private fun px(at: Int): Int = luma[at].toInt() and 0xFF
+
+    /** 双线性取亮度，画面外取边上的值。 */
+    private fun lumaAt(x: Float, y: Float): Float {
+        val cx = x.coerceIn(0f, width - 1.001f)
+        val cy = y.coerceIn(0f, height - 1.001f)
+        val ix = cx.toInt()
+        val iy = cy.toInt()
+        val fx = cx - ix
+        val fy = cy - iy
+        val at = iy * width + ix
+        val top = px(at) * (1 - fx) + px(at + 1) * fx
+        val bottom = px(at + width) * (1 - fx) + px(at + width + 1) * fx
+        return top * (1 - fy) + bottom * fy
+    }
+
+    // ── 边框 ──
+
+    private val edgeX = FloatArray(RAYS)
+    private val edgeY = FloatArray(RAYS)
+    private val edgeOk = BooleanArray(RAYS)
+
+    /** 每条射线上的亮度，一行一条；[rayLength] 是到画面边上有多长。 */
+    private var rays = FloatArray(0)
+    private val rayLength = IntArray(RAYS)
+
+    /** 上一帧码的半边长（缩小图的像素），多半还是这么大，先试它。 */
+    private var lastHalf = 0f
+
+    /** 找到码并取好色，返回它转了几个 90°；没找到返回 -1。码有多大事先不知道，从大到小各试一遍。 */
+    private fun locate(frame: CameraFrame): Int {
+        castRays()
+        if (lastHalf > 0) {
+            val turn = attempt(frame, lastHalf)
+            if (turn >= 0) return turn
+        }
+        var half = minOf(smallW, smallH) * 0.5f
+        while (half * 2 / DotCodeLayout.HALF >= MIN_PITCH * 0.8f) {
+            val turn = attempt(frame, half)
+            if (turn >= 0) return turn
+            half *= 0.8f
+        }
+        lastHalf = 0f
+        return -1
+    }
+
+    private fun attempt(frame: CameraFrame, half: Float): Int {
+        val rough = findBorder(half) ?: return -1
+        stage = DotCodeStage.NO_FIT
+        val map = refine(rough) ?: return -1
+        sample(map, frame.u, frame.v)
+        val turn = findTurn()
+        if (turn >= 0) lastHalf = map.pitch() * DotCodeLayout.HALF / 2
+        return turn
+    }
+
+    private fun castRays() {
+        val stride = smallW + smallH
+        if (rays.size != RAYS * stride) rays = FloatArray(RAYS * stride)
+        for (ray in 0 until RAYS) {
+            val dx = COS[ray]
+            val dy = SIN[ray]
+            var n = 0
+            while (n < stride) {
+                val x = (smallW / 2f + dx * n).toInt()
+                val y = (smallH / 2f + dy * n).toInt()
+                if (x !in 0 until smallW || y !in 0 until smallH) break
+                rays[ray * stride + n++] = small[y * smallW + x]
+            }
+            rayLength[ray] = n
+        }
+    }
+
+    private fun findBorder(half: Float): Homography? {
+        val run = maxOf(5, (QUIET_RUN * half / DotCodeLayout.HALF).toInt())
+        val start = (half * 0.55f).toInt()
+        for (ray in 0 until RAYS) {
+            val d = outerEdge(ray * (smallW + smallH), rayLength[ray], start, run)
+            edgeOk[ray] = d > 0
+            edgeX[ray] = (smallW / 2f + COS[ray] * d) * 2
+            edgeY[ray] = (smallH / 2f + SIN[ray] * d) * 2
+        }
+        val lines = List(4) { bestLine() ?: return null }.sortedBy { atan2(it.b, it.a) }
+        // 四条边的朝向要依次差 90° 上下，差太多就不是一个四边形
+        for (i in 0 until 4) {
+            val p = lines[i]
+            val q = lines[(i + 1) % 4]
+            val cross = p.a * q.b - p.b * q.a
+            if (cross < 0.75f) return null
+        }
+        val e = DotCodeLayout.BORDER_HALF + 0.35f
+        val from = floatArrayOf(-e, -e, e, -e, e, e, -e, e)
+        val to = FloatArray(8)
+        for (i in 0 until 4) {
+            val p = lines[(i + 3) % 4]
+            val q = lines[i]
+            val det = p.a * q.b - p.b * q.a
+            to[2 * i] = (p.c * q.b - p.b * q.c) / det
+            to[2 * i + 1] = (p.a * q.c - p.c * q.a) / det
+        }
+        return Homography.fit(from, to, null, 4)
+    }
+
+    /** 一条射线上（从 [base] 起共 [n] 个值），边框外沿离中心多远：深色之后连着 [run] 个都是纯底色。找不到返回 -1。 */
+    private fun outerEdge(base: Int, n: Int, from: Int, run: Int): Float {
+        val p = rays
+        for (d in maxOf(from, 6)..n - run) {
+            val at = base + d
+            var low = p[at]
+            var high = p[at]
+            var i = 1
+            while (i < run) {
+                low = minOf(low, p[at + i])
+                high = maxOf(high, p[at + i])
+                if (high - low > 3f + high * 0.06f) break
+                i++
+            }
+            if (i < run || high < MIN_GROUND) continue
+            val bright = (low + high) / 2
+            var dark = p[at - 1]
+            for (back in 2..5) dark = minOf(dark, p[at - back])
+            if (dark > bright * 0.75f) continue
+            val half = (bright + dark) / 2
+            var k = at
+            while (k > at - 5 && p[k - 1] > half) k--
+            val span = p[k] - p[k - 1]
+            return if (span > 0.5f) k - base - (p[k] - half) / span else (k - base).toFloat()
+        }
+        return -1f
+    }
+
+    /** a·x + b·y = c，(a, b) 是朝外的单位法向。 */
+    private class Line(val a: Float, val b: Float, val c: Float)
+
+    /** 剩下的点里最像一条直边的；用掉的点划掉。 */
+    private fun bestLine(): Line? {
+        var best: Line? = null
+        var bestCount = 0
+        for (i in 0 until RAYS) {
+            if (!edgeOk[i]) continue
+            for (gap in 6..30 step 4) {
+                val j = (i + gap) % RAYS
+                if (!edgeOk[j]) continue
+                val line = through(edgeX[i], edgeY[i], edgeX[j] - edgeX[i], edgeY[j] - edgeY[i]) ?: continue
+                var count = 0
+                for (k in 0 until RAYS) if (edgeOk[k] && abs(line.a * edgeX[k] + line.b * edgeY[k] - line.c) < LINE_TOLERANCE) count++
+                if (count > bestCount) {
+                    bestCount = count
+                    best = line
+                }
+            }
+        }
+        val found = best ?: return null
+        if (bestCount < MIN_LINE_POINTS) return null
+        var sx = 0.0
+        var sy = 0.0
+        var n = 0
+        val near = BooleanArray(RAYS) { edgeOk[it] && abs(found.a * edgeX[it] + found.b * edgeY[it] - found.c) < LINE_TOLERANCE }
+        for (k in 0 until RAYS) if (near[k]) {
+            sx += edgeX[k]
+            sy += edgeY[k]
+            n++
+        }
+        val mx = sx / n
+        val my = sy / n
+        var xx = 0.0
+        var xy = 0.0
+        var yy = 0.0
+        for (k in 0 until RAYS) if (near[k]) {
+            val dx = edgeX[k] - mx
+            val dy = edgeY[k] - my
+            xx += dx * dx
+            xy += dx * dy
+            yy += dy * dy
+        }
+        val a = 0.5 * atan2(2 * xy, xx - yy)
+        for (k in 0 until RAYS) {
+            if (edgeOk[k] && abs(found.a * edgeX[k] + found.b * edgeY[k] - found.c) < 2 * LINE_TOLERANCE) edgeOk[k] = false
+        }
+        return through(mx.toFloat(), my.toFloat(), cos(a).toFloat(), sin(a).toFloat())
+    }
+
+    private fun through(x: Float, y: Float, dx: Float, dy: Float): Line? {
+        val len = hypot(dx, dy)
+        if (len < 1e-3f) return null
+        var a = dy / len
+        var b = -dx / len
+        val out = a * (x - width / 2f) + b * (y - height / 2f)
+        if (abs(out) < MIN_RADIUS) return null
+        if (out < 0) {
+            a = -a
+            b = -b
+        }
+        return Line(a, b, a * x + b * y)
+    }
+
+    // ── 修准 ──
+
+    private fun refine(rough: Homography): Homography? {
+        var map = rough
+        val n = layout.borderX.size
+        val from = FloatArray(2 * n)
+        val to = FloatArray(2 * n)
+        val use = BooleanArray(n)
+        val point = FloatArray(2)
+        repeat(REFINE_ROUNDS) { round ->
+            var found = 0
+            for (i in 0 until n) {
+                from[2 * i] = layout.borderX[i]
+                from[2 * i + 1] = layout.borderY[i]
+                // 四边正中可能是缺口，朝向还不知道，都先不用
+                use[i] = i % (n / 4) >= 3 && dotCenter(map, layout.borderX[i], layout.borderY[i], point)
+                if (use[i]) {
+                    to[2 * i] = point[0]
+                    to[2 * i + 1] = point[1]
+                    found++
+                }
+            }
+            if (found < n / 3) return null
+            var next = Homography.fit(from, to, use, n) ?: return null
+            // 去掉偏得最多的（手指、反光），再拟合一次
+            val limit = map.pitch() * (if (round == 0) 0.4f else 0.2f)
+            var kept = 0
+            for (i in 0 until n) if (use[i]) {
+                next.map(from[2 * i], from[2 * i + 1], point)
+                use[i] = hypot(point[0] - to[2 * i], point[1] - to[2 * i + 1]) < limit
+                if (use[i]) kept++
+            }
+            if (kept < n / 3) return null
+            next = Homography.fit(from, to, use, n) ?: return null
+            map = next
+        }
+        return if (map.pitch() >= MIN_PITCH) map else null
+    }
+
+    /** 从预计位置出发，找深色小点的重心。周围不够暗时返回 false。 */
+    private fun dotCenter(map: Homography, u: Float, v: Float, out: FloatArray): Boolean {
+        map.map(u, v, out)
+        val pitch = map.pitch()
+        val startX = out[0]
+        val startY = out[1]
+        var x = startX
+        var y = startY
+        val step = pitch * 0.18f
+        repeat(4) {
+            var bright = 0f
+            for (j in -3..3) for (i in -3..3) bright = maxOf(bright, lumaAt(x + i * step, y + j * step))
+            var sum = 0f
+            var sx = 0f
+            var sy = 0f
+            var weight = 0f
+            for (j in -3..3) for (i in -3..3) {
+                val w = GAUSS[abs(i)] * GAUSS[abs(j)]
+                val dark = (bright - lumaAt(x + i * step, y + j * step)) * w
+                sum += dark
+                sx += dark * i
+                sy += dark * j
+                weight += w
+            }
+            if (sum < weight * bright * MIN_DOT_CONTRAST) return false
+            x += sx / sum * step * 1.5f
+            y += sy / sum * step * 1.5f
+            if (hypot(x - startX, y - startY) > pitch * 0.7f) return false
+        }
+        out[0] = x
+        out[1] = y
+        return true
+    }
+
+    // ── 取色 ──
+
+    private fun sample(map: Homography, u: PlaneView, v: PlaneView) {
+        val p = FloatArray(2)
+        val reach = map.pitch() * 0.2f
+        for (cell in 0 until cells) {
+            map.map(layout.centerX(cell), layout.centerY(cell), p)
+            var sum = 0f
+            for (j in -1..1) for (i in -1..1) sum += lumaAt(p[0] + i * reach, p[1] + j * reach)
+            features[3 * cell] = sum / 9
+            // 色度的一格盖住亮度的 2 × 2
+            features[3 * cell + 1] = chromaAt(u, p[0] / 2 - 0.25f, p[1] / 2 - 0.25f)
+            features[3 * cell + 2] = chromaAt(v, p[0] / 2 - 0.25f, p[1] / 2 - 0.25f)
+        }
+    }
+
+    private fun chromaAt(plane: PlaneView, x: Float, y: Float): Float {
+        val cx = x.coerceIn(0f, plane.width - 1.001f)
+        val cy = y.coerceIn(0f, plane.height - 1.001f)
+        val ix = cx.toInt()
+        val iy = cy.toInt()
+        val fx = cx - ix
+        val fy = cy - iy
+        val top = plane.at(ix, iy) * (1 - fx) + plane.at(ix + 1, iy) * fx
+        val bottom = plane.at(ix, iy + 1) * (1 - fx) + plane.at(ix + 1, iy + 1) * fx
+        return top * (1 - fy) + bottom * fy
+    }
+
+    /** 码转了几个 90° 时，格子 [cell] 在取色表里的位置。 */
+    private fun turned(cell: Int, turn: Int): Int {
+        var x = layout.cellX[cell]
+        var y = layout.cellY[cell]
+        repeat(turn) {
+            val t = x
+            x = DotCodeLayout.GRID - 1 - y
+            y = t
+        }
+        return layout.cellAt(x, y)
+    }
+
+    /** 四个方向里，校色点同色的最聚拢的那个；都不聚拢说明没对准，返回 -1。 */
+    private fun findTurn(): Int {
+        var best = -1
+        var bestSpread = pilotSpread() * ALIGNED_SPREAD
+        for (turn in 0 until 4) {
+            var spread = 0.0
+            val sum = DoubleArray(DotCodeLayout.COLORS * 3)
+            val count = IntArray(DotCodeLayout.COLORS)
+            for (pass in 0..1) for (i in layout.pilots.indices) {
+                val at = 3 * turned(layout.pilots[i], turn)
+                val color = layout.pilotColors[i]
+                if (pass == 0) count[color]++
+                for (c in 0 until 3) {
+                    if (pass == 0) sum[3 * color + c] += features[at + c].toDouble()
+                    else spread += abs(features[at + c] - sum[3 * color + c] / count[color])
+                }
+            }
+            if (spread < bestSpread) {
+                bestSpread = spread
+                best = turn
+            }
+        }
+        return best
+    }
+
+    /** 不分颜色时，校色点离平均值有多散。 */
+    private fun pilotSpread(): Double {
+        val mean = DoubleArray(3)
+        var spread = 0.0
+        for (pass in 0..1) for (cell in layout.pilots) for (c in 0 until 3) {
+            if (pass == 0) mean[c] += features[3 * cell + c].toDouble() / layout.pilots.size
+            else spread += abs(features[3 * cell + c] - mean[c])
+        }
+        return spread
+    }
+
+    // ── 认色 ──
+
+    /**
+     * 每个通道的取色值写成「这种颜色的值 + 随位置缓慢变化的明暗 + 四邻和斜邻渗过来的颜色」，最小二乘求系数。
+     * 第一遍只用校色点、不算渗色；读不出来再拿上一遍的结果当已知，把渗色也算进去重来。
+     */
+    private fun classify(turn: Int): ByteArray? {
+        val f = FloatArray(cells * 3)
+        for (cell in 0 until cells) {
+            val at = turned(cell, turn)
+            for (c in 0 until 3) f[3 * cell + c] = features[3 * at + c]
+        }
+        var centers = pilotCenters(f)
+        assign(f, centers, null, null)
+        DotCodeCodec.decode(colors)?.let { return it }
+        repeat(FEEDBACK_ROUNDS) {
+            val near = neighbors(centers.values)
+            val next = feedbackCenters(f, near) ?: return null
+            assign(f, next, near, next.bleed)
+            centers = next
+            DotCodeCodec.decode(colors)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * @property values 每种颜色三个通道的值。
+     * @property shade 每个通道的明暗曲面系数。
+     * @property bleed 每个通道四邻、斜邻的渗色系数。
+     * @property weight 每个通道的权重，残差越大越轻。
+     */
+    private class Centers(val values: DoubleArray, val shade: DoubleArray, val bleed: DoubleArray?, val weight: DoubleArray)
+
+    private fun shadeBasis(cell: Int, out: DoubleArray, at: Int) {
+        val x = layout.centerX(cell) / 36.0
+        val y = layout.centerY(cell) / 36.0
+        out[at] = x
+        out[at + 1] = y
+        out[at + 2] = x * x
+        out[at + 3] = y * y
+        out[at + 4] = x * y
+    }
+
+    private fun pilotCenters(f: FloatArray): Centers {
+        val n = DotCodeLayout.COLORS + SHADE
+        val fit = LeastSquares(n, 3)
+        val row = DoubleArray(n)
+        for (i in layout.pilots.indices) {
+            row.fill(0.0)
+            row[layout.pilotColors[i]] = 1.0
+            shadeBasis(layout.pilots[i], row, DotCodeLayout.COLORS)
+            fit.add(row, f, 3 * layout.pilots[i])
+        }
+        return centers(fit, null)!!
+    }
+
+    private fun feedbackCenters(f: FloatArray, near: FloatArray): Centers? {
+        val n = DotCodeLayout.COLORS + SHADE + 2
+        // 邻居的颜色每个通道不同，三个通道分开拟合
+        val fits = Array(3) { LeastSquares(n, 1) }
+        val row = DoubleArray(n)
+        for (i in layout.pilots.indices) colors[layout.pilots[i]] = layout.pilotColors[i].toByte()
+        for (cell in 0 until cells) for (c in 0 until 3) {
+            row.fill(0.0)
+            row[colors[cell].toInt()] = 1.0
+            shadeBasis(cell, row, DotCodeLayout.COLORS)
+            row[n - 2] = near[6 * cell + c].toDouble()
+            row[n - 1] = near[6 * cell + 3 + c].toDouble()
+            fits[c].add(row, f, 3 * cell + c)
+        }
+        val values = DoubleArray(DotCodeLayout.COLORS * 3)
+        val shade = DoubleArray(SHADE * 3)
+        val bleed = DoubleArray(6)
+        val weight = DoubleArray(3)
+        for (c in 0 until 3) {
+            val x = fits[c].solve() ?: return null
+            for (k in 0 until DotCodeLayout.COLORS) values[3 * k + c] = x[k]
+            for (k in 0 until SHADE) shade[3 * k + c] = x[DotCodeLayout.COLORS + k]
+            bleed[2 * c] = x[n - 2]
+            bleed[2 * c + 1] = x[n - 1]
+            weight[c] = 1 / (fits[c].residual(x, 0) + 1.0)
+        }
+        return Centers(values, shade, bleed, weight)
+    }
+
+    private fun centers(fit: LeastSquares, bleed: DoubleArray?): Centers? {
+        val x = fit.solve() ?: return null
+        val split = DotCodeLayout.COLORS * 3
+        return Centers(
+            x.copyOfRange(0, split),
+            x.copyOfRange(split, split + SHADE * 3),
+            bleed,
+            DoubleArray(3) { 1 / (fit.residual(x, it) + 1.0) },
+        )
+    }
+
+    /** 每个格子六个数：四邻三通道的平均、斜邻三通道的平均；边上缺的用所有颜色的平均代替。 */
+    private fun neighbors(values: DoubleArray): FloatArray {
+        val mean = FloatArray(3)
+        for (k in 0 until DotCodeLayout.COLORS) for (c in 0 until 3) mean[c] += (values[3 * k + c] / DotCodeLayout.COLORS).toFloat()
+        val out = FloatArray(cells * 6)
+        for (cell in 0 until cells) {
+            for (dy in -1..1) for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val other = layout.cellAt(layout.cellX[cell] + dx, layout.cellY[cell] + dy)
+                val at = 6 * cell + (if (dx == 0 || dy == 0) 0 else 3)
+                for (c in 0 until 3) out[at + c] += (if (other < 0) mean[c] else values[3 * colors[other] + c].toFloat()) / 4
+            }
+        }
+        return out
+    }
+
+    private fun assign(f: FloatArray, m: Centers, near: FloatArray?, bleed: DoubleArray?) {
+        val basis = DoubleArray(SHADE)
+        val v = DoubleArray(3)
+        for (cell in 0 until cells) {
+            shadeBasis(cell, basis, 0)
+            for (c in 0 until 3) {
+                v[c] = f[3 * cell + c].toDouble()
+                for (k in 0 until SHADE) v[c] -= m.shade[3 * k + c] * basis[k]
+                if (near != null && bleed != null) v[c] -= bleed[2 * c] * near[6 * cell + c] + bleed[2 * c + 1] * near[6 * cell + 3 + c]
+            }
+            var best = 0
+            var bestD = Double.MAX_VALUE
+            for (k in 0 until DotCodeLayout.COLORS) {
+                var d = 0.0
+                for (c in 0 until 3) {
+                    val e = v[c] - m.values[3 * k + c]
+                    d += e * e * m.weight[c]
+                }
+                if (d < bestD) {
+                    bestD = d
+                    best = k
+                }
+            }
+            colors[cell] = best.toByte()
+        }
+    }
+
+    private companion object {
+        const val MIN_SIDE = 200
+        const val RAYS = 240
+        const val MIN_RADIUS = 40
+
+        /** 纯底色要连着多宽才算出了码，单位是点距；要小于 [DotCodeLayout.QUIET]。 */
+        const val QUIET_RUN = 2.7f
+        const val MIN_GROUND = 50f
+        const val LINE_TOLERANCE = 2.5f
+        const val MIN_LINE_POINTS = 14
+        const val REFINE_ROUNDS = 3
+
+        /** 小点一带平均比底色暗多少才算有点；糊得厉害时对比会很低。 */
+        const val MIN_DOT_CONTRAST = 0.08f
+        const val MIN_PITCH = 4f
+        const val SHADE = 5
+
+        /** 对准以后，校色点按颜色分开的散布应当小于不分颜色时的这个比例；没对准时接近 1。 */
+        const val ALIGNED_SPREAD = 0.8
+        const val FEEDBACK_ROUNDS = 3
+
+        val COS = FloatArray(RAYS) { cos(2 * PI * it / RAYS).toFloat() }
+        val SIN = FloatArray(RAYS) { sin(2 * PI * it / RAYS).toFloat() }
+
+        /** 间隔 0.18、标准差 0.27 的高斯权重。 */
+        val GAUSS = floatArrayOf(1f, 0.801f, 0.411f, 0.135f)
+    }
+}
