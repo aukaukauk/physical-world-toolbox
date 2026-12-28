@@ -1,5 +1,6 @@
 package dev.toolbox.core.source
 
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.PrimaryValue
 import dev.toolbox.core.catalog.SensorTypeInfo
@@ -36,6 +37,7 @@ object SensorMath {
         return when (typeInfo.primary) {
             PrimaryValue.MAGNITUDE -> magnitude(values)
             PrimaryValue.FIRST -> values[0]
+            PrimaryValue.CCT -> CctValues.kelvin(values.asList())
             PrimaryValue.NONE -> null
         }
     }

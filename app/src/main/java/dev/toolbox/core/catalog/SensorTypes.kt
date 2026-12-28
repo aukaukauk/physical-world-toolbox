@@ -12,6 +12,9 @@ enum class PrimaryValue {
     /** 第一个分量（单值传感器）。 */
     FIRST,
 
+    /** 第二个分量是相关色温，第一个是同一时刻的照度；太暗或没测出来时没有读数，见 [CctValues]。 */
+    CCT,
+
     /** 没有有意义的单个数（姿态四元数、事件型、含义不明的）：只显示原始数组。 */
     NONE,
 }
@@ -50,6 +53,8 @@ enum class SensorPermission(@StringRes val label: Int, val manifestPermissions: 
  * @property basedOn 融合传感器的来源类型（AOSP 文档给出的），非融合为空。
  * @property permission 读数需要的权限；不需要为 null。
  * @property dataSource 对应的 [DataSourceId]（只有默认实例用它）；没有为 null。
+ * @property reference 说明卡里的一句参照；null 时用通用的那句（含义来自 Android 文档）。
+ * @property tools 没有 [dataSource] 的传感器被哪些工具用到。
  */
 data class SensorTypeInfo(
     val type: Int,
@@ -62,11 +67,30 @@ data class SensorTypeInfo(
     val basedOn: List<Int> = emptyList(),
     val permission: SensorPermission? = null,
     val dataSource: DataSourceId? = null,
+    @StringRes val reference: Int? = null,
+    val tools: List<ToolId> = emptyList(),
 )
 
+/** 后置色温传感器（[SensorTypes.BACK_CCT]）的数组怎么读。纯函数，单元测试覆盖。 */
+object CctValues {
+    const val LUX = 0
+    const val KELVIN = 1
+
+    /** 照度低于它时色温来回乱跳：按实测，8 lx 以下相邻两条读数常差上百 mired。 */
+    const val DARK_LUX = 8f
+
+    // 传感器给的数在这个范围以外不是色温，是「没测出来」（给的是几十万、几十亿）
+    const val MIN_K = 1_000f
+    const val MAX_K = 25_000f
+
+    /** 能拿来显示的色温；数组太短、太暗、没测出来时为 null。 */
+    fun kelvin(values: List<Float>): Float? =
+        values.getOrNull(KELVIN)?.takeIf { it in MIN_K..MAX_K && values[LUX] >= DARK_LUX }
+}
+
 /**
- * 全部标准传感器类型的说明表。厂商私有类型（≥ [VENDOR_TYPE_BASE]）和这张表里没有的编号返回 null，
- * 只显示系统给的字符串类型、名称和原始数组。
+ * 全部标准传感器类型的说明表，另加几种实测核对过含义的厂商私有类型。其余的厂商私有类型
+ * （≥ [VENDOR_TYPE_BASE]）和这张表里没有的编号返回 null，只显示系统给的字符串类型、名称和原始数组。
  */
 object SensorTypes {
 
@@ -89,6 +113,15 @@ object SensorTypes {
     const val TYPE_ACCELEROMETER_LIMITED_AXES_UNCALIBRATED = 40 // API 33
     const val TYPE_GYROSCOPE_LIMITED_AXES_UNCALIBRATED = 41 // API 33
     const val TYPE_HEADING = 42 // API 33
+
+    /** 机身背面的环境光传感器：第一个数是照度，其余是 0。 */
+    const val BACK_LIGHT = "xiaomi.sensor.back_lux"
+
+    /**
+     * 机身背面的色温传感器：照度、相关色温，后面是各颜色通道的原始值。只认连续上报的这一种：
+     * 同一颗传感器「变了才报」的那种，前两个数的先后在不同机型上不一样。
+     */
+    const val BACK_CCT = "xiaomi.sensor.back_cct_strm"
 
     private val XYZ = listOf(R.string.axis_x, R.string.axis_y, R.string.axis_z)
     private val QUATERNION = listOf(R.string.axis_qx, R.string.axis_qy, R.string.axis_qz, R.string.axis_qw)
@@ -301,11 +334,31 @@ object SensorTypes {
 
     private val byType: Map<Int, SensorTypeInfo> = list.associateBy { it.type }
 
+    /**
+     * 认得的厂商私有类型。编号由厂商自己定，不同机型可能撞号，所以按完整的字符串类型认，不看机型；
+     * [SensorTypeInfo.type] 只写起始编号。
+     */
+    private val vendorTypes: Map<String, SensorTypeInfo> = mapOf(
+        BACK_LIGHT to SensorTypeInfo(
+            VENDOR_TYPE_BASE, R.string.source_back_light, R.string.unit_lux, listOf(R.string.axis_illuminance),
+            PrimaryValue.FIRST, Category.LIGHT_COLOR,
+            reference = R.string.source_back_light_reference, tools = listOf(ToolId.LIGHT_METER),
+        ),
+        BACK_CCT to SensorTypeInfo(
+            VENDOR_TYPE_BASE, R.string.source_back_cct, null, listOf(R.string.axis_illuminance, R.string.axis_cct),
+            PrimaryValue.CCT, Category.LIGHT_COLOR,
+            reference = R.string.source_back_cct_reference, tools = listOf(ToolId.COLOR_TEMPERATURE),
+        ),
+    )
+
     /** 全部已知类型，按上面的顺序。 */
     val all: List<SensorTypeInfo> get() = list
 
     /** 标准类型的说明；厂商私有和不认识的编号返回 null。 */
     operator fun get(type: Int): SensorTypeInfo? = byType[type]
+
+    /** 一个传感器的说明：标准类型按编号，厂商私有的按字符串类型；不认识的返回 null。 */
+    fun of(type: Int, stringType: String): SensorTypeInfo? = if (isVendorType(type)) vendorTypes[stringType] else byType[type]
 
     fun isVendorType(type: Int): Boolean = type >= VENDOR_TYPE_BASE
 

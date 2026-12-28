@@ -502,6 +502,8 @@ private fun HomeSourcesPreview() {
                         DataSourceId.GYROSCOPE.key to floatArrayOf(0.3f, 0.2f, -0.9f),
                         DataSourceId.MAGNETIC_FIELD.key to floatArrayOf(21.3f, 18.2f, -38.2f),
                         DataSourceId.LIGHT.key to floatArrayOf(318f),
+                        backKey(0) to floatArrayOf(264f),
+                        backKey(1) to floatArrayOf(264f, 4_870f),
                         DataSourceId.PRESSURE.key to floatArrayOf(1013.2f),
                         DataSourceId.CELLULAR.key to floatArrayOf(-97f),
                         DataSourceId.WIFI.key to floatArrayOf(-58f),
@@ -542,6 +544,10 @@ private fun HomeLargeFontPreview() {
     }
 }
 
+private val backTypes = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT)
+
+private fun backKey(i: Int) = SourceKey.Sensor(65_600 + i, backTypes[i], "Vendor", false)
+
 private fun previewState(tab: HomeTab): HomeUiState {
     // 常见的一套：九个带默认实例的，几个别的标准类型，十二个厂商私有的
     val standard = listOf(1, 4, 2, 5, 6, 10, 9, 11, 15, 20, 8, 19, 35, 16, 14).map { type ->
@@ -551,7 +557,8 @@ private fun previewState(tab: HomeTab): HomeUiState {
     val vendor = List(12) { i ->
         previewSensor(SourceKey.Sensor(65_571 + i, "Vendor $i", "Vendor", false), 65_571 + i, "com.vendor.sensor.v$i", "Vendor $i")
     }
-    val inventory = HardwareInventory(present = HardwareInventory.EVERYTHING.present, sensors = standard + vendor)
+    val back = backTypes.mapIndexed { i, type -> previewSensor(backKey(i), 65_600 + i, type, type) }
+    val inventory = HardwareInventory(present = HardwareInventory.EVERYTHING.present, sensors = standard + back + vendor)
     return HomeUiState(
         tab = tab,
         liveTiles = HomeTiles.resolve(emptyList(), LiveTile.entries),
@@ -572,7 +579,7 @@ private fun previewSensor(
     stringType = stringType,
     name = name,
     vendor = "Qualcomm",
-    typeInfo = SensorTypes[type],
+    typeInfo = SensorTypes.of(type, stringType),
     isVendorPrivate = SensorTypes.isVendorType(type),
     reportingMode = mode,
     isWakeUp = false,

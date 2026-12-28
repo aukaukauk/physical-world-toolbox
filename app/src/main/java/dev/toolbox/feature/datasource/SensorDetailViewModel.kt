@@ -79,7 +79,7 @@ class SensorDetailViewModel(
         is SourceKey.Builtin -> SensorTypes.typeOf(canonical.id) ?: -1
     }
 
-    private val typeInfo: SensorTypeInfo? = source?.typeInfo ?: SensorTypes[type]
+    private val typeInfo: SensorTypeInfo? = if (source != null) source.typeInfo else SensorTypes[type]
 
     val static: SensorStatic = run {
         val layout = SensorLayouts.of(canonical, type, typeInfo, source?.info?.maximumRange)
@@ -92,8 +92,8 @@ class SensorDetailViewModel(
             basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
             permission = typeInfo?.permission,
             tools = if (layout.showTools) {
-                canonical.builtinId?.let { id -> toolChips(catalog.usingSource(id)) { sources.hardware.supports(it) } }
-                    .orEmpty()
+                val users = canonical.builtinId?.let(catalog::usingSource) ?: typeInfo?.tools?.map { catalog[it] }.orEmpty()
+                toolChips(users) { sources.hardware.supports(it) }
             } else {
                 emptyList()
             },
@@ -109,7 +109,7 @@ class SensorDetailViewModel(
      */
     val permission: AppPermission? = requestablePermission(typeInfo?.permission).takeIf { source != null }
 
-    /** 用哪个分类的颜色；厂商私有的、不认识的和列表里一样归到设备本体。 */
+    /** 用哪个分类的颜色；不认识的和列表里一样归到设备本体。 */
     val category: Category = typeInfo?.category ?: Category.DEVICE
 
     /** 能不能订阅：不需要申请权限的一直是 true；需要的等页面的权限闸门说可以。 */
@@ -256,7 +256,7 @@ class SensorDetailViewModel(
     } else {
         // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
-        val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout))
+        val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout)) { panelUsable(layout, it) }
         val live: Flow<LiveFrame?> = readings
             .onEach(::take)
             .smoothPerFrame(smoother)

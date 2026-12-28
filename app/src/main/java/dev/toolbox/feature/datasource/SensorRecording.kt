@@ -84,7 +84,7 @@ object SensorRecording {
      * - 名称带上传感器名（页面标题），离开页面也看得懂是哪个传感器：「加速度计 X 轴（设备坐标系）」
      *   「旋转向量 四元数 x 分量」「气压计 气压」。量的名字和传感器名一样时只写一遍（「相对湿度」）。
      *   类型表里没写含义的分量就叫 `values[i]`，不猜。
-     * - 单位用类型表里的；没有含义的分量、本身没有单位的分量（「触发时为 1」「1 / 0」）不写单位。
+     * - 单位用类型表里的，照度、色温用它们自己的；没有含义的分量、本身没有单位的分量（「触发时为 1」「1 / 0」）不写单位。
      *
      * @param title 传感器名，和页面标题一样。
      * @param typeInfo 类型说明；厂商私有和不认识的类型为 null。
@@ -104,7 +104,8 @@ object SensorRecording {
                 text(meaning) == title -> title
                 else -> "$title ${text(meaning)}"
             }
-            list += RecordColumn(key, label, unit.takeIf { meaning != null && meaning !in UNITLESS })
+            val own = OWN_UNITS[meaning]?.let(text) ?: unit
+            list += RecordColumn(key, label, own.takeIf { meaning != null && meaning !in UNITLESS })
         }
         if (spec.magnitude) {
             list += RecordColumn("magnitude", "$title 合成值（前三个分量算出的 √(X²+Y²+Z²)）", unit)
@@ -132,6 +133,12 @@ object SensorRecording {
         R.string.axis_heading_accuracy_rad,
     )
 
+    /** 一条读数里各分量单位不同时，按分量定的单位。 */
+    private val OWN_UNITS: Map<Int, Int> = mapOf(
+        R.string.axis_illuminance to R.string.unit_lux,
+        R.string.axis_cct to R.string.unit_kelvin,
+    )
+
     /** 常见分量的列标识；其余是 `v<下标>`。 */
     private val KEYS: Map<Int, String> = mapOf(
         R.string.axis_x to "x",
@@ -142,6 +149,7 @@ object SensorRecording {
         R.string.axis_qz to "qz",
         R.string.axis_qw to "qw",
         R.string.axis_illuminance to "illuminance",
+        R.string.axis_cct to "cct",
         R.string.axis_pressure to "pressure",
         R.string.axis_distance to "distance",
         R.string.axis_temperature to "temperature",

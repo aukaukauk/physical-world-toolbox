@@ -11,6 +11,7 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.feature.datasource.DetailFormat
+import dev.toolbox.feature.datasource.PanelKind
 import dev.toolbox.feature.datasource.SensorLayout
 import dev.toolbox.feature.datasource.SensorLayouts
 import dev.toolbox.feature.datasource.SourceFormat
@@ -55,7 +56,9 @@ data class HomeSourceRow(
     /** 要显示的数：[values] 是数据源的原始数组。合成值、四元数的 w，或者第一个分量。 */
     fun main(values: FloatArray): Float? {
         val list = values.asList()
-        return (layout?.let { panelValue(it, list) } ?: list.firstOrNull())?.takeIf { it.isFinite() }
+        // 没有主读数的版式看第一个分量；有主读数、这会儿没测出来的（太暗时的色温）就是没有
+        val value = if (layout == null || layout.panel == PanelKind.NONE) list.firstOrNull() else panelValue(layout, list)
+        return value?.takeIf { it.isFinite() }
     }
 
     /** 读数的文字，不带单位；没有读数时为 null。 */
@@ -80,14 +83,21 @@ data class HomeSourceRow(
         private const val TEMPERATURE = 7
 
         /**
-         * 全部格子，按顺序：常用的九个，其余的系统传感器（[ORDER]），读不了的，最后一格是厂商私有的。
+         * 全部格子，按顺序：常用的九个（光线后面跟着背面的照度、色温），其余的系统传感器（[ORDER]），读不了的，
+         * 最后一格是厂商私有的。
          * 触发类的（[isTrigger]）没有可看的读数，不列，也不算进总数；「全传感器列表」里照样有。
          * 同一种传感器有好几个时都列出来。
          */
         fun of(inventory: HardwareInventory): List<HomeSourceRow> {
-            val main = inventory.homeSources.filter { it != DataSourceId.VENDOR_SENSORS }.mapNotNull { id ->
+            val known = inventory.homeSources.filter { it != DataSourceId.VENDOR_SENSORS }.mapNotNull { id ->
                 builtin(id, inventory.sensors.firstOrNull { it.key == id.key })
             }
+            val back = inventory.sensors
+                .filter { it.isVendorPrivate && it.typeInfo != null && !isTrigger(it) }
+                .sortedBy { VENDOR_ORDER.indexOf(it.stringType) }
+                .map(::sensor)
+            val split = known.indexOfFirst { it.key == DataSourceId.LIGHT.key }.let { if (it < 0) known.size else it + 1 }
+            val main = known.take(split) + back + known.drop(split)
             val listed = main.mapTo(HashSet()) { it.key }
             val rest = inventory.sensors
                 .filter { !it.isVendorPrivate && it.key !in listed && !isTrigger(it) }
@@ -131,7 +141,7 @@ data class HomeSourceRow(
                 key = entry.key,
                 kind = rowKind(entry),
                 category = entry.category,
-                gauge = SourceGauge.of(entry.type),
+                gauge = SourceGauge.of(entry.type, entry.stringType),
                 title = SHORT_TITLES[entry.type] ?: entry.dataSource?.shortTitle ?: entry.typeInfo?.title,
                 rawTitle = shortSensorName(entry.name, entry.stringType),
                 unit = layout.unit?.takeUnless { it in COUNT_UNITS },
@@ -158,7 +168,7 @@ data class HomeSourceRow(
         }
 
         private fun layoutOf(key: SourceKey, type: Int, entry: SensorEntry?) =
-            SensorLayouts.of(key, type, SensorTypes[type], entry?.info?.maximumRange)
+            SensorLayouts.of(key, type, if (entry != null) entry.typeInfo else SensorTypes[type], entry?.info?.maximumRange)
 
         /** 单位是量词（步、条、台、个）的不写：格子上的名字已经说了数的是什么。 */
         private val COUNT_UNITS = setOf(R.string.unit_steps, R.string.unit_entries, R.string.unit_sensors, R.string.unit_devices)
@@ -175,6 +185,8 @@ data class HomeSourceRow(
             SensorTypes.TYPE_TILT_DETECTOR, SensorTypes.TYPE_WAKE_GESTURE, SensorTypes.TYPE_GLANCE_GESTURE,
             SensorTypes.TYPE_PICK_UP_GESTURE, SensorTypes.TYPE_WRIST_TILT_GESTURE, SensorTypes.TYPE_DEVICE_ORIENTATION,
         )
+
+        private val VENDOR_ORDER = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT)
 
         /** 常用九个之后的顺序；没写到的按系统清单的顺序跟在后面。 */
         private val ORDER = listOf(

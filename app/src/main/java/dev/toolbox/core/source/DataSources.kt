@@ -91,7 +91,7 @@ class DataSources(
                 ?: key
             SensorSource(
                 key = canonical,
-                typeInfo = SensorTypes[sensor.type],
+                typeInfo = SensorTypes.of(sensor.type, sensor.stringType.orEmpty()),
                 context = context.applicationContext,
                 manager = manager,
                 sensor = sensor,

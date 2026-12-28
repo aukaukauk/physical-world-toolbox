@@ -2,6 +2,7 @@ package dev.toolbox.feature.colortemp
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.OneEuroState
@@ -59,19 +60,15 @@ internal class CctSensorReader {
     /** 数组太短、照度不是正常的数时返回 null，这一条不要。 */
     fun read(values: FloatArray): CctSample? {
         if (values.size < 2) return null
-        val lux = values[0]
+        val lux = values[CctValues.LUX]
         if (!lux.isFinite() || lux < 0f) return null
         dark = lux < if (dark) DARK_EXIT_LUX else DARK_ENTER_LUX
-        return CctSample(lux, values[1].takeIf { it in MIN_K..MAX_K }, dark)
+        return CctSample(lux, values[CctValues.KELVIN].takeIf { it in CctValues.MIN_K..CctValues.MAX_K }, dark)
     }
 
     companion object {
-        const val DARK_ENTER_LUX = 8f
+        const val DARK_ENTER_LUX = CctValues.DARK_LUX
         const val DARK_EXIT_LUX = 10f
-
-        // 传感器给的数在这个范围以外不是色温，是「没测出来」
-        const val MIN_K = 1_000f
-        const val MAX_K = 25_000f
     }
 }
 

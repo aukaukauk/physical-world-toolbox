@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
@@ -55,7 +56,7 @@ import kotlinx.coroutines.flow.collectLatest
  * GNSS 原始观测量是条数，电池是电量百分比。
  */
 enum class SourceGauge {
-    ACCELERATION, ROTATION, MAGNETIC, LIGHT, PRESSURE, SOUND, SATELLITES, CELLULAR, WIFI,
+    ACCELERATION, ROTATION, MAGNETIC, LIGHT, COLOR_TEMPERATURE, PRESSURE, SOUND, SATELLITES, CELLULAR, WIFI,
     LINEAR, GRAVITY, ORIENTATION, PROXIMITY, STEPS, BATTERY, BLUETOOTH, VENDOR,
 
     /** 只在发生某件事时报一次的（显著运动、拿起）：不动。 */
@@ -80,6 +81,14 @@ enum class SourceGauge {
         fun of(key: SourceKey): SourceGauge = when (key) {
             is SourceKey.Builtin -> of(key.id)
             is SourceKey.Sensor -> of(key.type)
+        }
+
+        /** 清单里的一个传感器：认得的厂商私有类型按字符串类型，其余按编号。 */
+        fun of(type: Int, stringType: String): SourceGauge = when {
+            !SensorTypes.isVendorType(type) -> of(type)
+            stringType == SensorTypes.BACK_LIGHT -> LIGHT
+            stringType == SensorTypes.BACK_CCT -> COLOR_TEMPERATURE
+            else -> VENDOR
         }
 
         /** 按传感器类型。未校准的和校准过的用同一个。 */
@@ -165,6 +174,13 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
             val lit = if (v == null) 5f else GaugeMath.lightRays(v[0])
             drawCircle(ink, 6f * u)
             for (k in 0..7) line(polar(k * 45f, 10f), polar(k * 45f, 12f + 3.5f * (lit - k).coerceIn(0f, 1f)))
+        }
+        SourceGauge.COLOR_TEMPERATURE -> {
+            // 温度计：色温越高，柱子越高
+            val level = v?.let { CctValues.kelvin(it.asList()) }?.let(GaugeMath::kelvinLevel) ?: 0.5f
+            drawRoundRect(ink, at(-4.5f, -15f), Size(9 * u, 24 * u), CornerRadius(4.5f * u), style = Stroke(2.2f * u))
+            drawCircle(ink, 7f * u, at(0f, 8.5f))
+            line(at(0f, 4f), at(0f, 1f - 11f * level), 3.4f)
         }
         SourceGauge.PRESSURE -> {
             arc(14f, 150f, 240f, 3f, faint)
@@ -300,6 +316,9 @@ internal object GaugeMath {
 
     /** 八道光芒亮几道：对数刻度，1 万 lux 全亮，室内 300 lux 左右亮五道。 */
     fun lightRays(lux: Float): Float = (log10(1f + lux.coerceAtLeast(0f)) / 4f * 8f).coerceIn(0f, 8f)
+
+    /** 色温计的柱子多高：按 mired 算，2000 K 是 0，10000 K 是 1，暖光那一段才分得开。 */
+    fun kelvinLevel(kelvin: Float): Float = fraction(-1e6f / kelvin, -500f, -100f)
 
     /** 线性加速度的箭头：指向哪（度，0 是右，顺时针）、多长。没在动时是一支短箭头朝右，动得越快越长、越照实际的方向指。 */
     fun push(v: FloatArray?): Pair<Float, Float> {

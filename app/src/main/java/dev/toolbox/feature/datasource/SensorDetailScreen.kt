@@ -155,6 +155,7 @@ private data class SensorFrame(
     val title: DetailTitle,
     val layout: SensorLayout,
     val typeNumber: Int,
+    val gauge: SourceGauge,
     val blocker: Blocker?,
     val valueCount: Int,
     val waiting: Boolean,
@@ -165,6 +166,7 @@ private data class SensorFrame(
         title = state.title,
         layout = state.layout,
         typeNumber = state.typeNumber,
+        gauge = state.gauge,
         blocker = state.blocker,
         valueCount = state.reading?.values?.size ?: 0,
         waiting = state.waiting,
@@ -274,7 +276,7 @@ private fun SensorDetailContent(
                             waitingText = waitingText,
                         )
                     } else {
-                        SensorHead(state, chart, layout, frame.typeNumber, title, category)
+                        SensorHead(state, chart, layout, frame.gauge, title, category)
                         SensorParts(state, chart, layout, look)
                         ChartSection(chart, look, span, onSpan, title, waitingText)
                     }
@@ -310,6 +312,8 @@ private fun sensorLook(layout: SensorLayout): ChartLook? {
 /** 按着图表时那一刻的主读数：合成值、w 或单值。没按着时为 null。 */
 private fun heldMain(chart: SourceChart, layout: SensorLayout): Float? {
     if (!chart.hold.active) return null
+    // 只画一条线的，画的就是主读数
+    if (chart.buffer.lineCount == 1) return chart.held(0)
     val values = List(chart.buffer.lineCount) { chart.held(it) ?: return null }
     return panelValue(layout, values)
 }
@@ -320,7 +324,7 @@ private fun SensorHead(
     state: State<SensorDetailUiState>,
     chart: SourceChart,
     layout: SensorLayout,
-    type: Int,
+    gauge: SourceGauge,
     title: String,
     category: Category,
 ) {
@@ -328,7 +332,7 @@ private fun SensorHead(
     HeadPanel(
         title = title,
         category = category,
-        gauge = remember(type) { SourceGauge.of(type) },
+        gauge = gauge,
         value = {
             val main = heldMain(chart, layout) ?: state.value.panelValues?.let { panelValue(layout, it) }
             main?.let { DetailFormat.value(it, layout.number) } ?: missing
@@ -358,15 +362,16 @@ private fun SensorFacts(frame: SensorFrame, state: State<SensorDetailUiState>) {
     if (frame.fields.isEmpty()) return
     val layout = frame.layout
     val facts = factsOf(remember(frame.fields) { cardFields(frame.fields, raw = !layout.showTools) })
-    if (layout.extrasFrom == SensorLayout.NO_EXTRAS) {
+    if (!hasExtras(layout)) {
         FactCard(facts)
         return
     }
-    val unit = layout.unit?.let { stringResource(it) }
     val missing = stringResource(R.string.value_missing)
     val extras = extraValues(layout, state.value.reading?.values.orEmpty()).map { extra ->
         val name = extra.meaning?.let { stringResource(it) } ?: stringResource(R.string.datasource_value_index, extra.index)
-        val number = DetailFormat.value(extra.value, layout.number)
+        val unit = extra.unit?.let { stringResource(it) }
+        val style = if (extra.unit == layout.unit) layout.number else SensorLayouts.numberFor(extra.unit)
+        val number = DetailFormat.value(extra.value, style)
         name to if (number == null) missing else if (unit == null) number else quantityText(number, unit)
     }
     FactCard(facts + extras)
@@ -426,7 +431,7 @@ private fun previewState(
     waited: Boolean = false,
 ): SensorDetailUiState {
     val type = info?.type ?: (key as? SourceKey.Sensor)?.type ?: key.builtinId?.let { SensorTypes.typeOf(it) } ?: -1
-    val typeInfo = SensorTypes[type]
+    val typeInfo = SensorTypes.of(type, info?.stringType.orEmpty())
     val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
     val static = SensorStatic(
         title = titleOf(key, typeInfo, info?.stringType.orEmpty()),
@@ -437,7 +442,7 @@ private fun previewState(
         basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
         permission = typeInfo?.permission,
         tools = if (layout.showTools) {
-            key.builtinId?.let { id -> toolChips(ToolCatalog.usingSource(id)) { true } }.orEmpty()
+            toolChips(key.builtinId?.let(ToolCatalog::usingSource) ?: typeInfo?.tools?.map { ToolCatalog[it] }.orEmpty()) { true }
         } else {
             emptyList()
         },
@@ -463,6 +468,7 @@ private fun SensorPreview(
     history: Flow<HistorySnapshot> = MutableStateFlow(HistorySnapshot.empty(1)),
     permission: PermissionUiState? = null,
     recording: RecorderState = RecorderState.Idle,
+    category: Category = SensorTypes[state.typeNumber]?.category ?: Category.DEVICE,
 ) {
     ToolboxTheme(reducedMotion = true) {
         SensorDetailScreen(
@@ -470,7 +476,7 @@ private fun SensorPreview(
             history = history,
             onBack = {},
             onTool = {},
-            category = SensorTypes[state.typeNumber]?.category ?: Category.DEVICE,
+            category = category,
             recording = recording,
             permission = permission,
         )
@@ -515,6 +521,42 @@ private fun LightPreview() = SensorPreview(
         rate = null,
     ),
     previewHistory(1) { i, _ -> 300f + 40f * sin(i * 0.1f) },
+)
+
+@Preview(name = "数据源 · 后置照度", widthDp = 390, heightDp = 1100)
+@Composable
+private fun BackLightPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(65_600, "Back Light", "Vendor", wakeUp = false),
+        previewInfo("Back Light", 65_600, 60_000f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "Vendor", stringType = SensorTypes.BACK_LIGHT),
+        floatArrayOf(318f, 0f, 0f),
+        rate = null,
+    ),
+    previewHistory(1) { i, _ -> 300f + 40f * sin(i * 0.1f) },
+    category = Category.LIGHT_COLOR,
+)
+
+private fun cctState(vararg values: Float) = previewState(
+    SourceKey.Sensor(65_601, "Back CCT", "Vendor", wakeUp = false),
+    previewInfo("Back CCT", 65_601, 60_000f, 1f, vendor = "Vendor", stringType = SensorTypes.BACK_CCT),
+    values,
+    rate = 5f,
+)
+
+@Preview(name = "数据源 · 后置色温", widthDp = 390, heightDp = 1100)
+@Composable
+private fun BackCctPreview() = SensorPreview(
+    cctState(318f, 4_870f, 1_200f, 900f, 640f),
+    previewHistory(1) { i, _ -> 4_800f + 90f * sin(i * 0.1f) },
+    category = Category.LIGHT_COLOR,
+)
+
+@Preview(name = "数据源 · 后置色温（太暗，窄屏大字）", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
+@Composable
+private fun BackCctDarkPreview() = SensorPreview(
+    cctState(3f, 662_000f, 12f, 9f, 6f),
+    previewHistory(1) { i, _ -> if (i > 70) Float.NaN else 4_800f + 90f * sin(i * 0.1f) },
+    category = Category.LIGHT_COLOR,
 )
 
 @Preview(name = "数据源 · 旋转向量", widthDp = 390, heightDp = 1100)

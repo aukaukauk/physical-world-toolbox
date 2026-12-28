@@ -5,6 +5,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.HardwareInventory
@@ -12,6 +13,7 @@ import dev.toolbox.core.source.RawSensor
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorListing
+import dev.toolbox.ui.SourceGauge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -40,7 +42,7 @@ class HomeSourcesTest {
 
     private fun inventoryOf(vararg raw: RawSensor): HardwareInventory {
         val sensors = SensorListing.build(raw.toList())
-        return HardwareInventory(if (sensors.any { it.isVendorPrivate }) present + Hardware.VENDOR_SENSORS else present, sensors)
+        return HardwareInventory(if (sensors.any { it.isUnexplained }) present + Hardware.VENDOR_SENSORS else present, sensors)
     }
 
     private val inventory = inventoryOf(
@@ -156,5 +158,45 @@ class HomeSourcesTest {
         val none = HomeSourceRow.of(inventoryOf(raw(Sensor.TYPE_ACCELEROMETER, "Accel")))
         assertTrue(none.none { it.kind == HomeSourceRow.Kind.VENDOR })
         assertTrue(none.none { it.key is SourceKey.Sensor })
+    }
+
+    @Test
+    fun `the back light sensors follow the front one and leave the vendor group`() {
+        val back = inventoryOf(
+            raw(Sensor.TYPE_LIGHT, "Light", mode = ReportingMode.ON_CHANGE),
+            raw(65_571, "Vendor thing", stringType = "com.vendor.sensor.thing"),
+            raw(65_580, "cct", default = false, stringType = SensorTypes.BACK_CCT),
+            raw(65_581, "lux", default = false, mode = ReportingMode.ON_CHANGE, stringType = SensorTypes.BACK_LIGHT),
+        )
+        val list = HomeSourceRow.of(back)
+        val at = list.indexOfFirst { it.key == DataSourceId.LIGHT.key }
+        assertEquals(listOf(R.string.source_back_light, R.string.source_back_cct), list.subList(at + 1, at + 3).map { it.title })
+        assertEquals(listOf(SourceGauge.LIGHT, SourceGauge.COLOR_TEMPERATURE), list.subList(at + 1, at + 3).map { it.gauge })
+        assertEquals("1", list.last().text(null))
+        // 只是换了地方，总数不变
+        val unknown = inventoryOf(
+            raw(Sensor.TYPE_LIGHT, "Light", mode = ReportingMode.ON_CHANGE),
+            raw(65_571, "a", stringType = "com.vendor.sensor.a"),
+            raw(65_580, "b", stringType = "com.vendor.sensor.b"),
+            raw(65_581, "c", stringType = "com.vendor.sensor.c"),
+        )
+        assertEquals(HomeSourcesUi.of(unknown).total, HomeSourcesUi.of(back).total)
+
+        val lux = list[at + 1]
+        val cct = list[at + 2]
+        assertEquals("318", lux.text(floatArrayOf(318.4f, 0f, 0f)))
+        assertEquals(R.string.unit_lux, lux.unit)
+        assertEquals("4870", cct.text(floatArrayOf(318f, 4870.2f, 900f)))
+        assertEquals(R.string.unit_kelvin, cct.unit)
+        // 太暗、没测出来时不拿照度顶替
+        assertNull(cct.text(floatArrayOf(3f, 4870f, 900f)))
+        assertNull(cct.text(floatArrayOf(318f, 662_000f, 900f)))
+    }
+
+    @Test
+    fun `no vendor cell when every vendor sensor is known`() {
+        val list = HomeSourceRow.of(inventoryOf(raw(65_581, "lux", stringType = SensorTypes.BACK_LIGHT)))
+        assertTrue(list.none { it.kind == HomeSourceRow.Kind.VENDOR })
+        assertEquals(1, list.count { it.title == R.string.source_back_light })
     }
 }

@@ -1,6 +1,8 @@
 package dev.toolbox.core.source
 
 import android.hardware.Sensor
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorPermission
 import dev.toolbox.core.catalog.SensorTypes
@@ -244,5 +246,37 @@ class SensorListingTest {
             assertEquals("$id", id.unit, info.unit)
             assertEquals("$id", id.category, info.category)
         }
+    }
+
+    @Test
+    fun `back light and back colour temperature are known by their exact type name`() {
+        val sensors = listOf(
+            raw(70_001, "lux", mode = ReportingMode.ON_CHANGE, stringType = SensorTypes.BACK_LIGHT),
+            raw(70_002, "cct", stringType = SensorTypes.BACK_CCT),
+            raw(70_003, "on change", mode = ReportingMode.ON_CHANGE, stringType = "xiaomi.sensor.back_cct"),
+            raw(70_004, "other", stringType = "other.sensor.back_lux"),
+        )
+        val found = HardwareInventory(emptySet(), SensorListing.build(sensors))
+        assertEquals(listOf("xiaomi.sensor.back_cct", "other.sensor.back_lux").toSet(), found.vendorSensors.map { it.stringType }.toSet())
+        assertEquals(2, found.vendorSensorCount)
+        listOf(found.backLight!!, found.backCct!!).forEach {
+            // 说得出含义，来历仍然是厂商私有
+            assertEquals(Category.LIGHT_COLOR, it.category)
+            assertEquals(SensorKind.VENDOR, it.kind)
+        }
+        // 标准类型不看字符串，厂商类型不看编号
+        assertEquals(SensorTypes[Sensor.TYPE_LIGHT], SensorTypes.of(Sensor.TYPE_LIGHT, SensorTypes.BACK_CCT))
+        assertNull(SensorTypes.of(70_001, "vendor.sensor.x"))
+    }
+
+    @Test
+    fun `colour temperature is only read when it was measured`() {
+        assertEquals(4870f, CctValues.kelvin(listOf(318f, 4870f, 1f)))
+        assertNull(CctValues.kelvin(listOf(7.9f, 4870f)))
+        assertNull(CctValues.kelvin(listOf(318f, 662_000f)))
+        assertNull(CctValues.kelvin(listOf(318f, 4_294_967_296f)))
+        assertNull(CctValues.kelvin(listOf(Float.NaN, 4870f)))
+        assertNull(CctValues.kelvin(listOf(318f)))
+        assertNull(CctValues.kelvin(emptyList()))
     }
 }

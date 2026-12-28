@@ -3,6 +3,7 @@ package dev.toolbox.feature.datasource
 import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.SensorPermission
 import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.catalog.SensorTypes
@@ -17,6 +18,7 @@ import dev.toolbox.core.source.SensorKind
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.ui.SourceGauge
 
 /** 页面标题：枚举里的数据源和标准类型用中文名，厂商私有和不认识的类型用系统给的名称。 */
 sealed interface DetailTitle {
@@ -183,7 +185,9 @@ fun sensorInfoFields(
     info.vendor.trim().takeIf { it.isNotEmpty() }?.let { add(InfoField(InfoKind.VENDOR, InfoValue.Text(it))) }
     add(InfoField(InfoKind.KIND, InfoValue.Res(kind.label)))
     if (basedOn.isNotEmpty()) add(InfoField(InfoKind.BASED_ON, InfoValue.ResList(basedOn)))
-    if (info.maximumRange.validPositive()) {
+    // 一条读数里有几个不同的量时，系统报的量程、分辨率说不清是哪一个的，不列
+    val single = layout.panel != PanelKind.CCT
+    if (single && info.maximumRange.validPositive()) {
         add(
             InfoField(
                 InfoKind.RANGE,
@@ -191,7 +195,7 @@ fun sensorInfoFields(
             ),
         )
     }
-    if (info.resolution.validPositive()) {
+    if (single && info.resolution.validPositive()) {
         add(InfoField(InfoKind.RESOLUTION, InfoValue.Quantity(DetailFormat.hardware(info.resolution), layout.unit)))
     }
     add(InfoField(InfoKind.RATE, rateValue(reading?.sampleRateHz, info.reportingMode)))
@@ -239,11 +243,16 @@ fun cardFields(fields: List<InfoField>, raw: Boolean): List<InfoField> {
     return order.mapNotNull { kind -> fields.firstOrNull { it.kind == kind } }
 }
 
-/** 图上不画、列在资料卡里的分量（未校准传感器的偏差估计、航向精度）。 */
-data class ExtraValue(val index: Int, @StringRes val meaning: Int?, val value: Float)
+/** 图上不画、列在资料卡里的分量（未校准传感器的偏差估计、航向精度、测色温时的照度）。 */
+data class ExtraValue(val index: Int, @StringRes val meaning: Int?, val value: Float, @StringRes val unit: Int? = null)
 
-fun extraValues(layout: SensorLayout, values: List<Float>): List<ExtraValue> =
-    (layout.extrasFrom until values.size).map { ExtraValue(it, layout.cellMeanings.getOrNull(it), values[it]) }
+fun hasExtras(layout: SensorLayout): Boolean = layout.extrasFrom != SensorLayout.NO_EXTRAS || layout.panel == PanelKind.CCT
+
+fun extraValues(layout: SensorLayout, values: List<Float>): List<ExtraValue> {
+    val indices = if (layout.panel == PanelKind.CCT) CctValues.LUX..CctValues.LUX else layout.extrasFrom until values.size
+    val unit = if (layout.panel == PanelKind.CCT) R.string.unit_lux else layout.unit
+    return indices.filter { it in values.indices }.map { ExtraValue(it, layout.cellMeanings.getOrNull(it), values[it], unit) }
+}
 
 /** 一个分量一行时列几行，也是历史保存几个分量。 */
 fun laneCount(size: Int): Int = size.coerceIn(1, SensorLayouts.MAX_LANES)
@@ -278,6 +287,7 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
 /**
  * 传感器数据源页的状态。纯数据，预览可以直接构造。
  *
+ * @property gauge 主区画哪个小仪表。
  * @property present 本机有没有这个传感器。
  * @property info 系统报告的硬件信息；本机没有时为 null。
  * @property blocker 读不到读数的原因；能读时为 null。
@@ -292,6 +302,7 @@ data class SensorDetailUiState(
     val layout: SensorLayout,
     val present: Boolean = true,
     val typeNumber: Int = 0,
+    val gauge: SourceGauge = SourceGauge.of(typeNumber),
     val blocker: Blocker? = null,
     val waiting: Boolean = false,
     val reading: LiveReading? = null,
@@ -337,6 +348,7 @@ fun SensorStatic.reduce(
         layout = layout,
         present = present,
         typeNumber = type,
+        gauge = SourceGauge.of(type, info?.stringType.orEmpty()),
         blocker = blocker,
         waiting = blocker == null && waitedLong && status is SensorStatus.Listening,
         reading = live,
