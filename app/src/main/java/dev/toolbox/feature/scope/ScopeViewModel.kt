@@ -9,20 +9,18 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 
 /**
@@ -55,7 +53,7 @@ class ScopeFreeze(val capture: ScopeCapture, val frame: ScopeFrame)
 
 /**
  * 示波器。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）找一次触发点、取一段波形
- * （[ScopeAnalyzer]），分析在 Default 线程上做。
+ * （[ScopeAnalyzer]）。分析和拼界面状态都在麦克风收帧的那一条上做（[MicrophoneSource.frameDispatcher]），不占主线程。
  *
  * 冻结时不再订阅麦克风（麦克风随之关闭），留下最近 0.2 秒的采样；冻结中换时基，从这些采样重新取波形。
  * 继续时重新打开，用新的分析器从头开始。
@@ -112,9 +110,6 @@ class ScopeViewModel(
     /** 每帧一个结果；每次（重新）开始先发一个 null，免得接着显示上一次的波形。 */
     private val frames: Flow<ScopeFrame?> = listening
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
-        // 每一帧都要进缓冲，界面只要最新的一个
-        .conflate()
-        .flowOn(Dispatchers.Default)
 
     private fun analysis(mic: MicrophoneSource): Flow<ScopeFrame?> = flow {
         emit(null)
@@ -128,13 +123,14 @@ class ScopeViewModel(
 
     private val reducer = ScopeStateReducer()
 
+    /** 每一帧都要进分析的缓冲，所以一路算到这里都不等主线程；界面自己来取最新的一份，取得慢也不会让麦克风丢帧。 */
     val state: StateFlow<ScopeUiState> = combine(
         frames.onStart { emit(null) },
         microphone?.status ?: flowOf(MicStatus.Idle),
         timebase,
         freeze,
     ) { frame, status, tb, frozen -> reducer.reduce(frame, status, tb, frozen) }
-        .stateInScreen(viewModelScope, ScopeUiState(timebase = timebase.value))
+        .stateInScreenWhenChanged(viewModelScope, ScopeUiState(timebase = timebase.value), microphone?.frameDispatcher ?: Dispatchers.Default)
 }
 
 /**

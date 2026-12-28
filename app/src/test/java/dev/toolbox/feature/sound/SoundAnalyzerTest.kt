@@ -1,6 +1,7 @@
 package dev.toolbox.feature.sound
 
 import dev.toolbox.core.source.audio.MicAudioSource
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -224,6 +225,31 @@ class SoundAnalyzerTest {
         val highBars = high.last().spectrum
         assertEquals(50f, assertNotNullAndGet(lowBars.peakHz), 3f)
         assertEquals(highBars.heights[highBars.peakIndex], lowBars.heights[lowBars.peakIndex], 0.06f)
+    }
+
+    @Test
+    fun turningTheSpectrumOffChangesNothingElse() {
+        // 同样的声音喂两份，其中一份中间 20 帧不算频谱（画面看不见时就是这样）
+        val signal = sine(1000.0, rmsOf(-30.0), 1.0)
+        val whole = SoundAnalyzer()
+        val partly = SoundAnalyzer()
+        var held = SpectrumBars.EMPTY
+        for (i in 0 until 50) {
+            val samples = signal.copyOfRange(i * frame, (i + 1) * frame)
+            partly.spectrumWanted = i !in 20..39
+            val a = whole.process(samples, rate)!!
+            val b = partly.process(samples, rate)!!
+            // 读数、统计、削波一样
+            assertEquals("第 $i 帧", a.copy(spectrum = b.spectrum), b)
+            if (partly.spectrumWanted) {
+                // 再打开时采样没有断：马上就是同一份频谱，不用重新攒
+                assertArrayEquals("第 $i 帧", a.spectrum.heights, b.spectrum.heights, 0f)
+                assertEquals(a.spectrum.peakHz, b.spectrum.peakHz)
+                held = b.spectrum
+            } else {
+                assertSame("第 $i 帧", held, b.spectrum)
+            }
+        }
     }
 
     // ---- 数字静音 ----

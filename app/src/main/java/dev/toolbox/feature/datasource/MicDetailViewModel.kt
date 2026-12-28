@@ -9,6 +9,7 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
@@ -18,9 +19,9 @@ import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,19 +32,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 
 /**
  * 麦克风数据源页。和 v0.0.1 一样：权限到位（页面调 [setActive]）才订阅，打不开或中途断了说明原因、给「重试」，
- * 「音频源」写实际打开的那个。电平每个音频帧（20 ms）算一次，文字和曲线也跟着每个音频帧刷新（[perFrame]）；
- * 曲线是最近 10 秒的电平。
+ * 「音频源」写实际打开的那个。电平每个音频帧（20 ms）算一次，文字和曲线也跟着每个音频帧刷新；
+ * 曲线是最近 10 秒的电平。这些都在麦克风收帧的那一条上做（[MicrophoneSource.frameDispatcher]），不占主线程。
  *
  * 录制、导出见 [MicRecording]：每个音频帧一行（约 50 行 / 秒），在吃每一帧的地方追加。
  */
@@ -83,7 +84,7 @@ class MicDetailViewModel(
         microphone?.retry()
     }
 
-    /** 每个音频帧都经过这里（Default 线程上一帧接一帧）：放进导出的缓冲，在录时追加一行。 */
+    /** 每个音频帧都经过这里（收帧的那一条上一帧接一帧）：放进导出的缓冲，在录时追加一行。 */
     private fun take(frame: AudioFrame) {
         MicRecording.fill(frame.samples, frame.audioSource, row)
         recent.add(frame.timestampNanos, row)
@@ -134,16 +135,16 @@ class MicDetailViewModel(
             } else {
                 microphone.readings
                     .onEach(::take)
+                    // 一开始先发一个 null：还没收到第一帧时，下面也拼得出「在等数据」的状态
                     .scan<AudioFrame, MicLive?>(null) { prev, frame -> micLiveStep(prev, frame.samples, frame.timestampNanos) }
-                    // 音频每 20 ms 一帧，比屏幕帧慢，实际上每个音频帧都刷新；屏幕卡顿时只取最新的
-                    .perFrame()
-                    .onStart { emit(null) }
+                    // 锁屏、切到别的应用以后，这些帧只有录制还要（上面的 take），不用更新没人看的界面状态
+                    .filter { it == null || DisplayFrameClock.foreground?.value != false }
             }
         }
         combine(active, live, microphone.status) { on, l, status -> micDetailState(base, on, l, status) }
     }
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, base)
+        // 音频每 20 ms 一帧，比屏幕帧慢，每帧都写进状态；主线程忙的时候自己只取最新的
+        .stateInScreenWhenChanged(viewModelScope, base, microphone?.frameDispatcher ?: Dispatchers.Default)
 
     private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
 
@@ -179,7 +180,7 @@ class MicDetailViewModel(
                         .recordInto(spans, chartSpan)
                 }
             }
-            .flowOn(Dispatchers.Default)
+            .flowOn(microphone.frameDispatcher)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
 }

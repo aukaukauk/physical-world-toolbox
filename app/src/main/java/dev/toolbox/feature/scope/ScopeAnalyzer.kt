@@ -48,7 +48,7 @@ class ScopeCapture(val samples: FloatArray, val sampleRateHz: Int)
  * - 时间戳不比上一帧新（重新订阅时重放的旧帧）返回 null；隔了 [MAX_FRAME_GAP_NANOS] 以上清空缓冲。
  * - [timebase] 每帧处理前设置；换了时基，读数的汇总重新开始。
  *
- * [process] 和 [capture] 都加锁：分析在 Default 线程上，冻结时页面线程要拷一份缓冲。
+ * [process] 和 [capture] 都加锁：分析在后台线程上，冻结时页面线程要拷一份缓冲。
  * 每次订阅麦克风用一个新的分析器，冻结后继续时不和冻结前的采样接在一起。
  */
 class ScopeAnalyzer {

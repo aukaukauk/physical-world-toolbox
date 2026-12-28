@@ -12,11 +12,12 @@ import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,12 +25,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -65,7 +64,8 @@ data class SoundLevelUiState(
 
 /**
  * 声级计。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；麦克风每来一帧（20 ms）就出一次结果，
- * 读数和频谱都按这个速度刷新。分析（A 计权、时间计权、FFT、对比用的 LAeq）在 Default 线程上做。
+ * 读数和频谱都按这个速度刷新。分析（A 计权、时间计权、FFT、对比用的 LAeq）和拼界面状态都在麦克风收帧的那一条上做
+ * （[MicrophoneSource.frameDispatcher]），不占主线程。
  *
  * 校准偏移按音源分别保存（[SoundCalibration]）：每一帧按它实际来自的音源取偏移，
  * 所以「未处理」打不开、退回「语音识别」时不会用错偏移。存的偏移在后台线程上读出来之后才开始测量。
@@ -94,8 +94,9 @@ class SoundLevelViewModel(
     // 每帧一个，读数线程上复用（录制器会复制）
     private val row = DoubleArray(SoundRecording.COLUMNS.size)
 
-    // 只在 Default 线程上串行使用；统计跨越前后台切换保留，对应「这次打开页面」
-    private val analyzer = SoundAnalyzer()
+    // 第一帧来了才建（要备好 FFT 的窗和各种缓冲，不占打开页面时的主线程），之后只在收帧的那一条上用；
+    // 统计跨越前后台切换保留，对应「这次打开页面」
+    private val analyzer by lazy { SoundAnalyzer() }
 
     init {
         viewModelScope.launch(Dispatchers.IO) { calibration.load() }
@@ -177,22 +178,21 @@ class SoundLevelViewModel(
         // 时间戳用来跳过重放的旧帧、发现退到后台造成的断档
         .mapNotNull { frame ->
             val offset = calibration.offset(frame.audioSource)
+            // 锁屏、切到别的应用以后，这些帧只有录制还要：照样每帧记一行，只是不算频谱，也不更新没人看的界面状态
+            val visible = DisplayFrameClock.foreground?.value != false
             analyzer.userCalibrationDb = offset
-            analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos)?.also {
-                compare.onFrame(analyzer.lastFrameSumOfSquares, analyzer.lastFrameSamples, frame.sampleRateHz, frame.audioSource)
-                if (recorder.isRecording) {
-                    // 数字静音的帧没有读数：LAF 一格留空
-                    row[0] = it.levelDb?.toDouble() ?: Double.NaN
-                    row[1] = offset.toDouble()
-                    recorder.append(row, frame.timestampNanos)
-                }
+            analyzer.spectrumWanted = visible
+            val result = analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos)
+                ?: return@mapNotNull null
+            compare.onFrame(analyzer.lastFrameSumOfSquares, analyzer.lastFrameSamples, frame.sampleRateHz, frame.audioSource)
+            if (recorder.isRecording) {
+                // 数字静音的帧没有读数：LAF 一格留空
+                row[0] = result.levelDb?.toDouble() ?: Double.NaN
+                row[1] = offset.toDouble()
+                recorder.append(row, frame.timestampNanos)
             }
+            result.takeIf { visible }
         }
-        // 分析要吃到每一帧（统计、对比的 5 秒 LAeq 都按收到的样本算），界面只要最新的一次结果。
-        // 不合并的话，主线程一慢，背压会一路传回麦克风的读线程，那边的缓冲满了就丢帧：
-        // 模拟器上实测分析一阵阵停住、读线程丢了约 13% 的帧，5 秒的对比十几秒才测完
-        .conflate()
-        .flowOn(Dispatchers.Default)
 
     private val reducer = SoundStateReducer()
 
@@ -200,6 +200,11 @@ class SoundLevelViewModel(
         Triple(offsets, loaded, step)
     }
 
+    /**
+     * 从收到一帧到写进这个状态，中间不经过主线程。分析要吃到每一帧（统计、对比的 5 秒 LAeq 都按收到的样本算）：
+     * 哪一步要等主线程，主线程一慢，背压就会一路传回麦克风的读线程，那边的缓冲满了就丢帧。
+     * 界面自己来取最新的一份，取得慢也只是少看几份。
+     */
     val state: StateFlow<SoundLevelUiState> = combine(
         measurements.onStart<SoundMeasurement?> { emit(null) },
         microphone?.status ?: flowOf(MicStatus.Idle),
@@ -213,7 +218,7 @@ class SoundLevelViewModel(
             compare = step,
         )
     }
-        .stateInScreen(viewModelScope, SoundLevelUiState())
+        .stateInScreenWhenChanged(viewModelScope, SoundLevelUiState(), microphone?.frameDispatcher ?: Dispatchers.Default)
 }
 
 /** 声级计录什么：每帧一行。 */

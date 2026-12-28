@@ -3,7 +3,9 @@ package dev.toolbox.feature.datasource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,6 +34,7 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -51,8 +54,9 @@ internal fun MicDetailRoute(nav: AppNavigator) {
     val vm = recordingViewModel(key = "microphone") {
         MicDetailViewModel(it.sources.microphone, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
     }
-    // 页面展开完才收集，麦克风也就那时才打开（setActive 只是开关，要有人收集才真的订阅）
-    val state by vm.state.collectAsStateWhenSettled()
+    // 页面展开完才收集，麦克风也就那时才打开（setActive 只是开关，要有人收集才真的订阅）。
+    // 电平每个音频帧都变，这里不读，交给页面里写数字、画仪表的地方去读
+    val state = vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
@@ -83,6 +87,30 @@ internal fun MicDetailRoute(nav: AppNavigator) {
 }
 
 /**
+ * 页面里不随电平变的部分：有没有麦克风、读不到的原因、有没有读数、是不是全 0、硬件信息、工具。
+ * 内容相同就不通知，每个音频帧来了只更新大读数、小仪表和图表，整页不重组。
+ */
+private data class MicFrame(
+    val present: Boolean,
+    val failure: MicFailure?,
+    val hasReading: Boolean,
+    val silent: Boolean,
+    val waiting: Boolean,
+    val fields: List<InfoField>,
+    val tools: List<ToolChip>,
+) {
+    constructor(state: MicDetailUiState) : this(
+        present = state.present,
+        failure = state.failure,
+        hasReading = state.live != null,
+        silent = state.silent,
+        waiting = state.waiting,
+        fields = micInfoFields(state),
+        tools = state.tools,
+    )
+}
+
+/**
  * 麦克风数据源页：电平、图表、硬件信息、用到它的工具、录制 / 导出，样子和别的数据源一样（DetailLook.kt）。
  *
  * 行为沿用 v0.0.1：没有权限时读数区换成权限提示（进入页面不自己弹系统对话框）；打不开或中途断了说明原因、
@@ -90,7 +118,7 @@ internal fun MicDetailRoute(nav: AppNavigator) {
  */
 @Composable
 fun MicDetailScreen(
-    state: MicDetailUiState,
+    state: State<MicDetailUiState>,
     history: Flow<HistorySnapshot>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
@@ -104,7 +132,9 @@ fun MicDetailScreen(
     actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.MICROPHONE.title)
-    val readable = state.present && permission.isReady && state.failure == null
+    val frame by rememberStructure(state) { MicFrame(state.value) }
+    val failure = frame.failure
+    val readable = frame.present && permission.isReady && failure == null
     val chart = rememberSourceChart(history, 1)
     val look = singleLook(ChartLines.primary, stringResource(R.string.unit_dbfs), MIC_RANGE, LEVEL_STYLE)
     SourcePage(
@@ -115,7 +145,7 @@ fun MicDetailScreen(
         bottomBar = if (showSourceBar(readable, recording)) {
             {
                 // 麦克风打开、有了第一帧才能开始（音源这时才确定）
-                val live = readable && state.live != null
+                val live = readable && frame.hasReading
                 SourceActionBar(recording, export, canRecord = live, canExport = live, actions = actions)
             }
         } else {
@@ -123,9 +153,8 @@ fun MicDetailScreen(
         },
         wide = if (readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
-        val failure = state.failure
         when {
-            !state.present -> StatusPanel(
+            !frame.present -> StatusPanel(
                 stringResource(R.string.datasource_blocked_title),
                 stringResource(R.string.datasource_blocked_absent),
             )
@@ -157,11 +186,11 @@ fun MicDetailScreen(
                     title = title,
                     category = Category.SOUND,
                     gauge = SourceGauge.SOUND,
-                    value = { (chart.held(0) ?: state.live?.levelDbfs)?.let { DetailFormat.value(it, LEVEL_STYLE) } ?: missing },
+                    value = { (chart.held(0) ?: state.value.live?.levelDbfs)?.let { DetailFormat.value(it, LEVEL_STYLE) } ?: missing },
                     unit = stringResource(R.string.unit_dbfs),
-                    gaugeValues = { state.live?.let { floatArrayOf(it.levelDbfs) } },
+                    gaugeValues = { state.value.live?.let { floatArrayOf(it.levelDbfs) } },
                 )
-                if (state.silent) {
+                if (frame.silent) {
                     NoteBar(
                         stringResource(R.string.datasource_microphone_silent),
                         label = stringResource(R.string.ui_note_caution),
@@ -169,13 +198,13 @@ fun MicDetailScreen(
                 }
                 ChartSection(
                     chart, look, span, onSpan, title,
-                    stringResource(if (state.waiting) R.string.datasource_microphone_waiting else R.string.ui_chart_no_data),
+                    stringResource(if (frame.waiting) R.string.datasource_microphone_waiting else R.string.ui_chart_no_data),
                 )
             }
         }
         // 还没打开过麦克风时，只列已经知道的几项，不列一排「—」
-        FactCard(factsOf(micInfoFields(state).filter { permission.isReady || it.value != InfoValue.Missing }))
-        UsedByRow(state.tools, onTool)
+        FactCard(factsOf(frame.fields.filter { permission.isReady || it.value != InfoValue.Missing }))
+        UsedByRow(frame.tools, onTool)
     }
 }
 
@@ -193,7 +222,7 @@ private fun MicPreview(
 ) {
     ToolboxTheme(reducedMotion = true) {
         MicDetailScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             history = history ?: MutableStateFlow(HistorySnapshot.empty(1)),
             permission = PermissionUiState(AppPermission.MICROPHONE, status),
             onPermissionAction = {},
