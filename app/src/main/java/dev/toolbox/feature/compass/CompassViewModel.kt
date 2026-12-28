@@ -12,6 +12,10 @@ import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.measure.map
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.flag
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SmoothedFrame
@@ -84,6 +88,7 @@ internal enum class DialCenter { EMPTY, HEADING, UPRIGHT }
 class CompassViewModel(
     private val sources: DataSources,
     skyViewSupported: Boolean = true,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val rotation = sources.sensor(DataSourceId.ROTATION_VECTOR)
@@ -181,13 +186,25 @@ class CompassViewModel(
         }
     }
 
+    /** 上次用的是真北，这次还没接着用。 */
+    private var trueNorthPending = options.flag(OptionKey.TRUE_NORTH, false)
+
+    /** 定位权限在手时由页面调：上次用真北的接着用真北。没有权限就留在磁北，不为它弹申请。 */
+    fun restoreNorth() {
+        if (trueNorthPending) useTrueNorth()
+    }
+
     fun useMagneticNorth() {
+        trueNorthPending = false
+        options.put(OptionKey.TRUE_NORTH, false)
         locateJob?.cancel()
         controls.update { it.copy(trueNorthSelected = false, notice = null, heldState = null, heldDial = null) }
     }
 
     /** 权限已到位：切到真北。第一次需要先拿一次大致位置算磁偏角。 */
     fun useTrueNorth() {
+        trueNorthPending = false
+        options.put(OptionKey.TRUE_NORTH, true)
         val c = controls.value
         if (c.declination != null) {
             controls.update { it.copy(trueNorthSelected = true, notice = null, heldState = null, heldDial = null) }

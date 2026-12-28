@@ -47,6 +47,7 @@ import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
@@ -81,7 +82,7 @@ import kotlin.math.sin
 /** 电子六分仪入口。签名固定，导航图直接调用。 */
 @Composable
 fun SextantRoute(nav: AppNavigator) {
-    val vm = appViewModel { SextantViewModel(it.sources) }
+    val vm = appViewModel { SextantViewModel(it.sources, options = it.options.of(ToolId.SEXTANT)) }
     val state by vm.state.collectAsStateWhenSettled()
     // 相机权限只在选了「正午太阳」后、点权限提示里的按钮时申请
     val cameraGate = rememberPermissionGate(AppPermission.CAMERA)

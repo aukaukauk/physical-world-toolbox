@@ -4,10 +4,17 @@ import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.stateInScreen
+import java.security.SecureRandom
+import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,8 +24,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import java.security.SecureRandom
-import kotlin.random.Random
 
 /**
  * 物理骰子。页面可见时按默认 60 Hz 订阅加速度计，读数在 Default 线程上喂给 [ShakeDetector]，
@@ -28,6 +33,7 @@ import kotlin.random.Random
 class DiceViewModel(
     sources: DataSources,
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
 
@@ -44,6 +50,10 @@ class DiceViewModel(
         // 乱跳的数只是动画，用普通随机数
         animationRandom = { bound -> Random.nextInt(bound) },
         onSettled = { quietUntilNanos = clock() + ShakeDetector.HOLDOFF_NANOS },
+        initial = DiceSession(
+            kind = options.choice(OptionKey.KIND, DieKind.D6),
+            count = options.int(OptionKey.COUNT, default = 1, range = 1..DiceMath.MAX_COUNT),
+        ),
     )
 
     /** 订阅读数、把摇动事件交给 [roller]；本身只发一个占位值，让它能和别的状态合在一起随页面开关。 */
@@ -72,7 +82,7 @@ class DiceViewModel(
 
     val state: StateFlow<DiceUiState> = combine(roller.session, sensorFailed, listening) { session, failed, _ ->
         DiceUiState.from(session, available = source != null, sensorFailed = failed)
-    }.stateInScreen(viewModelScope, DiceUiState(available = source != null))
+    }.stateInScreen(viewModelScope, DiceUiState.from(roller.session.value, available = source != null, sensorFailed = false))
 
     /** 出结果的那一刻（确认触感用）；页面不在前台时出的不会补发。 */
     val settled: Flow<Unit> = roller.settled
@@ -86,10 +96,15 @@ class DiceViewModel(
     }
 
     fun selectKind(index: Int) {
-        DieKind.entries.getOrNull(index)?.let(roller::selectKind)
+        val kind = DieKind.entries.getOrNull(index) ?: return
+        roller.selectKind(kind)
+        options.put(OptionKey.KIND, kind)
     }
 
-    fun changeCount(delta: Int) = roller.changeCount(delta)
+    fun changeCount(delta: Int) {
+        roller.changeCount(delta)
+        options.put(OptionKey.COUNT, roller.session.value.count)
+    }
 
     fun clear() = roller.clear()
 }

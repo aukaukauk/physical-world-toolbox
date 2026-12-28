@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -72,7 +73,7 @@ import kotlin.math.sin
 /** 音高页入口。签名固定，导航图直接调用。 */
 @Composable
 fun PitchRoute(nav: AppNavigator) {
-    val vm = appViewModel { PitchViewModel(it.sources.microphone) }
+    val vm = appViewModel { PitchViewModel(it.sources.microphone, options = it.options.of(ToolId.PITCH)) }
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

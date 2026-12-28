@@ -77,6 +77,7 @@ import dev.toolbox.core.bleperipheral.peripheralPermissionReady
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -166,7 +167,7 @@ import kotlinx.coroutines.launch
 fun BleScanRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val clipLabel = stringResource(R.string.blescan_clip_label)
-    val vm = appViewModel { BleScanViewModel(it.sources.bluetooth) }
+    val vm = appViewModel { BleScanViewModel(it.sources.bluetooth, options = it.options.of(ToolId.BLE_SCAN)) }
     val pairVm = appViewModel { c ->
         val app = context.applicationContext
         val present = c.hardware.has(Hardware.BLUETOOTH_CLASSIC) && bluetoothAdapter(app) != null
@@ -180,6 +181,7 @@ fun BleScanRoute(nav: AppNavigator) {
             store = PreferencesSimStore(app),
             present = c.hardware.has(Hardware.BLUETOOTH_LE) && bluetoothAdapter(app) != null,
             bluetoothOn = { bluetoothAdapter(app)?.isEnabled == true },
+            options = c.options.of(ToolId.BLE_SCAN),
         )
     }
     var tab by rememberSaveable { mutableStateOf(BleTab.AROUND) }

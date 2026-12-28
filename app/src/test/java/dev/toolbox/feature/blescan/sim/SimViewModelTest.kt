@@ -10,6 +10,7 @@ import dev.toolbox.core.bleperipheral.HostState
 import dev.toolbox.core.bleperipheral.HostStats
 import dev.toolbox.core.bleperipheral.PeripheralAdvertiser
 import dev.toolbox.core.gatt.uuid16
+import dev.toolbox.core.settings.MemoryToolOptions
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,20 @@ class SimViewModelTest {
 
     @After
     fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun `opens with the kind used last time and does not start by itself`() {
+        val options = MemoryToolOptions()
+        fun open() = SimViewModel(host, advertiser, store, present = true, bluetoothOn = { bluetooth }, io = dispatcher, options = options)
+        open().run {
+            setKind(SimKind.BATTERY)
+            setWithName(true)
+        }
+        val state = open().state.value
+        assertEquals(SimKind.BATTERY, state.config.kind)
+        assertEquals(true, state.config.withName)
+        assertEquals(false, state.running)
+    }
 
     @Test
     fun `starts the server before advertising and stops both`() {

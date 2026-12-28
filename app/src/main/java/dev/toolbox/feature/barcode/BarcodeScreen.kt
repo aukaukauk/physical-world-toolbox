@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
@@ -94,7 +95,7 @@ import kotlinx.coroutines.delay
 /** 条码生成入口。签名固定，导航图直接调用。 */
 @Composable
 fun BarcodeRoute(nav: AppNavigator) {
-    val vm = appViewModel { BarcodeViewModel() }
+    val vm = appViewModel { BarcodeViewModel(options = it.options.of(ToolId.BARCODE)) }
     val state by vm.state.collectAsStateWithLifecycle()
 
     // 只有全屏时调亮、隐藏系统栏、保持亮屏；编辑时不晃眼

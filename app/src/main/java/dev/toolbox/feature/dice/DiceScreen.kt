@@ -25,6 +25,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -52,7 +53,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 物理骰子入口。签名固定，导航图直接调用。 */
 @Composable
 fun DiceRoute(nav: AppNavigator) {
-    val vm = appViewModel { DiceViewModel(it.sources) }
+    val vm = appViewModel { DiceViewModel(it.sources, options = it.options.of(ToolId.DICE)) }
     val state by vm.state.collectAsStateWhenSettled()
     // 「减少动态效果」时不乱跳、不滚，直接出结果
     val reduced = ToolboxTheme.motion.reduced

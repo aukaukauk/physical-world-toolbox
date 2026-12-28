@@ -110,6 +110,7 @@ fun NoiseRngRoute(nav: AppNavigator) {
                     s to SensorInput(source.readings(NoiseParams.SAMPLE_PERIOD_MICROS), source.status, source.info.resolution)
                 }
             }.toMap(),
+            options = c.options.of(ToolId.NOISE_RNG),
         )
     }
     val state by vm.state.collectAsStateWhenSettled()

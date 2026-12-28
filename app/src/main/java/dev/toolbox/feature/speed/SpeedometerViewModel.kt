@@ -8,6 +8,10 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.location.GnssLocation
@@ -69,14 +73,19 @@ class SpeedometerViewModel(
     gnssPresent: Boolean,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    private val baseState = SpeedometerUiState(gnssPresent = gnssPresent, barometerPresent = pressure != null)
+    private val baseState = SpeedometerUiState(
+        gnssPresent = gnssPresent,
+        barometerPresent = pressure != null,
+        unit = options.choice(OptionKey.UNIT, SpeedUnit.KMH),
+    )
     private val active = MutableStateFlow(false)
 
     private data class Controls(val unit: SpeedUnit = SpeedUnit.KMH, val resets: Int = 0)
 
-    private val controls = MutableStateFlow(Controls())
+    private val controls = MutableStateFlow(Controls(unit = baseState.unit))
 
     /** 最高、平均：每次定位在收定位的协程里更新一次；「清零」在主线程上，所以加锁。 */
     private val stats = SpeedStats()
@@ -178,7 +187,10 @@ class SpeedometerViewModel(
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, baseState)
 
-    fun selectUnit(unit: SpeedUnit) = controls.update { it.copy(unit = unit) }
+    fun selectUnit(unit: SpeedUnit) {
+        controls.update { it.copy(unit = unit) }
+        options.put(OptionKey.UNIT, unit)
+    }
 
     /** 最高、平均从现在重新算；满刻度跟着回到最小档。录下的每一行不受影响。 */
     fun reset() {

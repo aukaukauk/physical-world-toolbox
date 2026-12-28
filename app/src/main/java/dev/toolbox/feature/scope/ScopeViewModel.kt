@@ -2,6 +2,10 @@ package dev.toolbox.feature.scope
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -57,9 +61,12 @@ class ScopeFreeze(val capture: ScopeCapture, val frame: ScopeFrame)
  * 继续时重新打开，用新的分析器从头开始。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ScopeViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
+class ScopeViewModel(
+    private val microphone: MicrophoneSource?,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
     private val active = MutableStateFlow(false)
-    private val timebase = MutableStateFlow(Timebase.MS_5)
+    private val timebase = MutableStateFlow(options.choice(OptionKey.TIMEBASE, Timebase.MS_5))
     private val freeze = MutableStateFlow<ScopeFreeze?>(null)
 
     /** 当前这次订阅的分析器，冻结时从它拷采样。 */
@@ -80,6 +87,7 @@ class ScopeViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
     fun selectTimebase(index: Int) {
         val tb = Timebase.entries.getOrNull(index) ?: return
         timebase.value = tb
+        options.put(OptionKey.TIMEBASE, tb)
         val frozen = freeze.value ?: return
         val frame = ScopeAnalyzer.render(frozen.capture, tb)
             ?: ScopeFrame(null, false, frozen.frame.scale, tb, null, false)
@@ -126,7 +134,7 @@ class ScopeViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
         timebase,
         freeze,
     ) { frame, status, tb, frozen -> reducer.reduce(frame, status, tb, frozen) }
-        .stateInScreen(viewModelScope, ScopeUiState())
+        .stateInScreen(viewModelScope, ScopeUiState(timebase = timebase.value))
 }
 
 /**

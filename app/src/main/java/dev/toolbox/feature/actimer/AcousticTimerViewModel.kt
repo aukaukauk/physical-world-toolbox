@@ -2,6 +2,10 @@ package dev.toolbox.feature.actimer
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -79,16 +83,25 @@ data class AcousticTimerUiState(
  * 停止、离开页面、退到后台时不再收集，麦克风随之关闭；历史保留到 ViewModel 销毁。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class AcousticTimerViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
+class AcousticTimerViewModel(
+    private val microphone: MicrophoneSource?,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
     private val permitted = MutableStateFlow(false)
     private val running = MutableStateFlow(microphone != null)
-    private val threshold = MutableStateFlow(ClapDetector.DEFAULT_THRESHOLD_DB.toInt())
+    private val threshold = MutableStateFlow(
+        options.int(
+            OptionKey.THRESHOLD,
+            default = ClapDetector.DEFAULT_THRESHOLD_DB.toInt(),
+            range = ClapDetector.MIN_THRESHOLD_DB.toInt()..ClapDetector.MAX_THRESHOLD_DB.toInt(),
+        ),
+    )
     private val history = MutableStateFlow<List<TimerRecord>>(emptyList())
     private val notice = MutableStateFlow<TimerNotice?>(null)
 
     /** 处理线程每帧读一次。 */
     @Volatile
-    private var thresholdDb = ClapDetector.DEFAULT_THRESHOLD_DB
+    private var thresholdDb = threshold.value.toDouble()
 
     /** 页面在权限到位 / 撤销时调用。 */
     fun setPermitted(value: Boolean) {
@@ -128,6 +141,7 @@ class AcousticTimerViewModel(private val microphone: MicrophoneSource?) : ViewMo
         val v = value.coerceIn(ClapDetector.MIN_THRESHOLD_DB.toInt(), ClapDetector.MAX_THRESHOLD_DB.toInt())
         thresholdDb = v.toDouble()
         threshold.value = v
+        options.put(OptionKey.THRESHOLD, v)
     }
 
     /** 处理线程上调用：完成的计时进历史，作废的原因记下来。 */
@@ -178,7 +192,7 @@ class AcousticTimerViewModel(private val microphone: MicrophoneSource?) : ViewMo
             notice = n,
             failure = failure,
         )
-    }.stateInScreen(viewModelScope, AcousticTimerUiState(available = microphone != null))
+    }.stateInScreen(viewModelScope, AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value))
 
     companion object {
         const val MAX_HISTORY = 50

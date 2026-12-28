@@ -8,6 +8,10 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.gnss.GnssSnapshot
@@ -99,7 +103,14 @@ class SkyViewViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val measurements: GnssMeasurementSource? = null,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
+
+    /** 上次用的看法（天空图或地球），打开页面时用。 */
+    val initialPerspective: SkyPerspective = options.choice(OptionKey.VIEW, SkyPerspective.SKY)
+
+    fun savePerspective(perspective: SkyPerspective) = options.put(OptionKey.VIEW, perspective)
+
     private val active = MutableStateFlow(false)
 
     /** 本机有卫星定位硬件（数据源不为 null）。没有时页面不申请权限，也不打开定位。 */

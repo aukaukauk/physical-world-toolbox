@@ -8,6 +8,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.flag
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorListing
 import dev.toolbox.core.source.rawSensors
@@ -47,6 +52,7 @@ sealed interface SensorExportState {
 class SensorListViewModel(
     private val hardware: HardwareInventory,
     private val sensorManager: SensorManager?,
+    private val saved: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     val counts: SensorCounts = SensorListLogic.counts(hardware.sensors, hardware.rawSensorCount)
@@ -56,18 +62,33 @@ class SensorListViewModel(
     /** 列表的行；先给不带额外参数的，读完系统对象后换成完整的。 */
     val items: StateFlow<List<SensorListItem>> = itemsState.asStateFlow()
 
-    private val optionsState = MutableStateFlow(SensorListOptions())
+    private val optionsState = MutableStateFlow(
+        SensorListOptions(
+            grouping = saved.choice(OptionKey.GROUPING, SensorGrouping.NONE),
+            sort = saved.choice(OptionKey.SORT, SensorSort.DEFAULT),
+            details = saved.flag(OptionKey.DETAILS, false),
+        ),
+    )
 
-    /** 搜索词、分组、排序、展开参数。跟着 ViewModel 走：转屏不丢，离开页面清掉。 */
+    /** 搜索词、分组、排序、展开参数。搜索词离开页面清掉，其余记到下次。 */
     val options: StateFlow<SensorListOptions> = optionsState.asStateFlow()
 
     fun setQuery(query: String) = optionsState.update { it.copy(query = query) }
 
-    fun setGrouping(grouping: SensorGrouping) = optionsState.update { it.copy(grouping = grouping) }
+    fun setGrouping(grouping: SensorGrouping) {
+        optionsState.update { it.copy(grouping = grouping) }
+        saved.put(OptionKey.GROUPING, grouping)
+    }
 
-    fun setSort(sort: SensorSort) = optionsState.update { it.copy(sort = sort) }
+    fun setSort(sort: SensorSort) {
+        optionsState.update { it.copy(sort = sort) }
+        saved.put(OptionKey.SORT, sort)
+    }
 
-    fun toggleDetails() = optionsState.update { it.copy(details = !it.details) }
+    fun toggleDetails() {
+        optionsState.update { it.copy(details = !it.details) }
+        saved.put(OptionKey.DETAILS, optionsState.value.details)
+    }
 
     private val exportState = MutableStateFlow<SensorExportState>(SensorExportState.Idle)
     val export: StateFlow<SensorExportState> = exportState.asStateFlow()

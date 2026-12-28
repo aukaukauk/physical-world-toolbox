@@ -49,7 +49,6 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
@@ -63,6 +62,7 @@ import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -86,7 +86,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 指南针入口。签名固定，导航图直接调用。 */
 @Composable
 fun CompassRoute(nav: AppNavigator) {
-    val vm = appViewModel { CompassViewModel(it.sources, skyViewSupported = it.hardware.supports(ToolCatalog[ToolId.SKY_VIEW])) }
+    val vm = appViewModel {
+        CompassViewModel(
+            it.sources,
+            skyViewSupported = it.hardware.supports(ToolCatalog[ToolId.SKY_VIEW]),
+            options = it.options.of(ToolId.COMPASS),
+        )
+    }
     // 页面展开完才订阅磁力计和旋转向量：转场里是完整的版式（方向角「—」），不在容器变换中间逐帧重组
     val state by vm.state.collectAsStateWhenSettled()
     // 表盘每个显示帧都转（轨迹每秒换 60 次，帧间按帧时间求值）：只传 State，在绘制阶段读
@@ -95,6 +101,7 @@ fun CompassRoute(nav: AppNavigator) {
 
     // 定位权限只在点「真北」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_APPROXIMATE)
+    LaunchedEffect(gate.state.isReady) { if (gate.state.isReady) vm.restoreNorth() }
     var awaitingPermission by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // 点「真北」后由这里做下一步（申请 / 去设置 / 去打开定位）并等结果

@@ -8,9 +8,14 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.stateInScreen
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,7 +30,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** 采样率档位。 */
 enum class SamplingMode {
@@ -79,6 +83,7 @@ class VibrationViewModel(
     sources: DataSources,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
@@ -86,7 +91,9 @@ class VibrationViewModel(
     private val defaultRateHz: Int = nominalHz?.let { minOf(it, DEFAULT_RATE_HZ.toFloat()).roundToInt() } ?: DEFAULT_RATE_HZ
     private val highRateHz: Int? = nominalHz?.takeIf { it > DEFAULT_RATE_HZ * HIGH_MIN_RATIO }?.roundToInt()
 
-    private val mode = MutableStateFlow(SamplingMode.DEFAULT)
+    private val mode = MutableStateFlow(
+        options.choice(OptionKey.MODE, SamplingMode.DEFAULT).takeIf { it != SamplingMode.HIGH || highRateHz != null } ?: SamplingMode.DEFAULT,
+    )
 
     /**
      * 录制：每分析一次记一行摘要（每秒 4 行），列见 [VibrationRecording]。录制中采样率档位不能切换。
@@ -141,7 +148,7 @@ class VibrationViewModel(
             )
         }.stateInScreen(
             viewModelScope,
-            VibrationUiState(available = source != null, defaultRateHz = defaultRateHz, highRateHz = highRateHz),
+            VibrationUiState(available = source != null, mode = mode.value, defaultRateHz = defaultRateHz, highRateHz = highRateHz),
         )
 
     /** 换采样率档位。录制中不换（页面上也禁用了）：同一条记录里的上限和分辨率不能变。 */
@@ -149,6 +156,7 @@ class VibrationViewModel(
         if (m == SamplingMode.HIGH && highRateHz == null) return
         if (recorder.state.value.isActive) return
         mode.value = m
+        options.put(OptionKey.MODE, m)
     }
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */

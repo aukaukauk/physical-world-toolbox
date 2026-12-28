@@ -7,6 +7,12 @@ import android.hardware.usb.UsbManager
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -18,7 +24,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicLong
 
 /** 页面下半部分看哪一块。 */
 enum class UsbTab { DESCRIPTORS, TERMINAL, CAMERA }
@@ -126,9 +131,10 @@ class UsbViewModel(
     private val usb: UsbManager?,
     private val cameraManager: CameraManager?,
     hostSupported: Boolean,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(UsbUiState(hostSupported = hostSupported && usb != null))
+    private val _state = MutableStateFlow(UsbUiState(hostSupported = hostSupported && usb != null, settings = savedSettings()))
     val state: StateFlow<UsbUiState> = _state.asStateFlow()
 
     private val _terminal = MutableStateFlow(TerminalUi())
@@ -152,7 +158,7 @@ class UsbViewModel(
     private val buffer = TerminalBuffer(MAX_LINES)
 
     @Volatile
-    private var receiveMode = TerminalMode.TEXT
+    private var receiveMode = _state.value.settings.mode
 
     @Volatile
     private var dirty = false
@@ -313,8 +319,26 @@ class UsbViewModel(
         }
     }
 
+    /** 上次用的串口参数。拼不出合法的线路编码时用默认的。 */
+    private fun savedSettings(): SerialSettings {
+        val d = SerialSettings()
+        val coding = runCatching {
+            LineCoding(
+                baudRate = options.int(OptionKey.BAUD_RATE, d.coding.baudRate, 1..Int.MAX_VALUE),
+                dataBits = options.int(OptionKey.DATA_BITS, d.coding.dataBits, 1..Int.MAX_VALUE),
+                parity = options.choice(OptionKey.PARITY, d.coding.parity),
+                stopBits = options.choice(OptionKey.STOP_BITS, d.coding.stopBits),
+            )
+        }.getOrDefault(d.coding)
+        return SerialSettings(coding, options.choice(OptionKey.MODE, d.mode), options.choice(OptionKey.ENDING, d.ending))
+    }
+
     fun setCoding(coding: LineCoding) {
         if (coding == _state.value.settings.coding) return
+        options.put(OptionKey.BAUD_RATE, coding.baudRate)
+        options.put(OptionKey.DATA_BITS, coding.dataBits)
+        options.put(OptionKey.PARITY, coding.parity)
+        options.put(OptionKey.STOP_BITS, coding.stopBits)
         _state.update { it.copy(settings = it.settings.copy(coding = coding)) }
         val p = port ?: return
         viewModelScope.launch {
@@ -325,10 +349,14 @@ class UsbViewModel(
 
     fun setMode(mode: TerminalMode) {
         receiveMode = mode
+        options.put(OptionKey.MODE, mode)
         _state.update { it.copy(settings = it.settings.copy(mode = mode)) }
     }
 
-    fun setEnding(ending: LineEnding) = _state.update { it.copy(settings = it.settings.copy(ending = ending)) }
+    fun setEnding(ending: LineEnding) {
+        _state.update { it.copy(settings = it.settings.copy(ending = ending)) }
+        options.put(OptionKey.ENDING, ending)
+    }
 
     fun clearTerminal() {
         synchronized(bufferLock) { buffer.clear() }

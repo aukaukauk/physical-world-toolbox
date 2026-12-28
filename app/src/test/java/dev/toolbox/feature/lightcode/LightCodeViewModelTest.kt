@@ -1,5 +1,10 @@
 package dev.toolbox.feature.lightcode
 
+import dev.toolbox.core.settings.MemoryToolOptions
+import dev.toolbox.core.settings.ToolOptions
+import java.io.File
+import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,9 +27,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
-import kotlin.random.Random
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LightCodeViewModelTest {
@@ -51,6 +53,7 @@ class LightCodeViewModelTest {
         canReceive: Boolean = true,
         clock: () -> Long = { nowNanos },
         io: CoroutineDispatcher = dispatcher,
+        options: ToolOptions = ToolOptions.None,
     ) = LightCodeViewModel(
         store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock,
         // 每 10 毫秒刷新一次的屏幕
@@ -58,6 +61,7 @@ class LightCodeViewModelTest {
             delay(10)
             clock()
         },
+        options = options,
     )
 
     /** 读文件挂在这个调度器上，直到 `runCurrent` 才真正读。 */
@@ -66,6 +70,28 @@ class LightCodeViewModelTest {
     private fun schedulerClock(): () -> Long = { dispatcher.scheduler.currentTime * 1_000_000 }
 
     // ── 发送 ──
+
+    @Test
+    fun `opens with the mode and speed used last time`() {
+        val options = MemoryToolOptions()
+        viewModel(options = options).run {
+            selectFps(30)
+            selectKind(PayloadKind.FILE)
+            selectMode(TransferMode.RECEIVE)
+        }
+        val state = viewModel(options = options).state.value
+        assertEquals(TransferMode.RECEIVE, state.mode)
+        assertEquals(PayloadKind.FILE, state.send.kind)
+        assertEquals(30, state.send.fps)
+        // 没有后置相机的机器收不了，不停在接收页
+        assertEquals(TransferMode.SEND, viewModel(canReceive = false, options = options).state.value.mode)
+    }
+
+    @Test
+    fun `a speed that is no longer offered falls back`() {
+        val options = MemoryToolOptions(mutableMapOf("speed" to "12"))
+        assertEquals(TransferSpeed.DEFAULT, viewModel(options = options).state.value.send.fps)
+    }
 
     @Test
     fun `starts on send with the sample text ready`() {

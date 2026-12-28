@@ -4,6 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.camera.CameraFrame
 import dev.toolbox.core.camera.FrameAnalyzer
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
+import java.io.File
+import java.io.IOException
+import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,9 +22,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.IOException
-import kotlin.random.Random
 
 /**
  * 光码传输：发送时按节拍把喷泉码的帧编成彩点码交给页面；接收时相机分析器逐帧读码、消元。
@@ -41,9 +46,19 @@ class LightCodeViewModel(
     private val clock: () -> Long = System::nanoTime,
     private val awaitFrame: suspend () -> Long,
     private val log: (String) -> Unit = {},
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(LightCodeUiState(canReceive = canReceive))
+    private val _state = MutableStateFlow(
+        LightCodeUiState(
+            canReceive = canReceive,
+            mode = options.choice(OptionKey.MODE, TransferMode.SEND).takeIf { canReceive } ?: TransferMode.SEND,
+            send = SendUiState(
+                kind = options.choice(OptionKey.KIND, PayloadKind.TEXT),
+                fps = options.int(OptionKey.SPEED, TransferSpeed.DEFAULT, 1..60).takeIf { it in TransferSpeed.options } ?: TransferSpeed.DEFAULT,
+            ),
+        ),
+    )
     val state: StateFlow<LightCodeUiState> = _state.asStateFlow()
 
     private val _sendFrame = MutableStateFlow<SendFrame?>(null)
@@ -76,16 +91,23 @@ class LightCodeViewModel(
         if (mode == _state.value.mode) return
         stopSending()
         _state.update { it.copy(mode = mode) }
+        options.put(OptionKey.MODE, mode)
     }
 
-    fun selectKind(kind: PayloadKind) = editSend { it.copy(kind = kind) }
+    fun selectKind(kind: PayloadKind) {
+        options.put(OptionKey.KIND, kind)
+        editSend { it.copy(kind = kind) }
+    }
 
     fun setText(text: String) {
         if (text == _state.value.send.text) return
         editSend { it.copy(text = text, textBytes = text.toByteArray(Charsets.UTF_8).size) }
     }
 
-    fun selectFps(fps: Int) = _state.update { it.copy(send = it.send.copy(fps = fps)) }
+    fun selectFps(fps: Int) {
+        _state.update { it.copy(send = it.send.copy(fps = fps)) }
+        options.put(OptionKey.SPEED, fps)
+    }
 
     /**
      * 读用户选中的文件。[read] 在 IO 线程上调用（安卓那边是 [AndroidTransferFiles.read]）；

@@ -10,12 +10,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,6 +72,7 @@ import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -124,6 +125,7 @@ fun LightCodeRoute(nav: AppNavigator) {
             canReceive = it.hardware.has(Hardware.BACK_CAMERA),
             awaitFrame = ::awaitDisplayFrame,
             log = { line -> Log.i("LightCode", line) },
+            options = it.options.of(ToolId.LIGHT_CODE),
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

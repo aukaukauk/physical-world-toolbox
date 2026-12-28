@@ -12,13 +12,17 @@ import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.audio.observeOutputRoute
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.stateInScreen
+import kotlin.math.abs
+import kotlin.math.roundToLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToLong
 
 /** 测试走到哪一步。 */
 enum class HearingPhase { IDLE, TESTING, DONE }
@@ -308,11 +312,15 @@ data class HearingUiState(
  *
  * @param hasSpeaker 本机有声音输出；没有时页面只显示「本机不支持」。
  */
-class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : ViewModel() {
+class HearingViewModel(
+    context: Context,
+    private val hasSpeaker: Boolean,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
     private val output = AudioOutput(context, AudioOutputConfig(channels = 2))
     private val session = MutableStateFlow(HearingSession())
-    private val plan = MutableStateFlow(HearingPlan.SEPARATE)
+    private val plan = MutableStateFlow(options.choice(OptionKey.MODE, HearingPlan.SEPARATE))
     private val levelDb = MutableStateFlow(HearingUiState.DEFAULT_LEVEL_DB)
 
     /** 这一次播放的生成器；只在主线程上读写。 */
@@ -336,7 +344,7 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
             outputActive = out.active,
             supported = hasSpeaker,
         )
-    }.stateInScreen(viewModelScope, HearingUiState(supported = hasSpeaker, routeKnown = false))
+    }.stateInScreen(viewModelScope, HearingUiState(plan = plan.value, supported = hasSpeaker, routeKnown = false))
 
     init {
         // 输出状态不管页面订没订阅都要盯：测试中被打断、换了设备都得马上停
@@ -401,7 +409,9 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
     }
 
     fun selectPlan(next: HearingPlan) {
-        if (!session.value.testing) plan.value = next
+        if (session.value.testing) return
+        plan.value = next
+        options.put(OptionKey.MODE, next)
     }
 
     fun stepLevel(up: Boolean) = enterLevel(HearingUiState.stepLevel(levelDb.value, up))

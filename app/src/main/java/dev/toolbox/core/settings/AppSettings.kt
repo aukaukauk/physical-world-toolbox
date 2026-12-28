@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property showUnsupported 本机缺硬件的工具显示不显示。默认不显示：分类页、首页的工具数、搜索结果里都没有它们。
  * @property hiddenTools 用户自己关掉的工具，和缺硬件的一样，哪里都不列出来。[ALWAYS_SHOWN] 里的关不掉。
  * @property homeTiles 首页三格各显示哪种读数，存的是 `LiveTile` 的枚举名；空的表示没改过。认不出的名称由首页忽略。
+ * @property rememberOptions 工具记住上次用的单位、模式这类选项（见 [ToolOptions]）。关掉时已经记下的一并忘掉。
  * @property haptics 触感反馈。振动频谱、节拍器这类工具自己的马达不归它管。
  * @property highContrast 高对比度配色。
  * @property reducedMotion 减少动画。关着的时候仍然跟随系统：系统里关了动画，这里也不动。
@@ -24,6 +25,7 @@ data class AppPreferences(
     val showUnsupported: Boolean = false,
     val hiddenTools: Set<ToolId> = emptySet(),
     val homeTiles: List<String> = emptyList(),
+    val rememberOptions: Boolean = true,
     val haptics: Boolean = true,
     val highContrast: Boolean = false,
     val reducedMotion: Boolean = false,
@@ -89,6 +91,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
             putBoolean(KEY_SHOW_UNSUPPORTED, next.showUnsupported)
             putStringSet(KEY_HIDDEN_TOOLS, next.hiddenTools.mapTo(HashSet()) { it.name })
             putString(KEY_HOME_TILES, next.homeTiles.joinToString(SEPARATOR))
+            putBoolean(KEY_REMEMBER_OPTIONS, next.rememberOptions)
             putBoolean(KEY_HAPTICS, next.haptics)
             putBoolean(KEY_HIGH_CONTRAST, next.highContrast)
             putBoolean(KEY_REDUCED_MOTION, next.reducedMotion)
@@ -101,6 +104,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
         const val KEY_SHOW_UNSUPPORTED = "show_unsupported"
         const val KEY_HIDDEN_TOOLS = "hidden_tools"
         const val KEY_HOME_TILES = "home_tiles"
+        const val KEY_REMEMBER_OPTIONS = "remember_options"
         const val KEY_HAPTICS = "haptics"
         const val KEY_HIGH_CONTRAST = "high_contrast"
         const val KEY_REDUCED_MOTION = "reduced_motion"
@@ -114,6 +118,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
                 showUnsupported = prefs.getBoolean(KEY_SHOW_UNSUPPORTED, default.showUnsupported),
                 hiddenTools = ToolId.entries.filterTo(mutableSetOf()) { it.name in hidden && it !in AppPreferences.ALWAYS_SHOWN },
                 homeTiles = prefs.getString(KEY_HOME_TILES, null).orEmpty().split(SEPARATOR).filter { it.isNotEmpty() },
+                rememberOptions = prefs.getBoolean(KEY_REMEMBER_OPTIONS, default.rememberOptions),
                 haptics = prefs.getBoolean(KEY_HAPTICS, default.haptics),
                 highContrast = prefs.getBoolean(KEY_HIGH_CONTRAST, default.highContrast),
                 reducedMotion = prefs.getBoolean(KEY_REDUCED_MOTION, default.reducedMotion),

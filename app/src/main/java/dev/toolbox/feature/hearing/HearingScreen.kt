@@ -29,6 +29,7 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -63,7 +64,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HearingTestRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { HearingViewModel(context, it.hardware.has(Hardware.SPEAKER)) }
+    val vm = appViewModel { HearingViewModel(context, it.hardware.has(Hardware.SPEAKER), options = it.options.of(ToolId.HEARING_TEST)) }
     // 转场走完再订阅：输出路由的监听不在页面展开的中途注册（转场中画初始状态，布局和之后一样）
     val state by vm.state.collectAsStateWhenSettled()
     AudioPageEffects(playing = state.playing, onStop = vm::abort)

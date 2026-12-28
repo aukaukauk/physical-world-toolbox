@@ -4,16 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.feature.irremote.SendBlock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -95,11 +100,18 @@ data class IrShutterUiState(
  */
 class IrShutterViewModel(
     private val emitter: ShutterEmitter,
+    private val options: ToolOptions = ToolOptions.None,
     private val nowMillis: () -> Long,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
-        IrShutterUiState(hasEmitter = emitter.hasEmitter, carrierRanges = emitter.carrierRanges),
+        IrShutterUiState(
+            hasEmitter = emitter.hasEmitter,
+            carrierRanges = emitter.carrierRanges,
+            brand = options.choice(OptionKey.BRAND, CameraBrand.SONY),
+            intervalIndex = options.int(OptionKey.INTERVAL, DEFAULT_INTERVAL_INDEX, INTERVAL_LADDER_SECONDS.indices),
+            shotsIndex = options.int(OptionKey.SHOTS, DEFAULT_SHOTS_INDEX, SHOTS_LADDER.indices),
+        ).let { s -> s.copy(command = options.choice(OptionKey.COMMAND, s.command).takeIf { it in s.commands } ?: s.command) },
     )
     val state: StateFlow<IrShutterUiState> = _state.asStateFlow()
 
@@ -202,6 +214,7 @@ class IrShutterViewModel(
             val command = if (it.command in ShutterCodes.commands(brand)) it.command else ShutterCommand.SHUTTER
             it.copy(brand = brand, command = command)
         }
+        saveOptions()
     }
 
     fun selectCommand(command: ShutterCommand) {
@@ -209,6 +222,7 @@ class IrShutterViewModel(
         if (command == s.command || command !in s.commands) return
         stopForSettings()
         _state.update { it.copy(command = command) }
+        saveOptions()
     }
 
     /** 间隔往长（[up]）或往短走一档，到头不动。 */
@@ -217,6 +231,7 @@ class IrShutterViewModel(
         if (next !in INTERVAL_LADDER_SECONDS.indices) return
         stopForSettings()
         _state.update { it.copy(intervalIndex = next) }
+        saveOptions()
     }
 
     /** 张数往多（[up]）或往少走一档，到头不动。 */
@@ -225,6 +240,15 @@ class IrShutterViewModel(
         if (next !in SHOTS_LADDER.indices) return
         stopForSettings()
         _state.update { it.copy(shotsIndex = next) }
+        saveOptions()
+    }
+
+    private fun saveOptions() {
+        val s = _state.value
+        options.put(OptionKey.BRAND, s.brand)
+        options.put(OptionKey.COMMAND, s.command)
+        options.put(OptionKey.INTERVAL, s.intervalIndex)
+        options.put(OptionKey.SHOTS, s.shotsIndex)
     }
 
     /** 拍摄中改设置：先停下（不写原因），再应用新设置。 */
