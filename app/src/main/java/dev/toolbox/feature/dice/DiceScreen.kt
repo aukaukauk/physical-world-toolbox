@@ -1,7 +1,6 @@
 package dev.toolbox.feature.dice
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -261,7 +265,6 @@ private fun trayDescription(state: DiceUiState): String {
 @Composable
 private fun DiceDock(state: DiceUiState, actions: DiceActions) {
     val palette = rememberDicePalette()
-    val painter = rememberDicePainter()
     Row(
         Modifier
             .fillMaxWidth()
@@ -276,7 +279,6 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
                 count = state.count(kind),
                 enabled = state.canAdd(kind),
                 palette = palette,
-                painter = painter,
                 onAdd = { actions.onAdd(kind) },
                 onRemoveOne = { state.dice.lastOrNull { it.kind == kind }?.let { actions.onRemove(it.id) } },
             )
@@ -290,7 +292,6 @@ private fun RowScope.DockCell(
     count: Int,
     enabled: Boolean,
     palette: DicePalette,
-    painter: DicePainter,
     onAdd: () -> Unit,
     onRemoveOne: () -> Unit,
 ) {
@@ -319,23 +320,31 @@ private fun RowScope.DockCell(
         contentAlignment = Alignment.Center,
     ) {
         val mark = stringArrayResource(R.array.dice_kinds)[kind.ordinal]
-        val pose = remember(kind) { Solid.of(kind.shape).facing() }
-        Canvas(Modifier.fillMaxSize()) {
-            val radius = DockRadius.toPx()
-            with(painter) {
-                die(
-                    shape = kind.shape,
-                    pose = pose,
-                    // 四面骰的尖占掉上半边，往下挪一点看着才在中间
-                    at = Offset(center.x, center.y + radius * if (kind == DieKind.D4) 0.66f else 0.42f),
-                    radius = radius,
-                    skin = palette.muted.towards(palette.spent, spent).towards(palette.held, lit),
-                    tilt = DOCK_TILT,
-                    onlyTop = true,
-                    mark = { mark },
-                )
-            }
-        }
+        Spacer(
+            Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val round = DockRound.toPx()
+                    val path = Path()
+                    DockShape.corners(kind, DockSide.toPx(), round).forEachIndexed { i, (x, y) ->
+                        if (i == 0) path.moveTo(size.width / 2 + x, size.height / 2 + y) else path.lineTo(size.width / 2 + x, size.height / 2 + y)
+                    }
+                    path.close()
+                    val rim = Stroke(2 * round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        val color = lerp(lerp(palette.container, colors.card, spent * DOCK_SPENT), palette.held.light, lit)
+                        drawPath(path, color)
+                        drawPath(path, color, style = rim)
+                    }
+                },
+        )
+        NumericText(
+            mark,
+            // 三角形上窄下宽，数字放低一点才在中间
+            Modifier.offset(y = if (kind == DieKind.D4) 4.5.dp else 0.dp),
+            style = ToolboxTheme.typography.readingInline,
+            color = lerp(lerp(palette.deep, palette.container, spent * DOCK_SPENT), palette.held.ink, lit),
+        )
         Box(
             Modifier
                 .offset(x = 15.dp, y = (-17).dp)
@@ -359,10 +368,13 @@ private val PanelHeight = 404.dp
 /** 盘的上面给结果和算式留的高度，骰子不停在这里。 */
 private val ReadingHeight = 124.dp
 private val DockHeight = 72.dp
-private val DockRadius = 18.dp
 
-/** 骰子栏里的小骰子比盘里的更接近正上方看，数字更正。 */
-private val DOCK_TILT = Math.toRadians(16.0).toFloat()
+/** 骰子栏里每个图标的面积和这么大的方块一样。 */
+private val DockSide = 31.dp
+private val DockRound = 3.dp
+
+/** 盘放满、加不进去时，骰子栏里没用到的几种淡下去多少。 */
+private const val DOCK_SPENT = 0.6f
 
 // ── 预览 ──
 

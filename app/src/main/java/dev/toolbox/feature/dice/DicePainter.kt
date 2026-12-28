@@ -30,42 +30,31 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
-/** 一颗骰子的颜色：正对着光的面、背光的面、数字。 */
+/** 一颗骰子的颜色：朝上的面、背光的面、数字、描边。 */
 @Immutable
-internal data class DieSkin(val light: Color, val dark: Color, val ink: Color, val edge: Float) {
+internal data class DieSkin(val light: Color, val dark: Color, val ink: Color, val line: Color) {
     fun towards(o: DieSkin, k: Float): DieSkin = when {
         k <= 0f -> this
         k >= 1f -> o
-        else -> DieSkin(lerp(light, o.light, k), lerp(dark, o.dark, k), lerp(ink, o.ink, k), edge + (o.edge - edge) * k)
+        else -> DieSkin(lerp(light, o.light, k), lerp(dark, o.dark, k), lerp(ink, o.ink, k), lerp(line, o.line, k))
     }
 }
 
 /**
  * 骰子用到的几种颜色，都从分类色里调出来。
  *
- * @property plain 平时：象牙白，背光面偏紫。
- * @property held 留住的，也用在骰子栏里盘中有的那几种。
- * @property muted 骰子栏里盘中没有的。
- * @property spent 盘放满了、加不进去的。
- * @property container 盘的底色；不算进结果的骰子往这个颜色淡下去。
+ * @property plain 平时：朝上白，背光面紫。
+ * @property held 留住的；骰子栏里盘中有的那几种用它朝上那面的颜色。
+ * @property container 盘的底色；不算进结果的骰子往这个颜色淡下去。也是骰子栏里盘中没有的那几种的底色。
+ * @property deep 影子，也是骰子栏里浅底上的字。
  */
 @Immutable
-internal data class DicePalette(
-    val plain: DieSkin,
-    val held: DieSkin,
-    val muted: DieSkin,
-    val spent: DieSkin,
-    val container: Color,
-    val shadow: Color,
-) {
+internal data class DicePalette(val plain: DieSkin, val held: DieSkin, val container: Color, val deep: Color) {
     fun skin(held: Float, faded: Float): DieSkin {
         val base = plain.towards(this.held, held)
-        if (faded <= 0f) return base
-        val k = faded * FADE
-        return DieSkin(lerp(base.light, container, k), lerp(base.dark, container, k), lerp(base.ink, container, k), base.edge)
+        return base.towards(DieSkin(container, container, container, container), faded * FADE)
     }
 
     private companion object {
@@ -80,20 +69,25 @@ internal fun rememberDicePalette(): DicePalette {
     return remember(category, ink) {
         val deep = category.onContainerSecondary
         // 往深处调用正片叠底：和次要文字色直接混会发灰，叠底还是原来的紫
-        val shade = category.container.multiply(category.container).multiply(category.container)
+        val mid = category.container.multiply(category.container)
+        val shade = mid.multiply(category.container)
         val dusk = shade.multiply(category.container)
         DicePalette(
-            plain = DieSkin(Color.White, shade, ink, edge = 0.3f),
-            held = DieSkin(lerp(dusk, deep, 0.3f), lerp(deep, Color.Black, 0.25f), Color.White, edge = 0.14f),
-            muted = DieSkin(lerp(shade, Color.White, 0.08f), lerp(dusk, deep, 0.45f), Color.White, edge = 0.14f),
-            spent = DieSkin(lerp(category.container, Color.White, 0.3f), category.container, Color.White, edge = 0.14f),
+            plain = DieSkin(Color.White, lerp(shade, mid, 0.8f), ink, line = deep),
+            held = DieSkin(lerp(dusk, deep, 0.3f), lerp(deep, Color.Black, 0.25f), Color.White, line = deep),
             container = category.container,
-            shadow = deep,
+            deep = deep,
         )
     }
 }
 
 private fun Color.multiply(o: Color) = Color(red * o.red, green * o.green, blue * o.blue)
+
+/** 0 到 1 之间平滑过渡，两头不拐弯。 */
+private fun smooth(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    return t * t * (3 - 2 * t)
+}
 
 /**
  * 画骰子。每一帧要画很多次，路径、顶点数组和数字的位图都重复用。
@@ -123,9 +117,7 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
      *
      * @param at 落点，骰子中心正下方的桌面。
      * @param lift 离桌面多高，以 [radius] 为单位。
-     * @param tilt 从正上方往前倾多少看（弧度）。
-     * @param mark 每个面上写什么；六面骰 [pips] 时画点。
-     * @param onlyTop 只在朝上那一面的正中写一个数（骰子栏里的小图）。
+     * @param mark 每个面上写什么；六面骰 [pips] 时画点。只有朝上的面写，侧面留空，一眼就知道看哪个。
      */
     fun DrawScope.die(
         shape: SolidShape,
@@ -134,17 +126,15 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         radius: Float,
         skin: DieSkin,
         lift: Float = 0f,
-        tilt: Float = TILT,
-        alpha: Float = 1f,
+                alpha: Float = 1f,
         shadow: Color? = null,
         pips: Boolean = false,
-        onlyTop: Boolean = false,
         mark: (Int) -> String,
     ) {
         if (alpha <= 0f || radius <= 0f) return
         val solid = Solid.of(shape)
-        val ct = cos(tilt)
-        val st = sin(tilt)
+        val ct = cos(TILT)
+        val st = sin(TILT)
         val n = solid.vertices.size
         if (world.size < n * 3) world = FloatArray(n * 3)
         var low = Float.MAX_VALUE
@@ -159,15 +149,12 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         fun sx(x: Float) = at.x + x * radius
         fun sy(y: Float, z: Float) = at.y - (y * ct + (z + ground) * st) * radius
 
-        if (shadow != null) castShadow(n, ground, at, radius, ct, lift, shadow, alpha)
+        if (shadow != null) castShadow(n, ground, at, radius, ct, st, lift, shadow, alpha)
 
         edges.rewind()
         for (face in solid.faces) {
             if (!faces(face, pose, ct, st)) continue
-            val normal = pose * face.normal
-            val lit = ((normal dot LIGHT) * 0.5f + 0.5f).coerceIn(0f, 1f).pow(2.2f)
-            // 四面骰只有斜着的三个面，不提亮的话正对着人的那面总是最暗的
-            val color = lerp(skin.dark, skin.light, if (shape == SolidShape.D4 && !onlyTop) D4_GLOW + (1 - D4_GLOW) * lit else lit)
+            val color = lerp(skin.dark, skin.light, tone(shape, pose * face.normal, ct, st))
             path.rewind()
             face.corners.forEachIndexed { i, c ->
                 val x = sx(world[c * 3])
@@ -177,41 +164,47 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
             path.close()
             edges.addPath(path)
             fill.color = color.copy(alpha = alpha).toArgb()
-            fill.strokeWidth = radius * 0.07f
+            fill.strokeWidth = radius * 0.04f
             drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), fill)
         }
-        // 棱上压一道细亮边
-        drawPath(edges, Color.White, alpha * skin.edge, Stroke(radius * 0.018f, join = StrokeJoin.Round))
+        drawPath(edges, skin.line, alpha, Stroke(radius * 0.05f, join = StrokeJoin.Round))
 
         for (face in solid.faces) {
             if (!faces(face, pose, ct, st)) continue
-            if (onlyTop) {
-                if ((pose * face.normal).z < 0.95f) continue
-                val middle = face.marks.fold(Vec3(0f, 0f, 0f)) { sum, m -> sum + m.at } * (1f / face.marks.size)
-                onFace(FaceMark(0, middle, face.marks[0].right, face.marks[0].up), pose, ct, st, ::sx, ::sy) {
-                    label(mark(0), radius * shape.dockFontSize, skin.ink, alpha)
-                }
-                continue
-            }
+            val normal = pose * face.normal
+            // 四面骰没有朝上的面，数写在尖旁边，正对着人的面就写
+            val seen = if (shape == SolidShape.D4) smooth((towardsEye(normal, ct, st) - 0.2f) / 0.2f) else smooth((normal.z - 0.8f) / 0.16f)
+            if (seen <= 0f) continue
             for (m in face.marks) onFace(m, pose, ct, st, ::sx, ::sy) {
                 when {
-                    pips -> pips(m.number, radius, skin.ink, alpha)
-                    // 四面骰读顶上那个尖旁边的数，越靠下的越淡，一眼就知道看哪个
+                    pips -> pips(m.number, radius, skin.ink, alpha * seen)
+                    // 四面骰读顶上那个尖旁边的数，越靠下的越淡
                     shape == SolidShape.D4 -> {
                         val near = (((pose * m.at).z - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
-                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * (0.22f + 0.78f * near))
+                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * (0.22f + 0.78f * near))
                     }
-                    else -> label(mark(m.number), radius * shape.fontSize, skin.ink, alpha)
+                    else -> label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen)
                 }
             }
         }
     }
 
-    /** 这一面对着人；背着人的不画。 */
-    private fun faces(face: SolidFace, pose: Quat, ct: Float, st: Float): Boolean {
-        val normal = pose * face.normal
-        return normal.z * ct - normal.y * st > 0.02f
+    /**
+     * 一个面多亮，0 到 1。
+     *
+     * 朝上的面（四面骰是正对着人的面）最亮，其余按受光分三档；档与档之间平滑过渡，滚起来不会一跳一跳地变色。
+     */
+    private fun tone(shape: SolidShape, normal: Vec3, ct: Float, st: Float): Float {
+        val lit = (normal dot LIGHT) * 0.5f + 0.5f
+        val side = 0.36f * smooth((lit - 0.53f) / 0.1f) + 0.42f * smooth((lit - 0.76f) / 0.07f)
+        val top = if (shape == SolidShape.D4) smooth((towardsEye(normal, ct, st) - 0.4f) / 0.2f) else smooth((normal.z - 0.78f) / 0.18f)
+        return side + (1 - side) * top
     }
+
+    private fun towardsEye(normal: Vec3, ct: Float, st: Float) = normal.z * ct - normal.y * st
+
+    /** 这一面对着人；背着人的不画。 */
+    private fun faces(face: SolidFace, pose: Quat, ct: Float, st: Float) = towardsEye(pose * face.normal, ct, st) > 0.02f
 
     /** 把画布贴到面上 [m] 那个数的位置，原点是数的中心，y 向下。 */
     private inline fun DrawScope.onFace(
@@ -236,18 +229,16 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         withTransform({ transform(matrix) }) { draw() }
     }
 
-    /** 影子：每个顶点顺着光投到桌面上，取外圈。离桌面越高越淡、偏得越远。 */
-    private fun DrawScope.castShadow(n: Int, ground: Float, at: Offset, radius: Float, ct: Float, lift: Float, color: Color, alpha: Float) {
-        val slant = 0.16f + lift * 0.3f
+    /** 影子：骰子的外形整个往右下挪一点，每颗一样长、一个方向。离桌面越高越淡、挪得越远。 */
+    private fun DrawScope.castShadow(n: Int, ground: Float, at: Offset, radius: Float, ct: Float, st: Float, lift: Float, color: Color, alpha: Float) {
+        val aside = 0.15f + lift * 0.3f
         hull.start()
         for (i in 0 until n) {
-            val z = world[i * 3 + 2] + ground
-            hull.add(at.x + (world[i * 3] + z * slant) * radius, at.y - (world[i * 3 + 1] - z * 0.1f) * ct * radius)
+            val z = world[i * 3 + 2] + ground - lift
+            hull.add(at.x + (world[i * 3] + aside) * radius, at.y - (world[i * 3 + 1] * ct + z * st - 0.13f) * radius)
         }
         hull.trace(path)
-        val a = 0.2f * alpha / (1f + lift * 0.9f)
-        drawPath(path, color, a)
-        drawPath(path, color, a * 0.45f, Stroke(radius * (0.1f + lift * 0.12f), join = StrokeJoin.Round))
+        drawPath(path, color, 0.17f * alpha / (1f + lift * 0.9f))
     }
 
     private fun DrawScope.pips(number: Int, radius: Float, ink: Color, alpha: Float) {
@@ -293,9 +284,6 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
     private companion object {
         val LIGHT = Vec3(-0.38f, 0.3f, 0.87f).unit()
 
-        /** 四面骰整体提亮多少。 */
-        const val D4_GLOW = 0.38f
-
         /** 四面骰上的数离桌面这么低时最淡、这么高时最清楚（以半径为单位）；立稳时下面的 0.32、顶上的 1.10。 */
         const val D4_LOW_MARK = 0.45f
         const val D4_HIGH_MARK = 1f
@@ -325,9 +313,6 @@ private val SolidShape.fontSize: Float
         SolidShape.D12 -> 0.62f
         SolidShape.D20 -> 0.46f
     }
-
-/** 骰子栏里四面骰的数写在一整面的正中，可以大一点。 */
-private val SolidShape.dockFontSize: Float get() = if (this == SolidShape.D4) 0.78f else fontSize
 
 /** 一堆点的外圈（单调链）。 */
 internal class ConvexHull {
