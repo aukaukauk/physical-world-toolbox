@@ -205,8 +205,13 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         }
     }
 
-    /** 一次播放：从打开到释放。 */
-    private inner class Session(private val generator: AudioGenerator, private val previous: Session?) {
+    /**
+     * 一次播放：从打开到释放。
+     *
+     * @param previous 上一次播放，开头等它释放完就放手。一直拿着的话，在同一页反复开始、停止，每一次连同它的生成器会串成一条，
+     * 离开页面才放得掉。
+     */
+    private inner class Session(private val generator: AudioGenerator, private var previous: Session?) {
 
         val thread = Thread(::run, "audio-output")
 
@@ -237,6 +242,7 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
 
         private fun run() {
             previous?.let { runCatching { it.thread.join(PREVIOUS_JOIN_MILLIS) } }
+            previous = null
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             if (stopRequested) return
 

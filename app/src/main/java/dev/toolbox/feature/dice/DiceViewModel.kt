@@ -11,12 +11,12 @@ import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.noiserng.NoiseParams
 import dev.toolbox.feature.noiserng.NoiseSource
 import dev.toolbox.feature.noiserng.SensorInput
 import java.security.SecureRandom
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,8 +27,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 骰子。页面可见时按默认 60 Hz 订阅加速度计，读数在 Default 线程上喂给 [ShakeDetector]，摇动事件回到主线程。
- * 点数由 [DiceRandom] 决定，掷出去以后才采，骰子滚到采好为止；和怎么摇、摇多猛没有关系；没有加速度计时照样能点按钮掷。
+ * 骰子。页面可见时按默认 60 Hz 订阅加速度计，读数到达以后就在那条线程上喂给 [ShakeDetector]，摇动事件回到主线程。
+ * 点数由 [DiceRandom] 决定，掷出去以后才取，骰子滚到取到为止；和怎么摇、摇多猛没有关系；没有加速度计时照样能点按钮掷。
  * 什么时候停由页面上的动画说了算（[onStopped]）。
  */
 class DiceViewModel internal constructor(
@@ -84,7 +84,7 @@ class DiceViewModel internal constructor(
             if (r.timestampNanos < since) return@collect
             detector.add(r.timestampNanos, r.x, r.y, r.z)?.let { emit(it) }
         }
-    }.flowOn(Dispatchers.Default)
+    }.flowOn(SensorThread.dispatcher)
 
     /** 等随机数；和 [listening] 一样只发一个占位值。 */
     private val deciding: Flow<Unit> = flow {

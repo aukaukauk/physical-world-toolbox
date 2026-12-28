@@ -117,6 +117,18 @@ class NoiseAndSweepTest {
     }
 
     @Test
+    fun `pink filter gain matches its impulse response`() {
+        val filter = PinkFilter()
+        var energy = 0.0
+        // 最慢的支路时间常数约 880 个采样，2^16 个采样后已经衰减到可以忽略
+        for (i in 0 until (1 shl 16)) {
+            val h = filter.next(if (i == 0) 1f else 0f).toDouble()
+            energy += h * h
+        }
+        assertEquals(sqrt(energy), PinkFilter.RMS_GAIN, 0.0)
+    }
+
+    @Test
     fun `same seed gives the same noise`() {
         val a = NoiseGenerator(rate, seed = 42).let { render(it, 1_000) }
         val b = NoiseGenerator(rate, seed = 42).let { render(it, 1_000) }

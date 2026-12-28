@@ -17,8 +17,10 @@ import dev.toolbox.core.settings.put
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 用户设定的参数。 */
 data class MetronomeSettings(
@@ -54,7 +56,7 @@ data class BeatIndicator(val beatInBar: Int, val meter: Meter)
  * - **有声音时**：[AudioOutput]（不要音频焦点，可以跟着音乐练）+ [MetronomeGenerator]，拍子按音频流的采样位置排，
  *   速度、拍号从下一拍起生效（[MetronomeClock]）。要振动时另开 [VibrationLoop]，按 `AudioTrack` 的时间戳对齐到声音。
  * - **只振动时**：不开音频，振动线程按单调时钟的绝对时刻排（[VirtualTimebase]），同样不累积误差。
- * - 指示灯：页面每帧问 [beatAt]，按此刻放出来的帧号查节拍表，和声音同步。
+ * - 指示灯：页面问 [beatAt]，按此刻放出来的帧号查节拍表，和声音同步。快到下一拍时逐帧问，两拍之间用 [awaitNextBeat] 睡着。
  * - 退到后台、离开页面立即停止（页面里的 `AudioPageEffects`）；拔耳机时声音那一路停下，振动也跟着停。
  */
 class MetronomeViewModel(
@@ -87,8 +89,13 @@ class MetronomeViewModel(
     )
     val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
 
-    @Volatile
-    private var clock: MetronomeClock? = null
+    /** 现在走的节拍表，没在跑时为 null。开始、停下、换时基时换，[awaitNextBeat] 靠它提前醒。 */
+    private val clocks = MutableStateFlow<MetronomeClock?>(null)
+    private var clock: MetronomeClock?
+        get() = clocks.value
+        set(value) {
+            clocks.value = value
+        }
 
     @Volatile
     private var timebase: BeatTimebase? = null
@@ -200,6 +207,22 @@ class MetronomeViewModel(
         return BeatIndicator(s.beatInBar(k), s.meterOf(k))
     }
 
+    /**
+     * 睡到快要换灯的时候：下一拍前 [WATCH_NANOS] 醒；节拍器停了、重新开始了马上醒。[nanoTime] 是刚问过 [beatAt] 的那一帧的时间。
+     * 还没出声（不知道下一拍什么时候响），或者已经快到了，就不睡。
+     *
+     * 改速度、改拍号从还没排的那一拍起换，这一拍自己的位置不动，后面的才挪（[BeatSchedule.withChange]）。
+     * 所以正在等的那一拍不会提前，睡着的时候改也赶得上。
+     */
+    suspend fun awaitNextBeat(nanoTime: Long) {
+        val c = clock ?: return
+        val tb = timebase ?: return
+        val frame = tb.frameAt(nanoTime) ?: return
+        val next = tb.nanosOf(c.schedule.nextBeatFrame(frame)) ?: return
+        val nap = next - nanoTime - WATCH_NANOS
+        if (nap > 0) withTimeoutOrNull(nap / 1_000_000) { clocks.first { it !== c } }
+    }
+
     override fun onCleared() {
         vibration?.stop()
         output.release()
@@ -208,5 +231,8 @@ class MetronomeViewModel(
     private companion object {
         /** 只振动时第一拍稍微晚一点，振动线程先起来。 */
         const val VIBRATION_LEAD_NANOS = 100_000_000L
+
+        /** 离下一拍这么近就逐帧看指示灯：音频时间戳校正几毫秒、主线程忙一两帧，灯都不会亮晚。 */
+        const val WATCH_NANOS = 50_000_000L
     }
 }

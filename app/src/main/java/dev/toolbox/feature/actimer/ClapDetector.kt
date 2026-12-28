@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  * 有状态、不是线程安全的。
  */
 class ClapDetector(val sampleRateHz: Int) {
-    /** 触发阈值：比环境声高多少 dB。可以随时改，下一个采样起生效。 */
+    /** 触发阈值：比环境声高多少 dB。可以随时改，下一次 [process] 起生效。 */
     var thresholdDb: Double = DEFAULT_THRESHOLD_DB
 
     private val highPass: Biquad = AudioFilters.highPass(HIGH_PASS_HZ, sampleRateHz)
@@ -88,6 +88,8 @@ class ClapDetector(val sampleRateHz: Int) {
         framePeakMeanSquare = 0.0
         if (firstIndex == Long.MIN_VALUE) firstIndex = start
         val hl = history.size
+        // 触发线只跟着环境声走，环境声 10 ms 才更新一次：更新了再算，不用每个采样都求一次幂
+        var trigger = triggerMeanSquare
         for (i in samples.indices) {
             val index = start + i
             val y = highPass.process(samples[i].toDouble())
@@ -109,7 +111,10 @@ class ClapDetector(val sampleRateHz: Int) {
             if (++blockCount == blockLength) {
                 // 整块输入都是 0（麦克风中途被系统关掉）时不算：滤波后还有一段余响，照算会把环境声一路往下带，
                 // 麦克风回来时触发线就压在真实的底噪下面
-                if (blockHeard) updateAmbient(blockSum / blockLength)
+                if (blockHeard) {
+                    updateAmbient(blockSum / blockLength)
+                    trigger = triggerMeanSquare
+                }
                 blockSum = 0.0
                 blockCount = 0
                 blockHeard = false
@@ -118,7 +123,6 @@ class ClapDetector(val sampleRateHz: Int) {
 
             val meanSquare = max(0.0, windowSum / window)
             if (meanSquare > framePeakMeanSquare) framePeakMeanSquare = meanSquare
-            val trigger = triggerMeanSquare
             if (!inEvent) {
                 if (meanSquare > trigger && index - lastOnset >= minIntervalSamples) {
                     val onset = findOnset(index, trigger)

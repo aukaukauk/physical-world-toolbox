@@ -13,7 +13,6 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
-import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
@@ -21,23 +20,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,8 +145,9 @@ object NoiseRngReducer {
 }
 
 /**
- * 随机数。页面可见时订阅本机有的全部数据源（相机、麦克风要有权限），在一个单线程调度器上逐条交给 [NoiseEngine]；
- * 噪声格每秒最多刷新 [TRACE_HZ] 次，其余状态每秒最多 10 次。采到的东西和历史只在内存里，离开时清零。
+ * 随机数。页面可见时订阅本机有的全部数据源（相机、麦克风要有权限），在一个单线程调度器上逐条交给 [NoiseEngine]。
+ * 哪个源攒满了就停掉哪个，全满以后什么都不开、什么都不算；生成一次把攒的用掉，又全部打开。
+ * 采到的东西和历史只在内存里，离开时清零。
  *
  * @param extras 只掺入的数据源，每条读数是几个数。
  * @param seed 公开种子，第一次抽取时在后台读。
@@ -170,6 +168,16 @@ class NoiseRngViewModel(
 
     private val draws = MutableStateFlow(DrawState.EMPTY)
 
+    private val _traces = MutableStateFlow(NoiseTraces.EMPTY)
+
+    /** 噪声格，只在绘制阶段读。 */
+    val traces: StateFlow<NoiseTraces> = _traces.asStateFlow()
+
+    /** [traces] 要一直换新到什么时候、上次是什么时候换的、那时有几个源有位可画。只在 [engineContext] 上碰。 */
+    private var tracesUntil = 0L
+    private var tracedAt = 0L
+    private var tracedSources = 0
+
     private val present: Map<NoiseSource, Float> = buildMap {
         if (hasCamera) put(NoiseSource.CAMERA, 0f)
         if (mic != null) put(NoiseSource.MIC, 0f)
@@ -183,7 +191,10 @@ class NoiseRngViewModel(
         sources = present,
         hash = { ToeplitzHash(seed()) },
         secureBytes = secureRandom::nextBytes,
-        onDraw = { draws.value = it },
+        onDraw = {
+            draws.value = it
+            tracesUntil = if (it.pending != null) Long.MAX_VALUE else clock() + FusionPlayer.FLOW_NANOS
+        },
     )
 
     private val settings = MutableStateFlow(
@@ -204,55 +215,73 @@ class NoiseRngViewModel(
     private val copied = MutableStateFlow(false)
     private var copiedJob: Job? = null
 
-    private val _traces = MutableStateFlow(NoiseTraces.EMPTY)
-
-    /** 噪声格，只在绘制阶段读。 */
-    val traces: StateFlow<NoiseTraces> = _traces.asStateFlow()
-
-    private val cameraFrames = MutableSharedFlow<NoiseInput>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val cameraFrames = MutableSharedFlow<TimedInput>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** 在相机的分析线程上调用：取 64 × 64 个点就放手。到达时刻当时间戳，和别的源同一个时钟。 */
-    val analyzer = FrameAnalyzer { frame -> cameraFrames.tryEmit(NoiseInput.Camera(CameraGrid.read(frame.y), clock())) }
-
-    private val micInputs: Flow<NoiseInput> = micSwitch.map { it.on }
-        .distinctUntilChanged()
-        .flatMapLatest { on ->
-            if (on && mic != null) mic.readings.map { NoiseInput.Mic(it.samples, it.timestampNanos) } else emptyFlow()
-        }
-
-    private val sensorInputs: List<Flow<NoiseInput>> = sensors.map { (s, input) ->
-        input.readings.map { NoiseInput.Sensor(s, it.values, it.timestampNanos) }
+    val analyzer = FrameAnalyzer { frame ->
+        val grid = CameraGrid.read(frame.y)
+        val now = clock()
+        cameraFrames.tryEmit(TimedInput(NoiseInput.Camera(grid, now), now))
     }
 
-    private val extraInputs: List<Flow<NoiseInput>> = extras.map { (s, readings) -> readings.map { NoiseInput.Extra(s, it) } }
+    /** 引擎还要不要相机的画面。不要时页面让相机歇着，开关和来源的样子都不变。 */
+    val cameraWanted: Flow<Boolean> = engine.demand.map { NoiseSource.CAMERA in it.sources }.distinctUntilChanged()
 
-    private val timer: Flow<NoiseInput> = flow {
-        while (true) {
-            emit(NoiseInput.Tick)
+    /** 开关开着、引擎也还要的时候才录。按下「生成」以后那一块只收新录的，打开以前的重放不要。 */
+    private val micFrames: Flow<TimedInput> = combine(micSwitch, engine.demand) { s, d -> s.on && NoiseSource.MIC in d.sources }
+        .distinctUntilChanged()
+        .flatMapLatest { listening ->
+            if (!listening || mic == null) return@flatMapLatest emptyFlow()
+            val since = clock()
+            mic.readings
+                .filter { it.timestampNanos >= since }
+                .map { TimedInput(NoiseInput.Mic(it.samples, it.timestampNanos), clock()) }
+        }
+
+    /** 除了相机和麦克风，别的源的读数。 */
+    private val readings: Map<NoiseSource, Flow<NoiseInput>> = buildMap {
+        sensors.forEach { (s, input) -> put(s, input.readings.map { NoiseInput.Sensor(s, it.values, it.timestampNanos) }) }
+        extras.forEach { (s, values) -> put(s, values.map { NoiseInput.Extra(s, it) }) }
+    }
+
+    /** 收各个源的数据交给引擎，一直收到取消。在 [engineContext] 上调用。相机和麦克风一秒才几十帧，不用攒。 */
+    private suspend fun collectNoise() = coroutineScope {
+        launch { cameraFrames.collect { feed(listOf(it)) } }
+        launch { micFrames.collect { feed(listOf(it)) } }
+        noiseIntake(readings, engine.demand, clock).collect { feed(it) }
+    }
+
+    /** 只在 [engineContext] 上调用。 */
+    private fun feed(batch: List<TimedInput>) {
+        for (x in batch) engine.accept(x.input, x.atNanos)
+        publishTraces(batch.last().atNanos)
+    }
+
+    /**
+     * 噪声格只在流动的时候（采集，和出结果后压缩、异或那两段）接连换新的，每次隔 [TRACE_NANOS]。
+     * 别的时候画面停着，哪个源刚有位可画、或者刚从头来过，才换一次。只在 [engineContext] 上调用。
+     */
+    private fun publishTraces(nowNanos: Long) {
+        val sources = engine.shownSources
+        val flowing = nowNanos < tracesUntil && nowNanos - tracedAt >= TRACE_NANOS
+        if (sources == tracedSources && !flowing) return
+        tracedSources = sources
+        tracedAt = nowNanos
+        _traces.value = engine.traces()
+    }
+
+    private val snapshots: Flow<NoiseSnapshot> = channelFlow {
+        withContext(engineContext) {
+            engine.restart(clock())
+            publishTraces(clock())
+        }
+        launch(engineContext) { collectNoise() }
+        // 刚打开时各个源前后脚来数据：每隔 [SNAPSHOT_MILLIS] 才换一次，不为每一个都重组一遍页面
+        engine.snapshots.collect {
+            send(it)
             delay(SNAPSHOT_MILLIS)
         }
     }
-
-    private val snapshots: Flow<NoiseSnapshot> =
-        merge(cameraFrames, micInputs, timer, *sensorInputs.toTypedArray(), *extraInputs.toTypedArray())
-            .map { engine.accept(it, clock()) }
-            .onStart {
-                engine.restart(clock())
-                emit(Unit)
-            }
-            .flowOn(engineContext)
-            .perFrame(maxHz = TRACE_HZ)
-            .let { ticks ->
-                var last = Long.MIN_VALUE
-                ticks.transform {
-                    _traces.value = withContext(engineContext) { engine.traces() }
-                    val now = clock()
-                    if (last == Long.MIN_VALUE || now - last >= SNAPSHOT_MILLIS * 1_000_000) {
-                        last = now
-                        emit(withContext(engineContext) { engine.snapshot() })
-                    }
-                }
-            }
 
     private val switches: Flow<Pair<SwitchControl, SwitchControl>> =
         combine(camera, micSwitch, mic?.status ?: flowOf(MicStatus.Idle)) { c, m, status ->
@@ -323,7 +352,12 @@ class NoiseRngViewModel(
     private fun change(source: NoiseSource, switch: MutableStateFlow<SwitchControl>, to: (SwitchControl) -> SwitchControl) {
         val before = switch.value
         val after = to(before)
-        if (before.on != after.on) viewModelScope.launch(engineContext) { engine.resetSource(source, clock()) }
+        if (before.on != after.on) {
+            viewModelScope.launch(engineContext) {
+                engine.resetSource(source, clock())
+                publishTraces(clock())
+            }
+        }
         switch.value = after
     }
 
@@ -332,7 +366,7 @@ class NoiseRngViewModel(
 
     private fun touch(vararg values: Int) {
         val now = clock()
-        viewModelScope.launch(engineContext) { engine.accept(NoiseInput.Extra(NoiseSource.TOUCH, values), now) }
+        viewModelScope.launch(engineContext) { feed(listOf(TimedInput(NoiseInput.Extra(NoiseSource.TOUCH, values), now))) }
     }
 
     /** 按现在的设置生成一次；按下的时刻也算一次触摸。 */
@@ -361,6 +395,8 @@ class NoiseRngViewModel(
     companion object {
         const val COPIED_MILLIS = 2_000L
         private const val SNAPSHOT_MILLIS = 100L
-        private const val TRACE_HZ = 30
+
+        /** 比格子流进来的速度快就行，别比读数一批的间隔长。 */
+        private const val TRACE_NANOS = 25_000_000L
     }
 }

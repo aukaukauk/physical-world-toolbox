@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,10 +78,13 @@ import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.rememberPageLeaving
+import dev.toolbox.ui.theme.rememberPageSettled
 import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /** 随机数入口。签名固定，导航图直接调用。 */
@@ -125,6 +129,14 @@ fun NoiseRngRoute(nav: AppNavigator) {
     )
     val cameraStatus by session.status.collectAsStateWithLifecycle()
     LaunchedEffect(cameraStatus) { vm.setCameraFailed(cameraStatus is CameraStatus.Failed) }
+    // 相机的那几块攒满了就让它歇着：不出帧，也不关掉，按「生成」时马上接着来。会话自己在页面展开完、离开时也会设这一项，
+    // 所以跟着同样的两个状态再设一遍，排在它后面
+    val settled = rememberPageSettled()
+    val leaving = rememberPageLeaving()
+    LaunchedEffect(session, vm, settled, leaving) {
+        combine(vm.cameraWanted, snapshotFlow { settled.value to leaving.value }) { wanted, (_, away) -> away || !wanted }
+            .collect { session.setQuiet(it) }
+    }
 
     // 本页读运动传感器和麦克风：马达一振就进了要取噪声的读数，而且和按键同步、可以预测。整页不出触感
     QuietHaptics(active = true, reason = "noiserng")

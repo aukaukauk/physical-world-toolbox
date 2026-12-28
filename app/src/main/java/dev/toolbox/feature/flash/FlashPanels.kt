@@ -2,7 +2,6 @@ package dev.toolbox.feature.flash
 
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -52,6 +51,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.EditableHeroReading
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
@@ -113,7 +113,7 @@ private const val TICK_HZ = 0.2
 /**
  * 频率刻度：左右拖或甩，中间那根针指着现在的频率，松手停在 0.1 Hz 的格点上。
  * 刻度只画到 [maxHz]：闪光灯闪不了那么快，拖到头就是到头了。
- * 位置只在绘制阶段读，拖的时候不重组。
+ * 位置只在绘制阶段读，拖的时候不重组，只重画刻度这一条。
  */
 @Composable
 private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, modifier: Modifier = Modifier) {
@@ -141,7 +141,7 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
     }
     val description = stringResource(R.string.flash_ruler)
     val stateText = stringResource(R.string.flash_ruler_state, StrobeMath.format(hz))
-    Canvas(
+    LiveCanvas(
         modifier
             .scrollable(drag, Orientation.Horizontal)
             .clearAndSetSemantics {
@@ -153,6 +153,8 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
                     true
                 }
             },
+        // 大字号下，下面的数字可能比画布低一点
+        bleed = 24.dp,
     ) {
         val top = TickTop.toPx()
         val gap = TickGap.toPx()
@@ -275,7 +277,7 @@ private fun MorseLetter(letter: MorseSymbol, width: Dp, dim: Boolean, firstMark:
     ) {
         // 字和灯一起换，不过渡
         NumericText(letter.text, style = ToolboxTheme.typography.readingHero, color = if (dim) colors.ink.copy(alpha = 0.35f) else colors.ink)
-        Canvas(Modifier.fillMaxWidth().height(MarkHeight)) {
+        LiveCanvas(Modifier.fillMaxWidth().height(MarkHeight)) {
             val unit = MarkUnit.toPx()
             val now = mark.value
             var x = (size.width - letter.codeUnits() * unit) / 2

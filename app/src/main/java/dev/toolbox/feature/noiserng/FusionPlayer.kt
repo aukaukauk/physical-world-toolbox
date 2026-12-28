@@ -81,6 +81,9 @@ class FusionPlayer(
 
         /** 从压缩起，每一段放多久。 */
         private val DURATIONS = intArrayOf(1_500, 650, 1_100, 800)
+
+        /** 出结果以后噪声格最多还要流这么久：压缩、异或两段，加上开始放之前的零头。 */
+        val FLOW_NANOS = (DURATIONS[0] + DURATIONS[1] + 500) * 1_000_000L
     }
 }
 

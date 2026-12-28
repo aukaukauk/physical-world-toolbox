@@ -43,9 +43,16 @@ data class TempoSegment(
  */
 class BeatSchedule private constructor(val segments: List<TempoSegment>) {
 
-    private fun segmentForBeat(k: Long): TempoSegment = segments.lastOrNull { it.beat <= k } ?: segments.first()
+    // 音频线程上每个缓冲都要查好几次：按下标从后往前找，不建迭代器
+    private fun segmentForBeat(k: Long): TempoSegment {
+        for (i in segments.lastIndex downTo 1) if (segments[i].beat <= k) return segments[i]
+        return segments[0]
+    }
 
-    private fun segmentForFrame(f: Long): TempoSegment = segments.lastOrNull { it.frame <= f } ?: segments.first()
+    private fun segmentForFrame(f: Long): TempoSegment {
+        for (i in segments.lastIndex downTo 1) if (segments[i].frame <= f) return segments[i]
+        return segments[0]
+    }
 
     /** 第 [k] 拍开始的帧号。 */
     fun frameOf(k: Long): Long = segmentForBeat(k).frameOf(k)
@@ -59,6 +66,9 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
         while (k > Long.MIN_VALUE / 2 && frameOf(k) > f) k--
         return k
     }
+
+    /** 第 [f] 帧之后的第一拍从哪一帧开始。 */
+    fun nextBeatFrame(f: Long): Long = frameOf(beatAt(f) + 1)
 
     /** 第 [k] 拍是小节里的第几拍（0 起）。 */
     fun beatInBar(k: Long): Int {

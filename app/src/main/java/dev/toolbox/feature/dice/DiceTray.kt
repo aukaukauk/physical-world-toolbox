@@ -1,6 +1,5 @@
 package dev.toolbox.feature.dice
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,16 +12,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberPageSettled
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -30,12 +34,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
  * 盘：骰子在里面滚、撞、停住。点一颗留住，长按拿掉，手指一甩顺着那个方向掷。
  *
- * 位置和姿势只在绘制时读，滚动时不重组；停着的时候一帧也不画。
+ * 位置和姿势只在绘制时读，滚动时不重组，只重画盘；停着的时候一帧也不画。
+ * 盘的底色和主读数区的圆角也在这里画：骰子会滚到边上，按圆角裁切的话每一帧都要重做一张蒙版，所以画成方的，
+ * 再用页面底色盖住四个角（[SmoothCornerCovers]）。
  *
  * @param topInset 上面给结果留多高，骰子不停在那里（飞过去可以）。
  * @param onStopped 第几把看着停住了。
@@ -61,8 +68,10 @@ internal fun DiceTray(
         with(density) { DiceTrayState(width, height, topInset.toPx(), LARGEST.toPx()) }.also { it.start(state) }
     }
     LaunchedEffect(tray, state, reduced) { tray.follow(state, reduced) { stopped(it) } }
-    LaunchedEffect(tray) {
-        // 第一次算路线时代码还没编译好，会慢；先空跑一次
+    val settled = rememberPageSettled()
+    LaunchedEffect(tray, settled) {
+        // 第一次算路线时代码还没编译好，会慢；页面展开完先空跑一次，不和转场抢
+        snapshotFlow { settled.value }.first { it }
         withContext(Dispatchers.Default) { tray.warmUp() }
     }
     LaunchedEffect(tray, tray.awake) {
@@ -76,7 +85,10 @@ internal fun DiceTray(
     val toggle by rememberUpdatedState(onToggleHeld)
     val remove by rememberUpdatedState(onRemove)
     val fling by rememberUpdatedState(onFling)
-    Canvas(
+    val panel = ToolboxTheme.shapes.panel
+    val outside = ToolboxTheme.colors.background
+    val corners = remember { SmoothCornerCovers() }
+    LiveCanvas(
         Modifier
             .fillMaxSize()
             .pointerInput(tray) {
@@ -100,23 +112,27 @@ internal fun DiceTray(
                     },
                 )
             },
+        bleed = 0.dp,
     ) {
         tray.frame
-        val shown = tray.drawOrder()
-        for (piece in shown) with(painter) {
-            die(
-                shape = piece.kind.shape,
-                pose = piece.body.pose,
-                at = Offset(piece.body.x, piece.body.y),
-                radius = tray.radius * (0.6f + 0.4f * piece.shown),
-                skin = palette.skin(piece.held, piece.faded),
-                lift = piece.body.lift,
-                alpha = piece.shown,
-                shadow = palette.deep,
-                pips = piece.kind == DieKind.D6,
-                mark = { DiceMath.mark(piece.kind, it) },
-            )
+        clipRect {
+            drawRect(palette.container)
+            for (piece in tray.drawOrder()) with(painter) {
+                die(
+                    shape = piece.kind.shape,
+                    pose = piece.body.pose,
+                    at = Offset(piece.body.x, piece.body.y),
+                    radius = tray.radius * (0.6f + 0.4f * piece.shown),
+                    skin = palette.skin(piece.held, piece.faded),
+                    lift = piece.body.lift,
+                    alpha = piece.shown,
+                    shadow = palette.deep,
+                    pips = piece.kind == DieKind.D6,
+                    mark = { DiceMath.mark(piece.kind, it) },
+                )
+            }
         }
+        corners.draw(this, panel, outside)
     }
 }
 

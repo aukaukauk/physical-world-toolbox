@@ -10,10 +10,14 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
 /** 声音从哪里出来。工具页「输出」一格显示它的名称。 */
 enum class OutputRoute(@StringRes val label: Int) {
@@ -77,25 +81,29 @@ enum class OutputRoute(@StringRes val label: Int) {
  *
  * Android 13 起问系统「媒体声音的设备」（`getAudioDevicesForAttributes`），更早的系统按已连接的设备猜（[OutputRoute.guess]）。
  * 正在播放时以 [AudioOutputState.Playing.route]（`AudioTrack` 实际的路由）为准。
+ *
+ * 问一次要等音频服务回话，放在后台线程上：页面刚打开就要问，不能让主线程等着。
  */
-fun observeOutputRoute(context: Context): Flow<OutputRoute> = callbackFlow {
+fun observeOutputRoute(context: Context): Flow<OutputRoute> = callbackFlow<AudioManager?> {
     val audioManager = context.getSystemService(AudioManager::class.java)
-    if (audioManager == null) {
-        trySend(OutputRoute.SPEAKER)
-        awaitClose { }
-        return@callbackFlow
-    }
-    fun publish() {
-        trySend(currentRoute(audioManager))
-    }
+    // 这里只说「该问一次了」，下面才问；连着来几次（一登记系统就会报一遍已有的设备）只问最后一次
     val callback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = publish()
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = publish()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            trySend(audioManager)
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            trySend(audioManager)
+        }
     }
-    publish()
-    audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-    awaitClose { audioManager.unregisterAudioDeviceCallback(callback) }
-}.distinctUntilChanged()
+    trySend(audioManager)
+    audioManager?.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+    awaitClose { audioManager?.unregisterAudioDeviceCallback(callback) }
+}
+    .conflate()
+    .map { if (it == null) OutputRoute.SPEAKER else currentRoute(it) }
+    .flowOn(Dispatchers.IO)
+    .distinctUntilChanged()
 
 private fun currentRoute(audioManager: AudioManager): OutputRoute {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

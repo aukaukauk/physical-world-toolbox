@@ -1,5 +1,9 @@
 package dev.toolbox.feature.noiserng
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 /** 送进引擎的一条输入。数组只在 [NoiseEngine.accept] 里读，不留引用。 */
 sealed interface NoiseInput {
     class Mic(val samples: FloatArray, val timestampNanos: Long) : NoiseInput
@@ -22,6 +26,14 @@ sealed interface NoiseInput {
  * @property running 收到过数据的源。
  */
 class NoiseSnapshot(val present: Set<NoiseSource>, val running: Set<NoiseSource>)
+
+/**
+ * 引擎现在还要什么。各源的块都满了就什么也不要，外面照着把传感器、相机、麦克风停掉；抽走一次又全都要。
+ *
+ * @property sources 还要数据的源。
+ * @property gathering 正在为一次抽取采集：全部源都要，还要按时送 [NoiseInput.Tick]。
+ */
+data class NoiseDemand(val sources: Set<NoiseSource>, val gathering: Boolean)
 
 /**
  * 页面上每个源的几个噪声格：最近的 [NoiseParams.TRACE] 位，下标是 [NoiseSource.ordinal]，还没有数据的源是空数组。
@@ -99,9 +111,16 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
     private var since = Long.MIN_VALUE
     private var lastTimestamp = Long.MIN_VALUE
 
-    /** 下一块放哪儿；都满了，或者剩下的要等按下以后，为 null。 */
-    private val next: BlockSlot?
-        get() = slots.firstOrNull { sealed[it.index] == null && (pressed || !it.afterPress) }
+    /** 麦克风停过又打开时，这个时刻以前还等着它出声。 */
+    private var warmUntil = Long.MIN_VALUE
+
+    /** 下一块放哪儿；都满了，或者剩下的要等按下以后，为 null。每个符号都要看，变的时候（[findNext]）才算。 */
+    private var next: BlockSlot? = findNext()
+
+    private fun findNext() = slots.firstOrNull { sealed[it.index] == null && (pressed || !it.afterPress) }
+
+    /** 还收得下：计入熵的有空着的块，只掺入的还没写满一圈。收不下时再来的数据，抽取也用不上。 */
+    val wanting: Boolean get() = if (source.counts) next != null else size < block.size
 
     /** 还在攒、也攒得动：全部读数都不变的传感器不算。 */
     val filling: Boolean get() = running && source.counts && next != null && sensorTap?.frozen != true
@@ -117,13 +136,32 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
         return true
     }
 
+    /** 离上一条这么久了，中间停过。 */
+    private fun paused(timestampNanos: Long, gapNanos: Long) =
+        lastTimestamp != Long.MIN_VALUE && timestampNanos - lastTimestamp > gapNanos
+
+    /**
+     * 停过又打开的麦克风，开头常有一小段是系统垫的零，还不是声音。这段算进去，重复检测一定不过，按下以后那一块就白采了，
+     * 所以从第一个不是零的样本收起。一直是零的（系统关掉了麦克风）只等 [NoiseParams.MIC_WARM_NANOS]，之后照样判不过。
+     */
     fun acceptMic(samples: FloatArray, timestampNanos: Long) {
         val tap = micTap ?: return
-        if (fresh(timestampNanos)) tap.tap(samples) { symbol, _ -> onSymbol(0, symbol) }
+        val reopened = paused(timestampNanos, NoiseParams.MIC_PAUSE_NANOS)
+        if (!fresh(timestampNanos)) return
+        if (reopened) warmUntil = timestampNanos + NoiseParams.MIC_WARM_NANOS
+        var from = 0
+        if (timestampNanos < warmUntil) {
+            from = samples.indexOfFirst { it != 0f }
+            if (from < 0) return
+        }
+        warmUntil = Long.MIN_VALUE
+        tap.tap(samples, from) { symbol, _ -> onSymbol(0, symbol) }
     }
 
     fun acceptCamera(grid: ByteArray, timestampNanos: Long) {
         val tap = cameraTap ?: return
+        // 停过再开：手里那一帧是停之前的，画面也许已经换了，不拿它来减
+        if (paused(timestampNanos, NoiseParams.CAMERA_PAUSE_NANOS)) tap.reset()
         if (fresh(timestampNanos)) tap.tap(grid) { onSymbol(0, it) }
     }
 
@@ -161,6 +199,7 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
         val trusted = !failedInBlock &&
             EntropyEstimate.minEntropyMilli(block, size, source.bitsPerSymbol) >= source.designMilli
         sealed[slot.index] = SealedBlock(if (trusted) pack() else ByteArray(0), trusted)
+        next = findNext()
         clearBlock()
     }
 
@@ -184,6 +223,8 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
         shown[shownCount++ % shown.size] = bit
     }
 
+    val hasShown: Boolean get() = shownCount > 0
+
     fun shownBits(): BooleanArray = BooleanArray(minOf(shownCount, shown.size)) {
         shown[Math.floorMod(shownCount - minOf(shownCount, shown.size) + it, shown.size)]
     }
@@ -191,6 +232,7 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
     /** 按下「生成」：最后一块从现在开始攒，之前攒了一半的不要了。 */
     fun press() {
         pressed = true
+        next = findNext()
         if (next?.afterPress == true) clearBlock()
     }
 
@@ -208,6 +250,7 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
     fun nextRound() {
         sealed.fill(null)
         pressed = false
+        next = findNext()
         clearBlock()
     }
 
@@ -215,6 +258,7 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
     fun restart(sinceNanos: Long) {
         since = sinceNanos
         lastTimestamp = Long.MIN_VALUE
+        warmUntil = Long.MIN_VALUE
         running = false
         symbolCount = 0
         micTap?.reset()
@@ -233,8 +277,9 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
  * 只吃数组和数字，不碰 Android。
  *
  * 页面一打开就在攒，按下以后只要再采 [NoiseParams.MIN_GATHER_NANOS]。每次抽取把攒的全部取走，两次抽取不共用一个符号。
+ * 攒满以后再来的数据用不上，[demand] 里就没有那个源了，等抽走一次再要；接着送也可以，只是白算。
  *
- * 不是线程安全的，也不挂起：页面把所有调用放在同一个单线程调度器上，天然串行。
+ * 不是线程安全的，也不挂起：页面把所有调用放在同一个单线程调度器上，天然串行。[demand]、[snapshots] 可以在别处收。
  *
  * @param sources 本机有的源和各自系统报的分辨率（只有运动传感器用）。
  * @param hash 公开种子的哈希，第一次抽取时才读。
@@ -255,9 +300,48 @@ class NoiseEngine(
         .filter { it in sources }
         .associateWith { SourcePipeline(it, sources.getValue(it)) }
 
+    /** 同 [pipelines]，每条读数都要从头看一遍的地方用。 */
+    private val all = pipelines.values.toTypedArray()
+
     private var gather: Gather? = null
     private var history: List<DrawResult> = emptyList()
     private var drawCount = 0
+
+    private val _demand = MutableStateFlow(NoiseDemand(pipelines.keys, gathering = false))
+
+    /** 还要什么，变了才换一份。 */
+    val demand: StateFlow<NoiseDemand> = _demand.asStateFlow()
+
+    private val _snapshots = MutableStateFlow(NoiseSnapshot(pipelines.keys, emptySet()))
+
+    /** 给界面的快照，收到过数据的源变了才换一份。 */
+    val snapshots: StateFlow<NoiseSnapshot> = _snapshots.asStateFlow()
+
+    /** 上次公布的 [demand] 和 [snapshots] 里有哪些源，一个源一位。 */
+    private var wantedBits = 0
+    private var runningBits = 0
+
+    /** 每次调用的最后都来一次：和上次公布的不一样才换。 */
+    private fun publish() {
+        val gathering = gather != null
+        var wanted = 0
+        var running = 0
+        for (p in all) {
+            val bit = 1 shl p.source.ordinal
+            if (gathering || p.wanting) wanted = wanted or bit
+            if (p.running) running = running or bit
+        }
+        if (wanted != wantedBits || gathering != _demand.value.gathering) {
+            wantedBits = wanted
+            _demand.value = NoiseDemand(sourcesIn(wanted), gathering)
+        }
+        if (running != runningBits) {
+            runningBits = running
+            _snapshots.value = NoiseSnapshot(pipelines.keys, sourcesIn(running))
+        }
+    }
+
+    private fun sourcesIn(bits: Int): Set<NoiseSource> = pipelines.keys.filterTo(LinkedHashSet()) { bits and (1 shl it.ordinal) != 0 }
 
     /** 页面开始收数据时调用：各源从头来；历史和没做完的抽取保留（抽取重新计时）。 */
     fun restart(nowNanos: Long) {
@@ -266,6 +350,7 @@ class NoiseEngine(
             pipelines.values.forEach(SourcePipeline::press)
             Gather(it.request, nowNanos)
         }
+        publish()
     }
 
     /** 只让一个源重新开始（开关相机、麦克风时）。 */
@@ -273,6 +358,7 @@ class NoiseEngine(
         val pipeline = pipelines[source] ?: return
         pipeline.restart(sinceNanos)
         if (gather != null) pipeline.press()
+        publish()
     }
 
     /** 收一条输入。[nowNanos] 是它到达的时刻：低 8 位掺进「时钟」，也用来给抽取计时。 */
@@ -288,6 +374,7 @@ class NoiseEngine(
         }
         if (input != NoiseInput.Tick) pipelines[NoiseSource.CLOCK]?.mix((nowNanos and 0xFF).toInt())
         step(nowNanos)
+        publish()
     }
 
     /** 抽一次；已经有一次在采集时不接。 */
@@ -296,19 +383,20 @@ class NoiseEngine(
         gather = Gather(request, nowNanos)
         pipelines.values.forEach(SourcePipeline::press)
         onDraw(drawState())
+        publish()
         return true
     }
 
     private val trustedSources: Set<NoiseSource> get() = pipelines.filterValues { it.trusted }.keys
 
     private fun step(nowNanos: Long) {
-        val filling = pipelines.values.any { it.filling }
-        val enough = trustedSources.size >= NoiseParams.TRUSTED_SOURCES
+        val filling = all.any { it.filling }
+        val enough = all.count { it.trusted } >= NoiseParams.TRUSTED_SOURCES
         val g = gather
         if (g == null) {
             // 这一轮攒完了，可信的源还是不够：整轮作废重来，不拣着留
-            if (!filling && !enough && pipelines.values.any { it.running && it.source.counts }) {
-                pipelines.values.forEach { if (it.source.counts) it.nextRound() }
+            if (!filling && !enough && all.any { it.running && it.source.counts }) {
+                for (p in all) if (p.source.counts) p.nextRound()
             }
             return
         }
@@ -316,7 +404,7 @@ class NoiseEngine(
         val done = when {
             elapsed < NoiseParams.MIN_GATHER_NANOS -> false
             elapsed >= NoiseParams.MAX_GATHER_NANOS -> true
-            enough -> elapsed >= NoiseParams.SOFT_GATHER_NANOS || pipelines.values.none { it.source.fast && it.filling }
+            enough -> elapsed >= NoiseParams.SOFT_GATHER_NANOS || all.none { it.source.fast && it.filling }
             else -> !filling
         }
         if (done) complete(g)
@@ -344,14 +432,11 @@ class NoiseEngine(
 
     fun drawState(): DrawState = DrawState(history, gather?.request)
 
-    /** 给界面的快照。 */
-    fun snapshot() = NoiseSnapshot(
-        present = pipelines.keys,
-        running = pipelines.filterValues { it.running }.keys,
-    )
-
     /** 页面上的噪声格。 */
     fun traces() = NoiseTraces(NoiseSource.entries.map { pipelines[it]?.shownBits() ?: BooleanArray(0) })
+
+    /** 有几个源已经有位可以画了。 */
+    val shownSources: Int get() = all.count { it.hasShown }
 
     /** [source] 重新开始以来取了多少个符号（测试用）。 */
     internal fun symbols(source: NoiseSource): Long = pipelines.getValue(source).symbolCount
@@ -364,5 +449,6 @@ class NoiseEngine(
         gather = null
         history = emptyList()
         pipelines.values.forEach { it.restart(Long.MIN_VALUE) }
+        publish()
     }
 }

@@ -22,7 +22,7 @@ class NoiseGenerator(sampleRate: Int, seed: Long = 0x5EED_1234L) : AudioGenerato
     private val pink = PinkFilter()
     private val brown = BrownFilter(NoiseMath.onePole(BROWN_CUTOFF_HZ, sampleRate))
     private val whiteScale = (TARGET_RMS / NoiseMath.UNIFORM_SIGMA).toFloat()
-    private val pinkScale = (TARGET_RMS / (NoiseMath.UNIFORM_SIGMA * pink.rmsGain())).toFloat()
+    private val pinkScale = (TARGET_RMS / (NoiseMath.UNIFORM_SIGMA * PinkFilter.RMS_GAIN)).toFloat()
     private val brownScale = (TARGET_RMS / (NoiseMath.UNIFORM_SIGMA * brown.rmsGain())).toFloat()
 
     private var current: NoiseKind = kind
@@ -110,20 +110,12 @@ internal class PinkFilter {
         return out
     }
 
-    /** 单位方差白噪输入时输出的均方根：冲激响应能量开方。用一个新的实例算，不动自己的状态。 */
-    fun rmsGain(): Double {
-        val probe = PinkFilter()
-        var energy = 0.0
-        for (i in 0 until IMPULSE_FRAMES) {
-            val h = probe.next(if (i == 0) 1f else 0f).toDouble()
-            energy += h * h
-        }
-        return sqrt(energy)
-    }
-
-    private companion object {
-        /** 最慢的支路时间常数约 880 个采样，2^16 个采样后已经衰减到可以忽略。 */
-        const val IMPULSE_FRAMES = 1 shl 16
+    companion object {
+        /**
+         * 单位方差白噪输入时输出的均方根：冲激响应能量开方。系数是固定的，结果也就固定；
+         * 现算要滤六万多个采样，而生成器是打开页面时在主线程上建的，所以直接写在这里，单元测试里重新算一遍核对。
+         */
+        const val RMS_GAIN = 3.05252726681038
     }
 }
 

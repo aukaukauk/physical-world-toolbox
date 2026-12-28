@@ -1,7 +1,5 @@
 package dev.toolbox.feature.noiserng
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,7 +42,9 @@ import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.StateFlow
@@ -72,7 +72,6 @@ internal fun FusionPanel(
     actions: FusionPanelActions,
     modifier: Modifier = Modifier,
 ) {
-    val category = Category.OTHER.color
     val touch by rememberUpdatedState(actions.onTouch)
     val onLane = { lane: Int ->
         val source = NoiseSource.entries.getOrNull(lane)
@@ -90,8 +89,6 @@ internal fun FusionPanel(
             modifier
                 .fillMaxWidth()
                 .height(PanelHeight)
-                .clip(ToolboxTheme.shapes.panel)
-                .background(category.container)
                 // 只看手指落在哪儿，不拦下面的点击和滚动
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -101,6 +98,7 @@ internal fun FusionPanel(
                 },
         ) {
             val palette = rememberFusionPalette()
+            // 底色和圆角也由它画，所以在最下面
             Lanes(state, player, traces, palette, onLane, Modifier.fillMaxSize())
             ResultGrid(
                 state, player, palette, actions.onCopy,
@@ -110,6 +108,10 @@ internal fun FusionPanel(
     }
 }
 
+/**
+ * 两边的来源，连同主读数区的底色和圆角。算的那几秒格子每帧都在走，按圆角裁切的话每一帧都要重做一张蒙版，
+ * 所以画成方的，再用页面底色盖住四个角（[SmoothCornerCovers]）。
+ */
 @Composable
 private fun Lanes(
     state: NoiseRngUiState,
@@ -157,7 +159,11 @@ private fun Lanes(
     val description = stringResource(R.string.noiserng_description_lanes)
     val laneActions = laneActions(state, onLane)
     val currentLane by rememberUpdatedState(onLane)
-    Canvas(
+    val container = Category.OTHER.color.container
+    val panel = ToolboxTheme.shapes.panel
+    val outside = ToolboxTheme.colors.background
+    val corners = remember { SmoothCornerCovers() }
+    LiveCanvas(
         modifier
             .pointerInput(Unit) {
                 detectTapGestures { at -> FusionGeometry(size.width.toFloat(), density).laneAt(at)?.let { currentLane(it) } }
@@ -166,8 +172,13 @@ private fun Lanes(
                 contentDescription = description
                 customActions = laneActions
             },
+        bleed = 0.dp,
     ) {
-        drawLanes(FusionGeometry(size.width, density), palette, player, flow, lanes)
+        clipRect {
+            drawRect(container)
+            drawLanes(FusionGeometry(size.width, density), palette, player, flow, lanes)
+        }
+        corners.draw(this, panel, outside)
     }
 }
 
@@ -217,7 +228,7 @@ private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: Fu
             contentAlignment = Alignment.Center,
         ) {
             val secret = state.settings.mode.secret && (result != null || step != null)
-            Canvas(Modifier.fillMaxSize()) {
+            LiveCanvas(Modifier.fillMaxSize()) {
                 drawCells(palette, player, result?.trace, secret, dots, written?.rows ?: 0)
             }
             if (written != null) {
