@@ -32,7 +32,7 @@ internal class LiveViewHost<V : View>(val content: V, private val root: View) : 
     }
 
     override fun onDetachedFromWindow() {
-        picture.detach()
+        picture.detach(discard = true)
         super.onDetachedFromWindow()
     }
 

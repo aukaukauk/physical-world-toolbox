@@ -246,7 +246,7 @@ private class ReadsNode(private val onChanged: () -> Unit) : Modifier.Node(), Ob
  * @param paint 怎么画。坐标原点就是放它的地方，画到 [setBounds] 外面的会被裁掉。
  */
 internal class LivePicture(private val paint: (Canvas) -> Unit) {
-    private val node = RenderNode("live")
+    private var node = RenderNode("live")
     private val holder = CanvasHolder()
     private var owner: DelegatableNode? = null
     private var frames: LiveFrames? = null
@@ -273,12 +273,18 @@ internal class LivePicture(private val paint: (Canvas) -> Unit) {
         recordsSinceLook = 0
     }
 
-    fun detach() {
+    /** 不再画它了。[discard] 时马上清空，里面有相机画面这类占着东西的才需要。 */
+    fun detach(discard: Boolean = false) {
         frames?.release()
         frames = null
         owner = null
         queued = false
-        node.discardDisplayList()
+        if (discard) {
+            node.discardDisplayList()
+        } else if (node.hasDisplayList()) {
+            // 换一张新的，旧的不清空：列表里删掉的一行还在淡出，那一行的图层里仍贴着它，没人用了系统会回收
+            node = RenderNode("live")
+        }
     }
 
     /** 内容变了：下一帧画之前重录。 */
