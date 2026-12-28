@@ -32,7 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
-import dev.toolbox.feature.irremote.SignalPanel
+import dev.toolbox.feature.irremote.PanelSignal
 import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
@@ -46,7 +46,7 @@ import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-// 打开的文件这一层（主读数区由红外发射页画在最上面，见 [LibrarySignalPanel]）。
+// 打开的文件这一层（主读数区由红外发射页画在最上面，见 [librarySignal]）。
 // 平时：白卡片里是按键格，标题是文件名，点键就发；下面是发不了的说明。
 // 编辑时（底栏「编辑」）：上面一张卡片改文件名、改选中的键的名字、删键、删文件；按键格里点键是选中它。
 
@@ -99,10 +99,10 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
  * 发射失败、改动没存上、打开的文件读不出来时，最下面一行写原因。
  */
 @Composable
-internal fun LibrarySignalPanel(state: IrLibraryUiState) {
+internal fun librarySignal(state: IrLibraryUiState): PanelSignal {
     val signal = state.shown
     val last = state.lastSent
-    SignalPanel(
+    return PanelSignal(
         view = remember(signal) { signal?.view() },
         protocol = signal?.let { it.protocol ?: stringResource(R.string.irlibrary_raw_protocol) },
         name = signal?.name,
@@ -118,7 +118,7 @@ internal fun LibrarySignalPanel(state: IrLibraryUiState) {
             else -> null
         },
         // 不用键名认：改名时每打一个字都会变
-        contentKey = if (state.editing) state.selectedKey else last?.let { it.remoteId to it.signal.signal },
+        key = if (state.editing) state.selectedKey else last?.let { it.remoteId to it.signal.signal },
     )
 }
 
