@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,6 +37,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,6 +62,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -746,26 +752,26 @@ private fun TerminalSection(
     SerialSettingsCard(settings, onCoding, onMode, onEnding)
 }
 
-/** 终端画面下面一行：收发了多少、清屏、进出全屏。 */
+/** 终端画面下面一行：清屏在最左，进出全屏在最右，中间是收发了多少。两个按钮分在两头，不会点错。 */
 @Composable
 private fun TerminalBar(terminal: TerminalUi, onClear: () -> Unit, icon: ImageVector, iconDescription: String, onIcon: () -> Unit) {
     val colors = ToolboxTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            stringResource(R.string.usb_term_counters, UsbFormat.bytes(terminal.rxBytes), UsbFormat.bytes(terminal.txBytes)),
-            style = ToolboxTheme.typography.numericCaption,
-            color = colors.inkSecondary,
-            modifier = Modifier.weight(1f),
-        )
         SmallPillButton(
             text = stringResource(R.string.usb_term_clear),
             onClick = onClear,
             enabled = terminal.lines.isNotEmpty(),
             containerColor = colors.track,
+        )
+        Text(
+            stringResource(R.string.usb_term_counters, UsbFormat.bytes(terminal.rxBytes), UsbFormat.bytes(terminal.txBytes)),
+            style = ToolboxTheme.typography.numericCaption,
+            color = colors.inkSecondary,
+            modifier = Modifier.weight(1f),
         )
         // 可点区域比圆大一圈：往右挪出那一圈，圆和上面的画面右边对齐
         CircleIconButton(
@@ -782,18 +788,21 @@ private fun TerminalBar(terminal: TerminalUi, onClear: () -> Unit, icon: ImageVe
 
 /** 发送框；没授权、串口出了问题时写一句说明。 */
 @Composable
-private fun TerminalInputArea(state: UsbUiState, field: TextFieldState, onSend: (String) -> Unit) {
+private fun TerminalInputArea(state: UsbUiState, field: TextFieldState, onSend: (String) -> Unit, modifier: Modifier = Modifier) {
     val typography = ToolboxTheme.typography
     val colors = ToolboxTheme.colors
     if (state.device?.hasPermission == true) {
-        SendRow(state.settings, open = state.serial == SerialStatus.Open, field = field, onSend = onSend)
+        SendRow(state.settings, open = state.serial == SerialStatus.Open, field = field, onSend = onSend, fieldModifier = modifier)
     } else {
         Text(stringResource(R.string.usb_term_need_auth), style = typography.note, color = colors.ink)
     }
     serialProblem(state.serial)?.let { Text(it, style = typography.note, color = colors.ink) }
 }
 
-/** 竖屏铺满的终端：画面占满剩下的高度，发送框在最下面，键盘弹出时跟着上来。按返回或缩小图标退出。 */
+/**
+ * 竖屏铺满的终端：画面占满剩下的高度，发送框在最下面。按返回或缩小图标退出。
+ * 键盘弹出时发送框贴着键盘，清屏那一行收起来，高度让给画面；收起键盘再出现。
+ */
 @Composable
 private fun FullTerminal(
     visible: Boolean,
@@ -803,10 +812,15 @@ private fun FullTerminal(
     onSend: (String) -> Unit,
     onClear: () -> Unit,
     onExit: () -> Unit,
+    keyboardUp: Boolean = rememberKeyboardUp(),
 ) {
     BackHandler(enabled = visible, onBack = onExit)
     val motion = ToolboxTheme.motion
     AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        // 正在打字时进全屏：光标跟过来，键盘不收
+        val focus = remember { FocusRequester() }
+        val typing = remember { keyboardUp }
+        LaunchedEffect(Unit) { if (typing) focus.requestFocus() }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -815,13 +829,27 @@ private fun FullTerminal(
                 .background(ToolboxTheme.colors.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             TerminalScreen(terminal.lines, open = state.serial == SerialStatus.Open, modifier = Modifier.weight(1f))
-            TerminalBar(terminal, onClear, TerminalIcons.Shrink, stringResource(R.string.usb_term_shrink), onExit)
-            TerminalInputArea(state, field, onSend)
+            Spacer(Modifier.height(8.dp))
+            AnimatedVisibility(visible = !keyboardUp, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(bottom = 8.dp)) {
+                    TerminalBar(terminal, onClear, TerminalIcons.Shrink, stringResource(R.string.usb_term_shrink), onExit)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TerminalInputArea(state, field, onSend, Modifier.focusRequester(focus))
+            }
         }
     }
+}
+
+/** 键盘是不是弹着（正在弹出、收起也算）。只在有和没有之间变化时重组。 */
+@Composable
+private fun rememberKeyboardUp(): Boolean {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
 private object TerminalIcons {
@@ -936,7 +964,13 @@ private fun lineText(line: TerminalLine): String = when (line.event) {
 
 /** 输入框 + 「发送」。十六进制写错时下面说怎么写，按钮不可用；发出去以后清空。 */
 @Composable
-private fun SendRow(settings: SerialSettings, open: Boolean, field: TextFieldState, onSend: (String) -> Unit) {
+private fun SendRow(
+    settings: SerialSettings,
+    open: Boolean,
+    field: TextFieldState,
+    onSend: (String) -> Unit,
+    fieldModifier: Modifier = Modifier,
+) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val text = field.text.toString()
@@ -974,7 +1008,7 @@ private fun SendRow(settings: SerialSettings, open: Boolean, field: TextFieldSta
                 cursorBrush = SolidColor(colors.ink),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
                 onKeyboardAction = { send() },
-                modifier = Modifier
+                modifier = fieldModifier
                     .fillMaxWidth()
                     .then(inset)
                     .semantics { contentDescription = description },
@@ -1282,21 +1316,34 @@ private val previewLongLines = List(60) { i ->
     TerminalLine(i.toLong(), if (i % 7 == 3) LineKind.TX else LineKind.RX, if (i % 7 == 3) "> READ␍␊" else "T=23.${10 + i} H=${40 + i % 20}")
 }
 
-@Preview(name = "USB · 串口 · 全屏", widthDp = 373, heightDp = 812)
 @Composable
-private fun UsbFullTerminalPreview() {
+private fun FullTerminalFrame(keyboardUp: Boolean) {
     ToolboxTheme(reducedMotion = true) {
         FullTerminal(
             visible = true,
             state = previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
             terminal = TerminalUi(previewLongLines, rxBytes = 12_860, txBytes = 48),
-            field = rememberTextFieldState(),
+            field = rememberTextFieldState(if (keyboardUp) "READ" else ""),
             onSend = {},
             onClear = {},
             onExit = {},
+            keyboardUp = keyboardUp,
         )
     }
 }
+
+@Preview(name = "USB · 串口 · 全屏", widthDp = 373, heightDp = 812)
+@Composable
+private fun UsbFullTerminalPreview() = FullTerminalFrame(keyboardUp = false)
+
+// 高度是去掉键盘以后剩下的
+@Preview(name = "USB · 串口 · 全屏 · 键盘弹着", widthDp = 373, heightDp = 500)
+@Composable
+private fun UsbFullTerminalTypingPreview() = FullTerminalFrame(keyboardUp = true)
+
+@Preview(name = "USB · 串口 · 全屏 · 窄屏大字", widthDp = 360, heightDp = 780, fontScale = 1.3f)
+@Composable
+private fun UsbFullTerminalNarrowPreview() = FullTerminalFrame(keyboardUp = false)
 
 @Preview(name = "USB · 不支持的串口芯片", widthDp = 390, heightDp = 844)
 @Composable
