@@ -137,7 +137,7 @@ private class LiveDrawNode(
     // 重画由 onObservedReadsChanged 和 update 自己安排，不让 Compose 顺手把整层都作废
     override val shouldAutoInvalidate: Boolean get() = false
 
-    override fun onAttach() = picture.attach(this)
+    override fun onAttach() = picture.attach(requireView(), this)
 
     override fun onDetach() = picture.detach()
 
@@ -259,10 +259,15 @@ internal class LivePicture(private val paint: (Canvas) -> Unit) {
     /** 已经排进 [LiveFrames]：等这一帧画之前重录，或者在屏幕外面等着滚回来。 */
     var queued = false
 
-    /** [owner] 是画它的那个节点，已经挂上了。 */
-    fun attach(owner: DelegatableNode) {
+    /**
+     * 画它的那个东西已经挂上了。
+     *
+     * @param root 页面那个 View。
+     * @param owner 画它的那个节点，用来看它在不在屏幕上；不给就当一直在。
+     */
+    fun attach(root: View, owner: DelegatableNode? = null) {
         this.owner = owner
-        frames = LiveFrames.of(owner.requireView())
+        frames = LiveFrames.of(root)
         dirty = true
         onScreen = true
         recordsSinceLook = 0

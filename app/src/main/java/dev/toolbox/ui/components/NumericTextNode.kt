@@ -34,6 +34,7 @@ import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutDirection
+import androidx.compose.ui.node.requireView
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLocaleList
@@ -130,7 +131,7 @@ internal class NumericTextNode(
     override val shouldAutoInvalidate: Boolean get() = false
 
     override fun onAttach() {
-        picture.attach(this)
+        picture.attach(requireView(), this)
         observeReads(readBlock)
         // 重新挂上来的：离开的这段时间读数可能变了，上次排的不能用
         if (result != null && result?.layoutInput?.text?.text != text) {
