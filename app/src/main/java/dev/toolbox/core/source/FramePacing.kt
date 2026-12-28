@@ -111,12 +111,17 @@ object DisplayFrameClock : FrameClock, DrivenBeat {
     override fun isDriven(): Boolean = System.nanoTime() - lastDriven < DRIVEN_NANOS
 
     override suspend fun follow(lastFrame: Long, minInterval: Long): Long {
-        val least = beat.leastInterval(lastFrame, minInterval)
-        if (least > SKIPS_FRAMES_NANOS) {
-            val early = lastFrame + least - FRAME_LEAD_NANOS - System.nanoTime()
-            if (early > 0) delay(early / 1_000_000L)
+        if (minInterval > SKIPS_FRAMES_NANOS) {
+            // 上次是不是和别人一起刷新的，要等别人也刷新完才知道：先睡到最早可能用得上的那一帧跟前，再看还要不要接着睡
+            sleepUntil(lastFrame + minInterval - EARLY_NANOS - FRAME_LEAD_NANOS)
+            sleepUntil(lastFrame + beat.leastInterval(lastFrame, minInterval) - FRAME_LEAD_NANOS)
         }
-        return beat.await(this, lastFrame, least)
+        return beat.await(this, lastFrame, minInterval)
+    }
+
+    private suspend fun sleepUntil(nanos: Long) {
+        val left = nanos - System.nanoTime()
+        if (left > 0) delay(left / 1_000_000L)
     }
 
     /** app 不在前台时停在这里，回到前台再接着走。 */
@@ -188,10 +193,10 @@ internal class SharedBeat {
     fun leastInterval(lastFrame: Long, minInterval: Long): Long =
         if (minInterval in SKIPS_FRAMES_NANOS..SLOW_INTERVAL_NANOS && lastFrame == shared) minInterval - EARLY_NANOS else minInterval
 
-    /** 等到离 [lastFrame] 至少 [minInterval]、又在拍子上的那一帧。 */
+    /** 等到离 [lastFrame] 至少 [minInterval]（和别人一起刷新的可以提前，见 [leastInterval]）、又在拍子上的那一帧。 */
     suspend fun await(frames: FrameClock, lastFrame: Long, minInterval: Long): Long {
         var t = frames.awaitFrame()
-        while (t - lastFrame < minInterval || !claim(t)) t = frames.awaitFrame()
+        while (t - lastFrame < leastInterval(lastFrame, minInterval) || !claim(t)) t = frames.awaitFrame()
         return t
     }
 

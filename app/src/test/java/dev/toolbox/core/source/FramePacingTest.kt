@@ -186,7 +186,7 @@ class FramePacingTest {
     private class BeatClock(private val frames: FrameClock, private val beat: SharedBeat) : FrameClock {
         override suspend fun awaitFrame() = frames.awaitFrame()
         override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long) =
-            beat.await(frames, lastFrame, beat.leastInterval(lastFrame, minInterval))
+            beat.await(frames, lastFrame, minInterval)
     }
 
     /** 三路在 [periodMillis] 一帧的屏幕上错开几帧开始，返回稳定以后每一路刷新的时刻。 */
@@ -221,9 +221,13 @@ class FramePacingTest {
     fun `a slower reading refreshes on frames the faster one already uses`() = runTest {
         // 60、120 Hz 屏上 32 ms 一次；90 Hz 屏上跟着快的那一路每拍都刷新，不会掉到 44 ms 一次
         for ((period, expected) in listOf(8L to 32L, 11L to 22L, 16L to 32L)) {
-            val (fast, slow) = refreshTimes(period, listOf(60, 30))
-            assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
-            assertTrue("period $period $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
+            // 谁先开始、每一拍谁先排队都一样
+            for (slowFirst in listOf(false, true)) {
+                val times = refreshTimes(period, if (slowFirst) listOf(30, 60) else listOf(60, 30))
+                val (fast, slow) = if (slowFirst) times.reversed() else times
+                assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
+                assertTrue("period $period $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
+            }
         }
     }
 
