@@ -166,7 +166,6 @@ fun DiceScreen(
                 label = stringResource(R.string.dice_card_rolls),
                 value = state.rollCount.toString(),
                 size = ReadingCardSize.Small,
-                caption = stringResource(R.string.dice_unit_times),
             )
         }
         ControlCard(title = stringResource(R.string.dice_control_title)) {

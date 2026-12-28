@@ -44,7 +44,6 @@
     <string name="cellsignal_tile_sinr">信噪比</string>
     <string name="cellsignal_tile_quality">质量</string>
     <string name="cellsignal_unit_db">dB</string>
-    <string name="cellsignal_unit_count">个</string>
 
     <string name="cellsignal_dbm">%1$s\u00A0dBm</string>
     <string name="cellsignal_mhz">%1$s\u00A0MHz</string>

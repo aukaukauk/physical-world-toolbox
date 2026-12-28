@@ -705,7 +705,7 @@ private fun CountPanel(state: BleScanUiState, tab: BleTab, pair: BtClassicUiStat
     GraphicPanel(
         containerColor = Category.WIRELESS.color.container,
         value = value,
-        unit = simPanel?.unit ?: stringResource(R.string.blescan_unit_devices),
+        unit = simPanel?.unit.orEmpty(),
         description = when {
             simPanel != null -> stringResource(R.string.blesim_panel_description, sentence ?: (value.orEmpty() + simPanel.unit))
             sentence != null -> sentence
