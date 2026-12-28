@@ -35,6 +35,7 @@ private enum class Component(@StringRes val title: Int, @StringRes val note: Int
     KOTLIN(R.string.settings_license_kotlin, R.string.settings_license_kotlin_note, LicenseText.APACHE, R.string.settings_license_apache),
     ZXING(R.string.settings_license_zxing, R.string.settings_license_zxing_note, LicenseText.ZXING, R.string.settings_license_apache),
     FONT(R.string.settings_license_font, R.string.settings_license_font_note, LicenseText.OFL, R.string.settings_license_ofl),
+    MONO(R.string.settings_license_mono, R.string.settings_license_mono_note, LicenseText.OFL, R.string.settings_license_ofl),
     PINYIN(R.string.settings_license_pinyin, R.string.settings_license_pinyin_note, LicenseText.UNICODE, R.string.settings_license_unicode),
     MAP(R.string.settings_license_map, R.string.settings_license_map_note, null, R.string.settings_license_public_domain),
 }
