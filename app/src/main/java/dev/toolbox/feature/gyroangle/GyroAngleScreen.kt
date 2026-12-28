@@ -289,10 +289,11 @@ private fun DrawScope.drawZeroSide(center: Offset, s: Float, ink: Color, dash: P
             width = 2.5f * s,
         )
     }
+    // 线长正好是七段虚线，末端那个圆点有没有全看舍入误差：多画一丝，让它一直在，虚线就和实线一样长
     drawLine(
         color = ink.copy(alpha = ZERO_ALPHA),
         start = center,
-        end = pointOnDial(center, ARM_LENGTH * s, UP),
+        end = pointOnDial(center, ARM_LENGTH * s + 0.05f, UP),
         strokeWidth = 3f * s,
         cap = StrokeCap.Round,
         pathEffect = dash,
