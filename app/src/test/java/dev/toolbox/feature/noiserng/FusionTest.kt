@@ -38,16 +38,6 @@ class FusionTest {
     }
 
     @Test
-    fun `the bound follows what is left`() {
-        val trusted = setOf(NoiseSource.CAMERA, NoiseSource.MIC)
-        assertEquals(FusionBound.SYSTEM, FusionBound.of(trusted, NoiseSource.entries.toSet(), systemCaptured = false))
-        assertEquals(FusionBound.SENSORS, FusionBound.of(trusted, setOf(NoiseSource.CAMERA), systemCaptured = true))
-        assertEquals(FusionBound.NONE, FusionBound.of(trusted, trusted, systemCaptured = true))
-        // 不可信的源没被截获也不算数
-        assertEquals(FusionBound.NONE, FusionBound.of(emptySet(), emptySet(), systemCaptured = true))
-    }
-
-    @Test
     fun `printing bits never prints their content`() {
         val trace = Fusion.run(hash, data(4)) { it.fill(1) }
         assertEquals("Bits256", trace.key.toString())

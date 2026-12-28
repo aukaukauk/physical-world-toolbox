@@ -24,18 +24,6 @@
         <item>混入</item>
         <item>取余</item>
     </string-array>
-    <string name="noiserng_step_replay">重放这一步</string>
-    <!-- 正在算的时候，每一步在做什么 -->
-    <string name="noiserng_doing_gather">读取各个源的噪声</string>
-    <string name="noiserng_doing_compress">压缩成 256&#160;位</string>
-    <string name="noiserng_doing_mix">异或系统随机数</string>
-    <string name="noiserng_doing_reduce">密钥 ÷ %1$s，取余数</string>
-    <string name="noiserng_doing_reduce_many">密钥连续取余</string>
-    <!-- 点开某一步时，那一步保证了什么 -->
-    <string name="noiserng_claim_gather">每块按至少 512&#160;位熵算</string>
-    <string name="noiserng_claim_compress">剩一个源没被截获，就算不出</string>
-    <string name="noiserng_claim_mix">传感器全被控制，也左右不了</string>
-    <string name="noiserng_claim_reduce">每种结果的概率几乎相等</string>
 
     <!-- 源的短名，顺序和 NoiseSource 一样，最后一个是系统随机数 -->
     <string-array name="noiserng_lanes">
@@ -73,20 +61,12 @@
 
     <string name="noiserng_heads">正面</string>
     <string name="noiserng_tails">反面</string>
-    <string name="noiserng_note_coin">正反各一半</string>
-    <string name="noiserng_note_password">长度 %1$d，格子不显示</string>
-    <string name="noiserng_note_hex">%1$d&#160;字节，格子不显示</string>
-    <string name="noiserng_note_system_only">噪声不够，主要靠系统随机数</string>
-    <string name="noiserng_note_flip">改 1&#160;位输入，翻了 %1$d&#160;格</string>
-    <string name="noiserng_bound_system">猜中 ≤ %1$s + 2⁻²⁵⁶</string>
-    <string name="noiserng_bound_sensors">猜中 ≤ %1$s + 2⁻⁶⁴ + 2⁻²⁵⁶</string>
-    <string name="noiserng_bound_none">两道保险都没了，可能被猜中</string>
+    <!-- 改 1 位输入以后 -->
+    <string name="noiserng_flipped">翻了 %1$d&#160;格</string>
 
-    <string name="noiserng_description_result">第 %1$d&#160;次，结果 %2$s，%3$s</string>
-    <string name="noiserng_description_none">还没有结果，%1$s</string>
+    <string name="noiserng_description_result">第 %1$d&#160;次，结果 %2$s</string>
+    <string name="noiserng_description_none">还没有结果</string>
     <string name="noiserng_description_grid">密钥的 256&#160;位和 14 个来源</string>
-    <string name="noiserng_action_capture">假设%1$s被截获</string>
-    <string name="noiserng_action_release">假设%1$s没被截获</string>
     <string name="noiserng_action_enable">开启%1$s</string>
     <string name="noiserng_action_flip">改 1&#160;位输入</string>
 
@@ -112,6 +92,7 @@
     <string name="noiserng_source_absent">本机没有</string>
     <string name="noiserng_others">运动、环境与系统</string>
     <string name="noiserng_auto">自动</string>
+    <string name="noiserng_system_only">上次噪声不够，主要靠系统随机数。</string>
     <string name="noiserng_history">最近</string>
     <string name="noiserng_privacy">噪声只在本机计算，用完即丢。</string>
 

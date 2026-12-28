@@ -14,7 +14,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 计算的四步，顺序就是页面底下那一排。 */
+/** 计算的四步，按先后顺序。 */
 enum class FusionStep { GATHER, COMPRESS, MIX, REDUCE }
 
 /**
@@ -40,10 +40,6 @@ class FusionPlayer(
 
     /** 正在放的那一步；停着为 null。 */
     var step: FusionStep? by mutableStateOf(step)
-        private set
-
-    /** 点了某一步在重放，不是在出新结果。 */
-    var replaying: Boolean by mutableStateOf(false)
         private set
 
     /** 改 1 位输入的演示：用第几个位置，没在演示是 null。 */
@@ -85,22 +81,6 @@ class FusionPlayer(
         clock.snapTo(REST)
     }
 
-    /** 点了某一步：慢慢再放一遍，停一会儿，回到结果。 */
-    suspend fun replay(s: FusionStep) {
-        flip = null
-        replaying = true
-        try {
-            step = s
-            clock.snapTo(s.ordinal.toFloat())
-            clock.animateTo(s.ordinal + 1f, motion.walkthrough(DURATIONS[s.ordinal] * SLOW))
-            delay(HOLD_MILLIS)
-        } finally {
-            step = null
-            replaying = false
-        }
-        clock.snapTo(REST)
-    }
-
     /** 直接看结果。 */
     suspend fun rest() {
         step = null
@@ -124,8 +104,6 @@ class FusionPlayer(
     companion object {
         const val REST = 4f
         private val DURATIONS = intArrayOf(900, 1_500, 650, 1_100)
-        private const val SLOW = 2
-        private const val HOLD_MILLIS = 1_500L
         private const val FLIP_MILLIS = 650
         private const val FLIP_HOLD_MILLIS = 2_200L
     }

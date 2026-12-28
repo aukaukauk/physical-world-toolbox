@@ -200,12 +200,11 @@ fun NoiseRngScreen(
     modifier: Modifier = Modifier,
     player: FusionPlayer = rememberFusionPlayer(),
     pad: NumberPadState = rememberNumberPadState(),
-    initialCaptured: Set<Int> = emptySet(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val skip = rememberPlayback(state, player)
-    val working = state.pending || (player.step != null && !player.replaying)
+    val working = state.pending || player.step != null
     ToolScaffold(
         title = stringResource(R.string.tool_noise_rng),
         onBack = actions.onBack,
@@ -261,7 +260,6 @@ fun NoiseRngScreen(
                 onTouch = actions.onTouch,
                 onEnable = { if (it == NoiseSource.CAMERA) actions.onCamera(true) else actions.onMic(true) },
             ),
-            initialCaptured = initialCaptured,
         )
         OptionGroup(
             labels = stringArrayResource(R.array.noiserng_modes).toList(),
@@ -273,6 +271,14 @@ fun NoiseRngScreen(
         )
         Settings(state.settings, pad, actions)
         Sources(state, actions)
+        if (state.result?.systemOnly == true && !working) {
+            Text(
+                stringResource(R.string.noiserng_system_only),
+                style = ToolboxTheme.typography.note,
+                color = ToolboxTheme.colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         // 动画还没放完时，新结果先不出现在这里
         val hidden = if (!state.pending && working) state.drawCount else 0
         History(state.history.filter { it.number != hidden }.take(HISTORY_ROWS))
@@ -310,7 +316,7 @@ private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): Skip
         seen = state.drawCount
         shownMode = mode
         when {
-            state.pending -> if (player.step != FusionStep.GATHER || player.replaying) player.launchIn(scope) { gather() }
+            state.pending -> if (player.step != FusionStep.GATHER) player.launchIn(scope) { gather() }
             // 采集时换了用法，结果是别的用法的：只进历史
             fresh && !skip.requested && state.result?.number == state.drawCount -> player.launchIn(scope) { play() }
             fresh || switched -> player.launchIn(scope) { rest() }
@@ -527,7 +533,7 @@ private object PreviewData {
 }
 
 @Composable
-private fun NoisePreview(state: NoiseRngUiState, time: Float = FusionPlayer.REST, step: FusionStep? = null, flip: Int? = null, captured: Set<Int> = emptySet()) =
+private fun NoisePreview(state: NoiseRngUiState, time: Float = FusionPlayer.REST, step: FusionStep? = null, flip: Int? = null) =
     ToolboxTheme(reducedMotion = true) {
         val motion = ToolboxTheme.motion
         NoiseRngScreen(
@@ -535,7 +541,6 @@ private fun NoisePreview(state: NoiseRngUiState, time: Float = FusionPlayer.REST
             traces = PreviewData.traces,
             actions = NoiseRngActions(),
             player = remember { FusionPlayer(motion, time, step, flip, flipProgress = 1f) },
-            initialCaptured = captured,
         )
     }
 
@@ -567,13 +572,6 @@ private fun NoiseMixPreview() = NoisePreview(PreviewData.state(Whole, PreviewDat
 @Preview(name = "取余", widthDp = 390, heightDp = 844)
 @Composable
 private fun NoiseReducePreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 3.53f, FusionStep.REDUCE)
-
-@Preview(name = "截获几个源", widthDp = 390, heightDp = 844)
-@Composable
-private fun NoiseCapturedPreview() = NoisePreview(
-    PreviewData.state(Whole, PreviewData.result(1, Whole.request)),
-    captured = setOf(0, 1, 3, 4, 6, 9, 10, NoiseFlow.SYSTEM),
-)
 
 @Preview(name = "改 1 位输入", widthDp = 390, heightDp = 844)
 @Composable

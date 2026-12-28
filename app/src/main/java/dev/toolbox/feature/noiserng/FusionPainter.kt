@@ -43,7 +43,7 @@ internal fun rememberFusionPalette(): FusionPalette {
 }
 
 /** 一个源在画面上的状态。 */
-internal class LaneLook(val label: TextLayoutResult, val strong: Boolean, val active: Boolean, val captured: Boolean)
+internal class LaneLook(val label: TextLayoutResult, val strong: Boolean, val active: Boolean)
 
 /** 主读数区里各样东西的位置，画和点都按它。坐标是像素，原点在画布左上角。 */
 internal class FusionGeometry(private val width: Float, private val dp: Float) {
@@ -75,7 +75,7 @@ internal class FusionGeometry(private val width: Float, private val dp: Float) {
         const val ROWS = 7
 
         /** 方格离主读数区上沿多远（dp）。 */
-        const val GRID_TOP = 128
+        const val GRID_TOP = 100
     }
 }
 
@@ -116,7 +116,6 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
     val x = g.laneX(lane)
     val y = g.laneY(lane)
     val alpha = when {
-        look.captured -> 0.45f
         !look.active -> 0.32f
         look.strong -> 1f
         else -> 0.72f
@@ -136,10 +135,6 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
             val left = if (g.isLeft(lane)) x + along else x - along - size
             val corner = CornerRadius(2.4.dp.toPx())
             val at = Offset(left, top)
-            if (look.captured) {
-                drawRoundRect(palette.deep, at, Size(size, size), corner, Stroke(1.dp.toPx()), alpha = 0.4f)
-                continue
-            }
             val bit = flow.cell(lane, k)
             val color = if (bit == true && lane != NoiseFlow.SYSTEM) palette.bit else Color.White
             val strength = when {
@@ -150,11 +145,6 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
             }
             drawRoundRect(color, at, Size(size, size), corner, alpha = strength * if (look.strong) 1f else 0.55f)
         }
-    }
-    if (look.captured) {
-        val reach = 15.dp.toPx()
-        val line = y - 6.dp.toPx()
-        drawLine(palette.deep, Offset(x - reach, line), Offset(x + reach, line), 1.6.dp.toPx(), StrokeCap.Round)
     }
 }
 
