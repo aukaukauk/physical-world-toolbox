@@ -26,7 +26,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "0.9.0"
         // 应用内掉帧记录（core/perf/JankTracking），只在 profile 包里打开；别的包里是常量 false，R8 把整段去掉
         buildConfigField("boolean", "JANK_STATS", "false")
     }
