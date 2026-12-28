@@ -68,14 +68,32 @@ internal class BubbleMotion {
     private var running = false
     private var upright = false
 
+    /** 页面看不见时手里的那份读数。 */
+    private var stale: Trajectory<LevelBubble>? = null
+
     /** 气泡停在读数的位置上、不动了。 */
     val atRest: Boolean
         get() = !running ||
             (abs(x - targetX) < REST_DISTANCE && abs(y - targetY) < REST_DISTANCE && hypot(vx, vy) < REST_SPEED)
 
-    /** 页面看不见了：回来时直接停在读数上，不从原来的地方飞过去。 */
-    fun forget() {
+    /**
+     * 页面看不见了，这时手里的读数是 [reading]。回来时直接停在读数上，不从原来的地方飞过去。
+     *
+     * 传感器重新打开要一会儿，回来头几帧手里还是 [reading]：要一直停到换成新的一份，只跳过头一帧的话，
+     * 那一帧用在旧读数上，真读数来了照样飞过去。
+     */
+    fun forget(reading: Trajectory<LevelBubble>?) {
         running = false
+        stale = reading
+    }
+
+    /** 走到 [nanos] 这一帧，读数是 [reading]。 */
+    fun step(nanos: Long, reading: Trajectory<LevelBubble>): BubblePose {
+        if (stale != null) {
+            running = false
+            if (reading !== stale) stale = null
+        }
+        return step(nanos, reading.at(nanos))
     }
 
     /**
@@ -173,7 +191,7 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
     val motion = remember { BubbleMotion() }
     val latest by rememberUpdatedState(trajectory)
     val reduced = ToolboxTheme.motion.reduced
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget(latest()) }
     LaunchedEffect(reduced) {
         snapshotFlow { latest() }.collectLatest { current ->
             if (current == null) {
@@ -187,7 +205,7 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
             while (true) {
                 val t = withFrameNanos { it }
                 // 手机放着不动时读数仍有细小的抖动，看不出差别就不重画。和上次画出来的比，慢慢挪也不会漏掉
-                val next = motion.step(t, current.at(t))
+                val next = motion.step(t, current)
                 if (!next.looksLike(pose.value)) pose.value = next
                 if (current.isSettled(t) && motion.atRest) break
             }

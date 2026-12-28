@@ -1,5 +1,6 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.measure.Trajectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,12 +87,32 @@ class BubbleMotionTest {
         assertFalse(motion.step(START + FRAME, LevelBubble.Hidden).visible)
         assertEquals(-2 * units, motion.step(START + 2 * FRAME, LevelBubble(-2f, 0f, true)).x, 1e-3f)
         // 切走一会儿再回来也一样
-        motion.forget()
+        motion.forget(null)
         assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
         // 跑到一半画面停了很久
         motion.step(START + 3_000_000_000L + FRAME, LevelBubble(1f, 0f, true))
         assertFalse(motion.atRest)
         assertEquals(0f, motion.step(START + 5_000_000_000L, LevelBubble(0f, 0f, true)).x, 1e-3f)
+    }
+
+    /** 切走再回来，传感器重新打开之前手里还是旧读数：不管隔多久，真读数一到就停过去，之后照常有惯性。 */
+    @Test
+    fun `waits on the old reading and then appears on the first new one`() {
+        for (wait in listOf(FRAME, 30_000_000L, 90_000_000L, 300_000_000L)) {
+            val motion = BubbleMotion()
+            val before = Trajectory.constant(LevelBubble(4f, 0f, true))
+            motion.step(START, before)
+            motion.forget(before)
+            val back = START + 5_000_000_000L
+            assertEquals(4 * units, motion.step(back, before).x, 1e-3f)
+            assertEquals(4 * units, motion.step(back + FRAME, before).x, 1e-3f)
+            assertTrue(motion.atRest)
+            val landed = motion.step(back + FRAME + wait, Trajectory.constant(LevelBubble(0f, 0f, true)))
+            assertEquals(0f, landed.x, 1e-3f)
+            assertEquals(0f, landed.stretch, 1e-3f)
+            val next = motion.step(back + 2 * FRAME + wait, Trajectory.constant(LevelBubble(3f, 0f, true)))
+            assertTrue(next.x > 0f && next.x < 2 * units)
+        }
     }
 
     /** 停稳以后界面不再按帧走；这时置零、从平放换成立着，落点突然变了，气泡照样滑过去，和一直按帧走时一样。 */

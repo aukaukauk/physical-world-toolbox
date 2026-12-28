@@ -22,12 +22,16 @@ import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -192,11 +196,20 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
         .shareInScreen(viewModelScope)
 
     /**
+     * 从现在起新来的 [samples]。切走一会儿再回来，共享流先重放离开前的最后一条；给气泡的话，它会先落在旧位置，
+     * 等真读数来了再飞过去（见 [BubbleMotion.forget]）。
+     */
+    private val newSamples: Flow<Sample> = flow {
+        val since = System.nanoTime()
+        emitAll(samples.filter { it.frame.nanos >= since })
+    }
+
+    /**
      * 气泡的轨迹：每秒最多换 60 次，界面在每个显示帧上求值（120 Hz 屏幕上也每帧动），在绘制阶段读。
      * 放着不动时不再发（[visibleMotion]），界面也就不重画。
      */
     val bubble: StateFlow<Trajectory<LevelBubble>> =
-        combine(samples, controls) { s, c ->
+        combine(newSamples, controls) { s, c ->
             SmoothedFrame(c.heldBubble ?: s.frame.state.map { g -> bubbleOf(g, s.mode, c) }, s.frame.nanos)
         }
             .visibleMotion(LevelBubble::pixelsBetween)
