@@ -48,7 +48,7 @@ data class HomeSourceRow(
         /** 厂商私有的收成一格，点开是它们的清单。 */
         VENDOR,
 
-        /** 一次性触发的（显著运动、拿起），和要心率权限的：只列出，不订阅。 */
+        /** 要的权限这一版不申请（心率）：只列出，不订阅。 */
         STILL,
     }
 
@@ -80,7 +80,8 @@ data class HomeSourceRow(
         private const val TEMPERATURE = 7
 
         /**
-         * 全部格子，按顺序：常用的九个，其余的系统传感器（[ORDER]），只报一次的，最后一格是厂商私有的。
+         * 全部格子，按顺序：常用的九个，其余的系统传感器（[ORDER]），读不了的，最后一格是厂商私有的。
+         * 触发类的（[isTrigger]）没有可看的读数，不列，也不算进总数；「全传感器列表」里照样有。
          * 同一种传感器有好几个时都列出来。
          */
         fun of(inventory: HardwareInventory): List<HomeSourceRow> {
@@ -89,7 +90,7 @@ data class HomeSourceRow(
             }
             val listed = main.mapTo(HashSet()) { it.key }
             val rest = inventory.sensors
-                .filter { !it.isVendorPrivate && it.key !in listed }
+                .filter { !it.isVendorPrivate && it.key !in listed && !isTrigger(it) }
                 .sortedWith(compareBy({ rowKind(it) == Kind.STILL }, { ORDER.indexOf(it.type).let { i -> if (i < 0) ORDER.size else i } }))
                 .map(::sensor)
             val seen = HashMap<Any, Int>()
@@ -148,9 +149,12 @@ data class HomeSourceRow(
             count = count,
         )
 
+        /** 只在发生某件事时报一下的：一次性触发的，和 [TRIGGER_TYPES] 里会反复报的。 */
+        private fun isTrigger(entry: SensorEntry): Boolean = !entry.subscribable || entry.type in TRIGGER_TYPES
+
         private fun rowKind(entry: SensorEntry): Kind {
             val unreadable = entry.requiredPermission != null && requestablePermission(entry.requiredPermission) == null
-            return if (!entry.subscribable || unreadable) Kind.STILL else Kind.SENSOR
+            return if (unreadable) Kind.STILL else Kind.SENSOR
         }
 
         private fun layoutOf(key: SourceKey, type: Int, entry: SensorEntry?) =
@@ -165,12 +169,19 @@ data class HomeSourceRow(
             TEMPERATURE to R.string.home_source_temperature,
         )
 
+        private val TRIGGER_TYPES = setOf(
+            Sensor.TYPE_STEP_DETECTOR, Sensor.TYPE_SIGNIFICANT_MOTION, Sensor.TYPE_STATIONARY_DETECT, Sensor.TYPE_MOTION_DETECT,
+            Sensor.TYPE_HEART_BEAT, Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT, SensorTypes.TYPE_DYNAMIC_SENSOR_META,
+            SensorTypes.TYPE_TILT_DETECTOR, SensorTypes.TYPE_WAKE_GESTURE, SensorTypes.TYPE_GLANCE_GESTURE,
+            SensorTypes.TYPE_PICK_UP_GESTURE, SensorTypes.TYPE_WRIST_TILT_GESTURE, SensorTypes.TYPE_DEVICE_ORIENTATION,
+        )
+
         /** 常用九个之后的顺序；没写到的按系统清单的顺序跟在后面。 */
         private val ORDER = listOf(
             Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_LIGHT, Sensor.TYPE_PRESSURE,
             Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY,
             Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
-            Sensor.TYPE_PROXIMITY, Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR,
+            Sensor.TYPE_PROXIMITY, Sensor.TYPE_STEP_COUNTER,
             Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, Sensor.TYPE_GYROSCOPE_UNCALIBRATED, Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
         )
     }
