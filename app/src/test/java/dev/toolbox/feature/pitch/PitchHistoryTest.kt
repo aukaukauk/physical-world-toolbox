@@ -1,10 +1,13 @@
 package dev.toolbox.feature.pitch
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class PitchHistoryTest {
     private fun voiced(hz: Double) = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, 0.95f), 0.95f, 0.02)
@@ -117,6 +120,45 @@ class PitchHistoryTest {
         assertEquals(2.0, stats.voicedSeconds, 1e-9)
     }
 
+    /** 纵轴和统计是逐帧增减着算的，和每帧把整段重新排一遍的结果对照。 */
+    @Test
+    fun `window and stats match sorting everything again`() {
+        val random = Random(5)
+        val history = PitchHistory()
+        val spoken = ArrayDeque<Double>()
+        var window = CurveWindow.SPEECH
+        repeat(8_000) { i ->
+            // 一段高一段低，中间有停顿，还有一次停得比整条曲线长；统计的 3000 个点也滚过去好几遍
+            val silent = i % 97 > 80 || i in 5_000..5_600
+            val center = if (i / 700 % 2 == 0) 170.0 else 700.0
+            val out = history.update(if (silent) quiet else voiced(center * (0.9 + 0.2 * random.nextDouble())))
+
+            window = CurveMath.window(out.curve.values, window)
+            assertEquals("第 $i 帧", window, out.window)
+
+            val point = out.curve.values.last()
+            if (!point.isNaN()) spoken.addLast(point.toDouble())
+            while (spoken.size > PitchHistory.STATS_POINTS) spoken.removeFirst()
+            if (i % 40 == 0 && i > 100) {
+                val sorted = spoken.sorted().toDoubleArray()
+                val stats = out.stats!!
+                assertEquals(CurveMath.percentile(sorted, 0.5), stats.medianHz, 1e-3)
+                assertEquals(CurveMath.percentile(sorted, CurveMath.RANGE_LOW_PERCENTILE), stats.lowHz, 1e-3)
+                assertEquals(CurveMath.percentile(sorted, CurveMath.RANGE_HIGH_PERCENTILE), stats.highHz, 1e-3)
+            }
+        }
+    }
+
+    /** 一个点都没有时总是同一份：图和页面靠它知道没有新东西。 */
+    @Test
+    fun `an empty curve is always the same object`() {
+        val history = PitchHistory()
+        assertSame(PitchCurve.EMPTY, history.update(quiet).curve)
+        assertTrue(history.update(voiced(150.0)).curve.traced)
+        repeat(PitchHistory.TRACE_POINTS - 1) { assertTrue(history.update(quiet).curve.traced) }
+        assertSame(PitchCurve.EMPTY, history.update(quiet).curve)
+    }
+
     @Test
     fun `clear empties everything`() {
         val history = PitchHistory()
@@ -125,6 +167,7 @@ class PitchHistoryTest {
         history.clear()
         val out = history.snapshot()
         assertTrue(out.curve.values.all { it.isNaN() })
+        assertFalse(out.curve.traced)
         assertEquals(CurveWindow.SPEECH, out.window)
         assertNull(out.stats)
     }

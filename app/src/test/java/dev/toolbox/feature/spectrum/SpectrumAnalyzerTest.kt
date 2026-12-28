@@ -172,7 +172,9 @@ class SpectrumAnalyzerTest {
         f.feed(tone(1000.0, 1.0))
         f.axis = FrequencyAxis.LINEAR
         val linear = f.feed(tone(1000.0, 0.02)).last()
-        val rows = linear.spectrogram!!.rows
+        val spectrogram = linear.spectrogram!!
+        assertEquals(FrequencyAxis.LINEAR, spectrogram.axis)
+        val rows = spectrogram.rows
         assertEquals(5, rows.size)
         // 线性轴上 1 kHz 在第 1 段
         assertTrue(rows[0][1] > rows[0][10] + 40f)

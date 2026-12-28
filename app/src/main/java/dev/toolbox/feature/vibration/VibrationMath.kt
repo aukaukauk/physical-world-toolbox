@@ -233,7 +233,8 @@ class VibrationSpectrum(
 }
 
 /**
- * 加速度读数的环形缓冲（时间戳 + 三轴，m/s²），以及在上面做的分析。由一个线程写、另一个线程分析，所有方法加锁。
+ * 加速度读数的环形缓冲（时间戳 + 三轴，m/s²），以及在上面做的分析。由一个线程写、另一个线程分析；
+ * 分析只在把读数拷出来的那一下占着锁，算的时候读数照样进得来，写的那条线程不用等一次 FFT。
  *
  * 读数中间断开太久（[MAX_GAP_NANOS]，例如页面退到后台又回来、共享流回放了一条旧读数）时清空重来，
  * 不把断口两边插值连起来。
@@ -248,7 +249,7 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
     private var head = 0
     private var size = 0
 
-    // 分析用的工作区，只在锁里用
+    // 分析用的工作区，只有分析的那条线程用
     private var spectrum: PowerSpectrum? = null
     private var tt = LongArray(0)
     private var tx = FloatArray(0)
@@ -278,31 +279,31 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
     /**
      * 用最近的读数算一次。数据还不够一个窗口时返回 null，[progress] 给出已经攒了多少（0..1）。
      */
-    fun analyze(progress: (Float) -> Unit = {}): VibrationSpectrum? = synchronized(lock) {
-        if (size < MIN_SAMPLES) {
+    fun analyze(progress: (Float) -> Unit = {}): VibrationSpectrum? {
+        val held = copyOut()
+        if (held < MIN_SAMPLES) {
             progress(0f)
             return null
         }
-        copyOut()
         // 用最近一秒左右的间隔估计采样率，选窗口长度；再用整个窗口的首尾重新估计
-        val recent = minOf(size, RATE_PROBE_SAMPLES)
-        val probeRate = VibrationMath.measuredRateHz(tt, size - recent, recent) ?: return null
+        val recent = minOf(held, RATE_PROBE_SAMPLES)
+        val probeRate = VibrationMath.measuredRateHz(tt, held - recent, recent) ?: return null
         val n = VibrationMath.fftSizeFor(probeRate)
         val windowNanos = (n - 1) * 1e9 / probeRate
-        val spanNanos = tt[size - 1] - tt[0]
+        val spanNanos = tt[held - 1] - tt[0]
         if (spanNanos < windowNanos) {
             progress((spanNanos / windowNanos).toFloat().coerceIn(0f, 1f))
             return null
         }
         progress(1f)
         // 窗口内的读数（多取一条在窗口左边，插值用）
-        val windowStart = tt[size - 1] - windowNanos.toLong()
-        var first = size - 1
+        val windowStart = tt[held - 1] - windowNanos.toLong()
+        var first = held - 1
         while (first > 0 && tt[first] > windowStart) first--
-        val count = size - first
+        val count = held - first
         val rate = VibrationMath.measuredRateHz(tt, first, count) ?: return null
         val step = 1e9 / rate
-        val start = tt[size - 1] - ((n - 1) * step).toLong()
+        val start = tt[held - 1] - ((n - 1) * step).toLong()
 
         val ps = spectrum?.takeIf { it.size == n } ?: PowerSpectrum(n).also { spectrum = it }
         val sum = DoubleArray(n / 2)
@@ -321,7 +322,7 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
         val binHz = rate / n
         val nyquist = rate / 2
         val dominant = if (rms < VibrationMath.MIN_RMS_G) null else VibrationMath.dominantFrequency(sum, binHz)
-        VibrationSpectrum(
+        return VibrationSpectrum(
             sampleRateHz = rate,
             nyquistHz = nyquist,
             resolutionHz = binHz,
@@ -333,21 +334,26 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
         )
     }
 
-    /** 环形缓冲按时间顺序拷到工作区（下标 0…size−1）。 */
-    private fun copyOut() {
+    /** 环形缓冲按时间顺序拷到工作区（从下标 0 起），返回一共几条。 */
+    private fun copyOut(): Int = synchronized(lock) {
         if (tt.size < size) {
             tt = LongArray(capacity)
             tx = FloatArray(capacity)
             ty = FloatArray(capacity)
             tz = FloatArray(capacity)
         }
-        for (k in 0 until size) {
-            val i = (head + k) % capacity
-            tt[k] = t[i]
-            tx[k] = x[i]
-            ty[k] = y[i]
-            tz[k] = z[i]
-        }
+        // 从最旧的一条到数组末尾是一段，绕回开头的是另一段
+        val older = minOf(size, capacity - head)
+        t.copyInto(tt, 0, head, head + older)
+        x.copyInto(tx, 0, head, head + older)
+        y.copyInto(ty, 0, head, head + older)
+        z.copyInto(tz, 0, head, head + older)
+        val newer = size - older
+        t.copyInto(tt, older, 0, newer)
+        x.copyInto(tx, older, 0, newer)
+        y.copyInto(ty, older, 0, newer)
+        z.copyInto(tz, older, 0, newer)
+        size
     }
 
     companion object {

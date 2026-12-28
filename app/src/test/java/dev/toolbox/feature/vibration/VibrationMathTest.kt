@@ -152,6 +152,32 @@ class VibrationMathTest {
     }
 
     @Test
+    fun `analysis is the same after the buffer has wrapped around`() {
+        // 小的那个绕过好几圈，最旧的一条停在数组中间；大的一圈都没绕。窗口里的读数一样，结果就该一样
+        val wrapped = VibrationAnalyzer(capacity = 700)
+        val straight = VibrationAnalyzer()
+        var t = 0L
+        repeat(2_500) { i ->
+            t += 5_000_000L + (i % 7 - 3) * 40_000L
+            val s = t / 1e9
+            val values = floatArrayOf(
+                (0.3 * sin(2 * PI * 31.0 * s)).toFloat(),
+                (0.2 * sin(2 * PI * 12.5 * s)).toFloat(),
+                (9.81 + 0.5 * sin(2 * PI * 31.0 * s + 1)).toFloat(),
+            )
+            wrapped.add(t, values)
+            straight.add(t, values)
+        }
+        val a = wrapped.analyze()!!
+        val b = straight.analyze()!!
+        assertEquals(b.sampleRateHz, a.sampleRateHz, 0.0)
+        assertEquals(b.dominantHz!!, a.dominantHz!!, 0.0)
+        assertEquals(b.rmsG, a.rmsG, 0.0)
+        assertEquals(b.peakG, a.peakG, 0.0)
+        assertArrayEquals(b.bars, a.bars, 0f)
+    }
+
+    @Test
     fun `analyzer waits for a full window and resets after a gap`() {
         val analyzer = VibrationAnalyzer()
         var progress = -1f

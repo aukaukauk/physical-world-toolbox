@@ -1,6 +1,6 @@
 package dev.toolbox.feature.pitch
 
-import dev.toolbox.feature.sound.Fft
+import dev.toolbox.feature.sound.Autocorrelation
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -20,7 +20,7 @@ data class PitchEstimate(val frequencyHz: Double, val clarity: Float)
  *
  * 1. 对一个窗口（默认 4096 个采样，48 kHz 下约 85 ms）算归一化平方差函数
  *    NSDF(τ) = 2·r(τ) / m(τ)，r 是自相关，m 是两段的能量和。它在 −1..1 之间，周期 τ 处接近 1，
- *    和音量无关。自相关用补零到两倍长度的 FFT 算（O(N log N)），m 逐个滞后递推。
+ *    和音量无关。自相关用 FFT 算（O(N log N)，见 [Autocorrelation]），m 逐个滞后递推。
  * 2. 取「关键极大值」：NSDF 每段正值区间里的最大值（跳过 τ = 0 起的第一段）。
  * 3. 第一个不低于最高关键极大值 [PEAK_THRESHOLD] 倍的关键极大值就是周期。取第一个而不是最高的：
  *    周期的整数倍（2T、3T）处 NSDF 也接近 1，取最高的容易低一个八度。
@@ -33,10 +33,7 @@ class PitchDetector(val windowSize: Int = DEFAULT_WINDOW) {
         require(windowSize >= 64 && windowSize and (windowSize - 1) == 0) { "窗口长度必须是 2 的幂：$windowSize" }
     }
 
-    private val fftSize = windowSize * 2
-    private val fft = Fft(fftSize)
-    private val re = DoubleArray(fftSize)
-    private val im = DoubleArray(fftSize)
+    private val autocorrelation = Autocorrelation(windowSize)
     private val x = DoubleArray(windowSize)
     private val nsdf = DoubleArray(windowSize / 2 + 2)
 
@@ -70,22 +67,8 @@ class PitchDetector(val windowSize: Int = DEFAULT_WINDOW) {
         }
         if (energy <= 0.0) return null
 
-        // 自相关：补零到 2W 做 FFT，功率谱再做一次正变换。功率谱是实的偶函数，正变换等于 N 倍的逆变换
-        for (i in 0 until w) {
-            re[i] = x[i]
-            im[i] = 0.0
-        }
-        for (i in w until fftSize) {
-            re[i] = 0.0
-            im[i] = 0.0
-        }
-        fft.transform(re, im)
-        for (k in 0 until fftSize) {
-            re[k] = re[k] * re[k] + im[k] * im[k]
-            im[k] = 0.0
-        }
-        fft.transform(re, im)
-        val scale = 1.0 / fftSize
+        // 先把自相关 r(τ) 写进 nsdf，下面逐个滞后换成 NSDF
+        autocorrelation.compute(x, nsdf, maxLag)
 
         // NSDF：m(τ) = Σ (x[j]² + x[j+τ]²)，j 从 0 到 W−1−τ；m(τ) = m(τ−1) − x[τ−1]² − x[W−τ]²
         var m = 2.0 * energy
@@ -93,7 +76,7 @@ class PitchDetector(val windowSize: Int = DEFAULT_WINDOW) {
         val floorM = 2.0 * energy * 1e-9
         for (tau in 1..maxLag) {
             m -= x[tau - 1] * x[tau - 1] + x[w - tau] * x[w - tau]
-            nsdf[tau] = if (m > floorM) (2.0 * re[tau] * scale / m).coerceIn(-1.0, 1.0) else 0.0
+            nsdf[tau] = if (m > floorM) (2.0 * nsdf[tau] / m).coerceIn(-1.0, 1.0) else 0.0
         }
 
         val chosen = pickPeak(nsdf, minLag, maxLag) ?: return null

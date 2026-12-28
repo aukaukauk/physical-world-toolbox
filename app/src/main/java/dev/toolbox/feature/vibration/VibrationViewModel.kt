@@ -15,6 +15,7 @@ import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.stateInScreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -117,13 +118,15 @@ class VibrationViewModel(
     /**
      * 按档位订阅加速度计，每条读数（带传感器时间戳）进环形缓冲；另一个协程每 [ANALYSIS_INTERVAL_MILLIS] 分析一次，
      * 录制中顺便记一行。换档时整个重来（旧的订阅取消、缓冲清空）。页面不看了（WhileSubscribed 到期）就注销传感器。
+     *
+     * 一秒两百条起的读数就在传感器线程上记进缓冲：每条只是写四个数，交给别的线程的话，叫醒它比记下来贵得多。
      */
     private val analysis: Flow<VibrationAnalysis> = mode.flatMapLatest { m ->
         val s = source ?: return@flatMapLatest flowOf(VibrationAnalysis(null, 0f))
         val period = if (m == SamplingMode.HIGH) FASTEST_PERIOD_MICROS else DEFAULT_PERIOD_MICROS
         channelFlow {
             val analyzer = VibrationAnalyzer()
-            launch { s.readings(period).collect { analyzer.add(it.timestampNanos, it.values) } }
+            launch(SensorThread.dispatcher) { s.readings(period).collect { analyzer.add(it.timestampNanos, it.values) } }
             while (true) {
                 delay(ANALYSIS_INTERVAL_MILLIS)
                 var progress = 0f

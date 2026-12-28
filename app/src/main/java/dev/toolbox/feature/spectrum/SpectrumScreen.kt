@@ -1,7 +1,7 @@
 package dev.toolbox.feature.spectrum
 
+import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,10 +26,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -65,16 +67,19 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.PI
 import kotlin.math.exp
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** 频谱分析仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -90,13 +95,14 @@ fun SpectrumRoute(nav: AppNavigator) {
             options = it.options.of(ToolId.SPECTRUM),
         )
     }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_spectrum)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     SpectrumScreen(
         state = state,
+        plots = vm.plots,
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
@@ -112,18 +118,39 @@ fun SpectrumRoute(nav: AppNavigator) {
     )
 }
 
+/** 决定版式的那几样，变了才重组；读数和图不在里面。 */
+private data class SpectrumLayout(
+    val settings: SpectrumSettings,
+    val failure: MicFailure?,
+    /** 画图和刻度按这一帧实际的坐标：刚切换坐标、下一帧还没来时两者一致。 */
+    val axis: FrequencyAxis,
+    val nyquistHz: Float,
+    val clipping: Boolean,
+) {
+    constructor(state: SpectrumUiState) : this(
+        settings = state.settings,
+        failure = state.failure,
+        axis = state.frame?.axis ?: state.settings.axis,
+        nyquistHz = state.nyquistHz,
+        clipping = state.frame?.clipping == true,
+    )
+}
+
 /**
  * 频谱分析仪页面（无状态）：主读数区（柱状图或频谱图、频率轴）、三格读数（峰值频率、峰值电平、分辨率）、
  * 显示方式 / 频率轴 / 平均的选择。
  *
  * 录制的是和显示设置无关的摘要（见 [SpectrumRecording]），所以录制中显示方式、频率轴、平均照常可以切换。
  *
+ * @param state 读数在写数字的地方才读，页面本身只看 [SpectrumLayout]。
+ * @param plots 两张图要画的，看着哪张收哪张。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun SpectrumScreen(
-    state: SpectrumUiState,
+    state: State<SpectrumUiState>,
+    plots: SpectrumPlots,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -139,7 +166,8 @@ fun SpectrumScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
-    val settings = state.settings
+    val resources = LocalResources.current
+    val layout by rememberStructure(state) { SpectrumLayout(state.value) }
     ToolScaffold(
         title = stringResource(R.string.tool_spectrum),
         onBack = onBack,
@@ -154,7 +182,7 @@ fun SpectrumScreen(
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
                 // 没有权限、麦克风打不开时不能开始（在录时总能停）
-                enabled = permission.isReady && state.failure == null,
+                enabled = permission.isReady && layout.failure == null,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -174,7 +202,7 @@ fun SpectrumScreen(
             )
         },
     ) {
-        val failure = state.failure
+        val failure = layout.failure
         val slot = when {
             !permission.isReady -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
@@ -190,30 +218,33 @@ fun SpectrumScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> SpectrumPanel(state)
+                PanelSlot.Reading -> SpectrumPanel(state, layout, plots)
             }
         }
-        val frame = state.frame
-        val peak = frame?.peak
         val missing = stringResource(R.string.value_missing)
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_frequency),
-                value = peak?.let { frequencyText(it.frequencyHz) } ?: missing,
+                value = { state.value.frame?.peak?.let { resources.frequencyText(it.frequencyHz) } ?: missing },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_level),
-                value = peak?.let { stringResource(R.string.spectrum_db, SpectrumMath.formatLevel(it.levelDb)) } ?: missing,
+                value = {
+                    state.value.frame?.peak?.let { resources.getString(R.string.spectrum_db, SpectrumMath.formatLevel(it.levelDb)) } ?: missing
+                },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.spectrum_resolution),
-                value = frame?.binHz?.takeIf { it > 0f }
-                    ?.let { stringResource(R.string.spectrum_hz, SpectrumMath.formatResolution(it)) } ?: missing,
+                value = {
+                    state.value.frame?.binHz?.takeIf { it > 0f }
+                        ?.let { resources.getString(R.string.spectrum_hz, SpectrumMath.formatResolution(it)) } ?: missing
+                },
                 size = ReadingCardSize.Small,
             )
         }
+        val settings = layout.settings
         ControlCard(description = stringResource(R.string.spectrum_view_title)) {
             OptionGroup(
                 labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
@@ -242,10 +273,21 @@ fun SpectrumScreen(
     }
 }
 
-@Composable
-private fun frequencyText(hz: Float): String {
+private fun Resources.frequencyText(hz: Float): String {
     val (text, khz) = SpectrumMath.formatFrequency(hz)
-    return stringResource(if (khz) R.string.spectrum_khz else R.string.spectrum_hz, text)
+    return getString(if (khz) R.string.spectrum_khz else R.string.spectrum_hz, text)
+}
+
+/** 读屏念的整句：[mode] 是图的显示方式，后面跟着现在的峰值或者为什么没有。 */
+private fun Resources.plotDescription(mode: String, frame: SpectrumFrame?): String {
+    if (frame == null || frame.bandDb == null && frame.spectrogram == null) return getString(R.string.spectrum_description_empty)
+    val peak = frame.peak
+    val status = when {
+        peak != null -> getString(R.string.spectrum_peak, frequencyText(peak.frequencyHz))
+        frame.noSignal -> getString(R.string.spectrum_no_signal)
+        else -> getString(R.string.spectrum_listening)
+    }
+    return getString(R.string.spectrum_description, mode, status)
 }
 
 /**
@@ -253,12 +295,11 @@ private fun frequencyText(hz: Float): String {
  * 削波时在图的左上角挂「音量过大」，不另起一行，主读数区不跳；没有信号时只是没有柱子，不另外提示。
  */
 @Composable
-private fun SpectrumPanel(state: SpectrumUiState) {
+private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots) {
     val category = Category.SOUND.color
-    val settings = state.settings
-    val frame = state.frame
-    // 画图和刻度按这一帧实际的坐标：刚切换坐标、下一帧还没来时两者一致
-    val axis = frame?.axis ?: settings.axis
+    val resources = LocalResources.current
+    val settings = layout.settings
+    val axis = layout.axis
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val base = stringResource(
             when {
@@ -273,22 +314,10 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             settings.averaging == Averaging.PEAK_HOLD -> stringResource(R.string.spectrum_mode_hold, base)
             else -> base
         }
-        val peak = frame?.peak
-        val status = when {
-            peak != null -> stringResource(R.string.spectrum_peak, frequencyText(peak.frequencyHz))
-            frame?.noSignal == true -> stringResource(R.string.spectrum_no_signal)
-            else -> stringResource(R.string.spectrum_listening)
-        }
-        val hasData = frame?.bandDb != null || frame?.spectrogram != null
-        val description = if (hasData) {
-            stringResource(R.string.spectrum_description, mode, status)
-        } else {
-            stringResource(R.string.spectrum_description_empty)
-        }
         val plot = Modifier
             .fillMaxWidth()
             .height(200.dp)
-            .semantics { contentDescription = description }
+            .spoken { resources.plotDescription(mode, state.value.frame) }
         // 换显示方式、频率轴（用户点的）时旧图淡出、新图淡入；一样高，每帧的数据变化不触发
         val motion = ToolboxTheme.motion
         Box(Modifier.fillMaxWidth()) {
@@ -299,16 +328,15 @@ private fun SpectrumPanel(state: SpectrumUiState) {
                 label = "spectrum-view",
             ) { face ->
                 // 换了频率轴，淡出的那一份还画旧轴上最后的数据，不跟着跳到新轴
-                val last = rememberLastNonNull(frame?.takeIf { it.axis == face.axis })
-                val own = if (face.axis == axis) frame else last
+                val current = face.axis == axis
                 val pane = plot.leavingHidden(this)
                 if (face.view == SpectrumView.SPECTROGRAM) {
-                    SpectrogramPlot(own?.spectrogram, pane)
+                    SpectrogramPlot(plots.spectrogram, face.axis, current, pane)
                 } else {
-                    BarsPlot(own, pane)
+                    BarsPlot(plots.bars, face.axis, current, pane)
                 }
             }
-            val clipping = frame?.clipping == true
+            val clipping = layout.clipping
             val chip = rememberPresence(clipping)
             StatusChip(
                 stringResource(R.string.spectrum_clipping),
@@ -323,7 +351,7 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             modifier = Modifier.fillMaxWidth(),
             transitionSpec = { motion.contentSwap() },
             label = "spectrum-axis",
-        ) { AxisLabels(it, state.nyquistHz) }
+        ) { AxisLabels(it, layout.nyquistHz) }
     }
 }
 
@@ -341,15 +369,24 @@ private sealed interface PanelSlot {
  * 柱状图：[SpectrumMath.BANDS] 根柱子，高度按每个频段的电平（[SpectrumMath.fraction]）。峰值所在的那根是白色；
  * 峰值保持时每根柱子上方有一道短横线，是保持的最大值。没有数据时只画一排矮的浅色柱子；
  * 数据来了柱子从矮的长起来，没了再落回去，之后每帧直接画最新的。
+ *
+ * @param frames 每 20 ms 一份，在绘制时读，只重画这一块。
+ * @param axis 这一份图的频率轴；别的轴上的数据不画。
+ * @param current 页面现在就是这个轴；false 时自己正在淡出，停在最后的样子。
  */
 @Composable
-private fun BarsPlot(frame: SpectrumFrame?, modifier: Modifier) {
+private fun BarsPlot(frames: StateFlow<SpectrumFrame?>, axis: FrequencyAxis, current: Boolean, modifier: Modifier) {
     val colors = ToolboxTheme.colors
-    val shown = rememberLastNonNull(frame?.takeIf { it.bandDb != null })
-    val presence = rememberPresence(frame?.bandDb != null)
-    val hold = rememberLastNonNull(frame?.holdDb)
-    val holdPresence = rememberPresence(frame?.holdDb != null)
-    Canvas(modifier) {
+    val latest = frames.collectAsStateWhenSettled()
+    val filled by rememberStructure(latest) { latest.value != null }
+    val holding by rememberStructure(latest) { latest.value?.holdDb != null }
+    val presence = rememberPresence(rememberLastNonNull(filled.takeIf { current }) ?: false)
+    val holdPresence = rememberPresence(rememberLastNonNull(holding.takeIf { current }) ?: false)
+    val last = remember { LastBars() }
+    LiveCanvas(modifier) {
+        latest.value?.let { if (it.axis == axis) last.keep(it) }
+        val shown = last.frame
+        val hold = last.hold
         val n = SpectrumMath.BANDS
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
@@ -372,33 +409,37 @@ private fun BarsPlot(frame: SpectrumFrame?, modifier: Modifier) {
     }
 }
 
+/** 柱状图最后画的那一帧和保持的最大值：没有数据以后，落下去、淡出的还是它们。只在绘制时读写，不是状态。 */
+private class LastBars {
+    var frame: SpectrumFrame? = null
+        private set
+    var hold: FloatArray? = null
+        private set
+
+    fun keep(now: SpectrumFrame) {
+        frame = now
+        now.holdDb?.let { hold = it }
+    }
+}
+
 /**
  * 频谱图：横向是频段，纵向是时间（最上面一行最新，往下每行早 0.2 秒，共 8 秒），深浅是电平。
- * 每个格子按像素取整，相邻格子不重叠、不留缝。
+ * 每个格子按像素取整，相邻格子不重叠、不留缝。[axis]、[current] 同 [BarsPlot]。
  */
 @Composable
-private fun SpectrogramPlot(spectrogram: Spectrogram?, modifier: Modifier) {
+private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, axis: FrequencyAxis, current: Boolean, modifier: Modifier) {
     val colors = ToolboxTheme.colors
-    val shown = rememberLastNonNull(spectrogram)
-    val presence = rememberPresence(spectrogram != null)
-    Canvas(modifier) {
-        val cols = SpectrumMath.BANDS
-        val rows = SpectrumMath.SPECTROGRAM_ROWS
+    val latest = spectrogram.collectAsStateWhenSettled()
+    val filled by rememberStructure(latest) { latest.value != null }
+    val presence = rememberPresence(rememberLastNonNull(filled.takeIf { current }) ?: false)
+    val cells = remember { SpectrogramCells() }
+    // 最后画的那一份，没有数据以后淡出的还是它；只在绘制时读写
+    val last = remember { arrayOfNulls<Spectrogram>(1) }
+    LiveCanvas(modifier) {
+        latest.value?.let { if (it.axis == axis) last[0] = it }
         // 底：整块浅色，没有数据的地方也看得出范围
         drawRect(colors.meterOff, size = size, alpha = 0.5f)
-        val data = shown?.rows ?: return@Canvas
-        for ((r, row) in data.withIndex()) {
-            if (r >= rows) break
-            val y0 = floor(size.height * r / rows)
-            val y1 = floor(size.height * (r + 1) / rows)
-            for (c in 0 until cols) {
-                val f = SpectrumMath.fraction(row[c])
-                if (f <= 0f) continue
-                val x0 = floor(size.width * c / cols)
-                val x1 = floor(size.width * (c + 1) / cols)
-                drawRect(colors.ink, Offset(x0, y0), Size(x1 - x0, y1 - y0), alpha = f * presence.value)
-            }
-        }
+        last[0]?.let { cells.draw(this, it.rows, colors.ink, presence.value) }
     }
 }
 
@@ -494,7 +535,7 @@ private fun sampleFrame(averaging: Averaging = Averaging.LIVE, clipping: Boolean
     holdDb = if (averaging == Averaging.PEAK_HOLD) sampleBands().map { it + 6f }.toFloatArray() else null,
     peak = SpectrumPeak(441.2f, 78.4f),
     peakBand = 16,
-    spectrogram = Spectrogram(List(SpectrumMath.SPECTROGRAM_ROWS) { r -> sampleBands(r * 0.4 + PI) }),
+    spectrogram = Spectrogram(FrequencyAxis.LOG, List(SpectrumMath.SPECTROGRAM_ROWS) { r -> sampleBands(r * 0.4 + PI) }),
     binHz = 48_000f / 4096,
     nyquistHz = 24_000f,
     noSignal = false,
@@ -508,7 +549,10 @@ private fun SpectrumPreview(
     recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SpectrumScreen(state, permission, {}, {}, {}, {}, recording = recording)
+        val plots = remember(state) {
+            SpectrumPlots(MutableStateFlow(state.frame?.takeIf { it.bandDb != null }), MutableStateFlow(state.frame?.spectrogram))
+        }
+        SpectrumScreen(rememberUpdatedState(state), plots, permission, {}, {}, {}, {}, recording = recording)
     }
 }
 
