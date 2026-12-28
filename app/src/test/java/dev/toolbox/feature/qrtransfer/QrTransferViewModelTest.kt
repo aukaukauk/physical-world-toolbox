@@ -50,7 +50,11 @@ class QrTransferViewModelTest {
         canReceive: Boolean = true,
         clock: () -> Long = { nowNanos },
         io: CoroutineDispatcher = dispatcher,
-    ) = QrTransferViewModel(store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock)
+        code: CodeKind = CodeKind.QR,
+    ) = QrTransferViewModel(store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock).also { it.selectCode(code) }
+
+    private val SendFrame.grid get() = (image as CodeImage.Qr).grid
+    private val SendFrame.colors get() = (image as CodeImage.Dots).colors
 
     /** 读文件挂在这个调度器上，直到 `runCurrent` 才真正读。 */
     private fun slowIo() = StandardTestDispatcher(dispatcher.scheduler)
@@ -206,6 +210,41 @@ class QrTransferViewModelTest {
         val file = receiver.finish(0).content as TransferContent.File
         assertEquals("notes.txt", file.name)
         assertArrayEquals(data, file.data)
+    }
+
+    @Test
+    fun `dots are the default and switching the code while playing starts over`() = runTest(dispatcher) {
+        val vm = viewModel(clock = schedulerClock(), code = CodeKind.DOTS)
+        vm.setText("hello")
+        assertEquals(12, vm.state.value.send.fps)
+        val preview = vm.sendFrame.value!!.colors
+        vm.startSending()
+        assertArrayEquals(preview, vm.sendFrame.value!!.colors)
+        advanceTimeBy(300)
+        runCurrent()
+        assertTrue(vm.sendFrame.value!!.seq > 0)
+        vm.selectCode(CodeKind.QR)
+        assertEquals(8, vm.state.value.send.fps)
+        advanceTimeBy(100)
+        runCurrent()
+        assertTrue(vm.state.value.send.playing)
+        assertEquals(77, vm.sendFrame.value!!.grid.width)
+        assertEquals(0L, vm.sendFrame.value!!.seq)
+        vm.stopSending()
+    }
+
+    @Test
+    fun `the receiver takes either code without being told`() {
+        val vm = viewModel()
+        val dots = FountainEncoder(TransferContainer.pack(TransferContent.File("a.bin", ByteArray(3_000)))!!, SendUiState().blockSize, 5)
+        val camera = DotCodeTestCamera(fill = 0.7f)
+        vm.analyze(camera.shoot(DotCodeCodec.encode(dots.frame(0).toBytes())))
+        assertEquals(1, vm.state.value.receive.progress.rank)
+        // 对面换成二维码：先当成漏帧，过一会儿两种都试
+        vm.restartReceive()
+        val qr = transferFrames(TransferContent.Text("换了一种码"))
+        repeat(10) { vm.see(qr, 0) }
+        assertEquals(TransferContent.Text("换了一种码"), vm.state.value.receive.progress.content)
     }
 
     @Test

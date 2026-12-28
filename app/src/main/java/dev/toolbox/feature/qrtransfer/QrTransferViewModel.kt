@@ -23,14 +23,14 @@ import java.io.IOException
 import kotlin.random.Random
 
 /**
- * 二维码传输：发送时按节拍把喷泉码的帧编成二维码交给页面；接收时相机分析器逐帧读码、消元。
+ * 屏幕传输：发送时按节拍把喷泉码的帧编成彩点码或二维码交给页面；接收时相机分析器逐帧读码、消元。
  *
  * 没有上游数据源：状态直接放在一个 [MutableStateFlow] 里。界面回调都在主线程；相机分析器在分析线程上用
  * `update` 改进度（线程安全），并按 [ReceiveUiState.generation] 丢掉「重新接收」之前的结果。
  *
  * @param store 收到的文件写到哪里。
  * @param canReceive 本机有后置摄像头。
- * @param compute 发送循环（编码二维码）跑在哪。
+ * @param compute 发送循环（编码）跑在哪。
  * @param io 读写文件跑在哪。
  * @param clock 单调时钟（纳秒），发送节拍和接收速率都用它。
  */
@@ -61,8 +61,8 @@ class QrTransferViewModel(
     private var previewJob: Job? = null
 
     /**
-     * 这份内容、这个密度用的会话号。内容或密度变了才换；停下再开始还用同一个，对面接着收。
-     * 主线程写，发送循环换密度时读。
+     * 这份内容、这种码用的会话号。内容、码或密度变了才换；停下再开始还用同一个，对面接着收。
+     * 主线程写，发送循环换码、换密度时读。
      */
     @Volatile
     private var sessionId = random.nextInt(SESSION_IDS)
@@ -87,12 +87,22 @@ class QrTransferViewModel(
         editSend { it.copy(text = text, textBytes = text.toByteArray(Charsets.UTF_8).size) }
     }
 
-    /** 换密度、换速度不停下：发送循环每一帧都按最新的设定来。块的大小变了，换一个会话号。 */
+    /** 换一种码，速率跟着换成它的默认值。 */
+    fun selectCode(code: CodeKind) {
+        if (code == _state.value.send.code) return
+        changeFormat { it.copy(code = code, fps = code.defaultFps) }
+    }
+
     fun selectDensity(density: Density) {
         if (density == _state.value.send.density) return
-        // 先换会话号再改状态：发送循环看到新密度时读到的一定是新会话号
+        changeFormat { it.copy(density = density) }
+    }
+
+    /** 换码、换密度、换速度都不停下：发送循环每一帧都按最新的设定来。块的大小变了，换一个会话号。 */
+    private fun changeFormat(change: (SendUiState) -> SendUiState) {
+        // 先换会话号再改状态：发送循环看到新设定时读到的一定是新会话号
         sessionId = random.nextInt(SESSION_IDS)
-        _state.update { it.copy(send = it.send.copy(density = density)) }
+        _state.update { it.copy(send = change(it.send)) }
         refreshPreview()
     }
 
@@ -130,9 +140,9 @@ class QrTransferViewModel(
     fun onPickFailed() = editSend { it.copy(kind = PayloadKind.FILE, noPicker = true) }
 
     /**
-     * 开始播放：打包、切块，按设定的帧率一帧帧编成二维码。内容不就绪时什么也不做。
+     * 开始播放：打包、切块，按设定的帧率一帧帧编成码。内容不就绪时什么也不做。
      * 从第 0 帧开始，和没播放时画着的那一帧相同，点开始时码不会闪一下。
-     * 播放中换速度，下一帧就按新的间隔；换密度，按新的块大小重新切块、换一个会话号接着播（对面从头收）。
+     * 播放中换速度，下一帧就按新的间隔；换码或密度，按新的块大小重新切块、换一个会话号接着播（对面从头收）。
      */
     fun startSending() {
         val send = _state.value.send
@@ -148,26 +158,26 @@ class QrTransferViewModel(
                 _state.update { it.copy(send = it.send.copy(playing = false)) }
                 return@launch
             }
-            var density = _state.value.send.density
-            var encoder = FountainEncoder(stream, density.blockSize, firstSession)
+            var code = _state.value.send.code
+            var encoder = FountainEncoder(stream, _state.value.send.blockSize, firstSession)
             var seq = 0L
             var next = clock()
             while (isActive) {
                 val settings = _state.value.send
-                if (settings.density != density) {
-                    density = settings.density
-                    encoder = FountainEncoder(stream, density.blockSize, sessionId)
+                if (settings.code != code || settings.blockSize != encoder.blockSize) {
+                    code = settings.code
+                    encoder = FountainEncoder(stream, settings.blockSize, sessionId)
                     seq = 0
                 }
                 val period = 1_000_000_000L / settings.fps
-                val grid = QrFrameCodec.toGrid(encoder.frame(seq).toBytes())
-                if (grid == null) {
+                val image = CodeImage.of(code, encoder.frame(seq).toBytes())
+                if (image == null) {
                     // 三档帧长都放得进二维码，不该走到这里；万一走到，停下而不是一直白屏
                     _state.update { it.copy(send = it.send.copy(playing = false)) }
                     break
                 }
                 if (!isActive) break
-                _sendFrame.value = SendFrame(grid, seq, encoder.k)
+                _sendFrame.value = SendFrame(image, seq, encoder.k)
                 seq++
                 next += period
                 val waitMillis = (next - clock()) / 1_000_000
@@ -211,13 +221,12 @@ class QrTransferViewModel(
             _sendFrame.value = null
             return
         }
-        val density = send.density
         val session = sessionId
         previewJob = viewModelScope.launch {
             val frame = withContext(compute) {
                 val stream = TransferContainer.pack(content) ?: return@withContext null
-                val encoder = FountainEncoder(stream, density.blockSize, session)
-                QrFrameCodec.toGrid(encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
+                val encoder = FountainEncoder(stream, send.blockSize, session)
+                CodeImage.of(send.code, encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
             }
             // 已经被下一次刷新或开始播放取消时，这里不会走到
             _sendFrame.value = frame
@@ -245,6 +254,11 @@ class QrTransferViewModel(
 
     // 以下只在相机分析线程上用
     private val reader = QRCodeReader()
+    private val dotReader = DotCodeReader()
+
+    /** 最近读到的是哪种码，以及之后连着多少帧没读到。 */
+    private var lastCode = CodeKind.DOTS
+    private var misses = CODE_PATIENCE
     private var luma = ByteArray(0)
     private var session = ReceiveSession()
     private var sessionGeneration = 0
@@ -258,13 +272,7 @@ class QrTransferViewModel(
             session = ReceiveSession()
             sessionGeneration = gen
         }
-        val side = minOf(frame.width, frame.height)
-        if (luma.size < side * side) luma = ByteArray(side * side)
-        val parsed = if (copyCenterSquare(frame.y, frame.width, frame.height, luma)) {
-            QrFrameCodec.read(reader, luma, side, side)?.let(QrFrameCodec::parse)
-        } else {
-            null
-        }
+        val parsed = readEither(frame)
         var progress = if (parsed != null) session.offer(parsed, clock()) else session.tick(clock())
         publish(gen, progress)
         if (progress.phase == ReceivePhase.SOLVING) {
@@ -272,6 +280,36 @@ class QrTransferViewModel(
             publish(gen, progress)
             val content = progress.content
             if (content is TransferContent.File) writeReceived(gen, content)
+        }
+    }
+
+    /** 先按上次读到的那种码读；连着好几帧都读不到，另一种也试，对面可能换了码。 */
+    private fun readEither(frame: CameraFrame): TransferFrame? {
+        read(lastCode, frame)?.let {
+            misses = 0
+            return it
+        }
+        if (misses < CODE_PATIENCE) {
+            misses++
+            return null
+        }
+        val other = if (lastCode == CodeKind.DOTS) CodeKind.QR else CodeKind.DOTS
+        return read(other, frame)?.also {
+            lastCode = other
+            misses = 0
+        }
+    }
+
+    private fun read(kind: CodeKind, frame: CameraFrame): TransferFrame? = when (kind) {
+        CodeKind.DOTS -> dotReader.read(frame)?.let(TransferFrame::parse)
+        CodeKind.QR -> {
+            val side = minOf(frame.width, frame.height)
+            if (luma.size < side * side) luma = ByteArray(side * side)
+            if (copyCenterSquare(frame.y, frame.width, frame.height, luma)) {
+                QrFrameCodec.read(reader, luma, side, side)?.let(QrFrameCodec::parse)
+            } else {
+                null
+            }
         }
     }
 
@@ -345,6 +383,9 @@ class QrTransferViewModel(
     companion object {
         /** 会话号是 16 位。 */
         private const val SESSION_IDS = 65_536
+
+        /** 连着多少帧读不到，才两种码都试：两种都试一遍费时间，收的过程中漏几帧很平常。 */
+        private const val CODE_PATIENCE = 8
 
         /**
          * 把 Y 平面中心的正方形（边长 `min(w, h)`）逐行拷进 [out]。复制出缓冲区的视图来读，不动相机缓冲区的

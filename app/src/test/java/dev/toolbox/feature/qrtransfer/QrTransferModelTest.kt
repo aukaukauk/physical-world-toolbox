@@ -15,8 +15,11 @@ class QrTransferModelTest {
         assertEquals(listOf(256, 496, 824), Density.entries.map { it.frameBytes })
         assertEquals(listOf(243, 483, 811), Density.entries.map { it.blockSize })
         assertEquals(Density.MEDIUM, SendUiState().density)
-        assertEquals(8, SendUiState().fps)
-        assertTrue(TransferSpeed.DEFAULT in TransferSpeed.options)
+        assertEquals(8, SendUiState(code = CodeKind.QR).fps)
+        assertEquals(CodeKind.DOTS, SendUiState().code)
+        assertEquals(12, SendUiState().fps)
+        assertEquals(1413, SendUiState().blockSize)
+        assertTrue(CodeKind.entries.all { it.defaultFps in TransferSpeed.options })
     }
 
     @Test
@@ -32,9 +35,10 @@ class QrTransferModelTest {
         assertEquals("86.4\u00A0KB", QrTransferFormat.bytes(86_400))
         assertEquals("512\u00A0B", QrTransferFormat.bytes(512))
         assertEquals("256\u00A0KB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
-        assertEquals("3.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.MEDIUM, 8)))
-        assertEquals("1.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.SMALL, 8)))
-        assertEquals("6.5", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.LARGE, 8)))
+        assertEquals("3.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.MEDIUM.blockSize, 8)))
+        assertEquals("1.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.SMALL.blockSize, 8)))
+        assertEquals("6.5", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.LARGE.blockSize, 8)))
+        assertEquals("17.0", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(SendUiState().blockSize, 12)))
     }
 
     @Test
@@ -143,15 +147,17 @@ class QrTransferModelTest {
 
     @Test
     fun `block count includes the container overhead and the file name`() {
-        val text = SendUiState(text = "hi", textBytes = 2)
+        val text = SendUiState(text = "hi", textBytes = 2, code = CodeKind.QR)
         assertEquals(SendStatus.READY, text.status)
         assertEquals(1, text.blocks)
         assertEquals(0.125, text.roundSeconds!!, 1e-9)
         // 483 − 6 − 5（"a.bin"）= 472 字节正好一块，多一个字节就两块
-        val oneBlock = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 472))
+        val oneBlock = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 472), code = CodeKind.QR)
         assertEquals(1, oneBlock.blocks)
         assertEquals(2, oneBlock.copy(file = PickedFile("a.bin", 473)).blocks)
         assertEquals(2, oneBlock.copy(density = Density.SMALL).blocks)
+        assertEquals(1, oneBlock.copy(file = PickedFile("a.bin", 1402), code = CodeKind.DOTS).blocks)
+        assertEquals(2, oneBlock.copy(file = PickedFile("a.bin", 1403), code = CodeKind.DOTS).blocks)
     }
 
     @Test
