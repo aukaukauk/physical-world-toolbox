@@ -379,7 +379,7 @@ internal fun resultText(request: DrawRequest, values: List<Long>, heads: String,
     is DrawRequest.Hex -> NoiseFormat.hexGroups(values)
 }
 
-/** 四步：正在放的那一步变深；点一下慢放。第一步是假设，后三步证明过。 */
+/** 四步：正在放的那一步变深；点一下慢放。 */
 @Composable
 private fun StepRail(player: FusionPlayer, enabled: Boolean, modifier: Modifier, onStep: (FusionStep) -> Unit) {
     val names = stringArrayResource(R.array.noiserng_steps)
@@ -390,7 +390,6 @@ private fun StepRail(player: FusionPlayer, enabled: Boolean, modifier: Modifier,
         FusionStep.entries.forEach { step ->
             RailCell(
                 name = names[step.ordinal],
-                proved = step != FusionStep.GATHER,
                 active = player.step == step,
                 enabled = enabled,
                 onClick = { onStep(step) },
@@ -400,11 +399,9 @@ private fun StepRail(player: FusionPlayer, enabled: Boolean, modifier: Modifier,
 }
 
 @Composable
-private fun RowScope.RailCell(name: String, proved: Boolean, active: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RowScope.RailCell(name: String, active: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val palette = rememberFusionPalette()
-    val typography = ToolboxTheme.typography
-    val color = if (active) Color.White else palette.deep
-    Column(
+    Box(
         Modifier
             .weight(1f)
             .fillMaxHeight()
@@ -412,16 +409,9 @@ private fun RowScope.RailCell(name: String, proved: Boolean, active: Boolean, en
             .clip(ToolboxTheme.shapes.swatch)
             .background(if (active) palette.bit else Color.White.copy(alpha = RAIL_ALPHA))
             .semantics(mergeDescendants = true) { },
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.Center,
     ) {
-        Text(name, style = typography.pillButton.copy(lineHeight = 17.sp), color = color, maxLines = 1)
-        Text(
-            stringResource(if (proved) R.string.noiserng_step_proved else R.string.noiserng_step_assumed),
-            style = typography.labelSmall.copy(lineHeight = 14.sp),
-            color = color,
-            maxLines = 1,
-        )
+        Text(name, style = ToolboxTheme.typography.pillButton, color = if (active) Color.White else palette.deep, maxLines = 1)
     }
 }
 

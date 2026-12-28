@@ -4,11 +4,11 @@
     <string name="noiserng_show_info">查看说明卡</string>
     <string name="noiserng_info_title">说明卡</string>
     <string name="noiserng_close_info">关闭说明卡</string>
-    <string name="noiserng_info_gather">相机、麦克风、加速度计、陀螺仪、磁力计各取读数最低的一两位，按固定长度分块，没通过检测的块换成零。假设每个通过的块至少有 512&#160;位熵，这一条来自统计估计，没有证明。其余的源只掺入，不计入。</string>
-    <string name="noiserng_info_compress">Toeplitz 哈希，把全部块压成 256&#160;位。已证明：只要还剩一个通过检测的块没被截获，结果就和真随机几乎没有差别。种子公开，随应用发布。</string>
-    <string name="noiserng_info_mix">哈希再异或 256&#160;位系统随机数。已证明：系统随机数可靠时，就算传感器全被控制，也左右不了结果。</string>
-    <string name="noiserng_info_reduce">把 256&#160;位当成一个整数，除以可能的结果数，取余数。已证明：各个结果的概率相差不超过 2⁻²⁵⁶。</string>
-    <string name="noiserng_info_proof">证明用 Lean&#160;4 写成，由程序逐步检查过，在源代码的 proofs 目录里。证明的是算法，不包括手机系统和传感器本身。</string>
+    <string name="noiserng_info_gather">相机、麦克风、加速度计、陀螺仪、磁力计各取读数最低的一两位，按固定长度分块，没通过检测的块换成零。其余的源只掺入，不计入。</string>
+    <string name="noiserng_info_compress">Toeplitz 哈希，把全部块压成 256&#160;位。只要还剩一个通过检测的块没被截获，结果就和真随机几乎没有差别。种子公开，随应用发布。</string>
+    <string name="noiserng_info_mix">哈希再异或 256&#160;位系统随机数。系统随机数可靠时，就算传感器全被控制，也左右不了结果。</string>
+    <string name="noiserng_info_reduce">把 256&#160;位当成一个整数，除以可能的结果数，取余数。各个结果的概率相差不超过 2⁻²⁵⁶。</string>
+    <string name="noiserng_info_proof">后三步的结论用 Lean&#160;4 证明过，由程序逐步检查，在源代码的 proofs 目录里。前提是每个通过检测的块至少有 512&#160;位熵，这来自统计估计，没有证明。手机系统和传感器本身也不在证明范围内。</string>
     <string name="noiserng_info_caution">没有经过安全认证。系统被入侵时，结果会被直接读走。</string>
     <string name="noiserng_info_label_proof">证明</string>
 
@@ -24,8 +24,6 @@
         <item>混入</item>
         <item>取余</item>
     </string-array>
-    <string name="noiserng_step_assumed">假设</string>
-    <string name="noiserng_step_proved">已证明</string>
     <string name="noiserng_step_replay">重放这一步</string>
     <!-- 正在算的时候，每一步在做什么 -->
     <string name="noiserng_doing_gather">读取各个源的噪声</string>
@@ -33,8 +31,8 @@
     <string name="noiserng_doing_mix">异或系统随机数</string>
     <string name="noiserng_doing_reduce">密钥 ÷ %1$s，取余数</string>
     <string name="noiserng_doing_reduce_many">密钥连续取余</string>
-    <!-- 点开某一步时，那一步的假设或结论 -->
-    <string name="noiserng_claim_gather">假设每块至少有 512&#160;位熵</string>
+    <!-- 点开某一步时，那一步保证了什么 -->
+    <string name="noiserng_claim_gather">每块按至少 512&#160;位熵算</string>
     <string name="noiserng_claim_compress">剩一个源没被截获，就算不出</string>
     <string name="noiserng_claim_mix">传感器全被控制，也左右不了</string>
     <string name="noiserng_claim_reduce">每种结果的概率几乎相等</string>
