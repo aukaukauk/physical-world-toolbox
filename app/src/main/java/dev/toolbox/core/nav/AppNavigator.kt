@@ -55,6 +55,9 @@ interface AppNavigator {
      */
     fun openBleFinder(address: String)
 
+    /** 打开硬件体检的「声音」那一栏。只看硬件用 `openTool(ToolId.HARDWARE_CHECK)`。 */
+    fun openSoundCheck()
+
     /** 连接 [address]（`AA:BB:CC:DD:EE:FF` 形式）这台蓝牙设备；[name] 是广播里的名称，当页面标题。地址不合法时什么也不做。 */
     fun openBleLink(address: String, name: String?)
 
@@ -75,6 +78,7 @@ interface AppNavigator {
             override fun openRecord(id: String) = Unit
             override fun openBleFinder(address: String) = Unit
             override fun openBleLink(address: String, name: String?) = Unit
+            override fun openSoundCheck() = Unit
         }
     }
 }
@@ -109,6 +113,8 @@ internal class NavControllerNavigator(
     override fun openVisibleTools() = go(Routes.SETTINGS_TOOLS)
 
     override fun openHomeTiles(slot: Int) = go(Routes.homeTiles(slot))
+
+    override fun openSoundCheck() = go(Routes.HARDWARE_CHECK_SOUND)
 
     override fun openAbout() = go(Routes.SETTINGS_ABOUT)
 

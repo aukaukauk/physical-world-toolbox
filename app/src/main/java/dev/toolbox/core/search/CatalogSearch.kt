@@ -76,10 +76,12 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter")
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")
     ToolId.IR_SHUTTER -> listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse")
-    ToolId.AUDIO_CHECK -> listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound")
     ToolId.INPUT_TEST -> listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard")
     ToolId.NOISE_RNG -> listOf("真随机数", "随机数发生器", "熵源", "抽签", "抓阄", "点名", "TRNG", "entropy", "random number", "random generator")
-    ToolId.HARDWARE_CHECK -> listOf("体检", "硬件检测", "自检", "本机不支持", "隐藏的工具", "hardware check", "self test", "compatibility")
+    ToolId.HARDWARE_CHECK -> listOf(
+        "体检", "硬件检测", "自检", "本机不支持", "隐藏的工具", "hardware check", "self test", "compatibility",
+        "声学", "扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound",
+    )
 }
 
 /** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把「综合」这一类都找出来。 */

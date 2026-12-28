@@ -15,7 +15,7 @@ class VibrationSensitivityTest {
             setOf(
                 // 麦克风
                 ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM, ToolId.ACOUSTIC_STOPWATCH,
-                ToolId.AUDIO_CHECK, ToolId.NOISE_RNG,
+                ToolId.NOISE_RNG,
                 // 加速度计、陀螺仪、旋转向量、计步
                 ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ToolId.LEVEL, ToolId.GYRO_ANGLE,

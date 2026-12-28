@@ -324,15 +324,13 @@
 
     <!-- 工具：设备本体 -->
     <string name="tool_hardware_check">硬件体检</string>
-    <string name="tool_hardware_check_blurb">本机支持哪些工具</string>
+    <string name="tool_hardware_check_blurb">本机硬件与频响</string>
     <string name="tool_battery">充电与电池</string>
     <string name="tool_battery_blurb">电压电流功率与温度</string>
     <string name="tool_usb">USB</string>
     <string name="tool_usb_blurb">串口与 UVC 摄像头</string>
     <string name="tool_sensor_list">全传感器列表</string>
     <string name="tool_sensor_list_blurb">含厂商私有传感器</string>
-    <string name="tool_audio_check">声学硬件体检</string>
-    <string name="tool_audio_check_blurb">实际频响与近超声</string>
     <string name="tool_input_test">手柄与键盘</string>
     <string name="tool_input_test_blurb">摇杆按键与震动</string>
 </resources>

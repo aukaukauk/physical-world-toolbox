@@ -141,6 +141,22 @@ class AcousticHardwareReader(context: Context) {
     }
 }
 
+/** 麦克风在机身正面的位置：从左往右、从下往上都是 0..1。 */
+data class MicSpot(val x: Float, val y: Float) {
+    val side: MicSide
+        get() = when {
+            y >= 2f / 3 -> MicSide.TOP
+            y <= 1f / 3 -> MicSide.BOTTOM
+            else -> MicSide.MIDDLE
+        }
+}
+
+enum class MicSide(@StringRes val label: Int) {
+    TOP(R.string.audiocheck_side_top),
+    MIDDLE(R.string.audiocheck_side_middle),
+    BOTTOM(R.string.audiocheck_side_bottom),
+}
+
 /** 麦克风信息的文字：枚举换成文案资源，数字格式化。null 表示「厂商未提供」。纯函数，单元测试覆盖。 */
 object MicSpecFormat {
     private const val MINUS = '−'
@@ -192,6 +208,27 @@ object MicSpecFormat {
         AudioDeviceInfo.TYPE_TELEPHONY -> R.string.audiocheck_type_telephony
         else -> R.string.audiocheck_type_other
     }
+
+    /** 机身自带的麦克风，最多 [MAX_LISTED] 颗。 */
+    fun builtIn(microphones: List<MicSpec>?): List<MicSpec> =
+        microphones.orEmpty().filter { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }.take(MAX_LISTED)
+
+    /**
+     * 麦克风在机身正面的位置，机身大小用屏幕的 [width] × [height]（米）近似。
+     * 没给坐标、三个分量全是 0（厂商没填）、或者落在机身外面很远（单位填错）时为 null。
+     */
+    fun spot(mic: MicSpec, width: Float, height: Float): MicSpot? {
+        if (position(mic.x, mic.y, mic.z) == null || width <= 0f || height <= 0f) return null
+        if (mic.x == MicSpec.UNKNOWN_FLOAT || mic.y == MicSpec.UNKNOWN_FLOAT) return null
+        if (mic.x == 0f && mic.y == 0f && mic.z == 0f) return null
+        val x = mic.x / width
+        val y = mic.y / height
+        if (x !in SPOT_RANGE || y !in SPOT_RANGE) return null
+        return MicSpot(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+    }
+
+    /** 屏幕比机身小一圈，超出一点还算在机身上。 */
+    private val SPOT_RANGE = -0.2f..1.25f
 
     /** 坐标（米）：「0.012, 0.150, 0.004」；三个分量都是「未知」值时为 null。 */
     fun position(x: Float, y: Float, z: Float): String? {

@@ -4,6 +4,8 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.settings.MemoryAppSettings
+import dev.toolbox.core.settings.MemoryToolOptions
+import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.source.HardwareInventory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -123,5 +125,52 @@ class CheckupModelTest {
         assertFalse(settings.onboarded)
         vm.finish()
         assertTrue(settings.onboarded)
+    }
+
+    // ── 图标格子 ──
+
+    @Test
+    fun `every hardware that tools need has a cell, except computed and vendor sensors`() {
+        val used = buildCheckupReport(ToolCatalog, everything).groups.flatMap { it.items }.map { it.hardware }.toSet()
+        val shown = HardwareCell.entries.flatMap { it.anyOf }.toSet()
+        val folded = setOf(
+            Hardware.LINEAR_ACCELERATION, Hardware.GRAVITY, Hardware.ROTATION_VECTOR, Hardware.VENDOR_SENSORS, Hardware.NFC_HCE,
+        )
+        assertEquals(emptySet<Hardware>(), used - shown - folded)
+        assertEquals("没有工具用到的硬件不该占一格", emptySet<Hardware>(), shown - used)
+    }
+
+    @Test
+    fun `a cell counts as present when any of its hardware is`() {
+        val cells = buildCheckupReport(ToolCatalog, setOf(Hardware.BLUETOOTH_LE)).cells().toMap()
+        assertEquals(true, cells[HardwareCell.BLUETOOTH])
+        assertEquals(false, cells[HardwareCell.NFC])
+        assertEquals(HardwareCell.entries.toSet(), cells.keys)
+    }
+
+    // ── 硬件 / 声音 ──
+
+    private fun page(hardware: Set<Hardware>, options: ToolOptions, openSound: Boolean = false) =
+        CheckupViewModel(ToolCatalog, HardwareInventory(hardware), MemoryAppSettings(), options, openSound)
+
+    @Test
+    fun `the last tab is remembered and a direct link does not overwrite it`() {
+        val options = MemoryToolOptions()
+        assertEquals(CheckupTab.HARDWARE, page(everything, options).tab.value)
+        assertEquals(CheckupTab.SOUND, page(everything, options, openSound = true).tab.value)
+        assertEquals(CheckupTab.HARDWARE, page(everything, options).tab.value)
+        page(everything, options).selectTab(CheckupTab.SOUND)
+        assertEquals(CheckupTab.SOUND, page(everything, options).tab.value)
+    }
+
+    @Test
+    fun `without a microphone or speaker there is no sound tab`() {
+        val options = MemoryToolOptions()
+        page(everything, options).selectTab(CheckupTab.SOUND)
+        for (lacking in listOf(Hardware.MICROPHONE, Hardware.SPEAKER)) {
+            val vm = page(everything - lacking, options, openSound = true)
+            assertFalse(vm.hasSound)
+            assertEquals(CheckupTab.HARDWARE, vm.tab.value)
+        }
     }
 }

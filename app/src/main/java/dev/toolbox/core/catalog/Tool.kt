@@ -36,7 +36,7 @@ enum class ToolId {
 
     // 设备本体
     BATTERY, USB, SENSOR_LIST,
-    AUDIO_CHECK, INPUT_TEST, NOISE_RNG, HARDWARE_CHECK,
+    INPUT_TEST, NOISE_RNG, HARDWARE_CHECK,
 }
 
 /**

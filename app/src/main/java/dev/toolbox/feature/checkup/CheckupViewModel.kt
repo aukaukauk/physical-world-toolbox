@@ -2,9 +2,14 @@ package dev.toolbox.feature.checkup
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.settings.AppSettings
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.HardwareInventory
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,15 +18,40 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 设备本体里的「硬件体检」页：报告是启动时查好的，另外看一眼缺硬件的工具现在显示不显示。 */
+/**
+ * 设备本体里的「硬件体检」页：报告是启动时查好的，另外看一眼缺硬件的工具现在显示不显示。
+ * 「声音」那一栏的测量在 `AudioCheckViewModel`。
+ *
+ * @param openSound 从电波钟对时进来：直接打开「声音」，不改记住的那一栏。
+ */
 class CheckupViewModel(
     catalog: ToolCatalog,
     hardware: HardwareInventory,
     settings: AppSettings,
+    private val options: ToolOptions = ToolOptions.None,
+    openSound: Boolean = false,
 ) : ViewModel() {
     val report: CheckupReport = buildCheckupReport(catalog, hardware.present)
 
     val preferences: StateFlow<AppPreferences> = settings.preferences
+
+    /** 有扬声器和麦克风才有「声音」那一栏。 */
+    val hasSound: Boolean = hardware.has(Hardware.SPEAKER) && hardware.has(Hardware.MICROPHONE)
+
+    private val _tab = MutableStateFlow(
+        when {
+            !hasSound -> CheckupTab.HARDWARE
+            openSound -> CheckupTab.SOUND
+            else -> options.choice(OptionKey.VIEW, CheckupTab.HARDWARE)
+        },
+    )
+    val tab: StateFlow<CheckupTab> = _tab.asStateFlow()
+
+    fun selectTab(tab: CheckupTab) {
+        if (!hasSound) return
+        _tab.value = tab
+        options.put(OptionKey.VIEW, tab)
+    }
 }
 
 /**
