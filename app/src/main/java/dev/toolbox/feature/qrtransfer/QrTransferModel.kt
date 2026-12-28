@@ -94,11 +94,14 @@ data class SendUiState(
     val nameBytes: Int
         get() = if (kind == PayloadKind.FILE) file?.let { safeFileName(it.name).toByteArray(Charsets.UTF_8).size } ?: 0 else 0
 
+    private val maxBytes: Int
+        get() = if (kind == PayloadKind.TEXT) TransferContainer.MAX_TEXT_BYTES else TransferContainer.MAX_DATA_BYTES
+
     val status: SendStatus
         get() = when {
             kind == PayloadKind.FILE && fileIssue == FileIssue.TOO_LARGE -> SendStatus.TOO_LARGE
             dataBytes == null -> SendStatus.EMPTY
-            dataBytes!! > TransferContainer.MAX_DATA_BYTES -> SendStatus.TOO_LARGE
+            dataBytes!! > maxBytes -> SendStatus.TOO_LARGE
             else -> SendStatus.READY
         }
 
@@ -267,7 +270,7 @@ object QrTransferFormat {
     const val TEXT_PREVIEW_CHARS = 2000
 
     /**
-     * 「512 B」「86.4 KB」「256 KB」，和记录页同一套写法（1000 进位）。数和单位之间是不换行空格，
+     * 「512 B」「86.4 KB」「1.0 MB」，和记录页同一套写法（1000 进位）。数和单位之间是不换行空格，
      * 放进一句话里折行时不会把单位单独甩到下一行。
      */
     fun bytes(bytes: Int): String = RecordFormat.bytes(bytes.toLong()).replace(' ', '\u00A0')

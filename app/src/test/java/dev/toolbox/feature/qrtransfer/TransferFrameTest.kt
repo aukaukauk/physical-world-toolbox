@@ -40,11 +40,11 @@ class TransferFrameTest {
     }
 
     @Test
-    fun `largest transfer fits the frame limits at every density`() {
-        for (density in Density.entries) {
-            val k = TransferFrame.blockCount(TransferFrame.MAX_STREAM, density.blockSize)
+    fun `largest transfer fits the frame limits with every code`() {
+        for (blockSize in Density.entries.map { it.blockSize } + SendUiState(code = CodeKind.DOTS).blockSize) {
+            val k = TransferFrame.blockCount(TransferFrame.MAX_STREAM, blockSize)
             assertTrue(k <= TransferFrame.MAX_K)
-            assertNotNull(TransferFrame.parse(TransferFrame(1, k, TransferFrame.MAX_STREAM, 0, ByteArray(density.blockSize)).toBytes()))
+            assertNotNull(TransferFrame.parse(TransferFrame(1, k, TransferFrame.MAX_STREAM, 0, ByteArray(blockSize)).toBytes()))
         }
     }
 
@@ -89,6 +89,10 @@ class TransferFrameTest {
     fun `too much data is not packed`() {
         assertNull(TransferContainer.pack(TransferContent.File("big", ByteArray(TransferContainer.MAX_DATA_BYTES + 1))))
         assertNotNull(TransferContainer.pack(TransferContent.File("big", ByteArray(TransferContainer.MAX_DATA_BYTES))))
+        // 文字的上限小一些
+        val text = "a".repeat(TransferContainer.MAX_TEXT_BYTES)
+        assertNotNull(TransferContainer.pack(TransferContent.Text(text)))
+        assertNull(TransferContainer.pack(TransferContent.Text(text + "a")))
     }
 
     @Test

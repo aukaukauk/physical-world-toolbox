@@ -34,7 +34,8 @@ class QrTransferModelTest {
     fun `sizes and rates are formatted with a dot`() {
         assertEquals("86.4\u00A0KB", QrTransferFormat.bytes(86_400))
         assertEquals("512\u00A0B", QrTransferFormat.bytes(512))
-        assertEquals("256\u00A0KB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
+        assertEquals("1.0\u00A0MB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
+        assertEquals("256\u00A0KB", QrTransferFormat.bytes(TransferContainer.MAX_TEXT_BYTES))
         assertEquals("3.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.MEDIUM.blockSize, 8)))
         assertEquals("1.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.SMALL.blockSize, 8)))
         assertEquals("6.5", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.LARGE.blockSize, 8)))
@@ -49,7 +50,9 @@ class QrTransferModelTest {
         assertEquals(SendUiState.SAMPLE_TEXT, SendUiState(text = " \n", textBytes = 2).sendText)
         assertEquals("hi", SendUiState(text = "hi", textBytes = 2).sendText)
         assertEquals(SendStatus.EMPTY, SendUiState(kind = PayloadKind.FILE).status)
-        assertEquals(SendStatus.TOO_LARGE, SendUiState(text = "x", textBytes = TransferContainer.MAX_DATA_BYTES + 1).status)
+        assertEquals(SendStatus.READY, SendUiState(text = "x", textBytes = TransferContainer.MAX_TEXT_BYTES).status)
+        assertEquals(SendStatus.TOO_LARGE, SendUiState(text = "x", textBytes = TransferContainer.MAX_TEXT_BYTES + 1).status)
+        assertEquals(SendStatus.READY, SendUiState(kind = PayloadKind.FILE, file = PickedFile("a", TransferContainer.MAX_DATA_BYTES)).status)
         assertEquals(
             SendStatus.TOO_LARGE,
             SendUiState(kind = PayloadKind.FILE, file = PickedFile("big", 0), fileIssue = FileIssue.TOO_LARGE).status,
@@ -68,7 +71,7 @@ class QrTransferModelTest {
         assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = "abc", textBytes = 3)))
         assertEquals(
             ContentNote.TEXT_TOO_LARGE,
-            contentNote(SendUiState(text = "x", textBytes = TransferContainer.MAX_DATA_BYTES + 1)),
+            contentNote(SendUiState(text = "x", textBytes = TransferContainer.MAX_TEXT_BYTES + 1)),
         )
         val file = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 10))
         assertEquals(ContentNote.FILE_SIZE, contentNote(file))

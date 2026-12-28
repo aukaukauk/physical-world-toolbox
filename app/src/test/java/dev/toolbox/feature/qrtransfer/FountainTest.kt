@@ -124,4 +124,20 @@ class FountainTest {
         val (out, _) = decodeWith(data, 16, generateSequence(0L) { it + 1 })
         assertArrayEquals(data, out)
     }
+
+    @Test
+    fun `the largest file survives losing a third of the frames`() {
+        val data = Random(4).nextBytes(TransferContainer.MAX_DATA_BYTES)
+        val stream = TransferContainer.pack(TransferContent.File("big.bin", data))!!
+        val encoder = FountainEncoder(stream, SendUiState(code = CodeKind.DOTS).blockSize, 9)
+        val decoder = FountainDecoder(encoder.k, encoder.blockSize, 9)
+        var seq = 0L
+        while (!decoder.complete) {
+            if (seq % 3 != 0L) decoder.offer(seq, encoder.payload(seq))
+            seq++
+            assertTrue(seq < encoder.k * 2L)
+        }
+        val content = TransferContainer.unpack(decoder.solve(stream.size)) as TransferContent.File
+        assertArrayEquals(data, content.data)
+    }
 }
