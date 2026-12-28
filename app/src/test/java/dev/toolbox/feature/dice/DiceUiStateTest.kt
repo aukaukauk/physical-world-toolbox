@@ -89,6 +89,64 @@ class DiceUiStateTest {
     }
 
     @Test
+    fun `undo walks back through throws and changes`() {
+        val first = state(DieKind.D6, DieKind.D6).thrown(null, 1f, Rolls(4, 1)).stopped(1)
+        val second = first.thrown(null, 1f, Rolls(0, 0)).stopped(2)
+        val more = second.add(DieKind.D20)
+        assertEquals(listOf(1, 1), more.undone().dice.map { it.face })
+        val back = more.undone().undone()
+        assertEquals(first.dice, back.dice)
+        assertEquals(7, back.total)
+        assertEquals(1, back.lastThrow?.number)
+        // 撤回以后再掷是新的一把，不和撤掉的第 2 把混
+        assertEquals(3, back.thrown(null, 1f, Rolls(2, 2)).lastThrow?.number)
+        // 一直退到什么都没有，再退也没事
+        val empty = back.undone().undone().undone()
+        assertTrue(empty.dice.isEmpty())
+        assertFalse(empty.canUndo)
+        assertEquals(empty, empty.undone())
+    }
+
+    @Test
+    fun `undo brings back a cleared tray with its number`() {
+        val s = state(DieKind.D8).changeModifier(5).thrown(null, 1f, Rolls(6)).stopped(1)
+        val back = s.cleared().undone()
+        assertEquals(12, back.total)
+        assertEquals(5, back.modifier)
+        // 平时加减的数不跟着撤
+        assertEquals(6, s.add(DieKind.D4).changeModifier(1).undone().modifier)
+        // 没什么可清的时候不算一步
+        assertFalse(DiceUiState().cleared().canUndo)
+    }
+
+    @Test
+    fun `undo while rolling stops at the last seen result`() {
+        val s = state(DieKind.D6).thrown(null, 1f, Rolls(3)).stopped(1)
+        val again = s.thrown(null, 1f, Rolls(0)).thrown(null, 1f, Rolls(1))
+        val back = again.undone()
+        assertEquals(DicePhase.RESTING, back.phase)
+        assertEquals(4, back.total)
+        assertEquals(back, back.stopped(3))
+    }
+
+    @Test
+    fun `holding is not a step`() {
+        var s = state(DieKind.D6).thrown(null, 1f, Rolls(3)).stopped(1).add(DieKind.D6)
+        s = s.toggleHeld(s.dice[0].id).undone()
+        assertEquals(1, s.dice.size)
+        assertTrue(s.dice[0].held)
+    }
+
+    @Test
+    fun `the page opens with nothing to undo`() {
+        assertFalse(DiceUiState.restore("0,3,0,0,0,0,0", 2, DicePick.SUM).canUndo)
+        var s = DiceUiState()
+        repeat(DiceUiState.MAX_STEPS + 20) { s = s.add(DieKind.D6).let { t -> t.remove(t.dice[0].id) } }
+        repeat(DiceUiState.MAX_STEPS) { s = s.undone() }
+        assertFalse(s.canUndo)
+    }
+
+    @Test
     fun `saved dice come back without numbers`() {
         val s = state(DieKind.D8, DieKind.D6, DieKind.D6, DieKind.D100)
         assertEquals("0,2,1,0,0,0,1", s.savedDice())

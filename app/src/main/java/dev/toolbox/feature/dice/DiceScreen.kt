@@ -1,5 +1,6 @@
 package dev.toolbox.feature.dice
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PlainStepper
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -89,6 +91,7 @@ fun DiceRoute(nav: AppNavigator) {
             onModifier = vm::changeModifier,
             onPick = vm::select,
             onClear = vm::clear,
+            onUndo = vm::undo,
         )
     }
     DiceScreen(state, actions)
@@ -106,6 +109,7 @@ class DiceActions(
     val onModifier: (delta: Int) -> Unit,
     val onPick: (DicePick) -> Unit,
     val onClear: () -> Unit,
+    val onUndo: () -> Unit,
 )
 
 /**
@@ -133,7 +137,7 @@ fun DiceScreen(state: DiceUiState, actions: DiceActions) {
                     )
                 },
                 secondary = {
-                    SecondaryActionButton(stringResource(R.string.dice_clear), actions.onClear, enabled = state.canClear)
+                    SecondaryActionButton(stringResource(R.string.dice_undo), actions.onUndo, enabled = state.canUndo)
                 },
             )
         },
@@ -221,6 +225,19 @@ private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
                 color = category.onContainerSecondary,
                 // 和大字的字形左边对齐
                 modifier = Modifier.padding(start = 3.dp),
+            )
+        }
+        // 离「撤回」远远的，免得两个按错；半透明，不和结果抢
+        AnimatedVisibility(
+            visible = state.canClear,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 16.dp),
+            enter = ToolboxTheme.motion.fadeEnter(),
+            exit = ToolboxTheme.motion.fadeExit(),
+        ) {
+            SmallPillButton(
+                stringResource(R.string.dice_clear),
+                actions.onClear,
+                containerColor = ToolboxTheme.colors.card.copy(alpha = 0.5f),
             )
         }
     }
@@ -380,7 +397,7 @@ private const val DOCK_SPENT = 0.6f
 
 @Composable
 private fun DicePreviewFrame(state: DiceUiState) = ToolboxTheme(reducedMotion = true) {
-    DiceScreen(state, DiceActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}))
+    DiceScreen(state, DiceActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}))
 }
 
 private fun rolled(vararg dice: Pair<DieKind, Int>, held: Set<Int> = emptySet()) =

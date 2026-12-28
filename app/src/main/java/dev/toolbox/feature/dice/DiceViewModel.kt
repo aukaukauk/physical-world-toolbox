@@ -101,6 +101,11 @@ class DiceViewModel(
         options.put(OptionKey.MODIFIER, 0)
     }
 
+    fun undo() {
+        changeDice { it.undone() }
+        options.put(OptionKey.MODIFIER, session.value.modifier)
+    }
+
     fun toggleHeld(id: Int) = session.update { it.toggleHeld(id) }
 
     fun changeModifier(delta: Int) {
