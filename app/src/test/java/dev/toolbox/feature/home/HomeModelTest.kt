@@ -1,23 +1,16 @@
 package dev.toolbox.feature.home
 
-import android.hardware.Sensor
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
-import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
-import dev.toolbox.core.source.RawSensor
-import dev.toolbox.core.source.ReportingMode
-import dev.toolbox.core.source.SensorHardwareInfo
-import dev.toolbox.core.source.SensorListing
 import dev.toolbox.feature.compass.CompassMath
 import dev.toolbox.feature.level.LevelMath
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,9 +29,8 @@ class HomeModelTest {
     }
 
     @Test
-    fun `search bar shows only on tools and sources`() {
-        assertEquals(listOf(HomeTab.TOOLS, HomeTab.SOURCES), HomeTab.entries.filter { it.showsSearchBar })
-        assertFalse(HomeTab.RECORDS.showsSearchBar)
+    fun `search bar shows only on tools`() {
+        assertEquals(listOf(HomeTab.TOOLS), HomeTab.entries.filter { it.showsSearchBar })
     }
 
     @Test
@@ -218,170 +210,5 @@ class HomeModelTest {
         assertEquals(R.string.home_point_n, HomeFormat.compassPoint(337.5f))
         assertEquals(R.string.home_point_n, HomeFormat.compassPoint(359.9f))
         assertEquals(R.string.home_point_w, HomeFormat.compassPoint(-90f))
-    }
-
-    // ── 数据源页签：上半部分 ──
-
-    @Test
-    fun `home source rows follow the design order and mark pending ones`() {
-        val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
-        assertEquals(DataSourceId.homeList, rows.map { it.source })
-        val kinds = rows.associate { it.source to it.kind }
-        listOf(
-            DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD,
-            DataSourceId.LIGHT, DataSourceId.PRESSURE,
-        ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
-        assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
-        assertEquals(HomeSourceRow.Kind.CELLULAR, kinds[DataSourceId.CELLULAR])
-        assertEquals(HomeSourceRow.Kind.WIFI, kinds[DataSourceId.WIFI])
-        assertEquals(HomeSourceRow.Kind.GNSS_MEASUREMENTS, kinds[DataSourceId.GNSS_MEASUREMENTS])
-        assertEquals(HomeSourceRow.Kind.STATIC, kinds[DataSourceId.VENDOR_SENSORS])
-        // 待做的不可点，其余都可点（麦克风、GNSS 原始观测量点进去由数据源页处理权限）
-        assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
-    }
-
-    @Test
-    fun `vendor group row is a clickable static count without a sparkline`() {
-        val row = HomeSourceRow.of(listOf(DataSourceId.VENDOR_SENSORS), vendorSensorCount = 3).single()
-        assertEquals(HomeSourceRow.Kind.STATIC, row.kind)
-        assertEquals(3, row.count)
-        assertTrue(row.clickable)
-        assertFalse(row.live)
-        // 传感器、麦克风、Wi-Fi、蜂窝、GNSS 原始观测量订阅、画迷你曲线；厂商私有这一组只是个数
-        val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
-        val liveKinds = setOf(
-            HomeSourceRow.Kind.SENSOR, HomeSourceRow.Kind.MICROPHONE, HomeSourceRow.Kind.WIFI, HomeSourceRow.Kind.CELLULAR,
-            HomeSourceRow.Kind.GNSS_MEASUREMENTS,
-        )
-        assertEquals(
-            rows.filter { it.kind in liveKinds },
-            rows.filter { it.live },
-        )
-        assertTrue(rows.filter { it.kind != HomeSourceRow.Kind.STATIC }.all { it.count == null })
-    }
-
-    @Test
-    fun `vendor group row disappears when this phone has none`() {
-        // 本机没有厂商私有传感器：硬件清单里没有这一组，首页不出这一行
-        val none = inventoryOf(raw(Sensor.TYPE_ACCELEROMETER, "Accel"))
-        assertFalse(DataSourceId.VENDOR_SENSORS in none.homeSources)
-        val some = inventoryOf(
-            raw(Sensor.TYPE_ACCELEROMETER, "Accel"),
-            raw(65_571, "Vendor thing", stringType = "com.vendor.sensor.thing"),
-        )
-        val row = HomeSourceRow.of(some.homeSources, some.vendorSensorCount).single { it.source == DataSourceId.VENDOR_SENSORS }
-        assertEquals(1, row.count)
-    }
-
-    @Test
-    fun `gnss measurement row shows a whole number of observations`() {
-        assertEquals("41", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 41f))
-        assertEquals("0", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 0f))
-        // 其余照数据源页的精度
-        assertEquals("1013.2", HomeFormat.source(DataSourceId.PRESSURE, 1013.2f))
-    }
-
-    @Test
-    fun `non-sensor sources without a reading are shown as pending`() {
-        // 卫星定位不在新稿的列表里；万一出现，首页也没有办法读它
-        assertEquals(HomeSourceRow.Kind.PENDING, HomeSourceRow.of(listOf(DataSourceId.GNSS)).single().kind)
-    }
-
-    @Test
-    fun `wifi and cellular rows show whole dBm`() {
-        assertEquals("−58", HomeFormat.source(DataSourceId.WIFI, -58f))
-        assertEquals("−97", HomeFormat.source(DataSourceId.CELLULAR, -97f))
-        assertEquals("−38.4", HomeFormat.source(DataSourceId.MICROPHONE, -38.4f))
-    }
-
-    @Test
-    fun `home source rows only list what this phone has`() {
-        val inventory = HardwareInventory(setOf(Hardware.ACCELEROMETER, Hardware.MICROPHONE, Hardware.WIFI))
-        assertEquals(
-            listOf(DataSourceId.ACCELEROMETER, DataSourceId.MICROPHONE, DataSourceId.WIFI),
-            HomeSourceRow.of(inventory.homeSources).map { it.source },
-        )
-    }
-
-    // ── 数据源页签：全部传感器 ──
-
-    private fun raw(
-        type: Int,
-        name: String,
-        default: Boolean = true,
-        mode: ReportingMode = ReportingMode.CONTINUOUS,
-        stringType: String = "android.sensor.$type",
-        vendor: String = "V",
-    ) = RawSensor(
-        type, stringType, name, vendor, false, mode, default,
-        SensorHardwareInfo(
-            name = name, vendor = vendor, version = 1, maximumRange = 10f, resolution = 0.1f,
-            powerMilliAmps = 0.1f, minDelayMicros = 5_000, reportingMode = mode, isWakeUp = false,
-            requestedPeriodMicros = 20_000, type = type, stringType = stringType,
-        ),
-    )
-
-    private fun inventoryOf(vararg raw: RawSensor): HardwareInventory {
-        val sensors = SensorListing.build(raw.toList())
-        val present = buildSet {
-            add(Hardware.ACCELEROMETER)
-            add(Hardware.LIGHT)
-            add(Hardware.GRAVITY)
-            add(Hardware.MICROPHONE)
-            if (sensors.any { it.isVendorPrivate }) add(Hardware.VENDOR_SENSORS)
-        }
-        return HardwareInventory(present, sensors)
-    }
-
-    @Test
-    fun `all sensors section skips the ones listed above and keeps the rest in order`() {
-        val inventory = inventoryOf(
-            raw(Sensor.TYPE_ACCELEROMETER, "Accel"),
-            raw(Sensor.TYPE_ACCELEROMETER, "Accel 2", default = false),
-            raw(Sensor.TYPE_LIGHT, "Light", mode = ReportingMode.ON_CHANGE),
-            raw(Sensor.TYPE_GRAVITY, "Gravity"),
-            raw(Sensor.TYPE_SIGNIFICANT_MOTION, "SMD", mode = ReportingMode.ONE_SHOT),
-            raw(65_571, "Vendor thing", stringType = "com.vendor.sensor.thing", mode = ReportingMode.ON_CHANGE),
-        )
-        val rows = HomeSourceRow.of(inventory.homeSources)
-        val list = SensorListUi.of(inventory, rows)
-
-        assertEquals(6, list.total)
-        // 加速度计、光线的默认实例已经在上面
-        assertEquals(2, list.listedAbove)
-        assertEquals(list.total, list.listedAbove + list.entries.size)
-        val keys = list.entries.map { it.key }
-        assertFalse(SourceKey.Builtin(DataSourceId.ACCELEROMETER) in keys)
-        assertFalse(SourceKey.Builtin(DataSourceId.LIGHT) in keys)
-        // 同类型的第二个实例、首页没有的标准类型、一次性的、厂商私有的都列出来，顺序和清单一样
-        assertEquals(inventory.sensors.filter { it.key in keys }, list.entries)
-        assertTrue(SourceKey.Builtin(DataSourceId.GRAVITY) in keys)
-        assertEquals("Vendor thing", list.entries.last().name)
-        assertEquals(1, list.vendorCount)
-        assertEquals(2, list.onChangeCount)
-    }
-
-    @Test
-    fun `all sensors section is empty without a sensor list`() {
-        val list = SensorListUi.of(HardwareInventory.EVERYTHING, HomeSourceRow.of(HardwareInventory.EVERYTHING.homeSources))
-        assertEquals(SensorListUi.EMPTY, list)
-    }
-
-    @Test
-    fun `sensor type text is the chinese name, else the raw string type, else the number`() {
-        val inventory = inventoryOf(
-            raw(Sensor.TYPE_GAME_ROTATION_VECTOR, "Game RV"),
-            raw(65_571, "Vendor thing", stringType = "  com.vendor.sensor.thing "),
-            raw(65_572, "Nameless", stringType = ""),
-            raw(99, "Future type", stringType = "android.sensor.future"),
-        )
-        val byName = inventory.sensors.associateBy { it.name }
-        assertEquals(
-            SensorTypeText.Known(R.string.sensor_type_game_rotation_vector),
-            SensorTypeText.of(byName.getValue("Game RV")),
-        )
-        assertEquals(SensorTypeText.Raw("com.vendor.sensor.thing"), SensorTypeText.of(byName.getValue("Vendor thing")))
-        assertEquals(SensorTypeText.Number(65_572), SensorTypeText.of(byName.getValue("Nameless")))
-        assertEquals(SensorTypeText.Raw("android.sensor.future"), SensorTypeText.of(byName.getValue("Future type")))
     }
 }

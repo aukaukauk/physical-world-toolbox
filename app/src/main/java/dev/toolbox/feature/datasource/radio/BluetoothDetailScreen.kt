@@ -8,8 +8,8 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -31,15 +31,16 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.feature.datasource.HeadPanel
+import dev.toolbox.feature.datasource.PartCards
+import dev.toolbox.feature.datasource.PartValue
+import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.toolChips
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
@@ -93,7 +94,7 @@ private fun openBluetoothSettings(context: Context) {
 }
 
 /**
- * 蓝牙数据源页（v2 稿 DataBt）：三格读数（附近设备、可连接、最强 dBm）、按信号排序的设备表、参照、
+ * 蓝牙数据源页：附近设备、可连接、最强 dBm、按信号排序的设备表、
  * 录制和「蓝牙扫描」。
  *
  * 没有权限时读数区换成权限提示（进入页面不自己弹系统对话框）；蓝牙关着时说明原因、给「打开蓝牙设置」，
@@ -118,10 +119,12 @@ fun BluetoothDetailScreen(
     onDismissRecording: () -> Unit = {},
 ) {
     val ready = state.present && permission.isReady
-    ToolScaffold(
-        title = stringResource(DataSourceId.BLUETOOTH.title),
+    val title = stringResource(DataSourceId.BLUETOOTH.title)
+    SourcePage(
+        title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.WIRELESS,
+        info = listOf(referenceRow(stringResource(R.string.source_bluetooth_reference))),
         bottomBar = if (ready) {
             {
                 RadioActionBar(
@@ -137,7 +140,6 @@ fun BluetoothDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
     ) {
         val rationale = stringResource(
             if (nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) R.string.bt_rationale_location else R.string.bt_rationale,
@@ -168,32 +170,33 @@ fun BluetoothDetailScreen(
             )
             state.scan == BleScanState.NO_PERMISSION -> StatusPanel(stringResource(R.string.datasource_blocked_title), rationale)
             else -> {
-                BluetoothTiles(state)
+                BluetoothHead(state, title)
                 BluetoothTable(state)
             }
         }
-        NoteBar(stringResource(R.string.source_bluetooth_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
 @Composable
-private fun BluetoothTiles(state: BluetoothDetailUiState) {
+private fun BluetoothHead(state: BluetoothDetailUiState, title: String) {
     val missing = stringResource(R.string.value_missing)
     val scanning = state.scan == BleScanState.SCANNING
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.bt_nearby),
-            value = if (scanning) state.total.toString() else missing,
-        )
-        ReadingCard(
-            label = stringResource(R.string.bt_connectable),
-            value = if (scanning) state.connectable.toString() else missing,
-        )
-        ReadingCard(
-            label = stringResource(R.string.bt_strongest),
-            value = state.strongestDbm?.takeIf { scanning }?.let { rssiText(it.toFloat()) } ?: missing,
-        )
-    }
+    HeadPanel(
+        title = title,
+        category = Category.WIRELESS,
+        gauge = SourceGauge.BLUETOOTH,
+        value = { if (scanning) state.total.toString() else missing },
+        unit = stringResource(R.string.bt_nearby),
+        gaugeValues = { null },
+    )
+    PartCards(
+        listOf(
+            PartValue(stringResource(R.string.bt_connectable), null) { if (scanning) state.connectable.toString() else missing },
+            PartValue(stringResource(R.string.bt_strongest), null) {
+                state.strongestDbm?.takeIf { scanning }?.let { rssiText(it.toFloat()) } ?: missing
+            },
+        ),
+    )
 }
 
 @Composable

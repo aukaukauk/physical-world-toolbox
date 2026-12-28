@@ -51,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -83,6 +82,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.sideways
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -388,19 +388,6 @@ private fun ScopeFullscreen(visible: Boolean, state: ScopeUiState, onExit: () ->
                 TimeAxisRow(timebase = state.timebase, status = status.axis, unitWidth = axisWidth)
             }
         }
-    }
-}
-
-/**
- * 把内容转 90°（顺时针）铺满：按交换了宽高的尺寸量内容，再转过来放回原来的框里。
- * 竖屏时内容就沿长边排；不转 Activity，所以进出全屏不会重建页面、不打断麦克风。
- */
-private fun Modifier.sideways(): Modifier = layout { measurable, constraints ->
-    val w = constraints.maxWidth
-    val h = constraints.maxHeight
-    val placeable = measurable.measure(Constraints.fixed(h, w))
-    layout(w, h) {
-        placeable.placeWithLayer((w - h) / 2, (h - w) / 2) { rotationZ = 90f }
     }
 }
 

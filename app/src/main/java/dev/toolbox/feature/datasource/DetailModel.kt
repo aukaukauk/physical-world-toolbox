@@ -24,10 +24,19 @@ sealed interface DetailTitle {
     data class Raw(val text: String) : DetailTitle
 }
 
-/** 标题：枚举里的数据源用它的中文名；其余标准类型用类型的中文名；厂商私有和不认识的用系统名称。 */
-internal fun titleOf(key: SourceKey, typeInfo: SensorTypeInfo?): DetailTitle = when (key) {
-    is SourceKey.Builtin -> DetailTitle.Res(key.id.title)
-    is SourceKey.Sensor -> typeInfo?.let { DetailTitle.Res(it.title) } ?: DetailTitle.Raw(key.name)
+/** 标题：枚举里的数据源用列表上的短名；其余标准类型用类型的中文名；厂商私有和不认识的用系统给的名字（[shortSensorName]）。 */
+internal fun titleOf(key: SourceKey, typeInfo: SensorTypeInfo?, stringType: String = ""): DetailTitle = when (key) {
+    is SourceKey.Builtin -> DetailTitle.Res(key.id.shortTitle)
+    is SourceKey.Sensor -> typeInfo?.let { DetailTitle.Res(it.title) } ?: DetailTitle.Raw(shortSensorName(key.name, stringType))
+}
+
+/**
+ * 厂商私有传感器的短名字：字符串类型「com.vendor.sensor.amd_lite」去掉「sensor.」和它前面的，剩「amd_lite」。
+ * 没有按这种写法来的用系统名称 [name]。全名在资料卡的「型号」里。
+ */
+fun shortSensorName(name: String, stringType: String): String {
+    val tail = stringType.trim().substringAfter(".sensor.", "").trim()
+    return tail.ifEmpty { name.trim() }.ifEmpty { stringType.trim() }
 }
 
 /** 读不到读数的原因。页面照样显示名称和硬件信息，主读数区换成原因，不画曲线、不放底部按钮。 */
@@ -216,44 +225,28 @@ fun rateValue(hz: Float?, mode: ReportingMode): InfoValue {
 }
 
 /**
- * 键值格里哪些值太长、要占一整行（型号、厂商、字符串类型）。
+ * 哪几项放在页面的资料卡里：型号、厂商、采样率（不是持续上报的写上报方式）、量程、分辨率。
  *
- * @param length 显示出来的值有多宽（[displayWidth]）。
- * @param wideAt 超过这么宽就占整行。
+ * @param raw 看原始数组的页面（厂商私有、不认识的类型）：第三行是类型编号。
  */
-fun isWideValue(length: Int, wideAt: Int = WIDE_VALUE_CHARS): Boolean = length > wideAt
-
-/**
- * 键值格的顺序：占整行的长值（[isWideValue]）放在前面，其余保持原来的顺序跟在后面。
- * 返回各项的下标。排成几行由 `KeyValueGrid` 负责。纯函数，单元测试覆盖。
- *
- * @param lengths 每一项显示出来的值有多宽（[displayWidth]）。
- */
-fun infoOrder(lengths: List<Int>, wideAt: Int = WIDE_VALUE_CHARS): List<Int> {
-    val (wide, narrow) = lengths.indices.partition { isWideValue(lengths[it], wideAt) }
-    return wide + narrow
+fun cardFields(fields: List<InfoField>, raw: Boolean): List<InfoField> {
+    val continuous = fields.any { it.kind == InfoKind.REPORTING && it.value == InfoValue.Res(ReportingMode.CONTINUOUS.label) }
+    val order = listOfNotNull(
+        InfoKind.NAME, InfoKind.VENDOR, InfoKind.TYPE_NUMBER.takeIf { raw },
+        if (continuous) InfoKind.RATE else InfoKind.REPORTING,
+        InfoKind.RANGE, InfoKind.RESOLUTION,
+    )
+    return order.mapNotNull { kind -> fields.firstOrNull { it.kind == kind } }
 }
 
-/** 三列键值格里一格大约放得下十二个半角字符、六个汉字（14 sp，360 dp 宽）。 */
-const val WIDE_VALUE_CHARS = 12
+/** 图上不画、列在资料卡里的分量（未校准传感器的偏差估计、航向精度）。 */
+data class ExtraValue(val index: Int, @StringRes val meaning: Int?, val value: Float)
 
-/**
- * 文字大约占几个半角字符宽：汉字、全角标点（「、」）和其他中日韩字符算 2，其余算 1。
- * 「加速度计、陀螺仪」只有 8 个字符，但在三分之一宽里放不下，要按 16 算。
- */
-fun displayWidth(text: String): Int {
-    var width = 0
-    var i = 0
-    while (i < text.length) {
-        val cp = text.codePointAt(i)
-        width += if (cp >= CJK_START) 2 else 1
-        i += Character.charCount(cp)
-    }
-    return width
-}
+fun extraValues(layout: SensorLayout, values: List<Float>): List<ExtraValue> =
+    (layout.extrasFrom until values.size).map { ExtraValue(it, layout.cellMeanings.getOrNull(it), values[it]) }
 
-/** 从 CJK 部首补充开始，往后的中日韩文字、全角标点和全角字母都按两格宽算。 */
-private const val CJK_START = 0x2E80
+/** 一个分量一行时列几行，也是历史保存几个分量。 */
+fun laneCount(size: Int): Int = size.coerceIn(1, SensorLayouts.MAX_LANES)
 
 // ── 用到它的工具 ──
 
@@ -280,77 +273,7 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
     )
 }
 
-// ── 原始数组的格子 ──
-
-/**
- * 一个分量格。
- *
- * @property index 在 values 里的下标。
- * @property meaning 含义（类型表里有的话）。
- * @property bar 通道版式里格子下面的条：|v| / 数组里最大的 |v|，0..1；其余版式为 null。
- * @property line 非通道版式里这个分量在曲线上是第几条线（画线样）；不画时为 null。
- * @property selectable 能不能点来切换曲线（通道版式、且在 [SensorLayouts.MAX_CHANNELS] 之内）。
- */
-data class ValueCell(
-    val index: Int,
-    @StringRes val meaning: Int?,
-    val value: Float,
-    val bar: Float?,
-    val line: Int?,
-    val selectable: Boolean,
-    val selected: Boolean,
-)
-
-/** 默认只列出这么多格，其余点「展开全部」。 */
-const val COLLAPSED_CELLS = 16
-
-/**
- * 要逐格列出的分量。纯函数，单元测试覆盖。
- *
- * - 从 [SensorLayout.firstCell] 开始；数组变短时多的格子自然消失，选中的通道夹到最后一个。
- * - 超过 [COLLAPSED_CELLS] 个且没有展开时只给前 [COLLAPSED_CELLS] 个；选中的通道在后面时也带上它。
- */
-fun valueCells(layout: SensorLayout, values: List<Float>, selected: Int, expanded: Boolean): List<ValueCell> {
-    if (!layout.hasCells || values.size <= layout.firstCell) return emptyList()
-    val channel = effectiveChannel(selected, values.size)
-    val peak = if (layout.channelMode) values.maxOfOrNull { if (it.isFinite()) kotlin.math.abs(it) else 0f } ?: 0f else 0f
-    val all = (layout.firstCell until values.size).map { i ->
-        val v = values[i]
-        val selectable = layout.channelMode && i < SensorLayouts.MAX_CHANNELS
-        ValueCell(
-            index = i,
-            meaning = layout.cellMeanings.getOrNull(i),
-            value = v,
-            bar = if (layout.channelMode) {
-                if (peak > 0f && v.isFinite()) (kotlin.math.abs(v) / peak).coerceIn(0f, 1f) else 0f
-            } else {
-                null
-            },
-            line = if (!layout.channelMode && layout.chart == ChartKind.AXES && i < layout.chartAxes) i else null,
-            selectable = selectable,
-            selected = selectable && i == channel,
-        )
-    }
-    if (expanded || all.size <= COLLAPSED_CELLS) return all
-    val head = all.take(COLLAPSED_CELLS)
-    val sel = all.firstOrNull { it.selected }
-    return if (sel != null && sel !in head) head + sel else head
-}
-
-/** 选中的通道夹到数组范围、也夹到曲线能保存的通道数之内。 */
-fun effectiveChannel(selected: Int, size: Int): Int =
-    selected.coerceIn(0, (minOf(size, SensorLayouts.MAX_CHANNELS) - 1).coerceAtLeast(0))
-
-/** 曲线历史保存几个通道。 */
-fun channelCount(size: Int): Int = size.coerceIn(1, SensorLayouts.MAX_CHANNELS)
-
 // ── 页面状态 ──
-
-/** 页面上用户能改的东西：选中的通道、格子展没展开。 */
-data class DetailFlags(
-    val selectedChannel: Int = 0,
-    val cellsExpanded: Boolean = false,
-)
 
 /**
  * 传感器数据源页的状态。纯数据，预览可以直接构造。
@@ -360,9 +283,9 @@ data class DetailFlags(
  * @property blocker 读不到读数的原因；能读时为 null。
  * @property waiting 已经注册、但好一会儿没有收到任何读数（「变化时」的传感器读数一直不变）。
  * @property reading 最近一条读数；还没有时为 null。离开页面再回来时保留上一次的，直到新读数到来。
- * @property panel 主读数区（大数字、三轴数值、参照刻度条）用的平滑后的分量（见 [smoothingFor]）；
- *   这种传感器不平滑、或者还没有读数时为 null，主读数区用原始读数。格子和曲线总是原始读数。
- * @property fields 硬件信息格。
+ * @property panel 主读数区（大数字、三轴数值、小仪表）用的平滑后的分量（见 [smoothingFor]）；
+ *   这种传感器不平滑、或者还没有读数时为 null，主读数区用原始读数。图表总是原始读数。
+ * @property fields 硬件信息：常用的几项在资料卡里（[cardFields]），其余在说明卡里。
  */
 data class SensorDetailUiState(
     val title: DetailTitle,
@@ -375,22 +298,11 @@ data class SensorDetailUiState(
     val panel: List<Float>? = null,
     val fields: List<InfoField> = emptyList(),
     val tools: List<ToolChip> = emptyList(),
-    val flags: DetailFlags = DetailFlags(),
 ) {
     val readable: Boolean get() = blocker == null
 
     /** 主读数区显示的分量：平滑后的，不平滑时是原始读数。 */
     val panelValues: List<Float>? get() = panel ?: reading?.values
-
-    val cells: List<ValueCell>
-        get() = valueCells(layout, reading?.values.orEmpty(), flags.selectedChannel, flags.cellsExpanded)
-
-    /** 可以逐格列出的分量一共几个（用来写「展开全部 N 个」）。 */
-    val cellCount: Int
-        get() = if (layout.hasCells) (reading?.values?.size?.minus(layout.firstCell) ?: 0).coerceAtLeast(0) else 0
-
-    /** 曲线正在画的通道（通道版式）。 */
-    val channel: Int get() = effectiveChannel(flags.selectedChannel, reading?.values?.size ?: 0)
 }
 
 /** 一个传感器页面不随读数变化的部分，ViewModel 构造时定下来。 */
@@ -415,7 +327,6 @@ fun SensorStatic.reduce(
     status: SensorStatus?,
     reading: SensorReading?,
     waitedLong: Boolean,
-    flags: DetailFlags,
     panel: List<Float>? = null,
 ): SensorDetailUiState {
     val present = info != null
@@ -432,6 +343,5 @@ fun SensorStatic.reduce(
         panel = panel?.takeIf { live != null },
         fields = info?.let { sensorInfoFields(it, layout, kind, basedOn, live, showIdentity) }.orEmpty(),
         tools = tools,
-        flags = flags,
     )
 }

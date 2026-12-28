@@ -7,17 +7,18 @@ import dev.toolbox.core.catalog.PrimaryValue
 import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.ui.components.ChartRange
 import kotlin.math.sqrt
 
 /** 页面属于哪一套版式。 */
 enum class LayoutFamily {
-    /** v2 稿画了的九种传感器（默认实例）：按稿子的标签、精度、纵轴。 */
+    /** 常用的九种传感器（默认实例）：精度、纵轴各自定好。 */
     KNOWN,
 
     /** 其余标准类型（和已知类型的第二个实例）：按 [SensorTypes] 里的含义、单位排。 */
     GENERIC,
 
-    /** 厂商私有：系统名称做标题，原始数组逐格列出（DataVendor 稿）。 */
+    /** 厂商私有：系统名称做标题，原始数组一个分量一行。 */
     VENDOR,
 
     /** 不在类型表里的标准编号：和厂商私有一样只列原始数组，说明换一句。 */
@@ -26,58 +27,29 @@ enum class LayoutFamily {
 
 /** 主读数区显示什么。 */
 enum class PanelKind {
-    /** 前三个分量的合成值，右边列 X / Y / Z。 */
+    /** 前三个分量的合成值，下面列 X / Y / Z。 */
     MAGNITUDE,
 
-    /** 单位四元数的标量分量 w，右边列 x / y / z。 */
+    /** 单位四元数的标量分量 w，下面列 x / y / z。 */
     QUATERNION_W,
 
     /** 第一个分量。 */
     SCALAR,
 
-    /** 没有能代表整个读数的单个数：不显示主读数区，只列各分量。 */
+    /** 没有能代表整个读数的单个数：不显示主读数区，一个分量一行。 */
     NONE,
 }
 
-/** 曲线画哪几条线。 */
+/** 图表画什么。 */
 enum class ChartKind {
-    /** X、Y、Z 三条细线加合成值粗线。 */
-    AXES_WITH_MAGNITUDE,
-
-    /** 前 n 个分量（n = [SensorLayout.chartAxes]）；只有一个时是一条粗线。 */
+    /** 前 n 个分量画在一张图里（n = [SensorLayout.chartAxes]）；只有一个时是一条粗线。 */
     AXES,
 
     /** x、y、z 三条细线加 w 粗线。 */
     QUATERNION,
 
-    /** 点格子选一个通道，只画这一条。历史里保存全部通道，切换时不用重新积累。 */
-    CHANNEL,
-}
-
-/** 纵轴怎么定。 */
-sealed interface AxisPolicy {
-    /** 固定（稿子写死的，例如加速度计 −4 到 12）。 */
-    data class Fixed(val lo: Float, val hi: Float) : AxisPolicy
-
-    /** 光线：从 0 起，至少到 600 lux，超出时按 1 / 2 / 5 的整数往上放大。 */
-    data object Light : AxisPolicy
-
-    /** 气压：围绕当前值，至少 1.5 hPa 宽，两端取 0.5 的整数倍。 */
-    data object Pressure : AxisPolicy
-
-    /**
-     * 按数据取整到好读的刻度（1 / 2 / 2.5 / 5 × 10ⁿ）。
-     *
-     * @property minSpan 纵轴至少这么宽（单位已知时按 [SensorLayouts.minSpanFor] 给）：读数几乎不变时画成一条平线，
-     *   不把传感器的噪声放大成满屏锯齿。
-     */
-    data class Nice(val minSpan: Float = 0f) : AxisPolicy
-
-    /**
-     * 接近：−1 到量程 + 1（稿子是 −1 到 6，量程 5）。有的手机报的量程比实际「远」值小，
-     * 读数超出量程时上端跟着放大，不把线压在图表顶上。
-     */
-    data class Proximity(val maxRange: Float) : AxisPolicy
+    /** 各分量含义、大小都不一样，不能共用一根纵轴：一个分量一行，各画各的。 */
+    LANES,
 }
 
 /** 硬件信息里「量程」的写法。 */
@@ -92,59 +64,38 @@ enum class RangeStyle {
     PLAIN,
 }
 
-/** 「参照」下面的刻度条。 */
-enum class ScaleKind {
-    /** 0–20 m/s²，9.81 附近是正常范围。 */
-    ACCELERATION,
-
-    /** 0–120 μT，25–65 是地磁场的正常范围。 */
-    MAGNETIC,
-
-    /** 1 到 10 万 lux 的对数刻度，100–1000 是室内照明。 */
-    LIGHT,
-}
-
 /**
  * 一个传感器页面的版式。纯数据，由 [SensorLayouts.of] 按键和类型算出，单元测试覆盖。
  *
- * @property panelLabel 主读数区的小标签；[PanelKind.NONE] 时为 null。
  * @property number 主读数和右边各分量的小数位。
- * @property axisLabels 主读数区右边的分量名（最多 3 个，顺序同 values）。
- * @property chartAxes 曲线历史保存几个分量；[ChartKind.CHANNEL] 时按实际数组长度，这里是 0。
- * @property thickLegend 图例「粗线是 …」；没有粗线（或只有一条线）时为 null。
- * @property firstCell 从第几个分量开始逐格列出；[NO_CELLS] 表示不列。
+ * @property axisLabels 主读数区下面几张小卡的分量名（最多 3 个，顺序同 values）。
+ * @property chartAxes 曲线历史保存几个分量；[ChartKind.LANES] 时按实际数组长度，这里是 0。
+ * @property axis 纵轴的范围。
+ * @property extrasFrom 从第几个分量开始列在资料卡里（未校准的偏差估计这类图上不画的）；[NO_EXTRAS] 表示没有。
  * @property cellMeanings 各分量的含义（下标同 values），比数组短时多出来的只写 `values[i]`。
- * @property note 「参照」的文字；厂商私有和不认识的类型用深色说明卡，这里为 null。
- * @property proximityMaxRange 接近传感器的量程，用来写「5 表示远」和判断远近。
+ * @property note 说明卡里「参照」的文字；厂商私有和不认识的类型另有说法，这里为 null。
+ * @property proximityMaxRange 接近传感器的量程，说明卡里写「5 表示远」。
  */
 data class SensorLayout(
     val family: LayoutFamily,
     val known: DataSourceId?,
     val panel: PanelKind,
-    @StringRes val panelLabel: Int?,
     @StringRes val unit: Int?,
     val number: NumberStyle,
     val axisLabels: List<Int>,
     val chart: ChartKind,
     val chartAxes: Int,
-    val axis: AxisPolicy,
-    val referenceLines: List<Float>,
-    @StringRes val thickLegend: Int?,
-    val firstCell: Int,
+    val axis: ChartRange,
+    val extrasFrom: Int,
     val cellMeanings: List<Int>,
     @StringRes val note: Int?,
-    val scale: ScaleKind?,
     val rangeStyle: RangeStyle,
     val showTools: Boolean,
     val calibrationLabel: Boolean = false,
     val proximityMaxRange: Float? = null,
 ) {
-    val channelMode: Boolean get() = chart == ChartKind.CHANNEL
-
-    val hasCells: Boolean get() = firstCell != NO_CELLS
-
     companion object {
-        const val NO_CELLS = Int.MAX_VALUE
+        const val NO_EXTRAS = Int.MAX_VALUE
     }
 }
 
@@ -185,26 +136,10 @@ fun historyValues(layout: SensorLayout, values: FloatArray): FloatArray {
     return FloatArray(4) { if (it < values.size) values[it] else if (it == 3) w else Float.NaN }
 }
 
-/**
- * 接近传感器的远近。多数手机只报两档：近时报 0（或很小的值），远时报量程最大值。
- * 读数小于量程即为「近」；量程无效时判断不了，返回 null，界面只显示数值。
- */
-fun proximityIsNear(distance: Float, maximumRange: Float?): Boolean? {
-    if (maximumRange == null || !maximumRange.isFinite() || maximumRange <= 0f || !distance.isFinite()) return null
-    return distance < maximumRange
-}
-
-/** 刻度条上圆点的位置（0..1，未裁剪）。 */
-fun scalePosition(kind: ScaleKind, value: Float): Float = when (kind) {
-    ScaleKind.ACCELERATION -> value / 20f
-    ScaleKind.MAGNETIC -> value / 120f
-    ScaleKind.LIGHT -> kotlin.math.log10(value.coerceAtLeast(1f)) / 5f
-}
-
 object SensorLayouts {
 
-    /** 曲线最多保存多少个通道（厂商私有可能有几十个分量）。超出的格子照样显示，只是不能选来画曲线。 */
-    const val MAX_CHANNELS = 64
+    /** 一个分量一行时最多列几行；厂商私有的数组可能更长，后面的只在录制里有。 */
+    const val MAX_LANES = 64
 
     /** 和 [SensorTypes] 里的写法一致，判断「是不是单位四元数」。 */
     private val QUATERNION_AXES = listOf(R.string.axis_qx, R.string.axis_qy, R.string.axis_qz, R.string.axis_qw)
@@ -214,7 +149,7 @@ object SensorLayouts {
     /**
      * 版式。
      *
-     * - 稿子里的九种只用于 [SourceKey.Builtin]（默认实例）：同类型的其他实例可能是调试用的、或含义不同的
+     * - 定好版式的九种只用于 [SourceKey.Builtin]（默认实例）：同类型的其他实例可能是调试用的、或含义不同的
      *   （AOSP 的「Gyroscope Bias (debug)」也报类型 1），按通用版式更稳妥。
      * - 其余标准类型按 [SensorTypeInfo.primary] 和分量含义来；不认识的编号、厂商私有只列原始数组。
      *
@@ -237,112 +172,84 @@ object SensorLayouts {
         DataSourceId.LIGHT, DataSourceId.PRESSURE, DataSourceId.PROXIMITY,
     )
 
-    private fun threeAxis(
-        id: DataSourceId,
-        @StringRes label: Int,
-        decimals: Int,
-        lo: Float,
-        hi: Float,
-        references: List<Float> = listOf(0f),
-        scale: ScaleKind? = null,
-    ) = SensorLayout(
+    private fun threeAxis(id: DataSourceId, decimals: Int, lo: Float, hi: Float) = SensorLayout(
         family = LayoutFamily.KNOWN,
         known = id,
         panel = PanelKind.MAGNITUDE,
-        panelLabel = label,
         unit = id.unit,
         number = NumberStyle(decimals),
         axisLabels = XYZ,
-        chart = ChartKind.AXES_WITH_MAGNITUDE,
+        chart = ChartKind.AXES,
         chartAxes = 3,
-        axis = AxisPolicy.Fixed(lo, hi),
-        referenceLines = references,
-        thickLegend = R.string.datasource_legend_magnitude,
-        firstCell = SensorLayout.NO_CELLS,
+        axis = ChartRange.AtLeast(lo, hi),
+        extrasFrom = SensorLayout.NO_EXTRAS,
         cellMeanings = emptyList(),
         note = id.reference,
-        scale = scale,
         rangeStyle = RangeStyle.SYMMETRIC,
         showTools = true,
         calibrationLabel = id == DataSourceId.MAGNETIC_FIELD,
     )
 
-    private fun scalar(
-        id: DataSourceId,
-        @StringRes label: Int,
-        number: NumberStyle,
-        axis: AxisPolicy,
-        references: List<Float> = emptyList(),
-        scale: ScaleKind? = null,
-        proximityMaxRange: Float? = null,
-    ) = SensorLayout(
+    private fun scalar(id: DataSourceId, number: NumberStyle, axis: ChartRange, proximityMaxRange: Float? = null) = SensorLayout(
         family = LayoutFamily.KNOWN,
         known = id,
         panel = PanelKind.SCALAR,
-        panelLabel = label,
         unit = id.unit,
         number = number,
         axisLabels = emptyList(),
         chart = ChartKind.AXES,
         chartAxes = 1,
         axis = axis,
-        referenceLines = references,
-        thickLegend = null,
-        firstCell = SensorLayout.NO_CELLS,
+        extrasFrom = SensorLayout.NO_EXTRAS,
         cellMeanings = emptyList(),
         note = id.reference,
-        scale = scale,
         rangeStyle = RangeStyle.FROM_ZERO,
         showTools = true,
         proximityMaxRange = proximityMaxRange,
     )
 
-    /** v2 稿 Data*.dc.html 的九种。精度、纵轴、参考线照稿子；加速度计和重力多一条 9.81 的参考线。 */
+    /**
+     * 常用的九种，精度和纵轴各自定好。纵轴平时不动，读数超出时放开：加速度计、重力的一格是 5，
+     * 静止时三条线分得开；光线从 0 起，读数上面多留一截。
+     */
     private fun known(id: DataSourceId, maximumRange: Float?): SensorLayout = when (id) {
-        DataSourceId.ACCELEROMETER -> threeAxis(
-            id, R.string.datasource_magnitude_a, 2, -4f, 12f, listOf(0f, GRAVITY), ScaleKind.ACCELERATION,
-        )
-        DataSourceId.LINEAR_ACCELERATION -> threeAxis(id, R.string.datasource_magnitude_a, 2, -3f, 3f)
-        DataSourceId.GRAVITY -> threeAxis(id, R.string.datasource_magnitude_g, 2, -4f, 12f, listOf(0f, GRAVITY))
-        DataSourceId.GYROSCOPE -> threeAxis(id, R.string.datasource_magnitude_omega, 3, -1f, 1f)
-        DataSourceId.MAGNETIC_FIELD ->
-            threeAxis(id, R.string.datasource_magnitude_b, 1, -60f, 100f, scale = ScaleKind.MAGNETIC)
+        DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY -> threeAxis(id, 2, -5f, 15f)
+        DataSourceId.LINEAR_ACCELERATION -> threeAxis(id, 2, -3f, 3f)
+        DataSourceId.GYROSCOPE -> threeAxis(id, 3, -1f, 1f)
+        DataSourceId.MAGNETIC_FIELD -> threeAxis(id, 1, -60f, 60f)
         DataSourceId.ROTATION_VECTOR -> SensorLayout(
             family = LayoutFamily.KNOWN,
             known = id,
             panel = PanelKind.QUATERNION_W,
-            panelLabel = R.string.datasource_scalar_w,
             unit = null,
             number = NumberStyle(3),
             axisLabels = QUATERNION_AXES.take(3),
             chart = ChartKind.QUATERNION,
             chartAxes = 4,
-            axis = AxisPolicy.Fixed(-1f, 1f),
-            referenceLines = listOf(0f),
-            thickLegend = R.string.datasource_legend_w,
-            firstCell = SensorLayout.NO_CELLS,
+            axis = UNIT_RANGE,
+            extrasFrom = SensorLayout.NO_EXTRAS,
             cellMeanings = emptyList(),
             note = id.reference,
-            scale = null,
             rangeStyle = RangeStyle.SYMMETRIC,
             showTools = true,
         )
         DataSourceId.LIGHT -> scalar(
-            id, R.string.axis_illuminance, NumberStyle(0, extraDecimalBelowTen = true), AxisPolicy.Light,
-            scale = ScaleKind.LIGHT,
+            id, NumberStyle(0, extraDecimalBelowTen = true), ChartRange.AtLeast(0f, 100f, padding = 0.2f),
         )
-        DataSourceId.PRESSURE -> scalar(id, R.string.axis_pressure, NumberStyle(2), AxisPolicy.Pressure)
+        DataSourceId.PRESSURE -> scalar(id, NumberStyle(2), ChartRange.Auto(minSpan = 1.5f))
         DataSourceId.PROXIMITY -> {
             val max = maximumRange?.takeIf { it.isFinite() && it > 0f }
             scalar(
-                id, R.string.axis_distance, NumberStyle(null),
-                axis = if (max != null) AxisPolicy.Proximity(max) else AxisPolicy.Nice(minSpanFor(R.string.unit_cm)),
-                references = listOf(0f),
+                id, NumberStyle(null),
+                axis = if (max != null) ChartRange.AtLeast(0f, max) else ChartRange.Auto(minSpanFor(R.string.unit_cm)),
                 proximityMaxRange = max,
             )
         }
-        else -> error("不是有稿子的传感器：$id")
+        else -> error("不是九种之一：$id")
     }
+
+    /** 单位四元数的分量都在 −1 到 1。 */
+    private val UNIT_RANGE = ChartRange.AtLeast(-1f, 1f)
 
     /** 按单位定主读数的小数位；没有单位（含义不明）时自动。 */
     internal fun numberFor(@StringRes unit: Int?): NumberStyle = when (unit) {
@@ -357,7 +264,7 @@ object SensorLayouts {
 
     /**
      * 自动纵轴的最小宽度，按单位给，大约是这类传感器静止时噪声的几十倍（陀螺仪噪声约 0.001 rad/s，
-     * 纵轴至少 0.2 rad/s 宽）。不知道单位时为 0，只按 [niceSpan] 自己的规则。
+     * 纵轴至少 0.2 rad/s 宽）。不知道单位时为 0。
      */
     internal fun minSpanFor(@StringRes unit: Int?): Float = when (unit) {
         R.string.unit_m_s2 -> 1f
@@ -379,19 +286,15 @@ object SensorLayouts {
             family = LayoutFamily.GENERIC,
             known = null,
             panel = PanelKind.NONE,
-            panelLabel = null,
             unit = info.unit,
             number = numberFor(info.unit),
             axisLabels = emptyList(),
-            chart = ChartKind.CHANNEL,
+            chart = ChartKind.LANES,
             chartAxes = 0,
-            axis = AxisPolicy.Nice(minSpanFor(info.unit)),
-            referenceLines = emptyList(),
-            thickLegend = null,
-            firstCell = 0,
+            axis = ChartRange.Auto(minSpanFor(info.unit)),
+            extrasFrom = SensorLayout.NO_EXTRAS,
             cellMeanings = info.axes,
             note = R.string.datasource_generic_reference,
-            scale = null,
             rangeStyle = RangeStyle.PLAIN,
             showTools = true,
         )
@@ -400,45 +303,39 @@ object SensorLayouts {
             // 单位四元数：游戏旋转向量、地磁旋转向量、旋转向量的其他实例
             axes.size >= 4 && axes.take(4) == QUATERNION_AXES -> base.copy(
                 panel = PanelKind.QUATERNION_W,
-                panelLabel = R.string.datasource_scalar_w,
                 unit = null,
                 number = NumberStyle(3),
                 axisLabels = QUATERNION_AXES.take(3),
                 chart = ChartKind.QUATERNION,
                 chartAxes = 4,
-                axis = AxisPolicy.Fixed(-1f, 1f),
-                referenceLines = listOf(0f),
-                thickLegend = R.string.datasource_legend_w,
-                firstCell = 4,
+                axis = UNIT_RANGE,
+                extrasFrom = 4,
                 rangeStyle = RangeStyle.SYMMETRIC,
             )
-            // 三轴（未校准的加速度计、陀螺仪、磁力计）：后面的偏差估计逐格列出
+            // 三轴（未校准的加速度计、陀螺仪、磁力计）：后面的偏差估计列在资料卡里
             info.primary == PrimaryValue.MAGNITUDE -> base.copy(
                 panel = PanelKind.MAGNITUDE,
-                panelLabel = R.string.datasource_magnitude,
                 axisLabels = axes.take(3).ifEmpty { XYZ },
-                chart = ChartKind.AXES_WITH_MAGNITUDE,
+                chart = ChartKind.AXES,
                 chartAxes = 3,
-                referenceLines = listOf(0f),
-                thickLegend = R.string.datasource_legend_magnitude,
-                firstCell = 3,
+                axis = when (info.unit) {
+                    R.string.unit_m_s2 -> ChartRange.AtLeast(-5f, 15f)
+                    R.string.unit_rad_s -> ChartRange.AtLeast(-1f, 1f)
+                    R.string.unit_micro_tesla -> ChartRange.AtLeast(-60f, 60f)
+                    else -> base.axis
+                },
+                extrasFrom = 3,
                 rangeStyle = RangeStyle.SYMMETRIC,
             )
-            // 单值（温度、湿度、铰链角度、步数……）：第一个分量做主读数，其余逐格列出
+            // 单值（温度、湿度、铰链角度、步数……）：第一个分量做主读数，其余列在资料卡里
             info.primary == PrimaryValue.FIRST -> base.copy(
                 panel = PanelKind.SCALAR,
-                panelLabel = axes.firstOrNull() ?: R.string.datasource_value,
                 chart = ChartKind.AXES,
                 chartAxes = 1,
-                firstCell = 1,
+                extrasFrom = 1,
                 rangeStyle = if (info.unit in NON_NEGATIVE_UNITS) RangeStyle.FROM_ZERO else RangeStyle.PLAIN,
             )
-            // 没有主读数、分量不超过三个（方向、各种事件）：逐格列出，三条线都画
-            axes.size in 1..3 -> base.copy(
-                chart = ChartKind.AXES,
-                chartAxes = axes.size,
-            )
-            // 分量多（6 自由度、头部追踪、部分轴）或含义不明：点格子切换通道
+            // 没有主读数（方向、各种事件、6 自由度、头部追踪）或含义不明：一个分量一行
             else -> base
         }
     }
@@ -447,23 +344,16 @@ object SensorLayouts {
         family = family,
         known = null,
         panel = PanelKind.NONE,
-        panelLabel = null,
         unit = null,
         number = NumberStyle(null),
         axisLabels = emptyList(),
-        chart = ChartKind.CHANNEL,
+        chart = ChartKind.LANES,
         chartAxes = 0,
-        axis = AxisPolicy.Nice(),
-        referenceLines = emptyList(),
-        thickLegend = null,
-        firstCell = 0,
+        axis = ChartRange.Auto(),
+        extrasFrom = SensorLayout.NO_EXTRAS,
         cellMeanings = emptyList(),
         note = null,
-        scale = null,
         rangeStyle = RangeStyle.PLAIN,
         showTools = false,
     )
-
-    /** 标准重力，加速度计、重力曲线上的参考线。 */
-    const val GRAVITY = 9.81f
 }

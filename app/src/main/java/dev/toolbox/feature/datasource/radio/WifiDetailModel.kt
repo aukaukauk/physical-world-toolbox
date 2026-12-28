@@ -6,12 +6,12 @@ import dev.toolbox.core.source.wifi.WifiGeneration
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
-import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.ToolChip
+import dev.toolbox.ui.components.ChartRange
 
-/** Wi-Fi 曲线的纵轴（v2 稿 DataWifi：−95 到 −30 dBm）。读数超出时往外扩，见 [signalSpan]。 */
-val WIFI_SPAN = ChartSpan(-95f, -30f)
+/** Wi-Fi图表的纵轴：−95 到 −30 dBm，超出时往外放。 */
+val WIFI_RANGE = ChartRange.AtLeast(-95f, -30f)
 
 /** 页面显示什么：读数，还是哪一种空状态。 */
 enum class WifiStatus {
@@ -58,7 +58,7 @@ fun wifiStatus(present: Boolean, reading: WifiReading?): WifiStatus = when {
 }
 
 /**
- * 键值格，按设计稿的顺序：频率、信道、带宽、协商速率、代际、安全。拿不到的写「—」，不写 0。
+ * 资料卡，按设计稿的顺序：频率、信道、带宽、协商速率、代际、安全。拿不到的写「—」，不写 0。
  * 纯函数，单元测试覆盖。
  */
 fun wifiFields(reading: WifiReading?): List<RadioField> {

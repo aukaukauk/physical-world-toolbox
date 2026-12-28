@@ -191,7 +191,7 @@ fun TimeSeriesChart(
 }
 
 /** 原型的点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。 */
-private fun Density.lineStroke(line: ChartLine): Stroke {
+internal fun Density.lineStroke(line: ChartLine): Stroke {
     val w = line.width.toPx()
     return Stroke(
         width = w,
@@ -206,7 +206,7 @@ private fun Density.lineStroke(line: ChartLine): Stroke {
  * 曲线这一帧的纵轴范围。固定范围照用；自适应范围交给 [settleAutoRange]：放大立即、缩小慢慢收，
  * 曲线不再随窗口里的最大最小值每帧整体上下抖。只在绘制阶段读写，不是状态。
  */
-private class AxisState {
+internal class AxisState {
     private var window: AxisWindow? = null
     var lo = 0f
         private set
@@ -224,7 +224,7 @@ private class AxisState {
         smooth: Boolean,
     ): Boolean {
         val (needLo, needHi) = visibleRange(data, first, lineCount, range, references) ?: return false
-        if (range is ChartRange.Auto) {
+        if (range !is ChartRange.Fixed) {
             val next = settleAutoRange(window, needLo, needHi, latest, smooth)
             window = next
             lo = next.lo
@@ -276,7 +276,7 @@ private class YAxisLabels(
 }
 
 /** 窗口里第一个要画的点：窗口开始前的最后一个点也画上，曲线从左边缘接进来。 */
-private fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
+internal fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
     var lo = 0
     var hi = data.size - 1
     while (lo < hi) {
@@ -295,7 +295,7 @@ private fun visibleRange(
 ): Pair<Float, Float>? {
     var lo = Float.POSITIVE_INFINITY
     var hi = Float.NEGATIVE_INFINITY
-    if (range is ChartRange.Auto) {
+    if (range !is ChartRange.Fixed) {
         for (l in 0 until minOf(lineCount, data.lineCount)) {
             for (i in first until data.size) {
                 val v = data.valueAt(l, i)
@@ -313,7 +313,7 @@ private fun visibleRange(
  * 时间、数值到像素的换算。用一个类而不是两个 lambda：曲线每帧重画，每条线上千个点，
  * 函数类型的参数和返回值会逐个装箱。
  */
-private class PlotMapping(
+internal class PlotMapping(
     private val from: Long,
     private val windowMillis: Long,
     private val left: Float,
@@ -332,7 +332,7 @@ private class PlotMapping(
  * 按像素列抽稀：同一列里的点只连进入值、最低、最高和离开值，形状不变、点数和宽度同级。
  * 遇到非有限值断开。[area] 不为 null 时同时把线下面到 [areaBottom] 的一块画进去，一段一块。
  */
-private fun buildDecimatedPath(
+internal fun buildDecimatedPath(
     path: Path,
     data: TimeSeriesBuffer,
     line: Int,

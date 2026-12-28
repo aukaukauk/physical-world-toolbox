@@ -11,11 +11,12 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.RecentRows
 import dev.toolbox.feature.datasource.SourceCsvExporter
 import dev.toolbox.feature.datasource.sourceRecorder
@@ -157,20 +158,25 @@ class CellularDetailViewModel(
     }
         .stateInScreen(viewModelScope, base)
 
-    /** 最近 10 秒的主读数（dBm）。 */
+    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
+
+    /** 图表看多长。 */
+    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
+
+    fun selectSpan(value: HistorySpan) {
+        _chartSpan.value = value
+    }
+
+    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
+    private val spans = SpanHistory(axes = 1)
+
+    /** 主读数（dBm）的历史。 */
     val history: StateFlow<HistorySnapshot> = if (cellular == null) {
         MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
     } else {
         cellular.readings
-            .signalHistory { it.primary?.power }
+            .signalHistory(spans, chartSpan) { it.primary?.power }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
-
-    /** 曲线纵轴：设计稿的范围，读数超出时往外扩。 */
-    val span: StateFlow<ChartSpan> = history
-        .map { historySpan(CELL_SPAN, it) }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, CELL_SPAN)
 }

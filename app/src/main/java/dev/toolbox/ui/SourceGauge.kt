@@ -1,0 +1,413 @@
+package dev.toolbox.ui
+
+import android.hardware.Sensor
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * 数据源的小仪表：每种传感器一个，画在圆底上，跟着读数动（小球往下坠的方向、指针、亮起来的格数）。
+ * 列表里 42 dp，详情页主区里 76 dp，画的是同一个东西。
+ *
+ * 读数是数据源的原始数组：传感器是 `values`，麦克风是一个 dBFS，Wi-Fi、蜂窝是一个 dBm，
+ * GNSS 原始观测量是条数，电池是电量百分比。
+ */
+enum class SourceGauge {
+    ACCELERATION, ROTATION, MAGNETIC, LIGHT, PRESSURE, SOUND, SATELLITES, CELLULAR, WIFI,
+    LINEAR, GRAVITY, ORIENTATION, PROXIMITY, STEPS, BATTERY, BLUETOOTH, VENDOR,
+
+    /** 只在发生某件事时报一次的（显著运动、拿起）：不动。 */
+    EVENT,
+
+    /** 其余的单个数（温度、湿度、铰链角度）：不动。 */
+    VALUE,
+    ;
+
+    companion object {
+        fun of(id: DataSourceId): SourceGauge = when (id) {
+            DataSourceId.MICROPHONE -> SOUND
+            DataSourceId.GNSS, DataSourceId.GNSS_MEASUREMENTS -> SATELLITES
+            DataSourceId.CELLULAR -> CELLULAR
+            DataSourceId.WIFI -> WIFI
+            DataSourceId.BLUETOOTH -> BLUETOOTH
+            DataSourceId.BATTERY -> BATTERY
+            DataSourceId.VENDOR_SENSORS -> VENDOR
+            else -> SensorTypes.typeOf(id)?.let(::of) ?: VALUE
+        }
+
+        fun of(key: SourceKey): SourceGauge = when (key) {
+            is SourceKey.Builtin -> of(key.id)
+            is SourceKey.Sensor -> of(key.type)
+        }
+
+        /** 按传感器类型。未校准的和校准过的用同一个。 */
+        fun of(type: Int): SourceGauge = when (type) {
+            Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_ACCELEROMETER_UNCALIBRATED,
+            SensorTypes.TYPE_ACCELEROMETER_LIMITED_AXES, SensorTypes.TYPE_ACCELEROMETER_LIMITED_AXES_UNCALIBRATED,
+            -> ACCELERATION
+            Sensor.TYPE_GYROSCOPE, Sensor.TYPE_GYROSCOPE_UNCALIBRATED,
+            SensorTypes.TYPE_GYROSCOPE_LIMITED_AXES, SensorTypes.TYPE_GYROSCOPE_LIMITED_AXES_UNCALIBRATED,
+            -> ROTATION
+            Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED -> MAGNETIC
+            Sensor.TYPE_LIGHT -> LIGHT
+            Sensor.TYPE_PRESSURE -> PRESSURE
+            Sensor.TYPE_LINEAR_ACCELERATION -> LINEAR
+            Sensor.TYPE_GRAVITY -> GRAVITY
+            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
+            -> ORIENTATION
+            Sensor.TYPE_PROXIMITY -> PROXIMITY
+            Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR -> STEPS
+            Sensor.TYPE_AMBIENT_TEMPERATURE, Sensor.TYPE_RELATIVE_HUMIDITY, Sensor.TYPE_HEART_RATE,
+            SensorTypes.TYPE_HINGE_ANGLE, SensorTypes.TYPE_HEADING,
+            -> VALUE
+            else -> if (SensorTypes.isVendorType(type)) VENDOR else EVENT
+        }
+    }
+}
+
+/**
+ * 画一个小仪表。[values] 在绘制阶段读，读数来了只重画这一块；没有读数时（null）画静止的样子。装饰，读屏跳过。
+ *
+ * @param disc 圆底的颜色：列表里是分类色，彩色主区上是半透明的白。
+ */
+@Composable
+fun LiveGauge(gauge: SourceGauge, values: () -> FloatArray?, disc: Color, modifier: Modifier = Modifier) {
+    val pen = GaugePen(ink = ToolboxTheme.colors.ink, light = ToolboxTheme.colors.card)
+    val path = remember { Path() }
+    Canvas(modifier.size(42.dp).clearAndSetSemantics { }) {
+        drawCircle(disc)
+        drawGauge(gauge, values()?.takeIf { v -> v.isNotEmpty() && v.all { it.isFinite() } }, pen, path)
+    }
+}
+
+private class GaugePen(val ink: Color, val light: Color)
+
+/** 画布按 48 × 48 的稿子画，圆心在正中。 */
+private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePen, path: Path) {
+    val u = size.minDimension / 48f
+    val ink = pen.ink
+    val faint = ink.copy(alpha = 0.28f)
+    fun at(x: Float, y: Float) = Offset(center.x + x * u, center.y + y * u)
+    fun polar(degrees: Float, r: Float) = at(r * cos(degrees * RAD), r * sin(degrees * RAD))
+    fun line(a: Offset, b: Offset, width: Float = 2.4f, color: Color = ink) = drawLine(color, a, b, width * u, StrokeCap.Round)
+    fun ring(r: Float, width: Float, color: Color) = drawCircle(color, r * u, style = Stroke(width * u))
+    fun arc(r: Float, start: Float, sweep: Float, width: Float, color: Color, c: Offset = center) =
+        drawArc(color, start, sweep, false, Offset(c.x - r * u, c.y - r * u), Size(2 * r * u, 2 * r * u), style = Stroke(width * u, cap = StrokeCap.Round))
+
+    when (gauge) {
+        SourceGauge.ACCELERATION -> {
+            // 圆心挂着的小球，往重力的方向坠；平放时停在正中
+            val b = if (v == null || v.size < 3) Offset(6f, 12f) else GaugeMath.fall(v[0], v[1], reach = 13.4f)
+            ring(9f, 1.6f, faint)
+            line(center, at(b.x, b.y))
+            drawCircle(ink, 5f * u, at(b.x, b.y))
+        }
+        SourceGauge.ROTATION -> {
+            ring(14f, 3.4f, ink.copy(alpha = 0.22f))
+            arc(14f, -90f, GaugeMath.spin(v), 3.4f, ink)
+            drawCircle(ink, 3.2f * u)
+        }
+        SourceGauge.MAGNETIC -> rotate(if (v == null || v.size < 3) 32f else atan2(v[0], v[1]) / RAD) {
+            fun half(tip: Float) = path.apply {
+                reset()
+                moveTo(center.x, center.y + tip * u)
+                lineTo(center.x + 5.5f * u, center.y)
+                lineTo(center.x - 5.5f * u, center.y)
+                close()
+            }
+            drawPath(half(-16f), ink)
+            drawPath(half(16f), pen.light)
+        }
+        SourceGauge.LIGHT -> {
+            // 太阳：越亮，长起来的光芒越多
+            val lit = if (v == null) 5f else GaugeMath.lightRays(v[0])
+            drawCircle(ink, 6f * u)
+            for (k in 0..7) line(polar(k * 45f, 10f), polar(k * 45f, 12f + 3.5f * (lit - k).coerceIn(0f, 1f)))
+        }
+        SourceGauge.PRESSURE -> {
+            arc(14f, 150f, 240f, 3f, faint)
+            line(center, polar(150f + 240f * (if (v == null) 0.6f else GaugeMath.fraction(v[0], 950f, 1050f)), 11.5f), 3f)
+            drawCircle(ink, 3.4f * u)
+        }
+        SourceGauge.SOUND -> {
+            val level = if (v == null) 0.8f else GaugeMath.fraction(v[0], -80f, -10f)
+            SOUND_BARS.forEachIndexed { k, h ->
+                val x = (k - 2) * 6.4f
+                val half = 0.4f + h * 0.94f * level
+                line(at(x, -half), at(x, half), 3.4f)
+            }
+        }
+        SourceGauge.SATELLITES -> {
+            ring(14f, 1.6f, faint)
+            ring(6.5f, 1.6f, faint)
+            val seen = if (v == null) 6f else v[0]
+            SATELLITES.forEachIndexed { k, (angle, r) -> drawCircle(if (k < seen) ink else faint, 2.7f * u, polar(angle, r)) }
+        }
+        SourceGauge.CELLULAR -> {
+            val bars = if (v == null) 0f else GaugeMath.fraction(v[0], -120f, -80f) * 4f
+            for (k in 0..3) {
+                val x = -10.5f + k * 7
+                line(at(x, 10f), at(x, 4f - k * 5.2f), 4f, lit(ink, bars - k))
+            }
+        }
+        SourceGauge.WIFI -> {
+            val arcs = if (v == null) 0f else GaugeMath.fraction(v[0], -90f, -50f) * 3f
+            val base = at(0f, 10f)
+            drawCircle(ink, 2.8f * u, base)
+            for (k in 0..2) arc(8f + 6.5f * k, 225f, 90f, 3.2f, lit(ink, arcs - k), base)
+        }
+        SourceGauge.LINEAR -> {
+            val (dir, length) = GaugeMath.push(v)
+            rotate(dir) {
+                val tip = -10f + length
+                line(at(-11f, 0f), at(tip - 1f, 0f), 3f)
+                line(at(tip - 7f, -6f), at(tip, 0f), 3f)
+                line(at(tip - 7f, 6f), at(tip, 0f), 3f)
+            }
+        }
+        SourceGauge.GRAVITY -> {
+            // 指向地面的箭头；平放时地面在屏幕背后，箭头缩短
+            val b = if (v == null || v.size < 3) Offset(0f, 12f) else GaugeMath.fall(v[0], v[1], reach = 12f)
+            val length = hypot(b.x, b.y)
+            val half = 5f + 7f * (length / 12f)
+            rotate(if (length < 0.4f) 0f else atan2(-b.x, b.y) / RAD) {
+                line(at(0f, -half), at(0f, half - 1f), 3f)
+                line(at(-6f, half - 7f), at(0f, half), 3f)
+                line(at(6f, half - 7f), at(0f, half), 3f)
+            }
+        }
+        SourceGauge.ORIENTATION -> rotate(if (v == null) 24f else GaugeMath.yaw(v)) {
+            drawRoundRect(ink, at(-7f, -12f), Size(14 * u, 24 * u), CornerRadius(3.5f * u), style = Stroke(2.4f * u, join = StrokeJoin.Round))
+            line(at(-2f, -8f), at(2f, -8f), 2f)
+        }
+        SourceGauge.PROXIMITY -> {
+            // 左边是手机，右边是挡在前面的东西
+            val x = if (v == null) 10f else -3f + 13f * GaugeMath.fraction(v[0], 0f, 5f)
+            line(at(-10f, -10f), at(-10f, 10f), 4f)
+            line(at(x, -6f), at(x, 6f), 4f)
+            for (k in 0..2) if (-4f + k * 4 < x - 3f) drawCircle(ink.copy(alpha = 0.4f), 1.6f * u, at(-4f + k * 4, 0f))
+        }
+        SourceGauge.STEPS -> {
+            // 每走一步换一只脚在前
+            val lead = if (v == null) 1f else 0.5f + 0.5f * cos(v[0].mod(2f) * PI.toFloat())
+            drawOval(ink, at(-10f, -3f - 9f * lead), Size(8 * u, 13 * u))
+            drawOval(ink, at(2f, -12f + 9f * lead), Size(8 * u, 13 * u))
+        }
+        SourceGauge.BATTERY -> {
+            val level = if (v == null) 0f else GaugeMath.fraction(v[0], 0f, 100f)
+            drawRoundRect(ink, at(-8f, -10f), Size(16 * u, 23 * u), CornerRadius(4f * u), style = Stroke(2.4f * u))
+            line(at(-3f, -14f), at(3f, -14f), 3f)
+            val h = 16f * level
+            if (h > 0.5f) drawRoundRect(ink, at(-4.6f, 9.5f - h), Size(9.2f * u, h * u), CornerRadius(1.6f * u))
+        }
+        SourceGauge.BLUETOOTH -> {
+            path.reset()
+            BLUETOOTH.forEachIndexed { i, (x, y) -> at(x, y).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
+            drawPath(path, ink, style = Stroke(2.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        SourceGauge.VENDOR -> for (a in -1..1) for (b in -1..1) drawCircle(ink, 2.4f * u, at(a * 8f, b * 8f))
+        SourceGauge.EVENT -> {
+            drawCircle(ink, 3.6f * u)
+            for (side in listOf(-45f, 135f)) {
+                arc(8.5f, side, 90f, 2.4f, ink)
+                arc(14f, side, 90f, 2.4f, faint)
+            }
+        }
+        SourceGauge.VALUE -> {
+            line(at(-12f, 7f), at(12f, 7f), 2.4f, faint)
+            line(at(-11f, 2f), at(-4f, -4f), 3f)
+            line(at(-4f, -4f), at(3f, 0f), 3f)
+            line(at(3f, 0f), at(11f, -8f), 3f)
+        }
+    }
+}
+
+private const val RAD = (PI / 180).toFloat()
+
+private val SOUND_BARS = floatArrayOf(5f, 11f, 16f, 8f, 4f)
+private val SATELLITES = listOf(20f to 14f, 95f to 9f, 160f to 14f, 230f to 6f, 285f to 14f, 330f to 8f)
+private val BLUETOOTH = listOf(-7f to -6.5f, 7f to 6.5f, 0f to 13f, 0f to -13f, 7f to -6.5f, -7f to 6.5f)
+
+/** 亮了多少：1 是实的，0 是淡的，中间平滑过去。 */
+private fun lit(ink: Color, amount: Float) = ink.copy(alpha = 0.22f + 0.78f * amount.coerceIn(0f, 1f))
+
+/** 小仪表的换算。纯函数，单元测试覆盖。 */
+internal object GaugeMath {
+
+    fun fraction(v: Float, lo: Float, hi: Float): Float = ((v - lo) / (hi - lo)).coerceIn(0f, 1f)
+
+    /**
+     * 重力往屏幕的哪边拉（稿子的单位，x 往右、y 往下），竖着拿手机时是正下方 [reach] 远。
+     * 加速度计静止时量到的是地面的反作用力，和重力的方向相反。
+     */
+    fun fall(ax: Float, ay: Float, reach: Float): Offset {
+        val x = -ax / GRAVITY * reach
+        val y = ay / GRAVITY * reach
+        val length = hypot(x, y)
+        val k = if (length > reach) reach / length else 1f
+        return Offset(x * k, y * k)
+    }
+
+    /** 转得多快画多长的弧（度）；方向跟着绕 Z 轴的转向：逆时针转时弧往左长。 */
+    fun spin(v: FloatArray?): Float {
+        if (v == null || v.size < 3) return 64f
+        val speed = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        val sweep = 8f + 322f * sqrt((speed / 6f).coerceIn(0f, 1f))
+        return if (v[2] > 0.05f) -sweep else sweep
+    }
+
+    /** 八道光芒亮几道：对数刻度，1 万 lux 全亮，室内 300 lux 左右亮五道。 */
+    fun lightRays(lux: Float): Float = (log10(1f + lux.coerceAtLeast(0f)) / 4f * 8f).coerceIn(0f, 8f)
+
+    /** 线性加速度的箭头：指向哪（度，0 是右，顺时针）、多长。没在动时是一支短箭头朝右，动得越快越长、越照实际的方向指。 */
+    fun push(v: FloatArray?): Pair<Float, Float> {
+        if (v == null || v.size < 3) return 0f to 20f
+        val planar = hypot(v[0], v[1])
+        val trust = (planar / 0.8f).coerceIn(0f, 1f)
+        val x = (1f - trust) * 4f + trust * v[0] / planar.coerceAtLeast(1e-4f) * 4f
+        val y = -trust * v[1] / planar.coerceAtLeast(1e-4f) * 4f
+        return atan2(y, x) / RAD to 13f + 9f * (planar / 6f).coerceIn(0f, 1f)
+    }
+
+    /** 四元数里绕竖直轴转了多少（度，屏幕上顺时针为正）。只报 x、y、z 时补出 w。 */
+    fun yaw(v: FloatArray): Float {
+        if (v.size < 3) return 0f
+        val (x, y, z) = v
+        val w = if (v.size >= 4) v[3] else sqrt((1f - x * x - y * y - z * z).coerceAtLeast(0f))
+        return -atan2(2f * (w * z + x * y), 1f - 2f * (y * y + z * z)) / RAD
+    }
+
+    private const val GRAVITY = 9.81f
+}
+
+/**
+ * 列表里的小仪表跟着读数走，中间补上每一帧：列表的读数一秒只来十次左右，直接画会一顿一顿的。
+ * 只在画面上往读数靠，不改读数本身，旁边的数字不经过这里。
+ */
+@Stable
+class GaugeGlide<K : Any> internal constructor() {
+    private val shown = HashMap<K, FloatArray>()
+    private var frame by mutableIntStateOf(0)
+
+    /** [key] 这一帧画在哪；还没有时为 null。在绘制阶段调。 */
+    fun at(key: K): FloatArray? {
+        frame
+        return shown[key]
+    }
+
+    /**
+     * 往 [targets] 走 [seconds] 秒的距离。读数没了的去掉，数组长度变了的直接换过去。
+     *
+     * @return 这一次有没有动；全都走到了是 false，可以不再要下一帧。
+     */
+    internal fun step(targets: Map<K, FloatArray>, seconds: Float): Boolean {
+        var moved = shown.keys.retainAll(targets.keys)
+        val k = 1f - exp(-seconds / TIME_CONSTANT_SECONDS)
+        for ((key, target) in targets) {
+            val now = shown[key]
+            if (now == null || now.size != target.size) {
+                shown[key] = target.copyOf()
+                moved = true
+                continue
+            }
+            if (now.size in 4..5) turnTowards(now, target)
+            for (i in target.indices) {
+                val d = target[i] - now[i]
+                if (d == 0f) continue
+                val near = !d.isFinite() || abs(d) < 1e-4f * (1f + abs(target[i]))
+                now[i] = if (near) target[i] else now[i] + d * k
+                moved = true
+            }
+        }
+        if (moved) frame++
+        return moved
+    }
+
+    /** 四元数取反还是同一个朝向：离目标远的那一个先反过来，不然中间会多转一圈。 */
+    private fun turnTowards(now: FloatArray, target: FloatArray) {
+        var dot = 0f
+        for (i in 0 until 4) dot += now[i] * target[i]
+        if (dot < 0f) for (i in 0 until 4) now[i] = -now[i]
+    }
+
+    private companion object {
+        const val TIME_CONSTANT_SECONDS = 0.09f
+    }
+}
+
+/** 页面可见、[running] 时跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。 */
+@Composable
+fun <K : Any> rememberGaugeGlide(running: Boolean, values: () -> Map<K, FloatArray>): GaugeGlide<K> {
+    val glide = remember { GaugeGlide<K>() }
+    val current by rememberUpdatedState(values)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val instant = ToolboxTheme.motion.reduced
+    if (running) {
+        LaunchedEffect(glide, lifecycle, instant) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var last = 0L
+                snapshotFlow { current() }.collectLatest { targets ->
+                    do {
+                        val moved = withFrameNanos { now ->
+                            // 停过一阵以后从一帧的距离重新走起
+                            val seconds = if (instant) Float.MAX_VALUE else ((now - last) / 1e9f).coerceAtMost(1f / 30)
+                            last = now
+                            glide.step(targets, seconds)
+                        }
+                    } while (moved)
+                }
+            }
+        }
+    }
+    return glide
+}
+
+@Preview(name = "数据源小仪表", widthDp = 390, heightDp = 300)
+@Composable
+private fun SourceGaugesPreview() = ToolboxTheme(reducedMotion = true) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SourceGauge.entries.forEach { LiveGauge(it, { null }, ToolboxTheme.categories.motion.container, Modifier.size(64.dp)) }
+    }
+}

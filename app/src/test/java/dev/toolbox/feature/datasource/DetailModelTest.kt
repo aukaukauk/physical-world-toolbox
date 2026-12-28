@@ -43,7 +43,7 @@ class DetailModelTest {
         val typeInfo = SensorTypes[type]
         val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
         return SensorStatic(
-            title = titleOf(key, typeInfo),
+            title = titleOf(key, typeInfo, info?.stringType.orEmpty()),
             layout = layout,
             info = info,
             type = type,
@@ -162,35 +162,15 @@ class DetailModelTest {
 
     @Test
     fun `raw sensors add type number, string type and array length`() {
-        val key = SourceKey.Sensor(33_171_095, "xiaomi.sensor.long_name Non-wakeup", "xiaomi", false)
-        val s = static(key, info(33_171_095, name = key.name, vendor = "xiaomi", range = 1f, resolution = 1f, stringType = "xiaomi.sensor.long_name"))
-        assertEquals(DetailTitle.Raw(key.name), s.title)
+        val key = SourceKey.Sensor(33_171_095, "vendor.sensor.long_name Non-wakeup", "Vendor", false)
+        val s = static(key, info(33_171_095, name = key.name, vendor = "Vendor", range = 1f, resolution = 1f, stringType = "vendor.sensor.long_name"))
+        assertEquals(DetailTitle.Raw("long_name"), s.title)
         assertEquals(SensorKind.VENDOR, s.kind)
         val fields = sensorInfoFields(s.info!!, s.layout, s.kind, s.basedOn, reading(*FloatArray(16)).toLive(), true)
         assertEquals(InfoValue.Text("33171095"), fields.first { it.kind == InfoKind.TYPE_NUMBER }.value)
-        assertEquals(InfoValue.Text("xiaomi.sensor.long_name"), fields.first { it.kind == InfoKind.STRING_TYPE }.value)
+        assertEquals(InfoValue.Text("vendor.sensor.long_name"), fields.first { it.kind == InfoKind.STRING_TYPE }.value)
         assertEquals(InfoValue.Text("16"), fields.first { it.kind == InfoKind.ARRAY_LENGTH }.value)
         assertEquals(InfoValue.Quantity("1", null, RangeStyle.PLAIN), fields.first { it.kind == InfoKind.RANGE }.value)
-    }
-
-    @Test
-    fun `long values go first and take a whole row`() {
-        assertTrue(isWideValue(13))
-        assertFalse(isWideValue(12))
-        assertEquals(listOf(0, 2, 1, 3, 4, 5, 6), infoOrder(listOf(30, 4, 31, 5, 6, 7, 8)))
-        assertEquals(listOf(0, 1, 2), infoOrder(listOf(1, 2, 3)))
-        assertEquals(emptyList<Int>(), infoOrder(emptyList()))
-    }
-
-    @Test
-    fun `chinese text counts double so long source lists get their own row`() {
-        assertEquals(16, displayWidth("加速度计、陀螺仪"))
-        assertEquals(10, displayWidth("硬件传感器"))
-        assertEquals(11, displayWidth("±19.61 m/s²"))
-        assertEquals(0, displayWidth(""))
-        val widths = listOf("AOSP", "融合传感器", "加速度计、陀螺仪").map(::displayWidth)
-        assertEquals(listOf(2, 0, 1), infoOrder(widths))
-        assertEquals(listOf(false, false, true), widths.map { isWideValue(it) })
     }
 
     // ── 工具 ──
@@ -207,67 +187,56 @@ class DetailModelTest {
         }
     }
 
-    // ── 分量格 ──
-
-    private val vendor = SensorLayouts.of(SourceKey.Sensor(70_000, "V", "V", false), 70_000, null, 1f)
+    // ── 分量、名字、资料卡 ──
 
     @Test
-    fun `vendor cells collapse to sixteen and keep the selected one`() {
-        val values = List(40) { it.toFloat() }
-        val collapsed = valueCells(vendor, values, selected = 30, expanded = false)
-        assertEquals((0 until 16).toList() + 30, collapsed.map { it.index })
-        assertTrue(collapsed.last().selected)
-        assertEquals(1, collapsed.count { it.selected })
-        assertEquals(40, valueCells(vendor, values, selected = 30, expanded = true).size)
-        assertEquals((0 until 16).toList(), valueCells(vendor, values, selected = 3, expanded = false).map { it.index })
-    }
-
-    @Test
-    fun `selection is clamped when the array shrinks`() {
-        val cells = valueCells(vendor, listOf(1f, 2f, 3f), selected = 9, expanded = false)
-        assertEquals(listOf(false, false, true), cells.map { it.selected })
-        assertEquals(2, effectiveChannel(9, 3))
-        assertEquals(0, effectiveChannel(5, 0))
-        assertEquals(SensorLayouts.MAX_CHANNELS - 1, effectiveChannel(500, 200))
-    }
-
-    @Test
-    fun `bars are relative to the largest magnitude in the array`() {
-        val cells = valueCells(vendor, listOf(-4f, 2f, 0f, Float.NaN), selected = 0, expanded = false)
-        assertEquals(listOf(1f, 0.5f, 0f, 0f), cells.map { it.bar })
-        val zeros = valueCells(vendor, listOf(0f, 0f), selected = 0, expanded = false)
-        assertEquals(listOf(0f, 0f), zeros.map { it.bar })
-    }
-
-    @Test
-    fun `components past the channel limit are listed but not selectable`() {
-        val cells = valueCells(vendor, List(70) { 1f }, selected = 0, expanded = true)
-        assertTrue(cells[SensorLayouts.MAX_CHANNELS - 1].selectable)
-        assertFalse(cells[SensorLayouts.MAX_CHANNELS].selectable)
-        assertEquals(SensorLayouts.MAX_CHANNELS, channelCount(70))
-        assertEquals(1, channelCount(0))
-    }
-
-    @Test
-    fun `generic cells start after the main components and carry meanings`() {
+    fun `components the chart leaves out are listed with their meanings`() {
         val uncal = SensorLayouts.of(SourceKey.Sensor(16, "G", "V", false), 16, SensorTypes[16], 1f)
-        val cells = valueCells(uncal, listOf(0.1f, 0.2f, 0.3f, 0.01f, 0.02f, 0.03f), selected = 0, expanded = false)
-        assertEquals(listOf(3, 4, 5), cells.map { it.index })
-        assertEquals(R.string.axis_x_drift, cells.first().meaning)
-        assertTrue(cells.all { it.bar == null && !it.selectable && it.line == null })
-        // 只报三个分量的设备没有多出来的格子
-        assertTrue(valueCells(uncal, listOf(0.1f, 0.2f, 0.3f), 0, false).isEmpty())
-
-        val orientation = SensorLayouts.of(SourceKey.Sensor(3, "O", "V", false), 3, SensorTypes[3], 1f)
-        val o = valueCells(orientation, listOf(120f, -5f, 2f), selected = 0, expanded = false)
-        assertEquals(listOf(0, 1, 2), o.map { it.line })
-        assertEquals(R.string.axis_azimuth, o.first().meaning)
+        val extras = extraValues(uncal, listOf(0.1f, 0.2f, 0.3f, 0.01f, 0.02f, 0.03f))
+        assertEquals(listOf(3, 4, 5), extras.map { it.index })
+        assertEquals(R.string.axis_x_drift, extras.first().meaning)
+        assertEquals(0.01f, extras.first().value)
+        // 只报三个分量的设备没有多出来的
+        assertTrue(extraValues(uncal, listOf(0.1f, 0.2f, 0.3f)).isEmpty())
+        // 三条线都画了的、一个分量一行的没有
+        val accel = SensorLayouts.of(DataSourceId.ACCELEROMETER.key, 1, SensorTypes[1], 1f)
+        assertTrue(extraValues(accel, listOf(1f, 2f, 3f, 4f)).isEmpty())
+        val vendor = SensorLayouts.of(SourceKey.Sensor(70_000, "V", "V", false), 70_000, null, 1f)
+        assertTrue(extraValues(vendor, List(40) { 1f }).isEmpty())
     }
 
     @Test
-    fun `known pages have no cells`() {
-        val accel = SensorLayouts.of(DataSourceId.ACCELEROMETER.key, 1, SensorTypes[1], 1f)
-        assertTrue(valueCells(accel, listOf(1f, 2f, 3f, 4f), 0, true).isEmpty())
+    fun `lanes stay between one and the limit`() {
+        assertEquals(1, laneCount(0))
+        assertEquals(6, laneCount(6))
+        assertEquals(SensorLayouts.MAX_LANES, laneCount(70))
+    }
+
+    @Test
+    fun `short names keep what follows the sensor prefix`() {
+        assertEquals("amd_lite", shortSensorName("qti.sensor.amd_lite Wakeup", "qti.sensor.amd_lite"))
+        assertEquals("light.raw", shortSensorName("x", " com.vendor.sensor.light.raw "))
+        // 字符串类型没有、不按惯例写时用系统给的名字
+        assertEquals("Ambient fusion", shortSensorName(" Ambient fusion ", ""))
+        assertEquals("Ambient fusion", shortSensorName("Ambient fusion", "vendor_type"))
+        assertEquals("vendor_type", shortSensorName(" ", "vendor_type"))
+    }
+
+    @Test
+    fun `the fact card keeps a few fields and picks rate or reporting`() {
+        val accel = static(DataSourceId.ACCELEROMETER.key, info(1))
+        val fields = sensorInfoFields(accel.info!!, accel.layout, accel.kind, accel.basedOn, reading(0f, 0f, 9.8f).toLive(), false)
+        assertEquals(
+            listOf(InfoKind.NAME, InfoKind.VENDOR, InfoKind.RATE, InfoKind.RANGE, InfoKind.RESOLUTION),
+            cardFields(fields, raw = false).map { it.kind },
+        )
+        val key = SourceKey.Sensor(70_000, "V", "V", false)
+        val vendor = static(key, info(70_000, range = 0f, resolution = 0f, mode = ReportingMode.ON_CHANGE))
+        val raw = sensorInfoFields(vendor.info!!, vendor.layout, vendor.kind, vendor.basedOn, null, true)
+        assertEquals(
+            listOf(InfoKind.NAME, InfoKind.VENDOR, InfoKind.TYPE_NUMBER, InfoKind.REPORTING),
+            cardFields(raw, raw = true).map { it.kind },
+        )
     }
 
     // ── 页面状态 ──
@@ -275,7 +244,7 @@ class DetailModelTest {
     @Test
     fun `a listening sensor shows its reading and fields`() {
         val s = static(DataSourceId.ACCELEROMETER.key, info(1))
-        val state = s.reduce(SensorStatus.Listening, reading(0.3f, 0.2f, 9.8f), waitedLong = false, flags = DetailFlags())
+        val state = s.reduce(SensorStatus.Listening, reading(0.3f, 0.2f, 9.8f), waitedLong = false)
         assertTrue(state.readable)
         assertFalse(state.waiting)
         assertEquals(listOf(0.3f, 0.2f, 9.8f), state.reading!!.values)
@@ -287,7 +256,7 @@ class DetailModelTest {
     fun `a blocked sensor hides any reading`() {
         val step = static(DataSourceId.STEP_COUNTER.key, info(19, mode = ReportingMode.ON_CHANGE))
         val state = step.reduce(
-            SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), reading(12f), waitedLong = true, flags = DetailFlags(),
+            SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), reading(12f), waitedLong = true,
         )
         assertEquals(Blocker.NeedsPermission(R.string.permission_activity_recognition, requested = true), state.blocker)
         assertNull(state.reading)
@@ -299,26 +268,17 @@ class DetailModelTest {
     @Test
     fun `waiting only shows while registered`() {
         val temp = static(SourceKey.Sensor(13, "Ambient Temperature", "AOSP", false), info(13, mode = ReportingMode.ON_CHANGE))
-        assertTrue(temp.reduce(SensorStatus.Listening, null, waitedLong = true, flags = DetailFlags()).waiting)
-        assertFalse(temp.reduce(SensorStatus.Idle, null, waitedLong = true, flags = DetailFlags()).waiting)
-        assertFalse(temp.reduce(SensorStatus.Listening, null, waitedLong = false, flags = DetailFlags()).waiting)
+        assertTrue(temp.reduce(SensorStatus.Listening, null, waitedLong = true).waiting)
+        assertFalse(temp.reduce(SensorStatus.Idle, null, waitedLong = true).waiting)
+        assertFalse(temp.reduce(SensorStatus.Listening, null, waitedLong = false).waiting)
     }
 
     @Test
     fun `a missing sensor is absent without fields`() {
         val s = static(SourceKey.Sensor(65_600, "Gone", "V", false), null)
-        val state = s.reduce(null, null, false, DetailFlags())
+        val state = s.reduce(null, null, false)
         assertFalse(state.present)
         assertEquals(Blocker.Absent, state.blocker)
         assertTrue(state.fields.isEmpty())
-    }
-
-    @Test
-    fun `cell count and channel follow the latest reading`() {
-        val s = static(SourceKey.Sensor(70_000, "V", "V", false), info(70_000, range = 1f, resolution = 1f))
-        val state = s.reduce(SensorStatus.Listening, reading(*FloatArray(20)), false, DetailFlags(selectedChannel = 25))
-        assertEquals(20, state.cellCount)
-        assertEquals(19, state.channel)
-        assertEquals(17, state.cells.size)
     }
 }

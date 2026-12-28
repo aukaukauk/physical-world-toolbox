@@ -1,35 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 数据源详情页。归 feature/datasource 的作者所有。 -->
 <resources>
-    <!-- 主读数区的小标签 -->
-    <string name="datasource_magnitude">合成值</string>
-    <string name="datasource_magnitude_a">合成值 |a|</string>
-    <string name="datasource_magnitude_g">合成值 |g|</string>
-    <string name="datasource_magnitude_omega">合成值 |ω|</string>
-    <string name="datasource_magnitude_b">合成值 |B|</string>
-    <string name="datasource_scalar_w">标量分量 w</string>
-    <string name="datasource_value">读数</string>
-    <string name="datasource_level">电平</string>
-    <string name="datasource_proximity_near">近</string>
-    <string name="datasource_proximity_far">远</string>
+    <!-- 主区 -->
+    <string name="datasource_head">%1$s，%2$s %3$s</string>
+    <string name="datasource_head_plain">%1$s，%2$s</string>
+    <string name="datasource_show_info">查看说明卡</string>
+    <string name="datasource_close_info">关闭说明卡</string>
 
     <!-- 曲线 -->
-    <string name="datasource_chart_title">最近 10 秒</string>
-    <string name="datasource_chart_channel_title">values[%1$d] · 最近 10 秒</string>
-    <string name="datasource_chart_description">%1$s最近十秒的曲线</string>
-    <string name="datasource_legend_magnitude">粗线是合成值</string>
-    <string name="datasource_legend_w">粗线是 w</string>
-    <string name="datasource_legend_channel">点上面的格子切换通道</string>
-    <string name="datasource_legend_range">纵轴 %1$s 到 %2$s</string>
-    <string name="datasource_legend_range_unit">纵轴 %1$s 到 %2$s %3$s</string>
-    <string name="datasource_legend_join">%1$s · %2$s</string>
+    <string name="datasource_chart_description">%1$s的图表，最近%2$s</string>
+    <string name="datasource_span_10s">10 秒</string>
+    <string name="datasource_span_1min">1 分钟</string>
+    <string name="datasource_span_10min">10 分钟</string>
+    <string name="datasource_now">现在</string>
+    <string name="datasource_seconds_ago">%1$s 秒前</string>
+    <string name="datasource_minutes_ago">%1$s 分钟前</string>
+    <string name="datasource_minutes_seconds_ago">%1$d 分 %2$d 秒前</string>
     <string name="datasource_waiting">已注册，等待读数变化</string>
 
     <!-- 参照 -->
     <string name="datasource_proximity_reference">多数手机只报告远和近两个值。这台手机上 %1$s 表示远，0 表示有东西贴近听筒。</string>
     <string name="datasource_generic_reference">各分量的含义来自 Android 文档；文档没有写的分量只显示 values[i]，不做解读。</string>
-    <string name="datasource_scale_light_10k">1万</string>
-    <string name="datasource_scale_light_100k">10万</string>
     <string name="datasource_vendor_title">含义没有公开文档</string>
     <string name="datasource_vendor_body">这是手机厂商自己加的传感器。下面是系统返回的原始数组，每个数字代表什么要靠自己对照实验来猜。</string>
     <string name="datasource_unknown_title">这个类型编号还不认识</string>
@@ -37,11 +28,6 @@
 
     <!-- 原始数组的格子 -->
     <string name="datasource_value_index">values[%1$d]</string>
-    <string name="datasource_cells_expand">展开全部 %1$d 个</string>
-    <string name="datasource_cells_collapse">收起</string>
-    <string name="datasource_cells_empty">还没有读数</string>
-    <string name="datasource_cell_selected">曲线正在显示这个通道</string>
-    <string name="datasource_cell_select">在曲线里显示</string>
 
     <!-- 读不到读数 -->
     <string name="datasource_blocked_title">读不到读数</string>
@@ -97,8 +83,6 @@
     <string name="datasource_microphone_retry">重试</string>
 
     <!-- 用到它的工具 -->
-    <string name="datasource_used_by">用到它的工具</string>
-    <string name="datasource_used_by_none">没有工具用到它，只在数据源里显示</string>
     <string name="datasource_tool_todo">待做</string>
     <string name="datasource_tool_unsupported">本机不支持</string>
 

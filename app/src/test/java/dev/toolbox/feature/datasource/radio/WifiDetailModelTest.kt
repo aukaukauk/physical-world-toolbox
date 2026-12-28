@@ -6,7 +6,6 @@ import dev.toolbox.core.source.wifi.WifiGeneration
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
-import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.InfoValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -108,18 +107,7 @@ class WifiDetailModelTest {
         assertEquals(WifiSecurity.entries.size, WifiSecurity.entries.map(::securityLabel).toSet().size)
     }
 
-    // ── 纵轴 ──
-
-    @Test
-    fun `chart span keeps the design range and only widens in 5 dB steps`() {
-        assertEquals(WIFI_SPAN, signalSpan(WIFI_SPAN, null))
-        assertEquals(WIFI_SPAN, signalSpan(WIFI_SPAN, -70f to -50f))
-        assertEquals(ChartSpan(-95f, -25f), signalSpan(WIFI_SPAN, -40f to -28f))
-        assertEquals(ChartSpan(-100f, -30f), signalSpan(WIFI_SPAN, -97f to -60f))
-        assertEquals(ChartSpan(-130f, -70f), signalSpan(CELL_SPAN, -126f to -100f))
-        assertEquals(ChartSpan(-125f, -60f), signalSpan(CELL_SPAN, -100f to -64f))
-        assertEquals(WIFI_SPAN, signalSpan(WIFI_SPAN, Float.NaN to -50f))
-    }
+    // ── 数字 ──
 
     @Test
     fun `signal numbers use the real minus sign`() {

@@ -90,4 +90,28 @@ class HoldLastTest {
         val frames = TestFrameClock(testScheduler, periodMillis = 25)
         assertEquals(1, flowOf(reading(1f, 0L)).holdLast(holdAfterMillis = 100, frames = frames) { 0L }.toList().size)
     }
+
+    @Test
+    fun `an old first reading is moved to now`() = runTest {
+        val upstream = MutableSharedFlow<SensorReading>()
+        val out = mutableListOf<SensorReading>()
+        backgroundScope.launch {
+            upstream.holdLast(
+                holdAfterMillis = 100,
+                frames = TestFrameClock(testScheduler, periodMillis = 25),
+                nanoClock = { testScheduler.currentTime * 1_000_000L },
+                now = { 60_000_000_000L },
+            ).collect { out += it }
+        }
+        runCurrent()
+        // 「变化时才上报」的传感器一注册就补发一条很久以前的读数：画在现在，不在图外面
+        upstream.emit(reading(5f, 1_000_000_000L))
+        runCurrent()
+        assertEquals(60_000_000_000L, out.single().timestampNanos)
+        // 时间只往前走
+        upstream.emit(reading(6f, 2_000_000_000L))
+        runCurrent()
+        assertEquals(60_000_000_000L, out.last().timestampNanos)
+        assertEquals(6f, out.last().values[0])
+    }
 }

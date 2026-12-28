@@ -7,7 +7,6 @@ import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorListing
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,19 +34,17 @@ class VendorSensorsModelTest {
         val entries = SensorListing.build(
             listOf(
                 raw(Sensor.TYPE_ACCELEROMETER, "Accel", stringType = "android.sensor.accelerometer", default = true),
-                raw(65_600, "pickup gesture", mode = ReportingMode.ONE_SHOT, minDelayMicros = -1),
-                raw(65_571, "qti.sensor.amd_lite", mode = ReportingMode.ON_CHANGE, minDelayMicros = 0),
-                raw(65_572, "Ambient fusion"),
-                raw(65_573, "ambient Fusion", stringType = "com.vendor.sensor.b"),
+                raw(65_600, "Pickup gesture", mode = ReportingMode.ONE_SHOT, stringType = "com.vendor.sensor.a_pickup"),
+                raw(65_571, "Motion detector", mode = ReportingMode.ON_CHANGE, stringType = "com.vendor.sensor.motion"),
+                raw(65_573, "Fusion 2", stringType = "com.vendor.sensor.Fusion"),
+                raw(65_572, "Fusion 1", stringType = "com.vendor.sensor.fusion"),
+                raw(65_574, " Ambient ", stringType = ""),
             ),
         )
         val rows = vendorSensorRows(entries)
-        assertEquals(
-            listOf("Ambient fusion", "ambient Fusion", "qti.sensor.amd_lite", "pickup gesture"),
-            rows.map { it.name },
-        )
-        // 名字不分大小写相同时按字符串类型
-        assertEquals(listOf("com.vendor.sensor.65572", "com.vendor.sensor.b"), rows.take(2).map { it.stringType })
+        // 不分大小写，同名的按类型编号；一次性触发的在最后
+        assertEquals(listOf("Ambient", "fusion", "Fusion", "motion", "a_pickup"), rows.map { it.name })
+        assertEquals(listOf(true, true, true, true, false), rows.map { it.readable })
         assertTrue(rows.all { it.key is SourceKey.Sensor })
     }
 
@@ -57,39 +54,5 @@ class VendorSensorsModelTest {
         assertEquals(1, vendorSensorRows(one).size)
         val none = SensorListing.build(listOf(raw(Sensor.TYPE_LIGHT, "Light", stringType = "android.sensor.light")))
         assertTrue(vendorSensorRows(none).isEmpty())
-    }
-
-    @Test
-    fun `rows carry vendor, type and rate or mode`() {
-        val rows = vendorSensorRows(
-            SensorListing.build(
-                listOf(
-                    raw(65_572, " Ambient fusion ", vendor = " Xiaomi ", minDelayMicros = 10_000),
-                    raw(65_571, "amd", mode = ReportingMode.ON_CHANGE, stringType = "", vendor = "", minDelayMicros = 0),
-                    raw(65_574, "stream", minDelayMicros = 0),
-                ),
-            ),
-        ).associateBy { it.type }
-        val fusion = rows.getValue(65_572)
-        assertEquals("Ambient fusion", fusion.name)
-        assertEquals("Xiaomi", fusion.vendor)
-        assertEquals("com.vendor.sensor.65572", fusion.stringType)
-        assertEquals(VendorRate.Max(100f), fusion.rate)
-        val amd = rows.getValue(65_571)
-        // 没有字符串类型时界面写类型编号
-        assertNull(amd.stringType)
-        assertEquals("", amd.vendor)
-        assertEquals(VendorRate.Mode(ReportingMode.ON_CHANGE), amd.rate)
-        // 连续上报但没有给最快间隔：写上报方式
-        assertEquals(VendorRate.Mode(ReportingMode.CONTINUOUS), rows.getValue(65_574).rate)
-    }
-
-    @Test
-    fun `rate tag only for continuous sensors with a known rate`() {
-        assertEquals(VendorRate.Max(50f), vendorRate(ReportingMode.CONTINUOUS, 50f))
-        assertEquals(VendorRate.Mode(ReportingMode.CONTINUOUS), vendorRate(ReportingMode.CONTINUOUS, null))
-        assertEquals(VendorRate.Mode(ReportingMode.CONTINUOUS), vendorRate(ReportingMode.CONTINUOUS, Float.NaN))
-        assertEquals(VendorRate.Mode(ReportingMode.SPECIAL), vendorRate(ReportingMode.SPECIAL, 50f))
-        assertEquals(VendorRate.Mode(ReportingMode.ONE_SHOT), vendorRate(ReportingMode.ONE_SHOT, null))
     }
 }

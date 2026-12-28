@@ -24,29 +24,24 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.DataReadingPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.rememberHistoryBuffer
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.math.sin
 
-/** 麦克风曲线的纵轴（v2 稿 DataMic：−90 到 0 dBFS）。 */
-private val MIC_SPAN = ChartSpan(-90f, 0f)
+/** 麦克风图表的纵轴：−90 到 0 dBFS，比 0 还响时放开。 */
+private val MIC_RANGE = ChartRange.AtLeast(-90f, 0f)
 
 /** 电平保留一位小数。 */
 private val LEVEL_STYLE = NumberStyle(1)
@@ -67,9 +62,12 @@ internal fun MicDetailRoute(nav: AppNavigator) {
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
     val title = stringResource(DataSourceId.MICROPHONE.title)
+    val span by vm.chartSpan.collectAsStateWithLifecycle()
     MicDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
+        span = span,
+        onSpan = vm::selectSpan,
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
@@ -88,7 +86,7 @@ internal fun MicDetailRoute(nav: AppNavigator) {
 }
 
 /**
- * 麦克风数据源页（v2 稿 DataMic）：电平读数区、最近 10 秒电平曲线、参照、硬件信息、用到它的工具、录制 / 导出。
+ * 麦克风数据源页：电平、图表、硬件信息、用到它的工具、录制 / 导出，样子和别的数据源一样（DetailLook.kt）。
  *
  * 行为沿用 v0.0.1：没有权限时读数区换成权限提示（进入页面不自己弹系统对话框）；打不开或中途断了说明原因、
  * 给「重试」，不显示断流前的电平；「音频源」写实际打开的那个。收到的全是 0（模拟器）时多一条说明。
@@ -102,16 +100,21 @@ fun MicDetailScreen(
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
     onRetry: () -> Unit,
+    span: HistorySpan = HistorySpan.TEN_SECONDS,
+    onSpan: (HistorySpan) -> Unit = {},
     recording: RecorderState = RecorderState.Idle,
     export: SourceExportState = SourceExportState.Idle,
     actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.MICROPHONE.title)
     val readable = state.present && permission.isReady && state.failure == null
-    ToolScaffold(
+    val chart = rememberSourceChart(history, 1)
+    val look = singleLook(ChartLines.primary, stringResource(R.string.unit_dbfs), MIC_RANGE, LEVEL_STYLE)
+    SourcePage(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.SOUND,
+        info = listOf(referenceRow(stringResource(R.string.source_microphone_reference))),
         bottomBar = if (showSourceBar(readable, recording)) {
             {
                 // 麦克风打开、有了第一帧才能开始（音源这时才确定）
@@ -121,7 +124,7 @@ fun MicDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
+        wide = if (readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
         val failure = state.failure
         when {
@@ -152,12 +155,14 @@ fun MicDetailScreen(
                 )
             }
             else -> {
-                val level = state.live?.levelDbfs?.let { DetailFormat.value(it, LEVEL_STYLE) }
-                    ?: stringResource(R.string.value_missing)
-                DataReadingPanel(
-                    label = stringResource(R.string.datasource_level),
-                    value = { level },
+                val missing = stringResource(R.string.value_missing)
+                HeadPanel(
+                    title = title,
+                    category = Category.SOUND,
+                    gauge = SourceGauge.SOUND,
+                    value = { (chart.held(0) ?: state.live?.levelDbfs)?.let { DetailFormat.value(it, LEVEL_STYLE) } ?: missing },
                     unit = stringResource(R.string.unit_dbfs),
+                    gaugeValues = { state.live?.let { floatArrayOf(it.levelDbfs) } },
                 )
                 if (state.silent) {
                     NoteBar(
@@ -165,33 +170,15 @@ fun MicDetailScreen(
                         label = stringResource(R.string.ui_note_caution),
                     )
                 }
-                LevelChart(state, title, history)
+                ChartSection(
+                    chart, look, span, onSpan, title,
+                    stringResource(if (state.waiting) R.string.datasource_microphone_waiting else R.string.ui_chart_no_data),
+                )
             }
         }
-        NoteBar(stringResource(R.string.source_microphone_reference), label = stringResource(R.string.ui_note_reference))
-        InfoGrid(micInfoFields(state))
+        // 还没打开过麦克风时，只列已经知道的几项，不列一排「—」
+        FactCard(factsOf(micInfoFields(state).filter { permission.isReady || it.value != InfoValue.Missing }))
         UsedByRow(state.tools, onTool)
-    }
-}
-
-@Composable
-private fun LevelChart(state: MicDetailUiState, title: String, history: Flow<HistorySnapshot>) {
-    val buffer = rememberHistoryBuffer(history, lineCount = 1, withMagnitude = false)
-    val legend = legendText(lead = null, span = MIC_SPAN, unit = stringResource(R.string.unit_dbfs)).orEmpty()
-    ChartCard(
-        title = stringResource(R.string.datasource_chart_title),
-        legend = { ChartLegend(legend) },
-    ) {
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.datasource_chart_description, title),
-            modifier = Modifier.fillMaxWidth(),
-            range = ChartRange.Fixed(MIC_SPAN.lo, MIC_SPAN.hi),
-            emptyText = stringResource(
-                if (state.waiting) R.string.datasource_microphone_waiting else R.string.ui_chart_no_data,
-            ),
-        )
     }
 }
 

@@ -1,11 +1,11 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.ui.components.ReadingUnits
+import dev.toolbox.core.source.HistorySpan
 import java.math.BigDecimal
 import java.math.MathContext
-import java.math.RoundingMode
+import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
@@ -90,24 +90,21 @@ object DetailFormat {
     }
 
     /**
-     * 纵轴两端的数字（图例「纵轴 −4 到 12」）。两端一起定小数位：大约分四格时一格的大小要看得出来，
-     * 所以 −4 到 12 不带小数，1012.5 到 1014 留一位，−0.0005 到 0.0005 留四位；去掉末尾的 0，
-     * 浮点误差留下的「−0」写成 0。特别大（≥ 10⁷）或两端都特别小（< 10⁻⁴）的用指数写法。
+     * 图表上按住的那一刻是多久以前。看 10 秒时留一位小数（「3.8 秒前」），看得更长时取整（「42 秒前」「3 分 20 秒前」）；
+     * 就是最新那一点时写 [now]。
+     *
+     * @param seconds 「%1$s 秒前」。
+     * @param minutes 「%1$d 分 %2$d 秒前」。
      */
-    fun axisEnds(lo: Float, hi: Float): Pair<String, String> {
-        val big = maxOf(abs(lo), abs(hi))
-        if (!lo.isFinite() || !hi.isFinite()) return (smart(lo) ?: "") to (smart(hi) ?: "")
-        if (big >= EXPONENT_ABOVE || (big > 0f && big < EXPONENT_BELOW)) {
-            return (smart(lo) ?: "") to (smart(hi) ?: "")
+    fun ago(millis: Long, span: HistorySpan, now: String, seconds: String, minutes: String): String {
+        val whole = (millis + 500) / 1000
+        return when {
+            span == HistorySpan.TEN_SECONDS && millis < 50 -> now
+            span == HistorySpan.TEN_SECONDS -> String.format(Locale.ROOT, seconds, SourceFormat.number(millis / 1000f, 1))
+            whole == 0L -> now
+            whole < 60 -> String.format(Locale.ROOT, seconds, whole.toString())
+            else -> String.format(Locale.ROOT, minutes, whole / 60, whole % 60)
         }
-        val quarter = (hi - lo) / 4f
-        val decimals = if (quarter > 0f) ceil(-log10(quarter.toDouble())).toInt().coerceIn(0, MAX_AXIS_DECIMALS) else 2
-        return axisNumber(lo, decimals) to axisNumber(hi, decimals)
-    }
-
-    private fun axisNumber(value: Float, decimals: Int): String {
-        val text = BigDecimal(value.toDouble()).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
-        return withMinus(text).let { if (it.trimStart(SourceFormat.MINUS).all { c -> c == '0' || c == '.' }) "0" else it }
     }
 
     /**
@@ -128,5 +125,4 @@ object DetailFormat {
     /** 硬件参数到这么大才用指数写法：计步器量程常见 10⁹，照常写全。 */
     private const val HARDWARE_EXPONENT_ABOVE = 1e10f
 
-    private const val MAX_AXIS_DECIMALS = 4
 }
