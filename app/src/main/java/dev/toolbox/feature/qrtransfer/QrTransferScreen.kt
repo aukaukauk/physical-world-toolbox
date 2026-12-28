@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,9 +107,9 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import java.io.File
 
 /**
- * 二维码传输入口。签名固定，导航图直接调用。
+ * 屏幕传输入口。签名固定，导航图直接调用。
  *
- * 发送：在读数区里连续显示二维码，保持亮屏；退后台、离开页面立即停。
+ * 发送：在读数区里连续显示彩点码或二维码，保持亮屏；退后台、离开页面立即停。
  * 接收：后置相机逐帧读码，只在「接收」、有权限、有后置相机、还没收完时打开。
  */
 @Composable
@@ -174,6 +175,7 @@ fun QrTransferRoute(nav: AppNavigator) {
                     vm.onPickFailed()
                 }
             },
+            onCode = vm::selectCode,
             onDensity = vm::selectDensity,
             onFps = vm::selectFps,
             onStart = vm::startSending,
@@ -217,7 +219,7 @@ fun QrTransferRoute(nav: AppNavigator) {
 /** 收到的文件不认类型，一律按二进制交出去；系统按文件名的扩展名再判断。 */
 private const val FILE_MIME = "application/octet-stream"
 
-/** 分析帧要大一些，屏幕上的二维码每个模块才有好几个像素。 */
+/** 分析帧要大一些，屏幕上的码每个点才有好几个像素。 */
 private val RECEIVE_ANALYSIS = AnalysisSize(1280, 960)
 
 /** 两倍变焦：手机隔 20–30 厘米时码能占满取景框的大半；会被夹到设备允许的范围里。 */
@@ -232,6 +234,7 @@ class QrTransferActions(
     /** 读剪贴板里的文字；没有时为 null。 */
     val onPaste: () -> String? = { null },
     val onPickFile: () -> Unit = {},
+    val onCode: (CodeKind) -> Unit = {},
     val onDensity: (Density) -> Unit = {},
     val onFps: (Int) -> Unit = {},
     val onStart: () -> Unit = {},
@@ -245,7 +248,7 @@ class QrTransferActions(
 )
 
 /**
- * 二维码传输页面（无状态）。
+ * 屏幕传输页面（无状态）。
  *
  * @param camera 相机会话的状态（接收时用）。
  * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在画码的那一小块里读。
@@ -365,18 +368,19 @@ fun QrTransferScreen(
 // ── 发送 ──
 
 /**
- * 发送的读数区：一直画着二维码。没在播放时是第 0 帧（点开始后的第一帧就是它），播放中每秒换几次；
+ * 发送的读数区：一直画着码。没在播放时是第 0 帧（点开始后的第一帧就是它），播放中每秒换几次；
  * 还不能发时同一块地方写原因，读数区不变大小。帧只在这里读，每秒换几次只重组这一块。
- * 码直接画在读数区的底色上，不全屏、不调亮度：黑码配浅色底色对比够。
+ * 码直接画在读数区的底色上，不全屏、不调亮度：深色配浅色底色对比够。
+ * 彩点码外圈本来就要留一圈底色，读数区的边距因此收窄，码画得大一点。
  */
 @Composable
 private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
     val colors = ToolboxTheme.colors
-    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container) {
+    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, contentPadding = PaddingValues(CODE_PADDING)) {
         val latest = frame.value
         val latestIssue = sendIssue(send)
-        // 有码 ↔ 没有码、换了一种原因才过渡；一帧一帧的码直接换
-        val swap = rememberValueSwap(if (latest != null) true else latestIssue, latest to latestIssue)
+        // 有码 ↔ 没有码、换了一种码、换了一种原因才过渡；一帧一帧的码直接换
+        val swap = rememberValueSwap(if (latest != null) latest.image::class else latestIssue, latest to latestIssue)
         val (current, issue) = swap.shown
         Box(
             Modifier
@@ -386,22 +390,29 @@ private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
             contentAlignment = Alignment.Center,
         ) {
             if (current != null) {
-                ModuleGridCanvas(
-                    grid = current.grid,
-                    quiet = BarcodeLayout.QR_QUIET,
-                    modifier = Modifier.fillMaxSize(),
-                    contentDescription = stringResource(
-                        if (send.playing) R.string.qrtransfer_playing_description else R.string.qrtransfer_code_description,
-                        current.k,
-                    ),
-                    background = Color.Transparent,
+                val description = stringResource(
+                    if (send.playing) R.string.qrtransfer_playing_description else R.string.qrtransfer_code_description,
+                    current.k,
                 )
+                when (val image = current.image) {
+                    is CodeImage.Dots -> DotCodeCanvas(image.colors, CODE_PADDING, description, Modifier.fillMaxSize())
+                    is CodeImage.Qr -> ModuleGridCanvas(
+                        grid = image.grid,
+                        quiet = BarcodeLayout.QR_QUIET,
+                        modifier = Modifier.fillMaxSize(),
+                        contentDescription = description,
+                        background = Color.Transparent,
+                    )
+                }
             } else if (issue != null) {
                 Text(issue, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, textAlign = TextAlign.Center)
             }
         }
     }
 }
+
+/** 读数区里码四周的边距。 */
+private val CODE_PADDING = 16.dp
 
 /** 还不能发的原因；能发、正在读文件时为 null。 */
 @Composable
@@ -456,12 +467,25 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions, textFiel
     }
 
     ControlCard {
-        LabeledOptions(
-            label = stringResource(R.string.qrtransfer_density_label),
-            labels = stringArrayResource(R.array.qrtransfer_densities).toList(),
-            selectedIndex = send.density.ordinal,
-            onSelect = { actions.onDensity(Density.entries[it]) },
-        )
+        FollowedBy(
+            value = send.density.takeIf { send.code == CodeKind.QR },
+            gap = CARD_GAP,
+            above = {
+                LabeledOptions(
+                    label = stringResource(R.string.qrtransfer_code_label),
+                    labels = stringArrayResource(R.array.qrtransfer_codes).toList(),
+                    selectedIndex = send.code.ordinal,
+                    onSelect = { actions.onCode(CodeKind.entries[it]) },
+                )
+            },
+        ) { density ->
+            LabeledOptions(
+                label = stringResource(R.string.qrtransfer_density_label),
+                labels = stringArrayResource(R.array.qrtransfer_densities).toList(),
+                selectedIndex = density.ordinal,
+                onSelect = { actions.onDensity(Density.entries[it]) },
+            )
+        }
         LabeledOptions(
             label = stringResource(R.string.qrtransfer_speed_label),
             labels = TransferSpeed.options.map { it.toString() },
@@ -484,7 +508,7 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions, textFiel
         )
         ReadingCard(
             stringResource(R.string.qrtransfer_card_max_rate),
-            stringResource(R.string.qrtransfer_kbps, QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(send.density, send.fps))),
+            stringResource(R.string.qrtransfer_kbps, QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(send.blockSize, send.fps))),
             size = ReadingCardSize.Small,
         )
     }
@@ -847,10 +871,10 @@ private fun QrTransferLargeFontPreview() = QrTransferPreviewFrame(
 )
 
 /** 预览图里画的一帧：内容的第 0 帧。 */
-private fun previewFrame(content: TransferContent, density: Density = Density.MEDIUM): SendFrame? {
+private fun previewFrame(content: TransferContent, code: CodeKind = CodeKind.DOTS): SendFrame? {
     val stream = TransferContainer.pack(content) ?: return null
-    val encoder = FountainEncoder(stream, density.blockSize, sessionId = 7)
-    return QrFrameCodec.toGrid(encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
+    val encoder = FountainEncoder(stream, SendUiState(code = code).blockSize, sessionId = 7)
+    return CodeImage.of(code, encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
 }
 
 @Preview(name = "发送 · 默认内容", widthDp = 390, heightDp = 1500)
@@ -858,6 +882,13 @@ private fun previewFrame(content: TransferContent, density: Density = Density.ME
 private fun QrTransferSendSamplePreview() = QrTransferPreviewFrame(
     QrTransferUiState(),
     frame = previewFrame(TransferContent.Text(SendUiState.SAMPLE_TEXT)),
+)
+
+@Preview(name = "发送 · 二维码", widthDp = 390, heightDp = 1500)
+@Composable
+private fun QrTransferSendQrPreview() = QrTransferPreviewFrame(
+    QrTransferUiState(send = SendUiState(code = CodeKind.QR)),
+    frame = previewFrame(TransferContent.Text(SendUiState.SAMPLE_TEXT), CodeKind.QR),
 )
 
 @Preview(name = "发送 · 播放中", widthDp = 390, heightDp = 1500)
