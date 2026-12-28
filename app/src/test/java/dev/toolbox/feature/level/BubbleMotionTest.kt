@@ -1,0 +1,96 @@
+package dev.toolbox.feature.level
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.hypot
+
+/** 气泡的惯性：跟手、停下时只过头一点、很快停稳、不出仪表区。 */
+class BubbleMotionTest {
+
+    private val units = LevelMath.BUBBLE_UNITS_PER_DEGREE
+
+    /** 从 0 秒起每 [fps] 分之一秒走一步，目标由 [degrees]（秒 → 左右倾角）给。 */
+    private fun run(seconds: Double, fps: Int = 120, degrees: (Double) -> Float): List<Pair<Double, BubblePose>> {
+        val motion = BubbleMotion()
+        return (0..(seconds * fps).toInt()).map { i ->
+            val t = i.toDouble() / fps
+            t to motion.step(START + (t * 1e9).toLong(), LevelBubble(degrees(t), 0f, true))
+        }
+    }
+
+    @Test
+    fun `starts on the reading and stays there`() {
+        run(0.5) { 1f }.forEach { (_, p) ->
+            assertEquals(units, p.x, 1e-3f)
+            assertEquals(0f, p.stretch, 1e-3f)
+        }
+    }
+
+    @Test
+    fun `does not trail behind a steady tilt`() {
+        // 每秒 8°：跟稳以后落后不到 20 ms
+        val speed = 8f
+        run(0.45) { (speed * it).toFloat() }.filter { it.first > 0.35 }.forEach { (t, p) ->
+            assertTrue("$t", abs(speed * t - p.x / units) / speed < 0.02)
+        }
+    }
+
+    @Test
+    fun `overshoots a little and settles within half a second`() {
+        // 手很快地倾斜 3° 停住，和平滑后的读数一样指数靠近
+        for (fps in listOf(60, 90, 120)) {
+            val path = run(2.0, fps) { (3 * (1 - exp(-it / 0.08))).toFloat() }
+            val peak = path.maxOf { it.second.x } / units
+            assertTrue("$fps: $peak", peak in 3.05f..3.4f)
+            path.filter { it.first > 0.6 }.forEach { (t, p) -> assertEquals("$fps @$t", 3f, p.x / units, 0.06f) }
+            assertEquals(3f, path.last().second.x / units, 0.005f)
+        }
+    }
+
+    @Test
+    fun `stretches while moving only`() {
+        val path = run(2.0) { (3 * (1 - exp(-it / 0.08))).toFloat() }
+        assertTrue(path.maxOf { it.second.stretch } > 0.05f)
+        assertTrue(path.all { it.second.stretch <= BubblePose.MAX_STRETCH })
+        assertEquals(0f, path.last().second.stretch, 0.002f)
+    }
+
+    @Test
+    fun `never leaves the stage`() {
+        run(1.0) { if (it < 0.3) -20f else 20f }.forEach { (_, p) ->
+            assertTrue(hypot(p.x, p.y) <= LevelMath.BUBBLE_MAX_RADIUS + 5.01f)
+        }
+    }
+
+    @Test
+    fun `comes to rest and wakes up again`() {
+        val motion = BubbleMotion()
+        assertTrue(motion.atRest)
+        motion.step(START, LevelBubble(0f, 0f, true))
+        assertTrue(motion.atRest)
+        motion.step(START + FRAME, LevelBubble(1f, 1f, true))
+        assertFalse(motion.atRest)
+        var n = START + FRAME
+        repeat(240) { n += FRAME; motion.step(n, LevelBubble(1f, 1f, true)) }
+        assertTrue(motion.atRest)
+    }
+
+    @Test
+    fun `reappears on the reading instead of flying in`() {
+        val motion = BubbleMotion()
+        motion.step(START, LevelBubble(3f, 0f, true))
+        assertFalse(motion.step(START + FRAME, LevelBubble.Hidden).visible)
+        assertEquals(-2 * units, motion.step(START + 2 * FRAME, LevelBubble(-2f, 0f, true)).x, 1e-3f)
+        // 切走一会儿再回来也一样
+        assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
+    }
+
+    private companion object {
+        const val START = 5_000_000_000L
+        const val FRAME = 8_333_333L
+    }
+}

@@ -6,6 +6,7 @@
     <string name="gmeter_close_info">关闭说明卡</string>
 
     <string name="gmeter_unit">g</string>
+    <string name="gmeter_collecting">正在采集</string>
     <string name="gmeter_peak">峰值 %1$s\u00A0g</string>
     <string name="gmeter_saturated">超出量程，峰值偏低</string>
     <string name="gmeter_total_description">合成加速度 %1$s\u00A0g</string>

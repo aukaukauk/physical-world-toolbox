@@ -22,12 +22,12 @@
     <string name="sextant_compare_off">不对照</string>
 
     <string name="sextant_altitude">仰角</string>
-    <string name="sextant_spread">晃动</string>
+    <string name="sextant_equator">距赤道</string>
     <string name="sextant_declination">太阳赤纬</string>
     <string name="sextant_reference">定位纬度</string>
     <string name="sextant_difference">相差</string>
     <string name="sextant_degrees">%1$s°</string>
-    <string name="sextant_spread_value">±%1$s°</string>
+    <string name="sextant_equator_value">%1$d\u00A0km</string>
     <string name="sextant_latitude_value">%1$s%2$s</string>
     <string name="sextant_km">约\u00A0%1$s\u00A0km</string>
     <string name="sextant_reference_locating">正在定位</string>

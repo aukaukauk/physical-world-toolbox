@@ -313,7 +313,7 @@ private fun SextantSwap(target: SextantTarget, content: @Composable (SextantTarg
     }
 }
 
-/** 分类色主读数区：纬度，下面是示意图或取景框。仰角、晃动和对照都在下面的读数卡里。 */
+/** 分类色主读数区：纬度，下面是示意图或取景框。仰角、离赤道的距离和对照都在下面的读数卡里。 */
 @Composable
 private fun ReadingPanel(state: SextantUiState, visual: @Composable () -> Unit) {
     val category = Category.MOTION.color
@@ -337,7 +337,7 @@ private fun ReadingPanel(state: SextantUiState, visual: @Composable () -> Unit) 
 }
 
 /**
- * 读数卡：仰角、记录时的晃动，对准太阳时多一格太阳赤纬。点了「对照定位」以后下面再展开一行：
+ * 读数卡：仰角、这个纬度离赤道多远，对准太阳时多一格太阳赤纬。点了「对照定位」以后下面再展开一行：
  * 定位给的纬度，以及和算出来的差多少。
  */
 @Composable
@@ -357,8 +357,8 @@ private fun ReadingCards(state: SextantUiState) {
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
-                label = stringResource(R.string.sextant_spread),
-                value = state.recorded?.let { stringResource(R.string.sextant_spread_value, SextantMath.formatMagnitude(it.spread)) }
+                label = stringResource(R.string.sextant_equator),
+                value = SextantMath.equatorKilometers(state.latitude)?.let { stringResource(R.string.sextant_equator_value, it) }
                     ?: missing,
                 size = ReadingCardSize.Small,
             )
@@ -515,7 +515,7 @@ private fun SextantWaitingPreview() = SextantPreviewFrame(SextantUiState())
 private fun SextantComparedPreview() = SextantPreviewFrame(
     SextantUiState(
         liveAltitude = 12f,
-        recorded = RecordedAltitude(31.6f, 0.3f),
+        recorded = 31.6f,
         reference = ReferenceStatus.READY,
         referenceLatitude = 31.23f,
     ),
@@ -527,7 +527,7 @@ private fun SextantSunPreview() = SextantPreviewFrame(
     SextantUiState(
         target = SextantTarget.NOON_SUN,
         liveAltitude = 20f,
-        recorded = RecordedAltitude(35.5f, 0.2f),
+        recorded = 35.5f,
         declination = -23.3f,
         reference = ReferenceStatus.LOCATING,
     ),

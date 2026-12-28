@@ -1,7 +1,6 @@
 package dev.toolbox.feature.level
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,8 +19,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +58,7 @@ import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import dev.toolbox.ui.theme.rememberTrajectoryValue
+import kotlin.math.atan2
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -61,12 +66,12 @@ fun LevelRoute(nav: AppNavigator) {
     val vm = appViewModel { LevelViewModel(it.sources) }
     // 页面展开完才订阅重力传感器：转场里是完整的版式（读数「—」、没有气泡），不在容器变换中间逐帧重组
     val state by vm.state.collectAsStateWhenSettled()
-    // 气泡的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读，不在这里读 value（否则整屏跟着重组）
+    // 气泡的轨迹每秒换 60 次，位置每个显示帧都变（带一点惯性）：只把 State 传下去，在绘制阶段读，不在这里读 value
     val trajectory = vm.bubble.collectAsStateWhenSettled()
-    val bubble = rememberTrajectoryValue { trajectory.value }
+    val bubble = rememberBubblePose { trajectory.value }
     LevelScreen(
         state = state,
-        bubble = { bubble.value ?: LevelBubble.Hidden },
+        bubble = { bubble.value },
         onBack = nav::back,
         onToggleHold = vm::toggleHold,
         onZero = vm::zero,
@@ -79,9 +84,9 @@ fun LevelRoute(nav: AppNavigator) {
  * @param bubble 气泡位置，每个显示帧都可能不同；只在绘制阶段调用。
  */
 @Composable
-fun LevelScreen(
+internal fun LevelScreen(
     state: LevelUiState,
-    bubble: () -> LevelBubble,
+    bubble: () -> BubblePose,
     onBack: () -> Unit,
     onToggleHold: () -> Unit,
     onZero: () -> Unit,
@@ -91,7 +96,7 @@ fun LevelScreen(
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val available = state.sensor != LevelSensor.NONE
-    // 调平的那一刻轻轻一下，和仪表区反色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
+    // 调平的那一刻轻轻一下，和仪表区变深色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
     val levelDetector = remember { ArrivalDetector() }
     ArrivalHaptic(levelDetector, inside = state.isLevel, beyondExit = state.farFromLevel, origin = "level.arrive")
     ToolScaffold(
@@ -162,27 +167,25 @@ fun LevelScreen(
 
 /**
  * 正方形仪表区：两圈参考环、十字线、中心环、气泡。
- * 调平后整块反色、中心环放大（状态反馈的强回弹）。气泡位置每帧直接画最新值，不再加跟随动画：
- * 读数本身已经是每帧一条（ViewModel 按帧合并），再补 90 ms 的过渡只会让气泡落后于手。
- * 只有「没有读数、太陡 ↔ 有读数」时气泡淡入淡出。
- * 在绘制阶段读取，不引起重组。
+ * 气泡有一点惯性（[BubbleMotion]），跑得快时顺着方向拉长。调平后深色从中心涌开、铺满整块，中心环放大（强回弹）；
+ * 离开水平时深色收回中心。只有「没有读数、太陡 ↔ 有读数」时气泡淡入淡出。
+ * 都在绘制阶段读取，不引起重组。
  */
 @Composable
-private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
+private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val level = state.isLevel
-    val stageBg = if (level) colors.inkFill else category.container
-    val markTarget = if (level) category.container else colors.ink
-    val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
-    val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
+    val pour = animateFloatAsState(if (level) 1f else 0f, motion.colorPour(), label = "level-pour")
+    val ringScale = animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
 
     val presence = rememberPresence(state.tilt != null && !state.tooSteep)
     // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
-    val lastBubble = remember { arrayOf(LevelBubble.Hidden) }
+    val lastBubble = remember { arrayOf(BubblePose.Hidden) }
+    val spread = remember { Path() }
 
-    // 状态不另外贴标签：调平了整块反色，太陡了中间有字。读屏听不到颜色，把状态接在说明后面
+    // 状态不另外贴标签：调平了整块变深色，太陡了中间有字。读屏听不到颜色，把状态接在说明后面
     val status = stringResource(
         when {
             state.tilt == null -> R.string.level_status_waiting
@@ -193,28 +196,24 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     )
     val description = stringResource(R.string.level_stage_description) + "，" + status
 
-    InstrumentStage(containerColor = stageBg) {
+    InstrumentStage(containerColor = category.container) {
         Canvas(
             Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = description },
         ) {
-            val s = size.minDimension / LevelMath.STAGE_UNITS
-            val c = center
-            val guide = mark.copy(alpha = mark.alpha * 0.22f)
-            // 参考环：外径 290 / 190，线宽 3（CSS 的边框画在内侧）
-            drawCircle(guide, radius = (145f - 1.5f) * s, center = c, style = Stroke(3f * s))
-            drawCircle(guide, radius = (95f - 1.5f) * s, center = c, style = Stroke(3f * s))
-            // 十字线：290 × 3
-            drawRect(guide, topLeft = Offset(c.x - 145f * s, c.y - 1.5f * s), size = Size(290f * s, 3f * s))
-            drawRect(guide, topLeft = Offset(c.x - 1.5f * s, c.y - 145f * s), size = Size(3f * s, 290f * s))
-            // 中心环：外径 84，线宽 4
-            drawCircle(mark, radius = (42f - 2f) * s * ringScale, center = c, style = Stroke(4f * s * ringScale))
-            // 气泡：直径 60
-            val b = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
-            if (b.visible) {
-                val (dx, dy) = LevelMath.bubbleOffset(b.x, b.y)
-                drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s), alpha = presence.value)
+            val pose = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
+            val filled = pour.value
+            if (filled < 1f) drawDial(colors.ink, ringScale.value, pose, presence.value)
+            if (filled > 0f) {
+                // 铺开的深色圆里是反过来的颜色，圆外还是原来的
+                val radius = size.maxDimension * POUR_REACH * filled
+                spread.reset()
+                spread.addOval(Rect(center, radius))
+                clipPath(spread) {
+                    drawRect(colors.inkFill)
+                    drawDial(category.container, ringScale.value, pose, presence.value)
+                }
             }
         }
         // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（LevelMath.tooSteep），在 45° 附近抖动时不会一直开合
@@ -237,6 +236,34 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
         }
     }
 }
+
+/** 用一种颜色画整个表盘：参考环、十字线、中心环和气泡。 */
+private fun DrawScope.drawDial(mark: Color, ringScale: Float, pose: BubblePose, presence: Float) {
+    val s = size.minDimension / LevelMath.STAGE_UNITS
+    val c = center
+    val guide = mark.copy(alpha = mark.alpha * 0.22f)
+    // 参考环：外径 290 / 190，线宽 3（CSS 的边框画在内侧）
+    drawCircle(guide, radius = (145f - 1.5f) * s, center = c, style = Stroke(3f * s))
+    drawCircle(guide, radius = (95f - 1.5f) * s, center = c, style = Stroke(3f * s))
+    // 十字线：290 × 3
+    drawRect(guide, topLeft = Offset(c.x - 145f * s, c.y - 1.5f * s), size = Size(290f * s, 3f * s))
+    drawRect(guide, topLeft = Offset(c.x - 1.5f * s, c.y - 145f * s), size = Size(3f * s, 290f * s))
+    // 中心环：外径 84，线宽 4
+    drawCircle(mark, radius = (42f - 2f) * s * ringScale, center = c, style = Stroke(4f * s * ringScale))
+    if (!pose.visible) return
+    // 气泡：直径 60，跑动时顺着方向拉长、垂直方向收窄，面积不变
+    val at = Offset(c.x + pose.x * s, c.y + pose.y * s)
+    val long = 1f + pose.stretch
+    withTransform({
+        rotate(Math.toDegrees(atan2(pose.vy, pose.vx).toDouble()).toFloat(), at)
+        scale(long, 1f / long, at)
+    }) {
+        drawCircle(mark, radius = 30f * s, center = at, alpha = presence)
+    }
+}
+
+/** 深色铺满时圆的半径是边长的几倍：盖得住四个角（√2 / 2 ≈ 0.71）。 */
+private const val POUR_REACH = 0.72f
 
 /** 白色说明卡片：[label] 加粗在前，后面是说明。 */
 @Composable
@@ -278,7 +305,7 @@ private fun levelInfoRows(sensor: LevelSensor) = listOf(
 @Composable
 private fun LevelPreviewFrame(state: LevelUiState, bubble: LevelBubble) {
     ToolboxTheme(reducedMotion = true) {
-        LevelScreen(state, bubble = { bubble }, onBack = {}, onToggleHold = {}, onZero = {})
+        LevelScreen(state, bubble = { BubblePose.at(bubble) }, onBack = {}, onToggleHold = {}, onZero = {})
     }
 }
 
