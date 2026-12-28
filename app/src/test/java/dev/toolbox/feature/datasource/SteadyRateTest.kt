@@ -45,6 +45,15 @@ class SteadyRateTest {
     }
 
     @Test
+    fun `a rate creeping past ten does not stay in single digits`() {
+        for ((from, to) in listOf(9.9f to 10.4f, 9.7f to 10.05f, 9.4f to 10.1f)) {
+            val rate = SteadyRate()
+            rate.of(from)
+            assertEquals("$from → $to", 10f, (0 until 60).map { rate.of(to) }.last())
+        }
+    }
+
+    @Test
     fun `nothing measured writes nothing and the next one starts afresh`() {
         val rate = SteadyRate()
         assertEquals(listOf(63f, null, null, 62f), rate.write(63f).plus(rate.of(null)).plus(rate.of(0f)).plus(rate.of(62.4f)))

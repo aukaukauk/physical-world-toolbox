@@ -7,7 +7,8 @@ import kotlin.math.abs
  *
  * 实测值只看最近一秒，读数的时间戳又多少有点抖，常常在「99」「100」「101」之间一秒跳几十次：看不清，
  * 每跳一次资料卡还要重排一遍。所以写上去以后不急着改：差得多（[FAR_GRIDS] 格以上）马上换；差得少时看
- * 最近一二十次平均差了多少，到大半格才换。一格是写得出的最后一位（10 Hz 以上是 1，以下是 0.1）。
+ * 最近一二十次平均差了多少，到大半格才换。一格是写得出的最后一位（10 Hz 以上是 1，以下是 0.1）；写着的和新测的
+ * 分在 10 Hz 两边时按细的算，不然从 9.9 涨到 10.6 只差 0.7，永远够不上大半格。
  *
  * 纯计算，不碰 Android API。
  */
@@ -22,7 +23,7 @@ class SteadyRate {
         val text = hz?.let(DetailFormat::rate)
         val was = shown
         if (text == null || was == null) return show(text?.toFloat())
-        val grid = if (hz >= WHOLE_FROM_HZ) 1f else 0.1f
+        val grid = if (minOf(hz, was) >= WHOLE_FROM_HZ) 1f else 0.1f
         val off = hz - was
         if (abs(off) >= grid * FAR_GRIDS) return show(text.toFloat())
         drift += (off - drift) * SHARE
