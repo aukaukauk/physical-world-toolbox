@@ -44,7 +44,6 @@ class MainActivity : ComponentActivity() {
                 appearance = Appearance(
                     haptics = preferences.haptics,
                     highContrast = preferences.highContrast,
-                    lineStyles = preferences.lineStyles,
                 ),
             ) {
                 Box(

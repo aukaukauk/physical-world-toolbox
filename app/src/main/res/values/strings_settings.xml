@@ -11,7 +11,6 @@
     <string name="settings_accessibility">无障碍</string>
     <string name="settings_haptics">触感反馈</string>
     <string name="settings_high_contrast">高对比度</string>
-    <string name="settings_line_styles">用线型区分曲线</string>
 
     <string name="settings_about">关于</string>
     <string name="settings_licenses">开源许可</string>

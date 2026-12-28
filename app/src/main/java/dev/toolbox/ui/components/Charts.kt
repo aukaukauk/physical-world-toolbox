@@ -40,24 +40,20 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
-import dev.toolbox.ui.theme.LocalLineStyles
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.floor
 import kotlin.math.sin
 
-/** 线型。点线是原型的 `stroke-dasharray: 1 5`，圆头。 */
-enum class LinePattern { SOLID, DASHED, DOTTED }
-
 /**
- * 曲线上一条线的样子。[pattern] 给要对照着看的线用（[ChartLines.comparison]，设置里打开「用线型区分曲线」后的 Y、Z 分量），
- * 用线型而不只用颜色区分，色弱的人也分得清。
+ * 曲线上一条线的样子。[dotted] 是点线（原型的 `stroke-dasharray: 1 5`，圆头），
+ * 给和主线对照着看的那条线用（[ChartLines.comparison]），用线型而不只用颜色区分，色弱的人也分得清。
  */
 @Immutable
 data class ChartLine(
     val color: Color,
     val width: Dp = 2.dp,
-    val pattern: LinePattern = LinePattern.SOLID,
+    val dotted: Boolean = false,
 )
 
 /** 原型里用到的几种线。 */
@@ -70,21 +66,17 @@ object ChartLines {
     val x: ChartLine
         @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesX)
 
-    /** Y 分量：蓝色，线宽 2。平时是实线，设置里打开「用线型区分曲线」后是虚线。 */
+    /** Y 分量：蓝色实线，线宽 2。 */
     val y: ChartLine
-        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesY, pattern = styled(LinePattern.DASHED))
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesY)
 
-    /** Z 分量：绿色，线宽 2。平时是实线，设置里打开「用线型区分曲线」后是点线。 */
+    /** Z 分量：绿色实线，线宽 2。 */
     val z: ChartLine
-        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesZ, pattern = styled(LinePattern.DOTTED))
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesZ)
 
     /** 对照线：次要文字灰的点线，线宽 2。和主线比着看的另一种算法（例如双频的伪距），不靠颜色也分得开。 */
     val comparison: ChartLine
-        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.inkSecondary, pattern = LinePattern.DOTTED)
-
-    @Composable
-    @ReadOnlyComposable
-    private fun styled(pattern: LinePattern): LinePattern = if (LocalLineStyles.current) pattern else LinePattern.SOLID
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.inkSecondary, dotted = true)
 
     /** 三轴加合成值，对应缓冲里的四条线 X、Y、Z、合成值。 */
     val threeAxisWithMagnitude: List<ChartLine>
@@ -193,7 +185,7 @@ fun TimeSeriesChart(
     }
 }
 
-/** 点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。虚线一段长 4 倍线宽，圆头各占掉半个线宽的空。 */
+/** 原型的点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。 */
 private fun Density.lineStroke(line: ChartLine): Stroke {
     val w = line.width.toPx()
     return Stroke(
@@ -201,11 +193,7 @@ private fun Density.lineStroke(line: ChartLine): Stroke {
         cap = StrokeCap.Round,
         join = StrokeJoin.Round,
         // 原型线宽 2 时是「1 实 5 空」，圆点中心距 = 3 倍线宽；实段取极短，圆头把它画成圆点
-        pathEffect = when (line.pattern) {
-            LinePattern.SOLID -> null
-            LinePattern.DASHED -> PathEffect.dashPathEffect(floatArrayOf(w * 4f, w * 3f))
-            LinePattern.DOTTED -> PathEffect.dashPathEffect(floatArrayOf(0.01f, w * 3f))
-        },
+        pathEffect = if (line.dotted) PathEffect.dashPathEffect(floatArrayOf(0.01f, w * 3f)) else null,
     )
 }
 
@@ -472,22 +460,17 @@ private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, stroke:
     drawPath(path, color, style = stroke)
 }
 
-/** 图例上的线样：14 × 4 的短条（点线是三个圆点，虚线是两截），和曲线里的线一个样子。装饰，读屏跳过。 */
+/** 图例上的线样：14 × 4 的短条（点线是三个圆点），和曲线里的线一个样子。装饰，读屏跳过。 */
 @Composable
 fun ChartLineSwatch(line: ChartLine, modifier: Modifier = Modifier) {
     Canvas(modifier.size(width = 14.dp, height = maxOf(line.width, 4.dp))) {
         val w = minOf(line.width.toPx(), size.height)
         val cy = size.height / 2f
-        val start = w / 2f
-        val end = size.width - w / 2f
-        when (line.pattern) {
-            LinePattern.SOLID -> drawLine(line.color, Offset(start, cy), Offset(end, cy), strokeWidth = w, cap = StrokeCap.Round)
-            LinePattern.DASHED -> {
-                val dash = (end - start) * 0.32f
-                drawLine(line.color, Offset(start, cy), Offset(start + dash, cy), strokeWidth = w, cap = StrokeCap.Round)
-                drawLine(line.color, Offset(end - dash, cy), Offset(end, cy), strokeWidth = w, cap = StrokeCap.Round)
-            }
-            LinePattern.DOTTED -> for (k in 0 until 3) drawCircle(line.color, w / 2f, Offset(start + k * (end - start) / 2f, cy))
+        if (line.dotted) {
+            val r = w / 2f
+            for (k in 0 until 3) drawCircle(line.color, r, Offset(r + k * (size.width - 2 * r) / 2f, cy))
+        } else {
+            drawLine(line.color, Offset(w / 2f, cy), Offset(size.width - w / 2f, cy), strokeWidth = w, cap = StrokeCap.Round)
         }
     }
 }

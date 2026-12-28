@@ -36,7 +36,6 @@ fun SettingsRoute(nav: AppNavigator) {
         onTools = nav::openVisibleTools,
         onHaptics = vm::setHaptics,
         onHighContrast = vm::setHighContrast,
-        onLineStyles = vm::setLineStyles,
         onCheckup = { nav.openTool(ToolId.HARDWARE_CHECK) },
         onLicenses = nav::openLicenses,
     )
@@ -51,7 +50,6 @@ fun SettingsScreen(
     onTools: () -> Unit,
     onHaptics: (Boolean) -> Unit,
     onHighContrast: (Boolean) -> Unit,
-    onLineStyles: (Boolean) -> Unit,
     onCheckup: () -> Unit,
     onLicenses: () -> Unit,
     modifier: Modifier = Modifier,
@@ -84,7 +82,6 @@ fun SettingsScreen(
         SettingGroup {
             SwitchRow(stringResource(R.string.settings_haptics), preferences.haptics, onHaptics)
             SwitchRow(stringResource(R.string.settings_high_contrast), preferences.highContrast, onHighContrast)
-            SwitchRow(stringResource(R.string.settings_line_styles), preferences.lineStyles, onLineStyles)
         }
         SettingGroupLabel(stringResource(R.string.settings_about))
         SettingGroup {
@@ -100,11 +97,11 @@ fun SettingsScreen(
 @Composable
 private fun PreviewSettings(preferences: AppPreferences) = ToolboxTheme(
     reducedMotion = true,
-    appearance = Appearance(highContrast = preferences.highContrast, lineStyles = preferences.lineStyles),
+    appearance = Appearance(highContrast = preferences.highContrast),
 ) {
     SettingsScreen(
         state = SettingsUiState.of(preferences, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-        onBack = {}, onHomeTiles = {}, onTools = {}, onHaptics = {}, onHighContrast = {}, onLineStyles = {},
+        onBack = {}, onHomeTiles = {}, onTools = {}, onHaptics = {}, onHighContrast = {},
         onCheckup = {}, onLicenses = {},
     )
 }
@@ -115,7 +112,7 @@ private fun SettingsPreview() = PreviewSettings(AppPreferences(hiddenTools = set
 
 @Preview(name = "设置 · 高对比度", widthDp = 412, heightDp = 892, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
-private fun SettingsHighContrastPreview() = PreviewSettings(AppPreferences(haptics = false, highContrast = true, lineStyles = true))
+private fun SettingsHighContrastPreview() = PreviewSettings(AppPreferences(haptics = false, highContrast = true))
 
 @Preview(name = "设置 · 窄屏大字", widthDp = 360, heightDp = 780, fontScale = 1.3f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable

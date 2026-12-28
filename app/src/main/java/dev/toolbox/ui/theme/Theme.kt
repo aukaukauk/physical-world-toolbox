@@ -32,21 +32,16 @@ internal val LocalToolboxShapes = staticCompositionLocalOf { DefaultShapes }
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
-/** 三轴曲线要不要再用线型区分，见 [Appearance.lineStyles]。只有曲线组件读它。 */
-internal val LocalLineStyles = staticCompositionLocalOf { false }
-
 /**
  * 设置页里影响整个界面的几项。
  *
  * @property haptics 触感反馈。关掉以后界面上的触感（包括系统控件长按的那一下）都不出，工具自己的马达不受影响。
  * @property highContrast 用高对比度配色。
- * @property lineStyles 三轴曲线除了颜色再用实线、虚线、点线区分。
  */
 @Immutable
 data class Appearance(
     val haptics: Boolean = true,
     val highContrast: Boolean = false,
-    val lineStyles: Boolean = false,
 )
 
 /** 触感关掉时用的：什么也不做。 */
@@ -63,7 +58,7 @@ private object NoHapticFeedback : HapticFeedback {
  * - 提供触感入口 [LocalToolboxHaptics]（预览里是空实现）。
  *
  * @param reducedMotion 是否关闭全部动画。默认跟随系统；预览和组件展示页可以手动指定。
- * @param appearance 设置页里的触感、高对比度和线型。
+ * @param appearance 设置页里的触感和高对比度。
  */
 @Composable
 fun ToolboxTheme(
@@ -86,7 +81,6 @@ fun ToolboxTheme(
             LocalToolboxShapes provides DefaultShapes,
             LocalReducedMotion provides reducedMotion,
             LocalToolboxMotion provides motion,
-            LocalLineStyles provides appearance.lineStyles,
             LocalHapticFeedback provides feedback,
             LocalToolboxHaptics provides haptics,
             LocalIndication provides PressScaleIndication,
