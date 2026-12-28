@@ -1,8 +1,6 @@
 package dev.toolbox.feature.settings
 
-import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -23,13 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,7 +36,8 @@ import dev.toolbox.feature.home.LiveTile
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SettingGroup
-import dev.toolbox.ui.components.SettingGroupLabel
+import dev.toolbox.ui.components.TickMark
+import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
@@ -99,7 +94,6 @@ fun HomeTilesScreen(
                 })
             }
         }
-        SettingGroupLabel(stringResource(SlotSide.of(slot, tiles.size).title))
         val chosen = available.indexOf(tiles.getOrNull(slot))
         val haptic = rememberSelectionHaptic(chosen, "HomeTiles.tile")
         SettingGroup(Modifier.selectableGroup()) {
@@ -107,7 +101,7 @@ fun HomeTilesScreen(
                 CandidateRow(
                     tile = tile,
                     selected = i == chosen,
-                    takenBy = tiles.indexOf(tile).takeIf { it >= 0 && it != slot }?.let { SlotSide.of(it, tiles.size) },
+                    inUse = tile in tiles,
                     live = live,
                     onClick = {
                         haptic.noteTap(i, chosen)
@@ -153,21 +147,23 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
     }
 }
 
-/** 下面的一个候选：名称、现在的值；已经在别的格里的写在哪，选中的打勾。 */
+/** 下面的一个候选：名称、现在的值；三格里在用的都打勾，正在换的那一格深、另外两格浅。 */
 @Composable
 private fun CandidateRow(
     tile: LiveTile,
     selected: Boolean,
-    takenBy: SlotSide?,
+    inUse: Boolean,
     live: () -> Map<LiveTile, Float>,
     onClick: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val interaction = remember { MutableInteractionSource() }
+    val inUseText = stringResource(R.string.settings_tile_in_use)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .semantics { if (inUse && !selected) stateDescription = inUseText }
             .selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .pressScale(interaction)
             .padding(horizontal = ToolboxDimens.ScreenPadding, vertical = 16.dp),
@@ -175,20 +171,14 @@ private fun CandidateRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(tile.label), style = typography.cardTitle, color = colors.ink, modifier = Modifier.weight(1f))
-        if (takenBy != null) {
-            Text(stringResource(takenBy.taken), style = typography.note, color = colors.inkSecondary)
-        } else {
-            CandidateValue(tile, live)
-        }
-        Canvas(Modifier.size(20.dp)) {
-            if (!selected) return@Canvas
-            val tick = Path().apply {
-                moveTo(size.width * 0.12f, size.height * 0.54f)
-                lineTo(size.width * 0.4f, size.height * 0.8f)
-                lineTo(size.width * 0.9f, size.height * 0.24f)
-            }
-            drawPath(tick, colors.ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+        CandidateValue(tile, live)
+        TickMark(
+            when {
+                selected -> TickState.SELECTED
+                inUse -> TickState.IN_USE
+                else -> TickState.NONE
+            },
+        )
     }
 }
 
@@ -203,22 +193,6 @@ private fun CandidateValue(tile: LiveTile, live: () -> Map<LiveTile, Float>) {
         if (tile == LiveTile.LEVEL || tile == LiveTile.COMPASS) number else number + "\u00A0" + stringResource(HomeFormat.liveCaption(tile, value))
     }
     NumericText(text, style = ToolboxTheme.typography.readingInline, color = ToolboxTheme.colors.inkSecondary, autoShrink = false)
-}
-
-/** 一格在哪边。本机只有两种读数时只有左右两格。 */
-private enum class SlotSide(@StringRes val title: Int, @StringRes val taken: Int) {
-    LEFT(R.string.settings_slot_left, R.string.settings_slot_taken_left),
-    MIDDLE(R.string.settings_slot_middle, R.string.settings_slot_taken_middle),
-    RIGHT(R.string.settings_slot_right, R.string.settings_slot_taken_right),
-    ;
-
-    companion object {
-        fun of(slot: Int, count: Int): SlotSide = when (slot) {
-            0 -> LEFT
-            count - 1 -> RIGHT
-            else -> MIDDLE
-        }
-    }
 }
 
 // ── 预览 ──

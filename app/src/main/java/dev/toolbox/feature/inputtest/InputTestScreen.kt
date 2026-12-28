@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,6 +69,7 @@ import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -76,17 +82,21 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
+import dev.toolbox.ui.components.TickMark
+import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.deviceGlyph
+import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.whiteTile
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -496,13 +506,46 @@ private fun StickPlot(label: String, stick: StickView, modifier: Modifier = Modi
 @Composable
 private fun DevicePicker(state: InputTestUiState, onSelect: (Int) -> Unit) {
     if (state.devices.size < 2) return
-    val unnamed = stringResource(R.string.inputtest_device_unnamed)
-    ControlCard(title = stringResource(R.string.inputtest_devices_title)) {
-        ScrollingOptionGroup(
-            labels = state.devices.map { it.name.ifBlank { unnamed } },
-            selectedIndex = state.devices.indexOfFirst { it.id == state.selectedId }.coerceAtLeast(0),
-            onSelect = { onSelect(state.devices[it].id) },
+    val haptic = rememberSelectionHaptic(state.selectedId ?: -1, "InputTest.device")
+    SettingGroup(Modifier.selectableGroup()) {
+        state.devices.forEach { device ->
+            key(device.id) {
+                // 两个同型号的手柄名字一样，用系统给的编号分开
+                val twin = device.controllerNumber > 0 && state.devices.count { it.name == device.name } > 1
+                DeviceRow(device, numbered = twin, selected = device.id == state.selectedId) {
+                    haptic.noteTap(device.id, state.selectedId ?: -1)
+                    onSelect(device.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(device: InputDeviceInfo, numbered: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val name = device.name.ifBlank { stringResource(R.string.inputtest_device_unnamed) }
+    val glyph = if (device.kind == DeviceKind.KEYBOARD) DeviceGlyph.KEYBOARD else DeviceGlyph.GAMEPAD
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
+            .pressScale(interaction)
+            .padding(horizontal = 18.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(26.dp)) { deviceGlyph(glyph, Offset.Zero, size.width, colors.ink, colors.card) }
+        Text(
+            if (numbered) name + "\u00A0" + device.controllerNumber else name,
+            style = ToolboxTheme.typography.bodyStrong,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        TickMark(if (selected) TickState.SELECTED else TickState.NONE)
     }
 }
 
@@ -682,7 +725,7 @@ private fun AxesCard(pad: PadView) {
 @Composable
 private fun KeyboardBody(keys: KeysView, onDetails: () -> Unit) {
     FollowedBy(
-        value = keys.log.take(RECENT_KEYS).takeIf { it.isNotEmpty() },
+        value = keys.recent.takeIf { it.isNotEmpty() },
         gap = ToolboxDimens.SectionGapCompact,
         above = {
             ReadingCardRow {
@@ -690,50 +733,11 @@ private fun KeyboardBody(keys: KeysView, onDetails: () -> Unit) {
                 ReadingTile(stringResource(R.string.inputtest_pressed_most), keys.maxSimultaneous.toString(), null)
             }
         },
-    ) { RecentKeys(it) }
+    ) { recent ->
+        ControlCard(title = stringResource(R.string.inputtest_recent_title)) { KeyChips(recent, maxLines = 1) }
+    }
     SettingGroup { LinkRow(stringResource(R.string.inputtest_keyboard_details), onClick = onDetails) }
 }
-
-/** 最近几次按下和松开，新的在上。按下时还按着别的键，就把组合写出来。 */
-@Composable
-private fun RecentKeys(log: List<KeyLogEntry>) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(
-        Modifier.whiteTile().padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        log.forEach { entry ->
-            val name = keyLabel(entry.key.name, entry.key.scanCode)
-            val action = when {
-                !entry.down -> stringResource(R.string.inputtest_key_up)
-                entry.held.isEmpty() -> stringResource(R.string.inputtest_key_down)
-                else -> (entry.held.map { keyLabel(it.name, it.scanCode) } + name).joinToString(" + ")
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(name, style = typography.bodyStrong, color = colors.ink)
-                Text(
-                    action,
-                    style = typography.label,
-                    color = colors.inkSecondary,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.StartEllipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-/** 主页面上列最近几次。 */
-private const val RECENT_KEYS = 4
 
 /** 「全部按键」那一层：按过的每个键，和带键码的事件。 */
 @Composable
@@ -788,11 +792,12 @@ private fun keyLabel(name: String, scanCode: Int): String = name.ifEmpty { strin
 
 /** 按键胶囊：没按过浅灰底、按过分类色底、正按着深底白字，颜色变化走控件变色的动效。 */
 @Composable
-private fun KeyChips(chips: List<KeyChip>) {
+private fun KeyChips(chips: List<KeyChip>, maxLines: Int = Int.MAX_VALUE) {
     if (chips.isEmpty()) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
+        maxLines = maxLines,
     ) {
         chips.forEach { chip ->
             key(chip.name, chip.scanCode) { KeyChipView(chip) }
@@ -989,6 +994,19 @@ private fun InputTestKeyboardPreview() = InputTestFrame(previewKeyboard())
 @Preview(name = "手柄与键盘 · 全部按键", widthDp = 373, heightDp = 960)
 @Composable
 private fun InputTestKeyboardDetailsPreview() = InputTestFrame(previewKeyboard(), details = true)
+
+/** 一把键盘报成三个输入设备，名字还重复一遍：合成一台，没有设备列表。 */
+@Preview(name = "手柄与键盘 · 键盘报成几个设备", widthDp = 373, heightDp = 812)
+@Composable
+private fun InputTestSplitKeyboardPreview() = InputTestFrame(
+    InputTestSession().apply {
+        setDevices(List(3) { PreviewKeyboard.copy(id = 20 + it, name = "Office Keyboard Office Keyboard") }, 0L)
+        listOf("Y", "U", "I", "O", "H", "N").forEachIndexed { i, name ->
+            onKey(20 + i % 3, true, KeyEvent.keyCodeFromString(name), 20 + i, name)
+            onKey(20 + i % 3, false, KeyEvent.keyCodeFromString(name), 20 + i, "")
+        }
+    }.snapshot(1_000L),
+)
 
 @Preview(name = "手柄与键盘 · 两台设备", widthDp = 373, heightDp = 1060)
 @Composable

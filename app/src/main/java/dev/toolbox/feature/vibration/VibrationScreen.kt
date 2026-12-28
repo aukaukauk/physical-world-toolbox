@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,19 +38,18 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -159,6 +159,7 @@ fun VibrationScreen(
             return@ToolScaffold
         }
         SpectrumPanel(state)
+        RateToggle(state, onSelectMode, locked = recordingActive)
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.vibration_rpm_label),
@@ -177,7 +178,6 @@ fun VibrationScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        RateCard(state, onSelectMode, locked = recordingActive)
     }
 }
 
@@ -240,43 +240,47 @@ private fun SpectrumPanel(state: VibrationUiState) {
 private const val SENTENCE_SCALE = 0.42f
 
 /**
- * 采样率两档；没有更快的档时第二个灰掉。只有选不了或被系统限速时下面才写一行原因。
- * [locked]（录制中）时没选中的那档灰掉，原因写「录制中不能切换」。
+ * 采样率两档；没有更快的档时第二个灰掉，被系统限速时照实说，这两种情况下面写一行原因。
+ * [locked]（录制中）时没选中的那档灰掉。
  */
 @Composable
-private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit, locked: Boolean) {
+private fun RateToggle(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit, locked: Boolean) {
     val colors = ToolboxTheme.colors
     val high = state.highRateHz
     val measured = state.spectrum?.sampleRateHz
+    val capped = state.rateCapped && measured != null
     val caption = when {
-        locked -> stringResource(R.string.vibration_rate_locked)
         high == null -> stringResource(R.string.vibration_rate_high_unavailable, state.defaultRateHz)
-        state.rateCapped && measured != null -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
+        capped -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
         else -> null
     }
     // 原因那一行连同行距一起展开、收起，下面不跳
-    ControlCard {
-        FollowedBy(
-            value = caption?.let { it to (state.rateCapped && !locked) },
-            gap = 10.dp,
-            above = {
-                OptionGroup(
-                    labels = listOf(
-                        stringResource(R.string.vibration_rate_default, state.defaultRateHz),
-                        if (high != null) stringResource(R.string.vibration_rate_high, high) else stringResource(R.string.vibration_rate_high_plain),
-                    ),
-                    selectedIndex = state.mode.ordinal,
-                    onSelect = { onSelectMode(SamplingMode.entries[it]) },
-                    disabledIndices = when {
-                        locked -> SamplingMode.entries.filter { it != state.mode }.map { it.ordinal }.toSet()
-                        high == null -> setOf(SamplingMode.HIGH.ordinal)
-                        else -> emptySet()
-                    },
-                )
-            },
-        ) { (text, alert) ->
-            Text(text = text, style = ToolboxTheme.typography.label, color = if (alert) colors.alert else colors.inkSecondary)
-        }
+    FollowedBy(
+        value = caption?.let { it to capped },
+        gap = 10.dp,
+        above = {
+            SegmentedToggle(
+                labels = listOf(
+                    stringResource(R.string.vibration_rate_default, state.defaultRateHz),
+                    if (high != null) stringResource(R.string.vibration_rate_high, high) else stringResource(R.string.vibration_rate_high_plain),
+                ),
+                selectedIndex = state.mode.ordinal,
+                onSelect = { onSelectMode(SamplingMode.entries[it]) },
+                modifier = Modifier.fillMaxWidth(),
+                disabledIndices = when {
+                    locked -> SamplingMode.entries.filter { it != state.mode }.map { it.ordinal }.toSet()
+                    high == null -> setOf(SamplingMode.HIGH.ordinal)
+                    else -> emptySet()
+                },
+            )
+        },
+    ) { (text, alert) ->
+        Text(
+            text = text,
+            style = ToolboxTheme.typography.label,
+            color = if (alert) colors.alert else colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
     }
 }
 

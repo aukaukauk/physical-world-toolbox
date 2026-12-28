@@ -9,8 +9,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -24,10 +30,12 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -40,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,10 +65,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
@@ -70,9 +81,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Velocity
@@ -118,6 +132,7 @@ import dev.toolbox.ui.theme.NoLigatures
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
 
 /**
  * USB 页面（无状态）。
@@ -897,18 +912,30 @@ private fun serialProblem(status: SerialStatus): String? = when (status) {
 /**
  * 深色的终端画面：最新的一行贴着底边，往上翻能看之前的（最多 500 行）。
  * 翻到头就停住，不带着外面的页面滑；一屏装得下、没什么可翻时照常滑页面。
+ *
+ * 收到的行比画面宽时字号整体缩小，表格和字符画不会因为折行错位；看不清就双指放大，放大以后左右拖。
  */
 @Composable
 private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean, modifier: Modifier = Modifier) {
     val list = rememberLazyListState()
+    val across = rememberScrollState()
     val stopAtEnds = remember(list) { StopAtEnds { list.canScrollForward || list.canScrollBackward } }
     val colors = ToolboxTheme.colors
     val txColor = Category.POSITION.color.container
-    Box(
+    var zoom by remember { mutableFloatStateOf(1f) }
+    // 放大时手指中间的那个字留在原处
+    var acrossTarget by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(zoom) { across.scrollTo(acrossTarget.roundToInt()) }
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(SmoothCornerShape(18.dp))
             .background(colors.inkFill)
+            .pinchZoom { change, centroid ->
+                val next = (zoom * change).coerceIn(1f, MAX_ZOOM)
+                acrossTarget = ((across.value + centroid.x) * next / zoom - centroid.x).coerceAtLeast(0f)
+                zoom = next
+            }
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         if (lines.isEmpty()) {
@@ -919,18 +946,21 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean, modifier: M
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         } else {
+            val longest = remember(lines) { lines.maxOf { if (it.kind == LineKind.RX) TerminalFit.width(it.text) else 0 } }
+            val style = rememberFittedText(longest, constraints.maxWidth).scaledBy(zoom)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .nestedScroll(stopAtEnds),
+                    .nestedScroll(stopAtEnds)
+                    .horizontalScroll(across)
+                    .width(maxWidth * zoom),
                 state = list,
                 reverseLayout = true,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(lines.asReversed(), key = { it.id }) { line ->
                     Text(
-                        text = lineText(line),
-                        style = TerminalText,
+                        text = coloredText(line),
+                        style = style,
                         color = when (line.kind) {
                             LineKind.RX -> colors.track
                             LineKind.TX -> txColor
@@ -942,6 +972,59 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean, modifier: M
         }
     }
 }
+
+/** 终端最多放大几倍。 */
+private const val MAX_ZOOM = 3f
+
+/** 放得下 [longest] 列的字号，不比原来的大。按真实宽度量，量出来超一点就再缩一点。 */
+@Composable
+private fun rememberFittedText(longest: Int, widthPx: Int): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    fun measured(columns: Int, style: TextStyle) =
+        measurer.measure("0".repeat(columns), style, softWrap = false, density = density).size.width
+    val base = remember(widthPx, density) { widthPx * MEASURE_COLUMNS / measured(MEASURE_COLUMNS, TerminalText) }
+    val columns = TerminalFit.columns(longest, base)
+    return remember(columns, widthPx, density) {
+        var scale = 1f
+        while (scale > 0.2f && columns > base && measured(columns, TerminalText.scaledBy(scale)) > widthPx) scale -= 0.01f
+        TerminalText.scaledBy(scale)
+    }
+}
+
+private const val MEASURE_COLUMNS = 80
+
+private fun TextStyle.scaledBy(factor: Float): TextStyle = copy(fontSize = fontSize * factor, lineHeight = lineHeight * factor)
+
+/** 双指捏合。只在有两根手指时吃掉事件，单指照常滚动。 */
+private fun Modifier.pinchZoom(onZoom: (change: Float, centroid: Offset) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } >= 2) {
+                val change = event.calculateZoom()
+                if (change != 1f) onZoom(change, event.calculateCentroid())
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
+/** 带颜色的一行。颜色和底色太接近时提亮。 */
+@Composable
+private fun coloredText(line: TerminalLine): AnnotatedString {
+    val text = lineText(line)
+    val ground = ToolboxTheme.colors.inkFill.toArgb() and 0xFFFFFF
+    return remember(line, text, ground) {
+        AnnotatedString(
+            text,
+            line.spans.map { AnnotatedString.Range(SpanStyle(color = Color(AnsiColors.readable(it.rgb, ground) or OPAQUE)), it.start, it.end) },
+        )
+    }
+}
+
+private const val OPAQUE = 0xFF shl 24
 
 /** [scrollable] 时吃掉列表滑到头以后剩下的滑动和惯性，不交给外面。 */
 private class StopAtEnds(private val scrollable: () -> Boolean) : NestedScrollConnection {
@@ -1315,17 +1398,27 @@ private fun UsbTerminalPreview() = UsbPreviewFrame(
     TerminalUi(previewLines, rxBytes = 1_286, txBytes = 4),
 )
 
+/** 三栏的宽表格，带颜色代码：从收到的字节一路走到画面。 */
+private val previewWideLines = TerminalBuffer().apply {
+    info(TerminalEvent.OPENED, "115200 · 8N1")
+    val names = listOf("adc", "battery", "clock", "display", "flash", "gpio", "heap", "i2c", "led", "log", "motor", "net", "power", "pwm", "reset", "rtc", "spi", "version")
+    val table = names.chunked(3).joinToString("\r\n") { row -> row.joinToString("") { it.padEnd(28) } }
+    val text = "\u001B[38;2;255;130;0mSensor board 2.1\u001B[0m\r\nType `help` to list commands\r\n\r\n>: help\r\n" +
+        "Commands:\r\n\u001B[96m$table\u001B[0m\r\n\r\n\u001B[31mERR\u001B[0m sensor 3 timeout\r\n\u001B[32mOK\u001B[0m\r\n>: "
+    receive(text.toByteArray(), TerminalMode.TEXT)
+}.snapshot()
+
 private val previewLongLines = List(60) { i ->
     TerminalLine(i.toLong(), if (i % 7 == 3) LineKind.TX else LineKind.RX, if (i % 7 == 3) "> READ␍␊" else "T=23.${10 + i} H=${40 + i % 20}")
 }
 
 @Composable
-private fun FullTerminalFrame(keyboardUp: Boolean) {
+private fun FullTerminalFrame(keyboardUp: Boolean, lines: List<TerminalLine> = previewLongLines) {
     ToolboxTheme(reducedMotion = true) {
         FullTerminal(
             visible = true,
             state = previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
-            terminal = TerminalUi(previewLongLines, rxBytes = 12_860, txBytes = 48),
+            terminal = TerminalUi(lines, rxBytes = 12_860, txBytes = 48),
             field = rememberTextFieldState(if (keyboardUp) "READ" else ""),
             onSend = {},
             onClear = {},
@@ -1338,6 +1431,17 @@ private fun FullTerminalFrame(keyboardUp: Boolean) {
 @Preview(name = "USB · 串口 · 全屏", widthDp = 373, heightDp = 812)
 @Composable
 private fun UsbFullTerminalPreview() = FullTerminalFrame(keyboardUp = false)
+
+@Preview(name = "USB · 串口 · 全屏 · 宽表格", widthDp = 373, heightDp = 812)
+@Composable
+private fun UsbFullTerminalWidePreview() = FullTerminalFrame(keyboardUp = false, lines = previewWideLines)
+
+@Preview(name = "USB · 串口 · 宽表格", widthDp = 373, heightDp = 812)
+@Composable
+private fun UsbTerminalWidePreview() = UsbPreviewFrame(
+    previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
+    TerminalUi(previewWideLines, rxBytes = 1_286, txBytes = 4),
+)
 
 // 高度是去掉键盘以后剩下的
 @Preview(name = "USB · 串口 · 全屏 · 键盘弹着", widthDp = 373, heightDp = 500)

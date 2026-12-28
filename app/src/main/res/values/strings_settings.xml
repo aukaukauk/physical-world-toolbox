@@ -25,12 +25,7 @@
     <string name="settings_unsupported_note">这台手机用不了</string>
 
     <!-- 首页读数 -->
-    <string name="settings_slot_left">左边一格</string>
-    <string name="settings_slot_middle">中间一格</string>
-    <string name="settings_slot_right">右边一格</string>
-    <string name="settings_slot_taken_left">在左边</string>
-    <string name="settings_slot_taken_middle">在中间</string>
-    <string name="settings_slot_taken_right">在右边</string>
+    <string name="settings_tile_in_use">已在首页显示</string>
 
     <!-- 开源许可 -->
     <string name="settings_license_androidx">AndroidX</string>

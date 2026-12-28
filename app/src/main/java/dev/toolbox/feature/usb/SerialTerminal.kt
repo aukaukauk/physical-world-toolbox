@@ -26,15 +26,118 @@ enum class LineKind { RX, TX, INFO }
 /** 终端里的提示行（打开、关闭、出错）。文字由页面按它取，[TerminalLine.text] 是附带的参数（比如线路设置）。 */
 enum class TerminalEvent { OPENED, CLOSED, BACKGROUND, LOST, CODING_CHANGED, CODING_REJECTED, WRITE_FAILED }
 
-/** 终端里的一行。[id] 单调递增，列表重组时当键。[event] 只在 [LineKind.INFO] 行上有。 */
-data class TerminalLine(val id: Long, val kind: LineKind, val text: String, val event: TerminalEvent? = null)
+/** 一行里有颜色的一段，[rgb] 是 `0xRRGGBB`。 */
+data class ColorSpan(val start: Int, val end: Int, val rgb: Int)
+
+/** 终端里的一行。[id] 单调递增，列表重组时当键。[event] 只在 [LineKind.INFO] 行上有；[spans] 之外的字用默认颜色。 */
+data class TerminalLine(
+    val id: Long,
+    val kind: LineKind,
+    val text: String,
+    val event: TerminalEvent? = null,
+    val spans: List<ColorSpan> = emptyList(),
+)
+
+/** 正在写的一行：文字、每个字的颜色和光标。命令行回显时会退格、挪光标、改掉前面的字。 */
+private class OpenLine {
+    private val chars = StringBuilder()
+    private val colors = ArrayList<Int>()
+    private var cursor = 0
+
+    val text: String get() = chars.toString()
+
+    fun put(c: Char, color: Int) {
+        pad()
+        if (cursor < chars.length) {
+            chars[cursor] = c
+            colors[cursor] = color
+        } else {
+            chars.append(c)
+            colors += color
+        }
+        cursor++
+    }
+
+    /** 跳到下一个制表位（每 8 列一个）。 */
+    fun tab() {
+        moveTo((cursor / 8 + 1) * 8)
+        pad()
+    }
+
+    fun moveTo(column: Int) {
+        cursor = column.coerceIn(0, maxOf(MAX_CURSOR, chars.length))
+    }
+
+    fun moveBy(columns: Int) = moveTo(cursor + columns)
+
+    /** 擦掉一段：0 光标到行末，1 行首到光标，2 整行。 */
+    fun erase(mode: Int) {
+        when (mode) {
+            0 -> if (cursor < chars.length) cut(cursor, chars.length)
+            1 -> blank(0, cursor + 1)
+            2 -> cut(0, chars.length)
+        }
+    }
+
+    /** 删掉光标起 [n] 个字，后面的往前补。 */
+    fun delete(n: Int) {
+        if (cursor < chars.length) cut(cursor, minOf(chars.length, cursor + n))
+    }
+
+    /** 在光标处空出 [n] 格，后面的往后挪。 */
+    fun insert(n: Int) {
+        if (cursor >= chars.length) return
+        chars.insert(cursor, " ".repeat(n))
+        colors.addAll(cursor, List(n) { AnsiStyle.NONE })
+    }
+
+    fun blank(n: Int) = blank(cursor, cursor + n)
+
+    fun spans(): List<ColorSpan> {
+        val out = ArrayList<ColorSpan>()
+        var start = 0
+        while (start < colors.size) {
+            var end = start + 1
+            while (end < colors.size && colors[end] == colors[start]) end++
+            if (colors[start] != AnsiStyle.NONE) out += ColorSpan(start, end, colors[start])
+            start = end
+        }
+        return out
+    }
+
+    private fun pad() {
+        while (chars.length < cursor) {
+            chars.append(' ')
+            colors += AnsiStyle.NONE
+        }
+    }
+
+    private fun blank(from: Int, to: Int) {
+        for (i in from until minOf(to, chars.length)) {
+            chars[i] = ' '
+            colors[i] = AnsiStyle.NONE
+        }
+    }
+
+    private fun cut(from: Int, to: Int) {
+        chars.delete(from, to)
+        colors.subList(from, to).clear()
+    }
+
+    private companion object {
+        /** 光标最远挪到哪：坏数据里的一个大数不该撑出一行几万个空格。 */
+        const val MAX_CURSOR = 512
+    }
+}
 
 /**
  * 终端的行缓冲，最多 [maxLines] 行，超出丢最早的。
  *
  * 文本模式：按 UTF-8 增量解码（一个汉字被拆在两次读取里也能拼回来，坏字节显示成 �）；
  * 「\r\n」「\n」「\r」都算换行，「\r」在一次读取的末尾时等下一次看是不是紧跟「\n」；
- * 制表符换成空格，其余控制字符显示成「·」，不让终端乱跳。还没换行的部分留在最后一行上，后面的数据接着写。
+ * 制表符跳到下一个 8 列的制表位，退格往回挪一格。还没换行的部分留在最后一行上，后面的数据接着写。
+ * 终端控制码（[AnsiScanner]）：文字颜色照着上，行内的移动和擦除照做，清屏就清空，其余的吃掉不显示；
+ * 单个的其他控制字符显示成「·」。
  *
  * 十六进制模式：每行 [HEX_PER_LINE] 个字节，「48 65 6C」这种写法，接着上一次没写满的行。
  *
@@ -47,7 +150,9 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     private val lines = ArrayDeque<TerminalLine>()
     private var nextId = 0L
-    private var openLine: StringBuilder? = null
+    private var openLine: OpenLine? = null
+    private val scanner = AnsiScanner()
+    private val style = AnsiStyle()
     private var openHex = 0
     private var pendingCr = false
     private val decoder: CharsetDecoder = Charsets.UTF_8.newDecoder()
@@ -67,13 +172,18 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     fun sent(display: String) = add(LineKind.TX, display, closeOpen = true)
 
-    fun info(event: TerminalEvent, detail: String = "") = add(LineKind.INFO, detail, closeOpen = true, event = event)
+    fun info(event: TerminalEvent, detail: String = "") {
+        // 重新打开串口时，上一次没收完的控制码和颜色不带过来
+        if (event == TerminalEvent.OPENED) resetStyle()
+        add(LineKind.INFO, detail, closeOpen = true, event = event)
+    }
 
     fun clear() {
         lines.clear()
         openLine = null
         openHex = 0
         pendingCr = false
+        resetStyle()
         carry = ByteArray(0)
         decoder.reset()
     }
@@ -86,35 +196,70 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         carry = ByteArray(input.remaining()).also { input.get(it) }
         out.flip()
         while (out.hasRemaining()) {
-            val c = out.get()
-            if (pendingCr) {
-                pendingCr = false
-                if (c == '\n') continue
+            when (val token = scanner.next(out.get())) {
+                is AnsiToken.Text -> char(token.char)
+                is AnsiToken.Control -> control(token.params, token.final)
+                AnsiToken.Pending -> Unit
             }
-            when (c) {
-                '\r' -> {
-                    endTextLine()
-                    pendingCr = true
-                }
-                '\n' -> endTextLine()
-                '\t' -> appendText(' ')
-                else -> appendText(if (c.isISOControl()) '·' else c)
+        }
+        commit()
+    }
+
+    private fun char(c: Char) {
+        if (pendingCr) {
+            pendingCr = false
+            if (c == '\n') return
+        }
+        when (c) {
+            '\r' -> {
+                endTextLine()
+                pendingCr = true
+            }
+            '\n' -> endTextLine()
+            '\t' -> open().tab()
+            '\b' -> openLine?.moveBy(-1)
+            else -> open().put(if (c.isISOControl()) '·' else c, style.color)
+        }
+    }
+
+    private fun control(params: String, final: Char) {
+        val first = params.substringBefore(';').toIntOrNull()
+        val n = (first ?: 1).coerceIn(1, 512)
+        when (final) {
+            'm' -> style.apply(params)
+            'C' -> open().moveBy(n)
+            'D' -> openLine?.moveBy(-n)
+            'G' -> openLine?.moveTo(n - 1)
+            'K' -> openLine?.erase(first ?: 0)
+            'P' -> openLine?.delete(n)
+            '@' -> openLine?.insert(n)
+            'X' -> openLine?.blank(n)
+            'J' -> if (first == 2 || first == 3) {
+                lines.clear()
+                openLine = null
             }
         }
     }
 
-    private fun appendText(c: Char) {
-        val sb = openLine ?: StringBuilder().also {
-            openLine = it
-            add(LineKind.RX, "", closeOpen = false)
-        }
-        sb.append(c)
-        replaceLast(sb.toString())
+    private fun open(): OpenLine = openLine ?: OpenLine().also {
+        openLine = it
+        add(LineKind.RX, "", closeOpen = false)
+    }
+
+    /** 把正在写的一行写回列表。 */
+    private fun commit() {
+        val open = openLine ?: return
+        lines.addLast(lines.removeLast().copy(text = open.text, spans = open.spans()))
+    }
+
+    private fun resetStyle() {
+        scanner.reset()
+        style.reset()
     }
 
     /** 换行：结束当前行；连续空行也要占一行。 */
     private fun endTextLine() {
-        if (openLine == null) add(LineKind.RX, "", closeOpen = false)
+        if (openLine == null) add(LineKind.RX, "", closeOpen = false) else commit()
         openLine = null
     }
 

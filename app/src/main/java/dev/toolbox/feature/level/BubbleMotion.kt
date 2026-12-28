@@ -28,7 +28,7 @@ internal data class BubblePose(val x: Float, val y: Float, val vx: Float, val vy
 
     companion object {
         val Hidden = BubblePose(0f, 0f, 0f, 0f, false)
-        const val MAX_STRETCH = 0.16f
+        const val MAX_STRETCH = 0.08f
         private const val STRETCH_SPEED = 700f
 
         /** 停在 [bubble] 指的位置上。 */
@@ -43,8 +43,8 @@ internal data class BubblePose(val x: Float, val y: Float, val vx: Float, val vy
 /**
  * 气泡的惯性：像真的气泡一样被弹簧拉向读数的位置，倾斜时跟着走，停手时轻轻过头一点再停住。
  *
- * 弹簧同时跟着目标的速度走（[VELOCITY_LEAD]），匀速倾斜时只慢约 10 ms，看不出拖在手后面；突然停下时过头约 8%，
- * 半秒内停稳。只影响气泡画在哪：下面的度数和「已水平」都按读数本身算。不依赖 Android，单元测试覆盖。
+ * 弹簧同时跟着目标的速度走（[VELOCITY_LEAD]），匀速倾斜时只慢约 12 ms，看不出拖在手后面；突然停下时过头约 4%，
+ * 约 0.3 秒停稳。只影响气泡画在哪：下面的度数和「已水平」都按读数本身算。不依赖 Android，单元测试覆盖。
  */
 internal class BubbleMotion {
     private var x = 0.0
@@ -117,11 +117,11 @@ internal class BubbleMotion {
 
     private companion object {
         /** 弹簧的角频率（rad/s）和阻尼比。 */
-        const val STIFFNESS = 20.0
-        const val DAMPING = 0.45
+        const val STIFFNESS = 22.0
+        const val DAMPING = 0.55
 
         /** 阻尼跟着目标速度的几成走：0 是普通弹簧（会拖），1 时完全不拖但过头太多。 */
-        const val VELOCITY_LEAD = 0.7
+        const val VELOCITY_LEAD = 0.75
 
         /** 目标速度按这么长的时间常数平滑，读数的小抖动不会推着气泡跑。 */
         const val TARGET_SPEED_SECONDS = 0.03
