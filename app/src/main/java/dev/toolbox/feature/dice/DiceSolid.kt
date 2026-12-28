@@ -150,9 +150,6 @@ internal class Solid private constructor(val shape: SolidShape) {
         return Quat.turn(Vec3.Z, yaw) * Quat.align(up cross out, up, out)
     }
 
-    /** 有一个面平着朝上、那个面的数正着看时的姿势。四面骰站不成这样，只给小图标用。 */
-    fun facing(): Quat = faces[0].let { f -> Quat.align(f.marks[0].right, f.marks[0].up, f.normal) }
-
     /** 这个姿势下朝上的是几点。 */
     fun numberUp(pose: Quat): Int = tops.maxBy { (_, t) -> (pose * t.first).z }.key
 

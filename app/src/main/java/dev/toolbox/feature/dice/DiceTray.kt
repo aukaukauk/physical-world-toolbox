@@ -112,7 +112,7 @@ internal fun DiceTray(
                 skin = palette.skin(piece.held, piece.faded),
                 lift = piece.body.lift,
                 alpha = piece.shown,
-                shadow = palette.shadow,
+                shadow = palette.deep,
                 pips = piece.kind == DieKind.D6,
                 mark = { DiceMath.mark(piece.kind, piece.part, it) },
             )
@@ -355,7 +355,7 @@ internal class DiceTrayState(
 
     private companion object {
         /** 数字最多歪这么多（弧度），左右各一半。 */
-        const val MAX_YAW = 0.8f
+        const val MAX_YAW = 0.3f
 
         /** 新放上来的从多高落下（以半径为单位）。 */
         const val DROP_FROM = 1.6f
