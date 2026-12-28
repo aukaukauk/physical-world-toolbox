@@ -6,6 +6,7 @@ import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
+import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.perFrame
@@ -28,9 +29,13 @@ import kotlinx.coroutines.flow.onStart
  */
 object LiveReadings {
 
-    /** 本机实际能订阅的数据层数据源。 */
+    /** 本机实际能订阅的数据源。 */
     fun present(sources: DataSources): Set<DataSourceId> =
-        sources.available.filterTo(mutableSetOf()) { sources.get(it) != null }
+        candidates(sources.hardware).filterTo(mutableSetOf()) { sources.get(it) != null }
+
+    /** 本机有硬件、读数可能用得上的数据源：数据层的全部，加上没有详情页、不在数据层里的电池。 */
+    internal fun candidates(hardware: HardwareInventory): List<DataSourceId> =
+        hardware.dataLayer + listOf(DataSourceId.BATTERY).filter { hardware.has(it) }
 
     /** 某一格的读数流，先发一个 null；本机没有对应传感器时一直是 null。 */
     fun of(tile: LiveTile, sources: DataSources, present: Set<DataSourceId>): Flow<Float?> = when (tile) {
