@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import android.graphics.BlendMode
 import android.graphics.LinearGradient
+import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -12,18 +13,21 @@ import androidx.compose.runtime.IntState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CanvasHolder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
@@ -52,7 +56,7 @@ import kotlin.math.roundToInt
  *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
  *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
  *   底色一路往上变浓、中间不停：停住的那一截看着像一层雾，雾里的内容反而比下面清楚。
- * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊，
+ * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进只有带子大小的一块，在它上面按位置模糊，
  *   画的时候裁回带子：模糊不溢到滚动区上面（状态栏后面始终是纯底色）。
  *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
  *   按位置交叉淡入淡出（[ScrollEdge.layerWeight]）。模糊效果按带子尺寸和浓度档位缓存，滚动时不新建。
@@ -314,9 +318,11 @@ private class ScrollEdgeFadeNode(
     }
 
     // 模糊时：内容先录进一层（只是一份绘制记录，不开离屏缓冲），带子下面、带子里各画一次这一层，不调两遍 drawContent；
-    // 带子那一层只有带子大小，模糊效果按浓度档位缓存（带子尺寸、密度变了才重建）
+    // 带子那一块只有带子大小，模糊效果按浓度档位缓存（带子尺寸、密度变了才重建）
     private var contentLayer: GraphicsLayer? = null
-    private var bandLayer: GraphicsLayer? = null
+    private var bandNode: RenderNode? = null
+    private val bandCanvas = CanvasHolder()
+    private val bandScope = CanvasDrawScope()
     private val effects = arrayOfNulls<RenderEffect>(ScrollEdge.BLUR_LEVELS)
     private var effectsSize = IntSize.Zero
     private var effectsDensity = 0f
@@ -324,16 +330,13 @@ private class ScrollEdgeFadeNode(
     // 正在画的这一次：录内容时调它的 drawContent。录制用的 lambda 只建一次，不每帧新建
     private var drawing: ContentDrawScope? = null
     private val recordContent: DrawScope.() -> Unit = { drawing?.drawContent() }
-    private val recordBand: DrawScope.() -> Unit = { contentLayer?.let { clipRect { drawLayer(it) } } }
+    private val recordBand: DrawScope.() -> Unit = { contentLayer?.let { drawLayer(it) } }
 
     override fun onDetach() {
-        if (contentLayer != null || bandLayer != null) {
-            val graphics = requireGraphicsContext()
-            contentLayer?.let { graphics.releaseGraphicsLayer(it) }
-            bandLayer?.let { graphics.releaseGraphicsLayer(it) }
-        }
+        contentLayer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
         contentLayer = null
-        bandLayer = null
+        bandNode?.discardDisplayList()
+        bandNode = null
         effects.fill(null)
         effectsSize = IntSize.Zero
     }
@@ -372,23 +375,44 @@ private class ScrollEdgeFadeNode(
         }
         val graphics = requireGraphicsContext()
         val content = contentLayer ?: graphics.createGraphicsLayer().also { contentLayer = it }
-        val layer = bandLayer ?: graphics.createGraphicsLayer().also { bandLayer = it }
         drawing = this
         content.record(block = recordContent)
         drawing = null
         // 带子下面：清晰的内容
         clipRect(top = band.toFloat()) { drawLayer(content) }
-        // 带子里：同一份内容画进只有带子大小的图层，在图层上按位置模糊；带子下沿半径是 0，和下面的内容接得上。
-        // 模糊的输出会比图层大出一圈（上沿半径最大，约 20 dp），不裁的话会溢到滚动区上面的状态栏里，
+        // 带子里：同一份内容画进只有带子大小的一块，在它上面按位置模糊；带子下沿半径是 0，和下面的内容接得上。
+        // 模糊的输出会比这一块大出一圈（上沿半径最大，约 20 dp），不裁的话会溢到滚动区上面的状态栏里，
         // 底色只盖带子这一截，盖不住溢出去的部分：画的时候裁回带子
-        val bandSize = IntSize(width, band)
-        layer.renderEffect = effect(bandSize, level)
-        layer.record(bandSize, recordBand)
-        clipRect(bottom = band.toFloat()) { drawLayer(layer) }
+        clipRect(bottom = band.toFloat()) { drawBand(IntSize(width, band), level) }
         // 再盖一层底色：越往上越浓，最上沿完全是底色；有顶栏时顶栏那一截不低于 TITLE_VEIL，标题看得清
         val height = band.toFloat()
         val barFraction = if (bar > 0f) (bar / height).coerceAtMost(1f) else 0f
         drawRect(veil.brush(color, height, barFraction), size = Size(size.width, height), alpha = strength)
+    }
+
+    /**
+     * 模糊的那一块。用系统的 [RenderNode]，不用 [GraphicsLayer]：它裁在自己的边上（默认就裁），系统算脏区时也认。
+     * 同一份内容画了两遍，里面有一块在动（实时曲线、读数），系统弄不清第二遍里动的是哪一块，会把第二遍所在的整个范围都算成要重画；
+     * 裁住以后最多是这条带子，不裁就是整个窗口，页面滚下去一点以后每一帧都要全部重画。
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun DrawScope.drawBand(bandSize: IntSize, level: Int) {
+        val canvas = drawContext.canvas.nativeCanvas
+        if (!canvas.isHardwareAccelerated) {
+            // 软件画布（截图）没有模糊，照原样画
+            recordBand()
+            return
+        }
+        val node = bandNode ?: RenderNode("scroll-edge").also { bandNode = it }
+        node.setPosition(0, 0, bandSize.width, bandSize.height)
+        node.setRenderEffect(effect(bandSize, level).asAndroidRenderEffect())
+        val recording = node.beginRecording()
+        try {
+            bandCanvas.drawInto(recording) { bandScope.draw(this@drawBand, layoutDirection, this, bandSize.toSize(), recordBand) }
+        } finally {
+            node.endRecording()
+        }
+        canvas.drawRenderNode(node)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
