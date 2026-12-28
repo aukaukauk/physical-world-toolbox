@@ -12,7 +12,6 @@
     <string name="sextant_reading_none">尚未得出纬度</string>
 
     <string name="sextant_target_polaris">北极星</string>
-    <string name="sextant_target_sun">正午太阳</string>
     <string name="sextant_sun_south">太阳在南</string>
     <string name="sextant_sun_north">太阳在北</string>
 

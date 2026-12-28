@@ -169,9 +169,8 @@ fun GyroAngleScreen(
             NoteBar(text = stringResource(R.string.gyroangle_no_sensor))
             return@ToolScaffold
         }
-        // 和 G 值仪表一个排法：大表盘在上，读数在下
+        // 读数在左上角，大表盘在下面
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TurnDial({ lerp(turnFrom[0], sweep, turn.value) }, Modifier.align(Alignment.CenterHorizontally))
             val text = GyroAngleMath.format(state.angle)
             val description = if (state.angle == null) {
                 stringResource(R.string.gyroangle_reading_none)
@@ -184,6 +183,7 @@ fun GyroAngleScreen(
                 style = ToolboxTheme.typography.readingPanelCompact,
                 modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
             )
+            TurnDial({ lerp(turnFrom[0], sweep, turn.value) }, Modifier.align(Alignment.CenterHorizontally))
         }
         val missing = stringResource(R.string.value_missing)
         ReadingCardRow {
