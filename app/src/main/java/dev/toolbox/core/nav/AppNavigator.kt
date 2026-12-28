@@ -37,7 +37,10 @@ interface AppNavigator {
     /** 打开设置里「首页读数」，选中第 [slot] 格（0 起）。 */
     fun openHomeTiles(slot: Int)
 
-    /** 打开设置里「开源许可」。 */
+    /** 打开设置里「关于」。 */
+    fun openAbout()
+
+    /** 打开「关于」里的「开源许可」。 */
     fun openLicenses()
 
     /** 打开一份许可的全文，[name] 是 `LicenseText` 的枚举名。 */
@@ -66,6 +69,7 @@ interface AppNavigator {
             override fun openSettings() = Unit
             override fun openVisibleTools() = Unit
             override fun openHomeTiles(slot: Int) = Unit
+            override fun openAbout() = Unit
             override fun openLicenses() = Unit
             override fun openLicense(name: String) = Unit
             override fun openRecord(id: String) = Unit
@@ -105,6 +109,8 @@ internal class NavControllerNavigator(
     override fun openVisibleTools() = go(Routes.SETTINGS_TOOLS)
 
     override fun openHomeTiles(slot: Int) = go(Routes.homeTiles(slot))
+
+    override fun openAbout() = go(Routes.SETTINGS_ABOUT)
 
     override fun openLicenses() = go(Routes.SETTINGS_LICENSES)
 

@@ -15,8 +15,11 @@
     <string name="settings_reduced_motion">减少动画</string>
 
     <string name="settings_about">关于</string>
+    <string name="settings_source">源代码</string>
+    <string name="settings_source_host">GitHub</string>
+    <string name="settings_issues">反馈问题</string>
     <string name="settings_licenses">开源许可</string>
-    <string name="settings_version">版本</string>
+    <string name="settings_offline">没有联网权限，数据只存在本\u2060机。</string>
 
     <!-- 显示的工具 -->
     <string name="settings_unsupported">缺硬件的工具</string>
@@ -47,5 +50,4 @@
     <string name="settings_license_ofl">OFL 1.1</string>
     <string name="settings_license_unicode">Unicode 3.0</string>
     <string name="settings_license_public_domain">公有领域</string>
-    <string name="settings_offline">没有联网权限，数据只存在本\u2060机。</string>
 </resources>

@@ -150,6 +150,20 @@ internal class DiceTrayState(
         var told = number == null
     }
 
+    /** 撤回一把：每颗从现在的地方挪回掷之前的地方，边挪边翻回原来那一面。 */
+    private class Returning(val pieces: List<TrayPiece>, val from: List<MovingDie>, val to: List<MovingDie>) {
+        var seconds = 0f
+
+        fun place(done: Float) = pieces.forEachIndexed { i, p ->
+            val a = from[i]
+            val b = to[i]
+            p.body.x = a.x + (b.x - a.x) * done
+            p.body.y = a.y + (b.y - a.y) * done
+            p.body.lift = a.lift * (1 - done)
+            p.body.pose = if (done >= 1f) b.pose else (b.pose * a.pose.inverse()).part(done) * a.pose
+        }
+    }
+
     val pieces = ArrayList<TrayPiece>()
 
     var frame by mutableIntStateOf(0)
@@ -165,6 +179,24 @@ internal class DiceTrayState(
     private var flying: Flying? = null
     private var shaking = false
     private var handled = 0
+    private var returning: Returning? = null
+
+    /** 盘里现在摆着的是第几把的结果，0 是还没掷过。 */
+    private var shownThrow = 0
+
+    /** 每一把停下时骰子都在哪儿，撤回时照着摆回去；键是第几把。 */
+    private val layouts = HashMap<Int, Map<Pair<Int, Int>, Offset>>()
+
+    /** 拿掉的骰子原来在哪儿，撤回时放回去。 */
+    private val left = HashMap<Pair<Int, Int>, Offset>()
+
+    private val TrayPiece.key get() = dieId to part
+    private val TrayPiece.spot get() = Offset(body.x, body.y)
+
+    /** 骰子要离开现在的位置了，先记下来。半路上的不记：那不是谁停下来的位置。 */
+    private fun keepLayout() {
+        if (flying == null && returning == null) layouts[shownThrow] = pieces.filter { !it.leaving }.associate { it.key to it.spot }
+    }
 
     private fun table() = Tabletop(
         left = radiusGoal * 1.15f,
@@ -191,6 +223,7 @@ internal class DiceTrayState(
         }
         repeat(SETTLE_AT_ONCE) { DiceMotion.settle(pieces.map { it.body }, table, 1f / 60) }
         mark(state)
+        shownThrow = state.lastThrow?.number ?: 0
         pieces.forEach {
             it.held = it.holdGoal
             it.faded = it.fadeGoal
@@ -217,14 +250,18 @@ internal class DiceTrayState(
     /** 跟上新的状态。 */
     suspend fun follow(state: DiceUiState, reduced: Boolean, onStopped: (Int) -> Unit) {
         val ids = state.dice.mapTo(HashSet()) { it.id }
-        pieces.forEach { if (it.dieId !in ids) it.leaving = true }
+        pieces.forEach {
+            if (it.dieId !in ids && !it.leaving) left[it.key] = it.spot
+            it.leaving = it.dieId !in ids
+        }
         val have = pieces.mapTo(HashSet()) { it.dieId }
         state.dice.filter { it.id !in have }.forEach { die ->
             val added = addPieces(die)
             fit()
             val placed = pieces.filterTo(ArrayList()) { it !in added && !it.leaving }
             added.forEach { p ->
-                val (x, y) = DiceMotion.freeSpot(placed.map { it.body }, table())
+                val back = left.remove(p.key)
+                val (x, y) = back?.let { it.x to it.y } ?: DiceMotion.freeSpot(placed.map { it.body }, table())
                 placed += p
                 p.body.x = x
                 p.body.y = y
@@ -240,20 +277,47 @@ internal class DiceTrayState(
 
         val wasShaking = shaking
         shaking = state.phase == DicePhase.SHAKING && !reduced
-        if (shaking) flying = null
+        if (shaking) {
+            if (!wasShaking) keepLayout()
+            flying = null
+            returning = null
+        }
         val order = state.lastThrow
-        if (state.phase == DicePhase.ROLLING && order != null && order.number != handled) {
+        val resting = state.phase == DicePhase.RESTING
+        if (resting && (order?.number ?: 0) != shownThrow) {
+            goBack(state, reduced)
+        } else if (state.phase == DicePhase.ROLLING && order != null && order.number != handled) {
             val faces = state.dice.associateBy { it.id }
             val moving = pieces.filter { p -> !p.leaving && faces[p.dieId]?.let { !it.held && it.face != null } == true }
+            if (!wasShaking) keepLayout()
+            shownThrow = order.number
+            returning = null
             moving.forEach { p -> p.number = DiceMath.pieceNumber(p.kind, faces.getValue(p.dieId).face!!, p.part) }
             throwAll(moving, order.angle ?: anyAngle(), order.strength, order.number, reduced)
             handled = order.number
             if (reduced) onStopped(order.number)
-        } else if (wasShaking && state.phase == DicePhase.RESTING) {
+        } else if (wasShaking && resting) {
             // 摇到一半断了：落回原来的点数
             throwAll(pieces.filter { !it.leaving && it.holdGoal == 0f }, anyAngle(), CANCELLED_STRENGTH, null, reduced)
         }
         if (reduced) finishNow()
+    }
+
+    /** 撤回了一把（可能一下退了好几步）：点数和位置都回到那时候。 */
+    private fun goBack(state: DiceUiState, reduced: Boolean) {
+        flying = null
+        shownThrow = state.lastThrow?.number ?: 0
+        val spots = layouts[shownThrow].orEmpty()
+        val dice = state.dice.associateBy { it.id }
+        val all = pieces.filter { !it.leaving }
+        val to = all.map { p ->
+            val die = dice.getValue(p.dieId)
+            p.number = DiceMath.pieceNumber(p.kind, die.face ?: p.kind.sides, p.part)
+            val spot = spots[p.key] ?: p.spot
+            MovingDie(spot.x, spot.y, p.rest())
+        }
+        returning = Returning(all, all.map { it.body.copy() }, to)
+        if (reduced) returning?.place(1f)
     }
 
     /** 点按钮、摇完：往上方随便偏一点甩，不总是一个样。 */
@@ -277,6 +341,7 @@ internal class DiceTrayState(
     /** 「减少动态效果」：不滚，全部直接到位。 */
     private fun finishNow() {
         flying = null
+        returning = null
         pieces.removeAll { it.leaving }
         pieces.forEach {
             it.shown = 1f
@@ -320,7 +385,15 @@ internal class DiceTrayState(
 
         val table = table()
         val now = flying
-        val inFlight = if (now == null) emptySet() else now.pieces.toSet()
+        val back = returning
+        val inFlight = (now?.pieces ?: back?.pieces).orEmpty().toSet()
+        if (back != null) {
+            back.seconds += seconds
+            val t = min(1f, back.seconds / RETURN_SECONDS)
+            back.place(t * t * (3 - 2 * t))
+            if (t >= 1f) returning = null
+            changing = true
+        }
         if (now != null) {
             now.seconds += seconds
             now.pieces.forEachIndexed { i, p -> now.flight.paths[i]?.place(p.body, now.seconds) }
@@ -360,6 +433,7 @@ internal class DiceTrayState(
         /** 新放上来的从多高落下（以半径为单位）。 */
         const val DROP_FROM = 1.6f
         const val FADE_SECONDS = 0.15f
+        const val RETURN_SECONDS = 0.32f
         const val RADIUS_PER_SECOND = 14f
         const val CANCELLED_STRENGTH = 0.6f
         const val SETTLE_AT_ONCE = 90
