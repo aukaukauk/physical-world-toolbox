@@ -3,7 +3,6 @@ package dev.toolbox.feature.gmeter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,23 +24,6 @@ class GMeterMathTest {
         assertEquals(5f, g.total, 1e-5f)
         assertNull(GMeterMath.axesInG(floatArrayOf(1f, 2f)))
         assertNull(GMeterMath.axesInG(floatArrayOf(1f, Float.NaN, 2f)))
-    }
-
-    @Test
-    fun `peak keeps the largest total and remembers saturation`() {
-        var p = GPeak()
-        assertNull(p.maxG)
-        p = p.add(1.01f, false)
-        p = p.add(1.42f, false)
-        p = p.add(0.98f, false)
-        assertEquals(1.42f, p.maxG!!, 0f)
-        assertFalse(p.saturated)
-        p = p.add(0.5f, true)
-        assertEquals(1.42f, p.maxG!!, 0f)
-        assertTrue(p.saturated)
-        // 非有限值不计，也不换对象（StateFlow 不会多发一次）
-        assertSame(p, p.add(Float.NaN, false))
-        assertSame(p, p.add(1.0f, false))
     }
 
     @Test

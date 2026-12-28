@@ -1,7 +1,6 @@
 package dev.toolbox.feature.sextant
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,19 +53,18 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
@@ -84,7 +81,7 @@ import kotlin.math.sin
 fun SextantRoute(nav: AppNavigator) {
     val vm = appViewModel { SextantViewModel(it.sources, options = it.options.of(ToolId.SEXTANT)) }
     val state by vm.state.collectAsStateWhenSettled()
-    // 相机权限只在选了「正午太阳」后、点权限提示里的按钮时申请
+    // 相机权限只在选了太阳后、点权限提示里的按钮时申请
     val cameraGate = rememberPermissionGate(AppPermission.CAMERA)
     val session = rememberCameraSession(
         config = CameraConfig(lens = CameraLens.BACK, analysis = null),
@@ -155,7 +152,6 @@ fun SextantScreen(
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val available = state.sensor != SextantSensor.NONE
-    val sun = state.target == SextantTarget.NOON_SUN
     // 手指按下主按钮的时刻：点击在抬起时才触发，记录要用按下之前的读数
     val press = remember { longArrayOf(NO_PRESS) }
     ToolScaffold(
@@ -241,31 +237,28 @@ fun SextantScreen(
                 ReadingPanel(state) { SkyDiagram(state) }
             }
         }
+        TargetToggle(state, onSelectTarget, onSelectSunSide)
         ReadingCards(state)
-        ControlCard {
-            // 正午太阳多一行「太阳在南 / 在北」：和选项放在一起，连同卡片里的行距一起展开、收起
-            Column {
-                OptionGroup(
-                    labels = listOf(stringResource(R.string.sextant_target_polaris), stringResource(R.string.sextant_target_sun)),
-                    selectedIndex = state.target.ordinal,
-                    onSelect = { onSelectTarget(SextantTarget.entries[it]) },
-                )
-                val motion = ToolboxTheme.motion
-                AnimatedVisibility(visible = sun, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    OptionGroup(
-                        labels = listOf(stringResource(R.string.sextant_sun_south), stringResource(R.string.sextant_sun_north)),
-                        selectedIndex = state.sunSide.ordinal,
-                        onSelect = { onSelectSunSide(SunSide.entries[it]) },
-                        modifier = Modifier.padding(top = ControlCardGap),
-                    )
-                }
-            }
-        }
     }
 }
 
-/** 控制卡里行与行的间距：展开的一行自己带着上面的间距。 */
-private val ControlCardGap = 10.dp
+/** 对准哪个天体，紧跟在读数区下面。太阳要分在南在北，和北极星排在同一条里，不另起一排。 */
+@Composable
+private fun TargetToggle(state: SextantUiState, onSelectTarget: (SextantTarget) -> Unit, onSelectSunSide: (SunSide) -> Unit) {
+    SegmentedToggle(
+        labels = listOf(
+            stringResource(R.string.sextant_target_polaris),
+            stringResource(R.string.sextant_sun_south),
+            stringResource(R.string.sextant_sun_north),
+        ),
+        selectedIndex = if (state.target == SextantTarget.POLARIS) 0 else 1 + state.sunSide.ordinal,
+        onSelect = { i ->
+            if (i > 0) onSelectSunSide(SunSide.entries[i - 1])
+            onSelectTarget(if (i == 0) SextantTarget.POLARIS else SextantTarget.NOON_SUN)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
 
 /** 说明卡：用法和公式跟着现在选的天体写；对准太阳时多一条「注意」。 */
 @Composable

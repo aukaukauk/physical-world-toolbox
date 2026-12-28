@@ -63,19 +63,3 @@ object GMeterMath {
 data class GVector(val x: Float, val y: Float, val z: Float) {
     val total: Float get() = GMeterMath.magnitude(x, y, z)
 }
-
-/**
- * 峰值：本次打开（或上次清零）以来每条原始读数的合成值里最大的那个，单位 g；有一条读数顶到量程就记下来。
- * 不可变，[add] 返回新值。
- */
-data class GPeak(val maxG: Float? = null, val saturated: Boolean = false) {
-
-    /** 加一条读数：[totalG] 是这条的合成值（g），[saturated] 是这条有没有顶到量程。非有限值不计。 */
-    fun add(totalG: Float, saturated: Boolean): GPeak {
-        if (!totalG.isFinite()) return this
-        val max = maxG
-        val newMax = if (max == null || totalG > max) totalG else max
-        val newSaturated = this.saturated || saturated
-        return if (newMax == max && newSaturated == this.saturated) this else GPeak(newMax, newSaturated)
-    }
-}

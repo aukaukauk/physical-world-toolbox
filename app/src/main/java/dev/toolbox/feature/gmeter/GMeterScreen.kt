@@ -1,15 +1,12 @@
 package dev.toolbox.feature.gmeter
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,18 +24,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -74,7 +70,7 @@ fun GMeterRoute(nav: AppNavigator) {
         ball = { ball.value },
         onBack = nav::back,
         onRecord = { vm.toggleRecording(toolName) },
-        onResetPeak = vm::resetPeak,
+        onRawData = { nav.openDataSource(DataSourceId.ACCELEROMETER) },
         recording = recording,
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
@@ -95,7 +91,7 @@ fun GMeterScreen(
     ball: () -> Pair<Float, Float>?,
     onBack: () -> Unit,
     onRecord: () -> Unit,
-    onResetPeak: () -> Unit,
+    onRawData: () -> Unit,
     modifier: Modifier = Modifier,
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
@@ -123,8 +119,8 @@ fun GMeterScreen(
                 enabled = state.available,
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(R.string.gmeter_reset_peak),
-                        onClick = onResetPeak,
+                        text = stringResource(R.string.action_raw_data),
+                        onClick = onRawData,
                         enabled = state.available,
                     )
                 },
@@ -160,7 +156,7 @@ fun GMeterScreen(
             }
             return@ToolScaffold
         }
-        DialPanel(state.total, state.peak, ball)
+        DialPanel(state.total, ball)
         AxisCards(state.axes)
     }
 }
@@ -188,68 +184,26 @@ private fun AxisCards(axes: GVector?) {
     }
 }
 
-/** 一行：左边合成值，右边峰值（顶到量程时峰值换成警示色）。放不下时缩小合成值，不换行，下面的表盘不跳。 */
+/** 主读数区：左上角合成值，下面是大表盘。 */
 @Composable
-private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
-    val category = Category.MOTION.color
-    val colors = ToolboxTheme.colors
+private fun DialPanel(total: Float?, ball: () -> Pair<Float, Float>?) {
     val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val totalText = total?.let(GMeterMath::format)
+    val text = total?.let(GMeterMath::format)
     // 读数通常马上就来，等久了才在大字的位置写「正在采集」
     val collecting = stringResource(R.string.gmeter_collecting).takeIf { rememberLongWait(total == null) }
-    val peakText = peak.maxG?.let(GMeterMath::format) ?: missing
-    val totalDescription = totalText?.let { stringResource(R.string.gmeter_total_description, it) } ?: stringResource(R.string.gmeter_collecting)
-    val peakDescription = if (peak.saturated) {
-        stringResource(R.string.gmeter_peak, peakText) + "，" + stringResource(R.string.gmeter_saturated)
-    } else {
-        stringResource(R.string.gmeter_peak, peakText)
-    }
-    val peakColor by animateColorAsState(if (peak.saturated) colors.alert else colors.ink, ToolboxTheme.motion.stateChange(), label = "gmeter-peak")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
+    val description = text?.let { stringResource(R.string.gmeter_total_description, it) } ?: stringResource(R.string.gmeter_collecting)
+    InstrumentPanel(Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FadingReading(
-            value = totalText,
+            value = text,
             unit = stringResource(R.string.gmeter_unit),
-            style = style,
+            style = typography.readingPanelCompact,
             unitStyle = typography.unitLarge,
             sentence = collecting,
             sentenceScale = SENTENCE_SCALE,
             modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics { contentDescription = totalDescription },
+                .fillMaxWidth()
+                .clearAndSetSemantics { contentDescription = description },
         )
-        Row(
-            modifier = Modifier
-                .padding(bottom = 6.dp)
-                .clearAndSetSemantics { contentDescription = peakDescription },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(R.string.gmeter_peak_label),
-                style = typography.label,
-                color = category.onContainerSecondary,
-                modifier = Modifier.alignByBaseline(),
-            )
-            FadingNumber(
-                peakText,
-                style = typography.readingCard,
-                color = peakColor,
-                modifier = Modifier.alignByBaseline(),
-            )
-        }
-    }
-}
-
-/** 主读数区：一行合成值和峰值，下面是大表盘。 */
-@Composable
-private fun DialPanel(total: Float?, peak: GPeak, ball: () -> Pair<Float, Float>?) {
-    val category = Category.MOTION.color
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TotalAndPeak(total, peak, ToolboxTheme.typography.readingPanelCompact)
         BigDial(ball, live = total != null, Modifier.align(Alignment.CenterHorizontally))
     }
 }
@@ -333,25 +287,24 @@ private fun GMeterPreviewFrame(
 ) {
     ToolboxTheme(reducedMotion = true) {
         GMeterScreen(
-            state, ball = { ball }, onBack = {}, onRecord = {}, onResetPeak = {}, recording = recording,
+            state, ball = { ball }, onBack = {}, onRecord = {}, onRawData = {}, recording = recording,
             showInfoInitially = showInfo,
         )
     }
 }
 
-private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), total = 1.08f, peak = GPeak(1.42f), rangeG = 8f)
+private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), total = 1.08f, rangeG = 8f)
 
 @Preview(name = "手持晃动", widthDp = 390, heightDp = 844)
 @Composable
 private fun GMeterLivePreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f)
 
-@Preview(name = "顶到量程 · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Preview(name = "录制中 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
-private fun GMeterSaturatedPreview() = GMeterPreviewFrame(
+private fun GMeterRecordingPreview() = GMeterPreviewFrame(
     GMeterUiState(
         axes = GVector(0.02f, 0.01f, 0.99f),
         total = 0.99f,
-        peak = GPeak(7.86f, saturated = true),
         rangeG = 8f,
     ),
     0.02f to 0.01f,
