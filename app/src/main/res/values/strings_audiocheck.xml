@@ -4,9 +4,10 @@
     <string name="audiocheck_show_info">查看说明卡</string>
     <string name="audiocheck_info_title">说明卡</string>
     <string name="audiocheck_close_info">关闭说明卡</string>
-    <string name="audiocheck_rationale">测频响时要用麦克风录下扬声器放出的声音，录完就分析，不保存。下面的麦克风信息不需要这个权限。</string>
+    <string name="audiocheck_rationale">测频响时要用麦克风录下扬声器放出的声音，录完就分析，录音不保存。下面的麦克风信息不需要这个权限。</string>
 
     <string name="audiocheck_start">测频响</string>
+    <string name="audiocheck_restart">重新测</string>
     <string name="audiocheck_stop">停止</string>
 
     <string name="audiocheck_clipped">录音削顶了。把音量调低些再测，结果更准。</string>
@@ -24,7 +25,6 @@
     <string name="audiocheck_gap">录音断了一下，再测一次。</string>
 
     <string name="audiocheck_plot_description">频响曲线：扬声器放出、麦克风录回的各频率相对中频的强弱，横轴 220 赫到 22 千赫</string>
-    <string name="audiocheck_plot_description_empty">频响曲线：还没有测</string>
     <string name="audiocheck_axis_low">220</string>
     <string name="audiocheck_axis_mid">2.2k</string>
     <string name="audiocheck_axis_high">22k</string>
@@ -35,9 +35,9 @@
     <string name="audiocheck_details_back">返回声音</string>
     <string name="audiocheck_key_high_level">高频 8–16\u00A0kHz</string>
     <string name="audiocheck_key_near_level">近超声 %1$s–%2$s\u00A0kHz</string>
-    <string name="audiocheck_grade_ok">能用</string>
+    <string name="audiocheck_grade_ok">支持</string>
     <string name="audiocheck_grade_weak">偏弱</string>
-    <string name="audiocheck_grade_none">基本没有</string>
+    <string name="audiocheck_grade_none">不支持</string>
     <string name="audiocheck_grade_unknown">测不到</string>
 
     <string name="audiocheck_warn_external">声音现在从%1$s出来，麦克风听不到，测不了频响。先断开再测。</string>

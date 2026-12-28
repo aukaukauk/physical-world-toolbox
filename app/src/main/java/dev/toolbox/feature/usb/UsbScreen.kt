@@ -14,16 +14,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -32,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +51,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
@@ -69,6 +82,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
+import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -89,6 +103,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.icon
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
@@ -136,6 +151,12 @@ fun UsbScreen(
     val deeper = details && device != null
     val primary = state.primary.takeIf { !deeper || it == UsbPrimary.AUTHORIZE }
     BackHandler(enabled = deeper) { details = false }
+    // 终端铺满屏幕。设备拔掉、换到别的栏时退出
+    var fullTerminal by rememberSaveable { mutableStateOf(false) }
+    val terminalShown = !deeper && state.shownTab == UsbTab.TERMINAL && state.chip?.supported == true
+    LaunchedEffect(terminalShown) { if (!terminalShown && state.loaded) fullTerminal = false }
+    // 页面里和全屏的发送框是同一份内容，进出全屏时打了一半的字还在
+    val sendField = rememberTextFieldState()
     ToolScaffold(
         title = stringResource(if (deeper) R.string.usb_details else R.string.tool_usb),
         onBack = { if (deeper) details = false else onBack() },
@@ -147,6 +168,15 @@ fun UsbScreen(
         depth = if (deeper) 1 else 0,
         bottomBar = if (primary != null) ({ PrimaryButton(primary, onPrimary) }) else null,
         overlay = {
+            FullTerminal(
+                visible = fullTerminal && terminalShown,
+                state = state,
+                terminal = terminal,
+                field = sendField,
+                onSend = onSend,
+                onClear = onClear,
+                onExit = { fullTerminal = false },
+            )
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -188,8 +218,17 @@ fun UsbScreen(
                                 DeviceBody(state, shownDevice, onSelectDevice, onTab, onDetails = { details = true }) { tab ->
                                     when (tab) {
                                         UsbTab.DESCRIPTORS -> Unit
-                                        UsbTab.TERMINAL ->
-                                            TerminalSection(state, shownDevice, terminal, onSend, onCoding, onMode, onEnding, onClear)
+                                        UsbTab.TERMINAL -> TerminalSection(
+                                            state = state,
+                                            terminal = terminal,
+                                            field = sendField,
+                                            onSend = onSend,
+                                            onCoding = onCoding,
+                                            onMode = onMode,
+                                            onEnding = onEnding,
+                                            onClear = onClear,
+                                            onExpand = { fullTerminal = true },
+                                        )
                                         UsbTab.CAMERA -> CameraSection(
                                             state = state,
                                             status = previewStatus,
@@ -304,10 +343,8 @@ private fun DevicePanel(state: UsbUiState, previewStatus: PreviewStatus) {
         else -> stringResource(R.string.usb_unsupported_title)
     }
     val note = when {
-        !state.loaded -> null
         device != null -> device.manufacturer?.takeIf { it.isNotBlank() && it != name }
             ?: stringResource(R.string.usb_vid_pid, UsbVersions.hex4(device.vendorId), UsbVersions.hex4(device.productId))
-        state.hostSupported -> stringResource(R.string.usb_none_hint)
         else -> null
     }
     val status = stringResource(
@@ -326,6 +363,8 @@ private fun DevicePanel(state: UsbUiState, previewStatus: PreviewStatus) {
             .heightIn(min = 200.dp)
             .clip(ToolboxTheme.shapes.panel)
             .background(Category.DEVICE.color.container),
+        // 字在线的左边上下居中，插拔时位置不变
+        contentAlignment = Alignment.CenterStart,
     ) {
         Cable(
             plugged = device != null,
@@ -672,13 +711,14 @@ private val TerminalText = TextStyle(fontFamily = FontFamily.Monospace, fontSize
 @Composable
 private fun TerminalSection(
     state: UsbUiState,
-    device: UsbDeviceSnapshot,
     terminal: TerminalUi,
+    field: TextFieldState,
     onSend: (String) -> Unit,
     onCoding: (LineCoding) -> Unit,
     onMode: (TerminalMode) -> Unit,
     onEnding: (LineEnding) -> Unit,
     onClear: () -> Unit,
+    onExpand: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -699,32 +739,115 @@ private fun TerminalSection(
         title = stringResource(R.string.usb_term_title),
         trailing = { Text(settings.coding.summary, style = typography.label, color = colors.inkSecondary) },
     ) {
-        TerminalScreen(terminal.lines, open)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(R.string.usb_term_counters, UsbFormat.bytes(terminal.rxBytes), UsbFormat.bytes(terminal.txBytes)),
-                style = typography.numericCaption,
-                color = colors.inkSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            SmallPillButton(
-                text = stringResource(R.string.usb_term_clear),
-                onClick = onClear,
-                enabled = terminal.lines.isNotEmpty(),
-                containerColor = colors.track,
-            )
-        }
-        when {
-            !device.hasPermission -> Text(stringResource(R.string.usb_term_need_auth), style = typography.note, color = colors.ink)
-            else -> SendRow(settings, open, onSend)
-        }
-        serialProblem(state.serial)?.let { Text(it, style = typography.note, color = colors.ink) }
+        TerminalScreen(terminal.lines, open, Modifier.height(210.dp))
+        TerminalBar(terminal, onClear, TerminalIcons.Expand, stringResource(R.string.usb_term_expand), onExpand)
+        TerminalInputArea(state, field, onSend)
     }
     SerialSettingsCard(settings, onCoding, onMode, onEnding)
+}
+
+/** 终端画面下面一行：收发了多少、清屏、进出全屏。 */
+@Composable
+private fun TerminalBar(terminal: TerminalUi, onClear: () -> Unit, icon: ImageVector, iconDescription: String, onIcon: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(R.string.usb_term_counters, UsbFormat.bytes(terminal.rxBytes), UsbFormat.bytes(terminal.txBytes)),
+            style = ToolboxTheme.typography.numericCaption,
+            color = colors.inkSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        SmallPillButton(
+            text = stringResource(R.string.usb_term_clear),
+            onClick = onClear,
+            enabled = terminal.lines.isNotEmpty(),
+            containerColor = colors.track,
+        )
+        // 可点区域比圆大一圈：往右挪出那一圈，圆和上面的画面右边对齐
+        CircleIconButton(
+            icon = icon,
+            onClick = onIcon,
+            contentDescription = iconDescription,
+            modifier = Modifier.offset(x = 5.dp),
+            containerColor = colors.track,
+            size = 38.dp,
+            iconSize = 18.dp,
+        )
+    }
+}
+
+/** 发送框；没授权、串口出了问题时写一句说明。 */
+@Composable
+private fun TerminalInputArea(state: UsbUiState, field: TextFieldState, onSend: (String) -> Unit) {
+    val typography = ToolboxTheme.typography
+    val colors = ToolboxTheme.colors
+    if (state.device?.hasPermission == true) {
+        SendRow(state.settings, open = state.serial == SerialStatus.Open, field = field, onSend = onSend)
+    } else {
+        Text(stringResource(R.string.usb_term_need_auth), style = typography.note, color = colors.ink)
+    }
+    serialProblem(state.serial)?.let { Text(it, style = typography.note, color = colors.ink) }
+}
+
+/** 竖屏铺满的终端：画面占满剩下的高度，发送框在最下面，键盘弹出时跟着上来。按返回或缩小图标退出。 */
+@Composable
+private fun FullTerminal(
+    visible: Boolean,
+    state: UsbUiState,
+    terminal: TerminalUi,
+    field: TextFieldState,
+    onSend: (String) -> Unit,
+    onClear: () -> Unit,
+    onExit: () -> Unit,
+) {
+    BackHandler(enabled = visible, onBack = onExit)
+    val motion = ToolboxTheme.motion
+    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                // 吃掉落在空白处的点击和拖动，不碰到后面的页面
+                .pointerInput(Unit) {}
+                .background(ToolboxTheme.colors.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TerminalScreen(terminal.lines, open = state.serial == SerialStatus.Open, modifier = Modifier.weight(1f))
+            TerminalBar(terminal, onClear, TerminalIcons.Shrink, stringResource(R.string.usb_term_shrink), onExit)
+            TerminalInputArea(state, field, onSend)
+        }
+    }
+}
+
+private object TerminalIcons {
+    /** 两个角往外的箭头。 */
+    val Expand: ImageVector by lazy {
+        icon("TerminalExpand") {
+            stroke(2.4f) {
+                moveTo(14f, 4f); lineTo(20f, 4f); lineTo(20f, 10f)
+                moveTo(20f, 4f); lineTo(13.6f, 10.4f)
+                moveTo(10f, 20f); lineTo(4f, 20f); lineTo(4f, 14f)
+                moveTo(4f, 20f); lineTo(10.4f, 13.6f)
+            }
+        }
+    }
+
+    /** 两个箭头往中间收。 */
+    val Shrink: ImageVector by lazy {
+        icon("TerminalShrink") {
+            stroke(2.4f) {
+                moveTo(13.6f, 4.4f); lineTo(13.6f, 10.4f); lineTo(19.6f, 10.4f)
+                moveTo(20f, 4f); lineTo(13.6f, 10.4f)
+                moveTo(4.4f, 13.6f); lineTo(10.4f, 13.6f); lineTo(10.4f, 19.6f)
+                moveTo(4f, 20f); lineTo(10.4f, 13.6f)
+            }
+        }
+    }
 }
 
 @Composable
@@ -741,15 +864,19 @@ private fun serialProblem(status: SerialStatus): String? = when (status) {
     else -> null
 }
 
-/** 深色的终端画面：最新的一行贴着底边，往上翻能看之前的（最多 500 行）。 */
+/**
+ * 深色的终端画面：最新的一行贴着底边，往上翻能看之前的（最多 500 行）。
+ * 翻到头就停住，不带着外面的页面滑；一屏装得下、没什么可翻时照常滑页面。
+ */
 @Composable
-private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean) {
+private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean, modifier: Modifier = Modifier) {
+    val list = rememberLazyListState()
+    val stopAtEnds = remember(list) { StopAtEnds { list.canScrollForward || list.canScrollBackward } }
     val colors = ToolboxTheme.colors
     val txColor = Category.POSITION.color.container
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .height(210.dp)
             .clip(SmoothCornerShape(18.dp))
             .background(colors.inkFill)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -763,7 +890,10 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean) {
             )
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(stopAtEnds),
+                state = list,
                 reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -783,6 +913,15 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean) {
     }
 }
 
+/** [scrollable] 时吃掉列表滑到头以后剩下的滑动和惯性，不交给外面。 */
+private class StopAtEnds(private val scrollable: () -> Boolean) : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (scrollable()) available else Offset.Zero
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (scrollable()) available else Velocity.Zero
+}
+
 @Composable
 private fun lineText(line: TerminalLine): String = when (line.event) {
     null -> line.text
@@ -797,10 +936,9 @@ private fun lineText(line: TerminalLine): String = when (line.event) {
 
 /** 输入框 + 「发送」。十六进制写错时下面说怎么写，按钮不可用；发出去以后清空。 */
 @Composable
-private fun SendRow(settings: SerialSettings, open: Boolean, onSend: (String) -> Unit) {
+private fun SendRow(settings: SerialSettings, open: Boolean, field: TextFieldState, onSend: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState()
     val text = field.text.toString()
     val hex = settings.mode == TerminalMode.HEX
     val hexInvalid = hex && text.isNotBlank() && TerminalInput.hex(text) == null
@@ -1139,6 +1277,26 @@ private fun UsbTerminalPreview() = UsbPreviewFrame(
     previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
     TerminalUi(previewLines, rxBytes = 1_286, txBytes = 4),
 )
+
+private val previewLongLines = List(60) { i ->
+    TerminalLine(i.toLong(), if (i % 7 == 3) LineKind.TX else LineKind.RX, if (i % 7 == 3) "> READ␍␊" else "T=23.${10 + i} H=${40 + i % 20}")
+}
+
+@Preview(name = "USB · 串口 · 全屏", widthDp = 373, heightDp = 812)
+@Composable
+private fun UsbFullTerminalPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        FullTerminal(
+            visible = true,
+            state = previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
+            terminal = TerminalUi(previewLongLines, rxBytes = 12_860, txBytes = 48),
+            field = rememberTextFieldState(),
+            onSend = {},
+            onClear = {},
+            onExit = {},
+        )
+    }
+}
 
 @Preview(name = "USB · 不支持的串口芯片", widthDp = 390, heightDp = 844)
 @Composable

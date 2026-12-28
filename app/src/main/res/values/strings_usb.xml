@@ -20,7 +20,6 @@
     <string name="usb_device_unnamed">USB 设备</string>
     <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
     <string name="usb_none_title">插上设备</string>
-    <string name="usb_none_hint">要用能传数据的线</string>
     <string name="usb_unsupported_title">本机接不了 USB 设备</string>
     <string name="usb_kind_board">开发板</string>
     <string name="usb_kind_board_note">收发串口数据</string>
@@ -150,6 +149,8 @@
     <string name="usb_term_hex_invalid">十六进制要两位一组，例如 48 65 6C 或 0x0D,0x0A</string>
     <string name="usb_term_counters">收 %1$s · 发 %2$s</string>
     <string name="usb_term_clear">清屏</string>
+    <string name="usb_term_expand">全屏显示终端</string>
+    <string name="usb_term_shrink">退出全屏</string>
     <string name="usb_term_settings">串口设置</string>
     <string name="usb_term_baud">波特率</string>
     <string name="usb_term_frame">帧格式</string>

@@ -47,7 +47,8 @@ class AudioCheckModelTest {
         assertEquals(CheckStatus.DONE, done.status)
         val deaf = done.started().finished(ResponseOutcome.NotHeard)
         assertFalse(deaf.measuring)
-        assertNull(deaf.result)
+        // 没录到不抹掉上一次的结果
+        assertEquals(result, deaf.result)
         assertEquals(CheckNote.NotHeard, deaf.note)
         assertEquals(CheckStatus.NOT_HEARD, deaf.status)
         // 再测一次成功，说明行回到默认
@@ -60,10 +61,19 @@ class AudioCheckModelTest {
     fun `zero media volume does not start and reads as not heard`() {
         val m = CheckMeasure(result = result, stopReason = StopReason.FOCUS_LOST).volumeZero()
         assertFalse(m.measuring)
-        assertNull(m.result)
+        assertEquals(result, m.result)
         assertNull(m.stopReason)
         assertEquals(CheckNote.VolumeZero, m.note)
         assertEquals(CheckStatus.NOT_HEARD, m.status)
+    }
+
+    @Test
+    fun `a saved result is shown unless a new one is already there`() {
+        val loading = CheckMeasure(restored = false)
+        assertEquals(CheckMeasure(result = result), loading.restored(result))
+        assertEquals(CheckMeasure(), loading.restored(null))
+        val fresh = result.copy(upperLimitHz = 16_000.0)
+        assertEquals(fresh, loading.copy(result = fresh).restored(result).result)
     }
 
     @Test

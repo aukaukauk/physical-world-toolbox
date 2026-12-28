@@ -115,7 +115,7 @@ internal val Hardware.label: Int
     }
 
 /**
- * 图标格子里的一格，顺序即显示顺序。同一块硬件的几种说法并成一格：重力、旋转向量是加速度计和陀螺仪算出来的，不单列；
+ * 图标格子里的一格。同一块硬件的几种说法并成一格：重力、旋转向量是加速度计和陀螺仪算出来的，不单列；
  * 低功耗蓝牙和经典蓝牙是同一颗芯片，卡模拟是 NFC 的一项功能。缺了哪一样、挡住哪些工具，看 [CheckupReport.missing]，那里不合并。
  */
 enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
@@ -141,13 +141,13 @@ enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
     BATTERY(R.string.checkup_hardware_battery, setOf(Hardware.BATTERY)),
 }
 
-/** 格子里要画的和本机有没有。没有工具用到的硬件不画，和报告一致。 */
+/** 格子里要画的和本机有没有，本机没有的排在最后，两边各自按 [HardwareCell] 的顺序。没有工具用到的硬件不画，和报告一致。 */
 fun CheckupReport.cells(): List<Pair<HardwareCell, Boolean>> {
     val items = groups.flatMap { it.items }.associateBy { it.hardware }
     return HardwareCell.entries.mapNotNull { cell ->
         val used = cell.anyOf.mapNotNull { items[it] }
         if (used.isEmpty()) null else cell to used.any { it.present }
-    }
+    }.sortedByDescending { (_, present) -> present }
 }
 
 /** 硬件体检页的两栏。 */

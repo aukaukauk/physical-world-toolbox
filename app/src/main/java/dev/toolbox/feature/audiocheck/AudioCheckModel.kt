@@ -26,8 +26,9 @@ sealed interface CheckNote {
 /**
  * 测频响的过程和结果（不含硬件信息）。状态转换写成纯函数，ViewModel 只做接线；单元测试覆盖。
  *
- * @property result 最近一次测成的结果。中止（拔耳机、断档、被抢焦点）时保留上一次的；没录到时清掉。
+ * @property result 最近一次测成的结果，可能是以前存下来的。没测成（没录到、中止）时保留上一次的。
  * @property failure 麦克风打不开或中途断了：主读数区换成出错面板。
+ * @property restored 存着的结果读完了（有没有都算）；之前还不知道测没测过，页面上不写「还没测过」。
  * @property stopReason 声音那一路不是这边要停的原因（被抢焦点、打不开）。
  */
 data class CheckMeasure(
@@ -36,6 +37,7 @@ data class CheckMeasure(
     val note: CheckNote? = null,
     val failure: MicFailure? = null,
     val stopReason: StopReason? = null,
+    val restored: Boolean = true,
 ) {
     val status: CheckStatus
         get() = when {
@@ -45,18 +47,21 @@ data class CheckMeasure(
             else -> CheckStatus.IDLE
         }
 
+    /** 读完了存着的结果。这期间已经测出新的就用新的。 */
+    fun restored(saved: ResponseResult?): CheckMeasure = copy(result = result ?: saved, restored = true)
+
     /** 开始测：上一次的说明、出错、停止原因都清掉；曲线保留到出新结果。 */
     fun started(): CheckMeasure = copy(measuring = true, note = null, failure = null, stopReason = null)
 
     /** 收满、算完。 */
     fun finished(outcome: ResponseOutcome): CheckMeasure = when (outcome) {
         is ResponseOutcome.Measured -> copy(measuring = false, result = outcome.result, note = null)
-        ResponseOutcome.NotHeard -> copy(measuring = false, result = null, note = CheckNote.NotHeard)
+        ResponseOutcome.NotHeard -> copy(measuring = false, note = CheckNote.NotHeard)
     }
 
     /** 点开始时媒体音量是 0：不开始测。 */
     fun volumeZero(): CheckMeasure =
-        copy(measuring = false, result = null, note = CheckNote.VolumeZero, failure = null, stopReason = null)
+        copy(measuring = false, note = CheckNote.VolumeZero, failure = null, stopReason = null)
 
     /** 测量中声音改从外接设备出去了。 */
     fun routeChanged(route: OutputRoute): CheckMeasure = copy(measuring = false, note = CheckNote.RouteChanged(route))

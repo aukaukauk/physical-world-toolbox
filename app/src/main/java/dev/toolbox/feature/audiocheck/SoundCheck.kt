@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
@@ -59,6 +61,7 @@ import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -72,6 +75,7 @@ import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.ln
 import kotlin.math.sin
 
@@ -98,9 +102,12 @@ class SoundCheckUi(
 @Composable
 fun rememberSoundCheck(nav: AppNavigator, shown: Boolean): SoundCheckUi {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { AudioCheckViewModel(context, it.sources.microphone) }
+    val vm = appViewModel { AudioCheckViewModel(context, it.sources.microphone, FileSoundCheckStore(context)) }
     // 转场走完再订阅（输出路由的监听也在这时才注册）；转场期间是初始状态
-    val state by vm.state.collectAsStateWhenSettled()
+    val settled by vm.state.collectAsStateWhenSettled()
+    // 存着的结果不等转场，跟页面一起出现
+    val measure by vm.measure.collectAsStateWithLifecycle()
+    val state = settled.copy(measure = measure)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     // 点过「测频响」而且没有权限时才出权限提示；进页面不出（硬件信息不需要权限）
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +136,13 @@ fun SoundCheckActions(ui: SoundCheckUi) {
     ToolActionRow(
         primary = {
             PrimaryActionButton(
-                text = stringResource(if (ui.state.measuring) R.string.audiocheck_stop else R.string.audiocheck_start),
+                text = stringResource(
+                    when {
+                        ui.state.measuring -> R.string.audiocheck_stop
+                        ui.state.result != null -> R.string.audiocheck_restart
+                        else -> R.string.audiocheck_start
+                    },
+                ),
                 onClick = ui.onToggle,
                 modifier = Modifier.fillMaxWidth(),
                 active = ui.state.measuring,
@@ -238,7 +251,7 @@ fun SoundCheckDetails(state: AudioCheckUiState) {
     }
 }
 
-/** 高频、近超声两块：能用、偏弱、基本没有；没测过时空着。相对电平在下一层。 */
+/** 高频、近超声两块：支持、偏弱、不支持；没测过时空着。相对电平在下一层。 */
 @Composable
 private fun GradeTile(label: String, result: ResponseResult?, db: Double?) {
     ReadingTile(
@@ -278,48 +291,63 @@ private fun CheckPanel(state: AudioCheckUiState) {
         is CheckNote.RouteChanged -> stringResource(R.string.audiocheck_route_changed, stringResource(note.route.label))
         CheckNote.Gap -> stringResource(R.string.audiocheck_gap)
         null -> when {
+            result == null -> null
             measure.measuring -> stringResource(R.string.audiocheck_measuring)
-            result?.clipped == true -> stringResource(R.string.audiocheck_clipped)
-            result != null && !result.gated -> stringResource(R.string.audiocheck_ungated)
-            result != null -> stringResource(R.string.audiocheck_hero_caption)
-            else -> stringResource(R.string.audiocheck_not_measured)
+            result.clipped -> stringResource(R.string.audiocheck_clipped)
+            !result.gated -> stringResource(R.string.audiocheck_ungated)
+            else -> stringResource(R.string.audiocheck_hero_caption)
         }
     }
-    InstrumentPanel(
-        containerColor = category.container,
-        contentPadding = PaddingValues(0.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column(Modifier.padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding)) {
+    // 没有结果时大数字的位置写一句话。正在读存着的结果那几毫秒空着
+    val untested = when {
+        measure.measuring -> stringResource(R.string.audiocheck_measuring)
+        measure.restored -> stringResource(R.string.audiocheck_not_measured)
+        else -> ""
+    }
+    val readings: @Composable () -> Unit = {
+        Column(Modifier.padding(ToolboxDimens.PanelPadding)) {
             // 被抢走音频焦点、打不开时的说明：连同间距一起展开、收起
             FollowedBy(
                 value = measure.stopReason?.message,
                 gap = 6.dp,
                 above = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        HeroReading(
-                            value = limit ?: stringResource(R.string.value_missing),
-                            unit = stringResource(R.string.audiocheck_unit_khz),
-                            modifier = Modifier.clearAndSetSemantics { contentDescription = heroDescription },
-                        )
-                        Text(text = caption, style = typography.bodyStrong, color = colors.ink)
+                        PanelSwap(target = limit to (result != null), key = { it.second }, label = "audiocheck-hero") { (shownLimit, tested) ->
+                            if (tested) {
+                                HeroReading(
+                                    value = shownLimit ?: stringResource(R.string.value_missing),
+                                    unit = stringResource(R.string.audiocheck_unit_khz),
+                                    modifier = Modifier.clearAndSetSemantics { contentDescription = heroDescription },
+                                )
+                            } else {
+                                Text(untested, style = typography.displayTitle.headingLineBreak(), color = colors.ink)
+                            }
+                        }
+                        if (caption != null) Text(caption, style = typography.bodyStrong, color = colors.ink)
                     }
                 },
             ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        Box(contentAlignment = Alignment.BottomCenter) {
-            ResponsePlot(result)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = 10.dp)
-                    .clearAndSetSemantics { },
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                listOf(R.string.audiocheck_axis_low, R.string.audiocheck_axis_mid, R.string.audiocheck_axis_high)
-                    .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = colors.ink) }
+    }
+    InstrumentPanel(containerColor = category.container, contentPadding = PaddingValues(0.dp), verticalArrangement = Arrangement.Top) {
+        // 测出结果才有曲线那一块，第一次测完时展开。存着的结果读出来时重新建一次，直接在那儿，不展开
+        key(measure.restored) {
+            FollowedBy(value = result, gap = 0.dp, above = readings) { shown ->
+                Box(contentAlignment = Alignment.BottomCenter) {
+                    ResponsePlot(shown)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = 10.dp)
+                            .clearAndSetSemantics { },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        listOf(R.string.audiocheck_axis_low, R.string.audiocheck_axis_mid, R.string.audiocheck_axis_high)
+                            .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = colors.ink) }
+                    }
+                }
             }
         }
     }
@@ -327,16 +355,14 @@ private fun CheckPanel(state: AudioCheckUiState) {
 
 /**
  * 频响曲线：横轴 220 Hz–22 kHz（对数），纵轴 −50…+10 dB（相对中频），线下面填浅色，左右和下面都顶到面板边。
- * 无效频段处断开；还没有结果时只有底下一条浅色。
+ * 无效频段处断开。
  */
 @Composable
-private fun ResponsePlot(result: ResponseResult?) {
+private fun ResponsePlot(result: ResponseResult) {
     val ink = ToolboxTheme.colors.ink
     val fill = ToolboxTheme.colors.card.copy(alpha = 0.5f)
-    val description = stringResource(
-        if (result == null) R.string.audiocheck_plot_description_empty else R.string.audiocheck_plot_description,
-    )
-    val segments = remember(result) { result?.let { ResponseMath.reachEdges(ResponseMath.plotSegments(it.bands)) }.orEmpty() }
+    val description = stringResource(R.string.audiocheck_plot_description)
+    val segments = remember(result) { ResponseMath.reachEdges(ResponseMath.plotSegments(result.bands)) }
     val line = remember { Path() }
     val area = remember { Path() }
     Canvas(
@@ -348,10 +374,6 @@ private fun ResponsePlot(result: ResponseResult?) {
         val stroke = 3.dp.toPx()
         // 底下留出坐标字的高度，曲线不压在字上
         val floor = size.height - 26.dp.toPx()
-        if (result == null) {
-            drawRect(fill, Offset(0f, floor))
-            return@Canvas
-        }
         line.reset()
         area.reset()
         area.moveTo(0f, size.height)

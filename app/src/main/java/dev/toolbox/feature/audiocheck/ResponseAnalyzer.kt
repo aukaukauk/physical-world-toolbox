@@ -196,7 +196,7 @@ object ResponseMath {
     const val HIGH_LOW_HZ = 8_000.0
     const val HIGH_HIGH_HZ = 16_000.0
 
-    /** 「能用」的下限，也是可用上限的标准。 */
+    /** 「支持」的下限，也是可用上限的标准。 */
     const val USABLE_DB = -20.0
 
     /** 「偏弱」的下限。 */
@@ -349,7 +349,7 @@ object ResponseMath {
         return edges[picked.first()].toDouble() to edges[picked.last() + 1].toDouble()
     }
 
-    /** 读数卡下面的一档：≥ −20 dB 能用、−20…−35 dB 偏弱、更低基本没有、没测到为「测不到」。 */
+    /** 读数卡下面的一档：≥ −20 dB 支持、−20…−35 dB 偏弱、更低不支持、没测到为「测不到」。 */
     fun grade(db: Double?): ResponseGrade = when {
         db == null -> ResponseGrade.UNKNOWN
         db >= USABLE_DB -> ResponseGrade.OK

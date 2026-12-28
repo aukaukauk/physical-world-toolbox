@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -57,17 +58,27 @@ data class AudioCheckUiState(
  * 进页面在 IO 线程上读一次系统的声学硬件信息（[AcousticHardwareReader]）。点「测频响」时：
  * 先订阅麦克风、丢掉订阅前重放的旧帧，收到第一帧才放扫频（[CheckSweepGenerator]），录音逐帧交给
  * [MeasureSession]，收满后算出结论。麦克风打不开、录音断档、拔插耳机、被抢焦点时中止并说明原因。
- * 退到后台、离开页面由页面调用 [stop]。
+ * 退到后台、离开页面由页面调用 [stop]。测成的结果存一份（[SoundCheckStore]），下次进来直接显示。
  *
  * @param microphone 麦克风数据源；本机没有麦克风时为 null。
  */
-class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSource?) : ViewModel() {
+class AudioCheckViewModel(
+    context: Context,
+    private val microphone: MicrophoneSource?,
+    private val store: SoundCheckStore,
+) : ViewModel() {
 
     private val output = AudioOutput(context)
     private val reader = AcousticHardwareReader(context)
     private val hardware = MutableStateFlow<AcousticHardware?>(null)
     private val recordSource = MutableStateFlow(microphone?.info?.audioSourceName)
-    private val measure = MutableStateFlow(CheckMeasure())
+    private val _measure = MutableStateFlow(CheckMeasure(restored = false))
+
+    /**
+     * 测量的过程和结果，和 [state] 里的是同一份。单独给出来：[state] 等转场走完才有内容，
+     * 存着的结果要跟页面一起出现，不能转场完了再展开。
+     */
+    val measure: StateFlow<CheckMeasure> = _measure.asStateFlow()
 
     val state: StateFlow<AudioCheckUiState> = combine(
         hardware,
@@ -97,6 +108,10 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
     init {
         loadHardware()
         viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { store.load() }
+            _measure.update { it.restored(saved) }
+        }
+        viewModelScope.launch {
             output.state.collect { out ->
                 if (job == null) return@collect
                 when (out) {
@@ -105,13 +120,13 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
                         val reason = out.lastStop
                         if (reason != null && reason != StopReason.REQUESTED) {
                             halt()
-                            measure.update { it.outputStopped(reason) }
+                            _measure.update { it.outputStopped(reason) }
                         }
                     }
                     // 播放中改从耳机、蓝牙出去：输出自己不会停，这边中止
                     is AudioOutputState.Playing -> if (out.route.external) {
                         halt()
-                        measure.update { it.routeChanged(out.route) }
+                        _measure.update { it.routeChanged(out.route) }
                     }
                     AudioOutputState.Starting -> Unit
                 }
@@ -133,7 +148,7 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
     fun stop() {
         if (job == null) return
         halt()
-        measure.update { it.stopped() }
+        _measure.update { it.stopped() }
     }
 
     /** 麦克风清单读不到或是空表时再读一次（权限刚拿到时页面调用：接口要不要权限文档没写）。 */
@@ -160,14 +175,14 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
     private fun begin() {
         val mic = microphone
         if (mic == null) {
-            measure.update { it.micFailed(MicFailure.OPEN_FAILED) }
+            _measure.update { it.micFailed(MicFailure.OPEN_FAILED) }
             return
         }
         if (reader.mediaVolumeIsZero()) {
-            measure.update { it.volumeZero() }
+            _measure.update { it.volumeZero() }
             return
         }
-        measure.update { it.started() }
+        _measure.update { it.started() }
         job = viewModelScope.launch {
             val since = SystemClock.elapsedRealtimeNanos()
             var framesSeen = false
@@ -200,7 +215,7 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
                     SessionStep.CONTINUE -> Unit
                     SessionStep.GAP -> {
                         halt()
-                        measure.update { it.gap() }
+                        _measure.update { it.gap() }
                     }
                     SessionStep.DONE -> {
                         // 先停声，再算（算要一会儿，不该让扫频之后的静音一直占着音频焦点）
@@ -210,7 +225,10 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
                             Log.i(TAG, "gated=${it.gated} agree=${it.agree} delayWindows=${it.delayWindows} clipped=${it.clipped}")
                         }
                         halt()
-                        measure.update { it.finished(outcome) }
+                        _measure.update { it.finished(outcome) }
+                        if (outcome is ResponseOutcome.Measured) {
+                            viewModelScope.launch(Dispatchers.IO) { store.save(outcome.result) }
+                        }
                     }
                 }
             }
@@ -219,7 +237,7 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
 
     private fun fail(reason: MicFailure) {
         halt()
-        measure.update { it.micFailed(reason) }
+        _measure.update { it.micFailed(reason) }
     }
 
     /** 停掉测量（协程、声音），刷新录音音源的名字。状态由调用方接着写。 */

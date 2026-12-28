@@ -93,15 +93,13 @@ import dev.toolbox.ui.theme.headingLineBreak
 @Composable
 fun CheckupRoute(nav: AppNavigator, openSound: Boolean = false) {
     val vm = appViewModel {
-        CheckupViewModel(it.catalog, it.hardware, it.settings, it.options.of(ToolId.HARDWARE_CHECK), openSound)
+        CheckupViewModel(it.catalog, it.hardware, it.options.of(ToolId.HARDWARE_CHECK), openSound)
     }
-    val preferences by vm.preferences.collectAsStateWithLifecycle()
     val tab by vm.tab.collectAsStateWithLifecycle()
     // 本机有没有扬声器和麦克风在页面存在期间不变，这个分支不会来回换
     val sound = if (vm.hasSound) rememberSoundCheck(nav, shown = tab == CheckupTab.SOUND) else null
     CheckupScreen(
         report = vm.report,
-        showUnsupported = preferences.showUnsupported,
         onBack = nav::back,
         tab = tab,
         onTab = vm::selectTab,
@@ -133,7 +131,6 @@ fun OnboardingRoute(onDone: () -> Unit) {
 @Composable
 fun CheckupScreen(
     report: CheckupReport,
-    showUnsupported: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     tab: CheckupTab = CheckupTab.HARDWARE,
@@ -184,7 +181,7 @@ fun CheckupScreen(
                         if (shown == CheckupTab.SOUND && sound != null) {
                             SoundCheckPane(sound, onDetails = { details = true })
                         } else {
-                            CheckupReportBody(report, showUnsupported)
+                            CheckupReportBody(report)
                         }
                     }
                 }
@@ -338,7 +335,7 @@ private fun Report(report: CheckupReport) {
         verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
     ) {
         PhaseHeading(stringResource(R.string.checkup_done_heading))
-        CheckupReportBody(report, showUnsupported = false)
+        CheckupReportBody(report)
     }
 }
 
@@ -356,7 +353,7 @@ private fun PhaseHeading(text: String) {
 
 /** 体检报告的正文，首次启动的最后一步和工具页共用：可用几个工具、硬件格子、缺哪些。放在一列里用。 */
 @Composable
-private fun CheckupReportBody(report: CheckupReport, showUnsupported: Boolean) {
+private fun CheckupReportBody(report: CheckupReport) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -365,17 +362,6 @@ private fun CheckupReportBody(report: CheckupReport, showUnsupported: Boolean) {
             value = report.supportedTools.toString(),
             unit = stringResource(R.string.checkup_of_total, report.totalTools),
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        Text(
-            text = stringResource(
-                when {
-                    report.unsupported.isEmpty() -> R.string.checkup_summary_all
-                    showUnsupported -> R.string.checkup_summary_shown
-                    else -> R.string.checkup_summary_hidden
-                },
-            ),
-            style = typography.bodyStrong,
-            color = colors.ink,
         )
         HardwareGrid(remember(report) { report.cells() }, Modifier.padding(top = 12.dp))
     }
@@ -534,7 +520,7 @@ private fun CheckupPreview(
     sound: SoundCheckUi? = SoundCheckUi(AudioCheckUiState(hardware = previewHardware)),
 ) {
     ToolboxTheme(reducedMotion = true) {
-        CheckupScreen(previewReport(present), showUnsupported = false, onBack = {}, tab = tab, sound = sound)
+        CheckupScreen(previewReport(present), onBack = {}, tab = tab, sound = sound)
     }
 }
 
