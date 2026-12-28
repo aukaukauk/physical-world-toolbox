@@ -114,6 +114,45 @@ internal val Hardware.label: Int
         Hardware.BATTERY -> R.string.checkup_hardware_battery
     }
 
+/**
+ * 图标格子里的一格，顺序即显示顺序。同一块硬件的几种说法并成一格：重力、旋转向量是加速度计和陀螺仪算出来的，不单列；
+ * 低功耗蓝牙和经典蓝牙是同一颗芯片，卡模拟是 NFC 的一项功能。缺了哪一样、挡住哪些工具，看 [CheckupReport.missing]，那里不合并。
+ */
+enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
+    ACCELEROMETER(R.string.checkup_cell_accelerometer, setOf(Hardware.ACCELEROMETER)),
+    GYROSCOPE(R.string.checkup_hardware_gyroscope, setOf(Hardware.GYROSCOPE)),
+    MAGNETOMETER(R.string.checkup_cell_magnetometer, setOf(Hardware.MAGNETOMETER)),
+    LIGHT(R.string.checkup_cell_light, setOf(Hardware.LIGHT)),
+    BAROMETER(R.string.checkup_cell_barometer, setOf(Hardware.BAROMETER)),
+    STEP_COUNTER(R.string.checkup_cell_step_counter, setOf(Hardware.STEP_COUNTER)),
+    TOF(R.string.checkup_cell_tof, setOf(Hardware.TOF)),
+    MICROPHONE(R.string.checkup_hardware_microphone, setOf(Hardware.MICROPHONE)),
+    SPEAKER(R.string.checkup_hardware_speaker, setOf(Hardware.SPEAKER)),
+    VIBRATOR(R.string.checkup_cell_vibrator, setOf(Hardware.VIBRATOR)),
+    CAMERA(R.string.checkup_hardware_camera, setOf(Hardware.BACK_CAMERA)),
+    GNSS(R.string.checkup_cell_gnss, setOf(Hardware.GNSS)),
+    TELEPHONY(R.string.checkup_cell_telephony, setOf(Hardware.TELEPHONY)),
+    WIFI(R.string.checkup_hardware_wifi, setOf(Hardware.WIFI)),
+    WIFI_RTT(R.string.checkup_cell_wifi_rtt, setOf(Hardware.WIFI_RTT)),
+    BLUETOOTH(R.string.checkup_cell_bluetooth, setOf(Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC)),
+    NFC(R.string.checkup_hardware_nfc, setOf(Hardware.NFC)),
+    CONSUMER_IR(R.string.checkup_cell_consumer_ir, setOf(Hardware.CONSUMER_IR)),
+    USB_HOST(R.string.checkup_cell_usb_host, setOf(Hardware.USB_HOST)),
+    BATTERY(R.string.checkup_hardware_battery, setOf(Hardware.BATTERY)),
+}
+
+/** 格子里要画的和本机有没有。没有工具用到的硬件不画，和报告一致。 */
+fun CheckupReport.cells(): List<Pair<HardwareCell, Boolean>> {
+    val items = groups.flatMap { it.items }.associateBy { it.hardware }
+    return HardwareCell.entries.mapNotNull { cell ->
+        val used = cell.anyOf.mapNotNull { items[it] }
+        if (used.isEmpty()) null else cell to used.any { it.present }
+    }
+}
+
+/** 硬件体检页的两栏。 */
+enum class CheckupTab { HARDWARE, SOUND }
+
 /** 首次启动流程的三步。 */
 enum class OnboardingPhase { INTRO, CHECKING, REPORT }
 

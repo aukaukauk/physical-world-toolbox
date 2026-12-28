@@ -11,15 +11,32 @@
     <string name="checkup_done_heading">体检完成</string>
     <string name="checkup_finish">开始使用</string>
 
-    <string name="checkup_supported_unit">个工具可用</string>
     <string name="checkup_supported_description">本机可用 %1$d 个工具，共 %2$d 个</string>
-    <string name="checkup_summary_all">这台手机支持全部工\u2060具</string>
-    <string name="checkup_summary_hidden">另有 %1$d 个缺硬件，已隐\u2060藏</string>
-    <string name="checkup_summary_shown">另有 %1$d 个缺硬件，标为本机不支\u2060持</string>
-    <string name="checkup_section_missing">本机没有</string>
-    <string name="checkup_section_present">本机有</string>
-    <string name="checkup_missing_description">本机没有%1$s，用不了：%2$s</string>
-    <string name="checkup_missing_plain_description">本机没有%1$s</string>
+    <string name="checkup_tab_hardware">硬件</string>
+    <string name="checkup_tab_sound">声音</string>
+    <string name="checkup_of_total">/\u00A0%1$d</string>
+    <string name="checkup_summary_all">全部工具都能用</string>
+    <string name="checkup_summary_hidden">可用工具，其余缺硬件，已隐藏</string>
+    <string name="checkup_summary_shown">可用工具，其余标为本机不支持</string>
+    <string name="checkup_missing">本机没有</string>
+    <string name="checkup_blocked">用不了：%1$s</string>
+    <string name="checkup_grid_present">本机有：%1$s。</string>
+    <string name="checkup_grid_missing">本机没有：%1$s。</string>
+
+    <!-- 图标格子里的短名字，一格最多四个字宽 -->
+    <string name="checkup_cell_accelerometer">加速度</string>
+    <string name="checkup_cell_magnetometer">磁力</string>
+    <string name="checkup_cell_light">光线</string>
+    <string name="checkup_cell_barometer">气压</string>
+    <string name="checkup_cell_step_counter">计步</string>
+    <string name="checkup_cell_tof">激光测距</string>
+    <string name="checkup_cell_vibrator">马达</string>
+    <string name="checkup_cell_gnss">卫星</string>
+    <string name="checkup_cell_telephony">蜂窝</string>
+    <string name="checkup_cell_wifi_rtt">Wi-Fi 测距</string>
+    <string name="checkup_cell_bluetooth">蓝牙</string>
+    <string name="checkup_cell_consumer_ir">红外</string>
+    <string name="checkup_cell_usb_host">USB</string>
 
     <string name="checkup_group_sensors">传感器</string>
     <string name="checkup_group_sound">声音与振动</string>

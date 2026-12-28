@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 声学硬件体检的界面状态（纯数据）。
+ * 硬件体检「声音」那一栏的界面状态（纯数据）。
  *
  * @property hardware 系统声明的声学硬件；还在读时为 null。
  * @property recordSource 录音实际用的音源（「未处理」「语音识别」）；本机没有麦克风为 null。
@@ -52,7 +52,7 @@ data class AudioCheckUiState(
 }
 
 /**
- * 声学硬件体检。
+ * 硬件体检的「声音」那一栏。
  *
  * 进页面在 IO 线程上读一次系统的声学硬件信息（[AcousticHardwareReader]）。点「测频响」时：
  * 先订阅麦克风、丢掉订阅前重放的旧帧，收到第一帧才放扫频（[CheckSweepGenerator]），录音逐帧交给

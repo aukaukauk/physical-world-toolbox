@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `52 tools, one per id`() {
-        assertEquals(52, ToolCatalog.all.size)
+    fun `51 tools, one per id`() {
+        assertEquals(51, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -27,7 +27,7 @@ class ToolCatalogTest {
             Category.POSITION to 7,
             Category.WIRELESS to 9,
             Category.OTHER to 4,
-            Category.DEVICE to 6,
+            Category.DEVICE to 5,
         )
         assertEquals(expected, Category.entries.associateWith { ToolCatalog.inCategory(it).size })
     }
@@ -131,7 +131,7 @@ class ToolCatalogTest {
         assertEquals(listOf(2, 3, 2), counts(Category.POSITION))
         assertEquals(listOf(2, 4, 1, 2), counts(Category.WIRELESS))
         assertEquals(listOf(1, 2, 1), counts(Category.OTHER))
-        assertEquals(listOf(6), counts(Category.DEVICE))
+        assertEquals(listOf(5), counts(Category.DEVICE))
         // 头部分栏统计：光学、声音
         assertEquals(
             setOf(Category.LIGHT_COLOR, Category.SOUND),

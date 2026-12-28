@@ -110,9 +110,11 @@ object Routes {
     const val BATTERY = "tool/battery"
     const val USB = "tool/usb"
     const val SENSOR_LIST = "tool/sensor_list"
-    const val AUDIO_CHECK = "tool/audio_check"
     const val INPUT_TEST = "tool/input_test"
     const val HARDWARE_CHECK = "tool/hardware_check"
+
+    /** 硬件体检，直接打开「声音」那一栏（从电波钟对时进来）。 */
+    const val HARDWARE_CHECK_SOUND = "tool/hardware_check/sound"
 
     fun category(category: Category) = "category/${category.name}"
 
@@ -217,7 +219,6 @@ object Routes {
         ToolId.BLUETOOTH_HID -> BLUETOOTH_HID
         ToolId.READER_PROBE -> READER_PROBE
         ToolId.IR_SHUTTER -> IR_SHUTTER
-        ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
         ToolId.NOISE_RNG -> NOISE_RNG
         ToolId.HARDWARE_CHECK -> HARDWARE_CHECK

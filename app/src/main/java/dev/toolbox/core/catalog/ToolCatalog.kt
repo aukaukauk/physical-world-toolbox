@@ -331,9 +331,11 @@ object ToolCatalog {
         Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, OTHER, E, implemented = true),
 
         // ── 设备本体 ──
-        // 体检本身不依赖任何硬件：它列出别的工具缺什么
+        // 体检本身不依赖任何硬件：它列出别的工具缺什么。「声音」那一栏要扬声器和麦克风，没有就不出现；
+        // 麦克风不写进 sources，写了就得要求有麦克风。测量时的静音触感由页面自己管
         Tool(
             ToolId.HARDWARE_CHECK, R.string.tool_hardware_check, R.string.tool_hardware_check_blurb, DEVICE, M,
+            optionalPermissions = setOf(MICROPHONE),
             implemented = true,
         ),
         Tool(
@@ -351,13 +353,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M, implemented = true),
-        Tool(
-            ToolId.AUDIO_CHECK, R.string.tool_audio_check, R.string.tool_audio_check_blurb, DEVICE, M,
-            optionalPermissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
     )
 
@@ -490,8 +485,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_tools, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK,
-                    ToolId.INPUT_TEST,
+                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.INPUT_TEST,
                 ),
             ),
         ),
