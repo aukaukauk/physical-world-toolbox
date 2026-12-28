@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * 手柄与键盘页的 ViewModel：把事件交给 [InputTestSession]，每帧最多拼一次界面状态。
  *
  * 所有方法都在主线程调（事件来自 Activity 的分发，设备变化的回调挂在主线程的 Handler 上），所以 session 不加锁。
- * 事件到来时只改 session、标一下「脏了」；没有事件时也每秒刷新两次，让「事件率」在停下后变成「—」、
+ * 事件到来时只改 session、标一下「脏了」；没有事件时也每秒刷新两次，让「上报频率」在停下后变成「—」、
  * 「一直没反应」的提示按时出现。
  *
  * @param now 和事件时间同一个基准的时钟（`SystemClock.uptimeMillis`）。
@@ -86,7 +86,7 @@ class InputTestViewModel(
         markDirty()
     }
 
-    /** 「测静止偏移」：没在测就开始，正在测就作废。 */
+    /** 「测摇杆漂移」：没在测就开始，正在测就作废。 */
     fun toggleRest() {
         if (session.restMeasuring) {
             session.cancelRest()
@@ -103,7 +103,7 @@ class InputTestViewModel(
         markDirty()
     }
 
-    /** 页面能不能收到事件（前台、转场走完、没在离开）。收不到时清掉「按着」的状态、作废正在测的静止偏移。 */
+    /** 页面能不能收到事件（前台、转场走完、没在离开）。收不到时清掉「按着」的状态、作废正在测的摇杆漂移。 */
     fun setListening(listening: Boolean) {
         if (listening) return
         session.pause()

@@ -50,7 +50,7 @@ data class TriggerView(
 }
 
 /**
- * 一台手柄的各轴、两个摇杆、两个扳机和事件率。只在主线程用。
+ * 一台手柄的各轴、两个摇杆、两个扳机和上报频率。只在主线程用。
  *
  * 每个采样按 [axes] 的顺序传一组值（[onSample]）。方向键轴换算成方向键，和上一次比较后对 [keys] 发按下 / 松开，
  * 所以走按键和走轴两种上报方式点亮的是同一组方向键胶囊。
@@ -117,7 +117,7 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         return far(left) || far(right) || hat.isNotEmpty()
     }
 
-    /** 最近 1 秒的事件率（Hz）；停下超过 1 秒、或还没有两个采样时为 null。 */
+    /** 最近 1 秒的上报频率（Hz）；停下超过 1 秒、或还没有两个采样时为 null。 */
     fun rateHz(nowMillis: Long): Float? {
         if (lastSampleMillis == NO_SAMPLE || nowMillis - lastSampleMillis > RATE_STALE_MILLIS) return null
         return rate.rate()

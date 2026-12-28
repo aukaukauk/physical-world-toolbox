@@ -40,4 +40,5 @@ adb -s <序列号> emu geo fix 116.39 39.91
 - Space Grotesk 字体（SIL OFL 1.1）：[`licenses/SpaceGrotesk-OFL.txt`](licenses/SpaceGrotesk-OFL.txt)
 - JetBrains Mono 字体（SIL OFL 1.1）：[`licenses/JetBrainsMono-OFL.txt`](licenses/JetBrainsMono-OFL.txt)
 - ZXing Core（Apache 2.0）：[`licenses/ZXing-Apache-2.0.txt`](licenses/ZXing-Apache-2.0.txt)
+- 手柄与键盘页的手柄轮廓取自 OpenGameArt 的 [8th gen console vector gamepad collection](https://opengameart.org/content/8th-gen-console-vector-gamepad-collection)（CC0）
 - GPS 页地球的陆地轮廓由 [Natural Earth](https://www.naturalearthdata.com/) 1:50m 数据精简而来（公有领域），生成脚本见 [`tools/build_world_land.py`](tools/build_world_land.py)
