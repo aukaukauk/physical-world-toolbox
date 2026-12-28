@@ -1,8 +1,9 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,7 +27,7 @@ import java.io.IOException
 import kotlin.random.Random
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class QrTransferViewModelTest {
+class LightCodeViewModelTest {
 
     @get:Rule
     val temp = TemporaryFolder()
@@ -50,11 +51,14 @@ class QrTransferViewModelTest {
         canReceive: Boolean = true,
         clock: () -> Long = { nowNanos },
         io: CoroutineDispatcher = dispatcher,
-        code: CodeKind = CodeKind.QR,
-    ) = QrTransferViewModel(store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock).also { it.selectCode(code) }
-
-    private val SendFrame.grid get() = (image as CodeImage.Qr).grid
-    private val SendFrame.colors get() = (image as CodeImage.Dots).colors
+    ) = LightCodeViewModel(
+        store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock,
+        // 每 10 毫秒刷新一次的屏幕
+        awaitFrame = {
+            delay(10)
+            clock()
+        },
+    )
 
     /** 读文件挂在这个调度器上，直到 `runCurrent` 才真正读。 */
     private fun slowIo() = StandardTestDispatcher(dispatcher.scheduler)
@@ -103,7 +107,6 @@ class QrTransferViewModelTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertEquals(5L, vm.sendFrame.value!!.seq)
-        assertEquals(77, vm.sendFrame.value!!.grid.width)
         vm.stopSending()
         assertFalse(vm.state.value.send.playing)
         // 停下后回到第 0 帧，不再往前走
@@ -118,30 +121,17 @@ class QrTransferViewModelTest {
         val sample = vm.sendFrame.value!!
         vm.setText("hello")
         val preview = vm.sendFrame.value!!
-        assertFalse(preview.grid.cells.contentEquals(sample.grid.cells))
+        assertFalse(preview.colors.contentEquals(sample.colors))
         assertEquals(0L, preview.seq)
-        assertEquals(77, preview.grid.width)
         // 点开始后的第一帧和预览的一模一样（同一个会话号）
         vm.startSending()
-        assertArrayEquals(preview.grid.cells, vm.sendFrame.value!!.grid.cells)
+        assertArrayEquals(preview.colors, vm.sendFrame.value!!.colors)
         vm.stopSending()
-        vm.selectDensity(Density.LARGE)
-        assertEquals(97, vm.sendFrame.value!!.grid.width)
         // 删成空白：回到默认内容；改发文件、还没选：没有码
         vm.setText("   ")
         assertNotNull(vm.sendFrame.value)
         vm.selectKind(PayloadKind.FILE)
         assertNull(vm.sendFrame.value)
-    }
-
-    @Test
-    fun `the density picks the qr size`() = runTest(dispatcher) {
-        val vm = viewModel(clock = schedulerClock())
-        vm.setText("hello")
-        vm.selectDensity(Density.LARGE)
-        vm.startSending()
-        assertEquals(97, vm.sendFrame.value!!.grid.width)
-        vm.stopSending()
     }
 
     @Test
@@ -160,19 +150,11 @@ class QrTransferViewModelTest {
     }
 
     @Test
-    fun `density and speed change while playing, content changes stop it`() = runTest(dispatcher) {
+    fun `the speed changes while playing, content changes stop it`() = runTest(dispatcher) {
         val vm = viewModel(clock = schedulerClock())
         vm.setText("hello")
         vm.selectFps(5)
         vm.startSending()
-        assertEquals(77, vm.sendFrame.value!!.grid.width)
-        // 换密度：下一帧起按新的块大小，从第 0 帧重新编
-        vm.selectDensity(Density.LARGE)
-        advanceTimeBy(200)
-        runCurrent()
-        assertTrue(vm.state.value.send.playing)
-        assertEquals(97, vm.sendFrame.value!!.grid.width)
-        assertEquals(0L, vm.sendFrame.value!!.seq)
         // 换速度：已经排好的这一帧照旧，之后按新的间隔
         vm.selectFps(10)
         advanceTimeBy(200)
@@ -198,10 +180,8 @@ class QrTransferViewModelTest {
         var frames = 0
         while (progress.phase != ReceivePhase.SOLVING) {
             val frame = sender.sendFrame.value!!
-            val (pixels, side) = QrTestImages.render(frame.grid, scale = 3)
-            val text = QrFrameCodec.read(com.google.zxing.qrcode.QRCodeReader(), pixels, side, side)!!
-            progress = receiver.offer(QrFrameCodec.parse(text)!!, frames.toLong())
-            advanceTimeBy(125)
+            progress = receiver.offer(TransferFrame.parse(DotCodeCodec.decode(frame.colors)!!)!!, frames.toLong())
+            advanceTimeBy(50)
             runCurrent()
             frames++
             assertTrue(frames < 50)
@@ -213,38 +193,22 @@ class QrTransferViewModelTest {
     }
 
     @Test
-    fun `dots are the default and switching the code while playing starts over`() = runTest(dispatcher) {
-        val vm = viewModel(clock = schedulerClock(), code = CodeKind.DOTS)
+    fun `every frame stays up for the same number of display refreshes`() = runTest(dispatcher) {
+        val vm = viewModel(clock = schedulerClock())
         vm.setText("hello")
-        assertEquals(12, vm.state.value.send.fps)
-        val preview = vm.sendFrame.value!!.colors
+        vm.selectFps(20)
         vm.startSending()
-        assertArrayEquals(preview, vm.sendFrame.value!!.colors)
-        advanceTimeBy(300)
-        runCurrent()
-        assertTrue(vm.sendFrame.value!!.seq > 0)
-        vm.selectCode(CodeKind.QR)
-        assertEquals(8, vm.state.value.send.fps)
-        advanceTimeBy(100)
-        runCurrent()
-        assertTrue(vm.state.value.send.playing)
-        assertEquals(77, vm.sendFrame.value!!.grid.width)
-        assertEquals(0L, vm.sendFrame.value!!.seq)
+        val shownAt = mutableListOf<Long>()
+        var last = -1L
+        repeat(500) {
+            val seq = vm.sendFrame.value!!.seq
+            if (seq != last) shownAt += dispatcher.scheduler.currentTime
+            last = seq
+            advanceTimeBy(1)
+            runCurrent()
+        }
         vm.stopSending()
-    }
-
-    @Test
-    fun `the receiver takes either code without being told`() {
-        val vm = viewModel()
-        val dots = FountainEncoder(TransferContainer.pack(TransferContent.File("a.bin", ByteArray(3_000)))!!, SendUiState().blockSize, 5)
-        val camera = DotCodeTestCamera(fill = 0.7f)
-        vm.analyze(camera.shoot(DotCodeCodec.encode(dots.frame(0).toBytes())))
-        assertEquals(1, vm.state.value.receive.progress.rank)
-        // 对面换成二维码：先当成漏帧，过一会儿两种都试
-        vm.restartReceive()
-        val qr = transferFrames(TransferContent.Text("换了一种码"))
-        repeat(10) { vm.see(qr, 0) }
-        assertEquals(TransferContent.Text("换了一种码"), vm.state.value.receive.progress.content)
+        assertEquals(listOf(50L), shownAt.zipWithNext { a, b -> b - a }.distinct())
     }
 
     @Test
@@ -341,7 +305,7 @@ class QrTransferViewModelTest {
         // 发出去的也是第二个文件：第一个只有一块，第二个有好几块
         vm.startSending()
         val stream = TransferContainer.pack(TransferContent.File("second.bin", ByteArray(2_000)))!!
-        val k = TransferFrame.blockCount(stream.size, Density.MEDIUM.blockSize)
+        val k = TransferFrame.blockCount(stream.size, LightCodeFormat.blockSize)
         assertTrue(k > 1)
         assertEquals(k, vm.sendFrame.value!!.k)
         vm.stopSending()
@@ -350,10 +314,12 @@ class QrTransferViewModelTest {
     // ── 接收 ──
 
     private fun transferFrames(content: TransferContent, sessionId: Int = 77): FountainEncoder =
-        FountainEncoder(TransferContainer.pack(content)!!, Density.MEDIUM.blockSize, sessionId)
+        FountainEncoder(TransferContainer.pack(content)!!, LightCodeFormat.blockSize, sessionId)
 
-    private fun QrTransferViewModel.see(encoder: FountainEncoder, seq: Long) {
-        analyze(QrTestImages.cameraFrame(QrFrameCodec.toGrid(encoder.frame(seq).toBytes())!!))
+    private val camera = DotCodeTestCamera(fill = 0.75f)
+
+    private fun LightCodeViewModel.see(encoder: FountainEncoder, seq: Long) {
+        analyze(camera.shoot(SendFrame(encoder, seq).colors))
         nowNanos += 40_000_000
     }
 
@@ -372,7 +338,7 @@ class QrTransferViewModelTest {
     @Test
     fun `frames without a code only tick`() {
         val vm = viewModel()
-        vm.analyze(QrTestImages.cameraFrame(null))
+        vm.analyze(camera.shootEmpty())
         val progress = vm.state.value.receive.progress
         assertEquals(ReceivePhase.WAITING, progress.phase)
         assertFalse(progress.anyFrame)
@@ -454,19 +420,5 @@ class QrTransferViewModelTest {
     @Test
     fun `without a back camera the state says so`() {
         assertFalse(viewModel(canReceive = false).state.value.canReceive)
-    }
-
-    @Test
-    fun `the center square is copied row by row from a padded plane`() {
-        val frame = QrTestImages.cameraFrame(null, width = 8, height = 4, padding = 3)
-        val buffer = frame.y.buffer
-        for (y in 0 until 4) for (x in 0 until 8) buffer.put(y * frame.y.rowStride + x, (y * 10 + x).toByte())
-        val out = ByteArray(16)
-        assertTrue(QrTransferViewModel.copyCenterSquare(frame.y, 8, 4, out))
-        assertArrayEquals(
-            byteArrayOf(2, 3, 4, 5, 12, 13, 14, 15, 22, 23, 24, 25, 32, 33, 34, 35),
-            out,
-        )
-        assertEquals(0, buffer.position())
     }
 }

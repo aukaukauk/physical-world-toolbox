@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import java.util.zip.CRC32
 
@@ -40,9 +40,7 @@ class TransferFrame(
         const val MAGIC = 0xF1
         const val HEADER_BYTES = 13
         const val MIN_BLOCK = 16
-
-        /** 最大的文件用二维码的小密度发，要切四千一百多块。 */
-        const val MAX_K = 8192
+        const val MAX_K = 4096
 
         /** 容器的固定开销（CRC 4 + 种类 1 + 名字长度 1）。 */
         const val MIN_STREAM = TransferContainer.FIXED_BYTES
@@ -51,7 +49,7 @@ class TransferFrame(
         /** 块数：整段长度按块大小向上取整。 */
         fun blockCount(streamLen: Int, blockSize: Int): Int = (streamLen + blockSize - 1) / blockSize
 
-        /** 解析一帧；任何一项对不上都返回 null（多半是别的二维码，或读错了）。 */
+        /** 解析一帧；任何一项对不上都返回 null（多半是读错了）。 */
         fun parse(bytes: ByteArray): TransferFrame? {
             if (bytes.size < HEADER_BYTES + MIN_BLOCK) return null
             if ((bytes[0].toInt() and 0xFF) != MAGIC) return null

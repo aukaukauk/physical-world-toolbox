@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import kotlin.math.abs
 import kotlin.math.hypot

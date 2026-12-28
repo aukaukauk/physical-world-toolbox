@@ -13,16 +13,26 @@ enum class CameraLens { BACK, FRONT }
  *
  * @property preview 要不要取景画面（放进 [CameraPreview]）。
  * @property analysis 要不要逐帧分析；null 表示不要。分析用 YUV_420_888、4:3、只保留最新一帧。
+ * @property frameRate 想要每秒多少帧；设备做不到时用不超过它的最高一档（[pickFrameRate]）。null 时由相机自己定，
+ *   一般是 30，暗处会自己降下来延长曝光。
  */
 data class CameraConfig(
     val lens: CameraLens = CameraLens.BACK,
     val preview: Boolean = true,
     val analysis: AnalysisSize? = AnalysisSize.VGA,
+    val frameRate: Int? = null,
 ) {
     init {
         require(preview || analysis != null) { "至少要预览或分析中的一个" }
     }
 }
+
+/**
+ * 从设备支持的帧率范围里挑一档：上限不超过 [wanted] 的里面取上限最高的，再取下限最高的——下限高，
+ * 暗处也不会为了延长曝光而降帧率。没有合适的返回 null，由相机自己定。
+ */
+fun pickFrameRate(supported: Collection<IntRange>, wanted: Int): IntRange? =
+    supported.filter { it.last <= wanted }.maxWithOrNull(compareBy({ it.last }, { it.first }))
 
 /** 分析帧的目标尺寸（传感器方向，宽 ≥ 高）。实际尺寸由相机决定，取最接近的。 */
 data class AnalysisSize(val width: Int, val height: Int) {

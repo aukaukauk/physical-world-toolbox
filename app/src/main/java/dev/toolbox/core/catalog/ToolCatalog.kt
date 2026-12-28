@@ -106,7 +106,7 @@ object ToolCatalog {
         ),
         Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E, implemented = true),
         Tool(
-            ToolId.QR_TRANSFER, R.string.tool_qr_transfer, R.string.tool_qr_transfer_blurb, LIGHT_COLOR, E,
+            ToolId.LIGHT_CODE, R.string.tool_light_code, R.string.tool_light_code_blurb, LIGHT_COLOR, E,
             optionalPermissions = setOf(CAMERA),
             implemented = true,
         ),
@@ -406,7 +406,7 @@ object ToolCatalog {
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
                     ToolId.FLASH, ToolId.COLOR_GENERATOR, ToolId.BARCODE,
-                    ToolId.QR_TRANSFER, ToolId.TEXT_BOARD,
+                    ToolId.LIGHT_CODE, ToolId.TEXT_BOARD,
                     // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
                     ToolId.IR_REMOTE, ToolId.IR_SHUTTER,
                 ),

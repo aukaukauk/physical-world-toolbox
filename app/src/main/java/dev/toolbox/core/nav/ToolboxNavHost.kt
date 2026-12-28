@@ -57,13 +57,13 @@ import dev.toolbox.feature.irshutter.IrShutterRoute
 import dev.toolbox.feature.laserdistance.LaserDistanceRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
+import dev.toolbox.feature.lightcode.LightCodeRoute
 import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.protractor.ProtractorRoute
-import dev.toolbox.feature.qrtransfer.QrTransferRoute
 import dev.toolbox.feature.radioclock.RadioClockRoute
 import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.RecordDetailRoute
@@ -182,7 +182,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.FLASH) { entry -> FlashRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BARCODE) { entry -> BarcodeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.QR_TRANSFER) { entry -> QrTransferRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.LIGHT_CODE) { entry -> LightCodeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TEXT_BOARD) { entry -> TextBoardRoute(nav = rememberNavigator(navController, entry)) }
 
         // 声学

@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -40,12 +40,10 @@ class TransferFrameTest {
     }
 
     @Test
-    fun `largest transfer fits the frame limits with every code`() {
-        for (blockSize in Density.entries.map { it.blockSize } + SendUiState(code = CodeKind.DOTS).blockSize) {
-            val k = TransferFrame.blockCount(TransferFrame.MAX_STREAM, blockSize)
-            assertTrue(k <= TransferFrame.MAX_K)
-            assertNotNull(TransferFrame.parse(TransferFrame(1, k, TransferFrame.MAX_STREAM, 0, ByteArray(blockSize)).toBytes()))
-        }
+    fun `largest transfer fits the frame limits`() {
+        val k = TransferFrame.blockCount(TransferFrame.MAX_STREAM, LightCodeFormat.blockSize)
+        assertTrue(k <= TransferFrame.MAX_K)
+        assertNotNull(TransferFrame.parse(TransferFrame(1, k, TransferFrame.MAX_STREAM, 0, ByteArray(LightCodeFormat.blockSize)).toBytes()))
     }
 
     @Test

@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import dev.toolbox.ui.haptics.HapticKind
 import org.junit.Assert.assertArrayEquals
@@ -13,8 +13,11 @@ class ReceiveSessionTest {
 
     private val ms = 1_000_000L
 
-    private fun encoder(content: TransferContent, density: Density = Density.MEDIUM, sessionId: Int = 0x0101) =
-        FountainEncoder(TransferContainer.pack(content)!!, density.blockSize, sessionId)
+    /** 比实际的小，同样大的文件能切出更多块。 */
+    private val BLOCK = 483
+
+    private fun encoder(content: TransferContent, blockSize: Int = BLOCK, sessionId: Int = 0x0101) =
+        FountainEncoder(TransferContainer.pack(content)!!, blockSize, sessionId)
 
     /** 经过字节往返，和相机读出来的一样。 */
     private fun wire(frame: TransferFrame) = TransferFrame.parse(frame.toBytes())!!
@@ -59,7 +62,7 @@ class ReceiveSessionTest {
     @Test
     fun `a corrupted stream fails the check`() {
         // 发送端声明的长度对，但数据不是一个合法的容器
-        val enc = FountainEncoder(ByteArray(100) { 7 }, Density.SMALL.blockSize, 5)
+        val enc = FountainEncoder(ByteArray(100) { 7 }, 243, 5)
         val session = ReceiveSession()
         session.offer(wire(enc.frame(0)), 0)
         val failed = session.finish(0)
@@ -156,18 +159,18 @@ class ReceiveSessionTest {
 
     @Test
     fun `rate and remaining time come from the last three seconds`() {
-        val enc = encoder(TransferContent.File("a", ByteArray(100 * Density.MEDIUM.blockSize - 200)))
+        val enc = encoder(TransferContent.File("a", ByteArray(100 * BLOCK - 200)))
         assertEquals(100, enc.k)
         val session = ReceiveSession()
         var p = session.current
         for (i in 0 until 30) p = session.offer(wire(enc.frame(i.toLong())), i * 100 * ms)
         assertEquals(30, p.rank)
         assertEquals(30, p.percent)
-        assertEquals(10.0 * Density.MEDIUM.blockSize, p.bytesPerSecond!!, 1e-9)
+        assertEquals(10.0 * BLOCK, p.bytesPerSecond!!, 1e-9)
         assertEquals(7.0, p.remainingSeconds!!, 1e-9)
         // 一秒后最早的十帧移出窗口
         p = session.tick(3_900 * ms)
-        assertEquals(20.0 / 3 * Density.MEDIUM.blockSize, p.bytesPerSecond!!, 1e-6)
+        assertEquals(20.0 / 3 * BLOCK, p.bytesPerSecond!!, 1e-6)
         assertEquals(70 / (20.0 / 3), p.remainingSeconds!!, 1e-9)
     }
 

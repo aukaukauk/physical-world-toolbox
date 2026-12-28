@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -8,38 +8,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 
-class QrTransferModelTest {
+class LightCodeModelTest {
 
     @Test
-    fun `density table leaves room for the header`() {
-        assertEquals(listOf(256, 496, 824), Density.entries.map { it.frameBytes })
-        assertEquals(listOf(243, 483, 811), Density.entries.map { it.blockSize })
-        assertEquals(Density.MEDIUM, SendUiState().density)
-        assertEquals(8, SendUiState(code = CodeKind.QR).fps)
-        assertEquals(CodeKind.DOTS, SendUiState().code)
-        assertEquals(12, SendUiState().fps)
-        assertEquals(1413, SendUiState().blockSize)
-        assertTrue(CodeKind.entries.all { it.defaultFps in TransferSpeed.options })
+    fun `a frame leaves room for the header`() {
+        assertEquals(1413, LightCodeFormat.blockSize)
+    }
+
+    @Test
+    fun `every speed holds each frame for a whole number of display refreshes`() {
+        assertTrue(SendUiState().fps in TransferSpeed.options)
+        assertTrue(TransferSpeed.options.all { 60 % it == 0 })
     }
 
     @Test
     fun `a round is one frame per block`() {
-        assertEquals(23.0, QrTransferFormat.roundSeconds(184, 8), 1e-9)
-        assertEquals(23, QrTransferFormat.wholeSeconds(23.0))
-        assertEquals(24, QrTransferFormat.wholeSeconds(23.01))
-        assertEquals(1, QrTransferFormat.wholeSeconds(0.1))
+        assertEquals(23.0, LightCodeFormat.roundSeconds(184, 8), 1e-9)
+        assertEquals(23, LightCodeFormat.wholeSeconds(23.0))
+        assertEquals(24, LightCodeFormat.wholeSeconds(23.01))
+        assertEquals(1, LightCodeFormat.wholeSeconds(0.1))
     }
 
     @Test
     fun `sizes and rates are formatted with a dot`() {
-        assertEquals("86.4\u00A0KB", QrTransferFormat.bytes(86_400))
-        assertEquals("512\u00A0B", QrTransferFormat.bytes(512))
-        assertEquals("1.0\u00A0MB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
-        assertEquals("256\u00A0KB", QrTransferFormat.bytes(TransferContainer.MAX_TEXT_BYTES))
-        assertEquals("3.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.MEDIUM.blockSize, 8)))
-        assertEquals("1.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.SMALL.blockSize, 8)))
-        assertEquals("6.5", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.LARGE.blockSize, 8)))
-        assertEquals("17.0", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(SendUiState().blockSize, 12)))
+        assertEquals("86.4\u00A0KB", LightCodeFormat.bytes(86_400))
+        assertEquals("512\u00A0B", LightCodeFormat.bytes(512))
+        assertEquals("1.0\u00A0MB", LightCodeFormat.bytes(TransferContainer.MAX_DATA_BYTES))
+        assertEquals("256\u00A0KB", LightCodeFormat.bytes(TransferContainer.MAX_TEXT_BYTES))
+        assertEquals("28.3", LightCodeFormat.kbPerSecond(LightCodeFormat.maxBytesPerSecond(20)))
+        assertEquals("42.4", LightCodeFormat.kbPerSecond(LightCodeFormat.maxBytesPerSecond(30)))
     }
 
     @Test
@@ -87,7 +84,7 @@ class QrTransferModelTest {
         assertFalse(ContentNote.TEXT_SIZE.alert)
     }
 
-    private fun receiving(phase: ReceivePhase, canReceive: Boolean = true) = QrTransferUiState(
+    private fun receiving(phase: ReceivePhase, canReceive: Boolean = true) = LightCodeUiState(
         canReceive = canReceive,
         mode = TransferMode.RECEIVE,
         receive = ReceiveUiState(progress = ReceiveProgress(phase = phase)),
@@ -95,7 +92,7 @@ class QrTransferModelTest {
 
     @Test
     fun `the camera opens only while receiving is possible and unfinished`() {
-        assertFalse(cameraWanted(QrTransferUiState(), permissionReady = true))
+        assertFalse(cameraWanted(LightCodeUiState(), permissionReady = true))
         assertFalse(cameraWanted(receiving(ReceivePhase.WAITING, canReceive = false), permissionReady = true))
         for (phase in ReceivePhase.entries) {
             assertFalse(cameraWanted(receiving(phase), permissionReady = false))
@@ -109,8 +106,8 @@ class QrTransferModelTest {
 
     @Test
     fun `the slot follows the mode and the back camera`() {
-        assertEquals(TransferSlot.SEND, transferSlot(QrTransferUiState()))
-        assertEquals(TransferSlot.SEND, transferSlot(QrTransferUiState(canReceive = false)))
+        assertEquals(TransferSlot.SEND, transferSlot(LightCodeUiState()))
+        assertEquals(TransferSlot.SEND, transferSlot(LightCodeUiState(canReceive = false)))
         assertEquals(TransferSlot.RECEIVE, transferSlot(receiving(ReceivePhase.WAITING)))
         assertEquals(TransferSlot.UNSUPPORTED, transferSlot(receiving(ReceivePhase.WAITING, canReceive = false)))
     }
@@ -150,27 +147,24 @@ class QrTransferModelTest {
 
     @Test
     fun `block count includes the container overhead and the file name`() {
-        val text = SendUiState(text = "hi", textBytes = 2, code = CodeKind.QR)
+        val text = SendUiState(text = "hi", textBytes = 2)
         assertEquals(SendStatus.READY, text.status)
         assertEquals(1, text.blocks)
-        assertEquals(0.125, text.roundSeconds!!, 1e-9)
-        // 483 − 6 − 5（"a.bin"）= 472 字节正好一块，多一个字节就两块
-        val oneBlock = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 472), code = CodeKind.QR)
+        assertEquals(0.05, text.roundSeconds!!, 1e-9)
+        // 1413 − 6 − 5（"a.bin"）= 1402 字节正好一块，多一个字节就两块
+        val oneBlock = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 1402))
         assertEquals(1, oneBlock.blocks)
-        assertEquals(2, oneBlock.copy(file = PickedFile("a.bin", 473)).blocks)
-        assertEquals(2, oneBlock.copy(density = Density.SMALL).blocks)
-        assertEquals(1, oneBlock.copy(file = PickedFile("a.bin", 1402), code = CodeKind.DOTS).blocks)
-        assertEquals(2, oneBlock.copy(file = PickedFile("a.bin", 1403), code = CodeKind.DOTS).blocks)
+        assertEquals(2, oneBlock.copy(file = PickedFile("a.bin", 1403)).blocks)
     }
 
     @Test
     fun `long received text is cut for display only`() {
         val text = "字".repeat(2500)
-        assertEquals(2000, QrTransferFormat.previewText(text).length)
-        assertEquals("短", QrTransferFormat.previewText("短"))
+        assertEquals(2000, LightCodeFormat.previewText(text).length)
+        assertEquals("短", LightCodeFormat.previewText("短"))
         // 不切开代理对
         val emoji = "a".repeat(1999) + "😀" + "b"
-        assertEquals(1999, QrTransferFormat.previewText(emoji).length)
+        assertEquals(1999, LightCodeFormat.previewText(emoji).length)
     }
 
     @Test
