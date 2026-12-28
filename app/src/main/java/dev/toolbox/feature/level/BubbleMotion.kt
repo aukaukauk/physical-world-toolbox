@@ -68,32 +68,37 @@ internal class BubbleMotion {
     private var running = false
     private var upright = false
 
-    /** 页面看不见时手里的那份读数。 */
-    private var stale: Trajectory<LevelBubble>? = null
+    /** 页面看不见了，还没有回来。 */
+    private var away = false
+
+    /** 回来以后来第一份读数的时刻，和最近一份来的时刻。 */
+    private var backNanos = Long.MIN_VALUE / 2
+    private var arrivedNanos = Long.MIN_VALUE / 2
 
     /** 气泡停在读数的位置上、不动了：离得不到三分之一个像素，剩下的速度也冲不出这么远。 */
     val atRest: Boolean
         get() = !running ||
             (abs(x - targetX) < REST_DISTANCE && abs(y - targetY) < REST_DISTANCE && hypot(vx, vy) < REST_SPEED)
 
-    /**
-     * 页面看不见了，这时手里的读数是 [reading]。回来时直接停在读数上，不从原来的地方飞过去。
-     *
-     * 传感器重新打开要一会儿，回来头几帧手里还是 [reading]：要一直停到换成新的一份，只跳过头一帧的话，
-     * 那一帧用在旧读数上，真读数来了照样飞过去。
-     */
-    fun forget(reading: Trajectory<LevelBubble>?) {
+    /** 页面看不见了：回来时直接停在读数上，不从原来的地方飞过去。 */
+    fun forget() {
         running = false
-        stale = reading
+        away = true
     }
 
-    /** 走到 [nanos] 这一帧，读数是 [reading]。 */
-    fun step(nanos: Long, reading: Trajectory<LevelBubble>): BubblePose {
-        if (stale != null) {
-            running = false
-            if (reading !== stale) stale = null
+    /**
+     * [nanos] 时来了一份新的读数。
+     *
+     * 回到页面时先拿到的是离开前的旧读数，一来就是一两份；真读数要等传感器重新打开，隔一会儿才来。只在回来的那一帧停过去的话，
+     * 用掉的是旧读数，真读数来了照样飞过去，所以头一秒里隔了一会儿才来的，也直接停过去。
+     */
+    fun arrive(nanos: Long) {
+        if (away) {
+            away = false
+            backNanos = nanos
         }
-        return step(nanos, reading.at(nanos))
+        if (nanos - backNanos < JUST_BACK_NANOS && nanos - arrivedNanos > REOPEN_NANOS) running = false
+        arrivedNanos = nanos
     }
 
     /**
@@ -183,6 +188,10 @@ internal class BubbleMotion {
         const val MAX_FRAME_SECONDS = 0.1
         const val FRAME_SECONDS = 1.0 / 60
 
+        /** 见 [arrive]：多久之内算刚回来，隔多久算是等来的。 */
+        const val JUST_BACK_NANOS = 1_000_000_000L
+        const val REOPEN_NANOS = 25_000_000L
+
         /** 气泡中心最远能到哪：比读数贴边时的位置多一点点。 */
         const val RIM = LevelMath.BUBBLE_MAX_RADIUS + 5.0
         const val REST_DISTANCE = 0.1
@@ -201,7 +210,7 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
     val motion = remember { BubbleMotion() }
     val latest by rememberUpdatedState(trajectory)
     val reduced = ToolboxTheme.motion.reduced
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget(latest()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget() }
     LaunchedEffect(reduced) {
         snapshotFlow { latest() }.collectLatest { current ->
             if (current == null) {
@@ -212,12 +221,13 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
                 pose.value = BubblePose.at(current.at(System.nanoTime()))
                 return@collectLatest
             }
-            // 都和上次画出来的比，慢慢挪也不会漏掉
             val now = System.nanoTime()
+            motion.arrive(now)
+            // 都和上次画出来的比，慢慢挪也不会漏掉
             if (motion.atRest && current.isSettled(now) && BubblePose.at(current.at(now)).looksLike(pose.value)) return@collectLatest
             while (true) {
                 val t = withFrameNanos { it }
-                val next = motion.step(t, current)
+                val next = motion.step(t, current.at(t))
                 if (!next.looksLike(pose.value)) pose.value = next
                 if (current.isSettled(t) && motion.atRest) break
             }

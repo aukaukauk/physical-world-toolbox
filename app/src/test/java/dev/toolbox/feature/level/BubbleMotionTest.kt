@@ -1,6 +1,5 @@
 package dev.toolbox.feature.level
 
-import dev.toolbox.core.measure.Trajectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,7 +105,7 @@ class BubbleMotionTest {
         assertFalse(motion.step(START + FRAME, LevelBubble.Hidden).visible)
         assertEquals(-2 * units, motion.step(START + 2 * FRAME, LevelBubble(-2f, 0f, true)).x, 1e-3f)
         // 切走一会儿再回来也一样
-        motion.forget(null)
+        motion.forget()
         assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
         // 跑到一半画面停了很久
         motion.step(START + 3_000_000_000L + FRAME, LevelBubble(1f, 0f, true))
@@ -114,23 +113,33 @@ class BubbleMotionTest {
         assertEquals(0f, motion.step(START + 5_000_000_000L, LevelBubble(0f, 0f, true)).x, 1e-3f)
     }
 
-    /** 切走再回来，传感器重新打开之前手里还是旧读数：不管隔多久，真读数一到就停过去，之后照常有惯性。 */
+    /** 切走再回来，传感器重新打开之前手里还是旧读数：真读数一到就停过去，不飞；过一会儿再置零，照常滑过去。 */
     @Test
     fun `waits on the old reading and then appears on the first new one`() {
-        for (wait in listOf(FRAME, 30_000_000L, 90_000_000L, 300_000_000L)) {
+        for (wait in listOf(40_000_000L, 90_000_000L, 300_000_000L)) {
             val motion = BubbleMotion()
-            val before = Trajectory.constant(LevelBubble(4f, 0f, true))
-            motion.step(START, before)
-            motion.forget(before)
+            motion.arrive(START)
+            motion.step(START, LevelBubble(4f, 0f, true))
+            motion.forget()
+            // 离开时在等的那一帧先用旧读数走一步，再来一份也是旧的，晃开了一点点
             val back = START + 5_000_000_000L
-            assertEquals(4 * units, motion.step(back, before).x, 1e-3f)
-            assertEquals(4 * units, motion.step(back + FRAME, before).x, 1e-3f)
-            assertTrue(motion.atRest)
-            val landed = motion.step(back + FRAME + wait, Trajectory.constant(LevelBubble(0f, 0f, true)))
+            assertEquals(4 * units, motion.step(back, LevelBubble(4f, 0f, true)).x, 1e-3f)
+            motion.arrive(back + 1_000_000L)
+            var t = back + FRAME
+            while (t < back + wait) {
+                assertEquals(4 * units, motion.step(t, LevelBubble(4.02f, 0f, true)).x, 1f)
+                t += FRAME
+            }
+            motion.arrive(back + wait)
+            val landed = motion.step(t, LevelBubble(0f, 0f, true))
             assertEquals(0f, landed.x, 1e-3f)
             assertEquals(0f, landed.stretch, 1e-3f)
-            val next = motion.step(back + 2 * FRAME + wait, Trajectory.constant(LevelBubble(3f, 0f, true)))
-            assertTrue(next.x > 0f && next.x < 2 * units)
+            // 接着来的照常有惯性，过了一会儿停着时置零也是滑过去
+            motion.arrive(back + wait + 16_000_000L)
+            assertTrue(motion.step(t + 2 * FRAME, LevelBubble(1f, 0f, true)).x in 0.1f..units * 0.6f)
+            repeat(120) { motion.step(t + (3 + it) * FRAME, LevelBubble(1f, 0f, true)) }
+            motion.arrive(back + 2_000_000_000L)
+            assertTrue(motion.step(back + 2_000_000_000L + FRAME, LevelBubble(0f, 0f, true)).x > units * 0.6f)
         }
     }
 
