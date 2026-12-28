@@ -20,9 +20,8 @@ sealed interface NoiseInput {
  * 引擎的一次快照（不可变）。
  *
  * @property running 收到过数据的源。
- * @property filling 正在往块里攒数据的源。
  */
-class NoiseSnapshot(val present: Set<NoiseSource>, val running: Set<NoiseSource>, val filling: Set<NoiseSource>)
+class NoiseSnapshot(val present: Set<NoiseSource>, val running: Set<NoiseSource>)
 
 /**
  * 页面上每个源的几个噪声格：最近的 [NoiseParams.TRACE] 位，下标是 [NoiseSource.ordinal]，还没有数据的源是空数组。
@@ -349,7 +348,6 @@ class NoiseEngine(
     fun snapshot() = NoiseSnapshot(
         present = pipelines.keys,
         running = pipelines.filterValues { it.running }.keys,
-        filling = pipelines.filterValues { it.filling }.keys,
     )
 
     /** 页面上的噪声格。 */

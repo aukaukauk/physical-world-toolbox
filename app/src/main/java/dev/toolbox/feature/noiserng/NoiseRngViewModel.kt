@@ -92,9 +92,8 @@ data class SwitchControl(val present: Boolean, val wanted: Boolean, val permitte
  * 页面上一个源的样子。
  *
  * @property active 收到过数据；没有的（本机没有、没开、还没来数据）画成淡的。
- * @property filling 正在攒数据，格子往里流。
  */
-data class SourceView(val source: NoiseSource, val active: Boolean, val filling: Boolean)
+data class SourceView(val source: NoiseSource, val active: Boolean)
 
 /** 页面的全部状态。 */
 data class NoiseRngUiState(
@@ -128,7 +127,7 @@ object NoiseRngReducer {
                 NoiseSource.MIC -> mic.on && !mic.failed
                 else -> true
             }
-            SourceView(source, allowed && source in snapshot.running, allowed && source in snapshot.filling)
+            SourceView(source, allowed && source in snapshot.running)
         },
         result = draws.history.firstOrNull { it.mode == settings.mode },
         drawCount = draws.history.firstOrNull()?.number ?: 0,
@@ -265,7 +264,7 @@ class NoiseRngViewModel(
     }.stateInScreen(
         viewModelScope,
         NoiseRngReducer.reduce(
-            NoiseSnapshot(present.keys, emptySet(), emptySet()),
+            NoiseSnapshot(present.keys, emptySet()),
             settings.value,
             DrawState.EMPTY,
             camera.value,

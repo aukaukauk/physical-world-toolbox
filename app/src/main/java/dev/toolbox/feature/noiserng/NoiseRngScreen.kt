@@ -522,7 +522,7 @@ private object PreviewData {
     fun state(settings: NoiseSettings, result: DrawResult?, pending: Boolean = false, on: Boolean = true, history: List<DrawResult> = listOfNotNull(result)) =
         NoiseRngUiState(
             settings = settings,
-            sources = NoiseSource.entries.map { SourceView(it, active = on || (it != NoiseSource.CAMERA && it != NoiseSource.MIC), filling = false) },
+            sources = NoiseSource.entries.map { SourceView(it, active = on || (it != NoiseSource.CAMERA && it != NoiseSource.MIC)) },
             result = result,
             drawCount = history.maxOfOrNull { it.number } ?: 0,
             pending = pending,
