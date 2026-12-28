@@ -273,7 +273,21 @@ object UsbVersions {
 }
 
 /** 按描述符推测的速度。Android 不提供设备的实际速度，只能从端点包长倒推。 */
-enum class UsbSpeedGuess { LOW_OR_FULL, FULL, HIGH, SUPER, UNKNOWN }
+enum class UsbSpeedGuess {
+    LOW_OR_FULL, FULL, HIGH, SUPER, UNKNOWN;
+
+    /** 这一档的速率，[gigabit] 时单位是 Gbps，否则是 Mbps。说不准的写上限、下限；推不出为 null。 */
+    val rate: String?
+        get() = when (this) {
+            LOW_OR_FULL -> "≤12"
+            FULL -> "12"
+            HIGH -> "480"
+            SUPER -> "≥5"
+            UNKNOWN -> null
+        }
+
+    val gigabit: Boolean get() = this == SUPER
+}
 
 object UsbSpeed {
     /**

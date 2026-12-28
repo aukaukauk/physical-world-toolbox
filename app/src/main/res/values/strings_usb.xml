@@ -19,24 +19,23 @@
     <string name="usb_status_loading">正在查找</string>
     <string name="usb_device_unnamed">USB 设备</string>
     <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
-    <string name="usb_usb_version">USB\u00A0%1$s</string>
-    <string name="usb_speed_low_or_full">低速或全速（推测）</string>
-    <string name="usb_speed_full">全速（推测）</string>
-    <string name="usb_speed_high">高速（推测）</string>
-    <string name="usb_speed_super">超高速（推测）</string>
-    <string name="usb_none_title">等待设备接入</string>
-    <string name="usb_none_hint">插上会自动出现在这里</string>
-    <string name="usb_unsupported_title">不支持 USB 主机</string>
-    <string name="usb_unsupported_hint">这台手机接不了 USB 设备</string>
-    <string name="usb_tab_descriptors">描述符</string>
+    <string name="usb_none_title">插上设备</string>
+    <string name="usb_none_hint">要用能传数据的线</string>
+    <string name="usb_unsupported_title">本机接不了 USB 设备</string>
+    <string name="usb_kind_board">开发板</string>
+    <string name="usb_kind_board_note">收发串口数据</string>
+    <string name="usb_kind_camera">摄像头</string>
+    <string name="usb_kind_camera_note">看画面</string>
+    <string name="usb_kind_other">其他设备</string>
+    <string name="usb_kind_other_note">看型号、速度和供电</string>
+
+    <string name="usb_tab_device">设备</string>
     <string name="usb_tab_terminal">串口</string>
     <string name="usb_tab_camera">摄像头</string>
 
     <!-- 设备列表 -->
     <string name="usb_devices_title">接入的设备</string>
     <string name="usb_devices_count">%1$d\u00A0台</string>
-    <string name="usb_empty_title">没有接入的 USB 设备</string>
-    <string name="usb_empty_message">用 OTG 转接头或 Type-C 数据线接上设备，插上会自动出现在这里。键盘、鼠标和集线器由系统接管，不会出现在列表里。</string>
     <string name="usb_unsupported_message">系统没有声明 USB 主机（OTG）功能，接上的设备这里读不到。模拟器也没有这项功能。</string>
 
     <!-- 底部按钮 -->
@@ -46,14 +45,19 @@
     <string name="usb_action_opening">正在打开串口</string>
     <string name="usb_action_open_preview">打开预览</string>
     <string name="usb_action_close_preview">关闭预览</string>
-    <string name="usb_action_rescan">重新扫描</string>
-    <string name="usb_action_disconnect">断开设备</string>
-    <string name="usb_action_cdc_only">这一版只支持 CDC-\u2060ACM</string>
-    <string name="usb_action_not_serial">不是串口设备</string>
-    <string name="usb_action_no_camera">没有外接相机</string>
-    <string name="usb_action_unsupported">本机不支持</string>
+
+    <!-- 「设备」一栏 -->
+    <string name="usb_speed">速度（推测）</string>
+    <string name="usb_max_power">最多取电</string>
+    <string name="usb_unit_mbps">Mbps</string>
+    <string name="usb_unit_gbps">Gbps</string>
+    <string name="usb_unit_ma">mA</string>
+    <string name="usb_details">全部描述符</string>
+    <string name="usb_details_back">返回 USB</string>
 
     <!-- 描述符 -->
+    <string name="usb_desc_vendor_id">厂商号\u00A0VID</string>
+    <string name="usb_desc_product_id">产品号\u00A0PID</string>
     <string name="usb_desc_title">设备描述符</string>
     <string name="usb_desc_class">设备类</string>
     <string name="usb_desc_function">主要功能</string>
@@ -98,7 +102,7 @@
     <string name="usb_ep_interrupt">中断</string>
 
     <string name="usb_note_auth">授权后还能读到 USB 版本、序列号和完整的原始描述符。</string>
-    <string name="usb_note_denied">没有获得这台设备的授权。需要时再点「授权访问」。</string>
+    <string name="usb_note_denied">这台设备没有授权，要用时再点「授权访问」。</string>
     <string name="usb_note_speed">速度按端点包长推测：Android 不提供设备实际连在什么速度上。最大电流是设备自己声明的，不是实测。</string>
 
     <!-- 类代码 -->
@@ -139,7 +143,6 @@
     <string name="usb_term_closed">串口没有打开</string>
     <string name="usb_term_need_auth">先授权访问这台设备，才能打开串口。</string>
     <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片。这一版只支持 CDC-\u2060ACM，这种芯片要专用驱动，后续版本提供。</string>
-    <string name="usb_term_not_serial">这台设备没有 CDC-\u2060ACM 串口接口，也不像常见的串口芯片。</string>
     <string name="usb_term_input_text">要发送的文字</string>
     <string name="usb_term_input_hex">十六进制，例如 48 65 6C</string>
     <string name="usb_term_input_description">发送内容</string>
@@ -173,15 +176,14 @@
 
     <!-- UVC 摄像头 -->
     <string name="usb_camera_title">UVC 摄像头</string>
-    <string name="usb_camera_none">系统没有列出外接相机。有的手机系统自带外接摄像头支持，插上 UVC 摄像头后会多出一个相机，这里就能预览；这台手机没有这项支持，或者摄像头还没被识别。这一版不自己驱动 UVC。</string>
-    <string name="usb_camera_device_is_video">选中的设备有视频接口（UVC），但系统没有把它接成相机。</string>
+    <string name="usb_camera_none">系统没有把这个摄像头接成相机，这里看不到画面。有的手机自带外接摄像头支持，插上就能用。</string>
     <string name="usb_camera_name">外接相机 %1$s</string>
     <string name="usb_camera_label_off">预览已关闭</string>
     <string name="usb_camera_label_opening">正在打开摄像头</string>
     <string name="usb_camera_label_live">相机画面</string>
     <string name="usb_camera_mode">%1$d\u00A0×\u00A0%2$d · %3$d\u00A0fps</string>
     <string name="usb_camera_mode_no_fps">%1$d\u00A0×\u00A0%2$d</string>
-    <string name="usb_camera_format_note">画面由系统解码后显示，看不到摄像头传的是 MJPEG 还是 YUV。</string>
+    <string name="usb_camera_format_note">画面由系统解码，看不到原始格式是 MJPEG 还是 YUV。</string>
     <string name="usb_camera_rationale">预览外接摄像头要用相机权限。只在这一页打开预览时使用，不拍照、不保存。</string>
     <string name="usb_camera_failed_in_use">摄像头被别的应用占用了。</string>
     <string name="usb_camera_failed_disabled">系统禁用了相机。</string>

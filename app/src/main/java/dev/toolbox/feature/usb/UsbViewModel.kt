@@ -52,11 +52,8 @@ data class TerminalUi(
     val txBytes: Long = 0,
 )
 
-/** 底部主按钮现在是什么。 */
-enum class UsbPrimary {
-    UNSUPPORTED, RESCAN, AUTHORIZE, OPEN_SERIAL, OPENING_SERIAL, CLOSE_SERIAL, CDC_ONLY, NOT_SERIAL,
-    OPEN_PREVIEW, CLOSE_PREVIEW, NO_CAMERA,
-}
+/** 底部主按钮现在是什么。没有能做的事时没有按钮。 */
+enum class UsbPrimary { AUTHORIZE, OPEN_SERIAL, OPENING_SERIAL, CLOSE_SERIAL, OPEN_PREVIEW, CLOSE_PREVIEW }
 
 /**
  * USB 页面的状态（纯数据）。
@@ -67,6 +64,7 @@ enum class UsbPrimary {
  * @property details 选中设备授权后读到的信息；没授权、还没读完时为 null。
  * @property permissionDenied 刚才对选中设备的授权申请被拒绝了。
  * @property selectedCamera 选中的外接相机；null 时用第一个。
+ * @property tab 上次选的那一栏；这台设备没有时看 [shownTab]。
  * @property previewOn 用户打开了预览（实际是否在出画面看预览会话的状态）。
  */
 data class UsbUiState(
@@ -90,28 +88,31 @@ data class UsbUiState(
 
     val camera: ExternalCameraInfo? get() = cameras.firstOrNull { it.id == selectedCamera } ?: cameras.firstOrNull()
 
-    val serialActive: Boolean get() = serial == SerialStatus.Open || serial == SerialStatus.Opening
+    /** 这台设备有哪几栏：像串口的才有「串口」，有视频接口或系统列出了外接相机才有「摄像头」。 */
+    val tabs: List<UsbTab>
+        get() = buildList {
+            val d = device ?: return@buildList
+            add(UsbTab.DESCRIPTORS)
+            if (chip != null) add(UsbTab.TERMINAL)
+            if (UsbClassify.isVideo(d) || cameras.isNotEmpty()) add(UsbTab.CAMERA)
+        }
 
-    val primary: UsbPrimary
+    /** 现在显示的那一栏。 */
+    val shownTab: UsbTab get() = tab.takeIf { it in tabs } ?: UsbTab.DESCRIPTORS
+
+    val primary: UsbPrimary?
         get() = when {
-            devices.isEmpty() -> if (hostSupported) UsbPrimary.RESCAN else UsbPrimary.UNSUPPORTED
-            tab == UsbTab.CAMERA -> when {
-                cameras.isEmpty() -> UsbPrimary.NO_CAMERA
+            device == null -> null
+            shownTab == UsbTab.CAMERA -> when {
+                cameras.isEmpty() -> null
                 previewOn -> UsbPrimary.CLOSE_PREVIEW
                 else -> UsbPrimary.OPEN_PREVIEW
             }
             serial == SerialStatus.Open -> UsbPrimary.CLOSE_SERIAL
             serial == SerialStatus.Opening -> UsbPrimary.OPENING_SERIAL
             device?.hasPermission != true -> UsbPrimary.AUTHORIZE
-            else -> when (chip) {
-                SerialChip.CDC_ACM -> UsbPrimary.OPEN_SERIAL
-                null -> if (tab == UsbTab.TERMINAL) UsbPrimary.NOT_SERIAL else UsbPrimary.RESCAN
-                else -> UsbPrimary.CDC_ONLY
-            }
+            else -> UsbPrimary.OPEN_SERIAL.takeIf { chip == SerialChip.CDC_ACM }
         }
-
-    /** 「断开设备」：关掉本应用对这台设备开着的串口和预览。没开着什么时不可用。 */
-    val canDisconnect: Boolean get() = serialActive || previewOn
 }
 
 /**
@@ -246,7 +247,7 @@ class UsbViewModel(
 
     // ── 串口 ──
 
-    /** 打开串口。从「描述符」那一页点的，顺便切到终端。 */
+    /** 打开串口。从「设备」那一栏点的，顺便切到终端。 */
     fun openSerial() {
         val m = usb ?: return
         val s = _state.value
@@ -289,12 +290,6 @@ class UsbViewModel(
     }
 
     fun closeSerial() = closePort(TerminalEvent.CLOSED, SerialStatus.Closed)
-
-    /** 「断开设备」：关串口、关预览。 */
-    fun disconnect() {
-        closePort(TerminalEvent.CLOSED, SerialStatus.Closed)
-        _state.update { it.copy(previewOn = false) }
-    }
 
     /** 页面退到后台：串口关掉（预览由预览会话自己按前后台开关）。 */
     fun onBackground() {

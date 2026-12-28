@@ -1,8 +1,12 @@
 package dev.toolbox.feature.usb
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +28,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -33,11 +38,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -59,30 +69,30 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
-import dev.toolbox.ui.components.CategoryIcons
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
-import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ScrollingOptionGroup
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -90,9 +100,8 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /**
  * USB 页面（无状态）。
  *
- * 版式按稿子：分类色主读数区（状态、设备名、VID / PID / USB 版本 / 速度、三段切换），下面是选中那一段的白卡，
- * 底部主按钮随段落和状态变（授权访问、打开 / 关闭串口、打开 / 关闭预览），旁边「断开设备」。
- * 稿子之外：接了几台设备时多一张设备列表；描述符段多一张「接口与端点」；串口段多一张「串口设置」。
+ * 上面一块写接的是什么，右边一根竖着的线：插上时往上推，读得到这台设备时灯亮。下面是「设备」「串口」「摄像头」几栏，
+ * 设备没有的不列；完整的描述符在「全部描述符」那一层。没接设备时写接上什么能做什么，底部不放按钮。
  *
  * @param cameraPreview 外接相机的预览画面，铺满给的 Modifier；预览里给空的。
  */
@@ -106,7 +115,6 @@ fun UsbScreen(
     onSelectDevice: (String) -> Unit,
     onTab: (UsbTab) -> Unit,
     onPrimary: () -> Unit,
-    onDisconnect: () -> Unit,
     onSend: (String) -> Unit,
     onCoding: (LineCoding) -> Unit,
     onMode: (TerminalMode) -> Unit,
@@ -119,16 +127,25 @@ fun UsbScreen(
     cameraPreview: @Composable (ExternalCameraInfo, Modifier) -> Unit = { _, _ -> },
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
     val category = Category.DEVICE.color
+    val motion = ToolboxTheme.motion
+    val device = state.device
+    // 看描述符的时候设备被拔掉：退回上一层，再插上也不自动进去
+    LaunchedEffect(device == null) { if (device == null && state.loaded) details = false }
+    val deeper = details && device != null
+    val primary = state.primary.takeIf { !deeper || it == UsbPrimary.AUTHORIZE }
+    BackHandler(enabled = deeper) { details = false }
     ToolScaffold(
-        title = stringResource(R.string.tool_usb),
-        onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        title = stringResource(if (deeper) R.string.usb_details else R.string.tool_usb),
+        onBack = { if (deeper) details = false else onBack() },
+        backContentDescription = stringResource(if (deeper) R.string.usb_details_back else R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.usb_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = { BottomBar(state, onPrimary, onDisconnect) },
+        depth = if (deeper) 1 else 0,
+        bottomBar = if (primary != null) ({ PrimaryButton(primary, onPrimary) }) else null,
         overlay = {
             InfoSheet(
                 visible = showInfo,
@@ -145,58 +162,47 @@ fun UsbScreen(
             )
         },
     ) {
-        DevicePanel(state, previewStatus, onTab)
-        if (!state.loaded) return@ToolScaffold
-        val device = state.device
-        if (device == null) {
-            if (state.hostSupported) {
-                EmptyState(
-                    title = stringResource(R.string.usb_empty_title),
-                    message = stringResource(R.string.usb_empty_message),
-                    icon = CategoryIcons.Device,
-                )
-            } else {
-                // 主读数区已经写了「不支持 USB 主机」，这里只说原因
-                NoteBar(stringResource(R.string.usb_unsupported_message), label = stringResource(R.string.ui_note_limit))
-            }
-            return@ToolScaffold
-        }
-        val motion = ToolboxTheme.motion
-        // 接上第二台设备时设备列表展开出来，拔到只剩一台时收起。和下面的块间距放在展开的那一块里，收起到最后不跳
-        val pickerDevices = rememberLastNonNull(state.devices.takeIf { it.size > 1 })
-        Column {
-            AnimatedVisibility(visible = state.devices.size > 1, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
-                    pickerDevices?.let { DevicePicker(it, state.selected, onSelectDevice) }
+        // 退场的那一份还要画一会儿：设备已经拔掉时用最后一次的
+        val shownDevice = rememberLastNonNull(device)
+        AnimatedContent(targetState = deeper, transitionSpec = { motion.pageSwap() }, label = "usb-depth") { inDetails ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (inDetails) {
+                    if (shownDevice != null) DescriptorPane(state, shownDevice)
+                    return@SwapPane
                 }
-            }
-            // 切分页：旧的淡出、新的淡入，高度跟着过渡。终端输出、预览画面本身不加动画
-            AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "usb-tab") { tab ->
-                SwapPane(ToolboxDimens.SectionGapCompact) {
-                    when (tab) {
-                        UsbTab.DESCRIPTORS -> {
-                            DescriptorCard(state, device)
-                            InterfacesCard(device)
-                            if (!device.hasPermission) {
-                                if (state.permissionDenied) {
-                                    NoteBar(stringResource(R.string.usb_note_denied), label = stringResource(R.string.ui_note_caution))
-                                } else {
-                                    NoteBar(stringResource(R.string.usb_note_auth), label = stringResource(R.string.ui_note_usage))
+                DevicePanel(state, previewStatus)
+                val body = when {
+                    !state.loaded -> UsbBody.LOADING
+                    device != null -> UsbBody.DEVICE
+                    state.hostSupported -> UsbBody.EMPTY
+                    else -> UsbBody.UNSUPPORTED
+                }
+                AnimatedContent(targetState = body, transitionSpec = { motion.contentSwap() }, label = "usb-body") { shown ->
+                    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                        when (shown) {
+                            UsbBody.LOADING -> Unit
+                            UsbBody.EMPTY -> DeviceKinds()
+                            UsbBody.UNSUPPORTED ->
+                                NoteBar(stringResource(R.string.usb_unsupported_message), label = stringResource(R.string.ui_note_limit))
+                            UsbBody.DEVICE -> if (shownDevice != null) {
+                                DeviceBody(state, shownDevice, onSelectDevice, onTab, onDetails = { details = true }) { tab ->
+                                    when (tab) {
+                                        UsbTab.DESCRIPTORS -> Unit
+                                        UsbTab.TERMINAL ->
+                                            TerminalSection(state, shownDevice, terminal, onSend, onCoding, onMode, onEnding, onClear)
+                                        UsbTab.CAMERA -> CameraSection(
+                                            state = state,
+                                            status = previewStatus,
+                                            permission = cameraPermission,
+                                            onSelectCamera = onSelectCamera,
+                                            onPermission = onCameraPermission,
+                                            onRetry = onRetryPreview,
+                                            preview = cameraPreview,
+                                        )
+                                    }
                                 }
                             }
-                            NoteBar(stringResource(R.string.usb_note_speed), label = stringResource(R.string.ui_note_reference))
                         }
-                        UsbTab.TERMINAL -> TerminalSection(state, device, terminal, onSend, onCoding, onMode, onEnding, onClear)
-                        UsbTab.CAMERA -> CameraSection(
-                            state = state,
-                            device = device,
-                            status = previewStatus,
-                            permission = cameraPermission,
-                            onSelectCamera = onSelectCamera,
-                            onPermission = onCameraPermission,
-                            onRetry = onRetryPreview,
-                            preview = cameraPreview,
-                        )
                     }
                 }
             }
@@ -204,46 +210,72 @@ fun UsbScreen(
     }
 }
 
-// ── 底部按钮 ──
+/** 上面那块下面放什么。 */
+private enum class UsbBody { LOADING, EMPTY, UNSUPPORTED, DEVICE }
 
+/** 接着设备时的内容：接了几台时先选一台，再是各栏。[section] 画「设备」以外的那几栏。 */
 @Composable
-private fun BottomBar(state: UsbUiState, onPrimary: () -> Unit, onDisconnect: () -> Unit) {
-    // 同一个调用点：「断开设备」出现、消失时主按钮的宽度才会过渡（ToolActionRow 的宽度过渡记在这一个实例上）
-    val secondary: (@Composable () -> Unit)? = if (state.devices.isEmpty()) {
-        null
-    } else {
-        {
-            SecondaryActionButton(
-                text = stringResource(R.string.usb_action_disconnect),
-                onClick = onDisconnect,
-                enabled = state.canDisconnect,
-            )
+private fun DeviceBody(
+    state: UsbUiState,
+    device: UsbDeviceSnapshot,
+    onSelectDevice: (String) -> Unit,
+    onTab: (UsbTab) -> Unit,
+    onDetails: () -> Unit,
+    section: @Composable (UsbTab) -> Unit,
+) {
+    val motion = ToolboxTheme.motion
+    // 接上第二台设备时设备列表展开出来，拔到只剩一台时收起。和下面的块间距放在展开的那一块里，收起到最后不跳
+    val pickerDevices = rememberLastNonNull(state.devices.takeIf { it.size > 1 })
+    val tabs = state.tabs
+    val shownTabs = rememberLastNonNull(tabs.takeIf { it.size > 1 })
+    Column {
+        AnimatedVisibility(visible = state.devices.size > 1, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                pickerDevices?.let { DevicePicker(it, state.selected, onSelectDevice) }
+            }
+        }
+        // 只有「设备」一栏时不放切换
+        AnimatedVisibility(visible = tabs.size > 1, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                shownTabs?.let { list ->
+                    SegmentedToggle(
+                        labels = list.map { stringResource(it.label) },
+                        selectedIndex = list.indexOf(state.shownTab).coerceAtLeast(0),
+                        onSelect = { onTab(list[it]) },
+                    )
+                }
+            }
+        }
+        // 切分页：旧的淡出、新的淡入，高度跟着过渡。终端输出、预览画面本身不加动画
+        AnimatedContent(targetState = state.shownTab, transitionSpec = { motion.contentSwap() }, label = "usb-tab") { tab ->
+            Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                if (tab == UsbTab.DESCRIPTORS) DeviceSummary(state, device, onDetails) else section(tab)
+            }
         }
     }
-    ToolActionRow(primary = { PrimaryButton(state.primary, onPrimary) }, secondary = secondary)
 }
+
+private val UsbTab.label: Int
+    @StringRes get() = when (this) {
+        UsbTab.DESCRIPTORS -> R.string.usb_tab_device
+        UsbTab.TERMINAL -> R.string.usb_tab_terminal
+        UsbTab.CAMERA -> R.string.usb_tab_camera
+    }
+
+// ── 底部按钮 ──
 
 @Composable
 private fun PrimaryButton(action: UsbPrimary, onClick: () -> Unit) {
     val text = stringResource(
         when (action) {
-            UsbPrimary.UNSUPPORTED -> R.string.usb_action_unsupported
-            UsbPrimary.RESCAN -> R.string.usb_action_rescan
             UsbPrimary.AUTHORIZE -> R.string.usb_action_authorize
             UsbPrimary.OPEN_SERIAL -> R.string.usb_action_open_serial
             UsbPrimary.OPENING_SERIAL -> R.string.usb_action_opening
             UsbPrimary.CLOSE_SERIAL -> R.string.usb_action_close_serial
-            UsbPrimary.CDC_ONLY -> R.string.usb_action_cdc_only
-            UsbPrimary.NOT_SERIAL -> R.string.usb_action_not_serial
             UsbPrimary.OPEN_PREVIEW -> R.string.usb_action_open_preview
             UsbPrimary.CLOSE_PREVIEW -> R.string.usb_action_close_preview
-            UsbPrimary.NO_CAMERA -> R.string.usb_action_no_camera
         },
     )
-    val enabled = when (action) {
-        UsbPrimary.UNSUPPORTED, UsbPrimary.OPENING_SERIAL, UsbPrimary.CDC_ONLY, UsbPrimary.NOT_SERIAL, UsbPrimary.NO_CAMERA -> false
-        else -> true
-    }
     // 「进行中」（串口开着、预览开着）和稿子一样换成分类色底、深字
     PrimaryActionButton(
         text = text,
@@ -252,81 +284,167 @@ private fun PrimaryButton(action: UsbPrimary, onClick: () -> Unit) {
         active = action == UsbPrimary.CLOSE_SERIAL || action == UsbPrimary.CLOSE_PREVIEW,
         activeContainerColor = Category.DEVICE.color.container,
         activeContentColor = ToolboxTheme.colors.ink,
-        enabled = enabled,
+        enabled = action != UsbPrimary.OPENING_SERIAL,
     )
 }
 
 // ── 主读数区 ──
 
+/** 接的是什么，右边一根竖着的线。 */
 @Composable
-private fun DevicePanel(state: UsbUiState, previewStatus: PreviewStatus, onTab: (UsbTab) -> Unit) {
-    val category = Category.DEVICE.color
+private fun DevicePanel(state: UsbUiState, previewStatus: PreviewStatus) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val device = state.device
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            stringResource(
-                when {
-                    !state.loaded -> R.string.usb_status_loading
-                    device == null -> if (state.hostSupported) R.string.usb_status_none else R.string.usb_status_unsupported
-                    state.serial == SerialStatus.Open -> R.string.usb_status_serial
-                    state.previewOn && previewStatus == PreviewStatus.Streaming -> R.string.usb_status_preview
-                    device.hasPermission -> R.string.usb_status_ready
-                    else -> R.string.usb_status_need_auth
-                },
-            ),
+    val name = device?.let { UsbClassify.displayName(it) ?: stringResource(R.string.usb_device_unnamed) }
+    val title = when {
+        !state.loaded -> null
+        name != null -> name
+        state.hostSupported -> stringResource(R.string.usb_none_title)
+        else -> stringResource(R.string.usb_unsupported_title)
+    }
+    val note = when {
+        !state.loaded -> null
+        device != null -> device.manufacturer?.takeIf { it.isNotBlank() && it != name }
+            ?: stringResource(R.string.usb_vid_pid, UsbVersions.hex4(device.vendorId), UsbVersions.hex4(device.productId))
+        state.hostSupported -> stringResource(R.string.usb_none_hint)
+        else -> null
+    }
+    val status = stringResource(
+        when {
+            !state.loaded -> R.string.usb_status_loading
+            device == null -> if (state.hostSupported) R.string.usb_status_none else R.string.usb_status_unsupported
+            state.serial == SerialStatus.Open -> R.string.usb_status_serial
+            state.previewOn && previewStatus == PreviewStatus.Streaming -> R.string.usb_status_preview
+            device.hasPermission -> R.string.usb_status_ready
+            else -> R.string.usb_status_need_auth
+        },
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 200.dp)
+            .clip(ToolboxTheme.shapes.panel)
+            .background(Category.DEVICE.color.container),
+    ) {
+        Cable(
+            plugged = device != null,
+            lit = device?.hasPermission == true,
+            modifier = Modifier
+                .matchParentSize()
+                .clearAndSetSemantics { contentDescription = status },
         )
-        val title = when {
-            device != null -> UsbClassify.displayName(device) ?: stringResource(R.string.usb_device_unnamed)
-            state.hostSupported -> stringResource(R.string.usb_none_title)
-            else -> stringResource(R.string.usb_unsupported_title)
-        }
-        Text(
-            text = TitleFit.breakable(title),
-            style = typography.displayTitle.copy(fontSize = 26.sp, lineHeight = 30.sp),
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (device != null) {
-            Text(idLine(device, state.details), style = typography.numericLabel.copy(fontSize = 13.sp), color = category.onContainerSecondary)
-            SegmentedToggle(
-                labels = listOf(
-                    stringResource(R.string.usb_tab_descriptors),
-                    stringResource(R.string.usb_tab_terminal),
-                    stringResource(R.string.usb_tab_camera),
-                ),
-                selectedIndex = state.tab.ordinal,
-                onSelect = { onTab(UsbTab.entries[it]) },
-            )
-        } else if (state.loaded) {
-            Text(
-                stringResource(if (state.hostSupported) R.string.usb_none_hint else R.string.usb_unsupported_hint),
-                style = typography.bodyStrong,
-                color = colors.ink,
-            )
+        Column(
+            Modifier.padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = CableSpace, bottom = ToolboxDimens.PanelPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (title != null) {
+                Text(
+                    TitleFit.breakable(title),
+                    style = typography.displayTitle,
+                    color = colors.ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            if (note != null) Text(TitleFit.breakable(note), style = typography.bodyStrong, color = colors.ink)
         }
     }
 }
 
-/** 「VID 1A86 · PID 7523 · USB 2.0 · 全速（推测）」：USB 版本授权后才有，速度推不出时不写。 */
+/** 右边留给线的宽度。 */
+private val CableSpace = 124.dp
+
+/** 竖着的一根线，插头朝上，线从底边出去。[plugged] 时往上推；[lit] 时灯亮。 */
 @Composable
-private fun idLine(device: UsbDeviceSnapshot, details: UsbDetails?): String {
-    val parts = buildList {
-        add(stringResource(R.string.usb_vid_pid, UsbVersions.hex4(device.vendorId), UsbVersions.hex4(device.productId)))
-        details?.descriptors?.device?.let { add(stringResource(R.string.usb_usb_version, UsbVersions.usb(it.usbVersion))) }
-        speedText(UsbClassify.speed(device, details))?.let(::add)
+private fun Cable(plugged: Boolean, lit: Boolean, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val push = animateFloatAsState(if (plugged) 1f else 0f, motion.control(), label = "usb-plug")
+    val light = animateColorAsState(if (lit) colors.inkFill else colors.ink.copy(alpha = 0.25f), motion.stateChange(), label = "usb-light")
+    val metal = colors.card.copy(alpha = 0.5f)
+    Canvas(modifier) {
+        val u = 1.dp.toPx()
+        val cx = size.width - 71 * u
+        val top = (44 - 20 * push.value) * u
+        val outline = Stroke(3 * u)
+        fun part(y: Float, width: Float, height: Float, radius: Float, color: Color) {
+            val at = Offset(cx - width / 2 * u, top + y * u)
+            val area = Size(width * u, height * u)
+            val corner = CornerRadius(radius * u)
+            drawRoundRect(color, at, area, corner)
+            drawRoundRect(colors.ink, at, area, corner, style = outline)
+        }
+        drawLine(colors.ink, Offset(cx, top + 127 * u), Offset(cx, size.height), 10 * u)
+        part(y = 98f, width = 26f, height = 30f, radius = 7f, color = metal)
+        part(y = 0f, width = 50f, height = 44f, radius = 10f, color = metal)
+        part(y = 30f, width = 76f, height = 82f, radius = 18f, color = colors.card)
+        drawCircle(light.value, 6 * u, Offset(cx, top + 71 * u))
     }
-    return parts.joinToString(" · ")
+}
+
+// ── 没接设备 ──
+
+/** 接上什么能做什么。 */
+@Composable
+private fun DeviceKinds() {
+    ReadingCardRow {
+        KindTile(R.string.usb_kind_board, R.string.usb_kind_board_note)
+        KindTile(R.string.usb_kind_camera, R.string.usb_kind_camera_note)
+    }
+    KindTile(R.string.usb_kind_other, R.string.usb_kind_other_note)
 }
 
 @Composable
-private fun speedText(guess: UsbSpeedGuess): String? = when (guess) {
-    UsbSpeedGuess.LOW_OR_FULL -> stringResource(R.string.usb_speed_low_or_full)
-    UsbSpeedGuess.FULL -> stringResource(R.string.usb_speed_full)
-    UsbSpeedGuess.HIGH -> stringResource(R.string.usb_speed_high)
-    UsbSpeedGuess.SUPER -> stringResource(R.string.usb_speed_super)
-    UsbSpeedGuess.UNKNOWN -> null
+private fun KindTile(@StringRes title: Int, @StringRes note: Int) {
+    Column(
+        Modifier
+            .whiteTile()
+            .semantics(mergeDescendants = true) { }
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(stringResource(title), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
+        Text(stringResource(note), style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
+    }
+}
+
+// ── 「设备」一栏 ──
+
+/** 速度、最多取多少电、有哪些接口，和进描述符的一行。 */
+@Composable
+private fun DeviceSummary(state: UsbUiState, device: UsbDeviceSnapshot, onDetails: () -> Unit) {
+    val speed = UsbClassify.speed(device, state.details)
+    ReadingCardRow {
+        ReadingTile(
+            label = stringResource(R.string.usb_speed),
+            value = speed.rate,
+            unit = stringResource(if (speed.gigabit) R.string.usb_unit_gbps else R.string.usb_unit_mbps),
+        )
+        ReadingTile(
+            label = stringResource(R.string.usb_max_power),
+            value = UsbClassify.maxPowerMilliAmps(device, state.details)?.toString(),
+            unit = stringResource(R.string.usb_unit_ma),
+        )
+    }
+    SettingGroup {
+        // 同一个接口的备用设置只列一次
+        device.interfaces.distinctBy { it.id }.forEach {
+            ValueRow(classLabel(it.interfaceClass), stringResource(R.string.usb_iface_header, it.id))
+        }
+        LinkRow(stringResource(R.string.usb_details), onClick = onDetails)
+    }
+    if (state.permissionDenied && !device.hasPermission) {
+        NoteBar(stringResource(R.string.usb_note_denied), label = stringResource(R.string.ui_note_caution))
+    }
+}
+
+/** 「全部描述符」那一层。 */
+@Composable
+private fun DescriptorPane(state: UsbUiState, device: UsbDeviceSnapshot) {
+    DescriptorCard(state, device)
+    InterfacesCard(device)
+    if (!device.hasPermission) NoteBar(stringResource(R.string.usb_note_auth), label = stringResource(R.string.ui_note_usage))
+    NoteBar(stringResource(R.string.usb_note_speed), label = stringResource(R.string.ui_note_reference))
 }
 
 // ── 设备列表（接了不止一台时） ──
@@ -405,6 +523,8 @@ private fun DescriptorCard(state: UsbUiState, d: UsbDeviceSnapshot) {
     }
     val chip = state.chip
     val rows = buildList {
+        add(stringResource(R.string.usb_desc_vendor_id) to UsbVersions.hex4(d.vendorId))
+        add(stringResource(R.string.usb_desc_product_id) to UsbVersions.hex4(d.productId))
         add(stringResource(R.string.usb_desc_class) to stringResource(R.string.usb_class_value, UsbVersions.hex2(d.deviceClass), classLabel(d.deviceClass)))
         val primary = UsbClassify.primaryClass(d)
         if (primary != d.deviceClass) add(stringResource(R.string.usb_desc_function) to classLabel(primary))
@@ -562,15 +682,11 @@ private fun TerminalSection(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val chip = state.chip
-    if (chip == null || !chip.supported) {
+    val chip = state.chip ?: return
+    if (!chip.supported) {
         ControlCard(title = stringResource(R.string.usb_term_title)) {
             Text(
-                if (chip == null) {
-                    stringResource(R.string.usb_term_not_serial)
-                } else {
-                    stringResource(R.string.usb_term_chip_unsupported, stringResource(chip.label))
-                },
+                stringResource(R.string.usb_term_chip_unsupported, stringResource(chip.label)),
                 style = typography.note,
                 color = colors.ink,
             )
@@ -830,7 +946,6 @@ private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun CameraSection(
     state: UsbUiState,
-    device: UsbDeviceSnapshot,
     status: PreviewStatus,
     permission: PermissionUiState,
     onSelectCamera: (String) -> Unit,
@@ -852,9 +967,6 @@ private fun CameraSection(
     ControlCard(title = stringResource(R.string.usb_camera_title)) {
         if (camera == null) {
             Text(stringResource(R.string.usb_camera_none), style = typography.note, color = colors.ink)
-            if (UsbClassify.isVideo(device)) {
-                Text(stringResource(R.string.usb_camera_device_is_video), style = typography.note, color = colors.ink)
-            }
             return@ControlCard
         }
         if (state.cameras.size > 1) {
@@ -964,18 +1076,21 @@ private val previewLines = listOf(
 )
 
 @Composable
-private fun UsbPreviewFrame(state: UsbUiState, terminal: TerminalUi = TerminalUi()) {
+private fun UsbPreviewFrame(
+    state: UsbUiState,
+    terminal: TerminalUi = TerminalUi(),
+    permission: PermissionStatus = PermissionStatus.Granted,
+) {
     ToolboxTheme(reducedMotion = true) {
         UsbScreen(
             state = state,
             terminal = terminal,
             previewStatus = PreviewStatus.Idle,
-            cameraPermission = PermissionUiState(AppPermission.CAMERA, PermissionStatus.Granted),
+            cameraPermission = PermissionUiState(AppPermission.CAMERA, permission),
             onBack = {},
             onSelectDevice = {},
             onTab = {},
             onPrimary = {},
-            onDisconnect = {},
             onSend = {},
             onCoding = {},
             onMode = {},
@@ -988,35 +1103,78 @@ private fun UsbPreviewFrame(state: UsbUiState, terminal: TerminalUi = TerminalUi
     }
 }
 
-@Preview(name = "USB · 描述符", widthDp = 390, heightDp = 1500)
-@Composable
-private fun UsbDescriptorsPreview() = UsbPreviewFrame(
-    UsbUiState(loaded = true, devices = listOf(previewSerial, previewCh340), selected = previewSerial.name, details = UsbDetails(serial = "E6614C311B4A2F21")),
+private val previewWebcam = previewCh340.copy(
+    name = "/dev/bus/usb/001/005",
+    vendorId = 0x1B3F,
+    productId = 0x2247,
+    deviceClass = 0xEF,
+    product = "USB Camera",
+    configurations = listOf(UsbConfigInfo(1, 500, selfPowered = false, remoteWakeup = false, interfaceCount = 2)),
+    interfaces = listOf(
+        UsbInterfaceInfo(0, 0, 0x0E, 0x01, 0x00, null, listOf(EndpointDescriptor(0x83, 0x03, 16, 6))),
+        UsbInterfaceInfo(1, 0, 0x0E, 0x02, 0x00, null),
+        UsbInterfaceInfo(1, 1, 0x0E, 0x02, 0x00, null, listOf(EndpointDescriptor(0x81, 0x05, 0x1400, 1))),
+    ),
+    hasPermission = true,
 )
 
-@Preview(name = "USB · 串口终端", widthDp = 390, heightDp = 1200)
+private fun previewState(vararg devices: UsbDeviceSnapshot, tab: UsbTab = UsbTab.DESCRIPTORS) =
+    UsbUiState(loaded = true, devices = devices.toList(), selected = devices.first().name, tab = tab)
+
+@Preview(name = "USB · 设备", widthDp = 373, heightDp = 812)
+@Composable
+private fun UsbDevicePreview() = UsbPreviewFrame(previewState(previewSerial))
+
+@Preview(name = "USB · 两台 · 没授权", widthDp = 390, heightDp = 1000)
+@Composable
+private fun UsbTwoDevicesPreview() = UsbPreviewFrame(previewState(previewCh340, previewSerial).copy(permissionDenied = true))
+
+@Preview(name = "USB · 设备（窄屏大字）", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun UsbNarrowPreview() = UsbPreviewFrame(previewState(previewCh340.copy(product = "USB Single Serial", manufacturer = "QinHeng Electronics")))
+
+@Preview(name = "USB · 串口", widthDp = 390, heightDp = 1200)
 @Composable
 private fun UsbTerminalPreview() = UsbPreviewFrame(
-    UsbUiState(loaded = true, devices = listOf(previewSerial), selected = previewSerial.name, tab = UsbTab.TERMINAL, serial = SerialStatus.Open),
+    previewState(previewSerial, tab = UsbTab.TERMINAL).copy(serial = SerialStatus.Open),
     TerminalUi(previewLines, rxBytes = 1_286, txBytes = 4),
 )
 
-@Preview(name = "USB · 不支持的串口芯片（窄屏大字）", widthDp = 360, heightDp = 900, fontScale = 1.5f)
+@Preview(name = "USB · 不支持的串口芯片", widthDp = 390, heightDp = 844)
 @Composable
-private fun UsbCh340Preview() = UsbPreviewFrame(
-    UsbUiState(loaded = true, devices = listOf(previewCh340), selected = previewCh340.name, tab = UsbTab.TERMINAL),
+private fun UsbCh340Preview() = UsbPreviewFrame(previewState(previewCh340.copy(hasPermission = true), tab = UsbTab.TERMINAL))
+
+@Preview(name = "USB · 摄像头 · 系统没有接成相机", widthDp = 390, heightDp = 844)
+@Composable
+private fun UsbCameraNonePreview() = UsbPreviewFrame(previewState(previewWebcam, tab = UsbTab.CAMERA))
+
+@Preview(name = "USB · 摄像头 · 相机没授权", widthDp = 390, heightDp = 1000)
+@Composable
+private fun UsbCameraPermissionPreview() = UsbPreviewFrame(
+    previewState(previewWebcam, tab = UsbTab.CAMERA)
+        .copy(cameras = listOf(ExternalCameraInfo("5", listOf(PixelSize(1280, 720)), PixelSize(1280, 720), 30))),
+    permission = PermissionStatus.NotRequested,
 )
 
-@Preview(name = "USB · UVC 摄像头（系统没有外接相机）", widthDp = 390, heightDp = 900)
-@Composable
-private fun UsbCameraPreview() = UsbPreviewFrame(
-    UsbUiState(loaded = true, devices = listOf(previewSerial), selected = previewSerial.name, tab = UsbTab.CAMERA),
-)
-
-@Preview(name = "USB · 没有设备", widthDp = 390, heightDp = 844)
+@Preview(name = "USB · 没有设备", widthDp = 373, heightDp = 812)
 @Composable
 private fun UsbEmptyPreview() = UsbPreviewFrame(UsbUiState(loaded = true))
 
 @Preview(name = "USB · 本机不支持", widthDp = 390, heightDp = 844)
 @Composable
 private fun UsbUnsupportedPreview() = UsbPreviewFrame(UsbUiState(hostSupported = false, loaded = true))
+
+@Preview(name = "USB · 全部描述符", widthDp = 390, heightDp = 1300)
+@Composable
+private fun UsbDescriptorsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(
+            Modifier
+                .background(ToolboxTheme.colors.background)
+                .padding(ToolboxDimens.ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+        ) {
+            DescriptorPane(previewState(previewSerial).copy(details = UsbDetails(serial = "E6614C311B4A2F21")), previewSerial)
+        }
+    }
+}
