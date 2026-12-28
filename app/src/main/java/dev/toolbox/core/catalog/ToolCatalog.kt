@@ -311,7 +311,8 @@ object ToolCatalog {
         Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
         Tool(
             ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, OTHER, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
+            // 加速度计听摇动；三样的噪声都掺进点数里，缺了哪样也能掷
+            sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
             implemented = true,
         ),

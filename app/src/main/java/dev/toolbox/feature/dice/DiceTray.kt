@@ -114,14 +114,14 @@ internal fun DiceTray(
                 alpha = piece.shown,
                 shadow = palette.deep,
                 pips = piece.kind == DieKind.D6,
-                mark = { DiceMath.mark(piece.kind, piece.part, it) },
+                mark = { DiceMath.mark(piece.kind, it) },
             )
         }
     }
 }
 
-/** 盘里画着的一颗。百面骰是两颗，[part] 0 是十位、1 是个位。 */
-internal class TrayPiece(val dieId: Int, val kind: DieKind, val part: Int, val body: MovingDie, var number: Int, val yaw: Float) {
+/** 盘里画着的一颗。 */
+internal class TrayPiece(val dieId: Int, val kind: DieKind, val body: MovingDie, var number: Int, val yaw: Float) {
     /** 露出来多少：新放上的从 0 到 1，拿掉的从 1 到 0。 */
     var shown = 1f
     var leaving = false
@@ -148,6 +148,12 @@ internal class DiceTrayState(
     private class Flying(val pieces: List<TrayPiece>, val flight: DiceFlight, val number: Int?) {
         var seconds = 0f
         var told = number == null
+    }
+
+    /** 掷出去了，点数还没定，滚着等。[dice] 是掷的哪几颗。 */
+    private class Rolling(val dice: Set<Int>, val strength: Float) {
+        /** 从开始算停到哪儿起，又滚了多久。 */
+        var since = 0f
     }
 
     /** 撤回一把：每颗从现在的地方挪回掷之前的地方，边挪边翻回原来那一面。 */
@@ -178,24 +184,27 @@ internal class DiceTrayState(
     private var radiusGoal = largest
     private var flying: Flying? = null
     private var shaking = false
-    private var handled = 0
+    private var rolling: Rolling? = null
+
+    /** 第几把已经滚起来了、第几把已经在往点数上停了。 */
+    private var launched = 0
+    private var landed = 0
     private var returning: Returning? = null
 
     /** 盘里现在摆着的是第几把的结果，0 是还没掷过。 */
     private var shownThrow = 0
 
     /** 每一把停下时骰子都在哪儿，撤回时照着摆回去；键是第几把。 */
-    private val layouts = HashMap<Int, Map<Pair<Int, Int>, Offset>>()
+    private val layouts = HashMap<Int, Map<Int, Offset>>()
 
     /** 拿掉的骰子原来在哪儿，撤回时放回去。 */
-    private val left = HashMap<Pair<Int, Int>, Offset>()
+    private val left = HashMap<Int, Offset>()
 
-    private val TrayPiece.key get() = dieId to part
     private val TrayPiece.spot get() = Offset(body.x, body.y)
 
     /** 骰子要离开现在的位置了，先记下来。半路上的不记：那不是谁停下来的位置。 */
     private fun keepLayout() {
-        if (flying == null && returning == null) layouts[shownThrow] = pieces.filter { !it.leaving }.associate { it.key to it.spot }
+        if (flying == null && returning == null && rolling == null) layouts[shownThrow] = pieces.filter { !it.leaving }.associate { it.dieId to it.spot }
     }
 
     private fun table() = Tabletop(
@@ -213,7 +222,7 @@ internal class DiceTrayState(
     /** 刚打开：直接摆好，没有动画。正滚到一半换了方向的，当作已经停了。 */
     fun start(state: DiceUiState) {
         pieces.clear()
-        state.dice.forEach { addPieces(it) }
+        state.dice.forEach { addPiece(it) }
         fit()
         radius = radiusGoal
         val table = table()
@@ -230,11 +239,11 @@ internal class DiceTrayState(
         }
     }
 
-    private fun addPieces(die: TrayDie): List<TrayPiece> = List(die.kind.pieces) { part ->
-        val number = DiceMath.pieceNumber(die.kind, die.face ?: die.kind.sides, part)
+    private fun addPiece(die: TrayDie): TrayPiece {
+        val number = die.face ?: die.kind.sides
         // 四面骰歪多了，正对着人的就不是同一面了
         val yaw = (random.nextFloat() - 0.5f) * (if (die.kind == DieKind.D4) MAX_YAW / 2 else MAX_YAW)
-        TrayPiece(die.id, die.kind, part, MovingDie(0f, 0f, Solid.of(die.kind.shape).rest(number, yaw)), number, yaw).also { pieces += it }
+        return TrayPiece(die.id, die.kind, MovingDie(0f, 0f, Solid.of(die.kind.shape).rest(number, yaw)), number, yaw).also { pieces += it }
     }
 
     private fun mark(state: DiceUiState) {
@@ -251,24 +260,21 @@ internal class DiceTrayState(
     suspend fun follow(state: DiceUiState, reduced: Boolean, onStopped: (Int) -> Unit) {
         val ids = state.dice.mapTo(HashSet()) { it.id }
         pieces.forEach {
-            if (it.dieId !in ids && !it.leaving) left[it.key] = it.spot
+            if (it.dieId !in ids && !it.leaving) left[it.dieId] = it.spot
             it.leaving = it.dieId !in ids
         }
         val have = pieces.mapTo(HashSet()) { it.dieId }
         state.dice.filter { it.id !in have }.forEach { die ->
-            val added = addPieces(die)
+            val p = addPiece(die)
             fit()
-            val placed = pieces.filterTo(ArrayList()) { it !in added && !it.leaving }
-            added.forEach { p ->
-                val back = left.remove(p.key)
-                val (x, y) = back?.let { it.x to it.y } ?: DiceMotion.freeSpot(placed.map { it.body }, table())
-                placed += p
-                p.body.x = x
-                p.body.y = y
-                if (!reduced) {
-                    p.shown = 0f
-                    p.body.lift = DROP_FROM
-                }
+            val placed = pieces.filter { it !== p && !it.leaving }
+            val back = left.remove(p.dieId)
+            val (x, y) = back?.let { it.x to it.y } ?: DiceMotion.freeSpot(placed.map { it.body }, table())
+            p.body.x = x
+            p.body.y = y
+            if (!reduced) {
+                p.shown = 0f
+                p.body.lift = DROP_FROM
             }
         }
         fit()
@@ -282,38 +288,74 @@ internal class DiceTrayState(
             flying = null
             returning = null
         }
+        if (state.phase != DicePhase.ROLLING) rolling = null
         val order = state.lastThrow
         val resting = state.phase == DicePhase.RESTING
         if (resting && (order?.number ?: 0) != shownThrow) {
             goBack(state, reduced)
-        } else if (state.phase == DicePhase.ROLLING && order != null && order.number != handled) {
-            val faces = state.dice.associateBy { it.id }
-            val moving = pieces.filter { p -> !p.leaving && faces[p.dieId]?.let { !it.held && it.face != null } == true }
-            if (!wasShaking) keepLayout()
-            shownThrow = order.number
-            returning = null
-            moving.forEach { p -> p.number = DiceMath.pieceNumber(p.kind, faces.getValue(p.dieId).face!!, p.part) }
-            throwAll(moving, order.angle ?: anyAngle(), order.strength, order.number, reduced)
-            handled = order.number
-            if (reduced) onStopped(order.number)
+        } else if (state.phase == DicePhase.ROLLING && order != null) {
+            // 摇断了、撤回了清空，也会回到还没定的那一把：重新滚起来
+            if (order.number != launched || (!order.decided && rolling == null)) {
+                if (!wasShaking) keepLayout()
+                shownThrow = order.number
+                launch(order, reduced)
+                launched = order.number
+            }
+            if (order.decided && order.number != landed) {
+                val moving = pieces.filter { !it.leaving && it.dieId in order.dice }
+                turnTo(state)
+                land(moving, order.strength, order.number, reduced)
+                landed = order.number
+                if (reduced) onStopped(order.number)
+            }
         } else if (wasShaking && resting) {
             // 摇到一半断了：落回原来的点数
-            throwAll(pieces.filter { !it.leaving && it.holdGoal == 0f }, anyAngle(), CANCELLED_STRENGTH, null, reduced)
+            turnTo(state)
+            val moving = pieces.filter { !it.leaving && it.holdGoal == 0f }
+            throwNow(moving.mapTo(HashSet()) { it.dieId }, anyAngle(), CANCELLED_STRENGTH)
+            land(moving, CANCELLED_STRENGTH, null, reduced)
+        } else if (resting && flying == null && returning == null) {
+            // 滚着的时候清空又撤回来的：点数定了，但没滚到那一面
+            val stale = pieces.filter { !it.leaving && state.dice.first { d -> d.id == it.dieId }.face.let { f -> f != null && f != it.number } }
+            turnTo(state)
+            stale.forEach { it.body.pose = it.rest() }
         }
         if (reduced) finishNow()
+    }
+
+    /** 每颗要停在哪一面，照着 [state] 来。 */
+    private fun turnTo(state: DiceUiState) {
+        val faces = state.dice.associate { it.id to it.face }
+        pieces.forEach { p -> faces[p.dieId]?.let { p.number = it } }
+    }
+
+    /** 滚起来，等点数。「减少动态效果」时原地等。 */
+    private fun launch(order: DiceThrow, reduced: Boolean) {
+        returning = null
+        flying = null
+        if (reduced) return
+        rolling = Rolling(order.dice.keys, order.strength)
+        throwNow(order.dice.keys, order.angle ?: anyAngle(), order.strength)
+        awake = true
+    }
+
+    private fun throwNow(dice: Set<Int>, angle: Float, strength: Float) {
+        val all = pieces.filter { !it.leaving }
+        DiceMotion.launch(all.map { it.body }, all.map { it.dieId in dice }, table(), angle, strength, random)
     }
 
     /** 撤回了一把（可能一下退了好几步）：点数和位置都回到那时候。 */
     private fun goBack(state: DiceUiState, reduced: Boolean) {
         flying = null
+        rolling = null
         shownThrow = state.lastThrow?.number ?: 0
         val spots = layouts[shownThrow].orEmpty()
         val dice = state.dice.associateBy { it.id }
         val all = pieces.filter { !it.leaving }
         val to = all.map { p ->
             val die = dice.getValue(p.dieId)
-            p.number = DiceMath.pieceNumber(p.kind, die.face ?: p.kind.sides, p.part)
-            val spot = spots[p.key] ?: p.spot
+            p.number = die.face ?: p.kind.sides
+            val spot = spots[p.dieId] ?: p.spot
             MovingDie(spot.x, spot.y, p.rest())
         }
         returning = Returning(all, all.map { it.body.copy() }, to)
@@ -323,8 +365,10 @@ internal class DiceTrayState(
     /** 点按钮、摇完：往上方随便偏一点甩，不总是一个样。 */
     private fun anyAngle() = -PI.toFloat() / 2 + (random.nextFloat() - 0.5f) * 2.4f
 
-    private suspend fun throwAll(moving: List<TrayPiece>, angle: Float, strength: Float, number: Int?, reduced: Boolean) {
+    /** 从现在的位置和速度滚到停，每颗停在自己的点数上。 */
+    private suspend fun land(moving: List<TrayPiece>, strength: Float, number: Int?, reduced: Boolean) {
         if (reduced) {
+            rolling = null
             moving.forEach { it.body.pose = it.rest() }
             return
         }
@@ -332,9 +376,11 @@ internal class DiceTrayState(
         val bodies = all.map { it.body.copy() }
         val targets = all.map { if (it in moving) it.rest() else null }
         val table = table()
-        val seed = random.nextInt()
-        val flight = withContext(Dispatchers.Default) { DiceMotion.plan(bodies, targets, table, angle, strength, Random(seed)) }
-        flying = Flying(all, flight, number)
+        rolling?.since = 0f
+        val flight = withContext(Dispatchers.Default) { DiceMotion.land(bodies, targets, table, strength) }
+        // 算的这几毫秒里骰子还在滚，从它们现在滚到的地方接上
+        flying = Flying(all, flight, number).also { it.seconds = rolling?.since ?: 0f }
+        rolling = null
         awake = true
     }
 
@@ -357,6 +403,7 @@ internal class DiceTrayState(
     }
 
     fun warmUp() {
+        SolidShape.entries.forEach { Solid.of(it) }
         val table = table()
         val bodies = List(4) { MovingDie(table.left, table.top, Quat.Identity) }
         repeat(3) { DiceMotion.plan(bodies, bodies.map { Quat.Identity }, table, 1f, 1f, Random(it)) }
@@ -386,7 +433,7 @@ internal class DiceTrayState(
         val table = table()
         val now = flying
         val back = returning
-        val inFlight = (now?.pieces ?: back?.pieces).orEmpty().toSet()
+        val inFlight = (now?.let { f -> f.pieces.filterIndexed { i, _ -> f.flight.paths[i] != null } } ?: back?.pieces).orEmpty().toSet()
         if (back != null) {
             back.seconds += seconds
             val t = min(1f, back.seconds / RETURN_SECONDS)
@@ -404,7 +451,15 @@ internal class DiceTrayState(
             if (now.seconds >= now.flight.seconds) flying = null
             changing = true
         }
-        val loose = pieces.filter { it !in inFlight }
+        var loose = pieces.filter { it !in inFlight }
+        val roll = rolling
+        if (roll != null && now == null) {
+            roll.since += seconds
+            val all = pieces.filter { !it.leaving }
+            DiceMotion.roll(all.map { it.body }, all.map { it.dieId in roll.dice }, table, roll.strength, seconds)
+            loose = loose.filter { it.dieId !in roll.dice }
+            changing = true
+        }
         if (shaking && now == null) {
             DiceMotion.rattle(loose.map { it.body }, loose.map { it.holdGoal == 0f && !it.leaving }, table, seconds, random)
             changing = true

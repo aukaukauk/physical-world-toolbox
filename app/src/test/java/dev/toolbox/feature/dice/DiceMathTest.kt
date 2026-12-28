@@ -14,28 +14,23 @@ class DiceMathTest {
     }
 
     @Test
-    fun `percentile dice show tens and ones`() {
-        fun shown(face: Int) = (0..1).map { DiceMath.mark(DieKind.D100, it, DiceMath.pieceNumber(DieKind.D100, face, it)) }
-        assertEquals(listOf("00", "0"), shown(100))
-        assertEquals(listOf("00", "7"), shown(7))
-        assertEquals(listOf("40", "2"), shown(42))
-        assertEquals(listOf("90", "0"), shown(90))
-        // 一百种组合各不相同
-        assertEquals(100, (1..100).map(::shown).toSet().size)
+    fun `every face of a die reads differently`() {
+        for (kind in DieKind.entries) assertEquals(kind.sides, (1..kind.sides).map { DiceMath.mark(kind, it) }.toSet().size)
+        assertEquals("100", DiceMath.mark(DieKind.D100, 100))
     }
 
     @Test
     fun `six and nine are told apart where both exist`() {
-        assertEquals("6.", DiceMath.mark(DieKind.D20, 0, 6))
-        assertEquals("9.", DiceMath.mark(DieKind.D10, 0, 9))
-        assertEquals("6", DiceMath.mark(DieKind.D8, 0, 6))
-        assertEquals("16", DiceMath.mark(DieKind.D20, 0, 16))
+        assertEquals("6.", DiceMath.mark(DieKind.D20, 6))
+        assertEquals("9.", DiceMath.mark(DieKind.D10, 9))
+        assertEquals("6", DiceMath.mark(DieKind.D8, 6))
+        assertEquals("16", DiceMath.mark(DieKind.D20, 16))
     }
 
     @Test
     fun `formula lists dice by size`() {
         val dice = listOf(DieKind.D8, DieKind.D6, DieKind.D100, DieKind.D6)
-        assertEquals("2d6 + d8 + d% + 4", DiceMath.formula(dice, 4))
+        assertEquals("2d6 + d8 + d100 + 4", DiceMath.formula(dice, 4))
         assertEquals("d20 \u2212 2", DiceMath.formula(listOf(DieKind.D20), -2))
         assertEquals("d20", DiceMath.formula(listOf(DieKind.D20), 0))
         assertEquals("", DiceMath.formula(emptyList(), 5))

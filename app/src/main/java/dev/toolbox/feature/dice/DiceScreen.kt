@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -73,7 +74,10 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 骰子入口。签名固定，导航图直接调用。 */
 @Composable
 fun DiceRoute(nav: AppNavigator) {
-    val vm = appViewModel { DiceViewModel(it.sources, it.options.of(ToolId.DICE)) }
+    val resources = LocalContext.current.applicationContext.resources
+    val vm = appViewModel { c ->
+        DiceViewModel(c.sources, c.options.of(ToolId.DICE), seed = { resources.openRawResource(R.raw.noiserng_seed).use { it.readBytes() } })
+    }
     val state by vm.state.collectAsStateWhenSettled()
     val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
     val actions = remember(vm, nav) {
@@ -297,7 +301,7 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
             DockCell(
                 kind = kind,
                 count = state.count(kind),
-                enabled = state.canAdd(kind),
+                enabled = state.canAdd,
                 palette = palette,
                 onAdd = { actions.onAdd(kind) },
                 onRemoveOne = { state.dice.lastOrNull { it.kind == kind }?.let { actions.onRemove(it.id) } },
@@ -362,7 +366,7 @@ private fun RowScope.DockCell(
             mark,
             // 三角形上窄下宽，数字放低一点才在中间
             Modifier.offset(y = if (kind == DieKind.D4) 4.5.dp else 0.dp),
-            style = ToolboxTheme.typography.readingInline,
+            style = if (mark.length > 2) ToolboxTheme.typography.numericLabel else ToolboxTheme.typography.readingInline,
             color = lerp(lerp(palette.deep, palette.container, spent * DOCK_SPENT), palette.held.ink, lit),
         )
         Box(
@@ -433,6 +437,12 @@ private fun DiceFullPreview() = DicePreviewFrame(
             DieKind.D12 to 12, DieKind.D20 to 20, DieKind.D20 to 1, DieKind.D20 to 11, DieKind.D100 to 90,
         ),
     ),
+)
+
+@Preview(name = "百面骰", widthDp = 390, heightDp = 844)
+@Composable
+private fun DiceHundredPreview() = DicePreviewFrame(
+    DiceUiState(rolled(DieKind.D100 to 73, DieKind.D20 to 14, DieKind.D100 to 100, DieKind.D100 to 6, held = setOf(3))),
 )
 
 @Preview(name = "还没掷", widthDp = 390, heightDp = 844)

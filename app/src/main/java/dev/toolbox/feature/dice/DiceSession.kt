@@ -9,13 +9,20 @@ package dev.toolbox.feature.dice
 data class TrayDie(val id: Int, val kind: DieKind, val face: Int? = null, val held: Boolean = false)
 
 /**
- * 掷出去的一把。点数在这一刻就定了，动画只负责滚到那一面。
+ * 掷出去的一把。掷出去时点数还没定：随机数要现采，采好了才 [decided]，骰子一直滚到那时候。
  *
  * @property number 第几把，用来认出是不是新的一把。
+ * @property dice 这一把掷的是哪几颗，键是 [TrayDie.id]。
  * @property angle 往哪个方向甩（弧度，y 向下）；为 null 时随便挑一个朝上的方向。
  * @property strength 用多大的力，1 是点按钮。
  */
-data class DiceThrow(val number: Int, val angle: Float? = null, val strength: Float = 1f)
+data class DiceThrow(
+    val number: Int,
+    val dice: Map<Int, DieKind>,
+    val angle: Float? = null,
+    val strength: Float = 1f,
+    val decided: Boolean = false,
+)
 
 /**
  * 撤回时要回到的样子。
@@ -53,8 +60,6 @@ data class DiceUiState(
     private val throws: Int = 0,
     private val past: List<DiceStep> = emptyList(),
 ) {
-    private val pieces: Int get() = dice.sumOf { it.kind.pieces }
-
     /** 结果；还没掷、正在滚、刚放上一颗还没掷的时为 null。 */
     val total: Int?
         get() {
@@ -76,12 +81,12 @@ data class DiceUiState(
 
     val canUndo: Boolean get() = past.isNotEmpty()
 
-    fun canAdd(kind: DieKind): Boolean = pieces + kind.pieces <= DiceMath.MAX_PIECES
+    val canAdd: Boolean get() = dice.size < DiceMath.MAX_DICE
 
     fun count(kind: DieKind): Int = dice.count { it.kind == kind }
 
     fun add(kind: DieKind): DiceUiState =
-        if (canAdd(kind)) noted().copy(dice = dice + TrayDie(nextId, kind), nextId = nextId + 1) else this
+        if (canAdd) noted().copy(dice = dice + TrayDie(nextId, kind), nextId = nextId + 1) else this
 
     fun remove(id: Int): DiceUiState = if (dice.none { it.id == id }) this else noted().copy(dice = dice.filter { it.id != id })
 
@@ -109,31 +114,60 @@ data class DiceUiState(
             dice = step.dice.map { old -> now[old.id]?.takeIf { it.face == old.face } ?: old },
             modifier = step.modifier ?: modifier,
             lastThrow = step.lastThrow,
-            phase = DicePhase.RESTING,
+            // 退掉的是滚着的时候加、拿掉的，那一把还没定，接着滚
+            phase = if (step.lastThrow?.decided == false) DicePhase.ROLLING else DicePhase.RESTING,
             past = past.dropLast(1),
         )
     }
 
     fun shaking(): DiceUiState = if (canRoll) copy(phase = DicePhase.SHAKING) else this
 
-    /** 摇到一半断了：回到停着，点数还是原来的。 */
-    fun shakeCancelled(): DiceUiState = if (phase == DicePhase.SHAKING) copy(phase = DicePhase.RESTING) else this
+    /** 摇到一半断了：回到停着，点数还是原来的。摇之前那一把还没定的，接着滚。 */
+    fun shakeCancelled(): DiceUiState = when {
+        phase != DicePhase.SHAKING -> this
+        undecided -> copy(phase = DicePhase.ROLLING)
+        else -> copy(phase = DicePhase.RESTING)
+    }
 
-    /** 掷出去：没留住的每颗换新点数。 */
-    fun thrown(angle: Float?, strength: Float, random: (bound: Int) -> Int): DiceUiState {
+    private val undecided: Boolean get() = lastThrow?.decided == false
+
+    /** 掷出去：没留住的都滚起来，点数等 [decided]。 */
+    fun thrown(angle: Float?, strength: Float): DiceUiState {
         if (!canRoll) return this
         // 还没停就又掷了一把：中间那把没看见结果，撤回时跳过它
-        return (if (phase == DicePhase.ROLLING) this else noted()).copy(
-            dice = dice.map { if (it.held) it else it.copy(face = DiceMath.roll(it.kind, random)) },
+        val unseen = phase == DicePhase.ROLLING || (phase == DicePhase.SHAKING && undecided)
+        return forgotten().let { if (unseen) it else it.noted() }.copy(
             phase = DicePhase.ROLLING,
-            lastThrow = DiceThrow(throws + 1, angle, strength),
+            lastThrow = DiceThrow(throws + 1, dice.filter { !it.held }.associate { it.id to it.kind }, angle, strength),
             throws = throws + 1,
+        )
+    }
+
+    /** 上一把还没定就不要了：当它没掷过，不然撤回到它那儿就一直等着一个不会来的点数。 */
+    private fun forgotten(): DiceUiState {
+        if (!undecided) return this
+        val number = lastThrow?.number
+        val before = past.lastOrNull { it.lastThrow?.number != number }?.lastThrow
+        return copy(lastThrow = before, past = past.map { if (it.lastThrow?.number == number) it.copy(lastThrow = before) else it })
+    }
+
+    /** 随机数采好了：这一把掷的每颗换新点数。没有在等点数的时不算。 */
+    fun decided(random: (bound: Int) -> Int): DiceUiState {
+        val order = lastThrow?.takeIf { !it.decided } ?: return this
+        val faces = order.dice.mapValues { (_, kind) -> DiceMath.roll(kind, random) }
+        fun List<TrayDie>.turned() = map { die -> faces[die.id]?.let { die.copy(face = it) } ?: die }
+        val done = order.copy(decided = true)
+        return copy(
+            dice = dice.turned(),
+            lastThrow = done,
+            // 滚着的时候加、拿掉过：撤回到那一步时也是这一把的点数
+            past = past.map { if (it.lastThrow?.number == order.number) it.copy(dice = it.dice.turned(), lastThrow = done) else it },
         )
     }
 
     /** 第 [number] 把停住了；早就换了新的一把时不算。 */
     fun stopped(number: Int): DiceUiState =
-        if (phase == DicePhase.ROLLING && lastThrow?.number == number) copy(phase = DicePhase.RESTING) else this
+        if (phase == DicePhase.ROLLING && lastThrow?.number == number && !undecided) copy(phase = DicePhase.RESTING) else this
 
     /** 每种几颗，存起来下次打开还是这些。 */
     fun savedDice(): String = DieKind.entries.joinToString(",") { count(it).toString() }
@@ -146,7 +180,7 @@ data class DiceUiState(
         fun restore(saved: String?, modifier: Int, pick: DicePick): DiceUiState {
             val counts = saved?.split(',')?.map { it.toIntOrNull()?.takeIf { n -> n >= 0 } }
             val kinds = if (counts != null && counts.size == DieKind.entries.size && null !in counts) {
-                DieKind.entries.flatMapIndexed { i, kind -> List(minOf(counts[i] ?: 0, DiceMath.MAX_PIECES)) { kind } }
+                DieKind.entries.flatMapIndexed { i, kind -> List(minOf(counts[i] ?: 0, DiceMath.MAX_DICE)) { kind } }
             } else {
                 listOf(DieKind.D6, DieKind.D6)
             }
