@@ -13,6 +13,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
  * 平滑圆角的几何。Compose 的 Path 在 JVM 上用不了，所以把路径记成一串直线、贝塞尔、圆弧，逐段检查位置、切线和曲率。
@@ -95,6 +96,43 @@ class SmoothCornerGeometryTest {
                 assertTrue("ξ=$s 曲率 × r 最大 ${ks.max()}", ks.max() < 1.35)
                 assertTrue("ξ=$s 曲率 × r 最小 ${ks.min()}", ks.min() > -1e-9)
             }
+        }
+    }
+
+    // ── 写成贝塞尔以后仍是外凸的 ──
+
+    @Test
+    fun `the drawn path is convex at any size and place`() {
+        // 系统按单精度坐标逐点看拐弯方向，有一处往外拐就当成凹的，改在 CPU 上画蒙版。转场里的宽高、位置都是任意小数
+        val random = Random(7)
+        repeat(20_000) { n ->
+            val w = 60f + random.nextFloat() * 1100f
+            val h = 60f + random.nextFloat() * 2400f
+            val left = if (n % 2 == 0) 0f else random.nextFloat() * 1000f
+            val top = if (n % 2 == 0) 0f else random.nextFloat() * 2000f
+            val r = 12f + random.nextFloat() * 130f
+            val path = Drawn()
+            smoothRoundRect(path, left, top, left + w, top + h, r, r, r, r, DefaultCornerSmoothing)
+            assertTrue("${w}×$h 圆角 $r 位置 ($left, $top)：${path.wrongTurn()}", path.wrongTurn() == null)
+        }
+    }
+
+    @Test
+    fun `whole pixel capsules and cards are convex`() {
+        for (w in 40..1200 step 7) for (h in listOf(36, 90, 119, 144, 180, 237, 483, 1000)) for (r in listOf(42f, 54f, 66f, 84f, 96f, 132f, 5000f)) {
+            val path = Drawn()
+            smoothRoundRect(path, 0f, 0f, w.toFloat(), h.toFloat(), r, r, r, r, DefaultCornerSmoothing)
+            assertTrue("$w×$h 圆角 $r：${path.wrongTurn()}", path.wrongTurn() == null)
+        }
+    }
+
+    @Test
+    fun `the drawn path stays on the exact outline`() {
+        for ((w, h, r) in listOf(Triple(1000f, 1000f, 132f), Triple(760f, 180f, 90f), Triple(313f, 237f, 66f), Triple(200f, 200f, 80f))) {
+            val exact = trace(w, h, r, r, r, r, DefaultCornerSmoothing).samples(perSegment = 400)
+            val drawn = Drawn().also { smoothRoundRect(it, 0f, 0f, w, h, r, r, r, r, DefaultCornerSmoothing) }
+            val worst = drawn.samples().maxOf { polylineDistance(it, exact) }
+            assertTrue("$w×$h 圆角 $r 离准确的外形最远 $worst px", worst < r * 6e-4)
         }
     }
 
@@ -488,6 +526,56 @@ class SmoothCornerGeometryTest {
         override fun length() = r * abs(sweepDeg) * PI / 180
     }
 
+    /** 实际交给系统画的那条路径（圆弧已经换成贝塞尔），按单精度记下所有点。 */
+    private class Drawn : ConvexArcSink() {
+        private val xs = ArrayList<Float>()
+        private val ys = ArrayList<Float>()
+        private val curves = ArrayList<Segment>()
+
+        private fun add(x: Float, y: Float) {
+            xs += x
+            ys += y
+        }
+
+        private fun last() = Pt(xs.last().toDouble(), ys.last().toDouble())
+
+        override fun move(x: Float, y: Float) = add(x, y)
+
+        override fun line(x: Float, y: Float) {
+            curves += Line(last(), Pt(x.toDouble(), y.toDouble()))
+            add(x, y)
+        }
+
+        override fun cubic(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+            curves += Cubic(last(), Pt(x1.toDouble(), y1.toDouble()), Pt(x2.toDouble(), y2.toDouble()), Pt(x3.toDouble(), y3.toDouble()))
+            add(x1, y1)
+            add(x2, y2)
+            add(x3, y3)
+        }
+
+        override fun close() = Unit
+
+        fun samples(): List<Pt> = curves.flatMap { s -> (0..64).map { s.point(it / 64.0) } }
+
+        /** 第一处往外拐的地方；没有就是外凸的。和系统的判断一样：相邻两段控制线的叉积（单精度）不能变号，也不能掉头。 */
+        fun wrongTurn(): String? {
+            var ux = 0f
+            var uy = 0f
+            val n = xs.size
+            // 绕回起点以后再多走几步，把接口处也看了
+            for (i in 1..n + 3) {
+                val vx = xs[i % n] - xs[(i - 1) % n]
+                val vy = ys[i % n] - ys[(i - 1) % n]
+                if (vx == 0f && vy == 0f) continue
+                val cross = ux * vy - uy * vx
+                if (cross < 0f || (cross == 0f && ux * vx + uy * vy < 0f)) return "第 $i 个点 (${xs[i % n]}, ${ys[i % n]})，叉积 $cross"
+                ux = vx
+                uy = vy
+            }
+            return null
+        }
+    }
+
     /** 把几何记下来：每段从上一段的终点开始；接不上的地方（arcTo 会自动补一条直线）记进 [maxJump]。 */
     private class Recorded : SmoothCornerPathSink {
         val segments = mutableListOf<Segment>()
@@ -515,9 +603,10 @@ class SmoothCornerGeometryTest {
             current = c.p3
         }
 
-        override fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float) {
+        override fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float, endX: Float, endY: Float) {
             val arc = Arc(Pt(cx.toDouble(), cy.toDouble()), radius.toDouble(), startDegrees.toDouble(), sweepDegrees.toDouble())
             maxJump = max(maxJump, (arc.point(0.0) - current).length())
+            maxJump = max(maxJump, (arc.point(1.0) - Pt(endX.toDouble(), endY.toDouble())).length())
             segments += arc
             current = arc.point(1.0)
         }

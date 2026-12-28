@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -245,8 +245,11 @@ internal interface SmoothCornerPathSink {
     fun lineTo(x: Float, y: Float)
     fun cubicTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float)
 
-    /** 圆心 ([cx], [cy])、半径 [radius] 的圆弧，从 [startDegrees] 扫过 [sweepDegrees]，接在当前点后面。 */
-    fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float)
+    /**
+     * 圆心 ([cx], [cy])、半径 [radius] 的圆弧，从 [startDegrees] 扫过 [sweepDegrees]，接在当前点后面。
+     * ([endX], [endY]) 就是这段圆弧的终点，直接按边算出来，落在边上时坐标和那条边一位不差（从圆心推会差一点舍入误差）。
+     */
+    fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float, endX: Float, endY: Float)
     fun close()
 }
 
@@ -357,7 +360,11 @@ private fun SmoothCornerPathSink.corner(
     if (xiIn > 0f) transition(vx, vy, -inX, -inY, outX, outY, r, xiIn, towardArc = true)
     val betaIn = 45f * xiIn
     val betaOut = 45f * xiOut
-    arcTo(cx, cy, r, edgeDegrees + betaIn, 90f - betaIn - betaOut)
+    // 圆弧的终点到顶点：沿去路 r(1 − sinβ)、往角里 r(1 − cosβ)，和去路那一侧过渡段的起点是同一个点
+    val beta = Math.toRadians(betaOut.toDouble()).toFloat()
+    val along = r * (1f - sin(beta))
+    val inward = r * (1f - cos(beta))
+    arcTo(cx, cy, r, edgeDegrees + betaIn, 90f - betaIn - betaOut, vx + along * outX - inward * inX, vy + along * outY - inward * inY)
     // 去路这一侧：沿去路量（out），离开这条边往角里是来路的反方向（-in）
     if (xiOut > 0f) transition(vx, vy, outX, outY, -inX, -inY, r, xiOut, towardArc = false)
 }
@@ -410,14 +417,75 @@ private fun SmoothCornerPathSink.transition(
 
 // ── 写进 Compose 的路径 ──
 
-/** 把几何写进 Compose 的 [Path]。圆弧直接交给底层的 android.graphics.Path，不为每段圆弧建一个 Rect。 */
-private class ComposePathSink(private val path: Path) : SmoothCornerPathSink {
-    override fun moveTo(x: Float, y: Float) = path.moveTo(x, y)
-    override fun lineTo(x: Float, y: Float) = path.lineTo(x, y)
-    override fun cubicTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) = path.cubicTo(x1, y1, x2, y2, x3, y3)
-    override fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float) {
-        path.asAndroidPath().arcTo(cx - radius, cy - radius, cx + radius, cy + radius, startDegrees, sweepDegrees, false)
+/**
+ * 把圆弧换成一段三次贝塞尔再往下传，写出来的整条路径在浮点误差下也处处往里拐（严格外凸）。
+ *
+ * 系统只有认出一条路径是外凸的，才会直接在 GPU 上画它；认不出就得在 CPU 上画一张和图形一样大的蒙版再传上去，
+ * 图形在缩放时（页面从卡片展开、收回）每一帧都要重来。`Path.arcTo` 的起点是它自己从圆心和角度算的，和前一段的终点常差不到千分之一像素，
+ * 它会补上一小截方向不定的直线，整条路径就被当成凹的。这里圆弧直接从当前点出发，两头的切线再各往里偏 [ConvexLean]，盖过舍入误差。
+ *
+ * 扫过 90° 时离真正的圆弧最多差半径的万分之三，偏的那一点再加万分之二，都远小于一个像素。
+ */
+internal abstract class ConvexArcSink : SmoothCornerPathSink {
+    private var x = 0f
+    private var y = 0f
+
+    protected abstract fun move(x: Float, y: Float)
+    protected abstract fun line(x: Float, y: Float)
+    protected abstract fun cubic(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float)
+
+    final override fun moveTo(x: Float, y: Float) {
+        this.x = x
+        this.y = y
+        move(x, y)
     }
+
+    final override fun lineTo(x: Float, y: Float) {
+        // 两个角之间没有直边时，舍入误差会留下极短的一截，方向还可能是倒着的
+        if (abs(x - this.x) + abs(y - this.y) < ShortestLine) return
+        this.x = x
+        this.y = y
+        line(x, y)
+    }
+
+    final override fun cubicTo(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+        x = x3
+        y = y3
+        cubic(x1, y1, x2, y2, x3, y3)
+    }
+
+    final override fun arcTo(cx: Float, cy: Float, radius: Float, startDegrees: Float, sweepDegrees: Float, endX: Float, endY: Float) {
+        // 平滑度 1 时圆弧缩成一个点，两边的过渡段直接相接
+        if (sweepDegrees < SmallestArcDegrees) return
+        val sweep = Math.toRadians(sweepDegrees.toDouble())
+        val start = Math.toRadians(startDegrees.toDouble())
+        val arm = 4.0 / 3.0 * tan(sweep / 4.0) * radius
+        val from = start + ConvexLean
+        val to = start + sweep - ConvexLean
+        // 顺时针走，角 a 处的切线方向是 (−sin a, cos a)
+        cubicTo(
+            (x - arm * sin(from)).toFloat(), (y + arm * cos(from)).toFloat(),
+            (endX + arm * sin(to)).toFloat(), (endY - arm * cos(to)).toFloat(),
+            endX, endY,
+        )
+    }
+
+    private companion object {
+        /** 圆弧两头的切线往里偏多少（弧度）。 */
+        const val ConvexLean = 0.001
+
+        const val SmallestArcDegrees = 0.25f
+
+        /** 比这还短的直线不画（px）。 */
+        const val ShortestLine = 1f / 64f
+    }
+}
+
+/** 把几何写进 Compose 的 [Path]。 */
+private class ComposePathSink(private val path: Path) : ConvexArcSink() {
+    override fun move(x: Float, y: Float) = path.moveTo(x, y)
+    override fun line(x: Float, y: Float) = path.lineTo(x, y)
+    override fun cubic(x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) = path.cubicTo(x1, y1, x2, y2, x3, y3)
     override fun close() = path.close()
 }
 
