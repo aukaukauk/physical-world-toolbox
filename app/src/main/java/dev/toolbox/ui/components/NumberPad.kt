@@ -175,8 +175,10 @@ class NumberPadState(key: Any? = null, entry: NumberEntry? = null) {
     /** 按了「完成」。原来的值一下没动（[NumberEntry.fresh]）就只是收起，不把旧值再写一遍。 */
     fun finish() {
         val typed = entry
+        // 收起会清掉回调，先拿出来
+        val done = onDone
         close()
-        if (typed != null && !typed.fresh) onDone(typed)
+        if (typed != null && !typed.fresh) done(typed)
     }
 
     /** 放弃这次输入。 */
