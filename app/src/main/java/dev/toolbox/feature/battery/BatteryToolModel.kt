@@ -21,6 +21,13 @@ const val SESSION_GAP_NANOS = 2_000_000_000L
 /** 功率曲线的时间窗：最近 10 分钟。 */
 const val TRAIL_WINDOW_MILLIS = 600_000L
 
+/** 刚打开时曲线至少按这么宽画，头几个点不拉成一条长横线。 */
+const val TRAIL_MIN_WINDOW_MILLIS = 15_000L
+
+/** 曲线这一刻画多长时间：从最早的点 [oldest] 到最新的点 [latest]，最多 [TRAIL_WINDOW_MILLIS]。 */
+fun trailWindowMillis(oldest: Long?, latest: Long?): Long =
+    if (oldest == null || latest == null) TRAIL_MIN_WINDOW_MILLIS else (latest - oldest).coerceIn(TRAIL_MIN_WINDOW_MILLIS, TRAIL_WINDOW_MILLIS)
+
 /** 估算用最近这么久的平均电流。 */
 const val TREND_WINDOW_NANOS = 300_000_000_000L
 
