@@ -228,7 +228,7 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
             focusManager.clearFocus()
         }
     }
-    val category = Category.LIGHT_COLOR.color
+    val category = Category.OTHER.color
     val empty = field.text.isEmpty()
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -291,7 +291,7 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
 /** 黄色卡片，整块都是输入框，空着时不放提示文字。最小字号还放不下时在框里滚动。空着时右上角有「粘贴」，清空在下面。 */
 @Composable
 private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, modifier: Modifier = Modifier) {
-    val category = Category.LIGHT_COLOR.color
+    val category = Category.OTHER.color
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.textboard_field)
     Box(modifier.fillMaxWidth().clip(ToolboxTheme.shapes.panel).background(category.container)) {

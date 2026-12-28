@@ -21,6 +21,7 @@
     <string name="section_ranging">测距</string>
     <string name="section_angle">角度</string>
     <string name="section_random">随机</string>
+    <string name="section_face_to_face">面对面</string>
     <string name="section_tools">工具</string>
     <string name="section_note_no_permission">不需要权限</string>
     <string name="section_note_location">需要定位权限</string>
@@ -316,8 +317,6 @@
     <!-- 工具：综合 -->
     <string name="tool_ruler">直尺</string>
     <string name="tool_ruler_blurb">量比屏幕短的东西</string>
-    <string name="tool_protractor">量角器</string>
-    <string name="tool_protractor_blurb">在屏幕上量角度</string>
     <string name="tool_dice">物理骰子</string>
     <string name="tool_dice_blurb">摇一摇掷骰或抛硬币</string>
     <string name="tool_noise_rng">噪声随机数</string>

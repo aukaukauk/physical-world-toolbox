@@ -269,7 +269,7 @@ private fun PillsPreview() {
             PillRow(label = "用到它的工具") {
                 ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "待做")
                 ToolPill("水平仪", c.motion.container, {})
-                ToolPill("量角器", c.other.container, {}, statusLabel = "本机不支持")
+                ToolPill("直尺", c.other.container, {}, statusLabel = "本机不支持")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallPillButton("全部导出 CSV", {})

@@ -27,7 +27,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.VIBRATION_SPECTRUM -> listOf("振动", "震动", "转速表", "vibration", "RPM")
     ToolId.PEDOMETER -> listOf("步数", "计步器", "走路", "pedometer", "steps")
     ToolId.RULER -> listOf("尺子", "长度", "刻度尺", "ruler")
-    ToolId.PROTRACTOR -> listOf("角度尺", "角尺", "protractor")
     ToolId.LEVEL -> listOf("倾角仪", "气泡水平仪", "水平尺", "level", "inclinometer")
     ToolId.GYRO_ANGLE -> listOf("量角器", "夹角", "陀螺仪量角", "gyro protractor", "angle")
     ToolId.WIFI_RTT -> listOf("无线测距", "测距", "往返时间", "WiFi RTT", "802.11mc")

@@ -55,15 +55,15 @@ class HomeModelTest {
     fun `category tiles come from the catalog`() {
         val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING)
         assertEquals(Category.entries, tiles.map { it.category })
-        assertEquals(listOf(11, 9, 7, 7, 9, 4, 6), tiles.map { it.toolCount })
+        assertEquals(listOf(10, 9, 7, 7, 9, 4, 6), tiles.map { it.toolCount })
     }
 
     @Test
     fun `category tiles leave out tools without their hardware unless shown`() {
         val noIr = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.CONSUMER_IR)
         // 红外发射、红外快门
-        assertEquals(9, CategoryTileUi.all(ToolCatalog, noIr).first().toolCount)
-        assertEquals(11, CategoryTileUi.all(ToolCatalog, noIr, AppPreferences(showUnsupported = true)).first().toolCount)
+        assertEquals(8, CategoryTileUi.all(ToolCatalog, noIr).first().toolCount)
+        assertEquals(10, CategoryTileUi.all(ToolCatalog, noIr, AppPreferences(showUnsupported = true)).first().toolCount)
     }
 
     @Test

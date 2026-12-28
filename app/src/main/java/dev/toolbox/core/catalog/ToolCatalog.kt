@@ -109,7 +109,6 @@ object ToolCatalog {
             optionalPermissions = setOf(CAMERA),
             implemented = true,
         ),
-        Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, LIGHT_COLOR, E, implemented = true),
 
         // 红外发射头发的是近红外光（约 940 nm），不是无线电：归在光学，不在射频
         Tool(
@@ -186,7 +185,7 @@ object ToolCatalog {
             implemented = true,
             cardName = R.string.tool_level_card,
         ),
-        // 屏幕上量的「量角器」在其他分类；这个靠转动手机量，读陀螺仪
+        // 靠转动手机量夹角，读陀螺仪
         Tool(
             ToolId.GYRO_ANGLE, R.string.tool_gyro_angle, R.string.tool_gyro_angle_blurb, MOTION, M,
             sources = listOf(DataSourceId.GYROSCOPE),
@@ -308,14 +307,8 @@ object ToolCatalog {
         ),
 
         // ── 综合 ──
-        // 不按传感器归类的：屏幕上的直尺和量角器，掷骰子和随机数
+        // 不按传感器归类的：屏幕上的直尺，掷骰子和随机数，给人看的大字板
         Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
-        // 默认在屏幕上量；「相机量角」时才要相机权限
-        Tool(
-            ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, OTHER, M,
-            optionalPermissions = setOf(CAMERA),
-            implemented = true,
-        ),
         Tool(
             ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, OTHER, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
@@ -334,6 +327,7 @@ object ToolCatalog {
             requires = listOf(anyOf(Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
             implemented = true,
         ),
+        Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, OTHER, E, implemented = true),
 
         // ── 设备本体 ──
         // 体检本身不依赖任何硬件：它列出别的工具缺什么
@@ -386,7 +380,7 @@ object ToolCatalog {
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
                     ToolId.FLASH, ToolId.COLOR_GENERATOR, ToolId.BARCODE,
-                    ToolId.LIGHT_CODE, ToolId.TEXT_BOARD,
+                    ToolId.LIGHT_CODE,
                     // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
                     ToolId.IR_REMOTE, ToolId.IR_SHUTTER,
                 ),
@@ -470,11 +464,10 @@ object ToolCatalog {
             ),
         ),
         OTHER to listOf(
-            // 量角器的相机是可选的，进页面不要权限
             ToolSection(
                 R.string.section_handy, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.RULER, ToolId.PROTRACTOR,
+                    ToolId.RULER,
                 ),
             ),
             // 噪声随机数的麦克风是可选的，进页面不要权限
@@ -482,6 +475,13 @@ object ToolCatalog {
                 R.string.section_random, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.DICE, ToolId.NOISE_RNG,
+                ),
+            ),
+            // 几个人凑在一起时用的
+            ToolSection(
+                R.string.section_face_to_face, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.TEXT_BOARD,
                 ),
             ),
         ),
@@ -526,7 +526,7 @@ object ToolCatalog {
         )
         POSITION -> listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS)
         WIRELESS -> listOf(DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.BLUETOOTH)
-        // 直尺、量角器不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
+        // 直尺和大字板不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
         OTHER -> emptyList()
         DEVICE -> listOf(DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS)
     }

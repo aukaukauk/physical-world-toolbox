@@ -59,7 +59,6 @@ import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.pitch.PitchRoute
-import dev.toolbox.feature.protractor.ProtractorRoute
 import dev.toolbox.feature.radioclock.RadioClockRoute
 import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.RecordDetailRoute
@@ -243,7 +242,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 
         // 综合
         composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DICE) { entry -> DiceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NOISE_RNG) { entry -> NoiseRngRoute(nav = rememberNavigator(navController, entry)) }
 
