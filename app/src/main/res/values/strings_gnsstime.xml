@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GnssTimeRoute 的文案。资源名用 gnsstime_ 前缀。 -->
 <resources>
-    <string name="gnsstime_rationale">卫星授时需要精确位置权限，才能读到卫星定位芯片的接收机钟和定位结果。只在这一页打开时使用，不在后台定位，也不保存位置。</string>
+    <string name="gnsstime_rationale">需要精确位置权限，用于读取卫星时间。仅在本页使用，不在后台定位，不保存位\u2060置。</string>
     <string name="gnsstime_unsupported_text">本机缺少卫星定位，无法使用。</string>
 
     <string name="gnsstime_show_info">查看说明卡</string>
@@ -25,10 +25,10 @@
     <string name="gnsstime_slow">手机时钟慢 %1$s\u00A0毫秒</string>
     <string name="gnsstime_fast_seconds">手机时钟快 %1$s\u00A0秒</string>
     <string name="gnsstime_slow_seconds">手机时钟慢 %1$s\u00A0秒</string>
-    <string name="gnsstime_same">和卫星时间差不到 1\u00A0毫秒</string>
-    <string name="gnsstime_same_coarse">和定位时间差不到 0.1\u00A0秒</string>
-    <string name="gnsstime_within_jitter">差值没有超出抖动，分不出快慢</string>
-    <string name="gnsstime_unpaired_verdict">芯片没给配对时刻，读数里含几十到几百毫秒的回调延迟（偏快），分不出快慢</string>
+    <string name="gnsstime_same">与卫星时间相差不足 1\u00A0毫\u2060秒</string>
+    <string name="gnsstime_same_coarse">与定位时间相差不足 0.1\u00A0秒</string>
+    <string name="gnsstime_within_jitter">差值未超出抖动，无法判断快\u2060慢</string>
+    <string name="gnsstime_unpaired_verdict">芯片未提供配对时刻，读数含几十至几百毫秒延迟（偏快），无法判断快\u2060慢</string>
 
     <!-- 读数块 -->
     <string name="gnsstime_clock_description">卫星时间 %1$s，%2$s</string>
@@ -54,5 +54,5 @@
     <!-- 底栏 -->
     <string name="gnsstime_tick_start">整秒嘀声</string>
     <string name="gnsstime_tick_stop">停止嘀声</string>
-    <string name="gnsstime_tick_speaker_only">嘀声只走扬声器</string>
+    <string name="gnsstime_tick_speaker_only">嘀声仅限扬声器</string>
 </resources>

@@ -38,7 +38,7 @@
     </string-array>
 
     <!-- 没有红外头 -->
-    <string name="irremote_no_emitter">本机缺少红外发射头，无法使用。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
+    <string name="irremote_no_emitter">本机缺少红外发射头，无法使\u2060用。</string>
 
     <!-- 手动 -->
     <string name="irremote_format_pronto">Pronto</string>
@@ -54,11 +54,11 @@
     <string name="irremote_save_file_name">文件名</string>
     <string name="irremote_save_key_name">键名</string>
     <string name="irremote_save_suggested">%1$s %2$s/%3$s</string>
-    <string name="irremote_saved">已存进「%1$s」：%2$s</string>
-    <string name="irremote_save_fail_full">最多保存 30\u00A0个文件，存不下新文件了。</string>
-    <string name="irremote_save_fail_keys">这个文件已经有 200\u00A0个键了。</string>
-    <string name="irremote_save_fail_lost">这个文件读不出来了。</string>
-    <string name="irremote_save_fail_io">存不下，手机存储可能满了。</string>
+    <string name="irremote_saved">已保存到「%1$s」：%2$s</string>
+    <string name="irremote_save_fail_full">文件已达 30\u00A0个上限。</string>
+    <string name="irremote_save_fail_keys">此文件已达 200\u00A0个按键上\u2060限。</string>
+    <string name="irremote_save_fail_lost">文件无法读取。</string>
+    <string name="irremote_save_fail_io">保存失败，存储空间可能不\u2060足。</string>
     <string name="irremote_copy_pronto">复制</string>
     <string name="irremote_copied">已复制</string>
     <string name="irremote_clip_label">红外 Pronto 码</string>
@@ -76,8 +76,8 @@
     </string-array>
     <string name="irremote_address">地址</string>
     <string name="irremote_command">命令</string>
-    <string name="irremote_field_invalid_hex">只能填十六进制数字 0–9、A–F</string>
-    <string name="irremote_field_invalid_dec">只能填十进制数字 0–9</string>
+    <string name="irremote_field_invalid_hex">仅限十六进制数字 0–9、A–F</string>
+    <string name="irremote_field_invalid_dec">仅限数字 0–9</string>
     <string name="irremote_field_description">%1$s，%2$s</string>
     <string name="irremote_field_error">%1$s%2$s</string>
     <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>
@@ -90,11 +90,11 @@
     <string name="irremote_pronto_error">解析失败：%1$s</string>
 
     <!-- 能不能发 -->
-    <string name="irremote_block_note">发不了：%1$s</string>
-    <string name="irremote_block_no_emitter">本机没有红外发射头。</string>
-    <string name="irremote_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
-    <string name="irremote_block_carrier">载波 %1$s 不在本机红外头的频段（%2$s）里，系统会拒绝发射。</string>
-    <string name="irremote_block_invalid">波形有问题：%1$s</string>
+    <string name="irremote_block_note">无法发射：%1$s</string>
+    <string name="irremote_block_no_emitter">本机缺少红外发射头。</string>
+    <string name="irremote_block_no_ranges">系统未提供红外载波范围，无法发\u2060射。</string>
+    <string name="irremote_block_carrier">载波 %1$s 超出本机频段（%2$s），无法发\u2060射。</string>
+    <string name="irremote_block_invalid">波形无效：%1$s</string>
     <string name="irremote_failure">发射失败：%1$s</string>
 
 </resources>

@@ -3,13 +3,13 @@
 <resources>
     <!-- 圆环里的几个字 -->
     <string name="nfc_transit_line_apps">%1$d\u00A0个交通应用</string>
-    <string name="nfc_transit_line_failed">没读成</string>
-    <string name="nfc_transit_line_lost">卡移开了</string>
+    <string name="nfc_transit_line_failed">读取失败</string>
+    <string name="nfc_transit_line_lost">卡片已移开</string>
 
     <!-- 说明卡「参照」一行，和认出了但没读成时的原因 -->
     <string name="nfc_transit_known">交通卡目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通，韩国 T-\u2060money、Cashbee，新加坡 EZ-\u2060Link 旧式卡、NETS FlashPay，悉尼 Opal。只在本地刷的老式城市卡、加密的卡读不了。</string>
-    <string name="nfc_transit_failed_at">「%1$s」的%2$s没读成：%3$s。</string>
-    <string name="nfc_transit_failed_select">没能确认这是不是「%1$s」：选应用时%2$s。</string>
+    <string name="nfc_transit_failed_at">「%1$s」的%2$s读取失败：%3$s。</string>
+    <string name="nfc_transit_failed_select">无法确认是否为「%1$s」：选择应用时%2$s。</string>
 
     <!-- 哪一部分没读成 -->
     <string name="nfc_transit_part_identify">选应用</string>
@@ -22,14 +22,14 @@
     <string name="nfc_transit_part_extra">其余信息</string>
 
     <!-- 为什么没读成 -->
-    <string name="nfc_transit_cause_lost">卡移开了</string>
-    <string name="nfc_transit_cause_refused">卡拒绝了读取（状\u2060态\u2060字\u00A0%1$s）</string>
-    <string name="nfc_transit_cause_malformed">卡回的数据长度或格式不对</string>
-    <string name="nfc_transit_cause_out_of_time">读得太久，先停了</string>
-    <string name="nfc_transit_cause_implausible">读到的数不合常理，可能是这张卡的格式和预期不一样</string>
-    <string name="nfc_transit_gap_field">%1$s没读到：%2$s。</string>
-    <string name="nfc_transit_gap_tx">记录没读全：%1$s。上面只有出错前读到的 %2$d\u00A0条，余额不受影响。</string>
-    <string name="nfc_transit_gap_tx_skipped">余额没读成，记录没有接着读。</string>
+    <string name="nfc_transit_cause_lost">卡片已移开</string>
+    <string name="nfc_transit_cause_refused">卡片拒绝读取（状态字 %1$s）</string>
+    <string name="nfc_transit_cause_malformed">返回数据的长度或格式错误</string>
+    <string name="nfc_transit_cause_out_of_time">读取时间过长，已停止</string>
+    <string name="nfc_transit_cause_implausible">读数异常，卡片格式可能与预期不\u2060同</string>
+    <string name="nfc_transit_gap_field">%1$s读取失败：%2$s。</string>
+    <string name="nfc_transit_gap_tx">记录不完整：%1$s。仅显示出错前的 %2$d\u00A0条，余额不受影\u2060响。</string>
+    <string name="nfc_transit_gap_tx_skipped">余额读取失败，未继续读取记\u2060录。</string>
 
     <!-- 读到的卡 -->
     <string name="nfc_transit_unit_cny">元</string>
@@ -39,7 +39,7 @@
     <string name="nfc_transit_unit_sgd">新加坡元</string>
     <string name="nfc_transit_unit_aud">澳元</string>
     <string name="nfc_transit_unit_usd">美元</string>
-    <string name="nfc_transit_balance_missing">余额没有读到</string>
+    <string name="nfc_transit_balance_missing">未读到余额</string>
     <!-- 几个应用时字段卡里余额一行的值：金额、单位 -->
     <string name="nfc_transit_money">%1$s\u00A0%2$s</string>
     <!-- 只读到启用日、没有到期日时有效期一行的写法，和「%1$s 至 %2$s」对应 -->
@@ -92,13 +92,13 @@
     <string name="nfc_transit_blocked_no">正常</string>
 
     <!-- 各卡必须写明的限制：读到这种卡时，说明卡最后多一行，行名是卡种 -->
-    <string name="nfc_transit_notice_city_union">「应用序列号」是卡里存的原始编号。各城市印在卡面上的号码算法不一样，多半只取它的后几位再换算，和这里对不上不代表读错了。</string>
-    <string name="nfc_transit_notice_lingnan">这种卡的记录里只有月、日和时分，没有年份。</string>
-    <string name="nfc_transit_notice_japan">Suica、PASMO、ICOCA 等十种互通卡用的是同一种格式，从卡上分不出是哪一家发的。这一版不带站名表，进出站只显示原始代码。乘车记录只记到日，买东西的记录才有时分。每笔金额是用相邻两条的余额相减算出来的，最早一条算不出。PiTaPa 是后付费卡，余额这一项对它没有意义。</string>
-    <string name="nfc_transit_notice_octopus">八达通卡里存的数要减去一个固定值才是余额，这里统一按减 50\u00A0港元算。2017\u00A0年 10\u00A0月以前发的实体卡，这个值可能还是 35\u00A0港元，实际余额会比这里多 15\u00A0港元；从卡上分不出是哪一种。卡里读不到交易记录。</string>
-    <string name="nfc_transit_notice_ksx_not_prepaid">这张卡的类型不是普通储值卡（可能是后付费的交通信用卡，或者手机里的卡），余额这一项可能没有意义。</string>
-    <string name="nfc_transit_notice_cepas">新加坡的账户制卡（SimplyGo）余额记在运营方的服务器上，卡里读不到。这种卡贴上来，这里的数可能是转成账户制之前留下的旧数；从卡上分不出有没有转。</string>
-    <string name="nfc_transit_notice_opal">Opal 卡里只有余额和最后一次刷卡的信息，没有逐笔记录。「计费行程」是上次刷卡那一周已经计费的次数，这个数只在刷卡时更新，卡不会自己清零，所以不一定是这一周的。时间按悉尼当地时间显示。</string>
-    <string name="nfc_transit_notice_clipper">已经升级到新一代 Clipper 的卡，余额记在运营方的服务器上，卡里这个数可能停在升级之前，不是现在的余额。还没升级的旧卡不受影响。从卡上分不出有没有升级，请以 Clipper 官方渠道查到的为准。时间按旧金山当地时间显示。</string>
+    <string name="nfc_transit_notice_city_union">「应用序列号」为卡内原始编号，与卡面号码的算法不同，两者不一致属正常情\u2060况。</string>
+    <string name="nfc_transit_notice_lingnan">此卡的记录仅含月、日和时分，不含年\u2060份。</string>
+    <string name="nfc_transit_notice_japan">Suica、PASMO、ICOCA 等十种互通卡格式相同，无法区分发卡方。进出站显示原始代码，乘车记录仅精确到日。每笔金额由相邻余额相减得出，最早一条无法计算。PiTaPa 为后付费卡，余额无意\u2060义。</string>
+    <string name="nfc_transit_notice_octopus">余额按卡内数值减 50\u00A0港元计算。2017\u00A0年 10\u00A0月前发行的实体卡可能应减 35\u00A0港元，实际余额会多 15\u00A0港元，无法从卡上区分。交易记录无法读\u2060取。</string>
+    <string name="nfc_transit_notice_ksx_not_prepaid">此卡并非普通储值卡，余额可能无意\u2060义。</string>
+    <string name="nfc_transit_notice_cepas">账户制卡（SimplyGo）的余额存于运营方服务器，卡内数值可能是转换前的旧余额，无法从卡上区\u2060分。</string>
+    <string name="nfc_transit_notice_opal">Opal 卡仅存余额和最后一次刷卡信息。「计费行程」为上次刷卡当周的计费次数，卡不会自动清零，因此不一定是本周的。时间为悉尼当地时\u2060间。</string>
+    <string name="nfc_transit_notice_clipper">新一代 Clipper 卡的余额存于运营方服务器，卡内数值可能是升级前的旧余额，请以官方渠道为准。未升级的旧卡不受影响。时间为旧金山当地时\u2060间。</string>
 
 </resources>

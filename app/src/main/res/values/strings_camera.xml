@@ -3,8 +3,8 @@
 <resources>
     <string name="camera_failure_no_back">本机缺少可用的后置摄像头，无法使用。</string>
     <string name="camera_failure_no_front">本机缺少可用的前置摄像头，无法使用。</string>
-    <string name="camera_failure_in_use">摄像头正被其他应用占用，释放后自动恢复，也可以点重试。</string>
-    <string name="camera_failure_disabled">摄像头已被系统禁用（设备管理策略或隐私设置）。</string>
+    <string name="camera_failure_in_use">摄像头被其他应用占用，释放后自动恢\u2060复。</string>
+    <string name="camera_failure_disabled">摄像头已被隐私设置或设备管理策略禁\u2060用。</string>
     <string name="camera_failure_error">摄像头打开失败，请重试。</string>
     <string name="camera_retry">重试</string>
 </resources>

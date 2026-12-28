@@ -9,7 +9,7 @@
     <string name="sextant_unit_south">°S</string>
     <string name="sextant_reading_north">北纬 %1$s 度</string>
     <string name="sextant_reading_south">南纬 %1$s 度</string>
-    <string name="sextant_reading_none">还没有算出纬度</string>
+    <string name="sextant_reading_none">尚未得出纬度</string>
 
     <string name="sextant_target_polaris">北极星</string>
     <string name="sextant_target_sun">正午太阳</string>
@@ -33,8 +33,8 @@
     <string name="sextant_reference_locating">正在定位</string>
     <string name="sextant_reference_failed">没拿到位置</string>
 
-    <string name="sextant_no_sensor">这台手机没有重力传感器和加速度计，六分仪用不\u2060了。</string>
-    <string name="sextant_rationale">对准太阳要用相机取景。画面只显示在屏幕上，不保存。</string>
+    <string name="sextant_no_sensor">本机缺少重力传感器和加速度计，无法使\u2060用。</string>
+    <string name="sextant_rationale">需要相机权限，用于对准太阳。仅显示取景画面，不保\u2060存。</string>
     <string name="sextant_viewfinder_description">相机取景，中心的十字对准太阳</string>
     <string name="sextant_diagram_description">示意图：地平线和指向北极星的瞄准线，两者的夹角是仰角</string>
 

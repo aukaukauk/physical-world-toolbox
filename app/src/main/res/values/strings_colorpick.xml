@@ -4,7 +4,7 @@
     <string name="colorpick_show_info">查看说明卡</string>
     <string name="colorpick_info_title">说明卡</string>
     <string name="colorpick_close_info">关闭说明卡</string>
-    <string name="colorpick_rationale">取色仪用摄像头采集颜色，只在本页开启，不拍照、不保存画面。</string>
+    <string name="colorpick_rationale">需要相机权限，用于采集颜色。仅在本页使用，不拍照、不保存画\u2060面。</string>
 
     <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>
     <string name="colorpick_name">≈ %1$s</string>
@@ -12,7 +12,7 @@
     <string name="colorpick_waiting">对准取色目标</string>
     <string name="colorpick_dark">光线过暗，偏差较大</string>
     <string name="colorpick_bright">光线过亮，接近过曝</string>
-    <string name="colorpick_frozen_hint">已锁定，读数不再更新</string>
+    <string name="colorpick_frozen_hint">读数已锁定</string>
     <string name="colorpick_badge_dark">光线过暗</string>
     <string name="colorpick_badge_bright">接近过曝</string>
     <string name="colorpick_badge_frozen">已锁定</string>

@@ -13,24 +13,24 @@
     <string name="readerprobe_info_guess">按在找的卡猜的，不是结论。只找 A：门禁、公交闸机和多数普通读卡器。同时找 A 和 B：银行卡的刷卡机。还找 F（FeliCa）：手机、通用读卡器和日本的交通设备。帧里有苹果 ECP 时，说明它为 iPhone 的免验证刷卡做了适配。</string>
 
     <!-- 用不了、NFC 没开 -->
-    <string name="readerprobe_too_old_text">这台手机的系统是 Android\u00A0%1$s，观察模式要 Android\u00A015 以上。</string>
-    <string name="readerprobe_no_hce_text">这台手机的 NFC 不支持卡模拟，观察模式要靠卡模拟服务收帧，用不了。</string>
+    <string name="readerprobe_too_old_text">本机系统为 Android %1$s，观察模式需要 Android 15 及以\u2060上。</string>
+    <string name="readerprobe_no_hce_text">本机不支持 NFC 卡模拟，无法使用观察模\u2060式。</string>
     <string name="readerprobe_open_settings">打开 NFC 设置</string>
-    <string name="readerprobe_no_observe_text">这台手机的 NFC 芯片不支持观察模式。</string>
+    <string name="readerprobe_no_observe_text">本机 NFC 芯片不支持观察模\u2060式。</string>
 
     <!-- 圆环里的几个字；详细原因在圆环下面 -->
-    <string name="readerprobe_line_too_old">系统版本太低</string>
+    <string name="readerprobe_line_too_old">系统版本过低</string>
     <string name="readerprobe_line_unsupported">本机不支持</string>
-    <string name="readerprobe_line_failed">没能开始</string>
+    <string name="readerprobe_line_failed">启动失败</string>
     <string name="readerprobe_line_unknown">认不出的帧</string>
-    <string name="readerprobe_failed_text">系统没让进入观察模式，可能有别的应用占着首选。</string>
+    <string name="readerprobe_failed_text">未能进入观察模式，首选可能被其他应用占\u2060用。</string>
 
     <!-- 圆环里没有读数时念给读屏 -->
     <string name="readerprobe_status_idle">还没开始</string>
     <string name="readerprobe_status_stopped">已停止</string>
     <string name="readerprobe_status_entering">正在进入观察模式</string>
     <string name="readerprobe_status_listening">监听中</string>
-    <string name="readerprobe_status_no_reader">附近没有读卡器</string>
+    <string name="readerprobe_status_no_reader">附近无读卡器</string>
 
     <string name="readerprobe_start">开始监听</string>
     <string name="readerprobe_stop">停止监听</string>

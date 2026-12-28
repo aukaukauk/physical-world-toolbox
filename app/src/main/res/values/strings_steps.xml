@@ -4,7 +4,7 @@
     <string name="steps_show_info">查看说明卡</string>
     <string name="steps_info_title">说明卡</string>
     <string name="steps_close_info">关闭说明卡</string>
-    <string name="steps_rationale">计步要读系统的计步传感器，需要「身体活动」权限。只在这一页打开时读取，不上传、不保存。</string>
+    <string name="steps_rationale">需要「身体活动」权限，用于读取计步传感器。仅在本页读取，不上传、不保\u2060存。</string>
 
     <string name="steps_mode_free">本次打开以来</string>
     <string name="steps_mode_walking">步行记录中</string>
@@ -31,8 +31,8 @@
     <string name="steps_stop_walk">停止记录</string>
     <string name="steps_reset">清零</string>
 
-    <string name="steps_no_sensor">这台手机没有计步传感器，计步用不了。</string>
-    <string name="steps_failure">计步传感器没有打开。</string>
+    <string name="steps_no_sensor">本机缺少计步传感器，无法使\u2060用。</string>
+    <string name="steps_failure">计步传感器启动失败。</string>
     <string name="steps_retry">重试</string>
 
     <string name="steps_info_what">系统计步传感器数到的步数（需要身体活动权限），以及按步长估算的距离。</string>

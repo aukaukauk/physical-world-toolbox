@@ -13,7 +13,7 @@
     <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是恩智浦的）支持。门禁卡等加密的卡只能看到 UID 和类型。金属外壳、厚手机壳会读不到。模拟时锁屏、熄屏不应答；门禁、公交、支付终端不认这种标签；每次靠近 UID 都是随机的。对方是 iPhone 时读不读得到要自己试；Wi-Fi 和名片一般只有安卓手机会处理。只有 WPA3 的网络用这种格式表达不了。</string>
 
     <!-- 不可用时读数区的一句话 -->
-    <string name="nfc_status_unsupported">本机没有 NFC</string>
+    <string name="nfc_status_unsupported">本机不支持 NFC</string>
     <string name="nfc_status_disabled">NFC 未开启</string>
     <string name="nfc_open_settings">打开 NFC 设置</string>
 
@@ -26,24 +26,24 @@
     <string name="nfc_line_bank">银行卡</string>
     <string name="nfc_line_not_bank">不是银行卡</string>
     <string name="nfc_line_tap">贴上标签</string>
-    <string name="nfc_line_tap_other">贴另一张</string>
+    <string name="nfc_line_tap_other">贴上另一张</string>
     <string name="nfc_line_tap_bank">贴上银行卡</string>
     <string name="nfc_line_written">已写入</string>
     <string name="nfc_line_erased">已擦除</string>
     <string name="nfc_line_locked">已锁定</string>
-    <string name="nfc_line_password_set">已设密码</string>
+    <string name="nfc_line_password_set">已设置密码</string>
     <string name="nfc_line_password_cleared">已取消密码</string>
-    <string name="nfc_line_mismatch">读回不一致</string>
+    <string name="nfc_line_mismatch">校验不一致</string>
     <string name="nfc_line_readonly">标签只读</string>
-    <string name="nfc_line_too_large">内容太大</string>
+    <string name="nfc_line_too_large">内容过大</string>
     <string name="nfc_line_not_ndef">不支持 NDEF</string>
-    <string name="nfc_line_other_tag">不是同一张</string>
-    <string name="nfc_line_wrong_password">密码不对</string>
-    <string name="nfc_line_password_unsupported">设不了密码</string>
-    <string name="nfc_line_failed">没做成</string>
+    <string name="nfc_line_other_tag">标签不一致</string>
+    <string name="nfc_line_wrong_password">密码错误</string>
+    <string name="nfc_line_password_unsupported">不支持设密码</string>
+    <string name="nfc_line_failed">操作失败</string>
 
     <!-- 圆环下面多说一句 -->
-    <string name="nfc_note_other_tag">要贴刚才读的那一张。想改这一张，先读取它。</string>
+    <string name="nfc_note_other_tag">请贴上刚读取的标签；更换标签需重新读\u2060取。</string>
 
     <string-array name="nfc_modes">
         <item>读取</item>
@@ -64,10 +64,10 @@
     <string name="nfc_manage_clear_password">取消密码</string>
     <string name="nfc_manage_erase">擦除内容</string>
     <string name="nfc_manage_lock">锁成只读</string>
-    <string name="nfc_manage_erase_confirm">标签上的内容会全部清掉，不能撤销。</string>
-    <string name="nfc_manage_lock_confirm">锁定以后，这张标签再也不能写入、擦除，也不能解锁。</string>
-    <string name="nfc_manage_password_warning">设了密码，别人能读，但改不了内容。忘了密码，你自己也改不了。</string>
-    <string name="nfc_manage_password_clear_text">填上设密码时用的那 4 个字符。别的软件设的，也可以填 8 位十六进制。</string>
+    <string name="nfc_manage_erase_confirm">标签内容将全部清除，无法撤\u2060销。</string>
+    <string name="nfc_manage_lock_confirm">锁定后，此标签将永久无法写入、擦除或解\u2060锁。</string>
+    <string name="nfc_manage_password_warning">设置密码后，标签可读取但不可修改。忘记密码将无法再修\u2060改。</string>
+    <string name="nfc_manage_password_clear_text">输入设置时的 4\u00A0个字符；其他应用设置的密码可输入 8\u00A0位十六进\u2060制。</string>
     <string name="nfc_manage_password_hint">4 个字母或数字</string>
 
     <!-- 读取 -->
@@ -85,7 +85,7 @@
     <string name="nfc_bytes">%1$d\u00A0字节</string>
     <!-- 已用多少、一共多少 -->
     <string name="nfc_bytes_of">%1$d / %2$d\u00A0字节</string>
-    <string name="nfc_records_incomplete">内容没读完，标签在读取时移开了。</string>
+    <string name="nfc_records_incomplete">标签提前移开，内容未读完。</string>
     <string name="nfc_record_text">文本</string>
     <string name="nfc_record_uri">网址</string>
     <string name="nfc_record_poster">智能海报</string>
@@ -96,10 +96,10 @@
     <string name="nfc_record_unknown">未知内容</string>
 
     <!-- 写入 -->
-    <string name="nfc_write_over_capacity">比上次读到的标签容量大，那张标签写不下</string>
-    <string name="nfc_write_ok_unverified">已写入，但没能读回确认。</string>
-    <string name="nfc_write_ok_mismatch">读回的内容和要写的不一致，请重新写入。</string>
-    <string name="nfc_write_too_large">需要 %1$d\u00A0字节，标签只有 %2$d\u00A0字节。</string>
+    <string name="nfc_write_over_capacity">超出上次所读标签的容量</string>
+    <string name="nfc_write_ok_unverified">已写入，但未能读回校验。</string>
+    <string name="nfc_write_ok_mismatch">读回内容不一致，请重新写\u2060入。</string>
+    <string name="nfc_write_too_large">需要 %1$d\u00A0字节，标签容量为 %2$d\u00A0字\u2060节。</string>
 
     <!-- 交通卡 -->
     <string name="nfc_transit_tx_title">最近交易</string>

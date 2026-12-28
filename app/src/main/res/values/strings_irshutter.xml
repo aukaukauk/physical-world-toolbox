@@ -11,12 +11,12 @@
     <string name="irshutter_info_failure">手机没有红外头；相机没有红外接收窗（很多新机型取消了）；没打开遥控模式，或者相机休眠、遥控待机超时退出了；本机发不出这个牌子的载波（佳能约 32.7\u00A0kHz）；没对准、太远、阳光直射接收窗。快门码来自公开资料，没有在每款相机上验证；手机收不到相机的回应，张数是发出去的次数。</string>
 
     <!-- 没有红外头 -->
-    <string name="irshutter_no_emitter">这台手机没有红外发射头，发不出快门信号。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
+    <string name="irshutter_no_emitter">本机缺少红外发射头，无法使\u2060用。</string>
 
     <!-- 读数区 -->
     <string name="irshutter_unit_seconds">秒</string>
     <string name="irshutter_taken_description">已拍 %1$d\u00A0张</string>
-    <string name="irshutter_stopped_background">页面离开了前台，已停止。</string>
+    <string name="irshutter_stopped_background">已转入后台，拍摄停止。</string>
 
     <!-- 相机 -->
     <string name="irshutter_command_label">指令</string>
@@ -42,11 +42,11 @@
     <string name="irshutter_shots_more">多拍一些</string>
 
     <!-- 能不能发 -->
-    <string name="irshutter_block_no_emitter">本机没有红外发射头。</string>
-    <string name="irshutter_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
-    <string name="irshutter_block_carrier">这个牌子的载波是 %1$s，本机红外头的频段（%2$s）离它太远，挪到最近的频点也偏得太多，发不了。换一个牌子可能就能发。</string>
-    <string name="irshutter_block_invalid">波形有问题：%1$s</string>
-    <string name="irshutter_degraded">本机发不出 %1$s，改用最近的 %2$s 发（偏 %3$s）。相机的接收灵敏度会下降，可能要离得很近，也可能完全没反应。</string>
+    <string name="irshutter_block_no_emitter">本机缺少红外发射头。</string>
+    <string name="irshutter_block_no_ranges">系统未提供红外载波范围，无法发\u2060射。</string>
+    <string name="irshutter_block_carrier">此品牌的载波 %1$s 与本机频段（%2$s）相差过大，无法发射，可尝试其他品\u2060牌。</string>
+    <string name="irshutter_block_invalid">波形无效：%1$s</string>
+    <string name="irshutter_degraded">本机不支持 %1$s 载波，改用 %2$s（偏差 %3$s）。请靠近相机，仍可能无响\u2060应。</string>
     <string name="irshutter_failure">发射失败：%1$s</string>
 
     <!-- 底部按钮 -->

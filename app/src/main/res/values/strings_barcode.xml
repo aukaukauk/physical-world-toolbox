@@ -9,21 +9,21 @@
     <string name="barcode_preview_description">条码预览，内容：%1$s</string>
     <string name="barcode_preview_empty">条码预览：暂无内容</string>
     <string name="barcode_summary_wifi">Wi-Fi：%1$s</string>
-    <string name="barcode_preview_dense">预览过密，扫码请用全屏</string>
+    <string name="barcode_preview_dense">预览过密，请全屏扫码</string>
 
     <!-- 不能生成的原因 -->
     <string name="barcode_issue_empty_text">输入文字或网址</string>
     <string name="barcode_issue_empty_ean">输入 12 或 13 位数字</string>
     <string name="barcode_issue_empty_code128">输入英文、数字或符号</string>
     <string name="barcode_issue_too_long_bytes">内容超出 %1$d\u00A0B 上限</string>
-    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称最多 %1$d\u00A0B</string>
-    <string name="barcode_issue_ean_too_long">EAN-13 只有 %1$d\u00A0位</string>
-    <string name="barcode_issue_code128_too_long">Code 128 最多 %1$d\u00A0个字符</string>
-    <string name="barcode_issue_ean_need">还差 %1$d\u00A0位数字</string>
-    <string name="barcode_issue_ean_check">校验位应为 %1$d，请核对末位</string>
-    <string name="barcode_issue_code128_char">仅支持英文字母、数字和常见符号</string>
+    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称限 %1$d\u00A0B</string>
+    <string name="barcode_issue_ean_too_long">EAN-13 限 %1$d\u00A0位</string>
+    <string name="barcode_issue_code128_too_long">Code 128 限 %1$d\u00A0个字\u2060符</string>
+    <string name="barcode_issue_ean_need">还需 %1$d\u00A0位数字</string>
+    <string name="barcode_issue_ean_check">校验位应为 %1$d</string>
+    <string name="barcode_issue_code128_char">仅支持英文、数字和常见符号</string>
     <string name="barcode_issue_no_ssid">输入 Wi-Fi 名称</string>
-    <string name="barcode_issue_no_password">输入密码，或选「无密码」</string>
+    <string name="barcode_issue_no_password">输入密码，或选择「无密码」</string>
 
     <!-- 类型 -->
     <string-array name="barcode_kinds">
@@ -60,7 +60,7 @@
     <string name="barcode_hint_bytes">已用 %1$d / %2$d\u00A0B</string>
     <string name="barcode_hint_chars">已用 %1$d / %2$d\u00A0个字符</string>
     <string name="barcode_hint_wpa">WPA 密码通常为 8–63 个字符</string>
-    <string name="barcode_hint_thin">线宽仅 %1$d\u00A0px，可能扫不出，建议缩短内容</string>
+    <string name="barcode_hint_thin">线宽仅 %1$d\u00A0px，可能无法识别，建议缩短内\u2060容</string>
 
     <!-- 纠错等级 -->
     <string name="barcode_level_label">纠错</string>

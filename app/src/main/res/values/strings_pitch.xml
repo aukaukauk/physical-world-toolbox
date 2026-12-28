@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 音高（feature/pitch）的文案。资源名用 pitch_ 前缀。 -->
 <resources>
-    <string name="pitch_rationale">音高需要麦克风来听声音。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="pitch_rationale">需要麦克风权限，用于分析音高。仅在本页采集，不录音、不保&#8288;存。</string>
 
     <string name="pitch_show_info">查看说明卡</string>
     <string name="pitch_info_title">说明卡</string>
@@ -13,10 +13,10 @@
     </string-array>
     <string name="pitch_hz">%1$s&#160;Hz</string>
     <string name="pitch_hz_unit">Hz</string>
-    <string name="pitch_status_listening">正在听…</string>
-    <string name="pitch_status_quiet">声音太小</string>
-    <string name="pitch_status_unclear">没有明确的音高</string>
-    <string name="pitch_no_signal">没有收到声音信号</string>
+    <string name="pitch_status_listening">正在采集…</string>
+    <string name="pitch_status_quiet">音量过小</string>
+    <string name="pitch_status_unclear">未检测到明确音高</string>
+    <string name="pitch_no_signal">未收到声音信号</string>
     <string name="pitch_reading_description">%1$s，%2$s 赫兹，偏差 %3$s&#160;音分</string>
     <string name="pitch_no_reading_description">没有读数，%1$s</string>
 
@@ -44,7 +44,7 @@
     <string name="pitch_info_failure">和弦、几个人同时说话、环境噪声大时没有明确的音高，辅音、气声和耳语也没有。低音乐器泛音很强时，偶尔会认成高一个八度。系统的降噪处理也可能改变音色。</string>
 
     <!-- 麦克风打不开或中途断了 -->
-    <string name="pitch_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
-    <string name="pitch_mic_stream_error">麦克风的数据中途断了，读数已停止。</string>
+    <string name="pitch_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
+    <string name="pitch_mic_stream_error">麦克风数据中断，读数已停&#8288;止。</string>
     <string name="pitch_mic_retry">重试</string>
 </resources>

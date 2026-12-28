@@ -31,21 +31,21 @@
     <string name="blesim_panel_description">正在模拟的值：%1$s</string>
 
     <!-- 主读数区的一句话，最多六个字 -->
-    <string name="blesim_no_characteristic">没有特征</string>
+    <string name="blesim_no_characteristic">暂无特征</string>
     <string name="blesim_empty_value">空</string>
-    <string name="blesim_failed_large">广播太长</string>
-    <string name="blesim_failed_many">广播已占满</string>
-    <string name="blesim_failed_internal">没能开始</string>
-    <string name="blesim_failed_unsupported">不支持模拟</string>
-    <string name="blesim_failed_permission">没有权限</string>
+    <string name="blesim_failed_large">广播内容过长</string>
+    <string name="blesim_failed_many">广播名额已满</string>
+    <string name="blesim_failed_internal">启动失败</string>
+    <string name="blesim_failed_unsupported">本机不支持模拟</string>
+    <string name="blesim_failed_permission">缺少权限</string>
 
     <!-- 编辑特征 -->
     <string name="blesim_editor">特征</string>
     <string name="blesim_service">服务</string>
     <string name="blesim_characteristic">特征</string>
     <string name="blesim_uuid_hint">FFF0 或完整 UUID</string>
-    <string name="blesim_uuid_bad">UUID 是 4\u00A0位或 32\u00A0位十六进制</string>
-    <string name="blesim_no_property">读、写、通知至少选一个</string>
+    <string name="blesim_uuid_bad">UUID 应为 4\u00A0位或 32\u00A0位十六进\u2060制</string>
+    <string name="blesim_no_property">读、写、通知至少选择一项</string>
     <string name="blesim_save">保存</string>
     <string name="blesim_delete">删除</string>
 

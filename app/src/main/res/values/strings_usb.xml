@@ -20,7 +20,7 @@
     <string name="usb_device_unnamed">USB 设备</string>
     <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
     <string name="usb_none_title">插上设备</string>
-    <string name="usb_unsupported_title">本机接不了 USB 设备</string>
+    <string name="usb_unsupported_title">本机不支持连接 USB 设\u2060备</string>
     <string name="usb_kind_board">开发板</string>
     <string name="usb_kind_board_note">收发串口数据</string>
     <string name="usb_kind_camera">摄像头</string>
@@ -35,7 +35,7 @@
     <!-- 设备列表 -->
     <string name="usb_devices_title">接入的设备</string>
     <string name="usb_devices_count">%1$d\u00A0台</string>
-    <string name="usb_unsupported_message">系统没有声明 USB 主机（OTG）功能，接上的设备这里读不到。模拟器也没有这项功能。</string>
+    <string name="usb_unsupported_message">系统未声明 USB 主机（OTG）功能，无法读取外接设\u2060备。</string>
 
     <!-- 底部按钮 -->
     <string name="usb_action_authorize">授权访问</string>
@@ -100,9 +100,9 @@
     <string name="usb_ep_bulk">批量</string>
     <string name="usb_ep_interrupt">中断</string>
 
-    <string name="usb_note_auth">授权后还能读到 USB 版本、序列号和完整的原始描述符。</string>
-    <string name="usb_note_denied">这台设备没有授权，要用时再点「授权访问」。</string>
-    <string name="usb_note_speed">速度按端点包长推测：Android 不提供设备实际连在什么速度上。最大电流是设备自己声明的，不是实测。</string>
+    <string name="usb_note_auth">授权后可读取 USB 版本、序列号和完整描述\u2060符。</string>
+    <string name="usb_note_denied">此设备未授权，可点击「授权访问」。</string>
+    <string name="usb_note_speed">速度由端点包长推测，最大电流为设备声明值，均非实\u2060测。</string>
 
     <!-- 类代码 -->
     <string name="usb_class_per_interface">由接口决定</string>
@@ -138,15 +138,15 @@
 
     <!-- 串口终端 -->
     <string name="usb_term_title">串口终端</string>
-    <string name="usb_term_empty">还没有收到数据</string>
+    <string name="usb_term_empty">尚未收到数据</string>
     <string name="usb_term_closed">串口没有打开</string>
-    <string name="usb_term_need_auth">先授权访问这台设备，才能打开串口。</string>
-    <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片。这一版只支持 CDC-\u2060ACM，这种芯片要专用驱动，后续版本提供。</string>
+    <string name="usb_term_need_auth">打开串口前需授权访问此设\u2060备。</string>
+    <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片，目前仅支持 CDC-ACM。</string>
     <string name="usb_term_input_text">要发送的文字</string>
     <string name="usb_term_input_hex">十六进制，例如 48 65 6C</string>
     <string name="usb_term_input_description">发送内容</string>
     <string name="usb_term_send">发送</string>
-    <string name="usb_term_hex_invalid">十六进制要两位一组，例如 48 65 6C 或 0x0D,0x0A</string>
+    <string name="usb_term_hex_invalid">十六进制须两位一组，例如 48 65 6C 或 0x0D,0x0A</string>
     <string name="usb_term_counters">收 %1$s · 发 %2$s</string>
     <string name="usb_term_clear">清屏</string>
     <string name="usb_term_expand">全屏显示终端</string>
@@ -164,31 +164,31 @@
     <string name="usb_term_ending_crlf">CR+LF</string>
     <string name="usb_term_event_opened">串口已打开 · %1$s</string>
     <string name="usb_term_event_closed">串口已关闭</string>
-    <string name="usb_term_event_background">转到后台，串口已关闭</string>
+    <string name="usb_term_event_background">转入后台，串口已关闭</string>
     <string name="usb_term_event_lost">设备断开或读取出错，串口已关闭</string>
     <string name="usb_term_event_coding">线路设置改为 %1$s</string>
-    <string name="usb_term_event_coding_rejected">设备没有接受线路设置 %1$s</string>
+    <string name="usb_term_event_coding_rejected">设备拒绝线路设置 %1$s</string>
     <string name="usb_term_event_write_failed">发送失败</string>
-    <string name="usb_term_failed_layout">没找到 CDC-\u2060ACM 的数据接口，打不开。</string>
-    <string name="usb_term_failed_open">系统没能打开这台设备：可能刚被拔掉，或授权已失效。</string>
-    <string name="usb_term_failed_claim">接口被系统驱动或别的应用占着，认领不了。</string>
-    <string name="usb_term_failed_coding">设备拒绝了线路设置。</string>
+    <string name="usb_term_failed_layout">未找到 CDC-ACM 数据接口，无法打\u2060开。</string>
+    <string name="usb_term_failed_open">无法打开此设备，可能已拔出或授权失\u2060效。</string>
+    <string name="usb_term_failed_claim">接口被系统驱动或其他应用占\u2060用。</string>
+    <string name="usb_term_failed_coding">设备拒绝线路设置。</string>
     <string name="usb_term_lost">设备断开或读取出错，串口已关闭。</string>
 
     <!-- UVC 摄像头 -->
     <string name="usb_camera_title">UVC 摄像头</string>
-    <string name="usb_camera_none">系统没有把这个摄像头接成相机，这里看不到画面。有的手机自带外接摄像头支持，插上就能用。</string>
+    <string name="usb_camera_none">系统未将此摄像头识别为相机，无法预\u2060览。</string>
     <string name="usb_camera_name">外接相机 %1$s</string>
     <string name="usb_camera_label_off">预览已关闭</string>
     <string name="usb_camera_label_opening">正在打开摄像头</string>
     <string name="usb_camera_label_live">相机画面</string>
     <string name="usb_camera_mode">%1$d\u00A0×\u00A0%2$d · %3$d\u00A0fps</string>
     <string name="usb_camera_mode_no_fps">%1$d\u00A0×\u00A0%2$d</string>
-    <string name="usb_camera_format_note">画面由系统解码，看不到原始格式是 MJPEG 还是 YUV。</string>
-    <string name="usb_camera_rationale">预览外接摄像头要用相机权限。只在这一页打开预览时使用，不拍照、不保存。</string>
-    <string name="usb_camera_failed_in_use">摄像头被别的应用占用了。</string>
-    <string name="usb_camera_failed_disabled">系统禁用了相机。</string>
-    <string name="usb_camera_failed_disconnected">摄像头断开了。</string>
-    <string name="usb_camera_failed_error">打不开这个摄像头。</string>
+    <string name="usb_camera_format_note">画面由系统解码，无法得知原始格\u2060式。</string>
+    <string name="usb_camera_rationale">需要相机权限，用于预览外接摄像头。仅在预览时使用，不拍照、不保\u2060存。</string>
+    <string name="usb_camera_failed_in_use">摄像头被其他应用占用。</string>
+    <string name="usb_camera_failed_disabled">摄像头已被系统禁用。</string>
+    <string name="usb_camera_failed_disconnected">摄像头已断开。</string>
+    <string name="usb_camera_failed_error">无法打开此摄像头。</string>
     <string name="usb_camera_retry">重试</string>
 </resources>

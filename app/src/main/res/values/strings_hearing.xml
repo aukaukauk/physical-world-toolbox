@@ -6,7 +6,7 @@
     <string name="hearing_close_info">关闭说明卡</string>
 
     <string name="hearing_status_unsupported">本机不支持</string>
-    <string name="hearing_unsupported_text">这台手机没有声音输出，测&#8288;不&#8288;了。</string>
+    <string name="hearing_unsupported_text">本机缺少声音输出，无法使&#8288;用。</string>
     <string name="hearing_ear_left">左耳</string>
     <string name="hearing_ear_right">右耳</string>
 
@@ -15,10 +15,10 @@
     <string name="hearing_hero_testing_description">正在放 %1$s 千赫</string>
     <string name="hearing_hero_done_description">最高听到 %1$s 千赫</string>
 
-    <string name="hearing_line_below">8&#160;kHz 都没听到。先检查音量和耳机，再测一次。</string>
-    <string name="hearing_line_spread">两边差得比较多。如果平时也觉得一边听不清，去做正规的听力检查。</string>
-    <string name="hearing_line_ceiling">到了测试上限。成年人很少能听到这么高，听到的也可能是设备失真带出来的杂音，不一定是这个频率本身。</string>
-    <string name="hearing_route_changed">测试中声音换了输出设备，已中止。前后不是同一副耳机，结果没法比，再测一次。</string>
+    <string name="hearing_line_below">未听到 8&#160;kHz，请检查音量和耳机后重&#8288;测。</string>
+    <string name="hearing_line_spread">两耳差异较大。如平时也有一侧听不清，建议进行专业听力检&#8288;查。</string>
+    <string name="hearing_line_ceiling">已达测试上限。成年人很少能听到此频率，也可能是设备失真产生的杂&#8288;音。</string>
+    <string name="hearing_route_changed">输出设备已变更，测试中止，请重新测&#8288;试。</string>
 
     <string name="hearing_khz">%1$s&#160;kHz</string>
     <string name="hearing_below_floor">&lt;&#160;8.0&#160;kHz</string>

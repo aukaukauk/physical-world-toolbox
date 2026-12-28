@@ -13,20 +13,20 @@ private val wordPattern = Regex("[0-9A-Fa-f]{4}")
  */
 fun parsePronto(text: String): IrPattern {
     val words = text.trim().split(Regex("[\\s\\p{Z}]+"))
-    require(words.size >= 4) { "Pronto 头部应有四个十六进制字" }
+    require(words.size >= 4) { "头部应为四个十六进制字" }
     val values = words.mapIndexed { index, word ->
-        require(wordPattern.matches(word)) { "Pronto 第 ${index + 1} 个字应为四位十六进制数" }
+        require(wordPattern.matches(word)) { "第 ${index + 1} 个字应为四位十六进制数" }
         word.toInt(16)
     }
-    require(values[0] == 0) { "只支持 0000 调制学习码" }
-    require(values[1] != 0) { "Pronto 载波分频值必须大于零" }
+    require(values[0] == 0) { "仅支持 0000 开头的学习码" }
+    require(values[1] != 0) { "载波分频值须大于零" }
     val count = 2 * (values[2] + values[3])
-    require(count != 0) { "Pronto 首次段和重复段均为空" }
-    require(values.size - 4 == count) { "Pronto 头部声明 $count 段时长，实际为 ${values.size - 4} 段" }
+    require(count != 0) { "没有脉冲数据" }
+    require(values.size - 4 == count) { "头部声明 $count 段，实际 ${values.size - 4} 段" }
     val period = PRONTO_TICK_US * values[1]
     val durations = IntArray(count) { i ->
         val micros = (values[i + 4] * period).roundToInt()
-        require(micros > 0) { "Pronto 第 ${i + 5} 个字的时长不足一微秒" }
+        require(micros > 0) { "第 ${i + 5} 个字的时长不足 1 微秒" }
         micros
     }
     return IrPattern((1_000_000.0 / period).roundToInt(), durations)

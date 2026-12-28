@@ -10,7 +10,7 @@
     <string name="level_status_level">已水平</string>
     <string name="level_status_waiting">等待读数</string>
     <string name="level_status_out_of_range">超出范围</string>
-    <string name="level_too_steep">手机太陡了\n平放模式只测 ±45° 以内，请把手机放平</string>
+    <string name="level_too_steep">倾角过大\n平放模式量程 ±45°，请放平手机</string>
     <string name="level_stage_description">水平仪仪表：气泡偏向较高的一边</string>
 
     <string name="level_tilt">倾角</string>
@@ -20,7 +20,7 @@
     <string name="level_source_label">数据源</string>
     <string name="level_source_gravity">加速度计 · 重力分量。倾角小于 0.5° 时判定为水平。</string>
     <string name="level_source_accelerometer">加速度计（本机没有重力传感器，读数做了轻度平滑，晃动时会偏）。倾角小于 0.5° 时判定为水平。</string>
-    <string name="level_no_sensor">本机没有加速度计，也没有重力传感器，水平仪无法使用。</string>
+    <string name="level_no_sensor">本机缺少加速度计和重力传感器，无法使\u2060用。</string>
 
     <string name="level_hold">锁定读数</string>
     <string name="level_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>

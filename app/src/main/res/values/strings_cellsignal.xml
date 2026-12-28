@@ -4,11 +4,11 @@
     <string name="cellsignal_show_info">查看说明卡</string>
     <string name="cellsignal_info_title">说明卡</string>
     <string name="cellsignal_close_info">关闭说明卡</string>
-    <string name="cellsignal_rationale">看各张卡的服务小区和邻区要读小区信息，系统把它算作位置信息，需要精确位置权限并打开定位。只在这一页打开时使用，不记录经纬度；点「录制」时记录里会有服务小区的 PCI 和信道号。信号强度不需要这个权限。</string>
+    <string name="cellsignal_rationale">需要精确位置权限并开启定位，用于读取小区信息；信号强度无需此权限。仅在本页使用，不记录经纬度；录制时会保存服务小区的 PCI 和信道\u2060号。</string>
 
-    <string name="cellsignal_absent">这台设备没有蜂窝网络模块。</string>
+    <string name="cellsignal_absent">本机缺少蜂窝网络模块，无法使\u2060用。</string>
     <string name="cellsignal_airplane_title">飞行模式</string>
-    <string name="cellsignal_no_sim_title">没有 SIM 卡</string>
+    <string name="cellsignal_no_sim_title">无 SIM 卡</string>
     <string name="cellsignal_no_service_title">无服务</string>
     <string name="cellsignal_hero_description">%1$s %2$s\u00A0dBm，信号 %3$d\u00A0格</string>
 
@@ -52,7 +52,7 @@
     <string name="cellsignal_chart_now">现在</string>
     <string name="cellsignal_chart_description">%1$s 最近 60\u00A0秒的变化曲线</string>
 
-    <string name="cellsignal_cells_location_off">系统定位关着，读不到小区信息。</string>
+    <string name="cellsignal_cells_location_off">系统定位已关闭，无法读取小区信\u2060息。</string>
     <string name="cellsignal_sim">SIM %1$d</string>
     <string name="cellsignal_role_serving">服务小区</string>
     <string name="cellsignal_role_secondary">辅小区</string>

@@ -36,13 +36,13 @@
     <string name="flash_stop">停止</string>
     <string name="flash_screen_stop">点击任意处停止</string>
 
-    <string name="flash_in_use">摄像头被占用，闪光灯无法点亮</string>
-    <string name="flash_disabled">摄像头已被系统停用，闪光灯无法点亮</string>
-    <string name="flash_failed">闪光灯没有响应</string>
+    <string name="flash_in_use">摄像头被占用，闪光灯无法使\u2060用</string>
+    <string name="flash_disabled">摄像头已被系统禁用，闪光灯无法使\u2060用</string>
+    <string name="flash_failed">闪光灯无响应</string>
 
     <string name="flash_confirm_title">光敏风险提示</string>
     <string name="flash_confirm_close">取消</string>
-    <string name="flash_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史不要使用，也不要对着人眼闪。点屏幕空白处或按返回键随\u2060时\u2060停\u2060止。</string>
+    <string name="flash_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史者不宜使用，避免直射人眼。点击屏幕空白处或按返回键可随时停\u2060止。</string>
     <string name="flash_confirm_ok">我已了解，开始</string>
     <string name="flash_confirm_dont_remind">不再提醒</string>
 

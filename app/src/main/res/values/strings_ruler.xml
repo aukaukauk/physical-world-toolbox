@@ -12,8 +12,8 @@
 
     <!-- 校准 -->
     <string name="ruler_calibrate">校准</string>
-    <string name="ruler_card_title">放一张银行卡</string>
-    <string name="ruler_card_text">上下拖动，让框和卡一样\u2060大</string>
+    <string name="ruler_card_title">放置一张银行卡</string>
+    <string name="ruler_card_text">上下拖动，使边框与卡片等大</string>
     <string name="ruler_card_description">校准。放一张银行卡，上下拖动，让框和卡一样大</string>
     <string name="ruler_save_calibration">保存</string>
     <string name="ruler_cancel_calibration">取消</string>

@@ -4,12 +4,12 @@
     <string name="wifisignal_show_info">查看说明卡</string>
     <string name="wifisignal_info_title">说明卡</string>
     <string name="wifisignal_close_info">关闭说明卡</string>
-    <string name="wifisignal_rationale">看周围的热点要用 Wi-Fi 扫描结果，系统把它算作位置信息，需要精确位置权限并打开定位。只在这一页打开时使用，不记录位置。</string>
-    <string name="wifisignal_absent">这台设备没有 Wi-Fi。</string>
+    <string name="wifisignal_rationale">需要精确位置权限并开启定位，用于扫描周围热点。仅在本页使用，不记录位\u2060置。</string>
+    <string name="wifisignal_absent">本机缺少 Wi-Fi，无法使\u2060用。</string>
 
     <string name="wifisignal_hero_description">当前连接的信号强度 %1$s\u00A0dBm</string>
-    <string name="wifisignal_off">Wi-Fi 关着</string>
-    <string name="wifisignal_disconnected">没有连接</string>
+    <string name="wifisignal_off">Wi-Fi 已关闭</string>
+    <string name="wifisignal_disconnected">未连接</string>
 
     <string name="wifisignal_channel">信道</string>
     <string name="wifisignal_speed">速率</string>

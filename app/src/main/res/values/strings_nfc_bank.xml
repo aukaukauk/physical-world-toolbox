@@ -9,11 +9,11 @@
     <string name="nfc_bank_pan_description">卡号后四位 %1$s</string>
 
     <!-- 结果 -->
-    <string name="nfc_bank_connect_failed">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
-    <string name="nfc_bank_failed_rejected">在「%1$s」这一步被卡拒绝了（状态字 %2$s），一个支付应用都没选中。</string>
-    <string name="nfc_bank_failed_lost">在「%1$s」这一步卡移开了，一个支付应用都没选中。贴住再试一次。</string>
-    <string name="nfc_bank_problem_rejected">读到「%1$s」这一步被卡拒绝了（状态字 %2$s），其余是之前读到的。</string>
-    <string name="nfc_bank_problem_lost">读到「%1$s」这一步卡移开了，其余是之前读到的。贴住再读一次可以补全。</string>
+    <string name="nfc_bank_connect_failed">连接失败，卡片可能已移开，请贴紧后重\u2060试。</string>
+    <string name="nfc_bank_failed_rejected">「%1$s」被卡片拒绝（状态字 %2$s），未能选中支付应\u2060用。</string>
+    <string name="nfc_bank_failed_lost">「%1$s」时卡片移开，未能选中支付应用，请贴紧后重\u2060试。</string>
+    <string name="nfc_bank_problem_rejected">「%1$s」被卡片拒绝（状态字 %2$s），仅显示此前读到的内\u2060容。</string>
+    <string name="nfc_bank_problem_lost">「%1$s」时卡片移开，仅显示此前读到的内容，重新读取可补\u2060全。</string>
 
     <string name="nfc_bank_key_network">卡组织</string>
     <string name="nfc_bank_key_kind">类型</string>
@@ -54,8 +54,8 @@
     <string name="nfc_bank_step_log">读交易日志</string>
 
 
-    <string name="nfc_bank_log_unreadable">卡里有交易日志，但读不出来。</string>
-    <string name="nfc_bank_log_partial">记录没读全：读日志时卡移开了，读到 %1$d\u00A0条。</string>
+    <string name="nfc_bank_log_unreadable">交易日志无法读取。</string>
+    <string name="nfc_bank_log_partial">读取日志时卡片移开，仅读到 %1$d\u00A0条。</string>
     <string name="nfc_bank_tx_purchase">消费</string>
     <string name="nfc_bank_tx_cash">取现</string>
     <string name="nfc_bank_tx_refund">退货</string>

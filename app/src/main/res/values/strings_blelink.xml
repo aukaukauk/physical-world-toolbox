@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- LinkRoute（蓝牙扫描里连上一台设备）的文案。资源名用 blelink_ 前缀。 -->
 <resources>
-    <string name="blelink_rationale">连接这台设备、读写它的数据需要「附近设备」权限。离开这一页或退到后台就断开。</string>
-    <string name="blelink_absent">这台设备没有低功耗蓝牙。</string>
+    <string name="blelink_rationale">需要「附近设备」权限，用于连接设备和读写数据。离开本页或转入后台即断\u2060开。</string>
+    <string name="blelink_absent">本机缺少低功耗蓝牙，无法使\u2060用。</string>
     <string name="blelink_off">蓝牙已关闭。</string>
     <string name="blelink_open_settings">打开蓝牙设置</string>
 
     <!-- 主读数区的一句话，最多六个字 -->
     <string name="blelink_connecting">正在连接</string>
-    <string name="blelink_empty">没有服务</string>
+    <string name="blelink_empty">无服务</string>
     <string name="blelink_drop_user">已断开</string>
-    <string name="blelink_drop_remote">对方断开</string>
+    <string name="blelink_drop_remote">对方已断开</string>
     <string name="blelink_drop_range">超出范围</string>
     <string name="blelink_drop_timeout">连接超时</string>
-    <string name="blelink_drop_refused">连接不上</string>
-    <string name="blelink_drop_bluetooth">蓝牙已关</string>
-    <string name="blelink_drop_permission">没有权限</string>
+    <string name="blelink_drop_refused">连接失败</string>
+    <string name="blelink_drop_bluetooth">蓝牙已关闭</string>
+    <string name="blelink_drop_permission">缺少权限</string>
     <string name="blelink_drop_code">错误 %1$d</string>
 
     <string name="blelink_subscribe">订阅</string>
@@ -39,11 +39,11 @@
     <string name="blelink_panel_description">%1$s：%2$s</string>
     <string name="blelink_value">值</string>
     <string name="blelink_uuid">UUID</string>
-    <string name="blelink_error_permission">没有权限</string>
-    <string name="blelink_error_pairing">需要先配对</string>
-    <string name="blelink_error_denied">对方不允许</string>
-    <string name="blelink_error_length">长度不对</string>
-    <string name="blelink_error_timeout">没有回应</string>
+    <string name="blelink_error_permission">缺少权限</string>
+    <string name="blelink_error_pairing">需要配对</string>
+    <string name="blelink_error_denied">对方拒绝</string>
+    <string name="blelink_error_length">长度错误</string>
+    <string name="blelink_error_timeout">无响应</string>
     <string name="blelink_error_dropped">连接已断开</string>
     <string name="blelink_error_code">失败，错误 %1$d</string>
     <string name="blelink_error_other">失败</string>
@@ -63,7 +63,7 @@
     <string name="blelink_bond_paired">已配对</string>
     <string name="blelink_log">日志</string>
     <string name="blelink_export">导出</string>
-    <string name="blelink_export_failed">没能导出</string>
+    <string name="blelink_export_failed">导出失败</string>
     <string name="blelink_export_title">蓝牙日志</string>
 
     <!-- 写入 -->
@@ -74,9 +74,9 @@
     <string name="blelink_hint_text">文字</string>
     <string name="blelink_hint_number">0</string>
     <string name="blelink_write_preview">发出 %1$s</string>
-    <string name="blelink_write_bad_hex">只能用 0–9 和 A–F</string>
-    <string name="blelink_write_bad_number">只能填整数</string>
-    <string name="blelink_write_odd">每个字节要两位，还差一位</string>
+    <string name="blelink_write_bad_hex">仅限 0–9 和 A–F</string>
+    <string name="blelink_write_bad_number">仅限整数</string>
+    <string name="blelink_write_odd">每字节需两位，还差一位</string>
     <string name="blelink_write_long">最多 %1$d\u00A0字节</string>
 
     <!-- 日志 -->

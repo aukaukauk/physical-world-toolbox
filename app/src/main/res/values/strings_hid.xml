@@ -12,10 +12,10 @@
     <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。切到别的应用或锁屏，连接就断，回来要重新点「连接」。</string>
     <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。</string>
 
-    <string name="hid_rationale">蓝牙遥控需要「附近设备」权限，用来让你的电脑或平板搜到并连上这台手机。只在这里点了「连接」以后才生效，离开即断开；只发你在这里按的键和运行的脚本。</string>
+    <string name="hid_rationale">需要「附近设备」权限，用于让电脑或平板连接本机。仅在点击「连接」后生效，离开即断开；仅发送本页的按键和脚\u2060本。</string>
 
     <!-- 不能用的几种情况 -->
-    <string name="hid_unsupported_text">这台手机的系统没有开放蓝牙键鼠（HID 设备）功\u2060能。</string>
+    <string name="hid_unsupported_text">本机系统未开放蓝牙键鼠（HID），无法使\u2060用。</string>
     <string name="hid_bluetooth_off_text">蓝牙已关闭</string>
     <string name="hid_open_settings">打开蓝牙设置</string>
 
@@ -30,15 +30,15 @@
     <string name="hid_state_waiting_unnamed">等待主机</string>
     <string name="hid_state_connecting">正在连接 %1$s</string>
     <string name="hid_state_connecting_unnamed">正在连接主机</string>
-    <string name="hid_state_connected">已连到 %1$s</string>
+    <string name="hid_state_connected">已连接 %1$s</string>
     <string name="hid_state_connected_unnamed">已连到主机</string>
     <string name="hid_state_idle">未连接</string>
     <string name="hid_state_registering">正在注册</string>
-    <string name="hid_state_failed">没能开始</string>
+    <string name="hid_state_failed">启动失败</string>
     <string name="hid_state_connecting_short">正在连接</string>
-    <string name="hid_wait_new_host">等设备来连</string>
-    <string name="hid_failed_busy">别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「连\u2060接」。</string>
-    <string name="hid_failed_timeout">系统 5\u00A0秒内没有回应。再点一次「连接」试\u2060试。</string>
+    <string name="hid_wait_new_host">等待设备连接</string>
+    <string name="hid_failed_busy">蓝牙键鼠功能被其他应用占用或被系统收回，请关闭占用的应用后重新连\u2060接。</string>
+    <string name="hid_failed_timeout">系统 5\u00A0秒内未响应，请重新连\u2060接。</string>
 
     <string name="hid_tab_script">脚本</string>
     <string-array name="hid_tabs">
@@ -84,7 +84,7 @@
     <string name="hid_touchpad_hint">触摸板，滑动移动光标，轻点是左键</string>
     <string name="hid_fullscreen">全屏</string>
     <string name="hid_exit_fullscreen">退出全屏</string>
-    <string name="hid_fullscreen_hint">点上面的空白处退出</string>
+    <string name="hid_fullscreen_hint">点击上方空白处退出</string>
     <string-array name="hid_systems">
         <item>Windows</item>
         <item>Mac</item>
@@ -106,8 +106,8 @@
     <!-- 脚本 -->
     <string name="hid_script_run">运行</string>
     <string name="hid_script_continue">继续</string>
-    <string name="hid_script_unknown_line">第 %1$d 行不认识</string>
-    <string name="hid_script_none">还没有脚本</string>
+    <string name="hid_script_unknown_line">第 %1$d\u00A0行无法识别</string>
+    <string name="hid_script_none">暂无脚本</string>
     <string name="hid_script_blank">空的</string>
     <string name="hid_script_skipped">跳过</string>
     <string name="hid_script_partial">部分跳过</string>
@@ -128,12 +128,12 @@
     <string name="hid_script_export">导出文件</string>
     <string name="hid_script_delete">删除</string>
     <string name="hid_script_close">关闭</string>
-    <string name="hid_script_not_text">这个文件不是文字，导入不了。</string>
-    <string name="hid_script_too_big">文件超过 256\u00A0KB，导入不了。</string>
-    <string name="hid_script_unreadable">读不了这个文件。</string>
-    <string name="hid_script_no_picker">这台手机没有文件选择器。</string>
-    <string name="hid_script_not_saved">没能存下来，存储空间可能满了。</string>
-    <string name="hid_script_not_exported">没能导出。</string>
+    <string name="hid_script_not_text">不是文本文件，无法导入。</string>
+    <string name="hid_script_too_big">文件超过 256\u00A0KB 上限，无法导\u2060入。</string>
+    <string name="hid_script_unreadable">无法读取文件。</string>
+    <string name="hid_script_no_picker">本机缺少文件选择器。</string>
+    <string name="hid_script_not_saved">保存失败，存储空间可能不\u2060足。</string>
+    <string name="hid_script_not_exported">导出失败。</string>
 
     <!-- 说明卡「限制」 -->
     <string name="hid_limit">只发你按的键、你写的字和你点了运行的脚本。只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。对方开着相机时，音量加就是快门。</string>

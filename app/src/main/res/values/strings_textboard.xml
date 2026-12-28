@@ -34,7 +34,7 @@
         <item>不用袋子，谢谢</item>
         <item>麻烦在前面路口停一下</item>
     </string-array>
-    <string name="textboard_phrases_empty">还没有常用语。打好一句话，再到这里点「存这句」。</string>
+    <string name="textboard_phrases_empty">暂无常用语。输入一句话后，可在此点击「存这句」。</string>
     <string name="textboard_phrases_back">返回打字</string>
     <string name="textboard_phrase_use">填到输入框</string>
     <string name="textboard_save_phrase">存这句</string>

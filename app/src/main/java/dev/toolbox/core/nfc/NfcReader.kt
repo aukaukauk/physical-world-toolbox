@@ -96,14 +96,14 @@ fun writeNdef(tag: Tag, records: List<NdefRecordData>): NdefWriteResult {
     } catch (_: TagLostException) {
         NdefWriteResult.Failed("写入未完成，标签已移开")
     } catch (_: UnsupportedOperationException) {
-        NdefWriteResult.Failed("当前设备无法使用标签报告的 NFC 技术")
+        NdefWriteResult.Failed("本机不支持此标签的 NFC 技术")
     } catch (_: SecurityException) {
         NdefWriteResult.Failed("系统拒绝访问标签，请重新贴卡")
     } catch (_: FormatException) {
-        NdefWriteResult.Failed("系统无法识别要写入的 NDEF 格式")
+        NdefWriteResult.Failed("无法识别要写入的内容格式")
     } catch (_: NdefFormatException) {
-        NdefWriteResult.Failed("要写入的 NDEF 记录格式有误")
+        NdefWriteResult.Failed("要写入的内容格式错误")
     } catch (_: IOException) {
-        NdefWriteResult.Failed("标签通信或写入失败，请重新贴卡读取并确认内容")
+        NdefWriteResult.Failed("写入失败，请重新读取标签确认内容")
     }
 }
