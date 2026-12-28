@@ -126,9 +126,6 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-    // AR 测量（ARCore）。没有对应硬件 / 服务的手机上显示「本机不支持」
-    implementation(libs.google.arcore)
-
     // 条码生成、二维码传输：二维码和一维码的编码、解码。只用 core，不引入 android 扩展包
     implementation(libs.zxing.core)
 

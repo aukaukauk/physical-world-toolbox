@@ -36,19 +36,15 @@
     <string name="settings_license_font">Space Grotesk</string>
     <string name="settings_license_pinyin">Unihan</string>
     <string name="settings_license_map">Natural Earth</string>
-    <string name="settings_license_arcore">ARCore</string>
     <string name="settings_license_androidx_note">界面、导航和相机</string>
     <string name="settings_license_kotlin_note">语言和协程</string>
     <string name="settings_license_zxing_note">条码与纠错</string>
     <string name="settings_license_font_note">数字字体</string>
     <string name="settings_license_pinyin_note">拼音搜索</string>
     <string name="settings_license_map_note">陆地轮廓</string>
-    <string name="settings_license_arcore_note">AR 测量</string>
     <string name="settings_license_apache">Apache 2.0</string>
     <string name="settings_license_ofl">OFL 1.1</string>
     <string name="settings_license_unicode">Unicode 3.0</string>
     <string name="settings_license_public_domain">公有领域</string>
-    <string name="settings_license_google">Google 条款</string>
-    <string name="settings_arcore_notice">AR 测量通过 Google Play Services for AR（ARCore）运行，由 Google LLC 提供，受 Google 隐私权政策约\u2060束。</string>
     <string name="settings_offline">没有联网权限，数据只存在本\u2060机。</string>
 </resources>

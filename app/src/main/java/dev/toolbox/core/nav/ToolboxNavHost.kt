@@ -22,7 +22,6 @@ import androidx.navigation.navArgument
 import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.feature.actimer.AcousticTimerRoute
 import dev.toolbox.feature.altitude.AltitudeRoute
-import dev.toolbox.feature.armeasure.ArMeasureRoute
 import dev.toolbox.feature.attitude.AttitudeRoute
 import dev.toolbox.feature.audiocheck.AudioCheckRoute
 import dev.toolbox.feature.barcode.BarcodeRoute
@@ -245,7 +244,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         // 综合
         composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.AR_MEASURE) { entry -> ArMeasureRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DICE) { entry -> DiceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NOISE_RNG) { entry -> NoiseRngRoute(nav = rememberNavigator(navController, entry)) }
 

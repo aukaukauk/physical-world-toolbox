@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `54 tools, one per id`() {
-        assertEquals(54, ToolCatalog.all.size)
+    fun `53 tools, one per id`() {
+        assertEquals(53, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -26,7 +26,7 @@ class ToolCatalogTest {
             Category.MOTION to 7,
             Category.POSITION to 7,
             Category.WIRELESS to 9,
-            Category.OTHER to 5,
+            Category.OTHER to 4,
             Category.DEVICE to 6,
         )
         assertEquals(expected, Category.entries.associateWith { ToolCatalog.inCategory(it).size })
@@ -52,9 +52,9 @@ class ToolCatalogTest {
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
         // 无线测距按硬件回到射频
         assertEquals(Category.WIRELESS, category(ToolId.WIFI_RTT))
-        // 综合：屏幕上量的、AR 测量、骰子和噪声随机数
+        // 综合：屏幕上量的、骰子和噪声随机数
         assertEquals(
-            listOf(ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE, ToolId.DICE, ToolId.NOISE_RNG),
+            listOf(ToolId.RULER, ToolId.PROTRACTOR, ToolId.DICE, ToolId.NOISE_RNG),
             ToolCatalog.inCategory(Category.OTHER).map { it.id },
         )
         assertFalse(ToolId.NOISE_RNG in ToolCatalog.inCategory(Category.DEVICE).map { it.id })
@@ -82,10 +82,6 @@ class ToolCatalogTest {
                 section.tools.forEach { assertTrue("$it", AppPermission.MICROPHONE in entryPermissions(it)) }
             }
         }
-        // 随手量这一栏只有 AR 测量要相机权限
-        val handy = ToolCatalog.sections(Category.OTHER).single { it.note == R.string.section_note_other_handy }
-        assertEquals(listOf(ToolId.AR_MEASURE), handy.tools.filter { entryPermissions(it).isNotEmpty() })
-        assertEquals(setOf(AppPermission.CAMERA), entryPermissions(ToolId.AR_MEASURE))
     }
 
     @Test
@@ -134,7 +130,7 @@ class ToolCatalogTest {
         assertEquals(listOf(4, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 3, 2), counts(Category.POSITION))
         assertEquals(listOf(2, 4, 1, 2), counts(Category.WIRELESS))
-        assertEquals(listOf(3, 2), counts(Category.OTHER))
+        assertEquals(listOf(2, 2), counts(Category.OTHER))
         assertEquals(listOf(6), counts(Category.DEVICE))
         // 头部分栏统计：光学、声音
         assertEquals(
@@ -161,7 +157,7 @@ class ToolCatalogTest {
         assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("9 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.POSITION).format(string))
-        assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
+        assertEquals("4 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
 
     @Test

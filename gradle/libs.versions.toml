@@ -8,7 +8,6 @@ lifecycle = "2.11.1"
 navigation = "2.10.2"
 camerax = "1.7.0"
 profileinstaller = "1.4.1"
-arcore = "1.57.0"
 zxing = "3.5.4"
 junit = "4.13.2"
 coroutinesTest = "1.11.0"
@@ -35,7 +34,6 @@ androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.r
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
-google-arcore = { module = "com.google.ar:core", version.ref = "arcore" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-compose-bom ={ module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }

@@ -15,7 +15,7 @@ enum class SkipReason(val label: String) {
     companion object {
         // 只认框架和 core 里取这些东西的入口；页面自己的 ViewModel 类里的纯函数出错仍算失败
         private val viewModelPrefixes = listOf("androidx.lifecycle.ViewModelProvider", "androidx.lifecycle.viewmodel.", "dev.toolbox.core.ViewModelSupportKt", "dev.toolbox.core.AppContainer")
-        private val cameraPrefixes = listOf("androidx.camera.", "android.hardware.camera2.", "com.google.ar.", "dev.toolbox.core.camera.")
+        private val cameraPrefixes = listOf("androidx.camera.", "android.hardware.camera2.", "dev.toolbox.core.camera.")
         private val sensorPrefixes = listOf("android.hardware.SensorManager", "android.hardware.SystemSensorManager", "dev.toolbox.core.source.SensorSource")
         private val servicePrefixes = listOf("android.app.SystemServiceRegistry")
 

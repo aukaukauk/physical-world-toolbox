@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(54, ToolId.entries.size)
+        assertEquals(53, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -144,7 +144,7 @@ class CatalogSearchTest {
     @Test
     fun rangingFindsAllRangingTools() {
         val ranging = setOf(
-            "tool:WIFI_RTT", "tool:AR_MEASURE", "tool:LASER_DISTANCE",
+            "tool:WIFI_RTT", "tool:LASER_DISTANCE",
         )
         for (query in listOf("测距", "ceju")) {
             val ids = index.search(query).map { it.entry.id }
@@ -157,7 +157,7 @@ class CatalogSearchTest {
     @Test
     fun miscAndOtherFindTheOtherToolsCategory() {
         val other = ToolCatalog.inCategory(Category.OTHER).map { "tool:${it.id.name}" }.toSet()
-        assertEquals(5, other.size)
+        assertEquals(4, other.size)
         for (query in listOf("杂项", "其他", "zaxiang")) {
             val ids = index.search(query).map { it.entry.id }
             assertEquals(query, other, ids.take(other.size).toSet())

@@ -159,7 +159,7 @@ private fun CategoryTileV2Preview() {
             }
             ReadingCardRow {
                 CategoryTile("射频", "24 个工具", c.wireless, CategoryIcons.Wireless, {})
-                CategoryTile("综合", "5 个工具", c.other, CategoryIcons.Other, {})
+                CategoryTile("综合", "4 个工具", c.other, CategoryIcons.Other, {})
             }
             CategoryTile("设备本体", "3 个工具", c.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
             CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", c.light, CategoryIcons.Light)

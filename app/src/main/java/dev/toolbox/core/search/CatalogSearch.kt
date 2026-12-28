@@ -29,7 +29,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.RULER -> listOf("尺子", "长度", "刻度尺", "ruler")
     ToolId.PROTRACTOR -> listOf("角度尺", "角尺", "protractor")
     ToolId.LEVEL -> listOf("倾角仪", "气泡水平仪", "水平尺", "level", "inclinometer")
-    ToolId.AR_MEASURE -> listOf("实景测量", "测距", "面积", "AR ruler", "ARCore")
     ToolId.GYRO_ANGLE -> listOf("量角器", "夹角", "陀螺仪量角", "gyro protractor", "angle")
     ToolId.WIFI_RTT -> listOf("无线测距", "测距", "往返时间", "WiFi RTT", "802.11mc")
     ToolId.COMPASS -> listOf("方向", "罗盘", "北", "compass")

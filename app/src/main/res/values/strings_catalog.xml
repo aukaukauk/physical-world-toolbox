@@ -27,7 +27,6 @@
     <string name="section_note_light_measure">用摄像头的工具需要相机权限</string>
     <string name="section_note_sound_measure">需要麦克风权限</string>
     <string name="section_note_motion_measure">计步需要身体活动权限</string>
-    <string name="section_note_other_handy">AR 测量需要相机权限</string>
     <string name="section_gnss_signal">卫星信号</string>
     <string name="section_cell_wifi">蜂窝与 Wi-Fi</string>
     <string name="section_bluetooth">蓝牙</string>
@@ -319,8 +318,6 @@
     <string name="tool_ruler_blurb">量比屏幕短的东西</string>
     <string name="tool_protractor">量角器</string>
     <string name="tool_protractor_blurb">在屏幕上量角度</string>
-    <string name="tool_ar_measure">AR 测量</string>
-    <string name="tool_ar_measure_blurb">距离与面积</string>
     <string name="tool_dice">物理骰子</string>
     <string name="tool_dice_blurb">摇一摇掷骰或抛硬币</string>
     <string name="tool_noise_rng">噪声随机数</string>

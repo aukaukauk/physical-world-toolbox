@@ -55,7 +55,7 @@ class HomeModelTest {
     fun `category tiles come from the catalog`() {
         val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING)
         assertEquals(Category.entries, tiles.map { it.category })
-        assertEquals(listOf(11, 9, 7, 7, 9, 5, 6), tiles.map { it.toolCount })
+        assertEquals(listOf(11, 9, 7, 7, 9, 4, 6), tiles.map { it.toolCount })
     }
 
     @Test
@@ -121,6 +121,17 @@ class HomeModelTest {
         assertEquals(listOf(LiveTile.COMPASS, LiveTile.LEVEL, LiveTile.LIGHT), HomeTiles.put(tiles, 0, LiveTile.COMPASS))
         assertEquals(tiles, HomeTiles.put(tiles, 1, LiveTile.LEVEL))
         assertEquals(tiles, HomeTiles.put(tiles, 3, LiveTile.PRESSURE))
+    }
+
+    @Test
+    fun `a phone with everything offers every reading`() {
+        val everything = HardwareInventory.EVERYTHING
+        assertEquals(LiveTile.entries, LiveTile.available(LiveReadings.candidates(everything).toSet()))
+        val noBattery = HardwareInventory(everything.present - Hardware.BATTERY)
+        assertEquals(
+            LiveTile.entries - LiveTile.BATTERY_LEVEL - LiveTile.BATTERY_TEMPERATURE,
+            LiveTile.available(LiveReadings.candidates(noBattery).toSet()),
+        )
     }
 
     @Test

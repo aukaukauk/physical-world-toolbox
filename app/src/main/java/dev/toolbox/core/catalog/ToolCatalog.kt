@@ -308,18 +308,12 @@ object ToolCatalog {
         ),
 
         // ── 综合 ──
-        // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
+        // 不按传感器归类的：屏幕上的直尺和量角器，掷骰子和随机数
         Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
         // 默认在屏幕上量；「相机量角」时才要相机权限
         Tool(
             ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, OTHER, M,
             optionalPermissions = setOf(CAMERA),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, OTHER, M,
-            permissions = setOf(CAMERA),
-            requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
             implemented = true,
         ),
         Tool(
@@ -476,10 +470,11 @@ object ToolCatalog {
             ),
         ),
         OTHER to listOf(
+            // 量角器的相机是可选的，进页面不要权限
             ToolSection(
-                R.string.section_handy, R.string.section_note_other_handy, null,
+                R.string.section_handy, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE,
+                    ToolId.RULER, ToolId.PROTRACTOR,
                 ),
             ),
             // 噪声随机数的麦克风是可选的，进页面不要权限
@@ -531,7 +526,7 @@ object ToolCatalog {
         )
         POSITION -> listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS)
         WIRELESS -> listOf(DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.BLUETOOTH)
-        // 直尺、量角器、AR 测量不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
+        // 直尺、量角器不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
         OTHER -> emptyList()
         DEVICE -> listOf(DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS)
     }
