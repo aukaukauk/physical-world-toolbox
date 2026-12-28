@@ -788,11 +788,11 @@ private fun TerminalBar(terminal: TerminalUi, onClear: () -> Unit, icon: ImageVe
 
 /** 发送框；没授权、串口出了问题时写一句说明。 */
 @Composable
-private fun TerminalInputArea(state: UsbUiState, field: TextFieldState, onSend: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun TerminalInputArea(state: UsbUiState, field: TextFieldState, onSend: (String) -> Unit, focus: FocusRequester? = null) {
     val typography = ToolboxTheme.typography
     val colors = ToolboxTheme.colors
     if (state.device?.hasPermission == true) {
-        SendRow(state.settings, open = state.serial == SerialStatus.Open, field = field, onSend = onSend, fieldModifier = modifier)
+        SendRow(state.settings, open = state.serial == SerialStatus.Open, field = field, onSend = onSend, focus = focus)
     } else {
         Text(stringResource(R.string.usb_term_need_auth), style = typography.note, color = colors.ink)
     }
@@ -838,7 +838,7 @@ private fun FullTerminal(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TerminalInputArea(state, field, onSend, Modifier.focusRequester(focus))
+                TerminalInputArea(state, field, onSend, focus)
             }
         }
     }
@@ -969,7 +969,7 @@ private fun SendRow(
     open: Boolean,
     field: TextFieldState,
     onSend: (String) -> Unit,
-    fieldModifier: Modifier = Modifier,
+    focus: FocusRequester? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -1008,7 +1008,8 @@ private fun SendRow(
                 cursorBrush = SolidColor(colors.ink),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
                 onKeyboardAction = { send() },
-                modifier = fieldModifier
+                modifier = Modifier
+                    .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
                     .fillMaxWidth()
                     .then(inset)
                     .semantics { contentDescription = description },
