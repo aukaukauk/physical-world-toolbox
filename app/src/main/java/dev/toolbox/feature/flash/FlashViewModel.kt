@@ -168,6 +168,9 @@ class FlashViewModel(
         if (_state.value.hz != before) restartSoon()
     }
 
+    /** 「−」「+」走一步。按当前值算，长按连发时一步都不丢。 */
+    fun step(up: Boolean) = setHz(StrobeMath.step(_state.value.hz, up))
+
     fun selectSpeed(index: Int) {
         if (index == _state.value.speed || index !in FlashUiState.SPEEDS_WPM.indices) return
         _state.update { it.copy(speed = index) }

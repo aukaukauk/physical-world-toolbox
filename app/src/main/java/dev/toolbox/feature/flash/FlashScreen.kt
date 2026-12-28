@@ -2,6 +2,7 @@ package dev.toolbox.feature.flash
 
 import android.view.Display
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -37,8 +38,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +85,6 @@ import dev.toolbox.core.camera.TorchFailure
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
@@ -93,6 +95,9 @@ import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolScaffold
@@ -145,6 +150,7 @@ fun FlashRoute(nav: AppNavigator) {
         onSource = vm::selectSource,
         onSpeed = vm::selectSpeed,
         onHz = vm::setHz,
+        onStep = vm::step,
         onText = vm::setText,
         onConfirm = vm::confirm,
         onCancelConfirm = vm::cancelConfirm,
@@ -180,15 +186,16 @@ fun FlashScreen(
     onSource: (FlashSource) -> Unit,
     onSpeed: (Int) -> Unit,
     onHz: (Double) -> Unit,
+    onStep: (up: Boolean) -> Unit,
     onText: (String) -> Unit,
     onConfirm: (dontRemind: Boolean) -> Unit,
     onCancelConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     pad: NumberPadState = rememberNumberPadState(),
-    initiallyEditingText: Boolean = false,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    var editingText by rememberSaveable { mutableStateOf(initiallyEditingText) }
+    val textFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -216,7 +223,10 @@ fun FlashScreen(
                 state = pad,
                 primary = PadPrimary(
                     text = stringResource(if (state.running) R.string.flash_stop else R.string.flash_start),
-                    onClick = onToggle,
+                    onClick = {
+                        focusManager.clearFocus()
+                        onToggle()
+                    },
                     active = state.running,
                     activeContainerColor = category.container,
                     activeContentColor = colors.ink,
@@ -239,16 +249,6 @@ fun FlashScreen(
                 ),
             )
             ConfirmSheet(visible = state.askingConfirm, accent = category.container, onConfirm = onConfirm, onCancel = onCancelConfirm)
-            TextSheet(
-                visible = editingText,
-                text = state.text,
-                accent = category.container,
-                onDismiss = { editingText = false },
-                onDone = {
-                    onText(it)
-                    editingText = false
-                },
-            )
             AnimatedVisibility(visible = screenRunning, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
                 if (state.mode == FlashMode.STROBE) {
                     ScreenStrobe(running = screenRunning, hz = state.hz, refreshHz = refreshHz, onStop = onStop)
@@ -265,14 +265,12 @@ fun FlashScreen(
                 above = {
                     PanelSwap(target = state.mode, key = { it }, label = "flash-mode") { mode ->
                         when (mode) {
-                            FlashMode.STROBE -> StrobePanel(state.hz, state.maxHz, pad, onHz)
+                            FlashMode.STROBE -> StrobePanel(state.hz, state.maxHz, pad, onHz, onStep)
                             FlashMode.MORSE -> MorsePanel(
                                 message = remember(state.text) { Morse.compose(state.text) },
                                 mark = mark,
-                                onEdit = {
-                                    onStop()
-                                    editingText = true
-                                },
+                                // 换走的那一下点到的不算：输入框也在换走
+                                onEdit = { if (state.mode == FlashMode.MORSE) textFocus.requestFocus() },
                             )
                         }
                     }
@@ -297,29 +295,104 @@ fun FlashScreen(
             selectedIndex = state.mode.ordinal,
             onSelect = {
                 pad.close()
+                focusManager.clearFocus()
                 onMode(FlashMode.entries[it])
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        // 速度排在最后：换到摩斯电码时只在底下多出一行，上面两行不动
-        Column {
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.flash_sources).toList(),
-                selectedIndex = state.source.ordinal,
-                onSelect = { onSource(FlashSource.entries[it]) },
-                modifier = Modifier.fillMaxWidth(),
-                disabledIndices = if (state.hasFlash) emptySet() else setOf(FlashSource.LAMP.ordinal),
-            )
-            ExpandingBelow(visible = state.mode == FlashMode.MORSE, gap = ToolboxDimens.SectionGapCompact) {
-                SegmentedToggle(
-                    labels = stringArrayResource(R.array.flash_speeds).toList(),
-                    selectedIndex = state.speed,
-                    onSelect = onSpeed,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        SegmentedToggle(
+            labels = stringArrayResource(R.array.flash_sources).toList(),
+            selectedIndex = state.source.ordinal,
+            onSelect = { onSource(FlashSource.entries[it]) },
+            modifier = Modifier.fillMaxWidth(),
+            disabledIndices = if (state.hasFlash) emptySet() else setOf(FlashSource.LAMP.ordinal),
+        )
+        // 两种模式各自的东西都在最底下，换模式时上面不动
+        AnimatedContent(targetState = state.mode, transitionSpec = { motion.contentSwap() }, label = "flash-controls") { mode ->
+            when (mode) {
+                FlashMode.STROBE -> StrobeReadings(state)
+                FlashMode.MORSE -> MorseControls(state, textFocus, onText, onSpeed)
             }
         }
     }
+}
+
+/** 频闪的两个读数：现在的光源最快能闪多少，和一个周期多长。 */
+@Composable
+private fun StrobeReadings(state: FlashUiState) {
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.flash_cap),
+            value = stringResource(R.string.flash_hz_value, StrobeMath.format(state.maxHz)),
+            size = ReadingCardSize.Large,
+            valueKind = state.source,
+        )
+        ReadingCard(label = stringResource(R.string.flash_period), value = StrobeMath.formatPeriod(state.hz), size = ReadingCardSize.Large)
+    }
+}
+
+/** 摩斯电码的控件：发送内容和速度。 */
+@Composable
+private fun MorseControls(state: FlashUiState, focus: FocusRequester, onText: (String) -> Unit, onSpeed: (Int) -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+    ) {
+        MorseField(state.text, focus, onText)
+        SegmentedToggle(
+            labels = stringArrayResource(R.array.flash_speeds).toList(),
+            selectedIndex = state.speed,
+            onSelect = onSpeed,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private val FieldHeight = 60.dp
+
+/** 摩斯电码的内容：自动转大写，只收发得出去的字符，边打上面的字母边跟着变。 */
+@Composable
+private fun MorseField(text: String, focus: FocusRequester, onText: (String) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val style = ToolboxTheme.typography.cardTitle
+    val field = rememberTextFieldState(text)
+    val update by rememberUpdatedState(onText)
+    val focusManager = LocalFocusManager.current
+    val description = stringResource(R.string.flash_morse_field)
+    LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { update(it) } }
+    BasicTextField(
+        state = field,
+        inputTransformation = MorseInputTransformation,
+        textStyle = style.copy(color = colors.ink),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        cursorBrush = SolidColor(colors.ink),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = KeyboardType.Ascii,
+            imeAction = ImeAction.Done,
+        ),
+        onKeyboardAction = { focusManager.clearFocus() },
+        // 整块白底都算输入框，点哪都能开始打字
+        decorator = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(ToolboxTheme.shapes.card)
+                    .background(colors.card)
+                    .heightIn(min = FieldHeight)
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (field.text.isEmpty()) Text(stringResource(R.string.flash_morse_hint), style = style, color = colors.inkSecondary)
+                inner()
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focus)
+            .semantics { contentDescription = description },
+    )
 }
 
 /** 光敏提示，第一次开始前弹。 */
@@ -385,67 +458,6 @@ private fun DontRemindRow(checked: Boolean, accent: Color, onCheckedChange: (Boo
             }
         }
         Text(stringResource(R.string.flash_confirm_dont_remind), style = ToolboxTheme.typography.body, color = colors.onInk)
-    }
-}
-
-/** 改摩斯电码的内容：自动转大写，只收发得出去的字符。打开就能打字。 */
-@Composable
-private fun TextSheet(visible: Boolean, text: String, accent: Color, onDismiss: () -> Unit, onDone: (String) -> Unit) {
-    ToolSheet(
-        visible = visible,
-        onDismiss = onDismiss,
-        accentColor = accent,
-        title = stringResource(R.string.flash_morse_title),
-        closeContentDescription = stringResource(R.string.flash_morse_close),
-    ) {
-        val colors = ToolboxTheme.colors
-        val typography = ToolboxTheme.typography
-        val field = rememberTextFieldState(text)
-        val ready = field.text.isNotBlank()
-        val focus = remember { FocusRequester() }
-        val focusManager = LocalFocusManager.current
-        // 收起时键盘一起收，不等卡片走完
-        LaunchedEffect(visible) { if (visible) focus.requestFocus() else focusManager.clearFocus() }
-        val description = stringResource(R.string.flash_morse_title)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.trackOnInk)
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (field.text.isEmpty()) {
-                Text(stringResource(R.string.flash_morse_hint), style = typography.cardTitle, color = colors.onInkSecondary)
-            }
-            BasicTextField(
-                state = field,
-                inputTransformation = MorseInputTransformation,
-                textStyle = typography.cardTitle.copy(color = colors.onInk),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.onInk),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
-                ),
-                onKeyboardAction = { if (ready) onDone(field.text.toString()) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .semantics { contentDescription = description },
-            )
-        }
-        SheetButton(
-            text = stringResource(R.string.flash_morse_done),
-            onClick = { onDone(field.text.toString()) },
-            accentColor = accent,
-            primary = true,
-            enabled = ready,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -520,11 +532,11 @@ private const val HINT_MILLIS = 3_000L
 // ── 预览 ──
 
 @Composable
-private fun FlashPreview(state: FlashUiState, mark: Int = -1, pad: NumberPadState = NumberPadState(), editing: Boolean = false) {
+private fun FlashPreview(state: FlashUiState, mark: Int = -1, pad: NumberPadState = NumberPadState()) {
     ToolboxTheme(reducedMotion = true) {
         FlashScreen(
             state, remember { mutableIntStateOf(mark) }, remember { mutableStateOf(false) }, { 60.0 },
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, pad = pad, initiallyEditingText = editing,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, pad = pad,
         )
     }
 }
@@ -537,9 +549,9 @@ private fun FlashStrobePreview() = FlashPreview(FlashUiState())
 @Composable
 private fun FlashCapPreview() = FlashPreview(FlashUiState(hz = 15.0, running = true))
 
-@Preview(name = "频闪 · 按次/分输入", widthDp = 390, heightDp = 844)
+@Preview(name = "频闪 · 输入频率", widthDp = 390, heightDp = 844)
 @Composable
-private fun FlashRpmPreview() = FlashPreview(FlashUiState(source = FlashSource.SCREEN), pad = NumberPadState(FlashField.RPM, rpmEntry(12.0).digit(1).digit(4).digit(5)))
+private fun FlashTypingPreview() = FlashPreview(FlashUiState(), pad = NumberPadState(HZ_FIELD, hzEntry(12.0).digit(2).digit(4)))
 
 @Preview(name = "摩斯电码 · 正在发", widthDp = 390, heightDp = 844)
 @Composable
@@ -548,10 +560,6 @@ private fun FlashMorsePreview() = FlashPreview(FlashUiState(mode = FlashMode.MOR
 @Preview(name = "摩斯电码 · 放不下", widthDp = 390, heightDp = 844)
 @Composable
 private fun FlashLongPreview() = FlashPreview(FlashUiState(mode = FlashMode.MORSE, text = "HELLO WORLD", running = true), mark = 12)
-
-@Preview(name = "摩斯电码 · 改内容", widthDp = 390, heightDp = 844)
-@Composable
-private fun FlashTextPreview() = FlashPreview(FlashUiState(mode = FlashMode.MORSE), editing = true)
 
 @Preview(name = "摄像头被占用", widthDp = 390, heightDp = 844)
 @Composable

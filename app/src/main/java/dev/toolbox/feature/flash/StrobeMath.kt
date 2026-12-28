@@ -1,6 +1,7 @@
 package dev.toolbox.feature.flash
 
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -26,6 +27,12 @@ internal object StrobeMath {
     /** 取到 0.1 Hz 的格点上。 */
     fun snap(hz: Double): Double = (hz * GRID).roundToLong() / GRID
 
+    /** 「−」「+」走一步：0.1 Hz。不在格点上时先走到旁边的格点。 */
+    fun step(hz: Double, up: Boolean): Double {
+        val k = hz * GRID
+        return (if (up) floor(k + 1e-6) + 1 else ceil(k - 1e-6) - 1) / GRID
+    }
+
     /** 「12.0」「24.17」：在 0.1 格点上写一位小数，否则两位。 */
     fun format(hz: Double): String {
         val onGrid = kotlin.math.abs(hz * GRID - (hz * GRID).roundToLong()) < 1e-6
@@ -33,6 +40,12 @@ internal object StrobeMath {
     }
 
     fun rpm(hz: Double): Int = (hz * 60).roundToInt()
+
+    /** 周期的文字：1 s 以下写毫秒（整数），以上写秒（两位小数）。 */
+    fun formatPeriod(hz: Double): String {
+        val ms = 1000 / hz
+        return if (ms < 1000) "${ms.roundToInt()}\u00A0ms" else String.format(Locale.ROOT, "%.2f\u00A0s", ms / 1000)
+    }
 
     /**
      * 按实测的开关耗时估计闪光灯能跟上的最高频率：一个周期要开、关各一次，每次调用都要在

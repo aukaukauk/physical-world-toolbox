@@ -19,19 +19,19 @@
         <item>快</item>
     </string-array>
 
-    <string name="flash_hz">Hz</string>
-    <string name="flash_rpm">次/分</string>
-    <string name="flash_hz_field">频率，单位赫兹</string>
-    <string name="flash_rpm_field">频率，单位次每分</string>
+    <string name="flash_hz_caption">Hz · %1$d\u00A0次/分</string>
+    <string name="flash_hz_value">%1$s\u00A0Hz</string>
+    <string name="flash_cap">上限</string>
+    <string name="flash_period">周期</string>
+    <string name="flash_slower">调慢</string>
+    <string name="flash_faster">调快</string>
     <string name="flash_ruler">频率刻度</string>
     <string name="flash_ruler_state">%1$s\u00A0赫兹</string>
 
     <string name="flash_morse_description">摩斯电码，发送内容：%1$s</string>
     <string name="flash_morse_edit">修改内容</string>
-    <string name="flash_morse_title">发送内容</string>
-    <string name="flash_morse_close">关闭</string>
+    <string name="flash_morse_field">发送内容</string>
     <string name="flash_morse_hint">字母、数字和常用标点</string>
-    <string name="flash_morse_done">完成</string>
 
     <string name="flash_start">开始</string>
     <string name="flash_stop">停止</string>
@@ -48,7 +48,7 @@
     <string name="flash_confirm_dont_remind">不再提醒</string>
 
     <string name="flash_info_does">让后置闪光灯或整块屏幕按节奏亮灭。频闪用来观察风扇、电机等转动的物体：闪烁频率等于每秒转数或它的整数分之一时，物体看起来静止。摩斯电码循环发送一段内容，默认是 SOS，按遇险信号的方式连发，三个字母之间不留间隔。</string>
-    <string name="flash_info_range">频闪 0.5–60\u00A0Hz，亮灭各占一半。拖动刻度调节；点大数字可以直接输入，也可以按次/分输入。闪光灯受开关延迟限制，一般只能到 15\u00A0Hz 左右；屏幕最高到刷新率的一半。摩斯电码支持字母、数字和常用标点，慢、中、快分别是每分钟 5、8、12\u00A0个词。</string>
+    <string name="flash_info_range">频闪 0.5–60\u00A0Hz，亮灭各占一半。拖动刻度或按加减调节，每步 0.1\u00A0Hz；点频率可以直接输入。闪光灯受开关延迟限制，一般只能到 15\u00A0Hz 左右；屏幕最高到刷新率的一半。摩斯电码支持字母、数字和常用标点，慢、中、快分别是每分钟 5、8、12\u00A0个词。</string>
     <string name="flash_info_caution">快速闪光可能诱发光敏性癫痫，有相关病史不要使用，也不要对着人眼闪。离开本页、切到后台或锁屏时立即停止。</string>
     <string name="flash_info_failure">其他应用占用摄像头时闪光灯无法点亮；闪光灯过热时系统会降低亮度或关闭；屏幕掉帧时频闪的节拍会抖动。</string>
 </resources>

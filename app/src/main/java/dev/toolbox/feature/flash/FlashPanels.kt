@@ -7,13 +7,11 @@ import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,12 +49,10 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -65,53 +61,55 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** 主读数区多高：两种模式一样高，换模式时下面的控件不动。 */
-private val PanelHeight = 278.dp
+private val PanelHeight = 318.dp
 
-/** 直接输入频率时，按哪个单位输。 */
-internal enum class FlashField { HZ, RPM }
+/** 数字键盘在输哪个数：这一页只有频率能直接输入。 */
+internal const val HZ_FIELD = "hz"
 
 internal fun hzEntry(hz: Double): NumberEntry = NumberEntry(StrobeMath.format(hz), maxDecimals = 2, maxLength = 5)
-internal fun rpmEntry(hz: Double): NumberEntry = NumberEntry(StrobeMath.rpm(hz).toString(), maxLength = 4)
 
-/** 频闪：上面是频率，下面是可以拖的刻度。点频率可以直接输入，这时刻度的位置换成单位切换。 */
+/**
+ * 频闪：上面是频率，两边「−」「+」一步 0.1 Hz、按住连续走；下面是可以拖的刻度。
+ * 点频率可以直接输入，说明里的次/分跟着输入的数换算；刻度留在原处不动。
+ */
 @Composable
-internal fun StrobePanel(hz: Double, maxHz: Double, pad: NumberPadState, onHz: (Double) -> Unit) {
-    val open = { field: FlashField ->
-        when (field) {
-            FlashField.HZ -> pad.open(field, hzEntry(hz)) { typed -> typed.value?.let(onHz) }
-            FlashField.RPM -> pad.open(field, rpmEntry(hz)) { typed -> typed.value?.let { onHz(it / 60) } }
-        }
-    }
-    val field = (pad.key as? FlashField).takeIf { pad.isOpen }
-    val rpm = field == FlashField.RPM
+internal fun StrobePanel(hz: Double, maxHz: Double, pad: NumberPadState, onHz: (Double) -> Unit, onStep: (up: Boolean) -> Unit) {
+    val entry = pad.entryFor(HZ_FIELD)
     Column(Modifier.fillMaxWidth().height(PanelHeight)) {
-        EditableHeroReading(
+        Spacer(Modifier.height(StepperTop))
+        StepperRow(
             value = StrobeMath.format(hz),
-            unit = stringResource(if (rpm) R.string.flash_rpm else R.string.flash_hz),
-            entry = field?.let(pad::entryFor),
-            onEdit = { open(FlashField.HZ) },
-            description = stringResource(if (rpm) R.string.flash_rpm_field else R.string.flash_hz_field),
-            modifier = Modifier.padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding),
+            caption = stringResource(R.string.flash_hz_caption, StrobeMath.rpm(entry?.value ?: hz)),
+            onDecrement = { onStep(false) },
+            onIncrement = { onStep(true) },
+            modifier = Modifier.padding(horizontal = ToolboxDimens.PanelPadding),
+            canDecrement = hz > StrobeMath.MIN_HZ,
+            canIncrement = hz < maxHz,
+            valueStyle = ToolboxTheme.typography.readingStepperLarge,
+            captionColor = Category.LIGHT_COLOR.color.onContainerSecondary,
+            decrementContentDescription = stringResource(R.string.flash_slower),
+            incrementContentDescription = stringResource(R.string.flash_faster),
+            entry = entry,
+            onValueClick = { pad.open(HZ_FIELD, hzEntry(hz)) { typed -> typed.value?.let(onHz) } },
         )
         Spacer(Modifier.weight(1f))
-        PanelSwap(target = field, key = { it == null }, label = "flash-ruler") { editing ->
-            Box(Modifier.fillMaxWidth().height(RulerHeight), contentAlignment = Alignment.Center) {
-                if (editing == null) {
-                    FrequencyRuler(hz, maxHz, onHz, Modifier.fillMaxSize())
-                } else {
-                    SegmentedToggle(
-                        labels = listOf(stringResource(R.string.flash_hz), stringResource(R.string.flash_rpm)),
-                        selectedIndex = editing.ordinal,
-                        onSelect = { open(FlashField.entries[it]) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = ToolboxDimens.PanelPadding),
-                    )
-                }
-            }
-        }
+        FrequencyRuler(
+            hz = hz,
+            maxHz = maxHz,
+            onHz = {
+                // 输到一半去拖刻度：以拖的为准
+                if (pad.isOpen) pad.close()
+                onHz(it)
+            },
+            modifier = Modifier.fillMaxWidth().height(RulerHeight),
+        )
+        Spacer(Modifier.height(RulerBottom))
     }
 }
 
-private val RulerHeight = 136.dp
+private val StepperTop = 34.dp
+private val RulerHeight = 122.dp
+private val RulerBottom = 24.dp
 private val TickGap = 11.5.dp
 
 /** 一小格是多少 Hz；每 5 格一条长线，每 10 格写一个数。 */
