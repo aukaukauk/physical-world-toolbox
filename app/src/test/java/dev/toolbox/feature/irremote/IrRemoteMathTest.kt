@@ -141,12 +141,23 @@ class IrRemoteMathTest {
     }
 
     @Test
-    fun `every protocol and pronto appear exactly once in the format list`() {
-        val listed = FORMATS
+    fun `every protocol and pronto belong to exactly one tile`() {
+        val listed = CodeSource.entries.flatMap { it.formats }
         val protocols = listed.filterIsInstance<CustomFormat.Protocol>().map { it.protocol }
         assertEquals(IrProtocol.entries.toSet(), protocols.toSet())
         assertEquals(protocols.size, protocols.toSet().size)
         assertEquals(1, listed.count { it == CustomFormat.Pronto })
+        // 只有文件那一块没有格式
+        assertEquals(listOf(CodeSource.FILE), CodeSource.entries.filter { it.formats.isEmpty() })
+    }
+
+    @Test
+    fun `the selected tile follows the format, and the file tile wins in file mode`() {
+        val sony = IrRemoteUiState(custom = CustomCodeInput(protocol = IrProtocol.SONY15))
+        assertEquals(CodeSource.SONY, sony.source)
+        assertEquals(CodeSource.RC, sony.copy(custom = CustomCodeInput(protocol = IrProtocol.RC6_MODE0)).source)
+        assertEquals(CodeSource.PRONTO, sony.copy(pronto = true).source)
+        assertEquals(CodeSource.FILE, sony.copy(mode = IrMode.LIBRARY).source)
     }
 
     @Test

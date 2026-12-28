@@ -4,14 +4,37 @@
     <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
-    <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：「手动」选协议填地址和命令，或者粘贴一段 Pronto 码，填好可以「保存」进文件；「文件」导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发，「编辑」里能改文件名、改键名、删键。底栏的「复制」把上面画的信号写成 Pronto 码复制下来。</string>
+    <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：选一种编码填地址和命令，或者选「Pronto」粘贴一段码，填好可以「保存」进文件；选「文件」导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发，「编辑」里能改文件名、改键名、删键。底栏的「复制」把上面画的信号写成 Pronto 码复制下来。</string>
     <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
     <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。点一下发一次，按住不会连发。</string>
     <string name="irremote_info_failure">手机没有红外头；导入文件里的协议这一版不会发；协议、地址或命令填得不对；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
-    <string-array name="irremote_modes">
-        <item>手动</item>
+    <!-- 六块：码从哪来 -->
+    <string-array name="irremote_sources">
+        <item>NEC</item>
+        <item>三星</item>
+        <item>索尼</item>
+        <item>RC</item>
+        <item>Pronto</item>
         <item>文件</item>
+    </string-array>
+
+    <!-- 细分选项 -->
+    <string name="irremote_sub_format">格式</string>
+    <string-array name="irremote_sub_nec">
+        <item>标准</item>
+        <item>扩展</item>
+    </string-array>
+    <string name="irremote_sub_bits">位数</string>
+    <string-array name="irremote_sub_sony">
+        <item>12</item>
+        <item>15</item>
+        <item>20</item>
+    </string-array>
+    <string name="irremote_sub_version">版本</string>
+    <string-array name="irremote_sub_rc">
+        <item>RC5</item>
+        <item>RC6</item>
     </string-array>
 
     <!-- 没有红外头 -->
@@ -51,12 +74,10 @@
         <item>RC5</item>
         <item>RC6</item>
     </string-array>
-    <string name="irremote_encode_description">编码</string>
     <string name="irremote_address">地址</string>
     <string name="irremote_command">命令</string>
     <string name="irremote_field_invalid_hex">只能填十六进制数字 0–9、A–F</string>
     <string name="irremote_field_invalid_dec">只能填十进制数字 0–9</string>
-    <string name="irremote_field_hint_range">%1$s–%2$s</string>
     <string name="irremote_field_description">%1$s，%2$s</string>
     <string name="irremote_field_error">%1$s%2$s</string>
     <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>

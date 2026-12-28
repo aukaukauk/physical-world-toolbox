@@ -5,7 +5,7 @@ import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
 import java.util.Locale
 
-// 把一个遥控器写回文字：改了键名、删了键、从「手动」存进一个键以后，存着的原文换成重新写出来的这一份。
+// 把一个遥控器写回文字：改了键名、删了键、存进一个自己填的键以后，存着的原文换成重新写出来的这一份。
 //
 // 写成 Flipper 的 .ir（Filetype: IR signals file，Version: 1），Flipper 能直接读。
 // IRDB 码表来的键在 .ir 里没有对应的写法，写成本应用自己认的 `type: irdb` 一段（Flipper 读到时会跳过这一段），
@@ -56,7 +56,7 @@ fun cleanSignalName(text: String): String? =
     text.replace('\r', ' ').replace('\n', ' ').trim().take(MAX_SIGNAL_NAME).trim().takeIf { it.isNotEmpty() }
 
 /**
- * 「手动」填的码写进文件时用的写法：Flipper 的协议名，地址和命令照 Flipper 的存法。
+ * 自己填的码写进文件时用的写法：Flipper 的协议名，地址和命令照 Flipper 的存法。
  * 读回来按 [flipperWire] 编出的波形和「手动」发的一样。
  */
 fun IrCode.toSignalBody(): SignalBody.Parsed {

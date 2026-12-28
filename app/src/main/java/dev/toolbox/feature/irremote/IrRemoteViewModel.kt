@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * 码从哪来：导入的遥控器文件，或者自己填的码（按协议填地址和命令，或者粘贴 Pronto 码）。顺序就是页面上切换条的顺序。
+ * 码从哪来：自己填的码（按协议填地址和命令，或者粘贴 Pronto 码），或者导入的遥控器文件。
  * 「文件」这一来源的状态和发射在 `feature/irlibrary` 的 ViewModel 里，这里只记住选的是它。
  */
 enum class IrMode { CUSTOM, LIBRARY }
@@ -59,6 +59,9 @@ data class IrRemoteUiState(
     val save: SaveDraft? = null,
 ) {
     val format: CustomFormat get() = if (pronto) CustomFormat.Pronto else CustomFormat.Protocol(custom.protocol)
+
+    /** 六块里选中的是哪一块。 */
+    val source: CodeSource get() = if (mode == IrMode.LIBRARY) CodeSource.FILE else CodeSource.of(format)
 
     val customPattern: IrPattern? by lazy { custom.code?.let { encodeOrNull(it) } }
 
@@ -115,16 +118,30 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
 
     private val queue = SerialQueue<IrPattern>(viewModelScope) { run(it) }
 
-    fun selectMode(mode: IrMode) {
+    /** 每一块上次用的细分（索尼 15 位、RC6）：换出去再换回来还是它。 */
+    private val lastFormats = mutableMapOf<CodeSource, CustomFormat>()
+
+    /** 点了六块里的一块。 */
+    fun selectSource(source: CodeSource) {
+        if (source == _state.value.source) return
+        selectMode(if (source == CodeSource.FILE) IrMode.LIBRARY else IrMode.CUSTOM)
+        val format = lastFormats[source] ?: source.formats.firstOrNull()
+        if (format != null) selectFormat(format)
+    }
+
+    private fun selectMode(mode: IrMode) {
         if (mode == _state.value.mode) return
         stopAll()
         _state.update { it.copy(mode = mode, failure = null) }
     }
 
-    fun selectFormat(format: CustomFormat) = _state.update {
-        when (format) {
-            CustomFormat.Pronto -> it.copy(pronto = true)
-            is CustomFormat.Protocol -> it.copy(pronto = false, custom = it.custom.copy(protocol = format.protocol))
+    fun selectFormat(format: CustomFormat) {
+        lastFormats[CodeSource.of(format)] = format
+        _state.update {
+            when (format) {
+                CustomFormat.Pronto -> it.copy(pronto = true)
+                is CustomFormat.Protocol -> it.copy(pronto = false, custom = it.custom.copy(protocol = format.protocol))
+            }
         }
     }
 
