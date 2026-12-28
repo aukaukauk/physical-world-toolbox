@@ -10,24 +10,8 @@ import kotlin.math.sqrt
 /** 水平仪自己的小计算：置零、判定、气泡落点、读数格式。纯函数。 */
 internal object LevelMath {
 
-    /** 平放模式的量程：总倾角超过它就不给读数。 */
+    /** 平放的量程：总倾角超过它就按立着量（[UprightMath.mode]）。 */
     const val RANGE_DEGREES = 45f
-
-    /**
-     * 「太斜了」的回差：超出 [RANGE_DEGREES] 后要回到这么多度以内才重新给读数。
-     * 读数在 45° 附近抖动时提示不会一直出现、消失。
-     */
-    const val STEEP_HYSTERESIS_DEGREES = 1.5f
-
-    /**
-     * 现在算不算超出量程（「太斜了」）。[wasSteep] 是上一次的判定：没超出时过了 [RANGE_DEGREES] 才算超出，
-     * 已经超出时要回到 [RANGE_DEGREES] − [STEEP_HYSTERESIS_DEGREES] 以内才算回来。NaN 不算超出（和以前一样，读数写「—」）。
-     */
-    fun tooSteep(totalDegrees: Float, wasSteep: Boolean): Boolean {
-        if (totalDegrees.isNaN()) return false
-        val limit = if (wasSteep) RANGE_DEGREES - STEEP_HYSTERESIS_DEGREES else RANGE_DEGREES
-        return totalDegrees > limit
-    }
 
     /**
      * 调平触感的离开阈值：总倾角到这么大才算离开了水平，下次回到水平才再振一下。
