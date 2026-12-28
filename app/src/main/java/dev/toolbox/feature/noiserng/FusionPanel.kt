@@ -123,9 +123,8 @@ private fun Lanes(
     LaunchedEffect(flow, traces) { traces.collect { flow.fill(it) } }
 
     val sources by rememberUpdatedState(state.sources)
-    val flowing = !ToolboxTheme.motion.reduced &&
-        (player.step in FlowingSteps || state.sources.any { it.filling })
-    if (flowing) {
+    // 平时后台也在给下一次攒数据，但不画：结果都出来了还在动，像是没算完
+    if (!ToolboxTheme.motion.reduced && player.step in FlowingSteps) {
         LaunchedEffect(flow, traces) {
             NoiseFlow.run(flow, { traces.value }) { lane ->
                 val source = sources.getOrNull(lane)
@@ -134,7 +133,6 @@ private fun Lanes(
                     player.step == FusionStep.MIX -> if (source == null) FAST_CELLS else 0f
                     source?.active != true -> 0f
                     player.step == FusionStep.GATHER -> GATHER_CELLS
-                    player.step == null && source.filling -> IDLE_CELLS
                     else -> 0f
                 }
             }
@@ -289,7 +287,6 @@ private const val MAX_WINDOW = 0.75f
 
 private const val MAX_FONT_SCALE = 1.12f
 
-/** 噪声格每秒走几格：正在倒进去的最快，页面刚打开自己攒着的最慢。 */
+/** 噪声格每秒走几格：正在倒进去的比采集时快。 */
 private const val FAST_CELLS = 17f
 private const val GATHER_CELLS = 10f
-private const val IDLE_CELLS = 5f
