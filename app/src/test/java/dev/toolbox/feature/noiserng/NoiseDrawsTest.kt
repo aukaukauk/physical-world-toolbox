@@ -1,140 +1,82 @@
 package dev.toolbox.feature.noiserng
 
+import java.math.BigInteger
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NoiseDrawsTest {
+    private fun big(v: Long) = BigInteger.valueOf(v)
+    private val key = BigInteger(256, java.util.Random(1))
 
-    /** 按顺序给出 [patterns]，每次正好 [k] 位。 */
-    private class PatternSource(private val patterns: LongArray, private val k: Int) : BitSource {
-        private var next = 0
-        override val availableBits: Int get() = (patterns.size - next) * k
+    @Test
+    fun `one integer is the key modulo the range`() {
+        val r = DrawRequest.Integer(-5, 5)
+        assertEquals(big(11), r.outcomes)
+        for (k in 0L..30) assertEquals(listOf(k % 11 - 5), NoiseDraws.decode(r, big(k)))
+        assertEquals(listOf((key.mod(big(11))).toLong() - 5), NoiseDraws.decode(r, key))
+    }
 
-        override fun take(bits: Int): Long? {
-            if (bits == 0) return 0
-            assertEquals(k, bits)
-            if (next == patterns.size) return null
-            return patterns[next++]
+    @Test
+    fun `only the remainder by all outcomes matters`() {
+        for (r in listOf(DrawRequest.Integer(1, 9, 3), DrawRequest.Password(6, PasswordCharset.SYMBOLS), DrawRequest.Coin)) {
+            assertEquals(NoiseDraws.decode(r, key.mod(r.outcomes)), NoiseDraws.decode(r, key))
         }
     }
 
     @Test
-    fun `every pattern is accepted at most once and nothing is folded`() {
-        for (n in (1..64) + listOf(100, 1000)) {
-            val k = NoiseDraws.bitsFor(n.toLong())
-            assertEquals((n - 1).toString(2).length.takeIf { n > 1 } ?: 0, k)
-            if (n == 1) continue
-            val source = PatternSource(LongArray(1 shl k) { it.toLong() }, k)
-            val accepted = mutableListOf<Long>()
-            var rejections = 0
-            while (true) {
-                val p = PendingDraw(DrawRequest.Integer(0, n - 1))
-                val done = p.advance(source)
-                rejections += p.rejections
-                if (!done) break
-                accepted += p.result(accepted.size + 1).values.single()
-            }
-            assertEquals((0L until n.toLong()).toList(), accepted)
-            assertEquals((1 shl k) - n, rejections)
+    fun `several integers hit every ordered pick exactly once`() {
+        val r = DrawRequest.Integer(1, 6, 3)
+        assertEquals(big(120), r.outcomes)
+        val all = (0L until 120).map { NoiseDraws.decode(r, big(it)) }
+        assertEquals(120, all.toSet().size)
+        assertTrue(all.all { v -> v.toSet().size == 3 && v.all { it in 1..6 } })
+    }
+
+    @Test
+    fun `how many integers fit`() {
+        assertEquals(1, DrawRequest.Integer.maxCount(7, 7))
+        assertEquals(2, DrawRequest.Integer.maxCount(0, 1))
+        assertEquals(10, DrawRequest.Integer.maxCount(1, 100))
+        // 31 位一个：192 位里放得下 6 个
+        assertEquals(6, DrawRequest.Integer.maxCount(-1_000_000_000, 1_000_000_000))
+        assertTrue(DrawRequest.Integer(-1_000_000_000, 1_000_000_000, 6).outcomes.bitLength() <= NoiseParams.OUTCOME_BITS)
+        assertThrows(IllegalArgumentException::class.java) { DrawRequest.Integer(0, 1, 3) }
+        assertThrows(IllegalArgumentException::class.java) { DrawRequest.Integer(2, 1) }
+    }
+
+    @Test
+    fun `passwords stay inside the size the bound was worked out for`() {
+        for (c in PasswordCharset.entries) {
+            assertTrue(DrawRequest.Password(NoiseParams.PASSWORD_MAX, c).outcomes.bitLength() <= NoiseParams.OUTCOME_BITS)
+            assertEquals(c.chars.length, c.chars.toSet().size)
         }
+        assertTrue(PasswordCharset.SYMBOLS.chars.none { it in "0O1lI" })
     }
 
     @Test
-    fun `a single possibility takes no bits`() {
-        val p = PendingDraw(DrawRequest.Integer(7, 7))
-        assertTrue(p.advance(BitBuffer()))
-        val r = p.result(1)
-        assertEquals(listOf(7L), r.values)
-        assertEquals(0L, r.bitsUsed)
+    fun `a full length key is just the 256 bits`() {
+        val values = NoiseDraws.decode(DrawRequest.Hex(32), key)
+        val back = values.foldRight(BigInteger.ZERO) { v, acc -> acc.shiftLeft(8) + big(v) }
+        assertEquals(key, back)
     }
 
     @Test
-    fun `fair dice from the test bits`() {
-        val source = TestBits.source(240_400) as ArraySource
-        val counts = IntArray(6)
-        var rejections = 0
-        repeat(60_000) {
-            val p = PendingDraw(DrawRequest.Dice(6, 1))
-            assertTrue(p.advance(source))
-            rejections += p.rejections
-            counts[(p.result(it + 1).values.single() - 1).toInt()]++
-        }
-        assertEquals(listOf(9867, 9797, 10018, 10053, 10178, 10087), counts.toList())
-        assertEquals(20_101, rejections)
-        assertEquals(240_303, source.position)
-        val chi2 = counts.sumOf { (it - 10_000.0) * (it - 10_000.0) / 10_000.0 }
-        assertTrue(chi2 < 20.52)
+    fun `reading row by row ends at the result`() {
+        val r = DrawRequest.Integer(1, 100)
+        val k = Bits256.of(Random(8).nextBytes(32))
+        val steps = NoiseDraws.steps(r, k)
+        assertEquals(NoiseDraws.ROWS, steps.size)
+        assertEquals(NoiseDraws.decode(r, k.toBigInteger()), steps.last())
+        // 第一行读完就是前 16 位除以 100 的余数
+        assertEquals(listOf(k.toBigInteger().shiftRight(240).mod(big(100)).toLong() + 1), steps.first())
     }
 
     @Test
-    fun `average bits per draw`() {
-        assertEquals(4.0, NoiseDraws.averageBits(6), 1e-3)
-        assertEquals(8.0, NoiseDraws.averageBits(20), 1e-3)
-        assertEquals(8.96, NoiseDraws.averageBits(100), 1e-3)
-        assertEquals(6.4, NoiseDraws.averageBits(10), 1e-3)
-        assertEquals(5.333, NoiseDraws.averageBits(12), 1e-3)
-        assertEquals(33.286, NoiseDraws.averageBits(2_000_000_001), 1e-3)
-        assertEquals(2.0, NoiseDraws.averageBits(4), 1e-12)
-        assertEquals(3.0, NoiseDraws.averageBits(8), 1e-12)
-        assertEquals(0.0, NoiseDraws.averageBits(1), 0.0)
-        assertEquals(12.0, NoiseDraws.averageBits(DrawRequest.Dice(6, 3)), 1e-3)
-        assertEquals(256.0, NoiseDraws.averageBits(DrawRequest.Hex(32)), 1e-12)
-    }
-
-    private fun block(seed: Int) = ByteArray(NoiseParams.BLOCK_BYTES) { (seed * 31 + it * 7).toByte() }
-
-    @Test
-    fun `a draw waits for bits and finishes when a block arrives`() {
-        val buffer = BitBuffer()
-        buffer.offer(block(1))
-        repeat(254) { buffer.take(1) }
-        assertEquals(2, buffer.availableBits)
-        val p = PendingDraw(DrawRequest.Dice(6, 3))
-        assertFalse(p.advance(buffer))
-        assertEquals(0L, p.bitsUsed)
-        assertEquals(2, buffer.availableBits)
-        assertEquals(7, p.shortfall(buffer.availableBits))
-        buffer.offer(block(2))
-        assertTrue(p.advance(buffer))
-        val values = p.result(1).values
-        assertEquals(3, values.size)
-        assertTrue(values.all { it in 1L..6L })
-    }
-
-    @Test
-    fun `cancelled bits are not reused`() {
-        val buffer = BitBuffer()
-        buffer.offer(block(1))
-        val p = PendingDraw(DrawRequest.Hex(64))
-        assertFalse(p.advance(buffer))
-        assertEquals(256L, p.bitsUsed)
-        p.discard()
-        val second = block(2)
-        buffer.offer(second.copyOf())
-        val q = PendingDraw(DrawRequest.Hex(32))
-        assertTrue(q.advance(buffer))
-        assertEquals(second.map { it.toLong() and 0xFF }, q.result(1).values)
-    }
-
-    @Test
-    fun `coin heads is a one bit`() {
-        val p = PendingDraw(DrawRequest.Coin)
-        assertTrue(p.advance(ArraySource(intArrayOf(1))))
-        assertEquals(listOf(1L), p.result(1).values)
-        assertEquals(1L, p.bitsUsed)
-    }
-
-    @Test
-    fun `integers are offset by the minimum`() {
-        // 跨度 11 → 4 位：先给 15（重抽），再给 3
-        val p = PendingDraw(DrawRequest.Integer(-5, 5))
-        assertTrue(p.advance(ArraySource(intArrayOf(1, 1, 1, 1, 0, 0, 1, 1))))
-        val r = p.result(9)
-        assertEquals(listOf(-2L), r.values)
-        assertEquals(8L, r.bitsUsed)
-        assertEquals(1, r.rejections)
-        assertEquals(9, r.number)
+    fun `coin is the last bit`() {
+        assertEquals(listOf(1L), NoiseDraws.decode(DrawRequest.Coin, big(3)))
+        assertEquals(listOf(0L), NoiseDraws.decode(DrawRequest.Coin, big(4)))
     }
 }

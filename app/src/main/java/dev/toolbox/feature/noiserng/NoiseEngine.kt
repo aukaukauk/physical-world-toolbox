@@ -1,107 +1,36 @@
 package dev.toolbox.feature.noiserng
 
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sqrt
-
-/** 引擎眼里一个源的状态（权限、硬件、打不开这些由界面另外合并）。 */
-enum class EngineSourceState {
-    /** 刚开始、在识别步长，或者第一个窗口还没满。 */
-    PREPARING,
-
-    /** 上一个窗口计入了。 */
-    COUNTING,
-
-    /** 上一个窗口的估计低于检测按的熵。 */
-    LOW_ENTROPY,
-
-    /** 计入中健康检测失败，或上一个窗口里失败过。 */
-    HEALTH_FAILED,
-
-    /** 麦克风窗口里取到的样本全是 0。 */
-    SILENT,
-
-    /** 传感器所有轴的读数都不变；计入中的源好几秒没出一个符号时快照里也报这个。 */
-    FROZEN,
-
-    /** 只观察的源（气压计）窗口合格，但不计入。 */
-    OBSERVING,
-}
-
 /** 送进引擎的一条输入。数组只在 [NoiseEngine.accept] 里读，不留引用。 */
 sealed interface NoiseInput {
     class Mic(val samples: FloatArray, val timestampNanos: Long) : NoiseInput
 
     class Sensor(val source: NoiseSource, val values: FloatArray, val timestampNanos: Long) : NoiseInput
+
+    /** [grid] 是 [CameraGrid.read] 取的一帧。 */
+    class Camera(val grid: ByteArray, val timestampNanos: Long) : NoiseInput
+
+    /** 只掺入的源的一条读数。 */
+    class Extra(val source: NoiseSource, val values: IntArray) : NoiseInput
+
+    /** 没有数据，只让引擎看一眼时间：传感器都停了的时候，抽取也能按时收尾。 */
+    data object Tick : NoiseInput
 }
 
 /**
- * 一个源此刻的样子（不可变）。
+ * 引擎的一次快照（不可变）。
  *
- * @property running 自上次重新开始以来收到过数据。
- * @property estimateMilli 最近一个窗口的每符号估计（千分之一位）。
- * @property noise 最近一个窗口的噪声大小：相邻计数差的标准差 ÷ √2，单位是一个量化步长（麦克风是 LSB）。
- * @property creditedMilli 一共计入了多少（千分之一位，撤销的已减掉）。
- * @property clipShare 麦克风削波跳过的比例。
- * @property frozenLanes 读数不变、不出符号的轴数。
+ * @property running 收到过数据的源。
+ * @property filling 正在往块里攒数据的源。
  */
-class SourceSnapshot(
-    val source: NoiseSource,
-    val state: EngineSourceState,
-    val running: Boolean,
-    val estimateMilli: Int?,
-    val noise: Double?,
-    val creditedMilli: Long,
-    val clipShare: Double?,
-    val frozenLanes: Int,
-)
-
-/** 位图卡看哪一份位。 */
-enum class BitViewKind { RAW, DEBIASED, SHA, SECURE }
-
-/** 原始位、纠偏后看哪个源：选的那个不在运行时退回第一个在运行的。 */
-internal fun viewSourceOf(wanted: NoiseSource?, running: List<NoiseSource>): NoiseSource? =
-    wanted?.takeIf { it in running } ?: running.firstOrNull()
+class NoiseSnapshot(val present: Set<NoiseSource>, val running: Set<NoiseSource>, val filling: Set<NoiseSource>)
 
 /**
- * 引擎的一次快照（不可变，数组都是副本）。
- *
- * @property blocks 一共压出了多少块（缓冲满了丢掉的也算）。
- * @property rateBitsPerSecond 最近 5 秒进了输出缓冲的位数折成每秒（缓冲满了丢掉的块不算，这时是 0）；
- *   重新开始以来还没压出过块时为 null。
- * @property symbols 一共取了多少个符号。
- * @property usedBits 抽取一共从缓冲取了多少位。
- * @property viewSources 正在运行的源：原始位、纠偏后可以选的。
- * @property bitView 拿快照时选的那一份位（见 [NoiseEngine.snapshot]）。
+ * 页面上每个源的几个噪声格：最近的 [NoiseParams.TRACE] 位，下标是 [NoiseSource.ordinal]，还没有数据的源是空数组。
+ * 计入熵的源，画出来的符号不进随机数，看屏幕推不出结果。
  */
-class NoiseSnapshot(
-    val sources: Map<NoiseSource, SourceSnapshot>,
-    val availableBits: Int,
-    val bufferFull: Boolean,
-    val blocks: Long,
-    val rateBitsPerSecond: Double?,
-    val symbols: Long,
-    val creditedMilli: Long,
-    val usedBits: Long,
-    val viewSources: List<NoiseSource>,
-    val bitView: BitView,
-) {
+class NoiseTraces(val bits: List<BooleanArray>) {
     companion object {
-        /** 刚进页面、还没有任何数据时。 */
-        fun initial(present: Set<NoiseSource>) = NoiseSnapshot(
-            sources = present.associateWith {
-                SourceSnapshot(it, EngineSourceState.PREPARING, false, null, null, 0, null, 0)
-            },
-            availableBits = 0,
-            bufferFull = false,
-            blocks = 0,
-            rateBitsPerSecond = null,
-            symbols = 0,
-            creditedMilli = 0,
-            usedBits = 0,
-            viewSources = emptyList(),
-            bitView = BitView.EMPTY,
-        )
+        val EMPTY = NoiseTraces(NoiseSource.entries.map { BooleanArray(0) })
     }
 }
 
@@ -109,86 +38,79 @@ class NoiseSnapshot(
  * 抽取的状态。
  *
  * @property history 最新的在前，最多 [NoiseParams.HISTORY_LIMIT] 条，只在内存里。
- * @property pending 正在等位的那次抽取。
- * @property shortfall 等位时还差多少位。
+ * @property pending 正在采集的那次抽取。
  */
-class DrawState(val history: List<DrawResult>, val pending: DrawRequest?, val shortfall: Int) {
+class DrawState(val history: List<DrawResult>, val pending: DrawRequest?) {
     companion object {
-        val EMPTY = DrawState(emptyList(), null, 0)
+        val EMPTY = DrawState(emptyList(), null)
     }
 }
 
 /** 各源的健康检测门限：按 [NoiseSource.designMilli] 和 α = 2^−30 算一次。 */
 private object Cutoffs {
-    private val rct = NoiseSource.entries.map { HealthCutoffs.rct(it.designMilli, NoiseParams.HEALTH_ALPHA_EXP) }
-    private val apt = NoiseSource.entries.map { HealthCutoffs.apt(it.aptWindow, it.designMilli, NoiseParams.HEALTH_ALPHA_EXP) }
+    private val rct = NoiseSource.counted.associateWith { HealthCutoffs.rct(it.designMilli, NoiseParams.HEALTH_ALPHA_EXP) }
+    private val apt = NoiseSource.counted.associateWith {
+        HealthCutoffs.apt(it.aptWindow, it.designMilli, NoiseParams.HEALTH_ALPHA_EXP)
+    }
 
-    fun rct(source: NoiseSource) = rct[source.ordinal]
+    fun rct(source: NoiseSource) = rct.getValue(source)
 
-    fun apt(source: NoiseSource) = apt[source.ordinal]
+    fun apt(source: NoiseSource) = apt.getValue(source)
 }
 
+/** 采满的一块。[trusted] 是通过了检测、估出来的熵也够；不可信的块按全零算，内容不留。 */
+internal class SealedBlock(val data: ByteArray, val trusted: Boolean)
+
 /**
- * 一个源的流水线：取位 → 每条通道的健康检测 → 窗口 → 估计和判定。计入的窗口交给 [onCounted]；
- * 计入中检测失败时调 [onRevoke] 撤掉这个源在池子里还没出块的计入额（返回撤了多少）。
+ * 一个源的流水线：取位 → 健康检测 → 攒成固定长度的块 → 采满时估计、判定。
  *
- * 窗口缓冲里只有 1–2 位的符号，判定完就清零。
+ * 第几块就是第几块：判定没通过的块照样占着自己的位置，不会偷偷换成后面更好的一块。
+ * 换的话，对手从「换过没有」里能多知道一点，和证明的模型也对不上。
  */
-internal class SourcePipeline(
-    val source: NoiseSource,
-    resolution: Float,
-    private val onCounted: (symbols: ByteArray, lanes: ByteArray, size: Int, creditMilli: Int) -> Unit,
-    private val onRevoke: () -> Long,
-) {
+internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
     private val micTap = if (source == NoiseSource.MIC) MicTap() else null
-    private val sensorTap = if (source == NoiseSource.MIC) null else SensorTap(source.lanes, resolution)
-    private val rct = Array(source.lanes) { RepetitionCountTest(Cutoffs.rct(source)) }
-    private val apt = Array(source.lanes) { AdaptiveProportionTest(source.aptWindow, Cutoffs.apt(source)) }
-    private val symbols = ByteArray(source.windowSize)
-    private val lanes = ByteArray(source.windowSize)
+    private val cameraTap = if (source == NoiseSource.CAMERA) CameraTap() else null
+    private val sensorTap =
+        if (source.counts && micTap == null && cameraTap == null) SensorTap(source.lanes, resolution) else null
+    private val rct = if (source.counts) Array(source.lanes) { RepetitionCountTest(Cutoffs.rct(source)) } else emptyArray()
+    private val apt =
+        if (source.counts) Array(source.lanes) { AdaptiveProportionTest(source.aptWindow, Cutoffs.apt(source)) } else emptyArray()
+
+    private val slots = BlockLayout.of(source)
+    private val sealed = arrayOfNulls<SealedBlock>(slots.size)
+
+    /** 正在攒的块，一个符号一个字节（估计要逐个看）；采满才压紧。 */
+    private val block = ByteArray(source.blockSymbols)
     private var size = 0
-    private var failedInWindow = false
-    private var nonZero = false
+    private var failedInBlock = false
 
-    /** 此前最多 3 个计入窗口的估计。 */
-    private val recent = IntArray(NoiseParams.RECENT_WINDOWS - 1)
-    private var recentCount = 0
+    private val shown = BooleanArray(NoiseParams.TRACE)
+    private var shownCount = 0
 
-    // 噪声大小：每条通道相邻两次计数的差，按窗口累加
-    private val lastCount = LongArray(source.lanes)
-    private val hasLast = BooleanArray(source.lanes)
-    private var diffCount = 0
-    private var diffSum = 0.0
-    private var diffSquares = 0.0
+    /** 按过「生成」了：留给按下以后的那一块可以收了。 */
+    private var pressed = false
 
-    private val vonNeumann = Array(source.lanes) { VonNeumann() }
-    val raw = BitRing()
-    val debiased = BitRing()
-
-    var state = EngineSourceState.PREPARING
-        private set
     var running = false
         private set
-    private var estimateMilli: Int? = null
-    private var noise: Double? = null
-    var creditedMilli = 0L
-        private set
-    var symbolCount = 0L
-        private set
 
-    /** 重新开始以来重复计数检测、适应比例检测各失败了几次（不管当时在不在计入）。 */
-    var rctFailures = 0L
-        private set
-    var aptFailures = 0L
+    /** 重新开始以来取了多少个符号。 */
+    var symbolCount = 0L
         private set
 
     private var since = Long.MIN_VALUE
     private var lastTimestamp = Long.MIN_VALUE
 
-    /** 上一次出符号（或者还在识别步长）时那条输入的时间戳。 */
-    private var lastSymbolNanos = Long.MIN_VALUE
+    /** 下一块放哪儿；都满了，或者剩下的要等按下以后，为 null。 */
+    private val next: BlockSlot?
+        get() = slots.firstOrNull { sealed[it.index] == null && (pressed || !it.afterPress) }
 
-    /** 早于 [sinceNanos] 的、时间戳不比上一条新的输入都丢掉；重放的旧帧、同一帧发两次都不会算两次。 */
+    /** 还在攒、也攒得动：全部读数都不变的传感器不算。 */
+    val filling: Boolean get() = running && source.counts && next != null && sensorTap?.frozen != true
+
+    /** 有通过检测的块。 */
+    val trusted: Boolean get() = sealed.any { it?.trusted == true }
+
+    /** 早于 [since] 的、时间戳不比上一条新的输入都丢掉；重放的旧帧、同一帧发两次都不会算两次。 */
     private fun fresh(timestampNanos: Long): Boolean {
         if (timestampNanos < since || timestampNanos <= lastTimestamp) return false
         lastTimestamp = timestampNanos
@@ -198,383 +120,251 @@ internal class SourcePipeline(
 
     fun acceptMic(samples: FloatArray, timestampNanos: Long) {
         val tap = micTap ?: return
-        if (!fresh(timestampNanos)) return
-        tap.tap(samples) { symbol, count -> onSymbol(0, symbol, count.toLong()) }
+        if (fresh(timestampNanos)) tap.tap(samples) { symbol, _ -> onSymbol(0, symbol) }
+    }
+
+    fun acceptCamera(grid: ByteArray, timestampNanos: Long) {
+        val tap = cameraTap ?: return
+        if (fresh(timestampNanos)) tap.tap(grid) { onSymbol(0, it) }
     }
 
     fun acceptSensor(values: FloatArray, timestampNanos: Long) {
         val tap = sensorTap ?: return
-        if (!fresh(timestampNanos)) return
-        tap.tap(values) { lane, bit, count -> onSymbol(lane, bit, count) }
-        if (tap.steps == null) {
-            // 重新识别后原点可能变了：识别前后两次计数的差不是噪声
-            hasLast.fill(false)
-            // 识别步长时本来就不出符号，不算停住
-            lastSymbolNanos = timestampNanos
-        }
-        if (tap.frozen) {
-            state = EngineSourceState.FROZEN
-        } else if (state == EngineSourceState.FROZEN) {
-            state = EngineSourceState.PREPARING
-        }
+        if (fresh(timestampNanos)) tap.tap(values) { lane, bit, _ -> onSymbol(lane, bit) }
     }
 
-    private fun onSymbol(lane: Int, symbol: Int, count: Long) {
+    /** 只掺入的源：一个字节。写满了折回来接着异或，不丢。 */
+    fun mix(byte: Int) {
+        if (source.counts) return
+        running = true
+        val i = (symbolCount++ % block.size).toInt()
+        block[i] = (block[i].toInt() xor byte).toByte()
+        size = minOf(size + 1, block.size)
+        show(byte and 1 == 1)
+    }
+
+    private fun onSymbol(lane: Int, symbol: Int) {
         symbolCount++
-        lastSymbolNanos = lastTimestamp
-        val bit = symbol and 1
-        raw.add(bit)
-        vonNeumann[lane].add(bit)?.let(debiased::add)
-        if (hasLast[lane]) {
-            val d = (count - lastCount[lane]).toDouble()
-            diffCount++
-            diffSum += d
-            diffSquares += d * d
-        }
-        lastCount[lane] = count
-        hasLast[lane] = true
-        if (count != 0L) nonZero = true
-        // 两种检测对每个符号都跑，包括最后会判「熵不够」的窗口
+        // 两种检测对每个符号都跑，块都攒满了也不停
         val rctFailed = rct[lane].add(symbol)
         val aptFailed = apt[lane].add(symbol)
-        if (rctFailed) rctFailures++
-        if (aptFailed) aptFailures++
-        if (rctFailed || aptFailed) {
-            failedInWindow = true
-            if (state == EngineSourceState.COUNTING) {
-                creditedMilli -= onRevoke()
-                state = EngineSourceState.HEALTH_FAILED
-                recentCount = 0
-            }
+        if (rctFailed || aptFailed) failedInBlock = true
+        if (symbolCount % NoiseParams.SHOWN_EVERY == 0L) {
+            show(symbol and 1 == 1)
+            return
         }
-        symbols[size] = symbol.toByte()
-        lanes[size] = lane.toByte()
-        size++
-        if (size == symbols.size) closeWindow()
+        val slot = next ?: return
+        block[size++] = symbol.toByte()
+        if (size == block.size) seal(slot)
     }
 
-    /** 窗口满了：先看静音，再看估计，再看检测；都过了才计入。 */
-    private fun closeWindow() {
-        noise = if (diffCount >= 2) {
-            val variance = (diffSquares - diffSum * diffSum / diffCount) / (diffCount - 1)
-            sqrt(max(0.0, variance) / 2)
-        } else {
-            null
-        }
-        if (micTap != null && !nonZero) {
-            state = EngineSourceState.SILENT
-            estimateMilli = 0
-            recentCount = 0
-        } else {
-            val h = EntropyEstimate.minEntropyMilli(symbols, size, source.bitsPerSymbol)
-            estimateMilli = h
-            when {
-                h < source.designMilli -> {
-                    state = EngineSourceState.LOW_ENTROPY
-                    recentCount = 0
-                }
-                failedInWindow -> {
-                    state = EngineSourceState.HEALTH_FAILED
-                    recentCount = 0
-                }
-                !source.counts -> state = EngineSourceState.OBSERVING
-                else -> {
-                    var credit = min(source.capMilli, h)
-                    for (i in 0 until recentCount) credit = min(credit, recent[i])
-                    onCounted(symbols, lanes, size, credit)
-                    creditedMilli += credit.toLong() * size
-                    pushRecent(h)
-                    state = EngineSourceState.COUNTING
-                }
-            }
-        }
-        clearWindow()
+    private fun seal(slot: BlockSlot) {
+        val trusted = !failedInBlock &&
+            EntropyEstimate.minEntropyMilli(block, size, source.bitsPerSymbol) >= source.designMilli
+        sealed[slot.index] = SealedBlock(if (trusted) pack() else ByteArray(0), trusted)
+        clearBlock()
     }
 
-    private fun pushRecent(h: Int) {
-        if (recentCount < recent.size) {
-            recent[recentCount++] = h
-        } else {
-            for (i in 1 until recent.size) recent[i - 1] = recent[i]
-            recent[recent.size - 1] = h
+    /** 每个字节里靠前的符号放在高位。 */
+    private fun pack(): ByteArray {
+        val perByte = 8 / source.bitsPerSymbol
+        return ByteArray(source.blockBytes) { n ->
+            var v = 0
+            for (k in 0 until perByte) v = (v shl source.bitsPerSymbol) or block[n * perByte + k].toInt()
+            v.toByte()
         }
     }
 
-    private fun clearWindow() {
-        symbols.fill(0)
-        lanes.fill(0)
+    private fun clearBlock() {
+        block.fill(0)
         size = 0
-        failedInWindow = false
-        nonZero = false
-        diffCount = 0
-        diffSum = 0.0
-        diffSquares = 0.0
+        failedInBlock = false
     }
 
-    /** 重新开始：窗口、检测、步长识别、相位都重来；已计入的数、位环保留。 */
+    private fun show(bit: Boolean) {
+        shown[shownCount++ % shown.size] = bit
+    }
+
+    fun shownBits(): BooleanArray = BooleanArray(minOf(shownCount, shown.size)) {
+        shown[Math.floorMod(shownCount - minOf(shownCount, shown.size) + it, shown.size)]
+    }
+
+    /** 按下「生成」：最后一块从现在开始攒，之前攒了一半的不要了。 */
+    fun press() {
+        pressed = true
+        if (next?.afterPress == true) clearBlock()
+    }
+
+    /** 按固定位置取走这一轮的块，然后开始下一轮。没采满、没通过的不给，按全零算。 */
+    fun takeTo(out: MutableMap<BlockSlot, ByteArray>) {
+        if (source.counts) {
+            for (slot in slots) sealed[slot.index]?.let { if (it.trusted) out[slot] = it.data }
+        } else if (size > 0) {
+            out[slots.single()] = block.copyOf()
+        }
+        nextRound()
+    }
+
+    /** 下一轮从头攒：这一轮的数据不留。取位和健康检测接着跑，不用重新识别步长。 */
+    fun nextRound() {
+        sealed.fill(null)
+        pressed = false
+        clearBlock()
+    }
+
+    /** 重新开始：步长识别、检测、相位都重来，攒着的也清掉。 */
     fun restart(sinceNanos: Long) {
         since = sinceNanos
         lastTimestamp = Long.MIN_VALUE
-        lastSymbolNanos = Long.MIN_VALUE
         running = false
-        state = EngineSourceState.PREPARING
-        estimateMilli = null
-        noise = null
-        recentCount = 0
-        rctFailures = 0
-        aptFailures = 0
+        symbolCount = 0
         micTap?.reset()
+        cameraTap?.reset()
         sensorTap?.reset()
         rct.forEach { it.reset() }
         apt.forEach { it.reset() }
-        vonNeumann.forEach { it.reset() }
-        lastCount.fill(0)
-        hasLast.fill(false)
-        clearWindow()
-    }
-
-    /**
-     * 上一个窗口计入了，可之后 [NoiseParams.STALL_NANOS] 里一个符号也没出：传感器的读数一直和上一条逐位相同
-     * （当成重发整条丢掉），或者麦克风取到的样本全削波。窗口攒不满，[state] 会一直停在「计入中」。
-     * 只比本源自己输入的时间戳；计入中说明重新开始以后出过符号，两个时间戳都是这以后的，不会溢出。
-     */
-    private val stalled: Boolean
-        get() = state == EngineSourceState.COUNTING && lastTimestamp - lastSymbolNanos >= NoiseParams.STALL_NANOS
-
-    /** 停住了就报「读数不变」，[state] 本身不改：来了新符号马上又是「计入中」。 */
-    fun snapshot() = SourceSnapshot(
-        source = source,
-        state = if (stalled) EngineSourceState.FROZEN else state,
-        running = running,
-        estimateMilli = estimateMilli,
-        noise = noise,
-        creditedMilli = creditedMilli,
-        clipShare = micTap?.clipShare,
-        frozenLanes = sensorTap?.steps?.count { it == StepResult.Frozen } ?: 0,
-    )
-
-    fun wipe() {
-        restart(Long.MIN_VALUE)
-        raw.clear()
-        debiased.clear()
-        creditedMilli = 0
-        symbolCount = 0
+        shown.fill(false)
+        shownCount = 0
+        nextRound()
     }
 }
 
 /**
- * 把所有输入串起来：各源的流水线 → 熵池 → SHA-256 → 输出缓冲 → 抽取。只吃数组和数字，不碰 Android。
+ * 把所有输入串起来：各源的流水线各攒各的块 → 抽取时一起取走 → [Fusion] 算出密钥 → [NoiseDraws] 取余。
+ * 只吃数组和数字，不碰 Android。
+ *
+ * 页面一打开就在攒，按下以后只要再采 [NoiseParams.MIN_GATHER_NANOS]。每次抽取把攒的全部取走，两次抽取不共用一个符号。
  *
  * 不是线程安全的，也不挂起：页面把所有调用放在同一个单线程调度器上，天然串行。
  *
- * @param sources 本机有的源和各自系统报的分辨率（麦克风的不用）。
- * @param secureBytes 给「SecureRandom」对照视图取字节；只用在那个视图，不进任何输出。
- * @param onDraw 抽取的状态变了（出结果、开始等位、还差的位数变了、取消）。
+ * @param sources 本机有的源和各自系统报的分辨率（只有运动传感器用）。
+ * @param hash 公开种子的哈希，第一次抽取时才读。
+ * @param secureBytes 系统安全随机数。
+ * @param onDraw 抽取的状态变了（开始采集、出结果）。
  */
 class NoiseEngine(
     sources: Map<NoiseSource, Float>,
+    hash: () -> ToeplitzHash,
     private val secureBytes: (ByteArray) -> Unit,
     private val onDraw: (DrawState) -> Unit = {},
 ) {
-    private val pool = EntropyPool()
-    private val buffer = BitBuffer()
+    private class Gather(val request: DrawRequest, val startNanos: Long)
+
+    private val hash by lazy(LazyThreadSafetyMode.NONE, hash)
+
     private val pipelines: Map<NoiseSource, SourcePipeline> = NoiseSource.entries
         .filter { it in sources }
-        .associateWith { s ->
-            SourcePipeline(
-                source = s,
-                resolution = sources.getValue(s),
-                onCounted = { symbols, lanes, size, credit -> absorb(s, symbols, lanes, size, credit) },
-                onRevoke = { pool.revoke(s) },
-            )
-        }
+        .associateWith { SourcePipeline(it, sources.getValue(it)) }
 
-    /** 当前输入的时间戳：块进缓冲时记下来算速率。 */
-    private var now = 0L
-    private var restartedAt = Long.MIN_VALUE
-    private var blocks = 0L
-
-    /** 重新开始以来压出过块（进没进缓冲都算）：之前速率是 null，之后缓冲满着就是 0。 */
-    private var produced = false
-
-    /** 进了缓冲的块的时刻。 */
-    private val blockTimes = LongArray(BLOCK_TIMES)
-    private var blockTimeCount = 0
-    private var blockTimeNext = 0
-    private val sha = BitRing()
-    private val secure = BitRing()
-    private var usedBits = 0L
-
-    private var pending: PendingDraw? = null
+    private var gather: Gather? = null
     private var history: List<DrawResult> = emptyList()
     private var drawCount = 0
 
-    /** 抽取从这里取位：顺便记下一共用了多少。 */
-    private val bits = object : BitSource {
-        override val availableBits: Int get() = buffer.availableBits
-
-        override fun take(bits: Int): Long? = buffer.take(bits)?.also { usedBits += bits }
+    /** 页面开始收数据时调用：各源从头来；历史和没做完的抽取保留（抽取重新计时）。 */
+    fun restart(nowNanos: Long) {
+        pipelines.values.forEach { it.restart(nowNanos) }
+        gather = gather?.let {
+            pipelines.values.forEach(SourcePipeline::press)
+            Gather(it.request, nowNanos)
+        }
     }
 
-    /** 本机有的源。 */
-    val present: Set<NoiseSource> get() = pipelines.keys
-
-    /** 页面开始收数据时调用：各源从头识别、攒窗口；熵池、缓冲、历史保留。 */
-    fun restart(sinceNanos: Long) {
-        restartedAt = sinceNanos
-        produced = false
-        blockTimeCount = 0
-        blockTimeNext = 0
-        pipelines.values.forEach { it.restart(sinceNanos) }
-    }
-
-    /** 只让一个源重新开始（开关麦克风时）。 */
+    /** 只让一个源重新开始（开关相机、麦克风时）。 */
     fun resetSource(source: NoiseSource, sinceNanos: Long) {
-        pipelines[source]?.restart(sinceNanos)
+        val pipeline = pipelines[source] ?: return
+        pipeline.restart(sinceNanos)
+        if (gather != null) pipeline.press()
     }
 
-    fun accept(input: NoiseInput) = when (input) {
-        is NoiseInput.Mic -> acceptMic(input.samples, input.timestampNanos)
-        is NoiseInput.Sensor -> acceptSensor(input.source, input.values, input.timestampNanos)
-    }
-
-    fun acceptMic(samples: FloatArray, timestampNanos: Long) {
-        now = timestampNanos
-        pipelines[NoiseSource.MIC]?.acceptMic(samples, timestampNanos)
-    }
-
-    fun acceptSensor(source: NoiseSource, values: FloatArray, timestampNanos: Long) {
-        if (source == NoiseSource.MIC) return
-        now = timestampNanos
-        pipelines[source]?.acceptSensor(values, timestampNanos)
-    }
-
-    private fun absorb(source: NoiseSource, symbols: ByteArray, lanes: ByteArray, size: Int, creditMilli: Int) {
-        for (i in 0 until size) {
-            pool.absorb(((source.firstLaneTag + lanes[i]) shl 4) or symbols[i].toInt(), creditMilli, source)
-            if (pool.ready) emitBlock()
+    /** 收一条输入。[nowNanos] 是它到达的时刻：低 8 位掺进「时钟」，也用来给抽取计时。 */
+    fun accept(input: NoiseInput, nowNanos: Long) {
+        when (input) {
+            is NoiseInput.Mic -> pipelines[NoiseSource.MIC]?.acceptMic(input.samples, input.timestampNanos)
+            is NoiseInput.Camera -> pipelines[NoiseSource.CAMERA]?.acceptCamera(input.grid, input.timestampNanos)
+            is NoiseInput.Sensor -> pipelines[input.source]?.acceptSensor(input.values, input.timestampNanos)
+            is NoiseInput.Extra -> pipelines[input.source]?.let { p ->
+                for (v in input.values) for (shift in 24 downTo 0 step 8) p.mix((v ushr shift) and 0xFF)
+            }
+            NoiseInput.Tick -> Unit
         }
+        if (input != NoiseInput.Tick) pipelines[NoiseSource.CLOCK]?.mix((nowNanos and 0xFF).toInt())
+        step(nowNanos)
     }
 
-    private fun emitBlock() {
-        val digest = pool.finish()
-        val out = NoiseBlocks.derive(NoiseBlocks.OUT, digest, blocks)
-        val vis = NoiseBlocks.derive(NoiseBlocks.VIS, digest, blocks)
-        digest.fill(0)
-        blocks++
-        produced = true
-        // 缓冲满了丢掉的块照样算压出来的块，但不是产出：速率只数进了缓冲的
-        if (buffer.offer(out)) {
-            blockTimes[blockTimeNext] = now
-            blockTimeNext = (blockTimeNext + 1) % blockTimes.size
-            if (blockTimeCount < blockTimes.size) blockTimeCount++
-        }
-        sha.addBytes(vis)
-        vis.fill(0)
-        pending?.let { p ->
-            if (p.advance(bits)) complete(p) else onDraw(drawState())
-        }
-    }
-
-    /** 抽一次；已经有一次在等位时不接。 */
-    fun draw(request: DrawRequest): Boolean {
-        if (pending != null) return false
-        val p = PendingDraw(request)
-        if (p.advance(bits)) {
-            complete(p)
-        } else {
-            pending = p
-            onDraw(drawState())
-        }
+    /** 抽一次；已经有一次在采集时不接。 */
+    fun draw(request: DrawRequest, nowNanos: Long): Boolean {
+        if (gather != null) return false
+        gather = Gather(request, nowNanos)
+        pipelines.values.forEach(SourcePipeline::press)
+        onDraw(drawState())
         return true
     }
 
-    /** 取消等位：已经取出的位作废，不放回。 */
-    fun cancelDraw() {
-        val p = pending ?: return
-        p.discard()
-        pending = null
-        onDraw(drawState())
+    private val trustedSources: Set<NoiseSource> get() = pipelines.filterValues { it.trusted }.keys
+
+    private fun step(nowNanos: Long) {
+        val filling = pipelines.values.any { it.filling }
+        val enough = trustedSources.size >= NoiseParams.TRUSTED_SOURCES
+        val g = gather
+        if (g == null) {
+            // 这一轮攒完了，可信的源还是不够：整轮作废重来，不拣着留
+            if (!filling && !enough && pipelines.values.any { it.running && it.source.counts }) {
+                pipelines.values.forEach { if (it.source.counts) it.nextRound() }
+            }
+            return
+        }
+        val elapsed = nowNanos - g.startNanos
+        val done = when {
+            elapsed < NoiseParams.MIN_GATHER_NANOS -> false
+            elapsed >= NoiseParams.MAX_GATHER_NANOS -> true
+            enough -> elapsed >= NoiseParams.SOFT_GATHER_NANOS || pipelines.values.none { it.source.fast && it.filling }
+            else -> !filling
+        }
+        if (done) complete(g)
     }
 
-    private fun complete(p: PendingDraw) {
+    private fun complete(g: Gather) {
+        val trusted = trustedSources
+        val blocks = LinkedHashMap<BlockSlot, ByteArray>()
+        pipelines.values.forEach { it.takeTo(blocks) }
+        val trace = Fusion.run(hash, blocks, secureBytes)
+        blocks.values.forEach { it.fill(0) }
         drawCount++
-        history = (listOf(p.result(drawCount)) + history).take(NoiseParams.HISTORY_LIMIT)
-        pending = null
+        val result = DrawResult(
+            number = drawCount,
+            request = g.request,
+            values = NoiseDraws.decode(g.request, trace.key.toBigInteger()),
+            trusted = trusted,
+            mixed = blocks.keys.mapTo(LinkedHashSet()) { it.source },
+            trace = trace.takeUnless { g.request.mode.secret },
+        )
+        history = (listOf(result) + history).take(NoiseParams.HISTORY_LIMIT)
+        gather = null
         onDraw(drawState())
     }
 
-    fun drawState(): DrawState {
-        val p = pending
-        return DrawState(history, p?.request, p?.shortfall(buffer.availableBits) ?: 0)
-    }
+    fun drawState(): DrawState = DrawState(history, gather?.request)
 
-    /**
-     * 给界面的快照。[nowNanos] 用来算最近 5 秒的速率。
-     *
-     * 位图卡一次只显示一份位，每份都要复制整个环、跑一遍统计，所以只算选中的那一份：[view]，
-     * 原始位、纠偏后再按 [viewSource] 选源（见 [viewSourceOf]）。
-     * 「SecureRandom」视图不管选没选都追加一些字节：切过去时环里已经有够统计的位。
-     */
-    fun snapshot(nowNanos: Long, view: BitViewKind = BitViewKind.RAW, viewSource: NoiseSource? = null): NoiseSnapshot {
-        val extra = ByteArray(NoiseParams.SECURE_BYTES_PER_SNAPSHOT)
-        secureBytes(extra)
-        secure.addBytes(extra)
-        extra.fill(0)
-        val running = pipelines.values.filter { it.running }.map { it.source }
-        val shown = viewSourceOf(viewSource, running)?.let(pipelines::getValue)
-        val bitView = when (view) {
-            BitViewKind.RAW -> shown?.raw?.view()
-            BitViewKind.DEBIASED -> shown?.debiased?.view()
-            BitViewKind.SHA -> sha.view()
-            BitViewKind.SECURE -> secure.view()
-        } ?: BitView.EMPTY
-        return NoiseSnapshot(
-            sources = pipelines.mapValues { it.value.snapshot() },
-            availableBits = buffer.availableBits,
-            bufferFull = buffer.full,
-            blocks = blocks,
-            rateBitsPerSecond = rate(nowNanos),
-            symbols = pipelines.values.sumOf { it.symbolCount },
-            creditedMilli = pipelines.values.sumOf { it.creditedMilli },
-            usedBits = usedBits,
-            viewSources = running,
-            bitView = bitView,
-        )
-    }
+    /** 给界面的快照。 */
+    fun snapshot() = NoiseSnapshot(
+        present = pipelines.keys,
+        running = pipelines.filterValues { it.running }.keys,
+        filling = pipelines.filterValues { it.filling }.keys,
+    )
 
-    private fun rate(nowNanos: Long): Double? {
-        if (!produced) return null
-        val span = min(NoiseParams.RATE_WINDOW_NANOS, max(nowNanos - restartedAt, MIN_RATE_SPAN_NANOS))
-        var n = 0
-        for (i in 0 until blockTimeCount) if (blockTimes[i] > nowNanos - span) n++
-        return n * BLOCK_BITS / (span / 1e9)
-    }
+    /** 页面上的噪声格。 */
+    fun traces() = NoiseTraces(NoiseSource.entries.map { pipelines[it]?.shownBits() ?: BooleanArray(0) })
 
-    /** 熵池里 [source] 还没出块的计入额（测试用）。 */
-    internal fun pendingMilli(source: NoiseSource): Long = pool.pendingOf(source)
+    /** [source] 重新开始以来取了多少个符号（测试用）。 */
+    internal fun symbols(source: NoiseSource): Long = pipelines.getValue(source).symbolCount
 
-    /** [source] 重新开始以来重复计数检测、适应比例检测各失败了几次（测试用）。 */
-    internal fun healthFailures(source: NoiseSource): Pair<Long, Long> =
-        pipelines.getValue(source).let { it.rctFailures to it.aptFailures }
+    /** 现在有可信块的源（测试用）。 */
+    internal fun trustedNow(): Set<NoiseSource> = trustedSources
 
-    /** 离开时清零：缓冲、池子、窗口、位环、历史。 */
+    /** 离开时清零：各源攒着的块、历史。 */
     fun wipe() {
-        pending?.discard()
-        pending = null
+        gather = null
         history = emptyList()
-        pool.wipe()
-        buffer.wipe()
-        sha.clear()
-        secure.clear()
-        blockTimes.fill(0)
-        pipelines.values.forEach { it.wipe() }
-    }
-
-    private companion object {
-        /** 速率按块进缓冲的时刻算；5 秒里最多进这么多块（麦克风满速约 23 块/秒）。 */
-        const val BLOCK_TIMES = 256
-        const val BLOCK_BITS = NoiseParams.BLOCK_BYTES * 8
-        const val MIN_RATE_SPAN_NANOS = 1_000_000_000L
+        pipelines.values.forEach { it.restart(Long.MIN_VALUE) }
     }
 }

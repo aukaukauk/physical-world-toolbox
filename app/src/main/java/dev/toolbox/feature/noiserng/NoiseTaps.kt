@@ -1,47 +1,73 @@
 package dev.toolbox.feature.noiserng
 
+import dev.toolbox.core.camera.PlaneView
 import dev.toolbox.core.catalog.DataSourceId
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 噪声随机数读的五个数据源和各自的固定参数（取值的来由见 [NoiseParams]）。
+ * 随机数页掺进去的全部数据源，顺序也是页面上的顺序（左边从上到下，再右边从上到下）。
  *
- * @property lanes 通道数：麦克风 1 条，三轴传感器每轴 1 条，气压计 1 条。每条通道各有一份健康检测。
- * @property firstLaneTag 第一条通道的编号（1–11，各源不重叠）。进熵池的字节是 `(编号 << 4) | 符号`。
- * @property bitsPerSymbol 每个符号几位：麦克风取样本最低 2 位，传感器取计数的最低 1 位。
- * @property windowSize 攒满这么多个符号做一次估计和判定（传感器三轴的符号按到达顺序交错放在同一个窗口里）。
- * @property designMilli 健康检测门限按的每符号熵（千分之一位）；估计低于它的窗口判「熵不够」。
- * @property capMilli 每符号最多计入多少（千分之一位）；0 表示只观察、不计入。
+ * 前五个噪声大、采得快，每块测过熵，够了才算可信。后面的变化慢，一秒里给不了多少熵，只掺进去、不算数：
+ * 对手要截获的东西多了几样，但不拿它们充数。
+ *
+ * @property dataSource 对应的数据源；相机、触摸、时钟不在数据层里，为 null。
+ * @property lanes 通道数：三轴传感器每轴 1 条，每条通道各有一份健康检测。
+ * @property bitsPerSymbol 每个符号几位：麦克风取样本最低 2 位，相机取前后两帧之差的最低 2 位，传感器取计数的最低 1 位。
+ * @property blockSymbols 一块有多少个符号（三轴的符号按到达顺序交错）。
+ * @property designMilli 每个符号至少要估出多少熵（千分之一位）块才可信，健康检测的门限也按它算；0 表示只掺入。
+ * @property blocks 一次生成里最多用几块。
+ * @property fast 不到半秒就采满一块：最后一块留给按下「生成」以后的数据。
  */
 enum class NoiseSource(
-    val dataSource: DataSourceId,
+    val dataSource: DataSourceId?,
     val lanes: Int,
-    val firstLaneTag: Int,
     val bitsPerSymbol: Int,
-    val windowSize: Int,
+    val blockSymbols: Int,
     val designMilli: Int,
-    val capMilli: Int,
+    val blocks: Int,
+    val fast: Boolean = false,
 ) {
-    MIC(DataSourceId.MICROPHONE, 1, 1, 2, 4096, 500, 1000),
-    ACCELEROMETER(DataSourceId.ACCELEROMETER, 3, 2, 1, 1024, 250, 500),
-    GYROSCOPE(DataSourceId.GYROSCOPE, 3, 5, 1, 1024, 250, 500),
-    MAGNETOMETER(DataSourceId.MAGNETIC_FIELD, 3, 8, 1, 1024, 250, 500),
+    /** 两帧相减去掉画面内容，剩下光子散粒噪声和读出噪声。 */
+    CAMERA(null, 1, 2, 8192, 100, 2, fast = true),
+    MIC(DataSourceId.MICROPHONE, 1, 2, 4096, 500, 2, fast = true),
+    ACCELEROMETER(DataSourceId.ACCELEROMETER, 3, 1, 2048, 250, 2),
+    GYROSCOPE(DataSourceId.GYROSCOPE, 3, 1, 2048, 250, 2),
+    MAGNETOMETER(DataSourceId.MAGNETIC_FIELD, 3, 1, 2048, 250, 2),
+    BAROMETER(DataSourceId.PRESSURE),
+    LIGHT(DataSourceId.LIGHT),
+    PROXIMITY(DataSourceId.PROXIMITY),
+    BATTERY(DataSourceId.BATTERY),
+    WIFI(DataSourceId.WIFI),
+    CELLULAR(DataSourceId.CELLULAR),
 
-    /** 频率低、普遍做 IIR 滤波，相邻读数强相关：只显示它的估计，不计入。 */
-    BAROMETER(DataSourceId.PRESSURE, 1, 11, 1, 1024, 250, 0),
+    /** 手指碰到方格的位置，还有按下按钮的时刻。 */
+    TOUCH(null),
+
+    /** 每条读数到达时系统时钟的零头：线程调度和中断的抖动。 */
+    CLOCK(null),
     ;
 
-    /** 它的熵会不会计入熵池。 */
-    val counts: Boolean get() = capMilli > 0
+    /** 只掺入的源：一个符号就是一个字节，写满了折回来接着异或。 */
+    constructor(dataSource: DataSourceId?) : this(dataSource, 1, 8, NoiseParams.EXTRA_BLOCK_BYTES, 0, 1)
+
+    /** 它的块能不能算可信。 */
+    val counts: Boolean get() = designMilli > 0
+
+    /** 一块占多少字节。 */
+    val blockBytes: Int get() = blockSymbols * bitsPerSymbol / 8
 
     /** 健康检测用的窗口：二值符号 1024，非二值 512（SP 800-90B §4.4.2）。 */
     val aptWindow: Int get() = if (bitsPerSymbol == 1) NoiseParams.APT_WINDOW_BINARY else NoiseParams.APT_WINDOW_NON_BINARY
+
+    companion object {
+        val counted: List<NoiseSource> = entries.filter { it.counts }
+    }
 }
 
 /**
- * 处理链上的常量。门限、估计、压缩的精确值有单元测试锁着，改这里要同时改测试。
+ * 处理链上的常量。门限和估计的精确值有单元测试锁着，改这里要同时改测试。
  */
 object NoiseParams {
     /** 麦克风每隔几个样本取一个（48 kHz → 每秒 12000 个，低于 16 kHz）。 */
@@ -53,11 +79,8 @@ object NoiseParams {
     /** |样本| 到这个值当作削波，跳过不出符号。 */
     const val MIC_CLIP = 32767
 
-    /** 削波比例按多少个取到的位置算一次。 */
-    const val MIC_CLIP_WINDOW = 4096
-
     /** 每个传感器先收这么多条读数识别量化步长。 */
-    const val STEP_TRAINING = 256
+    const val STEP_TRAINING = 128
 
     /** 离最近的整数格这么近（以步长计）算落在格子上。 */
     const val ON_GRID_TOLERANCE = 0.05
@@ -78,47 +101,42 @@ object NoiseParams {
     const val APT_WINDOW_BINARY = 1024
     const val APT_WINDOW_NON_BINARY = 512
 
-    /** 计入额取本窗口和此前最多几个计入窗口的估计里最小的。 */
-    const val RECENT_WINDOWS = 4
-
     /** 熵估计置信上界用的 z 值（99%，SP 800-90B §6.3）。 */
     const val Z_ALPHA = 2.576
 
     /** 滞后预测看多远（SP 800-90B §6.3.8 的 D）。 */
     const val LAG_DEPTH = 128
 
-    /** 熵池攒够这么多（千分之一位，即 512 位）出一块 256 位：输入熵是输出的两倍。 */
-    const val POOL_CREDIT_MILLI = 512_000
+    /** 每块可信数据至少要有多少熵（位）：证明的前提。各源的 `designMilli × blockSymbols` 都不低于它。 */
+    const val BLOCK_ENTROPY_BITS = 512
 
-    /** 一块输出的字节数（SHA-256）。 */
-    const val BLOCK_BYTES = 32
+    /** 至少几个不同的传感器有可信的块，结果才算有传感器这道保险：整个截获其中一个，还剩一个。 */
+    const val TRUSTED_SOURCES = 2
 
-    /** 输出缓冲：64 块，16384 位。 */
-    const val BUFFER_BYTES = 2048
+    /** 按下以后至少采这么久，动画走得完，也给相机、麦克风采满一块新的。 */
+    const val MIN_GATHER_NANOS = 900_000_000L
 
-    /** 「产出」速率按最近这么长时间算。 */
-    const val RATE_WINDOW_NANOS = 5_000_000_000L
+    /** 可信的源够了，就最多等到这个时候，不再等没采满的块。 */
+    const val SOFT_GATHER_NANOS = 1_500_000_000L
 
-    /**
-     * 计入中的源（按它自己输入的时间戳）连着这么久没出一个符号，就不再报「计入中」。
-     * 正常时传感器每条读数都出符号，最慢的也远不到一秒一条。
-     */
-    const val STALL_NANOS = 3_000_000_000L
+    /** 不管够不够，到这个时候都出结果。 */
+    const val MAX_GATHER_NANOS = 4_000_000_000L
 
-    /** 位图和统计看最近多少位。 */
-    const val RING_BITS = 4096
+    /** 只掺入的源一块多少字节。 */
+    const val EXTRA_BLOCK_BYTES = 256
 
-    /** 位图画多少位（32 列 × 8 行）。 */
-    const val MAP_BITS = 256
+    /** 相机每帧取 64 × 64 个点。 */
+    const val CAMERA_GRID = 64
 
-    /** 统计至少要这么多位。 */
-    const val STATS_MIN_BITS = 1024
+    /** 亮度到这两头就当作全黑、过曝，跳过。 */
+    const val CAMERA_DARK = 2
+    const val CAMERA_BRIGHT = 253
 
-    /** 三个 z 值都小于它算「看不出偏差」。 */
-    const val Z_LIMIT = 4.0
+    /** 每个源给屏幕留最近多少位。 */
+    const val TRACE = 16
 
-    /** 每出一次快照，「SecureRandom」那个视图追加多少字节。 */
-    const val SECURE_BYTES_PER_SNAPSHOT = 32
+    /** 计入熵的源每这么多个符号分出一个来画，分出来的不进随机数。 */
+    const val SHOWN_EVERY = 16
 
     /** 结果历史最多留几条（只在内存里）。 */
     const val HISTORY_LIMIT = 50
@@ -126,17 +144,18 @@ object NoiseParams {
     /** 整数范围 ±10 亿。 */
     const val INT_LIMIT = 1_000_000_000
 
-    /** 整数输入框最多几个字符（负号加 10 位数字）。 */
-    const val INT_MAX_CHARS = 11
+    /** 一次最多抽几个整数。 */
+    const val INT_COUNT_MAX = 10
 
-    /** 名单最多几行。 */
-    const val LIST_MAX = 200
+    /** 一次抽几个整数时，全部可能不超过 2 的这么多次方：离 256 位留 64 位，取余的偏差仍然小到不用管。 */
+    const val OUTCOME_BITS = 192
 
-    /** 骰子最多几颗。 */
-    const val DICE_MAX = 6
+    /** 密码长度。最长的 24 个字符、70 种字符也只有 147 位。 */
+    const val PASSWORD_MIN = 6
+    const val PASSWORD_MAX = 24
 
-    /** 运动传感器请求的采样间隔：200 Hz。 */
-    const val SAMPLE_PERIOD_MICROS = 5_000
+    /** 运动传感器请求的采样间隔：400 Hz。清单里有高采样率权限；硬件没这么快就按它自己的最快。 */
+    const val SAMPLE_PERIOD_MICROS = 2_500
 }
 
 /**
@@ -148,25 +167,13 @@ object NoiseParams {
  */
 class MicTap {
     private var phase = 0
-    private var seen = 0
-    private var clipped = 0
 
-    /** 最近一段（[NoiseParams.MIC_CLIP_WINDOW] 个取到的位置）里削波跳过的比例；还没攒满一段时为 null。 */
-    var clipShare: Double? = null
-        private set
-
-    /** 对每个取到的样本调用 [sink]：符号（0..3）和样本的整数值（只给噪声大小的统计用，调用方不要存）。 */
+    /** 对每个取到的样本调用 [sink]：符号（0..3）和样本的整数值（只用来认出全静音，调用方不要存）；削波的样本跳过。 */
     fun tap(samples: FloatArray, sink: (symbol: Int, count: Int) -> Unit) {
         for (x in samples) {
             if (phase == 0) {
                 val s = toInt16(x)
-                seen++
-                if (s >= NoiseParams.MIC_CLIP || s <= -NoiseParams.MIC_CLIP) clipped++ else sink(symbolOf(s), s)
-                if (seen == NoiseParams.MIC_CLIP_WINDOW) {
-                    clipShare = clipped.toDouble() / seen
-                    seen = 0
-                    clipped = 0
-                }
+                if (s < NoiseParams.MIC_CLIP && s > -NoiseParams.MIC_CLIP) sink(symbolOf(s), s)
             }
             phase++
             if (phase == NoiseParams.MIC_STRIDE) phase = 0
@@ -175,9 +182,6 @@ class MicTap {
 
     fun reset() {
         phase = 0
-        seen = 0
-        clipped = 0
-        clipShare = null
     }
 
     companion object {
@@ -287,7 +291,7 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
     /** 识别完、全部轴都不变。 */
     val frozen: Boolean get() = steps?.all { it == StepResult.Frozen } == true
 
-    /** 对每个在用的轴调用 [sink]：通道（0 起）、这一位、计数（只给噪声大小的统计用，调用方不要存）。 */
+    /** 对每个在用的轴调用 [sink]：通道（0 起）、这一位、计数（这一位就是它的奇偶，调用方不要存）。 */
     fun tap(values: FloatArray, sink: (lane: Int, bit: Int, count: Long) -> Unit) {
         val n = min(lanes, values.size)
         if (n == 0) return
@@ -335,5 +339,53 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
         training.forEach { it.fill(0.0) }
         last.fill(0)
         hasLast = false
+    }
+}
+
+/**
+ * 相机取位。每两帧为一组，同一个点相减、取差的最低 2 位。
+ *
+ * 相减是为了把画面本身去掉：对手也许知道镜头对着什么，但知道不了每个像素这一刻多收了几个光子。各组不共用帧，
+ * 不然相邻两个差里有同一帧的噪声，会前后相关。全黑和过曝的点读数贴在边上，跳过。
+ */
+class CameraTap {
+    private val size = NoiseParams.CAMERA_GRID * NoiseParams.CAMERA_GRID
+    private val held = ByteArray(size)
+    private var holding = false
+
+    /** [grid] 是 [CameraGrid.read] 取的一帧。对每个点调用 [sink]：符号（0..3）。 */
+    fun tap(grid: ByteArray, sink: (symbol: Int) -> Unit) {
+        require(grid.size == size) { "点数不对" }
+        if (!holding) {
+            grid.copyInto(held)
+            holding = true
+            return
+        }
+        for (i in 0 until size) {
+            val a = held[i].toInt() and 0xFF
+            val b = grid[i].toInt() and 0xFF
+            if (a.usable() && b.usable()) sink((b - a) and 3)
+        }
+        reset()
+    }
+
+    private fun Int.usable() = this in NoiseParams.CAMERA_DARK..NoiseParams.CAMERA_BRIGHT
+
+    fun reset() {
+        held.fill(0)
+        holding = false
+    }
+}
+
+/** 从亮度平面上均匀取 64 × 64 个点。在相机的分析线程上调用；返回的是拷贝，不留相机的缓冲区。 */
+object CameraGrid {
+    fun read(y: PlaneView): ByteArray {
+        val n = NoiseParams.CAMERA_GRID
+        val out = ByteArray(n * n)
+        for (row in 0 until n) {
+            val py = (row * 2 + 1) * y.height / (n * 2)
+            for (col in 0 until n) out[row * n + col] = y.at((col * 2 + 1) * y.width / (n * 2), py).toByte()
+        }
+        return out
     }
 }

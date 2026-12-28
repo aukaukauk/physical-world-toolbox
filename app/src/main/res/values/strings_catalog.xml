@@ -319,8 +319,8 @@
     <string name="tool_ruler_blurb">量比屏幕短的东西</string>
     <string name="tool_dice">骰子</string>
     <string name="tool_dice_blurb">四面到百面随便混</string>
-    <string name="tool_noise_rng">噪声随机数</string>
-    <string name="tool_noise_rng_blurb">传感器噪声生成随机数</string>
+    <string name="tool_noise_rng">随机数</string>
+    <string name="tool_noise_rng_blurb">数字、密码、密钥、硬币</string>
 
     <!-- 工具：设备本体 -->
     <string name="tool_hardware_check">硬件体检</string>

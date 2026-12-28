@@ -723,6 +723,7 @@ yang,xiang 洋
 yang,ying 央
 yao 摇腰药要遥
 yao,jiao 咬
+yao,yue 钥
 ye 业夜爷页
 ye,shi 液
 ye,shu 野
