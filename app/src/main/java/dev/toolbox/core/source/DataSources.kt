@@ -36,6 +36,8 @@ class DataSources(
     val hardware: HardwareInventory,
     private val foreground: StateFlow<Boolean>,
     private val scope: CoroutineScope,
+    /** 能在后台接着录的数据源（传感器、麦克风、Wi-Fi、蜂窝）用它决定开不开硬件，其余的只看 [foreground]。 */
+    private val gate: SourceGate = SourceGate(foreground, scope),
 ) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
 
@@ -96,7 +98,7 @@ class DataSources(
                 manager = manager,
                 sensor = sensor,
                 handler = sensorHandler,
-                foreground = foreground,
+                foreground = gate.of(canonical),
                 scope = scope,
                 samplingPeriodMicros = SENSOR_PERIOD_MICROS,
                 registration = sensorRegistration,
@@ -106,7 +108,7 @@ class DataSources(
 
     /** 麦克风；本机没有返回 null。 */
     val microphone: MicrophoneSource? =
-        if (hardware.has(Hardware.MICROPHONE)) MicrophoneSource(context, foreground, scope) else null
+        if (hardware.has(Hardware.MICROPHONE)) MicrophoneSource(context, gate.of(DataSourceId.MICROPHONE.key), scope) else null
 
     /** GNSS 状态（卫星列表）；本机没有返回 null。 */
     val gnssStatus: GnssStatusSource? =
@@ -120,11 +122,11 @@ class DataSources(
         if (hardware.has(Hardware.BATTERY)) BatterySource(context, foreground, scope) else null
 
     /** 当前 Wi-Fi 连接；本机没有 Wi-Fi 返回 null。 */
-    val wifi: WifiSource? = if (hardware.has(Hardware.WIFI)) WifiSource(context, foreground, scope) else null
+    val wifi: WifiSource? = if (hardware.has(Hardware.WIFI)) WifiSource(context, gate.of(DataSourceId.WIFI.key), scope) else null
 
     /** 蜂窝小区；本机没有蜂窝网络返回 null。 */
     val cellular: CellularSource? =
-        if (hardware.has(Hardware.TELEPHONY)) CellularSource(context, foreground, scope) else null
+        if (hardware.has(Hardware.TELEPHONY)) CellularSource(context, gate.of(DataSourceId.CELLULAR.key), scope) else null
 
     /** GNSS 原始观测量；本机没有 GNSS 返回 null。有 GNSS 但芯片不提供观测量时照样存在，由它的状态说明。 */
     val gnssMeasurements: GnssMeasurementSource? =

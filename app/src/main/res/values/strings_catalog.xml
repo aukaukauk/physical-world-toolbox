@@ -220,6 +220,7 @@
     <string name="permission_phone_state">电话状态</string>
     <string name="permission_activity_recognition">身体活动</string>
     <string name="permission_body_sensors">身体传感器</string>
+    <string name="permission_notifications">通知</string>
     <string name="permission_usb_device">USB 设备授权</string>
 
     <!-- 工具：光学 -->

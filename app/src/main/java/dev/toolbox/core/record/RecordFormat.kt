@@ -84,4 +84,9 @@ object RecordTitles {
         val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
         return String.format(Locale.ROOT, "%s %d月%d日 %02d:%02d", toolName, t.monthValue, t.dayOfMonth, t.hour, t.minute)
     }
+
+    private val DEFAULT_TIME = Regex(""" \d{1,2}月\d{1,2}日 \d{2}:\d{2}$""")
+
+    /** 标题去掉 [default] 加在后面的时间：旁边已经写着开始时间，不用再写一遍。自己改过的名字原样返回。 */
+    fun withoutTime(title: String): String = title.replace(DEFAULT_TIME, "").ifBlank { title }
 }

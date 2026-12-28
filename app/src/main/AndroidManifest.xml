@@ -52,6 +52,14 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADVERTISE"
         tools:targetApi="s" />
+    <!-- 后台录制（「记录」页的「新录制」）：切走、锁屏后接着录要前台服务，用到麦克风时要麦克风那一种；
+         唤醒锁让锁屏后处理器不睡、读数不断。都是安装时就给的普通权限。
+         通知权限是 Android 13 起的运行时权限，只在开始录制时申请，不给也能录，只是看不到通知 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
@@ -119,7 +127,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/record_paths" />
         </provider>
-        <!-- NFC 页的模拟、读卡器探测：应用唯一的 Service。只能由系统的 NFC 服务绑定（BIND_NFC_SERVICE），不是后台任务；
+        <!-- 后台录制的前台服务，只在用户点了「录制」时启动，录完就退。这一版应用只有它和下面的卡模拟两个 Service -->
+        <service
+            android:name=".core.record.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="@string/recording_special_use" />
+        </service>
+        <!-- NFC 页的模拟、读卡器探测。只能由系统的 NFC 服务绑定（BIND_NFC_SERVICE），不是后台任务；
              只有 NFC 页在前台并点了开始时才应答，其余时候一律回「找不到」 -->
         <service
             android:name=".core.nfc.hce.TagEmulationService"

@@ -108,6 +108,13 @@ enum class AppPermission(
         bluetoothPeripheralPermissions(Build.VERSION.SDK_INT),
         true,
     ),
+
+    /** 通知：后台录制时在通知栏里显示时长和「停止」。Android 13 起才要申请，更低的系统为空。 */
+    NOTIFICATIONS(
+        R.string.permission_notifications,
+        notificationPermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
     ;
 
     val isLocation: Boolean get() = this == LOCATION_APPROXIMATE || this == LOCATION_PRECISE
@@ -121,6 +128,11 @@ enum class AppPermission(
             (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
             this == WIFI_RANGING
 }
+
+/** 发通知在这个系统版本上申请哪些权限（见 [AppPermission.NOTIFICATIONS]）。 */
+@SuppressLint("InlinedApi")
+fun notificationPermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
 
 /**
  * Wi-Fi RTT 测距在这个系统版本上申请哪些权限（见 [AppPermission.WIFI_RANGING]）。纯函数，单元测试覆盖。

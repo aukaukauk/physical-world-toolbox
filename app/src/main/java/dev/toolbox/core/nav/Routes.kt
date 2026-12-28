@@ -24,6 +24,9 @@ object Routes {
     const val ARG_RECORD = "record"
     const val RECORD = "record/{$ARG_RECORD}"
 
+    /** 选数据源、开始一次后台录制。 */
+    const val NEW_RECORDING = "new_recording"
+
     // 设置和它的子页
     const val SETTINGS = "settings"
     const val SETTINGS_TOOLS = "settings/tools"

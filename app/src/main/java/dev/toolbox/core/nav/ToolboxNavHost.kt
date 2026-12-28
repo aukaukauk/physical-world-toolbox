@@ -60,6 +60,7 @@ import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.radioclock.RadioClockRoute
 import dev.toolbox.feature.readerprobe.ReaderProbeRoute
+import dev.toolbox.feature.records.NewRecordingRoute
 import dev.toolbox.feature.records.RecordDetailRoute
 import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
@@ -277,6 +278,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.NEW_RECORDING) { entry -> NewRecordingRoute(nav = rememberNavigator(navController, entry)) }
         composable(
             Routes.RECORD,
             arguments = listOf(navArgument(Routes.ARG_RECORD) { type = NavType.StringType }),

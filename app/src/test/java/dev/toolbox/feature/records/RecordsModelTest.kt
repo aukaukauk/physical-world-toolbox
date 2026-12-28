@@ -143,6 +143,7 @@ class RecordsModelTest {
         assertEquals("海${j}拔${j}与${j}气${j}压${j}趋${j}势 1${j}2${j}月${j}3${j}日 1${j}4${j}:${j}2${j}0",
             RecordDetails.keepWordsTogether("海拔与气压趋势 12月3日 14:20"))
         assertEquals("", RecordDetails.keepWordsTogether(""))
+        assertEquals("光${j}线、气${j}压${j}计", RecordDetails.keepWordsTogether("光线、气压计"))
         assertEquals("a  b", RecordDetails.keepWordsTogether("a  b"))
         // 表情（代理对）不会被拆开
         assertEquals("🔬${j}x", RecordDetails.keepWordsTogether("🔬x"))
@@ -174,13 +175,6 @@ class RecordsModelTest {
         assertFalse(shown.contains('\u00A0'))
         // 日期、钟点各自照样连着
         assertEquals("2${j}0${j}2${j}6${j}年${j}1${j}1${j}月${j}3${j}0${j}日 1${j}4${j}:${j}2${j}0", shown)
-    }
-
-    @Test fun flatLinesAreDescribedByTheirValueNotAnEmptyRange() {
-        assertEquals(1.0, RecordDetails.flatValue(1.0 to 1.0)!!, 0.0)
-        assertEquals(0.0, RecordDetails.flatValue(0.0 to 0.0)!!, 0.0)
-        assertEquals("1013", RecordDetails.axisNumber(RecordDetails.flatValue(1013.25 to 1013.25001)!!))
-        assertNull(RecordDetails.flatValue(28.0 to 30.1))
     }
 
     @Test fun optionLabelsDropTheExplanationInBrackets() {

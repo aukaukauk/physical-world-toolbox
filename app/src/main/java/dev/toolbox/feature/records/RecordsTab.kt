@@ -1,25 +1,40 @@
 package dev.toolbox.feature.records
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -34,14 +49,16 @@ import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.RecordsHeader
+import dev.toolbox.ui.components.PillRow
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionSwapItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.icon
@@ -50,16 +67,16 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
 /**
- * 首页「记录」页签的内容（设计稿 HomeD 的记录页）：头部「N 条记录 · 占用 X」，下面按开始时间倒序一条一行。
- * 没有记录时是空状态，写明去工具页点「录制」。由首页的懒加载列表调用。
+ * 首页「记录」页签的内容：头部「N 条记录 · 占用 X」和「新录制」，下面按开始时间倒序一条一行，长按进入多选。
+ * 由首页的懒加载列表调用。
  *
  * 加载中、失败、空、有记录几种状态之间，以及记录的增删，都是列表项的增删（[motionSwapItem]）：旧的先淡出、新的再淡入，
  * 其余项滑到新位置。录制中的那一条每秒更新内容，键不变，不会触发增删。
  *
  * @param tabMotion 首页切换页签时这一页正文的进出（首页给）。
  */
-fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, tabMotion: Modifier = Modifier) {
-    when (state) {
+fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: Modifier = Modifier) {
+    when (val state = ui.tab) {
         RecordsTabState.Loading -> item(key = "records-loading") {
             Text(
                 stringResource(R.string.records_loading),
@@ -90,22 +107,34 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                         .motionSwapItem(this, ToolboxTheme.motion)
                         .then(tabMotion)
                         .padding(top = ToolboxDimens.HomeSectionGap),
+                    action = stringResource(R.string.records_new),
+                    onAction = actions.onNew,
                 )
             }
         } else {
             item(key = "records-header") {
-                RecordsHeader(
+                Header(
                     summary = stringResource(R.string.records_summary, state.items.size, state.totalBytesText),
+                    ui = ui,
+                    actions = actions,
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
                         .then(tabMotion)
-                        .padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
+                        .padding(top = HeaderGap, bottom = HeaderGap),
                 )
             }
             items(state.items, key = { "record-" + it.id }) { item ->
                 RecordListRow(
                     item,
-                    onClick = { onOpen(item.id) },
+                    onClick = {
+                        when {
+                            !ui.selecting -> actions.onOpen(item.id)
+                            item.selectable -> actions.onToggle(item.id)
+                        }
+                    },
+                    picked = if (ui.selecting) item.id in ui.selected else null,
+                    onLongClick = { actions.onToggle(item.id) },
+                    onStop = actions.onStop,
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
                         .then(tabMotion)
@@ -118,87 +147,186 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
 
 /** 行间距 10（设计稿记录页 `gap: 10px`）。 */
 private val RowGap = 10.dp
+private val HeaderGap = 8.dp
+
+/** 平时是总数和「新录制」（正在后台录时收起），多选时是选了几条和能做的事。 */
+@Composable
+private fun Header(summary: String, ui: RecordsUi, actions: RecordsActions, modifier: Modifier = Modifier) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = ui.selecting,
+        modifier = modifier.fillMaxWidth(),
+        transitionSpec = { motion.contentSwap() },
+        label = "records-header",
+    ) { selecting ->
+        // 退出多选时旧的一份还在淡出：不写成「已选 0」
+        val count = remember { intArrayOf(1) }
+        if (ui.selecting) count[0] = ui.selected.size
+        FlowRow(
+            modifier = Modifier
+                .leavingHidden(this)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 和按钮一样高：按钮收起以后文字还在原来的高度上
+            Box(Modifier.heightIn(min = ToolboxDimens.MinTouchTarget), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    if (selecting) stringResource(R.string.records_selected, count[0]) else summary,
+                    style = ToolboxTheme.typography.sectionLabel.headingLineBreak(),
+                    color = ToolboxTheme.colors.inkSecondary,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            if (selecting) {
+                PillRow {
+                    SmallPillButton(stringResource(R.string.records_share_selected), actions.onShareSelected)
+                    SmallPillButton(stringResource(R.string.records_delete_confirm), actions.onDeleteSelected)
+                    SmallPillButton(stringResource(R.string.records_delete_cancel), actions.onCancelSelection)
+                }
+            } else {
+                AnimatedVisibility(!ui.recording, enter = motion.fadeEnter(), exit = motion.fadeExit()) { NewButton(actions.onNew) }
+            }
+        }
+    }
+}
+
+/** 白色小胶囊，前面一个红点。 */
+@Composable
+private fun NewButton(onClick: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    Box(
+        Modifier
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .pressable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .clip(ToolboxTheme.shapes.pill)
+                .background(colors.card)
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RedDot(10.dp)
+            Text(stringResource(R.string.records_new), style = ToolboxTheme.typography.pillButton, color = colors.ink)
+        }
+    }
+}
+
+@Composable
+private fun RedDot(size: Dp) = Box(
+    Modifier
+        .size(size)
+        .clip(ToolboxTheme.shapes.pill)
+        .background(ToolboxTheme.colors.alert),
+)
 
 /**
- * 记录列表的一行（设计稿 HomeD 记录页）：白底、圆角 22、内边距 12 / 14；左边 44 dp 分类色方块（里面是分类图标），
- * 中间标题和「工具 · 开始时间 · 大小」，右边时长。正在录制的标题下面有红色「录制中」，
- * 没正常结束、写入出错、到了上限的有浅灰小标签。和 ui 里的 `RecordRow` 同一个样子，多了状态和图标。
+ * 记录列表的一行（设计稿 HomeD 记录页）：白底、圆角 22、内边距 12 / 14；左边 44 dp 分类色方块（里面是图标），
+ * 中间名字和「开始时间 · 大小」，右边时长。正在录制的第二行是红点和「录制中」，在后台录的右边多一个停止按钮；
+ * 没正常结束、写入出错、到了上限的有浅灰小标签。
+ *
+ * @param picked 多选时选没选中；不在多选为 null。
  */
 @Composable
-internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RecordListRow(
+    item: RecordListItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    picked: Boolean? = null,
+    onLongClick: () -> Unit = {},
+    onStop: () -> Unit = {},
+) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val toolName = originName(item.origin)
-    // 时间和大小各自不拆开（大字时「963 / B」「今天 / 02:47」）
-    val subtitle = stringResource(
-        R.string.records_row_subtitle,
-        toolName,
-        recordTimeShown(item.time),
-        RecordDetails.noBreak(item.sizeText),
+    val recording = !item.selectable
+    val outline by animateColorAsState(
+        if (picked == true) colors.inkFill else colors.inkFill.copy(alpha = 0f), ToolboxTheme.motion.controlColor(), label = "record-picked",
     )
-    val openLabel = stringResource(R.string.records_open_description, item.title)
+    val openLabel = if (picked == null) stringResource(R.string.records_open_description, item.title) else null
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .pressable(onClickLabel = openLabel, onClick = onClick)
+            .pressable(
+                onClickLabel = openLabel,
+                onLongClickLabel = stringResource(R.string.records_select),
+                onLongClick = onLongClick.takeIf { item.selectable },
+                onClick = onClick,
+            )
             .clip(ToolboxTheme.shapes.card)
             .background(colors.card)
+            .border(2.5.dp, outline, ToolboxTheme.shapes.card)
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = true) { },
+            .semantics(mergeDescendants = true) { if (picked != null) selected = picked },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ToolSwatch(item.category, 44.dp, originIcon(item.origin, item.category))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(remember(item.title) { RecordDetails.keepWordsTogether(item.title) }, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
-            Text(subtitle, style = typography.label, color = colors.inkSecondary)
-            OriginAndStatus(item.origin, item.status, Modifier.padding(top = 2.dp), item.attachmentKind)
+            Text(remember(item.name) { RecordDetails.keepWordsTogether(item.name) }, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
+            if (recording) {
+                RecordingMark()
+            } else {
+                Text(
+                    // 时间和大小各自不拆开（大字时「963 / B」「今天 / 02:47」）
+                    stringResource(R.string.records_row_subtitle, recordTimeShown(item.time), RecordDetails.noBreak(item.sizeText)),
+                    style = typography.label,
+                    color = colors.inkSecondary,
+                )
+                StatusTags(item.status, item.attachmentKind, Modifier.padding(top = 2.dp))
+            }
         }
         NumericText(
             item.durationText ?: stringResource(R.string.value_missing),
-            style = typography.readingInline,
+            style = if (recording) typography.readingRow else typography.readingInline,
             color = colors.ink,
             autoShrink = false,
         )
+        if (item.stoppable) StopButton(onStop)
     }
 }
 
-/** 状态标记：录制中是红色标签，几种非正常结束是浅灰小标签，正常结束的没有。 */
+/** 红点和「录制中」。 */
 @Composable
-internal fun StatusMark(status: RecordStatus, modifier: Modifier = Modifier) {
-    when (status) {
-        RecordStatus.RECORDING -> StatusChip(stringResource(R.string.records_status_recording), modifier, tone = ChipTone.Alert)
-        RecordStatus.INTERRUPTED -> Tag(stringResource(R.string.records_status_interrupted), modifier, compact = true)
-        RecordStatus.WRITE_FAILED -> Tag(stringResource(R.string.records_status_failed), modifier, compact = true)
-        RecordStatus.LIMITED -> Tag(stringResource(R.string.records_status_limited), modifier, compact = true)
-        RecordStatus.COMPLETE -> Unit
-    }
+internal fun RecordingMark() = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    RedDot(8.dp)
+    Text(stringResource(R.string.records_status_recording), style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
 }
 
-/**
- * 数据源录的记录在状态标记前面加一个「数据源」小标签（和搜索结果行的「工具 / 数据源」标签同一个样子）；
- * 带附件的再加一个附件标签（RINEX 观测文件是「RINEX」，别的是「附件」）。工具录、没附件的照旧只有状态标记。
- */
+/** 红色圆按钮，中间一个白色圆角方块。 */
 @Composable
-internal fun OriginAndStatus(
-    origin: RecordOrigin,
-    status: RecordStatus,
-    modifier: Modifier = Modifier,
-    attachmentKind: String? = null,
-) {
-    if (origin !is RecordOrigin.Source && attachmentKind == null) {
-        StatusMark(status, modifier)
-        return
+private fun StopButton(onStop: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    val description = stringResource(R.string.records_stop)
+    Box(
+        Modifier
+            .size(ToolboxDimens.MinTouchTarget)
+            .pressable(onClick = onStop)
+            .semantics { contentDescription = description }
+            .drawBehind {
+                drawCircle(colors.alert, 22.dp.toPx())
+                val side = 15.dp.toPx()
+                drawRoundRect(colors.onAlert, center - Offset(side / 2, side / 2), Size(side, side), CornerRadius(4.dp.toPx()))
+            },
+    )
+}
+
+/** 浅灰小标签：带的附件（RINEX 观测文件是「RINEX」，别的是「附件」），几种没正常录完的。都没有时不占地方。 */
+@Composable
+private fun StatusTags(status: RecordStatus, attachmentKind: String?, modifier: Modifier = Modifier) {
+    val ended = when (status) {
+        RecordStatus.INTERRUPTED -> R.string.records_status_interrupted
+        RecordStatus.WRITE_FAILED -> R.string.records_status_failed
+        RecordStatus.LIMITED -> R.string.records_status_limited
+        RecordStatus.RECORDING, RecordStatus.COMPLETE -> null
     }
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (origin is RecordOrigin.Source) Tag(stringResource(R.string.records_kind_source), compact = true)
+    if (ended == null && attachmentKind == null) return
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (attachmentKind != null) Tag(attachmentTag(attachmentKind), compact = true)
-        StatusMark(status)
+        if (ended != null) Tag(stringResource(ended), compact = true)
     }
 }
 
@@ -208,16 +336,19 @@ internal fun attachmentTag(kind: String): String = stringResource(
     if (kind == RecordAttachmentKinds.RINEX_OBS) R.string.records_tag_rinex else R.string.records_tag_attachment,
 )
 
-/** 记录来源的名称：工具名、数据源名（厂商私有的用系统给的名称），都不知道时「未知工具」。 */
+/** 记录来源的名称：工具名、数据源名（厂商私有的用系统给的名称，几个就连起来），都不知道时「未知工具」。 */
 @Composable
 internal fun originName(origin: RecordOrigin): String = when (origin) {
     is RecordOrigin.Tool -> stringResource(ToolCatalog[origin.id].name)
-    is RecordOrigin.Source -> when (val name = RecordOrigins.sourceName(origin.key)) {
-        is SourceName.Res -> stringResource(name.id)
-        is SourceName.Raw -> name.text
-        is SourceName.Unnamed -> stringResource(R.string.records_source_unnamed, name.type)
-    }
+    is RecordOrigin.Source -> origin.keys.map { sourceNameText(it) }.joinToString("、")
     RecordOrigin.Unknown -> stringResource(R.string.records_tool_unknown)
+}
+
+@Composable
+internal fun sourceNameText(key: SourceKey): String = when (val name = RecordOrigins.sourceName(key)) {
+    is SourceName.Res -> stringResource(name.id)
+    is SourceName.Raw -> name.text
+    is SourceName.Unnamed -> stringResource(R.string.records_source_unnamed, name.type)
 }
 
 /** 方块里的图标：工具用分类图标；数据源用它自己的图标（首页数据源页签、搜索页同一套）；不知道来源用记录图标。 */
@@ -263,6 +394,23 @@ internal fun recordTimeText(time: RecordTime): String = when (time.kind) {
 internal fun recordTimeShown(time: RecordTime): String =
     RecordDetails.noBreak(recordTimeText(time), breakBetweenParts = time.kind == RecordTime.Kind.EARLIER)
 
+/** 删除前再问一次：列表多选、详情页右上角的删除共用。放在铺满整屏的容器里。 */
+@Composable
+internal fun DeleteSheet(visible: Boolean, count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    // 卡片落下去的途中选择已经清空了：还写着刚才那个数
+    val shown = remember { intArrayOf(1) }
+    if (visible) shown[0] = count
+    ToolSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        accentColor = ToolboxTheme.colors.track,
+        title = if (shown[0] == 1) stringResource(R.string.records_delete_confirm_question) else stringResource(R.string.records_delete_many, shown[0]),
+        closeContentDescription = stringResource(R.string.records_delete_cancel),
+    ) {
+        PrimaryActionButton(stringResource(R.string.records_delete_confirm), onDelete, Modifier.fillMaxWidth(), active = true)
+    }
+}
+
 // ── 预览 ──
 
 internal fun previewItem(
@@ -294,44 +442,38 @@ internal fun previewItem(
     rowsText = "6,650",
 )
 
-@Preview(name = "记录行", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
-@Preview(name = "记录行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
+private val previewItems = listOf(
+    previewItem("a", "气压计、光线 12月3日 14:20", null, RecordStatus.RECORDING, RecordTime.Kind.TODAY, "42:10", SourceKey.Builtin(DataSourceId.PRESSURE)).copy(stoppable = true),
+    previewItem("b", "声级计 12月2日 09:05", ToolId.SOUND_LEVEL, RecordStatus.COMPLETE, RecordTime.Kind.TODAY, "2:13"),
+    previewItem("c", "加速度计 12月2日 09:05", null, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "0:42", SourceKey.Builtin(DataSourceId.ACCELEROMETER)),
+    previewItem("d", "楼下的车流", ToolId.SOUND_LEVEL, RecordStatus.INTERRUPTED, RecordTime.Kind.THIS_YEAR, null),
+    previewItem("e", "GNSS 原始观测量 11月30日 08:00", null, RecordStatus.COMPLETE, RecordTime.Kind.EARLIER, "12:00", SourceKey.Builtin(DataSourceId.GNSS_MEASUREMENTS))
+        .copy(attachmentKind = RecordAttachmentKinds.RINEX_OBS),
+)
+
 @Composable
-private fun RecordRowsPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow { RecordsHeader("4 条记录 · 占用 3.4 MB") }
-            RecordListRow(previewItem("a", "声级计 12月3日 14:20", ToolId.SOUND_LEVEL, RecordStatus.RECORDING, RecordTime.Kind.TODAY, "0:42"), {})
-            RecordListRow(previewItem("b", "声级计 12月2日 09:05", ToolId.SOUND_LEVEL, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "2:13"), {})
-            RecordListRow(previewItem("c", "楼下的车流", ToolId.SOUND_LEVEL, RecordStatus.INTERRUPTED, RecordTime.Kind.THIS_YEAR, null), {})
-            RecordListRow(previewItem("d", "气压 11月30日 06:00", ToolId.ALTITUDE_PRESSURE, RecordStatus.LIMITED, RecordTime.Kind.EARLIER, "6:02:00"), {})
-            RecordListRow(
-                previewItem(
-                    "e", "GNSS 原始观测量 11月30日 08:00", null, RecordStatus.COMPLETE, RecordTime.Kind.EARLIER, "12:00",
-                    source = SourceKey.Builtin(DataSourceId.GNSS_MEASUREMENTS),
-                ).copy(attachmentKind = RecordAttachmentKinds.RINEX_OBS),
-                {},
-            )
-        }
+private fun TabPreview(ui: RecordsUi) = ToolboxTheme(reducedMotion = true) {
+    LazyColumn(Modifier.background(ToolboxTheme.colors.background), contentPadding = PaddingValues(horizontal = 20.dp)) {
+        recordsTab(ui, RecordsActions())
     }
 }
 
-@Preview(name = "记录行 · 数据源", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
-@Preview(name = "记录行 · 数据源 · 大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "记录", widthDp = 390, heightDp = 560)
 @Composable
-private fun SourceRecordRowsPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val vendor = SourceKey.Sensor(65_601, "qti.sensor.amd_lite", "Qualcomm", wakeUp = false)
-            val gameRotation = SourceKey.Sensor(15, "Game Rotation Vector", "AOSP", wakeUp = false)
-            RecordListRow(
-                previewItem("e", "加速度计 12月3日 14:20", null, RecordStatus.COMPLETE, RecordTime.Kind.TODAY, "0:42", SourceKey.Builtin(DataSourceId.ACCELEROMETER)),
-                {},
-            )
-            RecordListRow(previewItem("f", "气压计 12月3日 09:05", null, RecordStatus.INTERRUPTED, RecordTime.Kind.TODAY, null, SourceKey.Builtin(DataSourceId.PRESSURE)), {})
-            RecordListRow(previewItem("g", "qti.sensor.amd_lite 12月2日 21:10", null, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "5:13", vendor), {})
-            RecordListRow(previewItem("h", "游戏旋转向量 11月30日 08:00", null, RecordStatus.COMPLETE, RecordTime.Kind.THIS_YEAR, "1:00", gameRotation), {})
-            RecordListRow(previewItem("i", "来源解析不了的旧记录", null, RecordStatus.COMPLETE, RecordTime.Kind.EARLIER, "0:10"), {})
-        }
-    }
-}
+private fun RecordsTabPreview() = TabPreview(RecordsUi(RecordsTabState.Ready(previewItems.drop(1), "3.4 MB")))
+
+@Preview(name = "记录 · 正在后台录", widthDp = 390, heightDp = 560)
+@Composable
+private fun RecordsLivePreview() = TabPreview(RecordsUi(RecordsTabState.Ready(previewItems, "3.4 MB"), recording = true))
+
+@Preview(name = "记录 · 多选", widthDp = 390, heightDp = 560)
+@Composable
+private fun RecordsPickingPreview() = TabPreview(RecordsUi(RecordsTabState.Ready(previewItems.drop(1), "3.4 MB"), setOf("b", "c")))
+
+@Preview(name = "记录 · 空", widthDp = 390, heightDp = 400)
+@Composable
+private fun RecordsEmptyPreview() = TabPreview(RecordsUi(RecordsTabState.Ready(emptyList(), "0 B")))
+
+@Preview(name = "记录 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun RecordsLargeFontPreview() = TabPreview(RecordsUi(RecordsTabState.Ready(previewItems, "3.4 MB"), setOf("b")))

@@ -78,6 +78,7 @@ import kotlin.math.roundToInt
  * 两行还放不下时去掉中间一段、换成「…」，开头和结尾留着（见 [TitleFit]）。读屏念完整的标题。
  *
  * @param titleStyle 默认 20 sp 粗体；分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
+ * @param action 右上角换成别的圆形图标按钮（记录详情的删除），代替说明卡按钮。
  */
 @Composable
 fun ToolTopBar(
@@ -89,6 +90,7 @@ fun ToolTopBar(
     infoContentDescription: String? = null,
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
     titleColor: Color = ToolboxTheme.colors.ink,
+    action: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -129,7 +131,9 @@ fun ToolTopBar(
                     },
             )
         }
-        if (onInfo != null) {
+        if (action != null) {
+            action()
+        } else if (onInfo != null) {
             InfoButton(onClick = onInfo, contentDescription = infoContentDescription.orEmpty())
         } else {
             Spacer(Modifier.size(ToolboxDimens.MinTouchTarget))
@@ -245,6 +249,7 @@ fun ToolScaffold(
     titleColor: Color = ToolboxTheme.colors.ink,
     edgeBlur: Boolean = true,
     depth: Int = 0,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -280,6 +285,7 @@ fun ToolScaffold(
                     infoContentDescription = infoContentDescription,
                     titleStyle = titleStyle,
                     titleColor = titleColor,
+                    action = action,
                 )
             },
             content = content,

@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordMeta
+import dev.toolbox.core.record.SourceKeys
 import dev.toolbox.core.source.HardwareInventory
 
 /**
@@ -17,7 +18,10 @@ import dev.toolbox.core.source.HardwareInventory
 sealed interface RecordOrigin {
     data class Tool(val id: ToolId) : RecordOrigin
 
-    data class Source(val key: SourceKey) : RecordOrigin
+    /** @property others 后台录制可以同时录几个数据源：第一个之外的。 */
+    data class Source(val key: SourceKey, val others: List<SourceKey> = emptyList()) : RecordOrigin {
+        val keys: List<SourceKey> get() = listOf(key) + others
+    }
 
     /** 都没有，或者 `sourceKey` 解析不了（旧数据、格式不对）。 */
     data object Unknown : RecordOrigin
@@ -38,12 +42,8 @@ object RecordOrigins {
 
     fun of(meta: RecordMeta): RecordOrigin {
         meta.tool?.let { return RecordOrigin.Tool(it) }
-        val key = try {
-            SourceKey.decode(meta.sourceKey)
-        } catch (_: IllegalArgumentException) {
-            null // 编码对得上、内容不合法（负的类型编号等）：当作解析不了
-        }
-        return key?.let { RecordOrigin.Source(it) } ?: RecordOrigin.Unknown
+        val keys = SourceKeys.decode(meta.sourceKey)
+        return if (keys.isEmpty()) RecordOrigin.Unknown else RecordOrigin.Source(keys.first(), keys.drop(1))
     }
 
     /** 分类色：工具按目录；数据源按它所属分类，不认识的传感器（含厂商私有）用设备本体，和全传感器列表一样。 */

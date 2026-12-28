@@ -2,7 +2,6 @@ package dev.toolbox.feature.records
 
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.csvHeader
-import dev.toolbox.ui.components.TimeSeriesBuffer
 import java.io.File
 import kotlin.math.floor
 import kotlin.math.max
@@ -50,29 +49,6 @@ class RecordPreview internal constructor(
         }
         return if (lo <= hi) lo to hi else null
     }
-
-    /**
-     * 画曲线用的点：每段先最低、再最高（同一个时刻），图表按像素列连起来就是一条竖线，峰值不会被抹掉。
-     * 有行但这一列没有读数的段给一个 NaN，曲线在那里断开；完全没有行的段跳过。
-     * 时间是毫秒（`TimeSeriesBuffer` 的单位）。
-     */
-    fun points(column: Int, consume: (timeMillis: Long, value: Float) -> Unit) {
-        for (b in 0 until usedBuckets) {
-            if (!hasRows[b]) continue
-            val t = (centerSeconds(b) * 1000).toLong()
-            val lo = mins[column][b]
-            val hi = maxs[column][b]
-            if (lo.isNaN()) {
-                consume(t, Float.NaN)
-            } else {
-                consume(t, lo.toFloat())
-                if (hi != lo) consume(t, hi.toFloat())
-            }
-        }
-    }
-
-    /** [points] 最多给出多少个点。 */
-    val maxPoints: Int get() = usedBuckets * 2
 }
 
 /**
@@ -170,8 +146,8 @@ class PreviewDownsampler(
 /** 流式读记录的 CSV 做预览：跳过表头（按元数据算出的字节数，表头里可能有带引号的换行），逐行解析，不把文件读进内存。 */
 object CsvPreviewReader {
 
-    /** 预览的段数：屏幕宽度量级，够画一条清楚的曲线。 */
-    const val BUCKETS = 400
+    /** 段数：比屏幕宽得多，横屏大图放大以后还有细节（八小时的记录一段约 4 秒）。每段每列两个数，内存几 MB 以内。 */
+    const val BUCKETS = 8_000
 
     /**
      * @param checkpoint 每读几千行调用一次；协程里传 `{ ensureActive() }`，页面离开时及时停下。
@@ -223,11 +199,4 @@ object CsvPreviewReader {
         }
         return time
     }
-}
-
-/** 把预览的一列装进图表缓冲（[RecordPreview.points]）。横轴从 0 开始，图表窗口取最后一个点的时间。 */
-internal fun previewBuffer(preview: RecordPreview, column: Int): TimeSeriesBuffer {
-    val buffer = TimeSeriesBuffer(preview.maxPoints.coerceAtLeast(2), 1)
-    if (column in 0 until preview.columnCount) preview.points(column) { t, v -> buffer.add(t, v) }
-    return buffer
 }

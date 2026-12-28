@@ -74,17 +74,14 @@ class CsvPreviewTest {
         s.add(1.5, doubleArrayOf(2.0, 7.0))
         s.add(3.5, doubleArrayOf(2.0, Double.POSITIVE_INFINITY))
         val p = s.result()
-        val first = mutableListOf<Pair<Long, Float>>()
-        p.points(0) { t, v -> first += t to v }
+        val whole = TimeWindow(0, 3500)
         // 第 2 段（2–3 秒）没有行：跳过；同一段的最低最高在同一时刻；最低等于最高时只给一个点
-        assertEquals(listOf(500L to 1f, 500L to 4f, 1500L to 2f, 3500L to 2f), first)
-        val second = mutableListOf<Pair<Long, Float>>()
-        p.points(1) { t, v -> second += t to v }
+        assertEquals(listOf(500L to 1f, 500L to 4f, 1500L to 2f, 3500L to 2f), points(p, 0, whole))
+        val second = points(p, 1, whole)
         assertTrue(second[0].second.isNaN())
         assertEquals(1500L to 7f, second[1])
         assertTrue(second[2].second.isNaN())
         assertEquals(7.0 to 7.0, p.range(1))
-        assertTrue(p.maxPoints >= first.size)
     }
 
     @Test fun emptyAndOddBucketsAreHandled() {
@@ -119,7 +116,7 @@ class CsvPreviewTest {
         assertTrue(p.usedBuckets <= 100)
         assertTrue(checkpoints == 0) // 不到 8192 行不打断
         // 缓冲：每段两点以内
-        val buffer = previewBufferPoints(p, 0)
+        val buffer = points(p, 0, TimeWindow(0, RecordChart.totalMillis(p)))
         assertTrue(buffer.isNotEmpty())
         assertTrue(buffer.zipWithNext().all { (a, b) -> a.first <= b.first })
     }
@@ -133,9 +130,9 @@ class CsvPreviewTest {
         assertNull(p.lastTimeSeconds)
     }
 
-    private fun previewBufferPoints(p: RecordPreview, column: Int): List<Pair<Long, Float>> {
-        val out = mutableListOf<Pair<Long, Float>>()
-        p.points(column) { t, v -> out += t to v }
+    private fun points(p: RecordPreview, column: Int, window: TimeWindow): List<Pair<Long, Float>> {
+        val buffer = RecordChart.buffer(p, ChartChoice(ChoiceLabel.Text(""), listOf(column)), window)
+        val out = List(buffer.size) { buffer.timeAt(it) to buffer.valueAt(0, it) }
         return out
     }
 }

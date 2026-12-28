@@ -130,7 +130,7 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    fun `manifest enforces offline, non-predictive back, portrait lock, optional features and single HCE service`() {
+    fun `manifest enforces offline, non-predictive back, portrait lock, optional features and the two known services`() {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
         val androidNs = "http://schemas.android.com/apk/res/android"
         fun Element.androidAttr(name: String): String = getAttribute("android:$name").ifEmpty { getAttributeNS(androidNs, name) }
@@ -176,10 +176,12 @@ class ArchitectureRulesTest {
         assertTrue("清单中未找到 MainActivity", mainActivityFound)
 
         val services = doc.getElementsByTagName("service")
-        assertEquals("应用只允许保留一个系统按需绑定的 HCE Service", 1, services.length)
-        val service = services.item(0) as Element
-        assertTrue(service.androidAttr("name").endsWith("TagEmulationService"))
-        assertEquals("android.permission.BIND_NFC_SERVICE", service.androidAttr("permission"))
+        val byName = (0 until services.length).map { services.item(it) as Element }.associateBy { it.androidAttr("name").substringAfterLast('.') }
+        assertEquals("应用只允许卡模拟和后台录制两个 Service", setOf("TagEmulationService", "RecordingService"), byName.keys)
+        assertEquals("android.permission.BIND_NFC_SERVICE", byName.getValue("TagEmulationService").androidAttr("permission"))
+        val recording = byName.getValue("RecordingService")
+        assertEquals("后台录制的服务不对外开放", "false", recording.androidAttr("exported"))
+        assertEquals("specialUse|microphone", recording.androidAttr("foregroundServiceType"))
     }
 
     private fun ktFiles(dir: File): List<File> =

@@ -197,7 +197,9 @@ fun ReadingChart(
                             }
                             drawText(t, topLeft = Offset(tx, size.height - t.size.height))
                         }
-                        if (unit != null) drawText(texts.get(unit, textStyle), topLeft = Offset(left, 0f))
+                        val unitText = unit?.let { texts.get(it, textStyle) }
+                        val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
+                        if (unitText != null && held == null) drawText(unitText, topLeft = Offset(left, 0f))
                         if (!ready || latest == null) return@onDrawBehind
 
                         val mapping = PlotMapping(latest - time.windowMillis, time.windowMillis, left, right - left, axis.lo, axis.hi, top, bottom)
@@ -207,13 +209,15 @@ fun ReadingChart(
                             clipToPlot(left, right) { drawPath(path, lines[line].color, style = strokes[line]) }
                         }
 
-                        val held = hold?.index?.takeIf { it in 0 until data.size }
                         val at = held ?: (data.size - 1)
                         val atX = x(data.timeAt(at)).coerceIn(left, right)
                         if (held != null) {
                             drawLine(colors.ink, Offset(atX, top), Offset(atX, bottom), 1.5.dp.toPx())
                             val t = texts.get(time.ago(latest - data.timeAt(at)), textStyle.copy(color = colors.ink))
-                            drawText(t, topLeft = Offset((atX - t.size.width / 2f).coerceIn(left, right - t.size.width), 0f))
+                            val textX = (atX - t.size.width / 2f).coerceIn(left, (right - t.size.width).coerceAtLeast(left))
+                            drawText(t, topLeft = Offset(textX, 0f))
+                            // 左上角的单位和它挤在一起时让开
+                            if (unitText != null && textX > left + unitText.size.width + gap) drawText(unitText, topLeft = Offset(left, 0f))
                         }
                         if (held != null || ends != null) {
                             for (line in lines.indices) {
