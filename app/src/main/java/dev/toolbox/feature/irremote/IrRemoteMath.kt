@@ -119,20 +119,25 @@ sealed interface CustomFormat {
 }
 
 /**
- * 格式选项分三排：NEC 两种和 Pronto 一排，三星和 RC5 / RC6 一排，索尼三种一排。
- * 每种协议必须出现在某一排里（单元测试核对），以后加协议时要记得放进去。
+ * 页面上那六块，顺序就是显示的顺序。一块里有几种格式时，下面再出一行选细分；[FILE] 是导入的遥控器文件，没有格式。
+ * 每种协议必须正好归在一块里（单元测试核对），以后加协议时要记得放进去。
  */
-val FORMATS: List<CustomFormat> = listOf(
-    CustomFormat.Protocol(IrProtocol.NEC),
-    CustomFormat.Protocol(IrProtocol.NEC_EXTENDED),
-    CustomFormat.Protocol(IrProtocol.SAMSUNG32),
-    CustomFormat.Protocol(IrProtocol.SONY12),
-    CustomFormat.Protocol(IrProtocol.SONY15),
-    CustomFormat.Protocol(IrProtocol.SONY20),
-    CustomFormat.Protocol(IrProtocol.RC5),
-    CustomFormat.Protocol(IrProtocol.RC6_MODE0),
-    CustomFormat.Pronto,
-)
+enum class CodeSource(val formats: List<CustomFormat>) {
+    NEC(protocols(IrProtocol.NEC, IrProtocol.NEC_EXTENDED)),
+    SAMSUNG(protocols(IrProtocol.SAMSUNG32)),
+    SONY(protocols(IrProtocol.SONY12, IrProtocol.SONY15, IrProtocol.SONY20)),
+    RC(protocols(IrProtocol.RC5, IrProtocol.RC6_MODE0)),
+    PRONTO(listOf(CustomFormat.Pronto)),
+    FILE(emptyList()),
+    ;
+
+    companion object {
+        /** 这种格式归在哪一块。 */
+        fun of(format: CustomFormat): CodeSource = entries.first { format in it.formats }
+    }
+}
+
+private fun protocols(vararg p: IrProtocol): List<CustomFormat> = p.map { CustomFormat.Protocol(it) }
 
 // ── Pronto ──
 

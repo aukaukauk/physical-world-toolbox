@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -35,9 +38,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +85,7 @@ import dev.toolbox.feature.irlibrary.view
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -89,7 +98,8 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SubOptionCard
+import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -123,7 +133,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
             stop()
         }
     }
-    // 返回键和顶栏返回先收起页面里的一层：「手动」的保存卡片、文件的编辑、打开的文件
+    // 返回键和顶栏返回先收起页面里的一层：保存卡片、文件的编辑、打开的文件
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
     val back: (() -> Unit)? = when {
         state.mode == IrMode.CUSTOM && state.save != null -> vm::closeSave
@@ -139,10 +149,10 @@ fun IrRemoteRoute(nav: AppNavigator) {
         libraryActions = rememberIrLibraryActions(libraryVm),
         actions = IrRemoteActions(
             onBack = { back?.invoke() ?: nav.back() },
-            onSelectMode = { mode ->
-                // 离开「文件」时让它那一边停下；「手动」这一边由 selectMode 自己停
-                if (mode != IrMode.LIBRARY) libraryVm.stopAll()
-                vm.selectMode(mode)
+            onSource = { source ->
+                // 离开「文件」时让它那一边停下；自己填的这一边由 ViewModel 自己停
+                if (source != CodeSource.FILE) libraryVm.stopAll()
+                vm.selectSource(source)
             },
             onFormat = vm::selectFormat,
             onBase = vm::selectBase,
@@ -174,7 +184,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
 /** 页面的回调，打包成一个对象，预览里用 [IrRemoteActions.Noop]。 */
 data class IrRemoteActions(
     val onBack: () -> Unit,
-    val onSelectMode: (IrMode) -> Unit,
+    val onSource: (CodeSource) -> Unit,
     val onFormat: (CustomFormat) -> Unit,
     val onBase: (NumberBase) -> Unit,
     val onAddress: (String) -> Unit,
@@ -196,9 +206,9 @@ data class IrRemoteActions(
 }
 
 /**
- * 红外发射页面（无状态）。最上面是信号图，下面一排切换码的来源：自己填的码（手动）、导入的遥控器文件（文件）。
- * 「文件」的内容在 [IrLibraryContent]：打开某个导入的遥控器后来源切换收起，返回才回到列表。
- * 「手动」：选协议填地址和命令，或者选 Pronto 粘贴一段码，底部「发送」。
+ * 红外发射页面（无状态）。最上面是信号图，下面六块选码从哪来（[CodeSource]）：几种编码、Pronto、导入的文件。
+ * 选了编码，填地址和命令；选了 Pronto，粘贴一段码；底部「发送」。
+ * 「文件」的内容在 [IrLibraryContent]：打开某个导入的遥控器后这六块收起，返回才回到列表。
  *
  * @param library 「文件」这一来源的状态；[libraryActions] 是它的回调。
  */
@@ -262,8 +272,8 @@ fun IrRemoteScreen(
         }
         val motion = ToolboxTheme.motion
         val gap = ToolboxDimens.SectionGapCompact
-        // 最上面是主读数区（这一来源的信号图），来源切换在它下面。
-        // 来源切换和下面的内容放在同一个子项里：切换收起时连它下面的间距一起收，页面不留一道空隙
+        // 最上面是主读数区（这一来源的信号图），六块在它下面。
+        // 六块和下面的内容放在同一个子项里：收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
             PanelSwap(target = state.mode, key = { it }) { mode ->
                 when (mode) {
@@ -274,10 +284,11 @@ fun IrRemoteScreen(
             Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Column {
-                    SegmentedToggle(
-                        labels = stringArrayResource(R.array.irremote_modes).toList(),
-                        selectedIndex = state.mode.ordinal,
-                        onSelect = { actions.onSelectMode(IrMode.entries[it]) },
+                    ChoiceTiles(
+                        labels = stringArrayResource(R.array.irremote_sources).toList(),
+                        selectedIndex = state.source.ordinal,
+                        onSelect = { actions.onSource(CodeSource.entries[it]) },
+                        columns = 3,
                     )
                     Spacer(Modifier.height(gap))
                 }
@@ -305,7 +316,7 @@ fun IrRemoteScreen(
  *
  * @property text 按钮文字的字符串资源。
  */
-/** 底栏左边的主按钮；[extra] 是「复制」右边再加的一个（「手动」的「保存」）。 */
+/** 底栏左边的主按钮；[extra] 是「复制」右边再加的一个（自己填码时的「保存」）。 */
 private data class BarSpec(
     val text: Int,
     val onClick: () -> Unit,
@@ -314,7 +325,7 @@ private data class BarSpec(
     val extra: BarSpec? = null,
 )
 
-/** 底栏放什么：左边主按钮，右边「复制」，「手动」再加「保存」（展开以后是「存进去」）。 */
+/** 底栏放什么：左边主按钮，右边「复制」，自己填码时再加「保存」（展开以后是「存进去」）。 */
 private fun barSpec(
     state: IrRemoteUiState,
     actions: IrRemoteActions,
@@ -404,7 +415,7 @@ private fun CopyButton(view: SignalView?, onCopy: (String) -> Unit, modifier: Mo
 
 // ── 自定义 ──
 
-/** 格式（八种协议和 Pronto）一张卡；下面按格式换成「地址和命令」或「Pronto 码」；发不了、发射失败时再接一条说明。 */
+/** 自己填的码：细分选项、地址和命令（或者 Pronto 码）；点了「保存」再接一张保存卡片。 */
 @Composable
 private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions, library: IrLibraryUiState, suggested: String) {
     // 存好、存不进去：确认、拒绝
@@ -412,23 +423,26 @@ private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions, libr
     FollowedBy(
         value = state.save,
         gap = ToolboxDimens.SectionGapCompact,
-        above = { EncodeCard(state, actions) },
+        above = { EncodeInputs(state, actions) },
     ) { draft ->
         SaveCard(draft, library, suggested, actions)
     }
 }
 
-/** 选格式、填码：一排格式，下面是地址和命令两格，或者 Pronto 码的输入框。 */
+/** 细分选项（三星、Pronto 没有），下面是地址和命令两格，或者 Pronto 码的输入框。 */
 @Composable
-private fun EncodeCard(state: IrRemoteUiState, actions: IrRemoteActions) {
-    val protocolNames = stringArrayResource(R.array.irremote_protocols)
-    val prontoName = stringResource(R.string.irremote_format_pronto)
+private fun EncodeInputs(state: IrRemoteUiState, actions: IrRemoteActions) {
     val motion = ToolboxTheme.motion
-    ControlCard(description = stringResource(R.string.irremote_encode_description)) {
-        ScrollingOptionGroup(
-            labels = FORMATS.map { if (it is CustomFormat.Protocol) protocolNames[it.protocol.ordinal] else prontoName },
-            selectedIndex = FORMATS.indexOf(state.format),
-            onSelect = { actions.onFormat(FORMATS[it]) },
+    // 按格式取，不用 state.source：换到「文件」、这一块正在淡出时还照原样画
+    val source = CodeSource.of(state.format)
+    val formats = source.formats
+    Column(Modifier.fillMaxWidth()) {
+        SubOptionCard(
+            options = subOptions(source)?.let { (label, labels) ->
+                SubOptions(source, stringResource(label), stringArrayResource(labels).toList(), formats.indexOf(state.format))
+            },
+            gap = ToolboxDimens.SectionGapCompact,
+            onSelect = { index -> formats.getOrNull(index)?.let(actions.onFormat) },
         )
         // 协议和 Pronto 之间切换时交叉淡入淡出；协议之间切换不过渡，只换位数
         AnimatedContent(
@@ -440,6 +454,14 @@ private fun EncodeCard(state: IrRemoteUiState, actions: IrRemoteActions) {
             if (pronto) ProntoInputs(state, actions) else FieldInputs(state.custom, actions)
         }
     }
+}
+
+/** 这一块的细分选项叫什么、有哪几个；只有一种格式时为 null。顺序和 [CodeSource.formats] 一致。 */
+private fun subOptions(source: CodeSource): Pair<Int, Int>? = when (source) {
+    CodeSource.NEC -> R.string.irremote_sub_format to R.array.irremote_sub_nec
+    CodeSource.SONY -> R.string.irremote_sub_bits to R.array.irremote_sub_sony
+    CodeSource.RC -> R.string.irremote_sub_version to R.array.irremote_sub_rc
+    CodeSource.SAMSUNG, CodeSource.PRONTO, CodeSource.FILE -> null
 }
 
 /**
@@ -456,7 +478,21 @@ private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: Str
     val openedAt = remember { library.saveSeq }
     val notice = library.saveNotice.takeIf { library.saveSeq != openedAt }
     val motion = ToolboxTheme.motion
+    // 卡片在最底下，展开后输入框会被底部按钮挡住：等它展开完滚上来，再往下多留出底部按钮的高度
+    val reveal = remember { BringIntoViewRequester() }
+    val size = remember { IntArray(2) }
+    val barAllowance = with(LocalDensity.current) { 120.dp.toPx() }
+    LaunchedEffect(Unit) {
+        delay(REVEAL_DELAY_MILLIS)
+        reveal.bringIntoView(Rect(0f, 0f, size[0].toFloat(), size[1] + barAllowance))
+    }
     ControlCard(
+        modifier = Modifier
+            .bringIntoViewRequester(reveal)
+            .onSizeChanged {
+                size[0] = it.width
+                size[1] = it.height
+            },
         title = stringResource(R.string.irremote_save_title),
         trailing = {
             SmallPillButton(
@@ -521,6 +557,9 @@ private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: Str
     }
 }
 
+/** 保存卡片展开的过渡走完要多久，走完再滚。 */
+private const val REVEAL_DELAY_MILLIS = 350L
+
 @Composable
 private fun saveNoticeText(notice: SaveNotice): String = when (notice) {
     is SaveNotice.Saved -> stringResource(R.string.irremote_saved, notice.title, notice.name)
@@ -549,7 +588,7 @@ private fun suggestedName(state: IrRemoteUiState): String {
     )
 }
 
-/** 「手动」的主读数区：正在填的码画成信号图；发射失败、发不了的原因写在最下面一行。 */
+/** 自己填码时的主读数区：正在填的码画成信号图；发射失败、发不了的原因写在最下面一行。 */
 @Composable
 private fun CustomSignalPanel(state: IrRemoteUiState) {
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
@@ -657,7 +696,9 @@ private fun blockText(block: SendBlock, ranges: List<IntRange>): String = when (
     is SendBlock.Invalid -> stringResource(R.string.irremote_block_invalid, block.problems.joinToString("；"))
 }
 
-/** 地址或命令的一格：上面一个小标题，下面浅灰底的输入框，空着时框里写能填的范围（「00–FF」）；填错了框变浅红。 */
+/**
+ * 地址或命令的一格：白底，名字在左，数在右，整块都能点进去填。空着时右边写淡的「00」，有几个 0 就要填几位；填错了底色变浅红。
+ */
 @Composable
 private fun NumberField(
     label: String,
@@ -676,53 +717,60 @@ private fun NumberField(
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
-    // 底色在绘制阶段读
-    val background = animateColorAsState(
-        if (failed) colors.alert.copy(alpha = 0.12f) else colors.track,
+    // 浅红盖在白底上，在绘制阶段读
+    val tint = animateColorAsState(
+        colors.alert.copy(alpha = if (failed) 0.12f else 0f),
         ToolboxTheme.motion.controlColor(),
         label = "irremote-field",
     )
-    val max = IrFieldLimits.max(bits)
-    val hint = stringResource(R.string.irremote_field_hint_range, formatField(0, base, bits), formatField(max, base, bits))
     val description = stringResource(R.string.irremote_field_description, label, formatRange(bits))
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = typography.label, color = colors.inkSecondary, modifier = Modifier.clearAndSetSemantics {})
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.card)
-                .drawBehind { drawRect(background.value) }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (base == NumberBase.HEX) {
-                Text("0x", style = typography.readingRow, color = colors.inkSecondary)
-                Spacer(Modifier.width(4.dp))
-            }
-            Box(Modifier.weight(1f)) {
-                if (field.text.isEmpty()) {
-                    Text(hint, style = typography.readingRow, color = colors.inkSecondary.copy(alpha = 0.6f), maxLines = 1)
+    val style = typography.readingRow
+    BasicTextField(
+        state = field,
+        inputTransformation = if (base == NumberBase.HEX) HexInput else DecInput,
+        textStyle = style.copy(color = colors.ink, textAlign = TextAlign.End),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        cursorBrush = SolidColor(colors.ink),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+            keyboardType = if (base == NumberBase.HEX) KeyboardType.Ascii else KeyboardType.Number,
+            imeAction = ImeAction.Done,
+        ),
+        onKeyboardAction = { focus.clearFocus() },
+        modifier = modifier
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.card)
+            .drawBehind { drawRect(tint.value) }
+            .height(56.dp)
+            .semantics { contentDescription = description },
+        decorator = { inner ->
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = typography.cardTitle, color = colors.ink, modifier = Modifier.clearAndSetSemantics {})
+                Box(Modifier.weight(1f).clipToBounds(), contentAlignment = Alignment.CenterEnd) {
+                    // 前缀要紧贴在靠右的数前面：垫一份同样宽的数把它推过去。空着时这一份就是占位的 0
+                    Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+                        if (base == NumberBase.HEX) {
+                            Text("0x", style = style, color = colors.inkSecondary)
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            field.text.ifEmpty { formatField(0, base, bits) }.toString(),
+                            style = style,
+                            color = if (field.text.isEmpty()) colors.inkSecondary.copy(alpha = 0.6f) else Color.Transparent,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    inner()
                 }
-                BasicTextField(
-                    state = field,
-                    inputTransformation = if (base == NumberBase.HEX) HexInput else DecInput,
-                    textStyle = typography.readingRow.copy(color = colors.ink),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    cursorBrush = SolidColor(colors.ink),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Characters,
-                        autoCorrectEnabled = false,
-                        keyboardType = if (base == NumberBase.HEX) KeyboardType.Ascii else KeyboardType.Number,
-                        imeAction = ImeAction.Done,
-                    ),
-                    onKeyboardAction = { focus.clearFocus() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = description },
-                )
             }
-        }
-    }
+        },
+    )
 }
 
 /** 十六进制输入：只留 0–9、A–F（转大写），最多 8 位。前缀「0x」画在框外，粘贴进来的前缀去掉。 */
@@ -759,7 +807,7 @@ private fun ProntoField(text: String, onText: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.card)
-            .background(colors.track),
+            .background(colors.card),
     ) {
         val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
         if (field.text.isEmpty()) {
@@ -813,11 +861,11 @@ private fun IrPreviewFrame(state: IrRemoteUiState) {
     }
 }
 
-@Preview(name = "手动 · NEC · 还没填", widthDp = 390, heightDp = 1100)
+@Preview(name = "NEC · 还没填", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteCustomEmptyPreview() = IrPreviewFrame(IrRemoteUiState(carrierRanges = PreviewRanges, mode = IrMode.CUSTOM))
 
-@Preview(name = "手动 · 索尼 12 · 命令越界", widthDp = 390, heightDp = 1100)
+@Preview(name = "索尼 12 · 命令越界", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteCustomPreview() = IrPreviewFrame(
     IrRemoteUiState(
@@ -827,7 +875,7 @@ private fun IrRemoteCustomPreview() = IrPreviewFrame(
     ),
 )
 
-@Preview(name = "手动 · NEC 扩展 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Preview(name = "NEC 扩展 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
 @Composable
 private fun IrRemoteCustomDecPreview() = IrPreviewFrame(
     IrRemoteUiState(
@@ -837,7 +885,7 @@ private fun IrRemoteCustomDecPreview() = IrPreviewFrame(
     ),
 )
 
-@Preview(name = "手动 · 只有 40 kHz 频点，发不了", widthDp = 390, heightDp = 1100)
+@Preview(name = "只有 40 kHz 频点，发不了", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteBlockedPreview() = IrPreviewFrame(
     IrRemoteUiState(
@@ -847,7 +895,7 @@ private fun IrRemoteBlockedPreview() = IrPreviewFrame(
     ),
 )
 
-@Preview(name = "手动 · 保存到新文件", widthDp = 390, heightDp = 1100)
+@Preview(name = "保存到新文件", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteSavePreview() = IrPreviewFrame(
     IrRemoteUiState(

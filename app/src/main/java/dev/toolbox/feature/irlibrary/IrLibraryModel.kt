@@ -209,7 +209,7 @@ fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? 
 /** 最近一次发出去的键：在哪个遥控器里、是哪个信号。 */
 data class LastSent(val remoteId: String, val remoteTitle: String, val signal: SignalInfo)
 
-/** 从「手动」存一个键：存进一个新文件，或者加到已有的文件后面。 */
+/** 把自己填的码存成一个键：存进一个新文件，或者加到已有的文件后面。 */
 sealed interface SaveTarget {
     /** 新建一个文件；[title] 为空时用「遥控器 n」。 */
     data class New(val title: String) : SaveTarget
@@ -220,7 +220,7 @@ sealed interface SaveTarget {
 /** 存不进去的原因。 */
 enum class SaveFailure { FULL, TOO_MANY_KEYS, LOST, SAVE_FAILED }
 
-/** 从「手动」存键的结果，显示在「手动」的保存卡片里。 */
+/** 存键的结果，显示在保存卡片里。 */
 sealed interface SaveNotice {
     val haptic: HapticKind
 
@@ -247,7 +247,7 @@ sealed interface SaveNotice {
  * @property selectedKey 编辑时选中的键（下标）。
  * @property keyDeleteArmed 「删除这个键」点了一次，3 秒内再点才删。
  * @property writeFailed 上一次改动没写进存储。
- * @property saving 正在把「手动」的码存进文件。
+ * @property saving 正在把自己填的码存进文件。
  * @property saveSeq 每来一条新的 [saveNotice] 加一。
  */
 data class IrLibraryUiState(

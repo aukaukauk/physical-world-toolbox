@@ -4,36 +4,23 @@
     <string name="irshutter_show_info">查看说明卡</string>
     <string name="irshutter_info_title">说明卡</string>
     <string name="irshutter_close_info">关闭说明卡</string>
-    <string name="irshutter_info_does">用手机的红外头触发相机快门：点一下拍一张，或者按固定间隔一直拍（延时摄影）。内置索尼、佳能、尼康、宾得、奥林巴斯原装红外遥控器的快门码。</string>
+    <!-- 型号里的连字符和数字是型号本身的写法 -->
+    <string name="irshutter_info_does" tools:ignore="TypographyDashes,Typos">用手机的红外头触发相机快门：点一下大快门拍一张，或者按固定间隔一直拍（延时摄影），外圈走满一圈就拍下一张。内置五个牌子原装红外遥控器的快门码：索尼 RMT-DSLR1 / DSLR2，佳能 RC-1 / RC-5 / RC-6，尼康 ML-L3，宾得 Remote Control F，奥林巴斯 RM-1。</string>
     <string name="irshutter_info_range">正对相机正面的红外接收窗（多数在手柄一侧），5\u00A0米以内。间隔 1\u00A0秒到 10\u00A0分钟。</string>
-    <string name="irshutter_info_caution">相机要先在菜单或驱动模式里打开遥控拍摄。先点「拍一张」确认相机有反应，再开始间隔拍摄；间隔要比曝光加存卡的时间长，用 2\u00A0秒延时档时不要短于 4\u00A0秒。间隔拍摄期间要留在这一页，屏幕会一直亮着，拍得久请接上电源；离开这一页、切到后台或锁屏就停。</string>
+    <string name="irshutter_info_caution">相机要先在菜单或驱动模式里打开遥控拍摄。先点一下大快门确认相机有反应，再开始间隔拍摄；间隔要比曝光加存卡的时间长，用 2\u00A0秒延时档时不要短于 4\u00A0秒。间隔拍摄期间要留在这一页，屏幕会一直亮着，拍得久请接上电源；离开这一页、切到后台或锁屏就停。录像指令点一下开始、再点一下停，不能间隔拍。</string>
     <string name="irshutter_info_failure">手机没有红外头；相机没有红外接收窗（很多新机型取消了）；没打开遥控模式，或者相机休眠、遥控待机超时退出了；本机发不出这个牌子的载波（佳能约 32.7\u00A0kHz）；没对准、太远、阳光直射接收窗。快门码来自公开资料，没有在每款相机上验证；手机收不到相机的回应，张数是发出去的次数。</string>
 
     <!-- 没有红外头 -->
     <string name="irshutter_no_emitter">这台手机没有红外发射头，发不出快门信号。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 读数区 -->
-    <string name="irshutter_done">已拍完</string>
     <string name="irshutter_unit_shots">张</string>
+    <string name="irshutter_unit_seconds">秒</string>
     <string name="irshutter_taken_description">已拍 %1$d\u00A0张</string>
-    <string name="irshutter_selection">%1$s · %2$s</string>
-    <string name="irshutter_running_summary">每 %1$d\u00A0秒一张，共 %2$d\u00A0张</string>
-    <string name="irshutter_running_summary_unlimited">每 %1$d\u00A0秒一张，不限张数</string>
     <string name="irshutter_stopped_background">页面离开了前台，已停止。</string>
-    <string name="irshutter_stopped_failed">发射失败，已停止。</string>
-
-    <!-- 三格读数 -->
-    <string name="irshutter_reading_next">下一张</string>
-    <string name="irshutter_reading_remaining">剩余</string>
-    <string name="irshutter_reading_elapsed">已用时</string>
-    <string name="irshutter_caption_seconds">秒</string>
-    <string name="irshutter_caption_shots">张</string>
-    <string name="irshutter_unlimited_symbol">∞</string>
 
     <!-- 相机 -->
-    <string name="irshutter_camera_title">相机</string>
     <string name="irshutter_command_label">指令</string>
-    <string name="irshutter_remote_for">对应遥控器：%1$s</string>
     <string-array name="irshutter_brands">
         <item>索尼</item>
         <item>佳能</item>
@@ -43,41 +30,25 @@
     </string-array>
     <string-array name="irshutter_commands">
         <item>快门</item>
-        <item>2\u00A0秒延时</item>
+        <item>延时 2\u00A0秒</item>
         <item>录像</item>
     </string-array>
-    <!-- 型号里的连字符和数字是型号本身的写法 -->
-    <string-array name="irshutter_remotes" tools:ignore="TypographyDashes,Typos">
-        <item>RMT-DSLR1 / DSLR2</item>
-        <item>RC-1 / RC-5 / RC-6</item>
-        <item>ML-L3</item>
-        <item>Remote Control F</item>
-        <item>RM-1</item>
-    </string-array>
-
     <!-- 间隔拍摄 -->
-    <string name="irshutter_interval_title">间隔拍摄</string>
     <string name="irshutter_interval_label">间隔</string>
     <string name="irshutter_shots_label">张数</string>
-    <string name="irshutter_estimate">约 %1$s 拍完</string>
-    <string name="irshutter_estimate_unlimited">最多 %1$d\u00A0张</string>
     <string name="irshutter_interval_shorter">间隔缩短</string>
     <string name="irshutter_interval_longer">间隔加长</string>
     <string name="irshutter_shots_unlimited">不限</string>
     <string name="irshutter_shots_fewer">少拍一些</string>
     <string name="irshutter_shots_more">多拍一些</string>
-    <string name="irshutter_video_note">录像指令只能单次发送，不能间\u2060隔\u2060拍。</string>
 
     <!-- 能不能发 -->
-    <string name="irshutter_block_label">发不了</string>
     <string name="irshutter_block_no_emitter">本机没有红外发射头。</string>
     <string name="irshutter_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
     <string name="irshutter_block_carrier">这个牌子的载波是 %1$s，本机红外头的频段（%2$s）离它太远，挪到最近的频点也偏得太多，发不了。换一个牌子可能就能发。</string>
     <string name="irshutter_block_invalid">波形有问题：%1$s</string>
     <string name="irshutter_degraded">本机发不出 %1$s，改用最近的 %2$s 发（偏 %3$s）。相机的接收灵敏度会下降，可能要离得很近，也可能完全没反应。</string>
     <string name="irshutter_failure">发射失败：%1$s</string>
-
-    <!-- 说明条 -->
 
     <!-- 底部按钮 -->
     <string name="irshutter_start">开始间隔拍摄</string>

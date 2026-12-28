@@ -92,10 +92,12 @@ class ShutterMathTest {
     }
 
     @Test
-    fun `estimated time counts the gaps between shots`() {
-        assertEquals(145L, estimatedSeconds(5, 30))
-        assertEquals(0L, estimatedSeconds(10, 1))
-        assertNull(estimatedSeconds(5, null))
+    fun `the ring goes from empty right after a shot to full at the next one`() {
+        assertEquals(0f, intervalProgress(5_000f, 5_000), 0f)
+        assertEquals(0.4f, intervalProgress(3_000f, 5_000), 1e-6f)
+        assertEquals(1f, intervalProgress(0f, 5_000), 0f)
+        assertEquals(0f, intervalProgress(5_200f, 5_000), 0f)
+        assertEquals(1f, intervalProgress(-20f, 5_000), 0f)
     }
 
     // ── runIntervals ──

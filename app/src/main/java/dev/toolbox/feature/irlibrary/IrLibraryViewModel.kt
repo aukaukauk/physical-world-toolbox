@@ -436,7 +436,7 @@ class IrLibraryViewModel(
         }
     }
 
-    // ── 从「手动」存一个键 ──
+    // ── 把自己填的码存成一个键 ──
 
     /**
      * 把 [signal] 存进 [target]。正在存时不做事；结果放在 [IrLibraryUiState.saveNotice]，

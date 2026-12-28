@@ -2,28 +2,48 @@ package dev.toolbox.feature.irshutter
 
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -35,15 +55,12 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irremote.SendBlock
-import dev.toolbox.feature.irremote.countdownSeconds
 import dev.toolbox.feature.irremote.formatCarrier
-import dev.toolbox.feature.irremote.formatClock
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.feature.irremote.formatShiftPercent
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.CompactStepperRow
-import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -51,16 +68,13 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ScrollingOptionGroup
-import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SubOptionCard
+import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -120,7 +134,7 @@ data class IrShutterActions(
     }
 }
 
-/** 红外快门页面（无状态）：分类色读数区（已拍张数）+ 三格读数 + 相机、间隔两张卡 + 底部开始 / 拍一张。 */
+/** 红外快门页面（无状态）：最上面是大快门，点一下拍一张；下面选相机、指令，调间隔和张数；底部开始间隔拍摄。 */
 @Composable
 fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -162,19 +176,48 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
             }
             return@ToolScaffold
         }
-        ShotsPanel(state)
-        ShotReadings(state)
-        CameraCard(state, actions)
+        ShutterPanel(state, actions.onShootOnce)
         val gap = ToolboxDimens.SectionGapCompact
-        // 发射失败的说明连同上面的间距一起展开、收起
+        // 发不了、失败的说明紧跟在品牌下面：放在最底下会被底部按钮挡住
         FollowedBy(
-            value = state.failure,
+            value = shutterNote(state),
             gap = gap,
             above = {
-                WithPlanNotes(state.plan, state.carrierRanges, gap) { IntervalCard(state, actions) }
+                ChoiceTiles(
+                    labels = stringArrayResource(R.array.irshutter_brands).toList(),
+                    selectedIndex = state.brand.ordinal,
+                    onSelect = { actions.onBrand(CameraBrand.entries[it]) },
+                    columns = CameraBrand.entries.size,
+                    tileHeight = 52.dp,
+                    textStyle = ToolboxTheme.typography.label,
+                )
             },
-        ) {
-            NoteBar(text = stringResource(R.string.irshutter_failure, it), tone = NoteTone.Caution)
+        ) { NoteBar(text = it) }
+        val commands = state.commands
+        val commandNames = stringArrayResource(R.array.irshutter_commands)
+        // 指令那一行会收起，和间隔放在同一个子项里，间距跟着它一起收
+        Column(Modifier.fillMaxWidth()) {
+            // 只有快门一条指令的牌子没有这一行
+            SubOptionCard(
+                options = if (commands.size > 1) {
+                    SubOptions(
+                        key = commands,
+                        label = stringResource(R.string.irshutter_command_label),
+                        labels = commands.map { commandNames[it.ordinal] },
+                        selectedIndex = commands.indexOf(state.command),
+                    )
+                } else {
+                    null
+                },
+                gap = gap,
+                onSelect = { index -> commands.getOrNull(index)?.let(actions.onCommand) },
+            )
+            // 录像指令不能间隔拍，用不上这两行
+            AnimatedVisibility(
+                visible = state.command != ShutterCommand.VIDEO,
+                enter = ToolboxTheme.motion.expandEnter(),
+                exit = ToolboxTheme.motion.collapseExit(),
+            ) { IntervalCard(state, actions) }
         }
     }
 }
@@ -194,120 +237,123 @@ private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
                 enabled = state.canToggleRun,
             )
         },
-        secondary = {
-            SecondaryActionButton(
-                text = stringResource(
-                    if (state.command == ShutterCommand.VIDEO) R.string.irshutter_send_once else R.string.irshutter_shoot_once,
-                ),
-                onClick = actions.onShootOnce,
-                enabled = state.canShoot,
-            )
-        },
     )
 }
 
-/** 分类色读数区：已拍张数，下面一句随状态变的说明。 */
+/**
+ * 分类色的主读数区：一个大快门。点一下拍一张；间隔拍摄中不能点，外圈走到下一张，满一圈就拍。
+ * 拍过以后中间写已拍的张数。这个牌子在本机发不出去时整个变淡。
+ */
 @Composable
-private fun ShotsPanel(state: IrShutterUiState) {
+private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
     val category = Category.LIGHT_COLOR.color
-    val typography = ToolboxTheme.typography
-    val brands = stringArrayResource(R.array.irshutter_brands)
-    val commands = stringArrayResource(R.array.irshutter_commands)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val description = stringResource(R.string.irshutter_taken_description, state.shotsTaken)
-        HeroReading(
-            value = state.shotsTaken.toString(),
-            unit = stringResource(R.string.irshutter_unit_shots),
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
-        val shots = state.shots
-        val line = when {
-            state.running && shots != null -> stringResource(R.string.irshutter_running_summary, state.intervalSeconds, shots)
-            state.running -> stringResource(R.string.irshutter_running_summary_unlimited, state.intervalSeconds)
-            state.phase == ShutterPhase.STOPPED && state.stopReason == ShutterStopReason.BACKGROUND ->
-                stringResource(R.string.irshutter_stopped_background)
-            state.phase == ShutterPhase.STOPPED && state.stopReason == ShutterStopReason.FAILED ->
-                stringResource(R.string.irshutter_stopped_failed)
-            state.phase == ShutterPhase.DONE -> stringResource(R.string.irshutter_done)
-            else -> stringResource(R.string.irshutter_selection, brands[state.brand.ordinal], commands[state.command.ordinal])
-        }
-        FadingText(line, style = typography.bodyStrong, color = category.onContainerSecondary)
-    }
-}
-
-/** 下一张（秒）/ 剩余（张）/ 已用时。 */
-@Composable
-private fun ShotReadings(state: IrShutterUiState) {
-    val missing = stringResource(R.string.value_missing)
-    val next = state.nextInMillis
-    val remaining = state.remainingShots
-    ReadingCardRow {
-        ReadingCard(
-            stringResource(R.string.irshutter_reading_next),
-            if (state.running && next != null) countdownSeconds(next).toString() else missing,
-            caption = stringResource(R.string.irshutter_caption_seconds),
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            stringResource(R.string.irshutter_reading_remaining),
-            remaining?.toString() ?: stringResource(R.string.irshutter_unlimited_symbol),
-            numeric = remaining != null,
-            valueKind = remaining != null,
-            caption = stringResource(R.string.irshutter_caption_shots),
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            stringResource(R.string.irshutter_reading_elapsed),
-            formatClock(state.elapsedMillis / 1000),
-            size = ReadingCardSize.Small,
-        )
-    }
-}
-
-/** 选相机品牌和指令，下面写对应的原装遥控器。 */
-@Composable
-private fun CameraCard(state: IrShutterUiState, actions: IrShutterActions) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val brands = stringArrayResource(R.array.irshutter_brands)
-    val commandNames = stringArrayResource(R.array.irshutter_commands)
-    val remotes = stringArrayResource(R.array.irshutter_remotes)
-    val commands = state.commands
-    ControlCard(title = stringResource(R.string.irshutter_camera_title)) {
-        ScrollingOptionGroup(
-            labels = brands.toList(),
-            selectedIndex = state.brand.ordinal,
-            onSelect = { actions.onBrand(CameraBrand.entries[it]) },
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.irshutter_command_label), style = typography.label, color = colors.inkSecondary)
-            OptionGroup(
-                labels = commands.map { commandNames[it.ordinal] },
-                selectedIndex = commands.indexOf(state.command).coerceAtLeast(0),
-                onSelect = { actions.onCommand(commands[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+    val motion = ToolboxTheme.motion
+    val shots = state.shownShots
+    val label = stringResource(if (state.command == ShutterCommand.VIDEO) R.string.irshutter_send_once else R.string.irshutter_shoot_once)
+    val taken = shots?.let { stringResource(R.string.irshutter_taken_description, it) }
+    val progress = rememberShotProgress(state)
+    // 都在绘制阶段读
+    val ring = animateColorAsState(
+        if (state.running) category.onContainerSecondary.copy(alpha = 0.22f) else colors.ink,
+        motion.controlColor(),
+        label = "shutter-ring",
+    )
+    val strength = animateFloatAsState(if (state.plan.first == null) 0.35f else 1f, motion.controlColor(), label = "shutter-strength")
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(vertical = 8.dp)
+                .size(ShutterSize)
+                .graphicsLayer { alpha = strength.value }
+                .drawBehind {
+                    val stroke = 8.dp.toPx()
+                    val inset = Offset(stroke / 2, stroke / 2)
+                    val oval = Size(size.width - stroke, size.height - stroke)
+                    drawArc(ring.value, 0f, 360f, useCenter = false, topLeft = inset, size = oval, style = Stroke(stroke))
+                    if (state.running && progress.floatValue > 0f) {
+                        drawArc(
+                            colors.ink, -90f, 360f * progress.floatValue, useCenter = false,
+                            topLeft = inset, size = oval, style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(DiscSize)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = label
+                        if (taken != null) stateDescription = taken
+                    }
+                    .pressable(enabled = state.canShoot, onClick = onShoot)
+                    .clip(CircleShape)
+                    .background(colors.card),
+                contentAlignment = Alignment.Center,
+            ) {
+                // 第一张淡入、清零淡出；数字往上跳时直接换
+                val swap = rememberValueSwap(shots != null, shots)
+                val shown = swap.shown
+                if (shown != null) {
+                    HeroReading(
+                        value = shown.toString(),
+                        unit = stringResource(R.string.irshutter_unit_shots),
+                        // 三位数起小一号，圆里放得下
+                        style = if (shown < 100) ToolboxTheme.typography.readingPanelCompact else ToolboxTheme.typography.readingLarge,
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp)
+                            .graphicsLayer { alpha = swap.alpha() }
+                            .clearAndSetSemantics {},
+                    )
+                }
+            }
         }
-        FadingText(
-            stringResource(R.string.irshutter_remote_for, remotes[state.brand.ordinal]),
-            style = typography.label,
-            color = colors.inkSecondary,
-        )
     }
 }
 
-/** 间隔和张数各一行紧凑步进，中间一道细线；张数下面写约多久拍完。选了录像指令时说明不能间隔拍。 */
+private val ShutterSize = 214.dp
+private val DiscSize = 174.dp
+
+/** 到下一张走了几成。ViewModel 每整秒报一次剩余，中间按帧补上，圈才走得匀；在绘制阶段读。 */
+@Composable
+private fun rememberShotProgress(state: IrShutterUiState): FloatState {
+    val interval = state.intervalSeconds * 1000L
+    val next = state.nextInMillis
+    val progress = remember { mutableFloatStateOf(if (next == null) 0f else intervalProgress(next.toFloat(), interval)) }
+    // 预览只画一帧，停在给的那个时刻
+    if (LocalInspectionMode.current) return progress
+    LaunchedEffect(state.running, next, interval) {
+        if (!state.running || next == null) {
+            progress.floatValue = 0f
+            return@LaunchedEffect
+        }
+        val start = withFrameNanos { it }
+        do {
+            val left = next - (withFrameNanos { it } - start) / 1_000_000f
+            progress.floatValue = intervalProgress(left, interval)
+        } while (left > 0f)
+    }
+    return progress
+}
+
+/** 间隔和张数各一行步进。 */
 @Composable
 private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
-    val colors = ToolboxTheme.colors
     val shots = state.shots
-    val estimate = state.estimatedSeconds
-    ControlCard(title = stringResource(R.string.irshutter_interval_title)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(ToolboxTheme.colors.card)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         CompactStepperRow(
             label = stringResource(R.string.irshutter_interval_label),
             value = state.intervalSeconds.toString(),
-            unit = stringResource(R.string.irshutter_caption_seconds),
+            unit = stringResource(R.string.irshutter_unit_seconds),
             onDecrement = { actions.onStepInterval(false) },
             onIncrement = { actions.onStepInterval(true) },
             canDecrement = state.intervalIndex > 0,
@@ -315,61 +361,37 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
             decrementContentDescription = stringResource(R.string.irshutter_interval_shorter),
             incrementContentDescription = stringResource(R.string.irshutter_interval_longer),
         )
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(colors.track)
-                .clearAndSetSemantics {},
+        CompactStepperRow(
+            label = stringResource(R.string.irshutter_shots_label),
+            value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
+            unit = if (shots != null) stringResource(R.string.irshutter_unit_shots) else null,
+            onDecrement = { actions.onStepShots(false) },
+            onIncrement = { actions.onStepShots(true) },
+            canDecrement = state.shotsIndex > 0,
+            canIncrement = state.shotsIndex < SHOTS_LADDER.lastIndex,
+            decrementContentDescription = stringResource(R.string.irshutter_shots_fewer),
+            incrementContentDescription = stringResource(R.string.irshutter_shots_more),
         )
-        FollowedBy(
-            value = R.string.irshutter_video_note.takeIf { state.command == ShutterCommand.VIDEO },
-            gap = 10.dp,
-            above = {
-                CompactStepperRow(
-                    label = stringResource(R.string.irshutter_shots_label),
-                    value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
-                    unit = if (shots != null) stringResource(R.string.irshutter_caption_shots) else null,
-                    caption = if (estimate != null) {
-                        stringResource(R.string.irshutter_estimate, formatClock(estimate))
-                    } else {
-                        stringResource(R.string.irshutter_estimate_unlimited, MAX_SHOTS)
-                    },
-                    onDecrement = { actions.onStepShots(false) },
-                    onIncrement = { actions.onStepShots(true) },
-                    canDecrement = state.shotsIndex > 0,
-                    canIncrement = state.shotsIndex < SHOTS_LADDER.lastIndex,
-                    decrementContentDescription = stringResource(R.string.irshutter_shots_fewer),
-                    incrementContentDescription = stringResource(R.string.irshutter_shots_more),
-                )
-            },
-        ) {
-            Text(stringResource(it), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
-        }
     }
 }
 
-/** [above] 下面接发不了的原因，或者载波挪到最近频点、偏得多（超过 2%，相机可能收不到）时的提醒；换相机时展开、收起。 */
+/**
+ * 要告诉用户的一句话，没有时为 null。先后：这个牌子在本机发不了；上一次发射失败；载波挪到最近频点、
+ * 偏得多（超过 2%），相机可能收不到；间隔拍摄因为离开页面停了。
+ */
 @Composable
-private fun WithPlanNotes(plan: Pair<ShutterPlan?, SendBlock?>, ranges: List<IntRange>, gap: Dp, above: @Composable () -> Unit) {
-    val (ok, block) = plan
-    val from = ok?.snappedFromHz
-    val shifted = if (ok != null && from != null && ok.degraded) {
-        val to = ok.pattern.carrierHz
-        stringResource(R.string.irshutter_degraded, formatCarrier(from), formatCarrier(to), formatShiftPercent(from, to))
-    } else {
-        null
-    }
-    FollowedBy(
-        value = shifted,
-        gap = gap,
-        above = {
-            FollowedBy(value = block, gap = gap, above = above) {
-                NoteBar(text = blockText(it, ranges), label = stringResource(R.string.irshutter_block_label), tone = NoteTone.Caution)
-            }
-        },
-    ) {
-        NoteBar(text = it, tone = NoteTone.Caution)
+private fun shutterNote(state: IrShutterUiState): String? {
+    val (plan, block) = state.plan
+    val from = plan?.snappedFromHz
+    return when {
+        block != null -> blockText(block, state.carrierRanges)
+        state.failure != null -> stringResource(R.string.irshutter_failure, state.failure)
+        plan != null && from != null && plan.degraded -> {
+            val to = plan.pattern.carrierHz
+            stringResource(R.string.irshutter_degraded, formatCarrier(from), formatCarrier(to), formatShiftPercent(from, to))
+        }
+        state.stopReason == ShutterStopReason.BACKGROUND -> stringResource(R.string.irshutter_stopped_background)
+        else -> null
     }
 }
 
@@ -403,16 +425,14 @@ private fun IrShutterRunningPreview() = IrShutterPreviewFrame(
         carrierRanges = PreviewRanges,
         phase = ShutterPhase.RUNNING,
         shotsTaken = 12,
-        runShots = 30,
         nextInMillis = 3_200,
-        elapsedMillis = 55_000,
     ),
 )
 
 @Preview(name = "已拍完 · 30 张", widthDp = 390, heightDp = 1500)
 @Composable
 private fun IrShutterDonePreview() = IrShutterPreviewFrame(
-    IrShutterUiState(carrierRanges = PreviewRanges, phase = ShutterPhase.DONE, shotsTaken = 30, elapsedMillis = 145_000),
+    IrShutterUiState(carrierRanges = PreviewRanges, phase = ShutterPhase.DONE, shotsTaken = 30),
 )
 
 @Preview(name = "发射失败 · 已停止", widthDp = 390, heightDp = 1600)
@@ -423,8 +443,6 @@ private fun IrShutterFailedPreview() = IrShutterPreviewFrame(
         phase = ShutterPhase.STOPPED,
         stopReason = ShutterStopReason.FAILED,
         shotsTaken = 4,
-        runShots = 30,
-        elapsedMillis = 15_000,
         failure = "IllegalArgumentException",
     ),
 )
@@ -460,6 +478,5 @@ private fun IrShutterLargeFontPreview() = IrShutterPreviewFrame(
         phase = ShutterPhase.RUNNING,
         shotsTaken = 128,
         nextInMillis = 800,
-        elapsedMillis = 3_725_000,
     ),
 )
