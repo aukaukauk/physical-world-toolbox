@@ -434,6 +434,33 @@ class LightCodeViewModelTest {
     }
 
     @Test
+    fun `the preview opens once when the content arrives`() {
+        val vm = viewModel()
+        vm.see(transferFrames(TransferContent.Text("hi")), 0)
+        assertEquals(ReceivedPreview.Text("hi"), vm.state.value.receive.preview)
+        assertTrue(vm.state.value.receive.previewOpen)
+        vm.setPreviewOpen(false)
+        assertFalse(vm.state.value.receive.previewOpen)
+        // 复制、保存的结果不会把关掉的窗口再弹出来
+        vm.onCopied()
+        assertFalse(vm.state.value.receive.previewOpen)
+        vm.setPreviewOpen(true)
+        assertTrue(vm.state.value.receive.previewOpen)
+        vm.restartReceive()
+        assertNull(vm.state.value.receive.preview)
+        assertFalse(vm.state.value.receive.previewOpen)
+    }
+
+    @Test
+    fun `a file without a preview opens nothing`() {
+        val vm = viewModel()
+        vm.see(transferFrames(TransferContent.File("a.bin", ByteArray(10))), 0)
+        assertEquals(ReceivePhase.DONE, vm.state.value.receive.progress.phase)
+        vm.setPreviewOpen(true)
+        assertFalse(vm.state.value.receive.previewOpen)
+    }
+
+    @Test
     fun `copying text is remembered until the next receive`() {
         val vm = viewModel()
         vm.see(transferFrames(TransferContent.Text("hi")), 0)

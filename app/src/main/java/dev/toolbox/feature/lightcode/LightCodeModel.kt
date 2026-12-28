@@ -104,12 +104,16 @@ data class SendUiState(
  *
  * @property generation 第几次接收；「重新接收」加一，相机分析器据此丢掉旧的结果。
  * @property savedFile 收到的文件写进缓存后的位置（分享、另存用）；还没写好或写失败时为 null。
+ * @property preview 收完的内容能怎么预览；没收完、不能预览时为 null。
+ * @property previewOpen 预览窗口开着：收完自动打开，关掉后可以从结果卡再打开。
  * @property outcome 最近一次「保存到…」「分享」「复制」的结果。
  */
 data class ReceiveUiState(
     val generation: Int = 0,
     val progress: ReceiveProgress = ReceiveProgress(),
     val savedFile: File? = null,
+    val preview: ReceivedPreview? = null,
+    val previewOpen: Boolean = false,
     val outcome: ReceiveOutcome? = null,
 )
 
