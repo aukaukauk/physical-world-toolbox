@@ -30,7 +30,7 @@ data class RawSensor(
  * 「全部传感器」清单里的一项（去重之后）。纯数据。
  *
  * @property key 打开数据源页、订阅读数用的键。已知类型的默认实例是 [SourceKey.Builtin]，其余是 [SourceKey.Sensor]。
- * @property typeInfo 标准类型的说明；厂商私有和不认识的类型为 null，只显示 [stringType]、[name] 和原始数组。
+ * @property typeInfo 标准类型和认得的厂商私有类型的说明；其余的为 null，只显示 [stringType]、[name] 和原始数组。
  * @property isVendorPrivate 类型编号 ≥ `Sensor.TYPE_DEVICE_PRIVATE_BASE`。
  * @property hasWakeUpVariant 同一个传感器另有唤醒 / 非唤醒版本，已经合并到这一项里（见 [SensorListing]）。
  * @property info 代表实例的硬件信息。
@@ -49,6 +49,9 @@ data class SensorEntry(
     val isDefault: Boolean,
     val info: SensorHardwareInfo,
 ) {
+    /** 厂商私有、含义也不知道的：归到「厂商私有」那一组，只看原始数组。 */
+    val isUnexplained: Boolean get() = isVendorPrivate && typeInfo == null
+
     /** 对应的 [DataSourceId]（只有已知类型的默认实例才有）。 */
     val dataSource: DataSourceId? get() = key.builtinId
 
@@ -64,7 +67,7 @@ data class SensorEntry(
     /** 系统声明的最快采样率（Hz），由最快间隔换算；「变化时」「一次性」等没有固定间隔的为 null。 */
     val nominalRateHz: Float? get() = info.nominalRateHz
 
-    /** 圆点颜色用哪个分类；不认识的类型（含厂商私有）用设备本体的灰色。 */
+    /** 圆点颜色用哪个分类；不认识的类型用设备本体的灰色。 */
     val category: Category get() = typeInfo?.category ?: Category.DEVICE
 
     /** 硬件信息「类型」一项、全传感器列表的标签。 */
@@ -146,7 +149,7 @@ object SensorListing {
                 ?: members.firstOrNull { !raw[it].isWakeUp }
                 ?: members.first()
             val s = raw[rep]
-            val typeInfo = SensorTypes[s.type]
+            val typeInfo = SensorTypes.of(s.type, s.stringType)
             val builtin = typeInfo?.dataSource?.takeIf { s.isDefault }
             SensorEntry(
                 key = builtin?.let { SourceKey.Builtin(it) } ?: keys[rep],
@@ -173,9 +176,9 @@ object SensorListing {
 
     private fun orderBucket(e: SensorEntry): Int = when {
         e.type in HOME_ORDER -> 0
+        e.isVendorPrivate -> 3
         e.typeInfo != null -> 1
-        !e.isVendorPrivate -> 2
-        else -> 3
+        else -> 2
     }
 
     private fun orderWithinBucket(e: SensorEntry): String = when (orderBucket(e)) {

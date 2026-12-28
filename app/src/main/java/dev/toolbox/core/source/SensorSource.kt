@@ -186,7 +186,7 @@ enum class SensorUnavailable(@StringRes val label: Int) {
  * 读不到数的情况都不抛异常：一次性触发的不注册；需要权限而没有的不注册；系统拒绝注册的停在
  * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
  *
- * @property typeInfo 标准类型的说明；厂商私有和不认识的类型为 null。
+ * @property typeInfo 标准类型和认得的厂商私有类型的说明；其余的为 null。
  * @param registration 注册和注销在哪里执行。[DataSources] 给所有传感器同一个串行的执行器：
  *   `SystemSensorManager` 注册、注销时持有同一把锁，并在锁里等驱动开关传感器；几个传感器同时在
  *   Default 线程上注册、注销会互相等锁（logcat 的 `Long monitor contention`），还占着计算线程。

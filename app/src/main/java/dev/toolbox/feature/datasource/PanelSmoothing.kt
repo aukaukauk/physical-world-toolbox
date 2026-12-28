@@ -1,6 +1,8 @@
 package dev.toolbox.feature.datasource
 
 import android.hardware.Sensor
+import dev.toolbox.R
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.measure.OneEuroParams
 import dev.toolbox.core.measure.OneEuroVectorFilter
 import dev.toolbox.core.measure.OneEuroVectorState
@@ -18,11 +20,11 @@ import dev.toolbox.core.source.Smoother
  * 这种传感器的主读数用哪组 One Euro 参数（见 [Smoothing]）；null 表示不平滑。
  *
  * 不平滑的：没有主读数区的版式；「变了才报」、一次性、特殊上报的传感器（接近、计步、铰链角度……读数是离散的，
- * 平滑了反而会出现中间值）。光线传感器例外：它「变了才报」，但照度是连续的量，和照度计一样平滑。
+ * 平滑了反而会出现中间值）。照度、色温例外：照度传感器「变了才报」，但量是连续的，和照度计、色温计一样平滑。
  */
 internal fun smoothingFor(layout: SensorLayout, type: Int, reportingMode: ReportingMode?): OneEuroParams? {
     if (layout.panel == PanelKind.NONE) return null
-    if (type == Sensor.TYPE_LIGHT) return Smoothing.LUX
+    if (layout.unit == R.string.unit_lux || layout.panel == PanelKind.CCT) return Smoothing.LUX
     if (reportingMode != ReportingMode.CONTINUOUS) return null
     return when (type) {
         Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY,
@@ -52,10 +54,15 @@ internal fun panelComponents(layout: SensorLayout): Int {
         PanelKind.MAGNITUDE -> 3
         PanelKind.QUATERNION_W -> 4
         PanelKind.SCALAR -> 1
+        PanelKind.CCT -> 2
         PanelKind.NONE -> 0
     }
     return maxOf(panel, layout.axisLabels.size)
 }
+
+/** 这条读数有没有能显示的主读数。只有色温会没有：太暗，或者没测出来。 */
+internal fun panelUsable(layout: SensorLayout, values: FloatArray): Boolean =
+    layout.panel != PanelKind.CCT || CctValues.kelvin(values.asList()) != null
 
 /**
  * 一条原始读数和主读数区平滑后的分量（不可变）。原始读数给格子和硬件信息（实测采样率、精度），平滑后的分量给大数字；
@@ -67,8 +74,23 @@ internal class PanelSmoothed(val raw: SensorReading, private val smoothed: OneEu
     override fun isSettled(nanos: Long): Boolean = smoothed?.isSettled(nanos) ?: true
 }
 
-/** 主读数区的平滑器：[params] 为 null 时只带着原始读数走。每次收集新建一个。 */
-internal fun panelSmoother(params: OneEuroParams?, components: Int): () -> Smoother<SensorReading, PanelSmoothed> = {
+/**
+ * 主读数区的平滑器：[params] 为 null 时只带着原始读数走。每次收集新建一个。
+ *
+ * @param usable 这条读数能不能显示（太暗时的色温不能）：不能时不进滤波器，等能用了从头开始，不会被没测出来的数带偏。
+ */
+internal fun panelSmoother(
+    params: OneEuroParams?,
+    components: Int,
+    usable: (FloatArray) -> Boolean = { true },
+): () -> Smoother<SensorReading, PanelSmoothed> = {
     val filter = params?.takeIf { components > 0 }?.let { OneEuroVectorFilter(it, components) }
-    Smoother { reading, nanos -> PanelSmoothed(reading, filter?.update(reading.values, nanos)) }
+    Smoother { reading, nanos ->
+        if (usable(reading.values)) {
+            PanelSmoothed(reading, filter?.update(reading.values, nanos))
+        } else {
+            filter?.reset()
+            PanelSmoothed(reading, null)
+        }
+    }
 }

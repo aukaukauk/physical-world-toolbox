@@ -2,6 +2,7 @@ package dev.toolbox.feature.datasource
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.PrimaryValue
 import dev.toolbox.core.catalog.SensorTypeInfo
@@ -35,6 +36,9 @@ enum class PanelKind {
 
     /** 第一个分量。 */
     SCALAR,
+
+    /** 色温（[CctValues]），图表也只画它；同一条读数里的照度列在资料卡里。 */
+    CCT,
 
     /** 没有能代表整个读数的单个数：不显示主读数区，一个分量一行。 */
     NONE,
@@ -104,6 +108,7 @@ fun panelValue(layout: SensorLayout, values: List<Float>): Float? = when (layout
     PanelKind.MAGNITUDE -> magnitude(values)
     PanelKind.QUATERNION_W -> quaternionW(values)
     PanelKind.SCALAR -> values.firstOrNull()?.takeIf { it.isFinite() }
+    PanelKind.CCT -> CctValues.kelvin(values)
     PanelKind.NONE -> null
 }
 
@@ -129,8 +134,9 @@ fun quaternionW(values: List<Float>): Float? {
     return sqrt((1f - s).coerceAtLeast(0f))
 }
 
-/** 曲线历史用的读数：四元数版式只有 x、y、z 时补上 w，其余原样。 */
+/** 曲线历史用的读数：四元数版式只有 x、y、z 时补上 w；色温只留色温，没测出来的断开；其余原样。 */
 fun historyValues(layout: SensorLayout, values: FloatArray): FloatArray {
+    if (layout.panel == PanelKind.CCT) return floatArrayOf(CctValues.kelvin(values.asList()) ?: Float.NaN)
     if (layout.chart != ChartKind.QUATERNION || values.size >= 4) return values
     val w = quaternionW(values.toList()) ?: Float.NaN
     return FloatArray(4) { if (it < values.size) values[it] else if (it == 3) w else Float.NaN }
@@ -151,18 +157,18 @@ object SensorLayouts {
      *
      * - 定好版式的九种只用于 [SourceKey.Builtin]（默认实例）：同类型的其他实例可能是调试用的、或含义不同的
      *   （AOSP 的「Gyroscope Bias (debug)」也报类型 1），按通用版式更稳妥。
-     * - 其余标准类型按 [SensorTypeInfo.primary] 和分量含义来；不认识的编号、厂商私有只列原始数组。
+     * - 其余标准类型、认得的厂商私有类型按 [SensorTypeInfo.primary] 和分量含义来；不认识的只列原始数组。
      *
-     * @param typeInfo 类型说明；厂商私有和不认识的类型为 null。
+     * @param typeInfo 类型说明（[SensorTypes.of]）；不认识的类型为 null。
      * @param maximumRange 系统报告的量程（接近传感器用）。
      */
     fun of(key: SourceKey, type: Int, typeInfo: SensorTypeInfo?, maximumRange: Float?): SensorLayout {
         val known = key.builtinId?.takeIf { it in KNOWN_IDS }
         if (known != null) return known(known, maximumRange)
         return when {
+            typeInfo != null -> generic(typeInfo)
             SensorTypes.isVendorType(type) -> raw(LayoutFamily.VENDOR)
-            typeInfo == null -> raw(LayoutFamily.UNKNOWN_TYPE)
-            else -> generic(typeInfo)
+            else -> raw(LayoutFamily.UNKNOWN_TYPE)
         }
     }
 
@@ -233,9 +239,7 @@ object SensorLayouts {
             rangeStyle = RangeStyle.SYMMETRIC,
             showTools = true,
         )
-        DataSourceId.LIGHT -> scalar(
-            id, NumberStyle(0, extraDecimalBelowTen = true), ChartRange.AtLeast(0f, 100f, padding = 0.2f),
-        )
+        DataSourceId.LIGHT -> scalar(id, NumberStyle(0, extraDecimalBelowTen = true), LUX_RANGE)
         DataSourceId.PRESSURE -> scalar(id, NumberStyle(2), ChartRange.Auto(minSpan = 1.5f))
         DataSourceId.PROXIMITY -> {
             val max = maximumRange?.takeIf { it.isFinite() && it > 0f }
@@ -248,6 +252,9 @@ object SensorLayouts {
         else -> error("不是九种之一：$id")
     }
 
+    /** 照度从 0 起，读数上面多留一截。 */
+    private val LUX_RANGE = ChartRange.AtLeast(0f, 100f, padding = 0.2f)
+
     /** 单位四元数的分量都在 −1 到 1。 */
     private val UNIT_RANGE = ChartRange.AtLeast(-1f, 1f)
 
@@ -258,7 +265,7 @@ object SensorLayouts {
         R.string.unit_micro_tesla, R.string.unit_celsius, R.string.unit_percent, R.string.unit_degree ->
             NumberStyle(1)
         R.string.unit_lux -> NumberStyle(0, extraDecimalBelowTen = true)
-        R.string.unit_steps, R.string.unit_bpm -> NumberStyle(0)
+        R.string.unit_steps, R.string.unit_bpm, R.string.unit_kelvin -> NumberStyle(0)
         else -> NumberStyle(null)
     }
 
@@ -273,6 +280,7 @@ object SensorLayouts {
         R.string.unit_bpm -> 10f
         R.string.unit_celsius, R.string.unit_hpa, R.string.unit_cm -> 2f
         R.string.unit_lux -> 50f
+        R.string.unit_kelvin -> 500f
         else -> 0f
     }
 
@@ -294,7 +302,7 @@ object SensorLayouts {
             axis = ChartRange.Auto(minSpanFor(info.unit)),
             extrasFrom = SensorLayout.NO_EXTRAS,
             cellMeanings = info.axes,
-            note = R.string.datasource_generic_reference,
+            note = info.reference ?: R.string.datasource_generic_reference,
             rangeStyle = RangeStyle.PLAIN,
             showTools = true,
         )
@@ -327,12 +335,22 @@ object SensorLayouts {
                 extrasFrom = 3,
                 rangeStyle = RangeStyle.SYMMETRIC,
             )
-            // 单值（温度、湿度、铰链角度、步数……）：第一个分量做主读数，其余列在资料卡里
+            info.primary == PrimaryValue.CCT -> base.copy(
+                panel = PanelKind.CCT,
+                unit = R.string.unit_kelvin,
+                number = numberFor(R.string.unit_kelvin),
+                chart = ChartKind.AXES,
+                chartAxes = 1,
+                axis = ChartRange.Auto(minSpanFor(R.string.unit_kelvin)),
+            )
+            // 单值（温度、湿度、铰链角度、步数……）：第一个分量做主读数，其余列在资料卡里；
+            // 厂商私有的后面几个数不知道是什么，不列（录制里有）
             info.primary == PrimaryValue.FIRST -> base.copy(
                 panel = PanelKind.SCALAR,
                 chart = ChartKind.AXES,
                 chartAxes = 1,
-                extrasFrom = 1,
+                axis = if (info.unit == R.string.unit_lux) LUX_RANGE else base.axis,
+                extrasFrom = if (SensorTypes.isVendorType(info.type)) SensorLayout.NO_EXTRAS else 1,
                 rangeStyle = if (info.unit in NON_NEGATIVE_UNITS) RangeStyle.FROM_ZERO else RangeStyle.PLAIN,
             )
             // 没有主读数（方向、各种事件、6 自由度、头部追踪）或含义不明：一个分量一行

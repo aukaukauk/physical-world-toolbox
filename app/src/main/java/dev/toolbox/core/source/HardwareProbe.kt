@@ -46,10 +46,10 @@ data class HardwareInventory(
     /** 清单里有几项（全传感器列表头部的大数字）。 */
     val sensorCount: Int get() = sensors.size
 
-    /** 厂商私有传感器（「其中 N 个是厂商私有」，以及 [DataSourceId.VENDOR_SENSORS] 那一行的个数）。 */
-    val vendorSensors: List<SensorEntry> get() = sensors.filter { it.isVendorPrivate }
+    /** 「厂商私有」那一组（[DataSourceId.VENDOR_SENSORS]）里的传感器：认得含义的单独列，不在这里。 */
+    val vendorSensors: List<SensorEntry> get() = sensors.filter { it.isUnexplained }
 
-    val vendorSensorCount: Int get() = sensors.count { it.isVendorPrivate }
+    val vendorSensorCount: Int get() = sensors.count { it.isUnexplained }
 
     /** 光线传感器的原始数据（厂商私有，偏绿、偏红、偏蓝和全光分开给）；多数手机没有。唤醒、不唤醒的都有时用不唤醒的。 */
     val rawLight: SensorEntry?
@@ -57,14 +57,14 @@ data class HardwareInventory(
 
     /** 机身背面的环境光传感器（厂商私有，第一个数是照度，单位 lx）。类型名对得上才认；多数手机没有。 */
     val backLight: SensorEntry?
-        get() = sensors.filter { it.stringType == BACK_LIGHT_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+        get() = sensors.filter { it.stringType == SensorTypes.BACK_LIGHT && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
     /**
-     * 机身背面的色温传感器（厂商私有，前两个数是照度 lx 和相关色温 K）。只认连续上报的这一种：同一颗传感器
-     * 「变了才报」的那种，两个数的先后在不同机型上不一样。类型名对得上才认；多数手机没有。
+     * 机身背面的色温传感器（厂商私有，前两个数是照度 lx 和相关色温 K，见 [SensorTypes.BACK_CCT]）。
+     * 类型名对得上才认；多数手机没有。
      */
     val backCct: SensorEntry?
-        get() = sensors.filter { it.stringType == BACK_CCT_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+        get() = sensors.filter { it.stringType == SensorTypes.BACK_CCT && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
     /** 机身的激光测距传感器（厂商私有，数组含义是对照实测推断的，所以只认这一种类型名）；多数手机没有。 */
     val tof: SensorEntry?
@@ -79,10 +79,6 @@ data class HardwareInventory(
     companion object {
         /** 厂商给原始光线数据起的类型名，前面是厂商自己的前缀。 */
         private const val RAW_LIGHT_TYPE = ".ambientlight.raw"
-
-        private const val BACK_LIGHT_TYPE = "xiaomi.sensor.back_lux"
-
-        private const val BACK_CCT_TYPE = "xiaomi.sensor.back_cct_strm"
 
         private const val TOF_TYPE = "xiaomi.sensor.tof"
 
@@ -171,7 +167,7 @@ class HardwareProbe(private val context: Context) {
         }
         val raw = sensorManager?.rawSensors()?.second.orEmpty()
         val sensors = SensorListing.build(raw)
-        if (sensors.any { it.isVendorPrivate }) present += Hardware.VENDOR_SENSORS
+        if (sensors.any { it.isUnexplained }) present += Hardware.VENDOR_SENSORS
         if (HardwareInventory(emptySet(), sensors).tof != null) present += Hardware.TOF
 
         fun feature(name: String, hardware: Hardware) {

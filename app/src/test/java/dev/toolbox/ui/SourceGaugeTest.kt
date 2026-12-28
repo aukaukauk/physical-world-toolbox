@@ -86,4 +86,13 @@ class SourceGaugeTest {
         glide.step(mapOf("q" to floatArrayOf(0f, 0f, -0.6f, -0.8f)), 0.016f)
         assertArrayEquals(floatArrayOf(0f, 0f, -0.6f, -0.8f), glide.at("q"), 1e-5f)
     }
+
+    @Test
+    fun `the colour temperature column spreads out the warm end`() {
+        assertEquals(0f, GaugeMath.kelvinLevel(1_800f), 0f)
+        assertEquals(1f, GaugeMath.kelvinLevel(10_000f), 1e-5f)
+        val warm = GaugeMath.kelvinLevel(4_000f) - GaugeMath.kelvinLevel(2_700f)
+        val cool = GaugeMath.kelvinLevel(7_800f) - GaugeMath.kelvinLevel(6_500f)
+        assertTrue(warm > 3 * cool)
+    }
 }

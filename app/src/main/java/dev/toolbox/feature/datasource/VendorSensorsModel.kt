@@ -16,11 +16,11 @@ data class VendorSensorRow(val key: SourceKey, val name: String, val readable: B
 /**
  * 清单的各行。纯函数，单元测试覆盖。
  *
- * 只取厂商私有的；能订阅的排在前面（一次性触发的读不到持续的数，放到最后），再按名字（不分大小写）、类型编号排，
+ * 只取含义不明的厂商私有传感器；能订阅的排在前面（一次性触发的读不到持续的数，放到最后），再按名字（不分大小写）、类型编号排，
  * 最后按键排，顺序每次都一样。
  */
 fun vendorSensorRows(entries: List<SensorEntry>): List<VendorSensorRow> = entries
-    .filter { it.isVendorPrivate }
+    .filter { it.isUnexplained }
     .map { it to shortSensorName(it.name, it.stringType) }
     .sortedWith(
         compareBy<Pair<SensorEntry, String>>(

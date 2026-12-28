@@ -174,4 +174,37 @@ class SensorLayoutTest {
         val accel = floatArrayOf(1f, 2f, 3f)
         assertSame(accel, historyValues(builtin(DataSourceId.ACCELEROMETER), accel))
     }
+
+    private fun vendor(stringType: String): SensorLayout =
+        SensorLayouts.of(SourceKey.Sensor(70_000, "V", "V", wakeUp = false), 70_000, SensorTypes.of(70_000, stringType), 10f)
+
+    @Test
+    fun `back light looks like the front one`() {
+        val l = vendor(SensorTypes.BACK_LIGHT)
+        val front = builtin(DataSourceId.LIGHT)
+        assertEquals(PanelKind.SCALAR, l.panel)
+        assertEquals(listOf(front.unit, front.number, front.axis, front.chart), listOf(l.unit, l.number, l.axis, l.chart))
+        assertFalse(hasExtras(l))
+        assertEquals(R.string.source_back_light_reference, l.note)
+    }
+
+    @Test
+    fun `back colour temperature charts kelvin and lists the lux of the same reading`() {
+        val l = vendor(SensorTypes.BACK_CCT)
+        assertEquals(R.string.unit_kelvin, l.unit)
+        assertEquals(1, l.chartAxes)
+        val good = floatArrayOf(318f, 4870f, 12f)
+        val dark = floatArrayOf(3f, 4870f, 12f)
+        assertEquals(4870f, panelValue(l, good.toList()))
+        assertNull(panelValue(l, dark.toList()))
+        assertArrayEquals(floatArrayOf(4870f), historyValues(l, good), 0f)
+        assertTrue(historyValues(l, dark).single().isNaN())
+        assertEquals(listOf(ExtraValue(0, R.string.axis_illuminance, 318f, R.string.unit_lux)), extraValues(l, good.toList()))
+        assertTrue(extraValues(l, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun `unknown vendor sensors stay raw`() {
+        assertEquals(LayoutFamily.VENDOR, vendor("xiaomi.sensor.back_cct").family)
+    }
 }

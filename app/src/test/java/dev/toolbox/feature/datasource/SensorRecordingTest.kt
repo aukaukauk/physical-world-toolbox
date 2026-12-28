@@ -24,6 +24,7 @@ class SensorRecordingTest {
             R.string.axis_qw -> "w"
             R.string.unit_m_s2 -> "m/s²"
             R.string.unit_lux -> "lx"
+            R.string.unit_kelvin -> "K"
             R.string.unit_rad_s -> "rad/s"
             else -> "res$id"
         }
@@ -192,5 +193,20 @@ class SensorRecordingTest {
                 assertValid(SensorRecording.columns(spec, info, "S", text), spec)
             }
         }
+    }
+
+    @Test
+    fun `back colour temperature records the whole array with a unit for each known value`() {
+        val info = SensorTypes.of(65_570, SensorTypes.BACK_CCT)
+        val layout = SensorLayouts.of(SourceKey.Sensor(65_570, "cct", "V", wakeUp = false), 65_570, info, 1f)
+        val spec = SensorRecording.spec(layout, 4)
+        val columns = SensorRecording.columns(spec, info, "后置色温", text)
+        assertValid(columns, spec)
+        assertEquals(listOf("illuminance", "cct", "v2", "v3", "accuracy"), columns.map { it.key })
+        assertEquals(listOf("lx", "K", null, null, null), columns.map { it.unit })
+        // 太暗时的色温也照原样录
+        val out = DoubleArray(spec.width)
+        SensorRecording.fill(spec, floatArrayOf(3f, 662_000f, 1f, 2f), SensorAccuracy.HIGH, out)
+        assertEquals(listOf(3.0, 662_000.0, 1.0, 2.0, 3.0), out.toList())
     }
 }

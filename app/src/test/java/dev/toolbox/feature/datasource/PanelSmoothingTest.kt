@@ -63,4 +63,19 @@ class PanelSmoothingTest {
         assertNull(plain.at(0L))
         assertTrue(plain.isSettled(0L))
     }
+
+    @Test
+    fun `colour temperature starts over after a spell without a measurement`() {
+        val layout = SensorLayouts.of(
+            SourceKey.Sensor(70_000, "V", "V", false), 70_000, SensorTypes.of(70_000, SensorTypes.BACK_CCT), 1f,
+        )
+        assertEquals(Smoothing.LUX, smoothingFor(layout, 70_000, ReportingMode.CONTINUOUS))
+        val smoother = panelSmoother(Smoothing.LUX, panelComponents(layout)) { panelUsable(layout, it) }()
+        smoother.update(reading(300f, 3000f, 1f), 0L)
+        val lost = smoother.update(reading(300f, 4_294_967_296f, 1f), 100_000_000L)!!
+        assertNull(lost.at(100_000_000L))
+        assertTrue(lost.isSettled(100_000_000L))
+        val back = smoother.update(reading(300f, 6000f, 1f), 200_000_000L)!!
+        assertEquals(6000f, back.at(200_000_000L)!![1], 1f)
+    }
 }
