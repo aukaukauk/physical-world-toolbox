@@ -363,13 +363,11 @@ class ResponseMathTest {
         // 说明卡里的两个数：一段约六分之一倍频程，最高那段约 2.4 kHz 宽
         assertEquals(1.0 / 6, log2(edges[40].toDouble() / edges[39].toDouble()), 0.005)
         assertEquals(2_400.0, edges[40].toDouble() - edges[39].toDouble(), 50.0)
-        // 读数只是下限：主读数下面那行要按「至少到这里」说，不能说成「最高频率」；说明卡要说出最多差一段
+        // 读数只是下限：说明卡要说出来，也要说出最多差一段
         val xml = File("src/main/res/values/strings_audiocheck.xml").readText()
         fun text(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
-        val caption = text("audiocheck_hero_caption")
-        assertTrue(caption, "至少" in caption)
-        assertFalse(caption, "最高频率" in caption)
         val range = text("audiocheck_info_range")
+        assertTrue(range, "是个下限" in range)
         assertTrue(range, "最多一段" in range)
         assertTrue(range, "2.4\\u00A0kHz" in range)
     }

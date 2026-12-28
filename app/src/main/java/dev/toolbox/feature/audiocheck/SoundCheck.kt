@@ -215,11 +215,6 @@ fun SoundCheckPane(ui: SoundCheckUi, onDetails: () -> Unit) {
         )
     }
     state.hardware?.let { MicrophoneTile(it, onDetails) }
-    NoteBar(
-        text = stringResource(R.string.audiocheck_caution),
-        label = stringResource(R.string.ui_note_caution),
-        tone = NoteTone.Caution,
-    )
 }
 
 /** 点开的下一层：两段频率的电平、系统声明的几项、每颗麦克风的参数。 */
@@ -295,7 +290,7 @@ private fun CheckPanel(state: AudioCheckUiState) {
             measure.measuring -> stringResource(R.string.audiocheck_measuring)
             result.clipped -> stringResource(R.string.audiocheck_clipped)
             !result.gated -> stringResource(R.string.audiocheck_ungated)
-            else -> stringResource(R.string.audiocheck_hero_caption)
+            else -> null
         }
     }
     // 没有结果时大数字的位置写一句话。正在读存着的结果那几毫秒空着
