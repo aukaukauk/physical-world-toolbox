@@ -59,6 +59,13 @@ data class HardwareInventory(
     val backLight: SensorEntry?
         get() = sensors.filter { it.stringType == BACK_LIGHT_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
+    /**
+     * 机身背面的色温传感器（厂商私有，前两个数是照度 lx 和相关色温 K）。只认连续上报的这一种：同一颗传感器
+     * 「变了才报」的那种，两个数的先后在不同机型上不一样。类型名对得上才认；多数手机没有。
+     */
+    val backCct: SensorEntry?
+        get() = sensors.filter { it.stringType == BACK_CCT_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+
     /** 机身的激光测距传感器（厂商私有，数组含义是对照实测推断的，所以只认这一种类型名）；多数手机没有。 */
     val tof: SensorEntry?
         get() = sensors.filter { it.stringType == TOF_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
@@ -74,6 +81,8 @@ data class HardwareInventory(
         private const val RAW_LIGHT_TYPE = ".ambientlight.raw"
 
         private const val BACK_LIGHT_TYPE = "xiaomi.sensor.back_lux"
+
+        private const val BACK_CCT_TYPE = "xiaomi.sensor.back_cct_strm"
 
         private const val TOF_TYPE = "xiaomi.sensor.tof"
 

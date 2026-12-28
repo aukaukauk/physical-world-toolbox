@@ -8,6 +8,7 @@
 
     <string name="colortemp_reference">≈ %1$s</string>
     <string-array name="colortemp_references">
+        <item>烛光</item>
         <item>暖白灯</item>
         <item>中性白灯</item>
         <item>白天日光</item>
@@ -19,7 +20,8 @@
     <string name="colortemp_waiting">正在测量…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
     <string name="colortemp_unsupported">本机摄像头缺少色彩标定和日光白平衡，无法使用。</string>
-    <string name="colortemp_dark">光线过暗，读数不可靠</string>
+    <string name="colortemp_too_dark">太暗</string>
+    <string name="colortemp_dark">光线太暗，没有读数</string>
     <string name="colortemp_bright">光线过亮，读数不可靠</string>
     <string name="colortemp_out_of_range">超出 2000–10000\u00A0K 量程，仅作参考</string>
     <string name="colortemp_off_locus">偏离白光，色温仅作参考</string>
@@ -27,21 +29,23 @@
     <string name="colortemp_scale_mid">5500\u00A0K</string>
     <string name="colortemp_scale_high">10000\u00A0K</string>
 
-    <string name="colortemp_lux">照度 lx</string>
-    <string name="colortemp_no_light_sensor">无传感器</string>
-    <string name="colortemp_duv">偏色 Duv</string>
-    <string name="colortemp_sources_title">常见光源</string>
-    <string name="colortemp_source_kelvin">约 %1$s\u00A0K</string>
+    <string name="colortemp_lux">%1$s\u00A0lx</string>
+    <string name="colortemp_lux_description">照度 %1$s 勒克斯</string>
+    <string name="colortemp_source_kelvin">%1$s\u00A0K</string>
     <string name="colortemp_source_description">%1$s，约 %2$s\u00A0K</string>
     <string name="colortemp_source_current_description">%1$s，约 %2$s\u00A0K，当前读数在这一档</string>
     <string name="colortemp_info_method_label">采样</string>
     <string name="colortemp_info_method">摄像头，%1$s。</string>
+    <string name="colortemp_info_method_sensor">后置色温传感器，不用摄像头。</string>
     <string name="colortemp_method_awb">白平衡估计</string>
     <string name="colortemp_method_daylight">日光预设</string>
 
-
-    <string name="colortemp_info_what">用后置摄像头估算环境光源的相关色温（CCT，单位 K）和偏色 Duv（正值偏绿，负值偏品红），并对照常见光源；有光线传感器时同时显示照度。</string>
+    <string name="colortemp_info_what">用后置摄像头估算环境光源的相关色温（CCT，单位 K），并对照常见光源；有光线传感器时同时显示照度。</string>
     <string name="colortemp_info_range">约 2000–10000\u00A0K，覆盖暖白灯、日光和阴天等常见白光。</string>
-    <string name="colortemp_info_error">约 ±300\u00A0K。摄像头没有做过分光校准，估算依赖厂商的色彩标定和白平衡结果，只反映光源的冷暖和偏色趋势。</string>
-    <string name="colortemp_info_failure">混合光源、彩色灯光，或画面里有大块鲜艳物体时，光色偏离白光，色温失去意义；过暗或过亮时读数不可靠。</string>
+    <string name="colortemp_info_error">约 ±300\u00A0K。摄像头没有做过分光校准，估算依赖厂商的色彩标定和白平衡结果，只反映光源的冷暖。</string>
+    <string name="colortemp_info_failure">混合光源、彩色灯光，或画面里有大块鲜艳物体时，光色偏离白光，色温失去意义；过亮时读数不可靠，过暗时没有读数。</string>
+
+    <string name="colortemp_sensor_info_what">用手机背面的色温传感器测量环境光源的相关色温（CCT，单位 K）和照度，并对照常见光源。背面朝向光源。</string>
+    <string name="colortemp_sensor_info_error">厂商没有公布误差，读数仅作参考。</string>
+    <string name="colortemp_sensor_info_failure">混合光源或彩色灯光偏离白光，色温失去意义；背面照度低于约 8\u00A0lx 时没有读数；手指或手机壳挡住传感器时读数会偏。</string>
 </resources>

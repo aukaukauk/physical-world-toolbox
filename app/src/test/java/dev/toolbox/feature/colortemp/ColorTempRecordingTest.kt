@@ -1,5 +1,6 @@
 package dev.toolbox.feature.colortemp
 
+import dev.toolbox.core.source.SensorUnavailable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,5 +64,8 @@ class ColorTempRecordingTest {
         assertFalse(ColorTempUiState(method = null, cameraOpen = true).canRecord)
         assertTrue(ColorTempUiState(method = CctMethod.AWB_NEUTRAL, cameraOpen = true).canRecord)
         assertTrue(ColorTempUiState(method = CctMethod.DAYLIGHT_PRESET, cameraOpen = true).canRecord)
+        // 用传感器时不看相机
+        assertTrue(ColorTempUiState(method = CctMethod.SENSOR).canRecord)
+        assertFalse(ColorTempUiState(method = CctMethod.SENSOR, trouble = SensorUnavailable.REGISTER_FAILED).canRecord)
     }
 }

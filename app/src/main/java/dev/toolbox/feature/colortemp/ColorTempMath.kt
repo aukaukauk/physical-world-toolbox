@@ -277,22 +277,17 @@ internal object ColorTempMath {
     /** 「5240」：取整到 10 K（参考级，个位没有意义）。 */
     fun formatKelvin(kelvin: Double): String = ((kelvin / 10).roundToInt() * 10).toString()
 
-    /** 「0.0031」「−0.0012」 */
-    fun formatDuv(duv: Double): String {
-        val s = String.format(Locale.ROOT, "%.4f", abs(duv))
-        return if (duv < 0 && s != "0.0000") "−$s" else s
-    }
-
-    /** 参照说法：暖白灯 / 中性白灯 / 白天日光 / 阴天（原稿的分档）。 */
+    /** 参照说法：烛光 / 暖白灯 / 中性白灯 / 白天日光 / 阴天。 */
     fun referenceIndex(kelvin: Double): Int = when {
-        kelvin < 3000 -> 0
-        kelvin < 4500 -> 1
-        kelvin < 6000 -> 2
-        else -> 3
+        kelvin < 2300 -> 0
+        kelvin < 3000 -> 1
+        kelvin < 4500 -> 2
+        kelvin < 6000 -> 3
+        else -> 4
     }
 
-    /** 四档参照各自的典型色温（暖白灯、中性白灯、白天日光、阴天），和 [referenceIndex] 的分档一一对应。 */
-    val REFERENCE_KELVIN = listOf(2700.0, 4000.0, 5500.0, 6500.0)
+    /** 五档参照各自的典型色温（烛光、暖白灯、中性白灯、白天日光、阴天），和 [referenceIndex] 的分档一一对应。 */
+    val REFERENCE_KELVIN = listOf(1900.0, 2700.0, 4000.0, 5500.0, 6500.0)
 
     /**
      * 黑体在色温 [kelvin] 下的颜色，做参照色块用：xy → XYZ → 线性 sRGB，按最大的通道拉满亮度，
