@@ -137,7 +137,9 @@ function Read-Frames([string]$file) {
             $start = [Array]::IndexOf($f, "IntendedVsync"); $finish = [Array]::IndexOf($f, "FrameCompleted"); $flags = [Array]::IndexOf($f, "Flags")
         } elseif ($start -ge 0 -and $f.Count -gt $finish -and $f[$flags] -match '^\d+$') {
             if ($f[$flags] -ne "0") { continue }
-            $durations.Add(([double]$f[$finish] - [double]$f[$start]) / 1e6)
+            # 取数据时还没画完的帧，结束时间是空的或者乱写的，不算
+            $ms = ([double]$f[$finish] - [double]$f[$start]) / 1e6
+            if ($ms -gt 0 -and $ms -lt 10000) { $durations.Add($ms) }
         }
     }
     return , $durations
