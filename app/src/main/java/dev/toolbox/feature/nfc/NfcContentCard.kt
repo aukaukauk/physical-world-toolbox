@@ -22,7 +22,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
@@ -185,8 +184,7 @@ internal fun ContentField(
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.background),
+            .background(colors.background, ToolboxTheme.shapes.card),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = if (paste) PasteClearWidth else 18.dp, top = 15.dp, bottom = 15.dp)) {

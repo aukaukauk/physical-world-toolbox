@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,8 +71,7 @@ fun VendorSensorsScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.tile)
-                    .background(ToolboxTheme.colors.card)
+                    .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
                     .padding(vertical = 8.dp),
             ) {
                 rows.forEach { row -> VendorSensorItem(row, live, onClick = { onSensor(row.key) }) }

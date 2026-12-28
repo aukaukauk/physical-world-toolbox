@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -79,7 +78,7 @@ fun SectionTitle(
 @Composable
 fun LiveDot(modifier: Modifier = Modifier, color: Color = ToolboxTheme.colors.alert) {
     val progress = rememberLoopProgress(1400)
-    Canvas(modifier.size(8.dp)) {
+    LiveCanvas(modifier.size(8.dp)) {
         val alpha = progress?.let { 0.25f + 0.75f * pingPong(it.value) } ?: 1f
         drawCircle(color, alpha = alpha)
     }

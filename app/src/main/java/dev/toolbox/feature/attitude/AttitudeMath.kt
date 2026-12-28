@@ -1,6 +1,8 @@
 package dev.toolbox.feature.attitude
 
-import java.util.Locale
+import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.AngleMath
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -28,6 +30,16 @@ object AttitudeMath {
 
     /** 俯仰超过这个角度（手机接近竖直）时，横滚和航向没有意义：显示「—」。 */
     const val NEAR_VERTICAL_DEGREES = 80f
+
+    /** 地平线图上俯仰 1° 挪多少 dp；横滚 1° 时离中心最远的角（约 223 dp）也挪这么多。 */
+    const val HORIZON_DP_PER_DEGREE = 4f
+
+    /** 两个姿态画在地平线图上，动得最多的地方差多少像素（航向不画在图上）。 */
+    fun pixelsBetween(a: Attitude?, b: Attitude?): Float {
+        if (a == null || b == null) return if (a == b) 0f else Float.POSITIVE_INFINITY
+        val degrees = abs(a.pitch - b.pitch) + abs(AngleMath.difference(a.roll, b.roll))
+        return degrees * HORIZON_DP_PER_DEGREE * MOTION_PX_PER_DP
+    }
 
     /**
      * 「竖直向上」在手机坐标里的单位向量 (x 右、y 顶边、z 屏幕外)。
@@ -70,7 +82,7 @@ object AttitudeMath {
 
     /** 角度，一位小数，带「°」，负号用 U+2212；取整后是 0 时不带负号。 */
     fun formatAngle(degrees: Float): String {
-        val s = String.format(Locale.ROOT, "%.1f", degrees)
+        val s = fixed(degrees, 1)
         val text = if (s == "-0.0") "0.0" else s.replace('-', '−')
         return "$text°"
     }

@@ -1,7 +1,6 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
@@ -13,30 +12,30 @@ import androidx.compose.ui.unit.dp
 @Immutable
 class ToolboxShapes internal constructor(
     /** 正方形仪表区（水平仪、指南针、天空图）：44。 */
-    val stage: Shape,
+    val stage: SmoothCornerShape,
     /** 分类色的主读数区（照度计、声级计）、分类页头部：36。 */
-    val panel: Shape,
+    val panel: SmoothCornerShape,
     /** 说明卡：32。 */
-    val sheet: Shape,
+    val sheet: SmoothCornerShape,
     /** 首页分类色块、白色大卡片（频谱、曝光换算）：28。 */
-    val tile: Shape,
+    val tile: SmoothCornerShape,
     /** 读数卡、小卡片、分类页工具卡：22。 */
-    val card: Shape,
+    val card: SmoothCornerShape,
     /** 数据源列表行：18。 */
-    val row: Shape,
+    val row: SmoothCornerShape,
     /**
      * 按钮、分段、标签、导航栏：全圆角的平滑胶囊（[SmoothCapsuleShape]），直边逐渐弯进两端，不是直接接半圆。
      * 正方形元素（圆形图标按钮、圆点）用它也是正圆，和 `CircleShape` 一样。
      */
-    val pill: Shape,
+    val pill: SmoothCornerShape,
     /** 主操作按钮在「进行中」状态（录制中、已锁定）变形后的圆角：20。 */
-    val pillActive: Shape,
+    val pillActive: SmoothCornerShape,
     /** 数据源详情页的白色主读数区：32（和说明卡同值，名字按用途分开）。 */
-    val dataPanel: Shape,
+    val dataPanel: SmoothCornerShape,
     /** 相机取景框：26，放在分类色主读数区里面，比外框（36）小一圈。 */
-    val viewfinder: Shape,
+    val viewfinder: SmoothCornerShape,
     /** 色块：预设颜色、记录行左边的分类色方块，14。 */
-    val swatch: Shape,
+    val swatch: SmoothCornerShape,
 )
 
 internal val DefaultShapes = ToolboxShapes(

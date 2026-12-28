@@ -25,7 +25,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -199,7 +198,7 @@ internal fun ValueRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(12.dp, 36.dp).clip(ToolboxTheme.shapes.pill).background(if (selected) colors.ink else colors.track))
+        Box(Modifier.size(12.dp, 36.dp).background(if (selected) colors.ink else colors.track, ToolboxTheme.shapes.pill))
         Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -303,7 +302,7 @@ internal fun SheetField(field: TextFieldState, name: String, lead: String? = nul
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val focus = LocalFocusManager.current
-    Box(Modifier.fillMaxWidth().clip(ToolboxTheme.shapes.card).background(colors.background), contentAlignment = Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().background(colors.background, ToolboxTheme.shapes.card), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.fillMaxWidth().padding(start = 18.dp, end = PasteClearWidth, top = 15.dp, bottom = 15.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -343,8 +342,7 @@ internal fun MultiChoice(labels: List<String>, checked: List<Boolean>, onToggle:
                         role = Role.Checkbox
                         toggleableState = ToggleableState(on)
                     }
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(if (on) colors.inkFill else colors.background)
+                    .background(if (on) colors.inkFill else colors.background, ToolboxTheme.shapes.card)
                     .heightIn(min = ToolboxDimens.MinTouchTarget)
                     .padding(horizontal = 6.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center,

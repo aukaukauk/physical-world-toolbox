@@ -4,15 +4,21 @@ import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.frameTicks
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
 /** 多久没有新读数就开始补点。连续上报的传感器两条读数之间远不到这么久，不会被补点。 */
 internal const val HOLD_AFTER_MILLIS = 100L
+
+/** 提前这么久开始按帧等，第一个补的点才落在刚满 [HOLD_AFTER_MILLIS] 的那一帧上；比最慢的一帧长就行。 */
+private const val WAKE_EARLY_NANOS = 40_000_000L
 
 private sealed interface HoldEvent {
     class Value(val reading: SensorReading) : HoldEvent
@@ -53,8 +59,24 @@ internal fun Flow<SensorReading>.holdLast(
         var emittedNanos = Long.MIN_VALUE
         // 上游结束（传感器读不到、被注销）时一起结束，不留一个空转的计时器
         val merged = channelFlow {
-            val ticker = launch { frameTicks(frames).collect { send(HoldEvent.Tick) } }
-            upstream.collect { send(HoldEvent.Value(it)) }
+            val arrived = AtomicLong(nanoClock())
+            val ticker = launch {
+                while (true) {
+                    // 读数还在一条接一条地来：睡到快要补点的时候再按帧醒，不然每一帧都白醒一次
+                    val spare = holdAfterNanos - WAKE_EARLY_NANOS - (nanoClock() - arrived.get())
+                    if (spare > 0) {
+                        delay((spare + 999_999L) / 1_000_000L)
+                    } else {
+                        // 有新读数来了就回去睡
+                        frameTicks(frames).takeWhile { nanoClock() - arrived.get() >= holdAfterNanos - WAKE_EARLY_NANOS }
+                            .collect { send(HoldEvent.Tick) }
+                    }
+                }
+            }
+            upstream.collect {
+                arrived.set(nanoClock())
+                send(HoldEvent.Value(it))
+            }
             ticker.cancel()
         }
         val events = merged.transform { event ->

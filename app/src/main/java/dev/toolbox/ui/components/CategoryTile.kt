@@ -15,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,8 +74,7 @@ fun CategoryTile(
     val base = modifier
         .sharedCard(sharedKey, ToolboxTheme.shapes.tile, color.container)
         .pressable(onClick = onClick)
-        .clip(ToolboxTheme.shapes.tile)
-        .background(color.container)
+        .background(color.container, ToolboxTheme.shapes.tile)
         .padding(16.dp)
     if (wide) {
         Row(modifier = base.heightIn(min = contentMin), verticalAlignment = Alignment.CenterVertically) {
@@ -124,8 +122,7 @@ fun CategoryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.panel)
-            .background(color.container)
+            .background(color.container, ToolboxTheme.shapes.panel)
             .padding(horizontal = 22.dp, vertical = 20.dp),
         verticalAlignment = Alignment.Bottom,
     ) {

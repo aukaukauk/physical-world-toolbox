@@ -293,8 +293,7 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
         Modifier
             .fillMaxWidth()
             .height(DockHeight)
-            .clip(ToolboxTheme.shapes.card)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 6.dp),
     ) {
         DieKind.entries.forEach { kind ->

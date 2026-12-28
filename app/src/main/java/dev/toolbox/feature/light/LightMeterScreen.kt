@@ -35,7 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -305,8 +304,7 @@ private fun ExposureCard(lux: Float?) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(10.dp),

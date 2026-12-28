@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.TestFrameClock
@@ -62,6 +63,26 @@ class HoldLastTest {
         }
         runCurrent()
         assertEquals(sent, out)
+    }
+
+    @Test
+    fun `a continuous sensor does not wake up every frame`() = runTest {
+        val upstream = MutableSharedFlow<SensorReading>()
+        var frames = 0
+        val clock = TestFrameClock(testScheduler, periodMillis = 16)
+        val counting = FrameClock { clock.awaitFrame().also { frames++ } }
+        backgroundScope.launch {
+            upstream.holdLast(holdAfterMillis = 100, frames = counting, nanoClock = { testScheduler.currentTime * 1_000_000L }).collect { }
+        }
+        runCurrent()
+        repeat(200) {
+            upstream.emit(reading(it.toFloat(), it * 20_000_000L))
+            delay(20)
+        }
+        assertEquals(0, frames)
+        // 停下来以后按帧补
+        advanceTimeBy(1_000)
+        assertTrue("$frames", frames in 50..62)
     }
 
     @Test

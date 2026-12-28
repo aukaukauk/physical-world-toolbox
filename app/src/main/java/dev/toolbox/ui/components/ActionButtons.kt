@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -84,7 +81,7 @@ fun PrimaryActionButton(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val colorSpec: FiniteAnimationSpec<Color> = motion.controlColor()
-    // 底色、圆角、圆点形状、阴影的轮廓都在绘制阶段读（graphicsLayer / drawBehind）：变形的那几百毫秒里只重画，不重组按钮
+    // 底色、圆角、圆点形状、阴影的轮廓都在绘制阶段读（[filled]、[floatingHalo]）：变形的那几百毫秒里只重画，不重组按钮
     val container = animateColorAsState(
         targetValue = when {
             !enabled -> colors.track
@@ -112,11 +109,7 @@ fun PrimaryActionButton(
             .pressable(enabled = enabled, onClick = onClick)
             // 阴影跟着变形中的圆角走
             .floatingHalo(colors.ink, LocalFloatingActions.current) { SmoothCornerShape(radius.value.coerceAtLeast(0.dp)) }
-            .graphicsLayer {
-                shape = SmoothCornerShape(radius.value.coerceAtLeast(0.dp))
-                clip = true
-            }
-            .drawBehind { drawRect(container.value) }
+            .filled({ SmoothCornerShape(radius.value.coerceAtLeast(0.dp)) }) { container.value }
             .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -125,11 +118,7 @@ fun PrimaryActionButton(
             Box(
                 Modifier
                     .size(14.dp)
-                    .graphicsLayer {
-                        shape = SmoothCornerShape(dotRadius.value.coerceAtLeast(0.dp))
-                        clip = true
-                    }
-                    .background(content),
+                    .filled({ SmoothCornerShape(dotRadius.value.coerceAtLeast(0.dp)) }) { content },
             )
             Spacer(Modifier.width(10.dp))
         }
@@ -184,8 +173,7 @@ fun SecondaryActionButton(
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
             .floatingHalo(ToolboxTheme.shapes.pill, colors.ink, LocalFloatingActions.current)
-            .clip(ToolboxTheme.shapes.pill)
-            .drawBehind { drawRect(container.value) }
+            .filled(ToolboxTheme.shapes.pill) { container.value }
             .padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {

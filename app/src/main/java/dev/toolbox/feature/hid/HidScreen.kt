@@ -42,7 +42,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -610,12 +609,12 @@ private fun RoundPad(enabled: Boolean, center: PadKey, top: PadKey, bottom: PadK
         val core = pad * 0.4f
         val band = (pad - core) / 2
         val shift = (pad - band) / 2
-        Box(Modifier.size(pad).clip(CircleShape).background(colors.card))
+        Box(Modifier.size(pad).background(colors.card, CircleShape))
         PadButton(top, enabled, Modifier.offset(y = -shift).size(pad * 0.42f, band))
         PadButton(bottom, enabled, Modifier.offset(y = shift).size(pad * 0.42f, band))
         PadButton(left, enabled, Modifier.offset(x = -shift).size(band, pad * 0.42f))
         PadButton(right, enabled, Modifier.offset(x = shift).size(band, pad * 0.42f))
-        PadButton(center, enabled, Modifier.size(core), Modifier.clip(CircleShape).background(colors.inkFill))
+        PadButton(center, enabled, Modifier.size(core), Modifier.background(colors.inkFill, CircleShape))
     }
 }
 
@@ -760,8 +759,7 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
     Box(
         modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card),
+            .background(colors.card, ToolboxTheme.shapes.tile),
     ) {
         val inset = Modifier.padding(start = 20.dp, end = PasteClearWidth, top = 18.dp, bottom = 18.dp)
         if (field.text.isEmpty()) {

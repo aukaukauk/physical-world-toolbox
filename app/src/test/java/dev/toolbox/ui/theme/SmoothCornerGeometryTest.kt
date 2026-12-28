@@ -378,6 +378,54 @@ class SmoothCornerGeometryTest {
         for (i in at.indices) assertPt(Pt(at[i].x + 30, at[i].y + 50), moved[i], 1e-3)
     }
 
+    // ── 角外面的盖片 ──
+
+    @Test
+    fun `corner covers fill exactly what the shape leaves out`() {
+        // 有胶囊端、有放不下的、有直角；有取景框那样的大块；有正圆
+        val cases = listOf(
+            Triple(300f, 100f, floatArrayOf(50f, 20f, 45f, 0f)),
+            Triple(180f, 170f, floatArrayOf(26f, 26f, 26f, 26f)),
+            Triple(80f, 80f, floatArrayOf(40f, 40f, 40f, 40f)),
+        )
+        for ((w, h, r) in cases) {
+            val label = "${w}×$h ${r.toList()}"
+            val shape = trace(w, h, r[0], r[1], r[2], r[3], DefaultCornerSmoothing).samples(perSegment = 48)
+            val covers = List(4) { corner ->
+                val cover = Recorded().also { smoothCornerCover(it, corner, w, h, r[corner], DefaultCornerSmoothing) }
+                assertTrue("$label 第 $corner 块断开 ${cover.maxJump} px", cover.maxJump < 1e-3)
+                cover.samples(perSegment = 48)
+            }
+            assertTrue("$label 直角没有盖片", covers.withIndex().all { (i, c) -> c.isEmpty() == (r[i] == 0f) })
+            // 画布上的每一点要么在外形里，要么正好在一块盖片里
+            var y = 0.37
+            while (y < h) {
+                var x = 0.41
+                while (x < w) {
+                    val p = Pt(x, y)
+                    val layers = (if (contains(shape, p)) 1 else 0) + covers.count { contains(it, p) }
+                    assertEquals("$label 的 $p 被盖了几层", 1, layers)
+                    x += 1.5
+                }
+                y += 1.5
+            }
+            // 往画布外多出一点，边落在半个像素上时也盖得住
+            val outside = listOf(Pt(-0.5, -0.5), Pt(w + 0.5, -0.5), Pt(w + 0.5, h + 0.5), Pt(-0.5, h + 0.5))
+            outside.forEachIndexed { corner, p -> assertEquals("$label 第 $corner 块", r[corner] != 0f, contains(covers[corner], p)) }
+        }
+    }
+
+    /** 点在多边形里（射线法）。 */
+    private fun contains(polygon: List<Pt>, p: Pt): Boolean {
+        var inside = false
+        for (i in polygon.indices) {
+            val a = polygon[i]
+            val b = polygon[(i + 1) % polygon.size]
+            if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x)) inside = !inside
+        }
+        return inside
+    }
+
     // ── 记录路径 ──
 
     private data class Pt(val x: Double, val y: Double) {

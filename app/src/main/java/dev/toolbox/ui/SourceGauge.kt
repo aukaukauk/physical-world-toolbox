@@ -1,7 +1,6 @@
 package dev.toolbox.ui
 
 import android.hardware.Sensor
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
@@ -37,6 +36,8 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.TofValues
+import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.drawCapsule
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -127,7 +128,7 @@ enum class SourceGauge {
 fun LiveGauge(gauge: SourceGauge, values: () -> FloatArray?, disc: Color, modifier: Modifier = Modifier) {
     val pen = GaugePen(ink = ToolboxTheme.colors.ink, light = ToolboxTheme.colors.card)
     val path = remember { Path() }
-    Canvas(modifier.size(42.dp).clearAndSetSemantics { }) {
+    LiveCanvas(modifier.size(42.dp).clearAndSetSemantics { }) {
         drawCircle(disc)
         drawGauge(gauge, values()?.takeIf { v -> v.isNotEmpty() && v.all { it.isFinite() } }, pen, path)
     }
@@ -142,7 +143,7 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
     val faint = ink.copy(alpha = 0.28f)
     fun at(x: Float, y: Float) = Offset(center.x + x * u, center.y + y * u)
     fun polar(degrees: Float, r: Float) = at(r * cos(degrees * RAD), r * sin(degrees * RAD))
-    fun line(a: Offset, b: Offset, width: Float = 2.4f, color: Color = ink) = drawLine(color, a, b, width * u, StrokeCap.Round)
+    fun line(a: Offset, b: Offset, width: Float = 2.4f, color: Color = ink) = drawCapsule(color, a, b, width * u)
     fun ring(r: Float, width: Float, color: Color) = drawCircle(color, r * u, style = Stroke(width * u))
     fun arc(r: Float, start: Float, sweep: Float, width: Float, color: Color, c: Offset = center) =
         drawArc(color, start, sweep, false, Offset(c.x - r * u, c.y - r * u), Size(2 * r * u, 2 * r * u), style = Stroke(width * u, cap = StrokeCap.Round))

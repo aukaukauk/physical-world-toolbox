@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
@@ -62,7 +63,6 @@ import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxTheme
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -342,8 +342,7 @@ private fun ReferenceEntry(measuredDb: Float, nominalDb: Float, onApply: (Float)
                 onKeyboardAction = { apply() },
                 modifier = Modifier
                     .weight(1f)
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.trackOnInk)
+                    .background(colors.trackOnInk, ToolboxTheme.shapes.card)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .semantics { contentDescription = fieldDescription },
             )
@@ -492,8 +491,7 @@ private fun StepPill(label: Int, description: Int, modifier: Modifier = Modifier
             .heightIn(min = 48.dp)
             .semantics { contentDescription = spoken }
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.pill)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -511,8 +509,7 @@ private fun SheetCircleButton(icon: ImageVector, contentDescription: String, ena
             .size(48.dp)
             .semantics { this.contentDescription = contentDescription }
             .pressable(enabled = enabled, onClick = onClick)
-            .clip(CircleShape)
-            .background(bg),
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = if (enabled) colors.ink else colors.onInkSecondary, modifier = Modifier.size(22.dp))
@@ -530,12 +527,12 @@ private object ReferenceInputTransformation : InputTransformation {
 
 /** 一位小数，负号 U+2212。 */
 internal fun formatTenth(value: Float): String =
-    String.format(Locale.ROOT, "%.1f", CalibrationMath.roundToTenth(value)).replace('-', '−')
+    fixed(CalibrationMath.roundToTenth(value), 1).replace('-', '−')
 
 /** 带符号的偏移：「+3.5」「−17.5」「0.0」。 */
 internal fun formatOffset(db: Float): String {
     val v = CalibrationMath.roundToTenth(db)
-    val digits = String.format(Locale.ROOT, "%.1f", abs(v))
+    val digits = fixed(abs(v), 1)
     return when {
         v > 0f -> "+$digits"
         v < 0f -> "−$digits"

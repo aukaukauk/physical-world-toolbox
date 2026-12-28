@@ -47,10 +47,24 @@ fun minFrameIntervalNanos(maxHz: Int): Long {
 /** [MAX_REFRESH_HZ] 下两次刷新之间至少隔多久（15 ms）。 */
 val MIN_FRAME_INTERVAL_NANOS: Long = minFrameIntervalNanos(MAX_REFRESH_HZ)
 
-/** 等下一帧的办法。正式运行时是屏幕的 vsync（[DisplayFrameClock]）；单元测试换成虚拟时间。 */
+/** 等下一帧的办法。正式运行时是屏幕的 vsync（[DisplayFrameClock]）或定时（[TimerFrameClock]）；单元测试换成虚拟时间。 */
 fun interface FrameClock {
     /** 挂起到下一帧开始，返回帧时间（纳秒）。 */
     suspend fun awaitFrame(): Long
+
+    /**
+     * 等到离 [lastFrame] 至少 [minInterval] 的那一帧，返回它的帧时间。离目标还远（慢节拍，如 10 Hz）时先睡到差不多，
+     * 不在中间的每一帧都醒一次。
+     */
+    suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long): Long {
+        var t = awaitFrame()
+        while (t - lastFrame < minInterval) {
+            val remaining = minInterval - (t - lastFrame)
+            if (remaining > SLEEP_MARGIN_NANOS) delay((remaining - SLEEP_MARGIN_NANOS) / 1_000_000L)
+            t = awaitFrame()
+        }
+        return t
+    }
 }
 
 /**
@@ -66,23 +80,38 @@ object DisplayFrameClock : FrameClock {
     var foreground: StateFlow<Boolean>? = null
 
     override suspend fun awaitFrame(): Long {
-        foreground?.let { if (!it.value) it.first { visible -> visible } }
+        awaitForeground()
         return kotlinx.coroutines.android.awaitFrame()
+    }
+
+    /** app 不在前台时停在这里，回到前台再接着走。 */
+    internal suspend fun awaitForeground() {
+        foreground?.let { if (!it.value) it.first { visible -> visible } }
     }
 }
 
 /**
- * 等到离 [lastFrame] 至少 [minInterval] 的那一帧，返回它的帧时间。离目标还远（慢节拍，如 10 Hz）时先睡到差不多，
- * 不在中间的每一帧都醒一次。
+ * 不跟屏幕、只按时间走的节拍，给文字和平滑轨迹用。
+ *
+ * [DisplayFrameClock] 每一拍都要主线程醒一次（帧回调只在主线程上来），手机放着不动、画面一点没变时也一秒醒 60 次。
+ * 这里在当前协程自己的线程上睡到点，不碰主线程。图形的位置由界面在每个显示帧上求值（`rememberTrajectoryValue`），
+ * 不靠这个节拍和屏幕对齐；一整段往左滚的曲线要和帧对齐，仍用 [DisplayFrameClock]。
+ *
+ * app 不在前台时同样停着。
  */
-internal suspend fun FrameClock.awaitPacedFrame(lastFrame: Long, minInterval: Long = MIN_FRAME_INTERVAL_NANOS): Long {
-    var t = awaitFrame()
-    while (t - lastFrame < minInterval) {
-        val remaining = minInterval - (t - lastFrame)
-        if (remaining > SLEEP_MARGIN_NANOS) delay((remaining - SLEEP_MARGIN_NANOS) / 1_000_000L)
-        t = awaitFrame()
+object TimerFrameClock : FrameClock {
+    override suspend fun awaitFrame(): Long = awaitPacedFrame(NO_FRAME, MIN_FRAME_INTERVAL_NANOS)
+
+    override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long): Long {
+        DisplayFrameClock.awaitForeground()
+        // minInterval 是一拍的九成（见 minFrameIntervalNanos），那一成是给屏幕的帧留的余量；这里没有帧，睡满整拍
+        val period = minInterval / 9 * 10
+        val now = System.nanoTime()
+        val due = lastFrame + period
+        val target = if (due > now) due else now + period
+        delay((target - now + 999_999L) / 1_000_000L)
+        return target
     }
-    return t
 }
 
 /** 慢节拍先睡到离目标还差这么多（比 60 Hz 的一帧长），再按帧等。 */

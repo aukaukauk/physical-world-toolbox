@@ -19,8 +19,10 @@ import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.wifi.WifiSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.plus
 
 /**
  * 全部数据源的入口，整个 app 一份（在 [dev.toolbox.core.AppContainer] 里）。
@@ -41,10 +43,9 @@ class DataSources(
 ) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
 
-    // 传感器回调都在这条线程上，不占主线程
-    private val sensorHandler: Handler by lazy {
-        Handler(HandlerThread("sensors").apply { start() }.looper)
-    }
+    // 传感器回调都在这条线程上，不占主线程；共享流的分发、页面的平滑也在这条线程上（见 SensorThread）
+    private val sensorHandler = Handler(HandlerThread("sensors").apply { start() }.looper)
+    private val sensorDispatcher = sensorHandler.asCoroutineDispatcher("sensors").immediate.also { SensorThread.dispatcher = it }
 
     // 全部传感器的注册和注销排成一队，一次一个（见 SensorSource 的 registration 参数）。
     // 注册会阻塞到驱动开好传感器，所以放在 IO 上，不占 Default 的计算线程，也不挡读数回调
@@ -99,7 +100,7 @@ class DataSources(
                 sensor = sensor,
                 handler = sensorHandler,
                 foreground = gate.of(canonical),
-                scope = scope,
+                scope = scope + sensorDispatcher,
                 samplingPeriodMicros = SENSOR_PERIOD_MICROS,
                 registration = sensorRegistration,
             )

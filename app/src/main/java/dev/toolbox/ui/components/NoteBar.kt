@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
@@ -71,8 +70,7 @@ fun NoteBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(if (content != null) ToolboxTheme.shapes.tile else ToolboxTheme.shapes.card)
-            .background(if (caution) colors.inkFill else colors.card)
+            .background(if (caution) colors.inkFill else colors.card, if (content != null) ToolboxTheme.shapes.tile else ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = if (content != null) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

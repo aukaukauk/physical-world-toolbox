@@ -46,7 +46,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -384,8 +383,7 @@ private fun MorseField(text: String, focus: FocusRequester, onText: (String) -> 
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.card)
+                    .background(colors.card, ToolboxTheme.shapes.card)
                     .heightIn(min = FieldHeight)
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -525,8 +523,7 @@ private fun ScreenFlash(running: Boolean, lit: () -> Boolean, onStop: () -> Unit
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(bottom = 24.dp)
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(colors.inkFill)
+                    .background(colors.inkFill, ToolboxTheme.shapes.pill)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }

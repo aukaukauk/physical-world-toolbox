@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,12 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -52,6 +51,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentStage
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -225,6 +225,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
     // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
     val lastBubble = remember { arrayOf(BubblePose.Hidden) }
     val spread = remember { Path() }
+    val stage = ToolboxTheme.shapes.stage
 
     // 状态不另外贴标签：调平了整块变深色，屏幕朝下时中间有字。读屏听不到颜色，把状态接在说明后面
     val status = stringResource(
@@ -240,7 +241,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
     val description = stringResource(R.string.level_stage_description) + "，" + spoken
 
     InstrumentStage(containerColor = category.container) {
-        Canvas(
+        LiveCanvas(
             Modifier
                 .fillMaxSize()
                 .semantics { contentDescription = description },
@@ -249,13 +250,16 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
             val filled = pour.value
             val dial = DialPose(pose, presence.value, ringScale.value, stand.value, turn.value)
             if (filled < 1f) drawDial(colors.ink, category.container, dial)
-            if (filled > 0f) {
-                // 铺开的深色圆里是反过来的颜色，圆外还是原来的
-                val radius = size.maxDimension * POUR_REACH * filled
+            if (filled >= 1f) {
+                // 铺满了：深色就是整块仪表区的形状，表盘碰不到四个角，不用裁
+                drawOutline(stage.createOutline(size, layoutDirection, this), colors.inkFill)
+                drawDial(category.container, colors.inkFill, dial)
+            } else if (filled > 0f) {
+                // 铺开的深色圆里是反过来的颜色，圆外还是原来的；圆伸到四个角以外的部分按仪表区的形状去掉
                 spread.reset()
-                spread.addOval(Rect(center, radius))
+                spread.addOval(Rect(center, size.maxDimension * POUR_REACH * filled))
                 clipPath(spread) {
-                    drawRect(colors.inkFill)
+                    drawOutline(stage.createOutline(size, layoutDirection, this), colors.inkFill)
                     drawDial(category.container, colors.inkFill, dial)
                 }
             }
@@ -292,8 +296,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(horizontal = 40.dp)
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(category.container)
+                    .background(category.container, ToolboxTheme.shapes.card)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
@@ -393,8 +396,7 @@ private fun NoteCard(label: String?, text: String) {
         color = colors.inkSecondary,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }

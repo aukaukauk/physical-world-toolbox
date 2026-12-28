@@ -29,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -248,8 +247,7 @@ private fun Intro() {
         Box(
             modifier = Modifier
                 .size(88.dp)
-                .clip(ToolboxTheme.shapes.tile)
-                .background(category.container)
+                .background(category.container, ToolboxTheme.shapes.tile)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
@@ -291,8 +289,7 @@ private fun Checking(report: CheckupReport, checkedGroups: Int) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.tile)
-                    .background(ToolboxTheme.colors.card)
+                    .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
                     .heightIn(min = 60.dp)
                     .padding(horizontal = 18.dp, vertical = 12.dp)
                     .clearAndSetSemantics { contentDescription = description },
@@ -422,8 +419,7 @@ private fun HardwareGrid(cells: List<Pair<HardwareCell, Boolean>>, modifier: Mod
                         Box(
                             Modifier
                                 .size(44.dp)
-                                .clip(ToolboxTheme.shapes.pill)
-                                .then(if (present) Modifier.background(ToolboxTheme.colors.card.copy(alpha = 0.55f)) else Modifier),
+                                .then(if (present) Modifier.background(ToolboxTheme.colors.card.copy(alpha = 0.55f), ToolboxTheme.shapes.pill) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(cell.icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = ink)

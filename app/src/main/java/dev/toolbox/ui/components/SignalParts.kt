@@ -1,7 +1,6 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -35,23 +34,23 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /**
  * 主读数区：大数字靠左，下面是一张图 [graphic]，贴着左右和底边（要留的边由图自己留）。
  *
- * @param value 已格式化好的读数；为 null 时先空着，等久了写「—」。
- * @param description 读屏念的整句，图不单独念。
+ * @param value 已格式化好的读数；为 null 时先空着，等久了写「—」。由写数字的控件自己读，见 [LiveReading]。
+ * @param description 读屏念的整句，图不单独念。读屏要用时才读。
  * @param sentence 不为 null 时不写读数，写这一句原因（「飞行模式」），占一样高。
  */
 @Composable
 fun GraphicPanel(
     containerColor: Color,
-    value: String?,
+    value: () -> String?,
     unit: String,
-    description: String,
+    description: () -> String,
     sentence: String? = null,
     graphic: @Composable () -> Unit,
 ) {
     val padding = ToolboxDimens.PanelPadding
     InstrumentPanel(
         containerColor = containerColor,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description() },
         contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -67,6 +66,17 @@ fun GraphicPanel(
         graphic()
     }
 }
+
+/** 同上，[value]、[description] 是固定的，或者一秒最多变几次。 */
+@Composable
+fun GraphicPanel(
+    containerColor: Color,
+    value: String?,
+    unit: String,
+    description: String,
+    sentence: String? = null,
+    graphic: @Composable () -> Unit,
+) = GraphicPanel(containerColor, { value }, unit, { description }, sentence, graphic)
 
 /** 主读数区里的一句原因：最长的「没有 SIM 卡」也放得下一行。 */
 private const val PANEL_SENTENCE_SCALE = 0.36f
@@ -131,7 +141,7 @@ private fun SignalLevel(level: Float?) {
     val colors = ToolboxTheme.colors
     val shown = animateFloatAsState(level ?: 0f, ToolboxTheme.motion.readingSettle(), label = "signal-level")
     val presence = rememberPresence(level != null)
-    Canvas(Modifier.size(12.dp, 36.dp)) {
+    LiveCanvas(Modifier.size(12.dp, 36.dp)) {
         val radius = CornerRadius(size.width / 2)
         val h = size.width + (size.height - size.width) * shown.value.coerceIn(0f, 1f)
         drawRoundRect(colors.track, cornerRadius = radius)

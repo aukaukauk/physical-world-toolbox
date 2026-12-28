@@ -361,7 +361,7 @@ private fun PanelHeadline(state: DualFreqUiState) {
             Text(shown.sentence, style = typography.unitLarge, color = colors.ink)
         } else {
             PlainHeroReading(
-                value = shown.value.orEmpty(),
+                value = { shown.value.orEmpty() },
                 unit = shown.unit,
                 modifier = Modifier,
                 style = typography.readingHero,

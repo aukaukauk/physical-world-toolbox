@@ -16,7 +16,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -85,8 +84,7 @@ internal fun SignalTable(
             modifier = modifier
                 .fillMaxWidth()
                 .columnFontFitWidth(fit)
-                .clip(ToolboxTheme.shapes.tile)
-                .background(colors.card)
+                .background(colors.card, ToolboxTheme.shapes.tile)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -301,8 +299,7 @@ internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit, modifier: 
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = ready) { onTool(tool.id) }
             .floatingHalo(shape, colors.ink, LocalFloatingActions.current)
-            .clip(shape)
-            .background(if (ready) tool.category.color.container else colors.track)
+            .background(if (ready) tool.category.color.container else colors.track, shape)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

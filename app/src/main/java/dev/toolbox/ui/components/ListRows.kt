@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -94,8 +93,7 @@ fun DataSourceRow(
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.row)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp, vertical = 6.dp),
     ) { (leadingSlot, nameSlot, sparkSlot, valueSlot), constraints ->
@@ -155,8 +153,7 @@ fun DataSourceRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.track)
+            .background(colors.track, ToolboxTheme.shapes.row)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -205,14 +202,13 @@ private fun SourceDot(icon: ImageVector?, color: Color) {
         Box(
             Modifier
                 .size(28.dp)
-                .clip(CircleShape)
-                .background(color),
+                .background(color, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = ToolboxTheme.colors.ink, modifier = Modifier.size(18.dp))
         }
     } else {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Box(Modifier.size(10.dp).background(color, CircleShape))
     }
 }
 
@@ -250,13 +246,12 @@ fun RecordRow(
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(ToolboxTheme.shapes.swatch).background(color))
+        Box(Modifier.size(44.dp).background(color, ToolboxTheme.shapes.swatch))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
@@ -314,8 +309,7 @@ fun EmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -323,8 +317,7 @@ fun EmptyState(
         Box(
             Modifier
                 .size(56.dp)
-                .clip(CircleShape)
-                .background(colors.track),
+                .background(colors.track, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(26.dp))

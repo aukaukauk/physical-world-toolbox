@@ -28,8 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -75,6 +73,7 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberPresence
@@ -337,8 +336,7 @@ private fun StationGrid(selected: TimeStation, codes: Array<String>, onSelect: (
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.track)
+            .background(colors.track, ToolboxTheme.shapes.card)
             .padding(StationTroughPadding)
             .selectableGroup(),
     ) {
@@ -373,8 +371,7 @@ private fun StationGrid(selected: TimeStation, codes: Array<String>, onSelect: (
                                 },
                             )
                             .pressScale(interaction)
-                            .clip(ToolboxTheme.shapes.row)
-                            .drawBehind { drawRect(fill) }
+                            .filled(ToolboxTheme.shapes.row) { fill }
                             .heightIn(min = StationCellHeight)
                             .padding(horizontal = 4.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

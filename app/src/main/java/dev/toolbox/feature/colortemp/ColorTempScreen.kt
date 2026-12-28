@@ -18,8 +18,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -69,6 +67,7 @@ import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -266,8 +265,7 @@ private fun SourceList(current: Int?) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(ToolboxTheme.shapes.row)
-                        .drawBehind { drawRect(highlight.value) }
+                        .filled(ToolboxTheme.shapes.row) { highlight.value }
                         .semantics(mergeDescendants = true) { contentDescription = description }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -276,8 +274,7 @@ private fun SourceList(current: Int?) {
                     Box(
                         Modifier
                             .size(28.dp)
-                            .clip(ToolboxTheme.shapes.swatch)
-                            .background(swatchColor(Color(ColorTempMath.kelvinArgb(kelvin))))
+                            .background(swatchColor(Color(ColorTempMath.kelvinArgb(kelvin))), ToolboxTheme.shapes.swatch)
                             .clearAndSetSemantics {},
                     )
                     Text(

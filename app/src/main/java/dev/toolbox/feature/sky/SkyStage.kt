@@ -93,6 +93,8 @@ internal fun SkyStage(state: SkyViewUiState, perspective: SkyPerspective, only: 
     InstrumentStage(
         containerColor = category.container,
         modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        // 地球的下半截、快落到地平线的卫星会画到图外面去
+        clipContent = true,
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val p = turned.value

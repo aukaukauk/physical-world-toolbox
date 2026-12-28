@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -47,6 +44,7 @@ import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.RowChevron
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -161,8 +159,7 @@ internal fun LinkedComputer(state: HidUiState) {
         Box(
             Modifier
                 .size(ScreenWidth, ScreenWidth * 0.64f)
-                .clip(ToolboxTheme.shapes.tile)
-                .drawBehind { drawRect(card, alpha = light.value) }
+                .filled(ToolboxTheme.shapes.tile) { card.copy(alpha = light.value) }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -175,7 +172,7 @@ internal fun LinkedComputer(state: HidUiState) {
             ) { ScreenText(it) }
         }
         Spacer(Modifier.height(8.dp))
-        Box(Modifier.size(ScreenWidth * 1.26f, 14.dp).clip(CircleShape).drawBehind { drawRect(card, alpha = light.value) })
+        Box(Modifier.size(ScreenWidth * 1.26f, 14.dp).filled(CircleShape) { card.copy(alpha = light.value) })
     }
 }
 

@@ -14,13 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -29,9 +24,12 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.SeriesPainter
 import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.laneTrace
+import dev.toolbox.ui.components.drawLane
+import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
@@ -50,8 +48,7 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
         Modifier
             .fillMaxWidth()
             .heightIn(min = 116.dp)
-            .clip(ToolboxTheme.shapes.panel)
-            .background(category.color.container)
+            .background(category.color.container, ToolboxTheme.shapes.panel)
             .padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 10.dp),
     ) {
         if (now.isEmpty()) {
@@ -92,16 +89,16 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
 private fun LaneTrace(buffer: TimeSeriesBuffer, lane: Int, minSpan: Float, modifier: Modifier, hole: Color) {
     val ink = ToolboxTheme.colors.ink
     val white = ToolboxTheme.colors.card
-    val path = remember { Path() }
+    val series = remember { SeriesPainter() }
+    val line = ChartLine(ink, 2.4.dp)
     Spacer(
-        modifier.drawWithCache {
-            val stroke = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        modifier.liveDrawWithCache {
             val dot = 6.dp.toPx()
             val margin = dot + 2.dp.toPx()
             onDrawBehind {
-                val end = laneTrace(path, buffer, lane, WINDOW_MILLIS, right = size.width - margin, top = margin, bottom = size.height - margin, minSpan = minSpan)
-                    ?: return@onDrawBehind
-                drawPath(path, ink, style = stroke)
+                val end = drawLane(
+                    series, buffer, lane, line, WINDOW_MILLIS, right = size.width - margin, top = margin, bottom = size.height - margin, minSpan = minSpan,
+                ) ?: return@onDrawBehind
                 val at = Offset(size.width - margin, end)
                 drawCircle(hole, margin, at)
                 drawCircle(white, dot, at)

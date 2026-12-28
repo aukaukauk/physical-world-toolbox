@@ -376,8 +376,7 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

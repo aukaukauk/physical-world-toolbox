@@ -206,8 +206,7 @@ fun SheetButton(
         modifier = modifier
             .heightIn(min = 52.dp)
             .pressable(enabled = enabled, onClick = onClick)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(bg)
+            .background(bg, ToolboxTheme.shapes.pill)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {

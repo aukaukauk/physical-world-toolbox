@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -131,8 +130,7 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
             .fillMaxWidth()
             .selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .pressScale(interaction)
-            .clip(ToolboxTheme.shapes.card)
-            .background(background)
+            .background(background, ToolboxTheme.shapes.card)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

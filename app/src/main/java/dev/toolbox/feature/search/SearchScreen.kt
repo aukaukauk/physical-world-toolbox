@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -373,8 +372,7 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
         modifier = modifier
             .fillMaxWidth()
             .then(interaction)
-            .clip(ToolboxTheme.shapes.row)
-            .background(if (ready) colors.card else colors.track)
+            .background(if (ready) colors.card else colors.track, ToolboxTheme.shapes.row)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -419,8 +417,7 @@ private fun WhiteTag(text: String) {
         style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = Modifier
-            .clip(ToolboxTheme.shapes.pill)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -431,8 +428,7 @@ private fun IconDot(icon: ImageVector, color: Color) {
     Box(
         Modifier
             .size(28.dp)
-            .clip(CircleShape)
-            .background(color),
+            .background(color, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = ToolboxTheme.colors.ink, modifier = Modifier.size(18.dp))

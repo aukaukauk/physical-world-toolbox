@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -293,8 +292,7 @@ private fun LiveStrip(state: RecorderState.Recording, note: String?, modifier: M
             .fillMaxWidth()
             // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
             .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -330,8 +328,7 @@ private fun NoticeStrip(
             .fillMaxWidth()
             // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
             .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
-            .clip(ToolboxTheme.shapes.card)
-            .background(container)
+            .background(container, ToolboxTheme.shapes.card)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

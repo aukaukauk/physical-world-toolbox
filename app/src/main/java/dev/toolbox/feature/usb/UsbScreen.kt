@@ -122,6 +122,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.icon
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -540,8 +541,7 @@ private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, on
                                     .fillMaxWidth()
                                     .pressable(role = Role.RadioButton, onClick = { onSelect(d.name) })
                                     .semantics(mergeDescendants = true) { this.selected = isSelected }
-                                    .clip(ToolboxTheme.shapes.row)
-                                    .drawBehind { drawRect(background) }
+                                    .filled(ToolboxTheme.shapes.row) { background }
                                     .heightIn(min = ToolboxDimens.MinTouchTarget)
                                     .padding(horizontal = 14.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1121,8 +1121,7 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
             style = ToolboxTheme.typography.pillButton.copy(fontSize = 14.sp, fontWeight = FontWeight.ExtraBold),
             color = if (enabled) colors.onInk else colors.inkSecondary,
             modifier = Modifier
-                .clip(ToolboxTheme.shapes.pill)
-                .background(if (enabled) colors.inkFill else colors.track)
+                .background(if (enabled) colors.inkFill else colors.track, ToolboxTheme.shapes.pill)
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         )
@@ -1191,8 +1190,7 @@ private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
             style = ToolboxTheme.typography.pillButton,
             color = if (selected) colors.onInk else colors.ink,
             modifier = Modifier
-                .clip(ToolboxTheme.shapes.pill)
-                .background(if (selected) colors.inkFill else colors.track)
+                .background(if (selected) colors.inkFill else colors.track, ToolboxTheme.shapes.pill)
                 .heightIn(min = 38.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )

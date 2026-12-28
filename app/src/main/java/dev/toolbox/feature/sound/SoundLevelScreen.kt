@@ -23,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -43,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -75,7 +75,6 @@ import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -378,8 +377,7 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -468,12 +466,12 @@ private fun SpectrumBarsCanvas(spectrum: SpectrumBars?, modifier: Modifier) {
 
 /** 分贝读数，一位小数，负号用 U+2212；没有读数时为 null。 */
 internal fun formatDb(value: Float?): String? =
-    if (value == null || value.isNaN()) null else String.format(Locale.ROOT, "%.1f", value).replace('-', '−')
+    if (value == null || value.isNaN()) null else fixed(value, 1).replace('-', '−')
 
 @Composable
 private fun formatHz(hz: Float?): String = when {
     hz == null -> stringResource(R.string.value_missing)
-    hz >= 1000f -> stringResource(R.string.sound_khz, String.format(Locale.ROOT, "%.1f", hz / 1000f))
+    hz >= 1000f -> stringResource(R.string.sound_khz, fixed(hz / 1000f, 1))
     else -> stringResource(R.string.sound_hz, hz.roundToInt().toString())
 }
 

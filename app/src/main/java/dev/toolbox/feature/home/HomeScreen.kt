@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -325,8 +324,7 @@ private fun SearchBar(onSearch: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onSearch)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.track)
+            .background(colors.track, ToolboxTheme.shapes.pill)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

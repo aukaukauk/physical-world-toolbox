@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +54,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
@@ -85,7 +85,6 @@ import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.flow.filter
@@ -477,8 +476,7 @@ private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
         Box(
             Modifier
                 .weight(1f)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.trackOnInk)
+                .background(colors.trackOnInk, ToolboxTheme.shapes.pill)
                 .heightIn(min = 52.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart,
@@ -527,7 +525,7 @@ private fun calibrationErrorText(failed: CalibrationStatus.Failed): String = whe
     CalibrationError.NO_PRESSURE -> stringResource(R.string.altitude_error_no_pressure)
     CalibrationError.INVALID_ALTITUDE -> stringResource(R.string.altitude_error_input)
     CalibrationError.OUT_OF_RANGE -> failed.qnhHpa?.takeIf { it.isFinite() }
-        ?.let { stringResource(R.string.altitude_error_out_of_range, String.format(Locale.ROOT, "%.1f", it)) }
+        ?.let { stringResource(R.string.altitude_error_out_of_range, fixed(it, 1)) }
         ?: stringResource(R.string.altitude_error_out_of_range_plain)
     CalibrationError.NO_PERMISSION -> stringResource(R.string.altitude_error_permission)
     CalibrationError.GNSS_TIMEOUT -> stringResource(R.string.altitude_error_timeout)

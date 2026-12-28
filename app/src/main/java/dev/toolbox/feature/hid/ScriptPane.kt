@@ -160,8 +160,7 @@ private fun ScriptPaper(lines: List<DuckyLine>, line: Int?) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.pill)
-                    .then(if (i == line) Modifier.background(Category.WIRELESS.color.container) else Modifier)
+                    .then(if (i == line) Modifier.background(Category.WIRELESS.color.container, ToolboxTheme.shapes.pill) else Modifier)
                     .padding(horizontal = 12.dp, vertical = 1.5.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -253,8 +252,7 @@ internal fun ScriptEditor(draft: ScriptDraft, actions: ScriptActions) {
                 Modifier
                     .fillMaxWidth()
                     .height(EditorHeight)
-                    .clip(ToolboxTheme.shapes.tile)
-                    .background(colors.card)
+                    .background(colors.card, ToolboxTheme.shapes.tile)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

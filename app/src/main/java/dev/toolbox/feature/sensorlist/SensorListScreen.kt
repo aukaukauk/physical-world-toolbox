@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
@@ -258,8 +257,7 @@ private fun ExportFailedStrip() {
         style = ToolboxTheme.typography.sectionLabel,
         color = colors.onAlert,
         modifier = Modifier
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.alert)
+            .background(colors.alert, ToolboxTheme.shapes.pill)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )
@@ -314,8 +312,7 @@ private fun SearchField(text: String, onText: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.pill)
             .padding(start = 18.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -464,8 +461,7 @@ private fun SensorRow(item: SensorListItem, title: String?, details: Transition<
         modifier = Modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.row)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -476,8 +472,7 @@ private fun SensorRow(item: SensorListItem, title: String?, details: Transition<
             Modifier
                 .padding(top = 2.dp)
                 .size(28.dp)
-                .clip(CircleShape)
-                .background(e.category.color.container),
+                .background(e.category.color.container, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(SourceIcons.Sensor, contentDescription = null, tint = colors.ink, modifier = Modifier.size(18.dp))

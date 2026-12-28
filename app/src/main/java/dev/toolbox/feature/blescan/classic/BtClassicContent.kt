@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,7 +46,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SignalList
@@ -282,8 +280,7 @@ private fun WhiteCard(description: String, content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = description }
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) { content() }

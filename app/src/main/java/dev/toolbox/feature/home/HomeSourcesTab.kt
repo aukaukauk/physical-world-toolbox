@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -84,8 +83,7 @@ private fun CountPanel(sources: HomeSourcesUi, live: () -> HomeLive, modifier: M
     Column(
         modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(horizontal = 20.dp, vertical = 14.dp)
             .clearAndSetSemantics { contentDescription = spoken },
     ) {
@@ -145,8 +143,7 @@ private fun SourceCell(
             .heightIn(min = 68.dp)
             .sharedCard(Routes.dataSource(row.key), ToolboxTheme.shapes.row, colors.card)
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.row)
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
             .semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(11.dp),

@@ -93,9 +93,9 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.deviceGlyph
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberLastNonNull
-import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -839,8 +839,7 @@ private fun KeyChipView(chip: KeyChip) {
         color = content,
         modifier = Modifier
             .clearAndSetSemantics { contentDescription = description }
-            .clip(ToolboxTheme.shapes.pill)
-            .drawBehind { drawRect(background) }
+            .filled(ToolboxTheme.shapes.pill) { background }
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }

@@ -7,11 +7,18 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.toolbox.ToolboxApp
+import dev.toolbox.core.source.SensorThread
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.plus
 
 /**
  * 在页面里取本页的 ViewModel，构造时拿到 [AppContainer]。
@@ -54,3 +61,19 @@ const val SCREEN_STOP_TIMEOUT_MILLIS = 1_000L
 /** ViewModel 里把数据源的流转成界面状态的标准写法。 */
 fun <T> Flow<T>.stateInScreen(scope: CoroutineScope, initial: T): StateFlow<T> =
     stateIn(scope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), initial)
+
+/**
+ * [stateInScreen] 的变体，给每秒来几十份的读数：在 [on] 上算，和上一份一样的就地丢掉，内容真的变了才叫醒主线程。
+ * 手机放着不动时，读数照样一秒来 60 份，主线程不用跟着醒 60 次。
+ *
+ * @param on 默认是传感器线程，只放几十微秒的计算，见 [SensorThread]；重的传 [kotlinx.coroutines.Dispatchers.Default]。
+ */
+fun <T> Flow<T>.stateInScreenWhenChanged(
+    scope: CoroutineScope,
+    initial: T,
+    on: CoroutineDispatcher = SensorThread.dispatcher,
+): StateFlow<T> = distinctUntilChanged().flowOn(on).stateInScreen(scope, initial)
+
+/** 一份高频结果给几路用（图形一路、文字一路）：上游和分发都在 [on] 上（见 [stateInScreenWhenChanged]），不经过主线程。 */
+fun <T> Flow<T>.shareInScreen(scope: CoroutineScope, on: CoroutineDispatcher = SensorThread.dispatcher): SharedFlow<T> =
+    shareIn(scope + on, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)

@@ -22,10 +22,12 @@ import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -189,7 +191,7 @@ class SensorDetailViewModel(
     private val seedPending = AtomicBoolean(false)
 
     /**
-     * 每一条读数都经过这里（状态流里、合并到每帧之前，Default 线程上一条接一条）：
+     * 每一条读数都经过这里（状态流里、合并到每帧之前，传感器线程上一条接一条）：
      * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[holdLast]）不经过这里。
      */
     private fun take(r: SensorReading) {
@@ -267,12 +269,12 @@ class SensorDetailViewModel(
             .onEach { lastSeen = it }
             .map<LiveFrame, LiveFrame?> { it }
             .onStart { emit(lastSeen) }
+        val memo = InfoFieldsMemo()
         combine(source.status, live, waitedLong(source)) { status, frame, waited ->
-            static.reduce(status, frame?.reading, waited, frame?.panel)
+            static.reduce(status, frame?.reading, waited, frame?.panel, memo)
         }
     }
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, static.reduce(source?.status?.value, null, false))
+        .stateInScreenWhenChanged(viewModelScope, static.reduce(source?.status?.value, null, false))
 
     /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
     private val spans = SpanHistory(layout.chartAxes.coerceAtLeast(1))
@@ -299,7 +301,7 @@ class SensorDetailViewModel(
             }
             .holdLast(now = SystemClock::elapsedRealtimeNanos)
             .recordInto(spans, chartSpan)
-            .flowOn(Dispatchers.Default)
+            .flowOn(SensorThread.dispatcher)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(spans.axes))
     }
 

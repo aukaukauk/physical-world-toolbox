@@ -2,7 +2,6 @@ package dev.toolbox.feature.level
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroVectorState
@@ -11,23 +10,23 @@ import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.measure.map
+import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
-import kotlinx.coroutines.Dispatchers
+import kotlin.math.hypot
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 
 /** 水平仪读的是哪个传感器。 */
@@ -86,6 +85,15 @@ data class LevelBubble(val x: Float, val y: Float, val visible: Boolean, val ang
         val Hidden = LevelBubble(0f, 0f, false)
 
         fun upright(angle: Float) = LevelBubble(0f, 0f, true, angle)
+
+        /** 两个气泡画出来差多少像素。仪表区边长 350 份，比屏幕窄一点，一份约 1 dp。 */
+        internal fun pixelsBetween(a: LevelBubble, b: LevelBubble): Float {
+            if (a.visible != b.visible) return Float.POSITIVE_INFINITY
+            if (!a.visible) return 0f
+            val (ax, ay) = a.offset()
+            val (bx, by) = b.offset()
+            return hypot(ax - bx, ay - by) * MOTION_PX_PER_DP
+        }
     }
 }
 
@@ -140,13 +148,18 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             mode = UprightMath.mode(total, mode)
             Sample(frame, mode)
         }
-        .flowOn(Dispatchers.Default)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+        .shareInScreen(viewModelScope)
 
-    /** 气泡的轨迹：每秒最多换 60 次，界面在每个显示帧上求值（120 Hz 屏幕上也每帧动），在绘制阶段读。 */
+    /**
+     * 气泡的轨迹：每秒最多换 60 次，界面在每个显示帧上求值（120 Hz 屏幕上也每帧动），在绘制阶段读。
+     * 放着不动时不再发（[visibleMotion]），界面也就不重画。
+     */
     val bubble: StateFlow<Trajectory<LevelBubble>> =
-        combine(samples, controls) { s, c -> c.heldBubble ?: s.frame.state.map { g -> bubbleOf(g, s.mode, c) } }
-            .stateInScreen(viewModelScope, Trajectory.constant(LevelBubble.Hidden))
+        combine(samples, controls) { s, c ->
+            SmoothedFrame(c.heldBubble ?: s.frame.state.map { g -> bubbleOf(g, s.mode, c) }, s.frame.nanos)
+        }
+            .visibleMotion(LevelBubble::pixelsBetween)
+            .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(LevelBubble.Hidden))
 
     /** 文字：和气泡同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<LevelUiState> =
@@ -155,7 +168,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
                 .onStart { emit(null) },
             controls,
         ) { s, c -> c.heldState ?: textOf(s?.let { it.frame.state.at(it.frame.nanos) }, s?.mode ?: LevelMode.FLAT, c) }
-            .stateInScreen(viewModelScope, LevelUiState(sensor = sensorKind))
+            .stateInScreenWhenChanged(viewModelScope, LevelUiState(sensor = sensorKind))
 
     fun toggleHold() {
         controls.update { c ->

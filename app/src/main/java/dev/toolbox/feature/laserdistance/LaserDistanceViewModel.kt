@@ -2,28 +2,25 @@ package dev.toolbox.feature.laserdistance
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.TofValues
 import dev.toolbox.core.measure.DisplayHysteresis
-import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.measure.Trajectory
+import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.SmoothedFrame
+import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.Dispatchers
+import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.shareIn
 
 /**
  * 激光测距页面的状态，每秒最多刷新 60 次。刻度上的游标另走 [LaserDistanceViewModel.distance] 的轨迹。
@@ -62,21 +59,21 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
     /** 每条读数都过一遍 [tracker]；不可信的是 null。 */
     private val samples = (readings ?: emptyFlow())
         .map { tracker.accept(TofValues.parse(it), System.nanoTime()) }
-        .flowOn(Dispatchers.Default)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+        .shareInScreen(viewModelScope)
 
     private val smoothed = samples
         .smoothPerFrame(oneEuro<Float?>(Smoothing.DISTANCE) { it })
-        .flowOn(Dispatchers.Default)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+        .shareInScreen(viewModelScope)
 
-    /** 平滑后距离（mm）的轨迹；游标在每个显示帧上求值、在绘制阶段读。 */
+    /** 平滑后距离（mm）的轨迹；游标在每个显示帧上求值、在绘制阶段读。距离不变时不再发（[visibleMotion]），界面也就不重画。 */
     val distance: StateFlow<Trajectory<Float>?> =
-        smoothed.map<SmoothedFrame<OneEuroState>, Trajectory<Float>?> { it.state }.stateInScreen(viewModelScope, null)
+        smoothed.map { SmoothedFrame<Trajectory<Float>>(it.state, it.nanos) }
+            .visibleMotion(TofMath::pixelsBetween)
+            .stateInScreenWhenChanged<Trajectory<Float>?>(viewModelScope, null)
 
     val state: StateFlow<LaserDistanceUiState> =
-        combine(merge(samples.map { }, smoothed.map { }).perFrame(), held) { _, h -> build(h) }
-            .stateInScreen(viewModelScope, LaserDistanceUiState(available = available))
+        combine(merge(samples.map { }, smoothed.map { }).perFrame(TimerFrameClock), held) { _, h -> build(h) }
+            .stateInScreenWhenChanged(viewModelScope, LaserDistanceUiState(available = available))
 
     /** 锁定现在显示的距离 / 继续测量。 */
     fun toggleHold() {

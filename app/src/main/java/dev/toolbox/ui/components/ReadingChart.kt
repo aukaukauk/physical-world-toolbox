@@ -18,9 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -106,7 +104,7 @@ fun ReadingChart(
     val valueStyle = typography.readingInline.copy(color = colors.ink)
     val nameStyle = typography.segment
     val axis = remember(data, range, time.windowMillis) { AxisState() }
-    val path = remember { Path() }
+    val series = remember { SeriesPainter() }
     val texts = remember(measurer, axisStyle, textStyle, valueStyle, nameStyle) { MeasuredTexts(measurer) }
     val smooth = !ToolboxTheme.motion.reduced
     val plot = remember { PlotBounds() }
@@ -150,8 +148,7 @@ fun ReadingChart(
         Spacer(
             Modifier
                 .matchParentSize()
-                .drawWithCache {
-                    val strokes = lines.map { lineStroke(it) }
+                .liveDrawWithCache {
                     val hair = 1.dp.toPx()
                     val gap = 8.dp.toPx()
                     val endsWidth = if (ends != null) 104.dp.toPx() else 0f
@@ -159,14 +156,21 @@ fun ReadingChart(
                     val label = texts.get("0", textStyle)
                     val top = label.size.height + gap
                     val bottom = size.height - label.size.height - gap
+                    val scale = AxisLabels { v, step -> texts.get(tickText(v, step), axisStyle) }
+                    val grid = colors.ink.copy(alpha = GRID_ALPHA)
+                    val zeroLine = colors.ink.copy(alpha = ZERO_ALPHA)
+                    // 坐标只在纵轴范围、左边留的宽度变了时重画
+                    val still = StillPicture()
                     onDrawBehind {
                         data.version
                         val latest = data.latestTime
                         val first = if (latest == null) 0 else firstVisibleIndex(data, latest - time.windowMillis)
                         val ready = axis.update(data, first, lines.size, range, emptyList(), latest ?: 0L, smooth)
                         // 刻度的字最宽多少，左边就留多少；只增不减，数字变短时图不往左跳
-                        val ticks = if (ready) AxisTicks.of(axis.lo, axis.hi) else null
-                        ticks?.values?.forEach { plot.gutter = maxOf(plot.gutter, texts.get(tickText(it, ticks.step), axisStyle).size.width.toFloat()) }
+                        if (ready) {
+                            scale.update(axis.lo, axis.hi)
+                            plot.gutter = maxOf(plot.gutter, scale.width)
+                        }
                         val left = maxOf(plot.gutter, 20.dp.toPx()) + gap
                         val right = size.width - endsWidth - endInset
                         plot.left = left
@@ -176,26 +180,25 @@ fun ReadingChart(
                         fun y(v: Float) = bottom - (v.coerceIn(axis.lo, axis.hi) - axis.lo) / (axis.hi - axis.lo) * (bottom - top)
 
                         // 坐标：没有数据时也画，数据来了图不跳
-                        val grid = colors.ink.copy(alpha = GRID_ALPHA)
-                        if (ticks != null) {
-                            for (v in ticks.values) {
-                                val zero = abs(v) < ticks.step * 1e-3f
-                                drawLine(if (zero) colors.ink.copy(alpha = ZERO_ALPHA) else grid, Offset(left, y(v)), Offset(right, y(v)), hair)
-                                val t = texts.get(tickText(v, ticks.step), axisStyle)
-                                drawText(t, topLeft = Offset(left - gap - t.size.width, y(v) - t.size.height / 2f))
+                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left)) {
+                            if (ready) {
+                                scale.forEach { v, zero, t ->
+                                    drawLine(if (zero) zeroLine else grid, Offset(left, y(v)), Offset(right, y(v)), hair)
+                                    drawText(t, topLeft = Offset(left - gap - t.size.width, y(v) - t.size.height / 2f))
+                                }
                             }
-                        }
-                        val n = time.labels.lastIndex.coerceAtLeast(1)
-                        time.labels.forEachIndexed { i, s ->
-                            val gx = left + (right - left) * i / n
-                            if (i in 1 until n) drawLine(grid, Offset(gx, top), Offset(gx, bottom), hair)
-                            val t = texts.get(s, textStyle)
-                            val tx = when (i) {
-                                0 -> gx
-                                n -> gx - t.size.width
-                                else -> gx - t.size.width / 2f
+                            val n = time.labels.lastIndex.coerceAtLeast(1)
+                            time.labels.forEachIndexed { i, s ->
+                                val gx = left + (right - left) * i / n
+                                if (i in 1 until n) drawLine(grid, Offset(gx, top), Offset(gx, bottom), hair)
+                                val t = texts.get(s, textStyle)
+                                val tx = when (i) {
+                                    0 -> gx
+                                    n -> gx - t.size.width
+                                    else -> gx - t.size.width / 2f
+                                }
+                                drawText(t, topLeft = Offset(tx, size.height - t.size.height))
                             }
-                            drawText(t, topLeft = Offset(tx, size.height - t.size.height))
                         }
                         val unitText = unit?.let { texts.get(it, textStyle) }
                         val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
@@ -205,8 +208,7 @@ fun ReadingChart(
                         val mapping = PlotMapping(latest - time.windowMillis, time.windowMillis, left, right - left, axis.lo, axis.hi, top, bottom)
                         for (line in lines.indices) {
                             if (line >= data.lineCount) continue
-                            buildDecimatedPath(path, data, line, first, mapping)
-                            clipToPlot(left, right) { drawPath(path, lines[line].color, style = strokes[line]) }
+                            series.draw(this, data, line, first, mapping, lines[line], left, right + 1f)
                         }
 
                         val at = held ?: (data.size - 1)
@@ -258,6 +260,9 @@ fun ReadingChart(
     }
 }
 
+/** 坐标网格画成什么样由这几样决定（画布大小、字体变了会整个重新备料）。 */
+private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float)
+
 private const val GRID_ALPHA = 0.1f
 private const val ZERO_ALPHA = 0.32f
 
@@ -283,13 +288,6 @@ private suspend fun AwaitPointerEventScope.awaitPressKind(id: PointerId, start: 
         }
         kind
     } ?: PressKind.HOLD
-
-private inline fun DrawScope.clipToPlot(left: Float, right: Float, block: DrawScope.() -> Unit) {
-    drawContext.canvas.save()
-    drawContext.canvas.clipRect(left, 0f, right + 1f, size.height)
-    block()
-    drawContext.canvas.restore()
-}
 
 /** 上一次画出来的图在哪里，按住时用它把手指的位置换成时间。只在绘制时写、手势里读，不是状态。 */
 private class PlotBounds {
@@ -326,15 +324,16 @@ internal fun nearestIndex(data: TimeSeriesBuffer, t: Long): Int {
 }
 
 /**
- * 只有走势、没有坐标的一条小曲线：把 [data] 第 [line] 条线最近 [windowMillis] 画进 [path]，纵向按自己的最小、最大值铺满，
+ * 只有走势、没有坐标的一条小曲线：画 [data] 第 [line] 条线最近 [windowMillis]，纵向按自己的最小、最大值铺满，
  * 至少 [minSpan] 宽（不把噪声放大成满屏锯齿），全相等时是正中一条横线。在绘制阶段调。
  *
  * @return 末端的纵坐标；没有数据时为 null。
  */
-fun laneTrace(
-    path: Path,
+internal fun DrawScope.drawLane(
+    series: SeriesPainter,
     data: TimeSeriesBuffer,
     line: Int,
+    style: ChartLine,
     windowMillis: Long,
     right: Float,
     top: Float,
@@ -355,8 +354,36 @@ fun laneTrace(
     }
     val (from, to) = resolveRange(ChartRange.Auto(minSpan, padding = 0f), lo, hi) ?: return null
     val plot = PlotMapping(latest - windowMillis, windowMillis, 0f, right, from, to, top, bottom)
-    buildDecimatedPath(path, data, line, first, plot)
+    val radius = style.width.toPx() / 2f
+    series.draw(this, data, line, first, plot, style, -radius, right + radius)
     return data.valueAt(line, data.size - 1).takeIf { it.isFinite() }?.let(plot::y)
+}
+
+/** 纵轴的几个刻度和它们的字。范围没变时沿用上次算好、量好的，不在每一帧都拼字符串、查缓存。 */
+private class AxisLabels(private val text: (value: Float, step: Float) -> TextLayoutResult) {
+    private var lo = Float.NaN
+    private var hi = Float.NaN
+    private var ticks: AxisTicks? = null
+    private var layouts: List<TextLayoutResult> = emptyList()
+
+    /** 最宽的那个字（像素）。 */
+    var width = 0f
+        private set
+
+    fun update(lo: Float, hi: Float) {
+        if (lo == this.lo && hi == this.hi) return
+        this.lo = lo
+        this.hi = hi
+        val now = AxisTicks.of(lo, hi)
+        ticks = now
+        layouts = now.values.map { text(it, now.step) }
+        width = layouts.maxOfOrNull { it.size.width }?.toFloat() ?: 0f
+    }
+
+    inline fun forEach(block: (value: Float, isZero: Boolean, text: TextLayoutResult) -> Unit) {
+        val now = ticks ?: return
+        for (i in now.values.indices) block(now.values[i], abs(now.values[i]) < now.step * 1e-3f, layouts[i])
+    }
 }
 
 /** 量过的字留着用。读数一直在变，攒多了就整个清掉重来。 */

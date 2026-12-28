@@ -503,6 +503,69 @@ class SmoothRoundRectPath {
 }
 
 /**
+ * 四个角上圆角外面的那四小块。内容铺满到角上、每帧又都在变的地方（地平线、取景框）画完内容再用外面的底色盖住它们，
+ * 看起来和 `Modifier.clip` 裁过一样。
+ *
+ * 平滑圆角只能按路径裁，路径裁切每一帧都要在 CPU 上重画一张和内容一样大的蒙版；这四小块尺寸不变就一直是同一条路径，不用重做。
+ * 只能用在外面是一整块纯色的地方。一个实例对应画面上的一个图形，用 `remember` 留住。
+ */
+class SmoothCornerCovers {
+    private val paths = Array(4) { Path() }
+    private val radii = FloatArray(4)
+    private var shape: SmoothCornerShape? = null
+    private var size = Size.Unspecified
+    private var density = 0f
+    private var direction = LayoutDirection.Ltr
+
+    /** 把 [scope] 的画布按 [shape] 收成圆角：四个角涂成外面的底色 [color]。 */
+    fun draw(scope: DrawScope, shape: SmoothCornerShape, color: Color) {
+        if (shape != this.shape || scope.size != size || scope.density != density || scope.layoutDirection != direction) {
+            this.shape = shape
+            size = scope.size
+            density = scope.density
+            direction = scope.layoutDirection
+            shapeCornerRadii(shape, size, direction, scope, radii)
+            paths.forEachIndexed { corner, path ->
+                path.rewind()
+                smoothCornerCover(ComposePathSink(path), corner, size.width, size.height, radii[corner], shape.smoothing)
+            }
+        }
+        for (path in paths) scope.drawPath(path, color)
+    }
+}
+
+/**
+ * 宽 [width]、高 [height] 的画布（左上角在原点）上，第 [corner] 个角（0 左上、1 右上、2 右下、3 左下）圆角外面的那一小块。
+ * 靠外的两边各往外多一个像素：画布被缩放、边落在半个像素上时，角上不会露出一丝内容。
+ */
+internal fun smoothCornerCover(sink: SmoothCornerPathSink, corner: Int, width: Float, height: Float, radius: Float, smoothing: Float) {
+    val r = cornerRadiusWithin(radius, cornerBudget(width, height))
+    if (r <= 0f) return
+    val alongWidth = effectiveCornerSmoothing(r, smoothing, width / 2f)
+    val alongHeight = effectiveCornerSmoothing(r, smoothing, height / 2f)
+    val vx = if (corner == 1 || corner == 2) width else 0f
+    val vy = if (corner == 2 || corner == 3) height else 0f
+    // 来路、去路的方向和 smoothRoundRect 里这个角的一样（顺时针）：上边向右、右边向下、下边向左、左边向上
+    val inX = when (corner) { 1 -> 1f; 3 -> -1f; else -> 0f }
+    val inY = when (corner) { 0 -> -1f; 2 -> 1f; else -> 0f }
+    val outX = when (corner) { 0 -> 1f; 2 -> -1f; else -> 0f }
+    val outY = when (corner) { 1 -> 1f; 3 -> -1f; else -> 0f }
+    val xiIn = if (inX != 0f) alongWidth else alongHeight
+    val xiOut = if (outX != 0f) alongWidth else alongHeight
+    val pIn = (1f + xiIn) * r
+    val pOut = (1f + xiOut) * r
+    val startX = vx - pIn * inX
+    val startY = vy - pIn * inY
+    sink.moveTo(startX, startY)
+    sink.corner(vx, vy, inX, inY, outX, outY, (corner - 2) * 90f, r, xiIn, xiOut)
+    // 从去路那条边往外退一个像素，绕过顶点，再从来路那条边外面回到起点
+    sink.lineTo(vx + pOut * outX + inX, vy + pOut * outY + inY)
+    sink.lineTo(vx + inX - outX, vy + inY - outY)
+    sink.lineTo(startX - outX, startY - outY)
+    sink.close()
+}
+
+/**
  * [shape] 在 [size] 上四个角的半径（px），按左上、右上、右下、左下写进 [out]，不分配。
  * 和 [CornerBasedShape] 的 `createOutline` 换算得一样：同一侧上下两个角加起来超过短边时按比例缩小，
  * 再按布局方向把 start / end 落到左右（和 [cornerLayout] 一样）。

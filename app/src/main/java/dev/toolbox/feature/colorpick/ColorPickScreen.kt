@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -95,6 +94,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderBadge
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberLongWait
@@ -367,8 +367,7 @@ private fun ColorPickPage(
                             Box(
                                 Modifier
                                     .size(56.dp)
-                                    .clip(ToolboxTheme.shapes.row)
-                                    .drawBehind { drawRect(sampleColor()) },
+                                    .filled(ToolboxTheme.shapes.row) { sampleColor() },
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 FadingNumber(
@@ -499,8 +498,7 @@ private fun ChannelCard(
     Column(
         modifier = modifier
             .then(if (onClick != null) Modifier.pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -551,8 +549,7 @@ private fun LuminanceStrip(luminance: Double?, text: String, modifier: Modifier 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .semantics(mergeDescendants = true) { contentDescription = "$label $text" }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -588,8 +585,7 @@ private fun LuminanceBar(luminance: Double?, modifier: Modifier = Modifier) {
                     .fillMaxWidth(shown.toFloat().coerceIn(0f, 1f))
                     .height(6.dp)
                     .graphicsLayer { alpha = presence.value }
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(colors.inkFill),
+                    .background(colors.inkFill, ToolboxTheme.shapes.pill),
             )
         }
     }

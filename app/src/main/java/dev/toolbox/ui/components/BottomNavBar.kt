@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -113,8 +112,7 @@ fun BottomNavBar(
             .height(IntrinsicSize.Min)
             // 和工具页底部的浮动按钮同一圈淡阴影：白色胶囊压在白色列表行上时也看得出是浮着的
             .floatingHalo(ToolboxTheme.shapes.pill, colors.ink)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.pill)
             .padding(6.dp)
             // Row 按权重分宽时，除不尽的一两个像素加给前面几项，各项会差 1 px；每项按自己的宽度判断横排还是竖排，
             // 差这 1 px 就可能结论不同，固有高度（按平分的宽度算）和实际排法也可能对不上。把交给 Row 的宽度收到正好能平分
@@ -189,7 +187,6 @@ private fun NavItem(
                 onClick = onClick,
             )
             .pressScale(interaction)
-            .clip(ToolboxTheme.shapes.pill)
             // 整项的矩形，选中块按它走
             .onPlaced { spans.record(index, it) }
             .padding(horizontal = 6.dp, vertical = 6.dp),

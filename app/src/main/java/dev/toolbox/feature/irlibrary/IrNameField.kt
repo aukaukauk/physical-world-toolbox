@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -58,8 +57,7 @@ internal fun IrNameField(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.card)
-                .background(colors.track)
+                .background(colors.track, ToolboxTheme.shapes.card)
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
             if (field.text.isEmpty()) {

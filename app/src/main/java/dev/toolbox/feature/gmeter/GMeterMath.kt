@@ -1,7 +1,9 @@
 package dev.toolbox.feature.gmeter
 
-import java.util.Locale
+import dev.toolbox.core.fixed
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.sqrt
 
 /**
@@ -52,9 +54,18 @@ object GMeterMath {
         return xG * k to yG * k
     }
 
+    /** 表盘上 1 g 有多长（dp），宁可估大。 */
+    private const val DIAL_DP_PER_G = 150f
+
+    /** 小球的两个位置（g）画出来差多少像素。 */
+    fun pixelsBetween(a: Pair<Float, Float>?, b: Pair<Float, Float>?): Float {
+        if (a == null || b == null) return if (a == b) 0f else Float.POSITIVE_INFINITY
+        return hypot(a.first - b.first, a.second - b.second) * DIAL_DP_PER_G * MOTION_PX_PER_DP
+    }
+
     /** g 值，两位小数，负号用 U+2212；取整后是 0 时不带负号。 */
     fun format(g: Float): String {
-        val s = String.format(Locale.ROOT, "%.2f", g)
+        val s = fixed(g, 2)
         return if (s == "-0.00") "0.00" else s.replace('-', '−')
     }
 }

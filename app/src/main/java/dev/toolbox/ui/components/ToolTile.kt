@@ -13,16 +13,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.toolbox.R
 import dev.toolbox.ui.theme.LocalReducedMotion
 import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -80,8 +76,7 @@ fun ToolTile(
     val available = status == ToolTileStatus.Available
     val container = if (available) colors.card else colors.track
     val base = (if (available) modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card, container).pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
-        .clip(ToolboxTheme.shapes.card)
-        .background(container)
+        .background(container, ToolboxTheme.shapes.card)
     val nameText: @Composable () -> Unit = {
         Text(name, style = typography.cardTitle.headingLineBreak(), color = colors.ink)
     }

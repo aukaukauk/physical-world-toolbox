@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +42,7 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -61,7 +61,7 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空图表），不逐帧重组、重画图表。
     // 这里不读状态本身（读了每条读数都要重组整页），交给页面按块读；标题单独派生，只在变了时重组
     val state = vm.state.collectAsStateWhenSettled()
-    val titleSource by remember(state) { derivedStateOf { state.value.title } }
+    val titleSource by rememberStructure(state) { state.value.title }
     val span by vm.chartSpan.collectAsStateWithLifecycle()
     // 计步器、步伐检测：和计步工具一样走权限闸门，拿到「身体活动」权限才订阅（进入页面不自己弹对话框）
     val gate = vm.permission?.let { rememberPermissionGate(it) }
@@ -206,7 +206,7 @@ private fun SensorDetailContent(
     permission: PermissionUiState?,
     onPermissionAction: () -> Unit,
 ) {
-    val frame by remember(state) { derivedStateOf { SensorFrame(state.value) } }
+    val frame by rememberStructure(state) { SensorFrame(state.value) }
     val layout = frame.layout
     val title = when (val t = frame.title) {
         is DetailTitle.Res -> stringResource(t.id)

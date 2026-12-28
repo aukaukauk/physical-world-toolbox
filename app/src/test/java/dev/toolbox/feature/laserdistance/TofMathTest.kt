@@ -97,4 +97,10 @@ class TofMathTest {
         assertNull(hold.accept(jump, 1_600_000_000L))
         assertEquals(2327f, hold.accept(far, 1_700_000_000L)!!, 0f)
     }
+
+    @Test
+    fun `pixels on the scale stop growing past its end`() {
+        assertTrue(TofMath.pixelsBetween(1000f, 1001f) in 0.2f..0.6f)
+        assertEquals(0f, TofMath.pixelsBetween(3200f, 3900f), 0f)
+    }
 }

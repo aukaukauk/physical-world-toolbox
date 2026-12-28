@@ -182,15 +182,28 @@ internal fun isMissingReading(value: String): Boolean = value == stringResource(
 /** 自己排版的数字：和 [NumericText] 一样，[value] 是「—」时先空着，来了读数淡入（[rememberReadingSwap]）。 */
 @Composable
 fun FadingNumber(
-    value: String,
+    value: () -> String?,
     modifier: Modifier = Modifier,
     style: TextStyle = ToolboxTheme.typography.readingCard,
     color: Color = Color.Unspecified,
     textAlign: TextAlign = TextAlign.Unspecified,
 ) {
-    val swap = rememberReadingSwap(isMissingReading(value), value, "")
+    val missing = stringResource(R.string.value_missing)
+    val reading = rememberLiveReading(missing, value)
+    val absent = reading.absent
+    val swap = rememberReadingSwap(absent, if (absent) ({ missing }) else reading.text, ShownReading.Blank.text)
     NumericText(swap.shown, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, textAlign)
 }
+
+/** 同上，[value] 是固定的，或者一秒最多变几次。 */
+@Composable
+fun FadingNumber(
+    value: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = ToolboxTheme.typography.readingCard,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) = FadingNumber({ value }, modifier, style, color, textAlign)
 
 /**
  * 跟着读数走的一句短话（「≈ 室内」、音名、状态）：换了一句时旧的淡出、新的淡入；[text] 为 null 时空着，位置照占。

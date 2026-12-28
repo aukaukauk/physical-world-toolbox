@@ -16,11 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.rememberLoopProgress
 import kotlinx.coroutines.delay
 import kotlin.math.min
 
@@ -86,7 +85,6 @@ fun EditableHeroReading(
                     Modifier.entrySemantics(entry, unit, description)
                 } else {
                     Modifier
-                        .clip(ToolboxTheme.shapes.swatch)
                         .clickable(onClickLabel = stringResource(R.string.ui_number_edit), role = Role.Button, onClick = onEdit)
                 },
             ),
@@ -223,18 +221,31 @@ private const val BOX_ALPHA = 0.08f
 
 /** 刚点开、还没动的旧值有多淡。 */
 private const val FRESH_ALPHA = 0.35f
-private const val CARET_BLINK_MILLIS = 1_000
+private const val CARET_BLINK_MILLIS = 1_000L
 
 /** 浅底的深浅（进出输入状态时过渡）和光标的闪动，都在绘制阶段读。 */
-internal class EntryVisuals(val box: State<Float>, val blink: State<Float>?, val typing: Boolean)
+internal class EntryVisuals(val box: State<Float>, val caret: State<Boolean>?)
 
 @Composable
 internal fun rememberEntryVisuals(entry: NumberEntry?): EntryVisuals {
     val editing = entry != null
     val typing = editing && !entry.fresh
     val box = animateFloatAsState(if (editing) 1f else 0f, ToolboxTheme.motion.stateChange(), label = "entry-box")
-    val blink = if (typing) rememberLoopProgress(CARET_BLINK_MILLIS) else null
-    return EntryVisuals(box, blink, typing)
+    return EntryVisuals(box, if (typing) rememberCaret() else null)
+}
+
+/** 光标亮着没有：亮半个周期、灭半个周期，减少动态效果时一直亮着。只在亮灭变的时候通知，中间不用每帧都醒。 */
+@Composable
+private fun rememberCaret(): State<Boolean> {
+    val still = ToolboxTheme.motion.reduced
+    return produceState(true, still) {
+        value = true
+        while (!still) {
+            delay(CARET_BLINK_MILLIS / 2)
+            // 退到后台时没有帧，停在这里
+            withFrameNanos { value = !value }
+        }
+    }
 }
 
 /** 在数字后面画浅底，输入中在末尾画光标。浅底画在这一行外面一圈，不占位置，数字不挪。 */
@@ -250,7 +261,7 @@ internal fun Modifier.entryBox(visuals: EntryVisuals, color: Color, metrics: Ent
         )
     }
     drawContent()
-    if (visuals.typing && (visuals.blink?.value ?: 0f) < 0.5f) {
+    if (visuals.caret?.value == true) {
         // 光标在末尾；全删掉以后在最前面
         val x = if (size.width > 0f) size.width + metrics.caretLead.toPx() else 0f
         drawRect(color, topLeft = Offset(x, 0f), size = Size(metrics.caretWidth.toPx(), size.height))
