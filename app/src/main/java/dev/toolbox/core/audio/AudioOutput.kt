@@ -102,7 +102,7 @@ data class AudioOutputConfig(
 
 /**
  * 共用的声音输出：一个 `AudioTrack`（float PCM，默认 48 kHz 单声道，低延迟模式），由 [AudioGenerator] 在音频线程上写数据。
- * 音调发生器、噪声 / 扫频、节拍器都用它。
+ * 声音发生器、节拍器都用它。
  *
  * ```
  * class ToneViewModel(context: Context) : ViewModel() {

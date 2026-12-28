@@ -20,8 +20,8 @@ object PitchMath {
     /** 页面上能选的参考音高（A4，Hz）。 */
     val REFERENCE_OPTIONS_HZ: List<Int> = listOf(440, 442)
 
-    /** 一个八度里的十二个音名，从 C 开始。升号用「♯」（U+266F）。 */
-    private val NAMES = arrayOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+    /** 一个八度里的十二个音名，从 C 开始。升号写「#」：「♯」不在数字字体里。 */
+    private val NAMES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
     /** 频率 → 以 [referenceHz] 为 A4 的 MIDI 音高（带小数）；频率不是正的有限数时为 null。 */
     fun midiFloat(frequencyHz: Double, referenceHz: Double): Double? {
@@ -39,17 +39,14 @@ object PitchMath {
     fun centsFrom(frequencyHz: Double, midi: Int, referenceHz: Double): Double =
         1200.0 * log2(frequencyHz / noteFrequency(midi, referenceHz))
 
-    /** 音名（不带八度）：「A」「C♯」。 */
+    /** 音名（不带八度）：「A」「C#」。 */
     fun noteName(midi: Int): String = NAMES[Math.floorMod(midi, 12)]
 
     /** 八度（科学音高记法）：C4 = 60 是 4，B3 = 59 是 3。 */
     fun octave(midi: Int): Int = floor(midi / 12.0).toInt() - 1
 
-    /** 音名加八度：「A4」「C♯3」。八度为负时用「−」。 */
+    /** 音名加八度：「A4」「C#3」。八度为负时用「−」。 */
     fun noteLabel(midi: Int): String = noteName(midi) + formatSigned(octave(midi), plus = false)
-
-    /** 八度的文字：「4」；负数用「−」。 */
-    fun formatOctave(midi: Int): String = formatSigned(octave(midi), plus = false)
 
     /** 音分偏差：「+18」「−7」「0」。 */
     fun formatCents(cents: Int): String = formatSigned(cents, plus = true)

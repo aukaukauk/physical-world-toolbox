@@ -1,37 +1,22 @@
-package dev.toolbox.feature.noisegen
+package dev.toolbox.feature.soundgen
 
 import dev.toolbox.core.audio.AudioGenerator
-import kotlin.math.PI
-import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** 扫频的设置（页面改，生成器下一个缓冲读到）。 */
-data class SweepSettings(val mode: SweepMode = SweepMode.LOG, val seconds: Int = NoiseMath.DEFAULT_SWEEP_SECONDS)
-
 /**
- * 白噪、粉噪、布朗噪和扫频（单声道）。四种信号的均方根都是 [TARGET_RMS]（−12 dBFS），换类型时响度差不多；
+ * 白噪、粉噪、布朗噪（单声道）。三种的均方根都是 [TARGET_RMS]（−12 dBFS，峰值大约到满幅），换种类时响度差不多；
  * 总音量由 [dev.toolbox.core.audio.AudioOutput.gain] 乘上去。
  *
  * - 白噪：xorshift 伪随机数，−1..1 均匀分布，每个采样独立，谱是平的。
  * - 粉噪：白噪过 Paul Kellet 的七级一阶滤波器组（[PinkFilter]），每倍频程 −3 dB，10 Hz 以上误差约 ±0.1 dB。
  * - 布朗噪：白噪过截止 [BROWN_CUTOFF_HZ] 的一阶低通（漏积分），每倍频程 −6 dB，没有直流漂移。
- * - 扫频：正弦，瞬时频率按 [SweepPlan] 从 20 Hz 走到 20 kHz，扫完从头再来。相位一直累加、不重置，所以连续；
- *   改模式或时长时从当前帧重新开始一轮。
  *
- * 两个滤波器每个采样都在跑（只是不一定被选上），换类型时用 [CROSSFADE_SECONDS] 交叉淡变，滤波器不用从零「热身」。
+ * 两个滤波器每个采样都在跑（只是不一定被选上），换种类时用 [CROSSFADE_SECONDS] 交叉淡变，滤波器不用从零「热身」。
  */
-class NoiseGenerator(private val sampleRate: Int, seed: Long = 0x5EED_1234L) : AudioGenerator {
+class NoiseGenerator(sampleRate: Int, seed: Long = 0x5EED_1234L) : AudioGenerator {
 
     @Volatile
     var kind: NoiseKind = NoiseKind.WHITE
-
-    @Volatile
-    var sweep: SweepSettings = SweepSettings()
-
-    /** 当前这一轮扫频的安排（页面用它算「现在扫到哪」）；还没开始扫频时为 null。 */
-    @Volatile
-    var plan: SweepPlan? = null
-        private set
 
     private val random = XorShift(seed)
     private val pink = PinkFilter()
@@ -39,71 +24,42 @@ class NoiseGenerator(private val sampleRate: Int, seed: Long = 0x5EED_1234L) : A
     private val whiteScale = (TARGET_RMS / NoiseMath.UNIFORM_SIGMA).toFloat()
     private val pinkScale = (TARGET_RMS / (NoiseMath.UNIFORM_SIGMA * pink.rmsGain())).toFloat()
     private val brownScale = (TARGET_RMS / (NoiseMath.UNIFORM_SIGMA * brown.rmsGain())).toFloat()
-    private val sweepAmplitude = TARGET_RMS * sqrt(2.0)
 
     private var current: NoiseKind = kind
     private var previous: NoiseKind = kind
     private val crossfadeFrames = (sampleRate * CROSSFADE_SECONDS).toInt().coerceAtLeast(1)
     private var crossfadeLeft = 0
-    private var sweepPhase = 0.0
-    private var sweepSettings: SweepSettings? = null
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
-        if (startFrame == 0L) {
-            // 新的一次播放：帧号从 0 重新数，上一次播放留下的扫频安排（起点是上次的帧号）作废
-            plan = null
-            sweepSettings = null
-            sweepPhase = 0.0
-        }
         val wanted = kind
         if (wanted != current) {
             previous = current
             current = wanted
-            // 一次播放的开头（第 0 帧）直接用选好的类型，不从上次的类型淡过来
+            // 一次播放的开头（第 0 帧）直接用选好的种类，不从上次的种类淡过来
             crossfadeLeft = if (startFrame == 0L) 0 else crossfadeFrames
-        }
-        val sweeping = current == NoiseKind.SWEEP || (crossfadeLeft > 0 && previous == NoiseKind.SWEEP)
-        val settings = sweep
-        var p = plan
-        if (sweeping && (p == null || settings != sweepSettings)) {
-            // 开始扫频、或改了模式 / 时长：从这一帧起重新扫一轮
-            p = SweepPlan(startFrame, settings.seconds.toLong() * sampleRate, settings.mode)
-            plan = p
-            sweepSettings = settings
-        } else if (!sweeping && p != null) {
-            plan = null
-            sweepSettings = null
-            p = null
         }
         for (i in 0 until frames) {
             val w = random.nextUniform()
             val pinkValue = pink.next(w)
             val brownValue = brown.next(w)
-            var sweepValue = 0.0
-            if (p != null) {
-                sweepValue = sin(2 * PI * sweepPhase) * sweepAmplitude
-                sweepPhase += p.frequencyAt(startFrame + i) / sampleRate
-                if (sweepPhase >= 1.0) sweepPhase -= 1.0
-            }
-            var v = pick(current, w, pinkValue, brownValue, sweepValue)
+            var v = pick(current, w, pinkValue, brownValue)
             if (crossfadeLeft > 0) {
                 val k = crossfadeLeft.toFloat() / crossfadeFrames
-                v = v * (1 - k) + pick(previous, w, pinkValue, brownValue, sweepValue) * k
+                v = v * (1 - k) + pick(previous, w, pinkValue, brownValue) * k
                 crossfadeLeft--
             }
             out[i] = v
         }
     }
 
-    private fun pick(kind: NoiseKind, white: Float, pinkValue: Float, brownValue: Float, sweepValue: Double): Float = when (kind) {
+    private fun pick(kind: NoiseKind, white: Float, pinkValue: Float, brownValue: Float): Float = when (kind) {
         NoiseKind.WHITE -> white * whiteScale
         NoiseKind.PINK -> pinkValue * pinkScale
         NoiseKind.BROWN -> brownValue * brownScale
-        NoiseKind.SWEEP -> sweepValue.toFloat()
     }
 
     companion object {
-        /** 四种信号的均方根（满幅 = 1）：−12 dBFS，峰值留出约 12 dB 余量。 */
+        /** 三种噪声的均方根（满幅 = 1）：−12 dBFS，峰值留出约 12 dB 余量。 */
         const val TARGET_RMS = 0.25
         const val CROSSFADE_SECONDS = 0.02
 

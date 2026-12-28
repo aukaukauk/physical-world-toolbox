@@ -70,7 +70,7 @@ data class HearingSearch(
     companion object {
         const val FLOOR_HZ = 8_000
 
-        /** 和音调发生器的上限一致。 */
+        /** 和声音发生器的上限一致。 */
         const val CEIL_HZ = 20_000
         const val GRID_HZ = 250
         const val STOP_SPAN_HZ = 500

@@ -74,7 +74,7 @@ import kotlin.math.roundToInt
  * ```
  *
  * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页，模糊时内容从顶栏后面滚过）、首页列表（状态栏下面那条线）、搜索页的结果列表、
- * [InfoSheet] 的内部滚动，以及频闪的确认卡、声级计的校准卡、音调发生器的输入卡。
+ * [InfoSheet] 的内部滚动，以及频闪的确认卡、声级计的校准卡。
  *
  * @param state [ScrollState] 或 [LazyListState]；别的可滚动状态只按「是否已经往下滚过」开关，没有渐入。
  * @param barPx 浮在滚动区上沿的顶栏有多高（像素）；没有顶栏时 null。

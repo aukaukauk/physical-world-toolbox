@@ -1,4 +1,4 @@
-package dev.toolbox.feature.noisegen
+package dev.toolbox.feature.soundgen
 
 import android.content.ContentResolver
 import android.content.Context
@@ -10,10 +10,8 @@ import dev.toolbox.R
 import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputState
-import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
-import dev.toolbox.core.audio.observeOutputRoute
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
 import dev.toolbox.core.stateInScreen
@@ -29,18 +27,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** 用户设定的参数。 */
-data class NoiseSettings(
-    val kind: NoiseKind = NoiseKind.WHITE,
-    val sweep: SweepSettings = SweepSettings(),
-    val levelDb: Int = AudioLevel.DEFAULT_DB,
-)
 
 /** 导出 WAV 进行到哪。 */
 sealed interface WavExportState {
@@ -68,44 +59,37 @@ enum class ExportFailure {
 enum class ExportNotice { SHARE_FAILED, SAVED, SAVE_FAILED }
 
 /**
- * 噪声 / 扫频的界面状态（纯数据）。
+ * 声音发生器的界面状态（纯数据）。
  *
- * @property sampleRate 播放和导出的采样率（`AudioOutput.sampleRate`）。
+ * @property stopReason 上一次不是用户自己停的原因（拔耳机、被抢焦点、打不开）；为 null 不提示。
  * @property export 导出 WAV 的进度和结果。
  */
-data class NoiseGenUiState(
-    val settings: NoiseSettings = NoiseSettings(),
+data class SoundGenUiState(
+    val settings: SoundSettings = SoundSettings(),
     val playing: Boolean = false,
-    val route: OutputRoute = OutputRoute.SPEAKER,
     val stopReason: StopReason? = null,
-    val sampleRate: Int = 48_000,
     val export: WavExportState = WavExportState.Idle,
 ) {
-    val kind: NoiseKind get() = settings.kind
-    val canLevelDown: Boolean get() = settings.levelDb > AudioLevel.MIN_DB
-    val canLevelUp: Boolean get() = settings.levelDb < AudioLevel.MAX_DB
-    val canShorten: Boolean get() = settings.sweep.seconds > NoiseMath.MIN_SWEEP_SECONDS
-    val canLengthen: Boolean get() = settings.sweep.seconds < NoiseMath.MAX_SWEEP_SECONDS
-    val loud: Boolean get() = settings.levelDb >= AudioLevel.LOUD_DB
-
-    /** 现在点「导出 WAV」会导出什么（时长、大小）。 */
-    val exportSpec: WavExportSpec get() = WavExportSpec(settings, sampleRate)
+    val mode: SoundMode get() = settings.mode
 }
 
+/** 扫频此刻放到哪：频率，和这一轮走了几成（0..1）。 */
+data class SweepPosition(val hz: Double, val progress: Float)
+
 /**
- * 噪声 / 扫频。参数一改就写进 [NoiseGenerator]（`@Volatile` 字段），正在放时下一个缓冲生效：
- * 换类型交叉淡变，改扫频模式或时长从当前位置重新扫一轮。电平写进 [AudioOutput.gain]。
+ * 声音发生器。参数一改就写进 [SoundGenerator]，正在放时下一个缓冲就听到：改频率相位连续，换波形、换档交叉淡变，
+ * 改扫频的方式或时长从当前位置重新扫一轮。音量写进 [AudioOutput.gain]，平滑地滑过去。
  *
- * 导出 WAV（[onExport]）：在 IO 线程上用一个新的生成器把当前设置离线渲染进 `cache/exports/`（[NoiseWavWriter]），
+ * 导出 WAV（[onExport]）：在 IO 线程上用一个新的生成器把当前设置离线渲染进 `cache/exports/`（[SoundWavWriter]），
  * 不需要正在播放，也不影响正在播放的那个。写好后经 [shareRequests] 让页面打开系统分享面板。
  * 写的过程中再点一次就取消；页面关掉（[onCleared]，`viewModelScope` 取消）也取消。取消、出错时删掉没写完的文件。
  */
-class NoiseGenViewModel(context: Context) : ViewModel() {
+class SoundGenViewModel(context: Context) : ViewModel() {
 
     private val appContext = context.applicationContext
     private val output = AudioOutput(context)
-    private val generator = NoiseGenerator(output.sampleRate)
-    private val settings = MutableStateFlow(NoiseSettings())
+    private val generator = SoundGenerator(output.sampleRate)
+    private val settings = MutableStateFlow(SoundSettings())
     private val export = MutableStateFlow<WavExportState>(WavExportState.Idle)
     private var exportJob: Job? = null
 
@@ -117,29 +101,22 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
     /** 写好的文件：页面收到后打开系统分享面板。 */
     val shareRequests: Flow<File> = shares.receiveAsFlow()
 
-    val state: StateFlow<NoiseGenUiState> = combine(
-        settings,
-        output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
-        export,
-    ) { s, out, predicted, ex ->
-        NoiseGenUiState(
+    val state: StateFlow<SoundGenUiState> = combine(settings, output.state, export) { s, out, ex ->
+        SoundGenUiState(
             settings = s,
             playing = out.active,
-            route = (out as? AudioOutputState.Playing)?.route ?: predicted,
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
-            sampleRate = output.sampleRate,
             export = ex,
         )
-    }.stateInScreen(viewModelScope, NoiseGenUiState(sampleRate = output.sampleRate))
+    }.stateInScreen(viewModelScope, SoundGenUiState())
 
+    /** 播放 / 停止。 */
     fun toggle() {
         if (output.state.value.active) {
             stop()
         } else {
             val s = settings.value
-            generator.kind = s.kind
-            generator.sweep = s.sweep
+            generator.apply(s)
             output.gain = AudioLevel.dbToGain(s.levelDb.toDouble())
             output.start(generator)
         }
@@ -148,29 +125,26 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
     /** 立即停止（淡出）。离开页面、退到后台时页面调用。 */
     fun stop() = output.stop()
 
-    fun selectKind(kind: NoiseKind) {
-        settings.update { it.copy(kind = kind) }
-        generator.kind = kind
-        settingsChanged()
-    }
+    fun selectMode(mode: SoundMode) = change { it.copy(mode = mode) }
 
-    fun selectSweepMode(mode: SweepMode) = updateSweep { it.copy(mode = mode) }
+    /** 拖刻度或直接输入的频率，夹到 20–20000 Hz。 */
+    fun setHz(hz: Double) = change { it.copy(hz = ToneMath.clamp(hz)) }
 
-    fun stepSweepSeconds(up: Boolean) = updateSweep { it.copy(seconds = NoiseMath.stepSweepSeconds(it.seconds, up)) }
+    fun selectWaveform(waveform: Waveform) = change { it.copy(waveform = waveform) }
 
-    private fun updateSweep(change: (SweepSettings) -> SweepSettings) {
-        val next = change(settings.value.sweep)
-        settings.update { it.copy(sweep = next) }
-        generator.sweep = next
-        settingsChanged()
-    }
+    fun selectSweepMode(mode: SweepMode) = change { it.copy(sweep = it.sweep.copy(mode = mode)) }
 
-    fun stepLevel(up: Boolean) = enterLevel(AudioLevel.stepDb(settings.value.levelDb, up))
+    fun setSweepSeconds(seconds: Int) =
+        change { it.copy(sweep = it.sweep.copy(seconds = seconds.coerceIn(SweepMath.MIN_SECONDS, SweepMath.MAX_SECONDS))) }
 
-    /** 直接输入的电平（已经夹到范围里）。 */
-    fun enterLevel(db: Int) {
-        settings.update { it.copy(levelDb = db) }
-        output.gain = AudioLevel.dbToGain(db.toDouble())
+    fun selectNoise(kind: NoiseKind) = change { it.copy(noise = kind) }
+
+    fun setLevel(db: Int) = change { it.copy(levelDb = db.coerceIn(AudioLevel.MIN_DB, AudioLevel.MAX_DB)) }
+
+    private fun change(edit: (SoundSettings) -> SoundSettings) {
+        val next = settings.updateAndGet(edit)
+        generator.apply(next)
+        output.gain = AudioLevel.dbToGain(next.levelDb.toDouble())
         settingsChanged()
     }
 
@@ -180,14 +154,14 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
     }
 
     /**
-     * 此刻（[nanoTime]，帧时间）扬声器里放到的扫频频率；没在扫频时为 null。
+     * 此刻（[nanoTime]，帧时间）扬声器里放到的扫频位置；没在扫频时为 null。
      * 按 `AudioTrack` 的时间戳对齐，和耳朵听到的一致（不是生成器已经写到的位置，那要早一个缓冲）。
      */
-    fun sweepHzAt(nanoTime: Long): Double? {
-        if (settings.value.kind != NoiseKind.SWEEP) return null
-        val plan = generator.plan ?: return null
+    fun sweepAt(nanoTime: Long): SweepPosition? {
+        if (settings.value.mode != SoundMode.SWEEP) return null
+        val plan = generator.sweepPlan ?: return null
         val frame = output.presentedFrame(nanoTime) ?: return null
-        return plan.frequencyAt(frame)
+        return SweepPosition(plan.frequencyAt(frame), plan.progressAt(frame).toFloat())
     }
 
     /** 「导出 WAV」：没在导出就按当前设置开始；正在导出就取消。 */
@@ -210,7 +184,7 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
                     if (allocatableBytes(f) < spec.fileBytes + SPACE_MARGIN_BYTES) throw NoSpaceException()
                     var shown = -1
                     f.outputStream().buffered(WRITE_BUFFER_BYTES).use { out ->
-                        NoiseWavWriter.write(
+                        SoundWavWriter.write(
                             spec,
                             out,
                             checkCancelled = { ensureActive() },
@@ -274,16 +248,24 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
         export.update { if (it is WavExportState.Done) it.copy(notice = n) else it }
     }
 
-    /** 文件名里的标题：种类、扫频的模式和范围、时长、电平。 */
+    /** 文件名里的标题：声音的种类、频率或范围、时长、音量。 */
     private fun exportTitle(spec: WavExportSpec): String {
         val res = appContext.resources
-        val level = NoiseExportText.levelTag(spec.settings.levelDb)
-        return if (spec.kind == NoiseKind.SWEEP) {
-            val mode = res.getStringArray(R.array.noisegen_sweep_modes)[spec.settings.sweep.mode.ordinal]
-            res.getString(R.string.noisegen_export_name_sweep, mode, spec.seconds, level)
-        } else {
-            val kind = res.getStringArray(R.array.noisegen_kinds)[spec.kind.ordinal]
-            res.getString(R.string.noisegen_export_name_noise, kind, spec.seconds, level)
+        val s = spec.settings
+        val level = SoundExportText.levelTag(s.levelDb)
+        return when (s.mode) {
+            SoundMode.TONE -> res.getString(
+                R.string.soundgen_export_name_tone,
+                res.getStringArray(R.array.soundgen_waveforms)[s.waveform.ordinal], ToneMath.formatHz(s.hz), spec.seconds, level,
+            )
+            SoundMode.SWEEP -> res.getString(
+                R.string.soundgen_export_name_sweep,
+                res.getStringArray(R.array.soundgen_sweep_modes)[s.sweep.mode.ordinal], spec.seconds, level,
+            )
+            SoundMode.NOISE -> res.getString(
+                R.string.soundgen_export_name_noise,
+                res.getStringArray(R.array.soundgen_noises)[s.noise.ordinal], spec.seconds, level,
+            )
         }
     }
 
@@ -302,11 +284,7 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
 }
 
 /** 导出相关的文字（纯函数）。 */
-object NoiseExportText {
-    /** 文件名里的电平：「-12dBFS」「0dBFS」（ASCII 负号，文件名在别的系统上也好认）。 */
+object SoundExportText {
+    /** 文件名里的音量：「-12dBFS」「0dBFS」（ASCII 负号，文件名在别的系统上也好认）。 */
     fun levelTag(db: Int): String = "${db}dBFS"
-
-    /** 「48 kHz」「44.1 kHz」。 */
-    fun sampleRate(hz: Int): String =
-        if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(java.util.Locale.ROOT, "%.1f kHz", hz / 1000.0)
 }

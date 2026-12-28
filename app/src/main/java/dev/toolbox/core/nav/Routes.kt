@@ -43,14 +43,11 @@ object Routes {
 
     // 声学
     const val PITCH = "tool/pitch"
-    const val VOICE_PITCH = "tool/voice_pitch"
     const val SCOPE = "tool/scope"
     const val SPECTRUM = "tool/spectrum"
     const val ACOUSTIC_TIMER = "tool/acoustic_timer"
-    const val TONE_GEN = "tool/tone_gen"
-    const val NOISE_GEN = "tool/noise_gen"
+    const val SOUND_GEN = "tool/sound_gen"
     const val METRONOME = "tool/metronome"
-    const val DTMF = "tool/dtmf"
     const val HEARING_TEST = "tool/hearing_test"
     const val RADIO_CLOCK = "tool/radio_clock"
 
@@ -166,12 +163,10 @@ object Routes {
         ToolId.FLASH -> FLASH
         ToolId.COLOR_GENERATOR -> COLOR_GEN
         ToolId.PITCH -> PITCH
-        ToolId.VOICE_PITCH -> VOICE_PITCH
         ToolId.OSCILLOSCOPE -> SCOPE
         ToolId.SPECTRUM -> SPECTRUM
         ToolId.ACOUSTIC_STOPWATCH -> ACOUSTIC_TIMER
-        ToolId.TONE_GENERATOR -> TONE_GEN
-        ToolId.NOISE_GENERATOR -> NOISE_GEN
+        ToolId.SOUND_GENERATOR -> SOUND_GEN
         ToolId.METRONOME -> METRONOME
         ToolId.G_METER -> G_METER
         ToolId.ATTITUDE -> ATTITUDE
@@ -197,7 +192,6 @@ object Routes {
         ToolId.LIGHT_CODE -> LIGHT_CODE
         ToolId.TEXT_BOARD -> TEXT_BOARD
         ToolId.LASER_DISTANCE -> LASER_DISTANCE
-        ToolId.DTMF -> DTMF
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK
         ToolId.DICE -> DICE

@@ -1,10 +1,7 @@
-package dev.toolbox.feature.tonegen
+package dev.toolbox.feature.soundgen
 
-import dev.toolbox.core.audio.AudioLevel
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.pow
@@ -15,37 +12,23 @@ import kotlin.math.sin
 /** 波形。顺序即页面上选项组的顺序。 */
 enum class Waveform { SINE, SQUARE, TRIANGLE, SAWTOOTH }
 
-/** 最接近的十二平均律音：[name] 如「A」「C♯」，[octave] 按科学音高记号（中央 C 是 C4），[cents] 是偏离它的音分（−50..50）。 */
+/** 最接近的十二平均律音：[name] 如「A」「C#」，[octave] 按科学音高记号（中央 C 是 C4），[cents] 是偏离它的音分（−50..50）。 */
 data class NoteName(val name: String, val octave: Int, val cents: Int) {
     val label: String get() = "$name$octave"
 }
 
-/** 安全提示。 */
-enum class ToneWarning {
-    /** 高频：听起来不响也可能伤耳朵。 */
-    HIGH_FREQUENCY,
-
-    /** 低频放在手机扬声器上：基本放不出来，别为了听见一直加音量。 */
-    LOW_ON_SPEAKER,
-
-    /** 电平接近满幅。 */
-    LOUD,
-}
-
-/** 音调发生器的纯计算：步进、音名、格式化、波形。单元测试覆盖。 */
+/** 单音的纯计算：音名、格式化、波形。单元测试覆盖。 */
 object ToneMath {
     const val MIN_HZ = 20.0
     const val MAX_HZ = 20_000.0
     const val A4_HZ = 440.0
     const val DEFAULT_HZ = A4_HZ
 
-    /** 高于这个频率提示保护听力。 */
-    const val HIGH_HZ = 10_000.0
+    /** 音名刻度两头的音（相对 A4 的半音数）：范围里最低、最高的整半音。 */
+    const val LOWEST_NOTE = -53
+    const val HIGHEST_NOTE = 66
 
-    /** 低于这个频率、又在手机扬声器上放时，提示扬声器放不出来。 */
-    const val SPEAKER_LOW_HZ = 300.0
-
-    private val NAMES = arrayOf("A", "A♯", "B", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯")
+    private val NAMES = arrayOf("A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#")
 
     /** 相对 A4 的半音数（可以是小数）。 */
     fun semitones(hz: Double): Double = 12.0 * ln(hz / A4_HZ) / ln(2.0)
@@ -58,20 +41,14 @@ object ToneMath {
         if (!hz.isFinite() || hz <= 0) return null
         val s = semitones(hz)
         val n = s.roundToInt()
-        val name = NAMES[((n % 12) + 12) % 12]
-        val octave = 4 + floor((n + 9) / 12.0).toInt()
-        return NoteName(name, octave, ((s - n) * 100).roundToInt())
+        return NoteName(noteName(n), octave(n), ((s - n) * 100).roundToInt())
     }
 
-    /**
-     * 「+」「−」走一个半音：正好在某个音上（±1 音分以内）时走到相邻的音；在两个音之间时先对齐到那个方向上最近的音。
-     * 结果夹在 [MIN_HZ]..[MAX_HZ]。
-     */
-    fun step(hz: Double, up: Boolean): Double {
-        val s = semitones(hz.coerceIn(MIN_HZ, MAX_HZ))
-        val n = if (up) ceil(s + SNAP_SEMITONES) else floor(s - SNAP_SEMITONES)
-        return clamp(noteHz(n.toInt()))
-    }
+    /** 相对 A4 第 [n] 个半音的音名，不带八度。 */
+    fun noteName(n: Int): String = NAMES[Math.floorMod(n, 12)]
+
+    /** 相对 A4 第 [n] 个半音在第几个八度（中央 C 是 C4）。 */
+    fun octave(n: Int): Int = 4 + Math.floorDiv(n + 9, 12)
 
     fun clamp(hz: Double): Double = if (hz.isNaN()) DEFAULT_HZ else hz.coerceIn(MIN_HZ, MAX_HZ)
 
@@ -87,26 +64,6 @@ object ToneMath {
 
     /** 「440.0」：一位小数。 */
     fun formatHz(hz: Double): String = String.format(Locale.ROOT, "%.1f", hz)
-
-    /** 周期：1 ms 以上「2.27 ms」，以下「500 µs」。 */
-    fun formatPeriod(hz: Double): String {
-        val seconds = 1.0 / hz
-        return if (seconds >= 1e-3) {
-            String.format(Locale.ROOT, "%.2f ms", seconds * 1e3)
-        } else {
-            String.format(Locale.ROOT, "%.0f µs", seconds * 1e6)
-        }
-    }
-
-    /** 音分「+12」「−7」，负号用 U+2212。 */
-    fun formatCents(cents: Int): String = if (cents < 0) "−${-cents}" else "+$cents"
-
-    /** 当前设置下要给的安全提示。 */
-    fun warnings(hz: Double, levelDb: Int, onSpeaker: Boolean): List<ToneWarning> = buildList {
-        if (hz >= HIGH_HZ) add(ToneWarning.HIGH_FREQUENCY)
-        if (onSpeaker && hz < SPEAKER_LOW_HZ) add(ToneWarning.LOW_ON_SPEAKER)
-        if (levelDb >= AudioLevel.LOUD_DB) add(ToneWarning.LOUD)
-    }
 
     /**
      * 不限带宽的理想波形，[phase] 是 0..1 的周期位置，幅度 ±1。都从 0 往上走，和正弦同相。
@@ -145,10 +102,4 @@ object ToneMath {
         }
         else -> 0.0
     }
-
-    /** 判断「正好在某个音上」的容差：1 音分。 */
-    private const val SNAP_SEMITONES = 0.01
-
-    /** 两个频率差多少音分。 */
-    fun centsBetween(a: Double, b: Double): Double = abs(1200.0 * ln(a / b) / ln(2.0))
 }

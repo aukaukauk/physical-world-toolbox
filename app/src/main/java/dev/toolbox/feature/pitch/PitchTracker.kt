@@ -23,7 +23,7 @@ data class PitchReading(
     val centsShown: Int,
     val clarity: Float,
 ) {
-    /** 换了参考音高（锁定时）：按新参考重新取最接近的音和偏差。 */
+    /** 换了参考音高（暂停时）：按新参考重新取最接近的音和偏差。 */
     fun withReference(referenceHz: Double): PitchReading {
         val note = PitchMath.nearestMidi(frequencyHz, referenceHz) ?: return this
         val c = PitchMath.centsFrom(frequencyHz, note, referenceHz)
@@ -110,7 +110,7 @@ class PitchTracker {
         return PitchOutput(reading, status)
     }
 
-    /** 从头开始（锁定后继续、重新打开麦克风）。 */
+    /** 从头开始（暂停后继续、重新打开麦克风）。 */
     fun reset() {
         recent.clear()
         statusWindow.clear()

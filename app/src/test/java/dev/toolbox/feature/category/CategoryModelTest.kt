@@ -43,7 +43,7 @@ class CategoryModelTest {
         assertTrue(hidden.sources.none { it.status == SourcePillStatus.ABSENT })
 
         val shown = state(Category.SOUND, noMic, showUnsupported = true)
-        assertEquals(12, shown.header.total)
+        assertEquals(9, shown.header.total)
         assertEquals(ToolCardStatus.UNSUPPORTED, shown.sections.flatMap { it.cards }.first { it.tool.id == ToolId.SOUND_LEVEL }.status)
     }
 
@@ -78,7 +78,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(11, 12, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(11, 9, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -100,7 +100,7 @@ class CategoryModelTest {
         val light = state(Category.LIGHT_COLOR).header
         assertEquals(11, light.total)
         assertEquals(listOf(4, 7), light.parts.map { it.count })
-        assertEquals(listOf(6, 6), state(Category.SOUND).header.parts.map { it.count })
+        assertEquals(listOf(5, 4), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
         }
@@ -141,7 +141,7 @@ class CategoryModelTest {
         // 本机不支持优先于待做，已实现的工具也不可点
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.SOUND_LEVEL).status)
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.PITCH).status)
-        assertEquals(ToolCardStatus.READY, withoutMic.getValue(ToolId.TONE_GENERATOR).status)
+        assertEquals(ToolCardStatus.READY, withoutMic.getValue(ToolId.SOUND_GENERATOR).status)
         assertFalse(withoutMic.getValue(ToolId.SOUND_LEVEL).clickable)
     }
 

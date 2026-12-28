@@ -126,30 +126,17 @@ object ToolCatalog {
         // ── 声学 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
-        mic(ToolId.VOICE_PITCH, R.string.tool_voice_pitch, R.string.tool_voice_pitch_blurb, implemented = true),
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
         Tool(
-            ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
-            requires = listOf(needs(Hardware.SPEAKER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.NOISE_GENERATOR, R.string.tool_noise_generator, R.string.tool_noise_generator_blurb, SOUND, E,
+            ToolId.SOUND_GENERATOR, R.string.tool_sound_generator, R.string.tool_sound_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
             implemented = true,
         ),
         Tool(
             ToolId.METRONOME, R.string.tool_metronome, R.string.tool_metronome_blurb, SOUND, E,
             requires = listOf(anyOf(Hardware.SPEAKER, Hardware.VIBRATOR)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.DTMF, R.string.tool_dtmf, R.string.tool_dtmf_blurb, SOUND, E,
-            optionalPermissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER)),
             implemented = true,
         ),
         Tool(
@@ -415,15 +402,14 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_measure, R.string.section_note_sound_measure, R.string.section_measure,
                 listOf(
-                    ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.VOICE_PITCH, ToolId.OSCILLOSCOPE,
-                    ToolId.SPECTRUM, ToolId.ACOUSTIC_STOPWATCH,
+                    ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM,
+                    ToolId.ACOUSTIC_STOPWATCH,
                 ),
             ),
             ToolSection(
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
-                    ToolId.TONE_GENERATOR, ToolId.NOISE_GENERATOR, ToolId.METRONOME, ToolId.DTMF,
-                    ToolId.HEARING_TEST, ToolId.RADIO_CLOCK,
+                    ToolId.SOUND_GENERATOR, ToolId.METRONOME, ToolId.HEARING_TEST, ToolId.RADIO_CLOCK,
                 ),
             ),
         ),
