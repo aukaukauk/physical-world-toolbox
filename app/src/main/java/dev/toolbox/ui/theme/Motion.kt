@@ -238,6 +238,9 @@ class ToolboxMotion(
     /** 等着的读数到了（原来是空白或「—」）：立刻淡入，前面没有 [valueOut]。 */
     fun <T> readingIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingIn, ToolboxEasing.EaseOut)
 
+    /** 演示一个计算过程：匀速走完 [durationMillis]，每一步自己在里面安排快慢。 */
+    fun <T> walkthrough(durationMillis: Int): FiniteAnimationSpec<T> = spec(durationMillis, ToolboxEasing.Linear)
+
     /** 仪表刚有读数时，表盘转到实际角度：开头快，越来越慢，不回弹。之后直接跟着读数走，不再用它。 */
     fun <T> dialTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.DialTurn, ToolboxEasing.EaseOut)
 

@@ -1,6 +1,6 @@
-# 噪声随机数的形式化证明
+# 随机数的形式化证明
 
-用 Lean 4 和 Mathlib 证明「噪声随机数」的算法：对手只要没拿全可信的数据，就不能预测结果，也不能把结果往某个方向推。
+用 Lean 4 和 Mathlib 证明「随机数」的算法：对手只要没拿全可信的数据，就不能预测结果，也不能把结果往某个方向推。
 
 ## 算法
 
@@ -12,6 +12,14 @@
 ```
 
 至少两块可信的数据进了哈希才算数，这样任何一块被拿下，都还剩一块。
+
+应用里的位置（`app/src/main/java/dev/toolbox/feature/noiserng/`）：
+
+- `ToeplitzHash.kt` 是哈希，`Fusion.kt` 是上面第一行，`NoiseDraws.kt` 是取余；
+- `BlockLayout.kt` 是块的固定位置：5 种传感器各 2 块可信数据，一共 10 块，`n` = 77824；
+- 种子是 `app/src/main/res/raw/noiserng_seed.bin`，由 `openssl rand` 生成一次，之后不再改。
+
+`EntropyFusion/Vector.lean` 用定理里的 `toeplitz` 算了一组数据，应用的 `ToeplitzHashTest` 算同一组，结果必须相同。
 
 ## 对手能做什么
 

@@ -1,144 +1,152 @@
 package dev.toolbox.feature.noiserng
 
-import kotlin.math.max
+import java.math.BigInteger
 
-/** 五种玩法，顺序和界面上的选项一致。 */
-enum class NoiseMode { COIN, DICE, INTEGER, HEX, PICK }
+/** 四种用法，顺序和界面上的选项一致。 */
+enum class NoiseMode {
+    INTEGER, PASSWORD, HEX, COIN;
 
-/** 骰子的面数，顺序和界面上的选项一致。 */
-internal val DICE_FACES = intArrayOf(4, 6, 8, 10, 12, 20, 100)
+    /** 结果要保密：格子、余数都不画。 */
+    val secret: Boolean get() = this == PASSWORD || this == HEX
+}
 
-/** 十六进制的字节数，顺序和界面上的选项一致。 */
-internal val HEX_SIZES = intArrayOf(16, 32, 64)
+/** 密钥的字节数，顺序和界面上的选项一致。 */
+internal val HEX_SIZES = intArrayOf(8, 16, 32)
+
+/**
+ * 密码用哪些字符，顺序和界面上的选项一致。带字母的两种去掉了容易看错的 0 O 1 l I。
+ */
+enum class PasswordCharset(val chars: String) {
+    DIGITS("0123456789"),
+    LETTERS_DIGITS("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"),
+    SYMBOLS(LETTERS_DIGITS.chars + "!@#\$%^&*-_=+?"),
+}
 
 /** 一次抽取要什么。 */
 sealed interface DrawRequest {
     val mode: NoiseMode
 
-    /** 每一格的取值个数 n：每格抽一个 `0..n−1`。 */
+    /** 每一格的取值个数 n：每格是一个 `0..n−1`。 */
     fun bounds(): LongArray
 
-    /** 抽一位：1 是正面。 */
+    /** 结果一共有多少种可能（证明里的 N）。 */
+    val outcomes: BigInteger get() = bounds().fold(BigInteger.ONE) { acc, n -> acc * BigInteger.valueOf(n) }
+
+    /** 1 是正面。 */
     data object Coin : DrawRequest {
         override val mode get() = NoiseMode.COIN
         override fun bounds() = longArrayOf(2)
     }
 
-    /** [count] 颗 [faces] 面骰。 */
-    data class Dice(val faces: Int, val count: Int) : DrawRequest {
-        override val mode get() = NoiseMode.DICE
-        override fun bounds() = LongArray(count) { faces.toLong() }
-    }
+    /** `[min, max]` 里互不相同的 [count] 个整数；[count] 不超过 [maxCount]。 */
+    data class Integer(val min: Int, val max: Int, val count: Int = 1) : DrawRequest {
+        init {
+            require(min <= max && count in 1..maxCount(min, max)) { "范围或个数不对" }
+        }
 
-    /** `[min, max]` 里的一个整数。 */
-    data class Integer(val min: Int, val max: Int) : DrawRequest {
         override val mode get() = NoiseMode.INTEGER
-        override fun bounds() = longArrayOf(max.toLong() - min + 1)
+
+        // 第 i 个只在剩下的 size − i 个里抽，见 NoiseDraws.spread
+        override fun bounds() = LongArray(count) { size(min, max) - it }
+
+        companion object {
+            /** 范围里有几个数。 */
+            fun size(min: Int, max: Int): Long = max.toLong() - min + 1
+
+            /** 一次最多抽几个：不超过范围里的个数，也不让全部可能超过 2^[NoiseParams.OUTCOME_BITS] 种。 */
+            fun maxCount(min: Int, max: Int): Int {
+                val size = size(min, max)
+                var total = BigInteger.ONE
+                var n = 0
+                while (n < NoiseParams.INT_COUNT_MAX && n < size) {
+                    total *= BigInteger.valueOf(size - n)
+                    if (total.bitLength() > NoiseParams.OUTCOME_BITS) break
+                    n++
+                }
+                return n.coerceAtLeast(1)
+            }
+        }
     }
 
-    /** [bytes] 个字节，直接取缓冲里的位。 */
+    /** [length] 个字符，每个从 [charset] 里等概率抽。 */
+    data class Password(val length: Int, val charset: PasswordCharset) : DrawRequest {
+        override val mode get() = NoiseMode.PASSWORD
+        override fun bounds() = LongArray(length) { charset.chars.length.toLong() }
+    }
+
+    /** [bytes] 个字节，最多 32 个：256 位正好是整把密钥。 */
     data class Hex(val bytes: Int) : DrawRequest {
         override val mode get() = NoiseMode.HEX
         override fun bounds() = LongArray(bytes) { 256 }
-    }
-
-    /** 从 [items] 里抽一项（可以重复抽到）。 */
-    data class Pick(val items: List<String>) : DrawRequest {
-        override val mode get() = NoiseMode.PICK
-        override fun bounds() = longArrayOf(items.size.toLong())
     }
 }
 
 /**
  * 一次抽取的结果。
  *
- * @property number 第几次抽取（从 1 起）。
- * @property values 硬币是 0 / 1（1 是正面）；骰子是点数（1 起）；整数是数本身；十六进制是各字节（0..255）；抽签是下标。
- * @property bitsUsed 这次一共取了多少位（含重抽作废的）。
+ * @property number 第几次（从 1 起）。
+ * @property values 硬币是 0 / 1（1 是正面）；整数是数本身；密码是字符的下标；密钥是各字节（0..255）。
+ * @property trusted 哪些源有通过检测的块进了哈希。
+ * @property mixed 哪些源有数据进了哈希。
+ * @property trace 密码和密钥没有。
  */
 class DrawResult(
     val number: Int,
     val request: DrawRequest,
     val values: List<Long>,
-    val bitsUsed: Long,
-    val rejections: Int,
+    val trusted: Set<NoiseSource>,
+    val mixed: Set<NoiseSource>,
+    val trace: FusionTrace?,
 ) {
     val mode: NoiseMode get() = request.mode
+
+    /** 不到两个可信的源：截获一个就没了，只能靠系统随机数。 */
+    val systemOnly: Boolean get() = trusted.size < NoiseParams.TRUSTED_SOURCES
 }
 
-/** 拒绝采样的位数和平均用量。 */
+/** 密钥换成结果：取余，商接着取余。等于密钥对全部可能数 N 取一次余，再按各格拆开。 */
 object NoiseDraws {
-    /** 抽 `0..n−1` 要几位：`(n − 1)` 的二进制位数；n = 1 时不取位。 */
-    fun bitsFor(n: Long): Int {
-        require(n >= 1) { "至少一种可能" }
-        return 64 - java.lang.Long.numberOfLeadingZeros(n - 1)
-    }
-
-    /** 平均每次用几位：每轮 k 位、收下的概率 n / 2^k。 */
-    fun averageBits(n: Long): Double {
-        val k = bitsFor(n)
-        if (k == 0) return 0.0
-        return k * Math.scalb(1.0, k) / n
-    }
-
-    /** 一次请求平均一共用几位。 */
-    fun averageBits(request: DrawRequest): Double = request.bounds().sumOf { averageBits(it) }
-}
-
-/**
- * 一次还没抽完的抽取：逐格做拒绝采样。每格取 k 位得 x，`x < n` 收下，否则这 k 位作废、重抽，不取余数
- * （取余会让小的数更常出现）。位不够时停在原地，等缓冲进了新块再接着抽；取过的位不放回。
- */
-class PendingDraw(val request: DrawRequest) {
-    private val bounds = request.bounds()
-    private val values = LongArray(bounds.size)
-    private var index = 0
-
-    var bitsUsed: Long = 0
-        private set
-    var rejections: Int = 0
-        private set
-
-    val done: Boolean get() = index == bounds.size
-
-    /** 从 [source] 尽量往下抽；抽完了返回 true。 */
-    fun advance(source: BitSource): Boolean {
-        while (index < bounds.size) {
-            val n = bounds[index]
-            val k = NoiseDraws.bitsFor(n)
-            val x = source.take(k) ?: return false
-            bitsUsed += k
-            if (x < n) {
-                values[index++] = x
-            } else {
-                rejections++
-            }
+    /** 密钥 [key] 对应的结果。 */
+    fun decode(request: DrawRequest, key: BigInteger): List<Long> {
+        var rest = key
+        val values = request.bounds().map { n ->
+            val (quotient, remainder) = rest.divideAndRemainder(BigInteger.valueOf(n))
+            rest = quotient
+            remainder.toLong()
         }
-        return true
+        return if (request is DrawRequest.Integer) spread(values).map { it + request.min } else values
     }
 
-    /** 缓冲里有 [available] 位时还差多少位（按剩下的每格都不重抽算）。 */
-    fun shortfall(available: Int): Int {
-        var need = 0L
-        for (i in index until bounds.size) need += NoiseDraws.bitsFor(bounds[i])
-        return max(0L, need - available).toInt()
-    }
-
-    /** 抽完后的结果；[number] 是第几次。 */
-    fun result(number: Int): DrawResult {
-        check(done) { "还没抽完" }
-        val mapped = when (val r = request) {
-            DrawRequest.Coin, is DrawRequest.Hex, is DrawRequest.Pick -> values.toList()
-            is DrawRequest.Dice -> values.map { it + 1 }
-            is DrawRequest.Integer -> values.map { it + r.min }
+    /**
+     * 从高位往低位、每次读 16 位，边读边取余：每读完一行，到此为止的结果是什么。最后一个就是 [decode]。
+     * 这是长除法，页面一行一行扫过去时显示它。
+     */
+    fun steps(request: DrawRequest, key: Bits256): List<List<Long>> {
+        val n = request.outcomes
+        val whole = key.toBigInteger()
+        var acc = BigInteger.ZERO
+        return List(ROWS) { row ->
+            val part = whole.shiftRight(ROW_BITS * (ROWS - 1 - row)).and(ROW_MASK)
+            acc = (acc.shiftLeft(ROW_BITS) + part).mod(n)
+            decode(request, acc)
         }
-        values.fill(0)
-        return DrawResult(number, request, mapped, bitsUsed, rejections)
     }
 
-    /** 取消：已经取出的位作废。 */
-    fun discard() {
-        values.fill(0)
-        index = 0
+    /**
+     * 第 i 个值是「剩下的数里第几个」，换成数本身：前面抽走的从小到大看，每遇到一个不大于它的就往后让一位。
+     * 各种抽法一一对应，所以每种结果的概率相同；不用把整个范围列出来。
+     */
+    private fun spread(ranks: List<Long>): List<Long> {
+        val taken = sortedSetOf<Long>()
+        return ranks.map { rank ->
+            var v = rank
+            for (t in taken) if (t <= v) v++ else break
+            taken += v
+            v
+        }
     }
+
+    const val ROWS = 16
+    const val ROW_BITS = 16
+    private val ROW_MASK = BigInteger.valueOf((1L shl ROW_BITS) - 1)
 }

@@ -3,38 +3,41 @@ package dev.toolbox.feature.noiserng
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.camera.FrameAnalyzer
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.flag
 import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
-import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorReading
-import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.audio.AudioFrame
-import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import java.security.SecureRandom
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,109 +45,71 @@ import kotlinx.coroutines.withContext
 /** 麦克风：读数、状态、打不开后重试。 */
 class MicInput(val readings: Flow<AudioFrame>, val status: StateFlow<MicStatus>, val retry: () -> Unit)
 
-/** 一个运动传感器或气压计：读数（已按 200 Hz 订阅）、状态、系统报的分辨率。 */
-class SensorInput(val readings: Flow<SensorReading>, val status: StateFlow<SensorStatus>, val resolution: Float)
+/** 一个计入熵的运动传感器：读数、系统报的分辨率。 */
+class SensorInput(val readings: Flow<SensorReading>, val resolution: Float)
 
-/** 页面上的选择和输入框内容。 */
+/** 页面上的选择。数字总是合法的：改一头越过另一头时，另一头跟着走。 */
 data class NoiseSettings(
-    val mode: NoiseMode = NoiseMode.COIN,
-    /** 下标对应 [DICE_FACES]；默认 D6。 */
-    val diceKind: Int = 1,
-    val diceCount: Int = 1,
-    val minText: String = "1",
-    val maxText: String = "100",
-    /** 下标对应 [HEX_SIZES]；默认 32 字节。 */
+    val mode: NoiseMode = NoiseMode.INTEGER,
+    val min: Int = 1,
+    val max: Int = 100,
+    val count: Int = 1,
+    val passwordLength: Int = 16,
+    val charset: PasswordCharset = PasswordCharset.LETTERS_DIGITS,
+    /** 下标对应 [HEX_SIZES]；默认 16 字节。 */
     val hexSize: Int = 1,
-    val listText: String = "",
-    val view: BitViewKind = BitViewKind.RAW,
-    /** 原始位、纠偏后看哪个源；不在运行时退回第一个在运行的。 */
-    val viewSource: NoiseSource? = null,
-)
+) {
+    fun withMin(value: Int): NoiseSettings {
+        val v = value.coerceIn(-NoiseParams.INT_LIMIT, NoiseParams.INT_LIMIT)
+        return copy(min = v, max = maxOf(max, v))
+    }
 
-/** 麦克风开关的几样状态，合在一起交给归约。 */
-data class MicControl(val present: Boolean, val wanted: Boolean, val permitted: Boolean, val status: MicStatus)
+    fun withMax(value: Int): NoiseSettings {
+        val v = value.coerceIn(-NoiseParams.INT_LIMIT, NoiseParams.INT_LIMIT)
+        return copy(max = v, min = minOf(min, v))
+    }
 
-/** 熵源卡里一行的状态（引擎状态再合并权限、开关、硬件、打不开）。 */
-enum class SourceStatus { COUNTING, HEALTH_FAILED, OFF, ABSENT, UNAVAILABLE, PREPARING, LOW_ENTROPY, SILENT, FROZEN, OBSERVING }
+    /** 真正抽几个：范围小的时候不够 [count] 个。 */
+    val effectiveCount: Int get() = count.coerceIn(1, DrawRequest.Integer.maxCount(min, max))
 
-/** 麦克风那一行右下角的按钮。 */
-enum class MicButton { USE, DONT_USE, STOP, RETRY }
+    /** 按现在的设置要抽什么。 */
+    val request: DrawRequest
+        get() = when (mode) {
+            NoiseMode.INTEGER -> DrawRequest.Integer(min, max, effectiveCount)
+            NoiseMode.PASSWORD -> DrawRequest.Password(passwordLength, charset)
+            NoiseMode.HEX -> DrawRequest.Hex(HEX_SIZES[hexSize])
+            NoiseMode.COIN -> DrawRequest.Coin
+        }
+}
 
-/** 主读数区左上角的总状态。 */
-enum class OverallStatus { HEALTH_FAILED, BUFFER_FULL, COUNTING, PREPARING, LOW_ENTROPY }
-
-/** 主读数区结果下面那一行。 */
-sealed interface PanelHint {
-    data class Pending(val shortfall: Int) : PanelHint
-
-    /**
-     * 没有源在计入、缓冲也空了。[suggestMic]：叫人打开麦克风有没有用（本机有、而且还没开）；
-     * 已经开着（安静时一样会「熵不够」）或者本机没有时，只叫人把手机拿在手里。
-     */
-    data class Starved(val suggestMic: Boolean) : PanelHint
-
-    data class Last(val number: Int, val bitsUsed: Long, val rejections: Int) : PanelHint
-
-    data object Idle : PanelHint
+/** 相机、麦克风的开关：[wanted] 是页面上的开关，[permitted] 是系统权限，[failed] 是打不开。 */
+data class SwitchControl(val present: Boolean, val wanted: Boolean, val permitted: Boolean, val failed: Boolean = false) {
+    /** 正在用（或者想用但打不开）。 */
+    val on: Boolean get() = present && wanted && permitted
 }
 
 /**
- * 熵源卡的一行。
+ * 页面上一个源的样子。
  *
- * @property share 本源已计入占全部已计入的比例（贡献条）。
- * @property micSource 麦克风正在用的音源；不是麦克风或没在录时为 null。
- * @property clipPercent 削波跳过的样本超过 1% 时的百分比。
+ * @property active 收到过数据；没有的（本机没有、没开、还没来数据）画成淡的。
+ * @property filling 正在攒数据，格子往里流。
  */
-data class SourceRow(
-    val source: NoiseSource,
-    val status: SourceStatus,
-    val estimateMilli: Int?,
-    val noise: Double?,
-    val creditedBits: Long,
-    val share: Float,
-    val micSource: MicAudioSource?,
-    val clipPercent: Int?,
-    val frozenLanes: Int,
-)
-
-/** 流程卡五步右边的数。 */
-data class ChainCounts(val symbols: Long, val failedSources: Int, val creditedBits: Long, val blocks: Long, val usedBits: Long)
+data class SourceView(val source: NoiseSource, val active: Boolean, val filling: Boolean)
 
 /** 页面的全部状态。 */
 data class NoiseRngUiState(
-    /** 麦克风、加速度计、陀螺仪、磁力计至少有一样。 */
-    val supported: Boolean,
-    val overall: OverallStatus,
-    val countingSources: Int,
     val settings: NoiseSettings,
-    /** 当前玩法最近一次的结果。 */
+    val sources: List<SourceView>,
+    /** 当前用法最近一次的结果。 */
     val result: DrawResult?,
+    /** 一共出过几次结果；变大了就是刚出了一个新的。 */
+    val drawCount: Int,
     val pending: Boolean,
-    val shortfall: Int,
-    val hint: PanelHint,
-    val availableBits: Int,
-    val rate: Double?,
-    val blocks: Long,
-    val range: RangeInput,
-    val pickList: PickList,
-    val inputValid: Boolean,
-    val rows: List<SourceRow>,
-    val mic: MicControl,
-    val bitView: BitView,
-    /** 原始位、纠偏后可以选的源（正在运行的）。 */
-    val viewSources: List<NoiseSource>,
-    val viewSource: NoiseSource?,
-    val chain: ChainCounts,
     val history: List<DrawResult>,
-    /** 点「复制」时写进剪贴板的文字；当前结果不能复制时为 null。 */
-    val copyText: String?,
-    /** 复制的是十六进制：剪贴板标敏感。 */
-    val copySensitive: Boolean,
+    val camera: SwitchControl,
+    val mic: SwitchControl,
     val copied: Boolean,
-) {
-    /** 主按钮可以点：支持，并且在等位（点了是取消）或输入合法。 */
-    val primaryEnabled: Boolean get() = supported && (pending || inputValid)
-}
+)
 
 /** 界面状态归约：纯函数，单元测试覆盖。 */
 object NoiseRngReducer {
@@ -152,163 +117,51 @@ object NoiseRngReducer {
         snapshot: NoiseSnapshot,
         settings: NoiseSettings,
         draws: DrawState,
-        mic: MicControl,
-        sensorStatuses: Map<NoiseSource, SensorStatus>,
+        camera: SwitchControl,
+        mic: SwitchControl,
         copied: Boolean,
-    ): NoiseRngUiState {
-        val total = snapshot.creditedMilli
-        val rows = NoiseSource.entries.map { row(it, snapshot, mic, sensorStatuses, total) }
-        val countable = rows.filter { it.source.counts }
-        val counting = countable.count { it.status == SourceStatus.COUNTING }
-        val active = countable.filter { it.status !in INACTIVE }
-        val overall = when {
-            countable.any { it.status == SourceStatus.HEALTH_FAILED } -> OverallStatus.HEALTH_FAILED
-            snapshot.bufferFull -> OverallStatus.BUFFER_FULL
-            counting > 0 -> OverallStatus.COUNTING
-            active.isNotEmpty() && active.all { it.status == SourceStatus.PREPARING } -> OverallStatus.PREPARING
-            else -> OverallStatus.LOW_ENTROPY
-        }
-        val result = draws.history.firstOrNull { it.mode == settings.mode }
-        val pending = draws.pending != null
-        val hint = when {
-            pending -> PanelHint.Pending(draws.shortfall)
-            counting == 0 && snapshot.availableBits == 0 && overall != OverallStatus.PREPARING ->
-                PanelHint.Starved(suggestMic = mic.present && !(mic.wanted && mic.permitted))
-            result != null -> PanelHint.Last(result.number, result.bitsUsed, result.rejections)
-            else -> PanelHint.Idle
-        }
-        val range = NoiseFormat.checkRange(settings.minText, settings.maxText)
-        val pickList = NoiseFormat.parseList(settings.listText)
-        val viewSources = snapshot.viewSources
-        val viewSource = viewSourceOf(settings.viewSource, viewSources)
-        return NoiseRngUiState(
-            supported = mic.present || NoiseSource.entries.any { it != NoiseSource.MIC && it.counts && it in snapshot.sources },
-            overall = overall,
-            countingSources = counting,
-            settings = settings,
-            result = result,
-            pending = pending,
-            shortfall = draws.shortfall,
-            hint = hint,
-            availableBits = snapshot.availableBits,
-            rate = snapshot.rateBitsPerSecond,
-            blocks = snapshot.blocks,
-            range = range,
-            pickList = pickList,
-            inputValid = request(settings) != null,
-            rows = rows,
-            mic = mic,
-            // 引擎按同样的选择算好的那一份；刚换了选择、新快照还没到的那一下仍是上一份
-            bitView = snapshot.bitView,
-            viewSources = viewSources,
-            viewSource = viewSource,
-            chain = ChainCounts(
-                symbols = snapshot.symbols,
-                failedSources = rows.count { it.status == SourceStatus.HEALTH_FAILED },
-                creditedBits = total / 1000,
-                blocks = snapshot.blocks,
-                usedBits = snapshot.usedBits,
-            ),
-            history = draws.history,
-            copyText = result?.let(::copyText),
-            copySensitive = result?.mode == NoiseMode.HEX,
-            copied = copied,
-        )
-    }
+    ): NoiseRngUiState = NoiseRngUiState(
+        settings = settings,
+        sources = NoiseSource.entries.map { source ->
+            val allowed = when (source) {
+                NoiseSource.CAMERA -> camera.on && !camera.failed
+                NoiseSource.MIC -> mic.on && !mic.failed
+                else -> true
+            }
+            SourceView(source, allowed && source in snapshot.running, allowed && source in snapshot.filling)
+        },
+        result = draws.history.firstOrNull { it.mode == settings.mode },
+        drawCount = draws.history.firstOrNull()?.number ?: 0,
+        pending = draws.pending != null,
+        history = draws.history,
+        camera = camera,
+        mic = mic,
+        copied = copied,
+    )
 
-    /** 不在采集的几种：不算进「都在准备」。 */
-    private val INACTIVE = setOf(SourceStatus.OFF, SourceStatus.ABSENT, SourceStatus.UNAVAILABLE)
-
-    private fun row(
-        source: NoiseSource,
-        snapshot: NoiseSnapshot,
-        mic: MicControl,
-        sensorStatuses: Map<NoiseSource, SensorStatus>,
-        totalMilli: Long,
-    ): SourceRow {
-        val s = snapshot.sources[source]
-        val status = when {
-            s == null -> SourceStatus.ABSENT
-            source == NoiseSource.MIC && !(mic.wanted && mic.permitted) -> SourceStatus.OFF
-            source == NoiseSource.MIC && mic.status is MicStatus.Failed -> SourceStatus.UNAVAILABLE
-            source != NoiseSource.MIC && sensorStatuses[source] is SensorStatus.Unavailable -> SourceStatus.UNAVAILABLE
-            else -> engineStatus(s)
-        }
-        val credited = s?.creditedMilli ?: 0L
-        val running = mic.status as? MicStatus.Running
-        return SourceRow(
-            source = source,
-            status = status,
-            estimateMilli = s?.estimateMilli,
-            noise = s?.noise,
-            creditedBits = credited / 1000,
-            share = if (totalMilli > 0) (credited.toDouble() / totalMilli).toFloat() else 0f,
-            micSource = if (source == NoiseSource.MIC && status != SourceStatus.OFF) running?.source else null,
-            clipPercent = s?.clipShare?.takeIf { it > CLIP_NOTICE }?.let { (it * 100).roundToInt() },
-            frozenLanes = s?.frozenLanes ?: 0,
-        )
-    }
-
-    private fun engineStatus(s: SourceSnapshot): SourceStatus {
-        if (!s.running) return SourceStatus.PREPARING
-        return when (s.state) {
-            EngineSourceState.PREPARING -> SourceStatus.PREPARING
-            EngineSourceState.COUNTING -> SourceStatus.COUNTING
-            EngineSourceState.LOW_ENTROPY -> SourceStatus.LOW_ENTROPY
-            EngineSourceState.HEALTH_FAILED -> SourceStatus.HEALTH_FAILED
-            EngineSourceState.SILENT -> SourceStatus.SILENT
-            EngineSourceState.FROZEN -> SourceStatus.FROZEN
-            EngineSourceState.OBSERVING -> SourceStatus.OBSERVING
-        }
-    }
-
-    /**
-     * 麦克风那一行的按钮。[asking] 是「点了使用麦克风、正在等权限」（面板显示权限提示）。
-     * 本机没有麦克风时没有按钮。
-     */
-    fun micButton(mic: MicControl, asking: Boolean): MicButton? = when {
-        !mic.present -> null
-        asking -> MicButton.DONT_USE
-        mic.wanted && mic.permitted && mic.status is MicStatus.Failed -> MicButton.RETRY
-        mic.wanted && mic.permitted -> MicButton.STOP
-        else -> MicButton.USE
-    }
-
-    /** 按当前设置要抽什么；输入不合法时为 null。 */
-    fun request(settings: NoiseSettings): DrawRequest? = when (settings.mode) {
-        NoiseMode.COIN -> DrawRequest.Coin
-        NoiseMode.DICE -> DrawRequest.Dice(
-            DICE_FACES[settings.diceKind.coerceIn(DICE_FACES.indices)],
-            settings.diceCount.coerceIn(1, NoiseParams.DICE_MAX),
-        )
-        NoiseMode.INTEGER -> when (val r = NoiseFormat.checkRange(settings.minText, settings.maxText)) {
-            is RangeInput.Valid -> DrawRequest.Integer(r.min, r.max)
-            is RangeInput.Invalid -> null
-        }
-        NoiseMode.HEX -> DrawRequest.Hex(HEX_SIZES[settings.hexSize.coerceIn(HEX_SIZES.indices)])
-        NoiseMode.PICK -> NoiseFormat.parseList(settings.listText).items.takeIf { it.isNotEmpty() }?.let { DrawRequest.Pick(it) }
-    }
-
-    /** 能复制的结果（整数、十六进制、抽签）要写进剪贴板的文字；整数用 ASCII 负号，十六进制小写不带空格。 */
+    /** 要写进剪贴板的文字；整数用 ASCII 负号，密钥小写不带空格。硬币没什么可复制的。 */
     fun copyText(result: DrawResult): String? = when (val r = result.request) {
-        is DrawRequest.Integer -> result.values.first().toString()
+        is DrawRequest.Integer -> result.values.joinToString(", ")
+        is DrawRequest.Password -> NoiseFormat.password(r.charset, result.values)
         is DrawRequest.Hex -> NoiseFormat.hex(result.values)
-        is DrawRequest.Pick -> r.items[result.values.first().toInt()]
-        DrawRequest.Coin, is DrawRequest.Dice -> null
+        DrawRequest.Coin -> null
     }
-
-    /** 削波超过这个比例才提示。 */
-    private const val CLIP_NOTICE = 0.01
 }
 
 /**
- * 噪声随机数。页面可见时订阅麦克风（用户打开后）和各运动传感器、气压计，在一个单线程调度器上逐条交给
- * [NoiseEngine]；界面每秒最多 10 次拿快照（换了位图卡的选择时马上另拿一次）。缓冲、历史只在内存里，离开时清零。
+ * 随机数。页面可见时订阅本机有的全部数据源（相机、麦克风要有权限），在一个单线程调度器上逐条交给 [NoiseEngine]；
+ * 噪声格每秒最多刷新 [TRACE_HZ] 次，其余状态每秒最多 10 次。采到的东西和历史只在内存里，离开时清零。
+ *
+ * @param extras 只掺入的数据源，每条读数是几个数。
+ * @param seed 公开种子，第一次抽取时在后台读。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoiseRngViewModel(
+    private val hasCamera: Boolean,
     private val mic: MicInput?,
     private val sensors: Map<NoiseSource, SensorInput>,
+    extras: Map<NoiseSource, Flow<IntArray>>,
+    seed: () -> ByteArray,
     secureRandom: SecureRandom = SecureRandom(),
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val options: ToolOptions = ToolOptions.None,
@@ -318,11 +171,18 @@ class NoiseRngViewModel(
 
     private val draws = MutableStateFlow(DrawState.EMPTY)
 
+    private val present: Map<NoiseSource, Float> = buildMap {
+        if (hasCamera) put(NoiseSource.CAMERA, 0f)
+        if (mic != null) put(NoiseSource.MIC, 0f)
+        sensors.forEach { (s, input) -> put(s, input.resolution) }
+        extras.keys.forEach { put(it, 0f) }
+        put(NoiseSource.TOUCH, 0f)
+        put(NoiseSource.CLOCK, 0f)
+    }
+
     private val engine = NoiseEngine(
-        sources = buildMap {
-            if (mic != null) put(NoiseSource.MIC, 0f)
-            sensors.forEach { (s, input) -> put(s, input.resolution) }
-        },
+        sources = present,
+        hash = { ToeplitzHash(seed()) },
         secureBytes = secureRandom::nextBytes,
         onDraw = { draws.value = it },
     )
@@ -331,21 +191,31 @@ class NoiseRngViewModel(
         NoiseSettings().let {
             it.copy(
                 mode = options.choice(OptionKey.MODE, it.mode),
-                diceKind = options.int(OptionKey.KIND, it.diceKind, DICE_FACES.indices),
-                diceCount = options.int(OptionKey.COUNT, it.diceCount, 1..NoiseParams.DICE_MAX),
+                charset = options.choice(OptionKey.KIND, it.charset),
                 hexSize = options.int(OptionKey.HEX_SIZE, it.hexSize, HEX_SIZES.indices),
-                view = options.choice(OptionKey.VIEW, it.view),
             )
         },
     )
 
-    /** 用户在本页点了「使用麦克风」。默认关：已授权也要点一次。 */
-    private val micWanted = MutableStateFlow(false)
-    private val micPermitted = MutableStateFlow(false)
+    // 有权限就默认开着：源越多，要全部截获越难。在页面上关掉过的记住
+    private val camera =
+        MutableStateFlow(SwitchControl(hasCamera, wanted = options.flag(OptionKey.CAMERA, true), permitted = false))
+    private val micSwitch =
+        MutableStateFlow(SwitchControl(mic != null, wanted = options.flag(OptionKey.MICROPHONE, true), permitted = false))
     private val copied = MutableStateFlow(false)
     private var copiedJob: Job? = null
 
-    private val micInputs: Flow<NoiseInput> = combine(micWanted, micPermitted) { w, p -> w && p }
+    private val _traces = MutableStateFlow(NoiseTraces.EMPTY)
+
+    /** 噪声格，只在绘制阶段读。 */
+    val traces: StateFlow<NoiseTraces> = _traces.asStateFlow()
+
+    private val cameraFrames = MutableSharedFlow<NoiseInput>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 在相机的分析线程上调用：取 64 × 64 个点就放手。到达时刻当时间戳，和别的源同一个时钟。 */
+    val analyzer = FrameAnalyzer { frame -> cameraFrames.tryEmit(NoiseInput.Camera(CameraGrid.read(frame.y), clock())) }
+
+    private val micInputs: Flow<NoiseInput> = micSwitch.map { it.on }
         .distinctUntilChanged()
         .flatMapLatest { on ->
             if (on && mic != null) mic.readings.map { NoiseInput.Mic(it.samples, it.timestampNanos) } else emptyFlow()
@@ -355,50 +225,51 @@ class NoiseRngViewModel(
         input.readings.map { NoiseInput.Sensor(s, it.values, it.timestampNanos) }
     }
 
-    /** 引擎收了新输入：每帧最多一次。 */
-    private val inputTicks: Flow<Unit> = merge(micInputs, *sensorInputs.toTypedArray())
-        .map { engine.accept(it) }
-        .onStart {
-            engine.restart(clock())
-            emit(Unit)
+    private val extraInputs: List<Flow<NoiseInput>> = extras.map { (s, readings) -> readings.map { NoiseInput.Extra(s, it) } }
+
+    private val timer: Flow<NoiseInput> = flow {
+        while (true) {
+            emit(NoiseInput.Tick)
+            delay(SNAPSHOT_MILLIS)
         }
-        .flowOn(engineContext)
-        .perFrame(maxHz = LIST_REFRESH_HZ)
-
-    /** 位图卡选的那一份：快照只算它。 */
-    private val bitViewChoice: Flow<Pair<BitViewKind, NoiseSource?>> =
-        settings.map { it.view to it.viewSource }.distinctUntilChanged()
-
-    // 换了选择不等下一条输入，马上按新的选择再拿一次快照
-    private val snapshots: Flow<NoiseSnapshot> = combine(inputTicks, bitViewChoice) { _, choice -> choice }
-        .map { (view, source) -> withContext(engineContext) { engine.snapshot(clock(), view, source) } }
-
-    private val micControl: Flow<MicControl> = combine(micWanted, micPermitted, mic?.status ?: flowOf(MicStatus.Idle)) { w, p, s ->
-        MicControl(mic != null, w, p, s)
     }
 
-    private val sensorStatuses: Flow<Map<NoiseSource, SensorStatus>> = if (sensors.isEmpty()) {
-        flowOf(emptyMap())
-    } else {
-        combine(sensors.map { (s, input) -> input.status.map { s to it } }) { it.toMap() }
-    }
+    private val snapshots: Flow<NoiseSnapshot> =
+        merge(cameraFrames, micInputs, timer, *sensorInputs.toTypedArray(), *extraInputs.toTypedArray())
+            .map { engine.accept(it, clock()) }
+            .onStart {
+                engine.restart(clock())
+                emit(Unit)
+            }
+            .flowOn(engineContext)
+            .perFrame(maxHz = TRACE_HZ)
+            .let { ticks ->
+                var last = Long.MIN_VALUE
+                ticks.transform {
+                    _traces.value = withContext(engineContext) { engine.traces() }
+                    val now = clock()
+                    if (last == Long.MIN_VALUE || now - last >= SNAPSHOT_MILLIS * 1_000_000) {
+                        last = now
+                        emit(withContext(engineContext) { engine.snapshot() })
+                    }
+                }
+            }
 
-    val state: StateFlow<NoiseRngUiState> = combine(
-        snapshots,
-        settings,
-        draws,
-        micControl,
-        combine(sensorStatuses, copied) { s, c -> s to c },
-    ) { snapshot, set, d, m, (statuses, c) ->
-        NoiseRngReducer.reduce(snapshot, set, d, m, statuses, c)
+    private val switches: Flow<Pair<SwitchControl, SwitchControl>> =
+        combine(camera, micSwitch, mic?.status ?: flowOf(MicStatus.Idle)) { c, m, status ->
+            c to m.copy(failed = status is MicStatus.Failed)
+        }
+
+    val state: StateFlow<NoiseRngUiState> = combine(snapshots, settings, draws, switches, copied) { snapshot, set, d, (cam, m), c ->
+        NoiseRngReducer.reduce(snapshot, set, d, cam, m, c)
     }.stateInScreen(
         viewModelScope,
         NoiseRngReducer.reduce(
-            NoiseSnapshot.initial(engine.present),
+            NoiseSnapshot(present.keys, emptySet(), emptySet()),
             settings.value,
             DrawState.EMPTY,
-            MicControl(mic != null, wanted = false, permitted = false, status = MicStatus.Idle),
-            sensors.keys.associateWith { SensorStatus.Idle },
+            camera.value,
+            micSwitch.value,
             copied = false,
         ),
     )
@@ -409,20 +280,21 @@ class NoiseRngViewModel(
         options.put(OptionKey.MODE, mode)
     }
 
-    fun setDiceKind(index: Int) {
-        if (index !in DICE_FACES.indices) return
-        settings.update { it.copy(diceKind = index) }
-        options.put(OptionKey.KIND, index)
+    fun setMin(value: Int) = settings.update { it.withMin(value) }
+
+    fun setMax(value: Int) = settings.update { it.withMax(value) }
+
+    fun setCount(count: Int) = settings.update { it.copy(count = count.coerceIn(1, DrawRequest.Integer.maxCount(it.min, it.max))) }
+
+    fun setPasswordLength(length: Int) = settings.update {
+        it.copy(passwordLength = length.coerceIn(NoiseParams.PASSWORD_MIN, NoiseParams.PASSWORD_MAX))
     }
 
-    fun changeDiceCount(delta: Int) {
-        settings.update { it.copy(diceCount = (it.diceCount + delta).coerceIn(1, NoiseParams.DICE_MAX)) }
-        options.put(OptionKey.COUNT, settings.value.diceCount)
+    fun setCharset(index: Int) {
+        val charset = PasswordCharset.entries.getOrNull(index) ?: return
+        settings.update { it.copy(charset = charset) }
+        options.put(OptionKey.KIND, charset)
     }
-
-    fun setMinText(text: String) = settings.update { it.copy(minText = text) }
-
-    fun setMaxText(text: String) = settings.update { it.copy(maxText = text) }
 
     fun setHexSize(index: Int) {
         if (index !in HEX_SIZES.indices) return
@@ -430,41 +302,46 @@ class NoiseRngViewModel(
         options.put(OptionKey.HEX_SIZE, index)
     }
 
-    fun setListText(text: String) = settings.update { it.copy(listText = text) }
-
-    fun setView(index: Int) {
-        val view = BitViewKind.entries.getOrNull(index) ?: return
-        settings.update { it.copy(view = view) }
-        options.put(OptionKey.VIEW, view)
+    fun setCamera(wanted: Boolean) {
+        change(NoiseSource.CAMERA, camera) { it.copy(wanted = wanted) }
+        options.put(OptionKey.CAMERA, wanted)
     }
 
-    fun setViewSource(source: NoiseSource) = settings.update { it.copy(viewSource = source) }
+    fun setCameraPermitted(permitted: Boolean) = change(NoiseSource.CAMERA, camera) { it.copy(permitted = permitted) }
 
-    /** 页面在权限到位 / 撤销时调用；撤销时麦克风一并关掉。 */
-    fun setMicPermitted(permitted: Boolean) {
-        micPermitted.value = permitted
-        if (!permitted) setMicWanted(false)
+    fun setCameraFailed(failed: Boolean) = camera.update { it.copy(failed = failed) }
+
+    fun setMic(wanted: Boolean) {
+        // 上次没打开的，重新拨一下开关就再试一次
+        if (wanted) mic?.let { if (it.status.value is MicStatus.Failed) it.retry() }
+        change(NoiseSource.MIC, micSwitch) { it.copy(wanted = wanted) }
+        options.put(OptionKey.MICROPHONE, wanted)
     }
 
-    /** 开关麦克风：麦克风那条流水线从头来（旧窗口作废，重放的旧帧不算）。 */
-    fun setMicWanted(wanted: Boolean) {
-        if (micWanted.value == wanted) return
-        viewModelScope.launch(engineContext) { engine.resetSource(NoiseSource.MIC, clock()) }
-        micWanted.value = wanted
+    fun setMicPermitted(permitted: Boolean) = change(NoiseSource.MIC, micSwitch) { it.copy(permitted = permitted) }
+
+    /** 开关变了：那条流水线从头来（旧的块作废，重放的旧帧不算）。 */
+    private fun change(source: NoiseSource, switch: MutableStateFlow<SwitchControl>, to: (SwitchControl) -> SwitchControl) {
+        val before = switch.value
+        val after = to(before)
+        if (before.on != after.on) viewModelScope.launch(engineContext) { engine.resetSource(source, clock()) }
+        switch.value = after
     }
 
-    fun retryMic() {
-        mic?.retry?.invoke()
+    /** 手指碰到方格的位置。时刻由引擎记进「时钟」。 */
+    fun onTouch(x: Float, y: Float) = touch(x.toRawBits(), y.toRawBits())
+
+    private fun touch(vararg values: Int) {
+        val now = clock()
+        viewModelScope.launch(engineContext) { engine.accept(NoiseInput.Extra(NoiseSource.TOUCH, values), now) }
     }
 
-    /** 主按钮：在等位时取消，否则按当前设置抽一次。 */
-    fun onPrimary() {
-        if (draws.value.pending != null) {
-            viewModelScope.launch(engineContext) { engine.cancelDraw() }
-            return
-        }
-        val request = NoiseRngReducer.request(settings.value) ?: return
-        viewModelScope.launch(engineContext) { engine.draw(request) }
+    /** 按现在的设置生成一次；按下的时刻也算一次触摸。 */
+    fun generate() {
+        val request = settings.value.request
+        val pressed = clock()
+        touch(pressed.toInt())
+        viewModelScope.launch(engineContext) { engine.draw(request, pressed) }
     }
 
     /** 复制后按钮显示「已复制」两秒。 */
@@ -484,5 +361,7 @@ class NoiseRngViewModel(
 
     companion object {
         const val COPIED_MILLIS = 2_000L
+        private const val SNAPSHOT_MILLIS = 100L
+        private const val TRACE_HZ = 30
     }
 }
