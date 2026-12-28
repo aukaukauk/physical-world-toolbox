@@ -9,21 +9,21 @@
     <string name="integrity_level_notice">留意</string>
     <string name="integrity_level_suspicious">可疑</string>
     <!-- 卡片里：记录正常值时的倒计时，代替判定 -->
-    <string name="integrity_learning_left">记录中，还要 %1$d\u00A0秒</string>
+    <string name="integrity_learning_left">正在记录，剩余 %1$d\u00A0秒</string>
 
     <!-- 遮挡：信噪比掉了但不算干扰。和别的原因一起在场时列出来 -->
-    <string name="integrity_blocked">信噪比掉了 %1$s\u00A0dB，接收机增益没变：多半是被遮挡，不是干扰。</string>
-    <string name="integrity_blocked_no_agc">信噪比掉了 %1$s\u00A0dB，多半是被遮挡；这台手机没有增益读数，分不出是不是干扰。</string>
-    <string name="integrity_blocked_agc_missing">信噪比掉了 %1$s\u00A0dB，暂时没有可比的增益读数，分不出是遮挡还是干扰。</string>
+    <string name="integrity_blocked">信噪比下降 %1$s\u00A0dB，接收机增益未变，多为遮挡而非干\u2060扰。</string>
+    <string name="integrity_blocked_no_agc">信噪比下降 %1$s\u00A0dB，多为遮挡。本机无增益读数，无法排除干\u2060扰。</string>
+    <string name="integrity_blocked_agc_missing">信噪比下降 %1$s\u00A0dB，暂无可比增益，无法区分遮挡与干\u2060扰。</string>
 
     <!-- 原因，最多列三条 -->
-    <string name="integrity_reason_agc_only">接收机增益降了 %1$s\u00A0dB，卫星信号还在：附近可能有发射设备。</string>
-    <string name="integrity_reason_time_vs_system">卫星时间和手机时钟差 %1$s\u00A0秒（也可能是手机时钟不准）。</string>
-    <string name="integrity_reason_uniform">%1$d\u00A0颗卫星的信号强度几乎一样（相差不到 1\u00A0dB），不太像真实天空。</string>
-    <string name="integrity_reason_mock">当前位置来自「模拟位置」应用，不是卫星算出来的。</string>
-    <string name="integrity_reason_jamming">接收机增益降了 %1$s\u00A0dB，信噪比同时掉了 %2$s\u00A0dB：附近可能有同频段的强信号。</string>
-    <string name="integrity_reason_position_jump">位置在 %1$s\u00A0秒里跳了 %2$s\u00A0千米。</string>
-    <string name="integrity_reason_time_jump">卫星时间跳了 %1$s\u00A0秒。</string>
+    <string name="integrity_reason_agc_only">接收机增益下降 %1$s\u00A0dB，卫星信号仍在，附近可能有发射设\u2060备。</string>
+    <string name="integrity_reason_time_vs_system">卫星时间与手机时钟相差 %1$s\u00A0秒，也可能是手机时钟不\u2060准。</string>
+    <string name="integrity_reason_uniform">%1$d\u00A0颗卫星信号强度几乎相同（相差不足 1\u00A0dB），疑似非真实信\u2060号。</string>
+    <string name="integrity_reason_mock">当前位置来自「模拟位置」应用，并非卫星定\u2060位。</string>
+    <string name="integrity_reason_jamming">接收机增益下降 %1$s\u00A0dB，信噪比下降 %2$s\u00A0dB，附近可能有同频强信\u2060号。</string>
+    <string name="integrity_reason_position_jump">位置在 %1$s\u00A0秒内跳变 %2$s\u00A0千\u2060米。</string>
+    <string name="integrity_reason_time_jump">卫星时间跳变 %1$s\u00A0秒。</string>
 
     <!-- 卡片 -->
     <string name="integrity_level">现在</string>

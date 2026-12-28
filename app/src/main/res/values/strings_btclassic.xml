@@ -10,7 +10,7 @@
 
     <!-- 权限、不支持、蓝牙关着、没能开始 -->
     <string name="btclassic_off_text">蓝牙已关闭。</string>
-    <string name="btclassic_failed_text">没能开始扫描</string>
+    <string name="btclassic_failed_text">扫描启动失败</string>
 
     <!-- 底部按钮 -->
     <string name="btclassic_start">开始扫描</string>

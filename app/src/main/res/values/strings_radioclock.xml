@@ -6,8 +6,8 @@
     <string name="radioclock_close_info">关闭说明卡</string>
 
     <string name="radioclock_status_unsupported">本机不支持</string>
-    <string name="radioclock_unsupported_text">这台手机没有声音输出，发不了授时信号。</string>
-    <string name="radioclock_auto_stopped">发了 30 分钟，自动停了。</string>
+    <string name="radioclock_unsupported_text">本机缺少声音输出，无法使&#8288;用。</string>
+    <string name="radioclock_auto_stopped">已发送 30&#160;分钟，自动停&#8288;止。</string>
 
     <string name="radioclock_clock_description_sending">正在发送 %1$s 时码，%2$s %3$d 点 %4$d 分</string>
     <string name="radioclock_clock_description_idle">%1$s %2$d 点 %3$d 分</string>
@@ -51,19 +51,19 @@
     <string name="radioclock_source_title">时间来源</string>
     <string name="radioclock_source_system">系统时钟，可能差一两秒。</string>
     <string name="radioclock_source_network">系统上次联网对到的时间，一般差不到 1&#160;秒。</string>
-    <string name="radioclock_source_satellite">卫星时间，差约 0.2&#160;秒以内。</string>
+    <string name="radioclock_source_satellite">卫星时间，误差约 0.2&#160;秒以&#8288;内。</string>
     <string name="radioclock_compare_system">系统时钟</string>
     <string name="radioclock_compare_network">系统上次联网对到的时间</string>
     <string name="radioclock_satellite_faster">比%1$s快 %2$s&#160;秒。</string>
     <string name="radioclock_satellite_slower">比%1$s慢 %2$s&#160;秒。</string>
-    <string name="radioclock_satellite_same">和%1$s一致。</string>
-    <string name="radioclock_satellite_rejected">卫星给的时间和%1$s差了 %2$s&#160;秒，看起来不对，没有采用。</string>
-    <string name="radioclock_satellite_waiting">正在等卫星定位（最长 90&#160;秒），到室外或窗边会快一些…</string>
-    <string name="radioclock_satellite_timeout">90&#160;秒没等到卫星定位，继续用原来的时间。到窗边或室外再试。</string>
-    <string name="radioclock_satellite_location_off">系统定位已关闭，继续用原来的时间。打开定位后再点「用卫星校时」。</string>
-    <string name="radioclock_satellite_permanently_denied">精确位置权限已被拒绝，继续用原来的时间。要用卫星校时，请在系统设置里允许精确位置；再点「用卫星校时」会打开设置。</string>
-    <string name="radioclock_satellite_denied">没有精确位置权限，继续用原来的时间。卫星校时要用卫星定位里的时间。</string>
-    <string name="radioclock_satellite_interrupted">等卫星时切到了后台或别的页面，已取消，继续用原来的时间。要校时就再点一次。</string>
+    <string name="radioclock_satellite_same">与%1$s一致。</string>
+    <string name="radioclock_satellite_rejected">卫星时间与%1$s相差 %2$s&#160;秒，结果异常，未采&#8288;用。</string>
+    <string name="radioclock_satellite_waiting">正在等待卫星定位（最长 90&#160;秒），室外或窗边更快…</string>
+    <string name="radioclock_satellite_timeout">90&#160;秒内未获得卫星定位，沿用原时间。请在窗边或室外重&#8288;试。</string>
+    <string name="radioclock_satellite_location_off">系统定位已关闭，沿用原时间。开启后可重新校&#8288;时。</string>
+    <string name="radioclock_satellite_permanently_denied">精确位置权限已被拒绝，沿用原时间。请在系统设置中开&#8288;启。</string>
+    <string name="radioclock_satellite_denied">缺少精确位置权限，沿用原时&#8288;间。</string>
+    <string name="radioclock_satellite_interrupted">校时中途离开本页，已取消，沿用原时&#8288;间。</string>
     <string name="radioclock_satellite_apply">用卫星校时</string>
     <string name="radioclock_satellite_cancel">取消</string>
 
@@ -72,7 +72,7 @@
     <string name="radioclock_card_volume">媒体音量</string>
     <string name="radioclock_volume_value">%1$d%%</string>
     <string name="radioclock_card_output">输出</string>
-    <string name="radioclock_warn_bluetooth">蓝牙输出对不上，改用手机扬声器或有线耳机。</string>
+    <string name="radioclock_warn_bluetooth">不支持蓝牙输出，请改用扬声器或有线耳&#8288;机。</string>
 
     <string name="radioclock_start">开始发送</string>
     <string name="radioclock_stop">停止</string>

@@ -4,12 +4,12 @@
     <string name="gyroangle_show_info">查看说明卡</string>
     <string name="gyroangle_info_title">说明卡</string>
     <string name="gyroangle_close_info">关闭说明卡</string>
-    <string name="gyroangle_no_sensor">本机没有陀螺仪，量不了转\u2060角。</string>
+    <string name="gyroangle_no_sensor">本机缺少陀螺仪，无法使用。</string>
 
     <!-- 读数区 -->
     <string name="gyroangle_unit">°</string>
     <string name="gyroangle_reading_description">转过 %1$s 度</string>
-    <string name="gyroangle_reading_none">还没有读数</string>
+    <string name="gyroangle_reading_none">暂无读数</string>
     <string name="gyroangle_supplement">补角</string>
     <string name="gyroangle_half">半角</string>
     <string name="gyroangle_degrees">%1$s°</string>

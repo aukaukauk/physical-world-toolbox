@@ -16,14 +16,14 @@
     <string name="nfc_chip_key_counter">计数器</string>
     <string name="nfc_chip_counter_reads">%1$d\u00A0次</string>
     <string name="nfc_chip_counter_disabled">没开启</string>
-    <string name="nfc_chip_counter_unreadable">读不到</string>
+    <string name="nfc_chip_counter_unreadable">无法读取</string>
 
     <string name="nfc_chip_key_protection">密码保护</string>
     <string name="nfc_chip_protection_off">没开</string>
     <string name="nfc_chip_protection_write">只防写</string>
     <string name="nfc_chip_protection_read_write">读写都防</string>
     <string name="nfc_chip_protection_from">0x%1$s\u00A0页起</string>
-    <string name="nfc_chip_protection_unknown">读不到</string>
+    <string name="nfc_chip_protection_unknown">无法读取</string>
 
     <string name="nfc_chip_key_lock">锁定位</string>
     <string name="nfc_chip_lock_open">没锁</string>
@@ -36,7 +36,7 @@
 
     <string name="nfc_chip_memory_description">内存共 %1$d\u00A0页的十六进制内容</string>
     <string name="nfc_chip_memory_same_through">到 %1$s 都一样</string>
-    <string name="nfc_chip_memory_unreadable_from">第 0x%1$s\u00A0页起读不出：有密码保护，或标签中途移开了。</string>
+    <string name="nfc_chip_memory_unreadable_from">第 0x%1$s 页起无法读取：有密码保护，或标签已移\u2060开。</string>
 
     <!-- 页的作用 -->
     <string name="nfc_chip_role_uid">UID</string>

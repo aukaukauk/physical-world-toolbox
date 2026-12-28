@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 卫星天空图。归 feature/sky 的作者所有。 -->
 <resources>
-    <string name="sky_rationale">卫星图需要精确位置权限，系统才会提供每颗卫星的信息。只在这一页打开时使用，不在后台定位。</string>
+    <string name="sky_rationale">需要精确位置权限，用于获取卫星信息。仅在本页使用，不在后台定\u2060位。</string>
 
-    <string name="sky_no_gnss">本机没有卫星定位硬件，看不到卫星。</string>
+    <string name="sky_no_gnss">本机缺少卫星定位，无法使\u2060用。</string>
 
     <string name="sky_back">返回</string>
     <string name="sky_show_info">查看说明卡</string>

@@ -10,8 +10,8 @@
     <string name="rtt_info_error">空旷处一般 ±1–2\u00A0m；隔墙、人多、金属反射时更大，单次结果会跳。每台路由器还有自己固定的偏差（可能有一两米）。</string>
     <string name="rtt_info_failure">路由器不支持 802.11mc、Wi-Fi 或定位关着、开着热点、隔着几堵墙时。</string>
 
-    <string name="rtt_rationale">测距要「精确位置」和「附近设备」权限：系统规定 Wi-Fi 测距和读取周围路由器都要它们。只在本页使用，离开即停\u2060止。</string>
-    <string name="rtt_rationale_legacy">测距要「精确位置」权限：系统规定 Wi-Fi 测距和读取周围路由器都要它。只在本页使用，离开即停\u2060止。</string>
+    <string name="rtt_rationale">需要「精确位置」和「附近设备」权限，用于扫描路由器和测距。仅在本页使用，离开即停\u2060止。</string>
+    <string name="rtt_rationale_legacy">需要「精确位置」权限，用于扫描路由器和测距。仅在本页使用，离开即停\u2060止。</string>
 
     <string name="rtt_start">开始测距</string>
     <string name="rtt_stop">停止</string>
@@ -20,28 +20,28 @@
     <string name="rtt_unit_m">m</string>
     <string name="rtt_meters">%1$s\u00A0m</string>
     <string name="rtt_hero_description">距离 %1$s 米</string>
-    <string name="rtt_hint_failed">最近一次没测到。离路由器近一点、少隔几堵墙再试。</string>
-    <string name="rtt_hint_gone">这个路由器已经不在扫描结果里了（走远了或关了）。</string>
-    <string name="rtt_hint_not_supported">系统说这个路由器不支持 802.11mc 测距。</string>
+    <string name="rtt_hint_failed">最近一次未测到，请靠近路由器或减少遮\u2060挡。</string>
+    <string name="rtt_hint_gone">此路由器已不在扫描结果中。</string>
+    <string name="rtt_hint_not_supported">此路由器不支持 802.11mc 测\u2060距。</string>
     <string name="rtt_hidden_ap">隐藏网络</string>
 
-    <string name="rtt_fail_unspecified">这一轮测距失败了，系统没说原因。</string>
-    <string name="rtt_fail_not_available">测距暂时不可用（Wi-Fi 或定位刚被关掉、开着热点）。</string>
-    <string name="rtt_fail_permission">权限被收回了，测不了。</string>
-    <string name="rtt_fail_timeout">系统一直没有返回结果，已重试。</string>
-    <string name="rtt_fail_no_targets">要测的路由器不在扫描结果里了。点「重新扫描」试试。</string>
-    <string name="rtt_fail_rejected">系统拒绝了这次测距请求。</string>
+    <string name="rtt_fail_unspecified">本轮测距失败，原因未知。</string>
+    <string name="rtt_fail_not_available">测距暂不可用，请检查 Wi-Fi、定位和个人热\u2060点。</string>
+    <string name="rtt_fail_permission">权限已被收回，无法测距。</string>
+    <string name="rtt_fail_timeout">系统未返回结果，已重试。</string>
+    <string name="rtt_fail_no_targets">目标路由器不在扫描结果中，请重新扫\u2060描。</string>
+    <string name="rtt_fail_rejected">系统拒绝测距请求。</string>
 
-    <string name="rtt_blocked_unsupported">这台手机不\u2060支\u2060持 Wi-\u2060Fi\u00A0RTT\u00A0测\u2060距</string>
-    <string name="rtt_blocked_unsupported_hint">需要手机的 Wi-Fi 芯片支持 802.11mc（FTM）发起测距，系统没有声明这项功能。</string>
+    <string name="rtt_blocked_unsupported">本机不支持 Wi-Fi RTT 测\u2060距</string>
+    <string name="rtt_blocked_unsupported_hint">需要 Wi-Fi 芯片支持 802.11mc（FTM）测\u2060距。</string>
     <string name="rtt_blocked_wifi_off">Wi-Fi 已关闭</string>
-    <string name="rtt_blocked_wifi_off_hint">打开 Wi-Fi 才能扫描周围的路由器、测距。不用连上任何网络。</string>
+    <string name="rtt_blocked_wifi_off_hint">开启后可扫描路由器并测距，无需连接网\u2060络。</string>
     <string name="rtt_blocked_location_off">系统定位已关闭</string>
-    <string name="rtt_blocked_location_off_hint">系统规定 Wi-Fi 测距和扫描都要定位开着。</string>
-    <string name="rtt_blocked_unavailable">测距现在不可用</string>
-    <string name="rtt_blocked_unavailable_hint">系统说 Wi-Fi RTT 暂时不可用。常见原因是开着个人热点或网络共享（很多手机这时不能测距），或者 Wi-Fi 正在重启。关掉热点后会自动恢复。</string>
-    <string name="rtt_blocked_none">周围没有支持测距的路由器</string>
-    <string name="rtt_blocked_none_hint">家用路由器大多不支持 802.11mc，较新的商用接入点支持得多一\u2060些。</string>
+    <string name="rtt_blocked_location_off_hint">Wi-Fi 扫描和测距需要开启定\u2060位。</string>
+    <string name="rtt_blocked_unavailable">测距暂不可用</string>
+    <string name="rtt_blocked_unavailable_hint">可能是个人热点或网络共享已开启，或 Wi-Fi 正在重启。关闭热点后自动恢\u2060复。</string>
+    <string name="rtt_blocked_none">周围无支持测距的路由器</string>
+    <string name="rtt_blocked_none_hint">家用路由器大多不支持 802.11mc，较新的商用接入点支持较\u2060多。</string>
 
     <string name="rtt_tile_latest">最近一次</string>
     <string name="rtt_tile_std_dev">标准差</string>

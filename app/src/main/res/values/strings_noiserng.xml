@@ -86,11 +86,11 @@
     <string name="noiserng_sources">数据源</string>
     <string name="noiserng_camera">相机</string>
     <string name="noiserng_mic">麦克风</string>
-    <string name="noiserng_source_failed">打不开，可能被别的应用占用。</string>
-    <string name="noiserng_source_absent">本机没有</string>
+    <string name="noiserng_source_failed">开启失败，可能被其他应用占&#8288;用。</string>
+    <string name="noiserng_source_absent">本机不支持</string>
     <string name="noiserng_others">运动、环境与系统</string>
     <string name="noiserng_auto">自动</string>
-    <string name="noiserng_system_only">上次噪声不够，主要靠系统随机数。</string>
+    <string name="noiserng_system_only">上次噪声不足，主要使用系统随机&#8288;数。</string>
     <string name="noiserng_history">最近</string>
     <string name="noiserng_privacy">噪声只在本机计算，用完即丢。</string>
 

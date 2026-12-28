@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NFC 页「写入」「模拟」两个页签的文案。资源名用 nfc_content_ 前缀。 -->
 <resources>
-    <string name="nfc_content_status_no_hce">本机不能模拟标签</string>
+    <string name="nfc_content_status_no_hce">本机不支持模拟标签</string>
 
     <!-- 模拟中没能设成前台首选时，圆环下面的提醒 -->
-    <string name="nfc_content_status_not_preferred">没能设成首选，可能被别的标签模拟应用抢答。</string>
+    <string name="nfc_content_status_not_preferred">未能设为首选，可能由其他应用响\u2060应。</string>
     <string name="nfc_content_start">开始模拟</string>
     <string name="nfc_content_stop">停止模拟</string>
 
@@ -31,12 +31,12 @@
     <string name="nfc_content_field_email">邮箱</string>
 
     <!-- 内容卡片最后一行：不合法的原因 -->
-    <string name="nfc_content_problem_bad_uri">这不是有效的网址。</string>
-    <string name="nfc_content_problem_ssid_missing">填上网络名称。</string>
-    <string name="nfc_content_problem_ssid_too_long">网络名称太长：最多 32\u00A0字节（一个汉字占 3\u00A0字节）。</string>
-    <string name="nfc_content_problem_password_length">WPA2 密码要 8–63\u00A0个字符。</string>
-    <string name="nfc_content_problem_password_chars">密码只能用英文字母、数字、空格和英文符号。</string>
-    <string name="nfc_content_problem_name_missing">填上姓名。</string>
-    <string name="nfc_content_problem_contact_missing">电话、邮箱至少填一个。</string>
-    <string name="nfc_content_problem_too_large">内容太大：最多 2046\u00A0字节。</string>
+    <string name="nfc_content_problem_bad_uri">网址无效。</string>
+    <string name="nfc_content_problem_ssid_missing">请输入网络名称。</string>
+    <string name="nfc_content_problem_ssid_too_long">网络名称过长，最多 32\u00A0字节（每个汉字占 3\u00A0字节）。</string>
+    <string name="nfc_content_problem_password_length">WPA2 密码应为 8–63\u00A0个字\u2060符。</string>
+    <string name="nfc_content_problem_password_chars">密码仅支持英文字母、数字、空格和英文符\u2060号。</string>
+    <string name="nfc_content_problem_name_missing">请输入姓名。</string>
+    <string name="nfc_content_problem_contact_missing">电话、邮箱至少填写一项。</string>
+    <string name="nfc_content_problem_too_large">内容过大，最多 2046\u00A0字\u2060节。</string>
 </resources>

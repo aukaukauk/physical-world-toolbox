@@ -16,7 +16,7 @@
 
     <string name="attitude_hold">锁定姿态</string>
     <string name="attitude_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
-    <string name="attitude_no_sensor">这台手机没有旋转向量传感器，姿态仪用不了。</string>
+    <string name="attitude_no_sensor">本机缺少旋转向量传感器，无法使\u2060用。</string>
 
     <string name="attitude_info_what">手机相对水平面的俯仰、横滚，以及顶边指向的磁北航向。来自系统的旋转向量（加速度计、陀螺仪、磁力计融合）。</string>
     <string name="attitude_info_range">俯仰 ±90°，横滚 ±180°，航向 0–360°。俯仰超过约 80° 时横滚和航向没有意义。</string>

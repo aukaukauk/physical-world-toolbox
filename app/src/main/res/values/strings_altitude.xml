@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 海拔与气压趋势。归 feature/altitude 的作者所有。 -->
 <resources>
-    <string name="altitude_no_barometer">本机没有气压计，测不了气压高度。</string>
+    <string name="altitude_no_barometer">本机缺少气压计，无法测量气压高\u2060度。</string>
 
     <string name="altitude_show_info">查看说明卡</string>
     <string name="altitude_info_title">说明卡</string>
@@ -49,14 +49,14 @@
     <string name="altitude_known_apply">校准</string>
     <string name="altitude_gnss_apply">用卫星海拔校准</string>
     <string name="altitude_gnss_cancel">取消等待</string>
-    <string name="altitude_gnss_needs_android14">卫星海拔校准需要 Android 14 及以上。</string>
-    <string name="altitude_error_no_pressure">还没有气压读数。</string>
-    <string name="altitude_error_input">海拔要在 −500 到 9000\u00A0m 之间。</string>
-    <string name="altitude_error_out_of_range">算出的参考气压是 %1$s\u00A0hPa，不在 900–1100\u00A0hPa 之间。</string>
-    <string name="altitude_error_out_of_range_plain">算出的参考气压不在 900–1100\u00A0hPa 之间。</string>
-    <string name="altitude_error_timeout">90\u00A0秒内没有拿到卫星海拔。</string>
-    <string name="altitude_error_interrupted">等卫星海拔时离开了这一页，校准已中断，参考气压没有改。</string>
-    <string name="altitude_error_permission">没有精确位置权限或定位没打开，用不了卫星海拔。</string>
+    <string name="altitude_gnss_needs_android14">卫星校准需要 Android 14 及以\u2060上。</string>
+    <string name="altitude_error_no_pressure">暂无气压读数。</string>
+    <string name="altitude_error_input">海拔范围为 −500 至 9000\u00A0m。</string>
+    <string name="altitude_error_out_of_range">参考气压 %1$s\u00A0hPa 超出 900–1100\u00A0hPa 范\u2060围。</string>
+    <string name="altitude_error_out_of_range_plain">参考气压超出 900–1100\u00A0hPa 范\u2060围。</string>
+    <string name="altitude_error_timeout">90\u00A0秒内未获得卫星海拔。</string>
+    <string name="altitude_error_interrupted">已离开本页，校准中断，参考气压未更\u2060改。</string>
+    <string name="altitude_error_permission">缺少精确位置权限或定位未开启，无法获取卫星海\u2060拔。</string>
 
 
     <!-- 说明卡 -->

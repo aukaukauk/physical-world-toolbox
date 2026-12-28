@@ -4,7 +4,7 @@
     <string name="colortemp_show_info">查看说明卡</string>
     <string name="colortemp_info_title">说明卡</string>
     <string name="colortemp_close_info">关闭说明卡</string>
-    <string name="colortemp_rationale">色温计用摄像头分析光源颜色，只在本页开启，不显示、不保存画面。</string>
+    <string name="colortemp_rationale">需要相机权限，用于分析光源颜色。仅在本页使用，不保存画\u2060面。</string>
 
     <string-array name="colortemp_references">
         <item>暖白灯</item>
@@ -19,10 +19,10 @@
     <string name="colortemp_opening">正在打开摄像头…</string>
     <string name="colortemp_unsupported">本机摄像头缺少色彩标定和日光白平衡，无法使用。</string>
     <string name="colortemp_too_dark">太暗</string>
-    <string name="colortemp_dark">光线太暗，没有读数</string>
+    <string name="colortemp_dark">光线过暗，无读数</string>
     <string name="colortemp_bright">光线过亮，读数不可靠</string>
-    <string name="colortemp_out_of_range">超出 2000–10000\u00A0K 量程，仅作参考</string>
-    <string name="colortemp_off_locus">偏离白光，色温仅作参考</string>
+    <string name="colortemp_out_of_range">超出 2000–10000\u00A0K 量程，仅供参\u2060考</string>
+    <string name="colortemp_off_locus">偏离白光，仅供参考</string>
     <string name="colortemp_scale_low">2000\u00A0K</string>
     <string name="colortemp_scale_mid">5500\u00A0K</string>
     <string name="colortemp_scale_high">10000\u00A0K</string>

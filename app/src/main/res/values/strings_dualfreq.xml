@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- DualFreqRoute 的文案。资源名用 dualfreq_ 前缀。 -->
 <resources>
-    <string name="dualfreq_rationale">双频实验需要精确位置权限，才能读到卫星定位芯片的原始观测量（伪距和载波相位）。只在这一页打开时接收，不在后台定位，也不保存位置。</string>
+    <string name="dualfreq_rationale">需要精确位置权限，用于读取卫星原始观测量。仅在本页使用，不在后台定位，不保存位\u2060置。</string>
     <string name="dualfreq_show_info">查看说明卡</string>
     <string name="dualfreq_info_title">说明卡</string>
     <string name="dualfreq_close_info">关闭说明卡</string>
@@ -23,7 +23,7 @@
     <string name="dualfreq_unit_tecu">TECU</string>
     <string name="dualfreq_ref_description">参考卫星 %1$s 的电离层变化 %2$s\u00A0TECU</string>
     <string name="dualfreq_code_ref_description">卫星 %1$s 伪距估计的 TEC %2$s\u00A0TECU</string>
-    <string name="dualfreq_single">没有收到第二个频点，本机可能只有单频。</string>
+    <string name="dualfreq_single">未收到第二频点，本机可能仅支持单\u2060频。</string>
     <string name="dualfreq_card_l1_delay">L1 延迟</string>
     <string name="dualfreq_card_reference">参考卫星</string>
     <string name="dualfreq_elevation">仰角 %1$s°</string>
@@ -52,13 +52,13 @@
     <!-- 载波相位页签 -->
     <string name="dualfreq_start">开始测位移</string>
     <string name="dualfreq_cancel">取消</string>
-    <string name="dualfreq_no_phase">本机不给载波相位，测不了位移。</string>
+    <string name="dualfreq_no_phase">本机不提供载波相位，无法测量位\u2060移。</string>
     <string name="dualfreq_unit_seconds">秒</string>
-    <string name="dualfreq_ready">可以开始测位移</string>
-    <string name="dualfreq_not_ready">信号连续的卫星有 %1$d\u00A0颗，至少要 %2$d\u00A0颗</string>
+    <string name="dualfreq_ready">可以开始测量位移</string>
+    <string name="dualfreq_not_ready">信号连续的卫星 %1$d\u00A0颗，至少需要 %2$d\u00A0颗</string>
     <string name="dualfreq_step_still">放稳，别动</string>
-    <string name="dualfreq_step_move">平移到新位置，不要转动</string>
-    <string name="dualfreq_step_still_after">再放稳，别动</string>
+    <string name="dualfreq_step_move">平移至新位置，不要转动</string>
+    <string name="dualfreq_step_still_after">再次放稳，保持不动</string>
     <string name="dualfreq_countdown_description">%1$s，还剩 %2$d\u00A0秒</string>
     <string name="dualfreq_unit_cm">cm</string>
     <string name="dualfreq_card_east">向东</string>
@@ -72,10 +72,10 @@
     <string name="dualfreq_card_continuous">连续卫星</string>
     <string name="dualfreq_card_residual">残差</string>
     <string name="dualfreq_result_description">水平位移 %1$s 厘米</string>
-    <string name="dualfreq_fail_epochs">观测量太少，没测成。</string>
-    <string name="dualfreq_fail_satellites">连续的卫星只有 %d\u00A0颗，没测成。</string>
-    <string name="dualfreq_fail_geometry">卫星挤在一个方向，解不出位移。</string>
-    <string name="dualfreq_fail_residual">各卫星对不上，残差 %s\u00A0cm。</string>
+    <string name="dualfreq_fail_epochs">观测量不足，测量失败。</string>
+    <string name="dualfreq_fail_satellites">连续卫星仅 %d\u00A0颗，测量失\u2060败。</string>
+    <string name="dualfreq_fail_geometry">卫星方向过于集中，无法解算位\u2060移。</string>
+    <string name="dualfreq_fail_residual">各卫星结果不一致，残差 %s\u00A0cm。</string>
     <string name="dualfreq_step_caption">按位移算 %1$s\u00A0cm · 差 %2$s\u00A0cm</string>
     <string name="dualfreq_step_description">%1$s，测到 %2$s 厘米，%3$s</string>
     <string name="dualfreq_steps_description">各卫星测到的相位台阶</string>

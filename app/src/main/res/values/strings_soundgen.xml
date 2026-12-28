@@ -41,10 +41,10 @@
     <string name="soundgen_export_label">导出</string>
     <string name="soundgen_export_done">已导出 %1$s（%2$s）。</string>
     <string name="soundgen_export_saved">已保存。</string>
-    <string name="soundgen_export_save_failed">保存失败，没有写进选的位置。</string>
-    <string name="soundgen_export_share_failed">没有能接收 WAV 文件的应用，可以用「保存到…」存进文件夹。</string>
-    <string name="soundgen_export_no_space">导出失败：存储空间不够，这个文件约 %1$s。</string>
-    <string name="soundgen_export_write_failed">导出失败：写文件出错。</string>
+    <string name="soundgen_export_save_failed">保存失败，未写入所选位置。</string>
+    <string name="soundgen_export_share_failed">缺少可接收 WAV 的应用，可改用「保存到…」。</string>
+    <string name="soundgen_export_no_space">导出失败：存储空间不足，需约 %1$s。</string>
+    <string name="soundgen_export_write_failed">导出失败：文件写入出错。</string>
     <string name="soundgen_export_share">分享</string>
     <string name="soundgen_export_save">保存到…</string>
     <string name="soundgen_export_share_title">分享 WAV</string>

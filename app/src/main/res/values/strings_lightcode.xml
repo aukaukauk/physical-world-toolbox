@@ -18,7 +18,7 @@
 
     <!-- 发送：读数区 -->
     <string name="lightcode_issue_empty_file">选择文件，最大 1\u00A0MB</string>
-    <string name="lightcode_issue_unreadable">无法读取这个文件</string>
+    <string name="lightcode_issue_unreadable">无法读取文件</string>
 
     <!-- 发送：内容 -->
     <string name="lightcode_text_field">要发送的文本</string>
@@ -30,9 +30,9 @@
     <string name="lightcode_text_too_large">文本超出 256\u00A0KB 上限</string>
     <string name="lightcode_file_size">%1$s</string>
     <string name="lightcode_file_too_large">文件超出 1\u00A0MB 上限</string>
-    <string name="lightcode_file_unreadable">无法读取这个文件</string>
+    <string name="lightcode_file_unreadable">无法读取文件</string>
     <string name="lightcode_file_loading">正在读取…</string>
-    <string name="lightcode_file_no_picker">系统没有可用的文件选择器</string>
+    <string name="lightcode_file_no_picker">本机缺少文件选择器</string>
 
     <!-- 发送：速率 -->
     <string name="lightcode_speed_label">速率（帧/秒）</string>
@@ -57,24 +57,24 @@
     <string name="lightcode_playing_description">正在发送的码，共 %1$d 块</string>
 
     <!-- 接收：读数区 -->
-    <string name="lightcode_unsupported_text">本机缺少后置摄像头，只能发送，不能接收。</string>
-    <string name="lightcode_rationale">接收时用摄像头扫描对方屏幕上的码，只在接收时开启，不拍照、不保存画面。</string>
+    <string name="lightcode_unsupported_text">本机缺少后置摄像头，无法接收，仅可发\u2060送。</string>
+    <string name="lightcode_rationale">需要相机权限，用于接收时扫码。仅在接收时使用，不拍照、不保存画\u2060面。</string>
     <string name="lightcode_viewfinder_description">相机画面，对准发送端的码</string>
     <string name="lightcode_percent_description">接收进度 %1$d%%</string>
     <string name="lightcode_percent_missing">等待接收</string>
 
     <!-- 接收：结果 -->
-    <string name="lightcode_result_truncated">只显示前 2000 字，复制的是全文</string>
+    <string name="lightcode_result_truncated">仅显示前 2000 字，复制为全\u2060文</string>
     <string name="lightcode_result_file_size">%1$s</string>
     <string name="lightcode_preview">预览</string>
     <string name="lightcode_close_preview">关闭预览</string>
     <string name="lightcode_picture_description">收到的图片</string>
     <string name="lightcode_share">分享</string>
-    <string name="lightcode_result_failed">数据校验失败，请重新接收</string>
+    <string name="lightcode_result_failed">校验失败，请重新接收</string>
     <string name="lightcode_outcome_saved">已保存</string>
     <string name="lightcode_outcome_save_failed">保存失败，请重试或改用分享</string>
     <string name="lightcode_outcome_share_failed">无法打开分享</string>
-    <string name="lightcode_outcome_write_failed">临时文件写入失败，请重新接收</string>
+    <string name="lightcode_outcome_write_failed">文件写入失败，请重新接收</string>
     <string name="lightcode_share_title">分享收到的文件</string>
     <string name="lightcode_clip_label">收到的文本</string>
 

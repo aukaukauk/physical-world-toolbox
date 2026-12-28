@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 示波器（feature/scope）的文案。资源名用 scope_ 前缀。 -->
 <resources>
-    <string name="scope_rationale">示波器需要麦克风来显示声音的波形。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="scope_rationale">需要麦克风权限，用于显示声音波形。仅在本页采集，不录音、不保&#8288;存。</string>
 
     <string name="scope_show_info">查看说明卡</string>
     <string name="scope_info_title">说明卡</string>
@@ -10,9 +10,9 @@
     <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
     <string name="scope_free_run">未触发</string>
-    <string name="scope_listening">正在听…</string>
-    <string name="scope_no_signal">没有收到声音信号</string>
-    <string name="scope_frozen_too_short">采样不够，换短一点的时基</string>
+    <string name="scope_listening">正在采集…</string>
+    <string name="scope_no_signal">未收到声音信号</string>
+    <string name="scope_frozen_too_short">采样不足，请缩短时基</string>
 
     <string name="scope_waveform_description">麦克风实时波形，%1$s，%2$s，%3$s</string>
     <string name="scope_waveform_empty">麦克风实时波形，暂无波形，%1$s</string>
@@ -45,7 +45,7 @@
     <string name="scope_info_failure">系统的降噪、回声消除、自动增益会改变波形（尽量使用不经处理的音源，但不是每台手机都有）。泛音很强、一个周期里两次越过电平的声音，频率可能不给出，波形也可能不稳。多数手机麦克风在 20&#160;Hz 以下、20&#160;kHz 以上响应很弱。</string>
 
     <!-- 麦克风打不开或中途断了 -->
-    <string name="scope_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
-    <string name="scope_mic_stream_error">麦克风的数据中途断了，波形已停止。</string>
+    <string name="scope_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
+    <string name="scope_mic_stream_error">麦克风数据中断，波形已停&#8288;止。</string>
     <string name="scope_mic_retry">重试</string>
 </resources>

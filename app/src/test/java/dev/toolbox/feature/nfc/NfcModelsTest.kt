@@ -313,8 +313,8 @@ class NfcModelsTest {
         // 行名要短（见下一条），是哪一周写在说明卡里 Opal 那一行：点出这一格，说明是上次刷卡那一周、卡不会自己清零
         val notice = string("nfc_transit_notice_opal")
         assertTrue(notice, "「$trips」" in notice)
-        assertTrue(notice, "${string("nfc_transit_fact_last_tap")}那一周" in notice)
-        assertTrue(notice, "不会自己清零" in notice)
+        assertTrue(notice, "${string("nfc_transit_fact_last_tap")}当周" in notice)
+        assertTrue(notice, "不会自动清零" in notice)
     }
 
     @Test

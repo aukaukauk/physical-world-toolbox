@@ -24,9 +24,9 @@
     <string name="wifisignal_ap_fact_ranging">测距</string>
     <string name="wifisignal_ap_fact_multilink">多链路</string>
 
-    <string name="wifisignal_ap_vendor_guessed">%1$s（按去掉派生位猜的）</string>
-    <string name="wifisignal_ap_vendor_local">派生地址，查不了</string>
-    <string name="wifisignal_ap_vendor_unknown">%1$s（厂商表里没有）</string>
+    <string name="wifisignal_ap_vendor_guessed">%1$s（根据派生地址推测）</string>
+    <string name="wifisignal_ap_vendor_local">派生地址，无法查询厂商</string>
+    <string name="wifisignal_ap_vendor_unknown">%1$s（厂商表未收录）</string>
     <string name="wifisignal_ap_stations_value">%1$d\u00A0台</string>
     <string name="wifisignal_ap_utilization_value">%1$d%%</string>
     <string name="wifisignal_ap_roaming_k">k</string>
