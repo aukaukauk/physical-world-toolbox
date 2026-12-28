@@ -74,7 +74,7 @@
     <string name="source_magnetic_field">磁力计</string>
     <string name="source_magnetic_field_reference">地磁场通常在 25–65\u00A0μT。靠近铁磁性物体或磁铁时会明显偏离。</string>
     <string name="source_light">光线传感器</string>
-    <string name="source_light_short">光线</string>
+    <string name="source_front_light">前置照度</string>
     <string name="source_light_reference">室内灯光约 300\u00A0lx，阴天室外约 10000\u00A0lx。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
     <string name="source_back_light">后置照度</string>
     <string name="source_back_light_reference">手机厂商自己加的背面光线传感器，没有公开文档，数值没有和专业照度计对比过。</string>

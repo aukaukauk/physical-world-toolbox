@@ -50,7 +50,7 @@ class CatalogSearchTest {
         assertEquals("照度计", light.title)
         assertEquals("环境照度与曝光参考 · 光学", light.subtitle)
         assertEquals("到路由器的距离 · 射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
-        assertEquals("光线传感器", entries.single { it.id == "source:LIGHT" }.title)
+        assertEquals("前置照度", entries.single { it.id == "source:LIGHT" }.title)
     }
 
     @Test

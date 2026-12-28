@@ -97,7 +97,7 @@ private fun sourceAliases(id: DataSourceId): List<String> = when (id) {
     DataSourceId.GYROSCOPE -> listOf("gyroscope", "gyro")
     DataSourceId.ROTATION_VECTOR -> listOf("rotation vector")
     DataSourceId.MAGNETIC_FIELD -> listOf("magnetometer", "magnetic field")
-    DataSourceId.LIGHT -> listOf("照度", "lux", "ambient light", "light sensor")
+    DataSourceId.LIGHT -> listOf("光线传感器", "lux", "ambient light", "light sensor")
     DataSourceId.PRESSURE -> listOf("barometer", "pressure")
     DataSourceId.PROXIMITY -> listOf("proximity")
     DataSourceId.MICROPHONE -> listOf("microphone", "mic")
