@@ -33,15 +33,10 @@ class RulerMathTest {
         val system = RulerMath.scaleFor(display(), null)
         assertEquals(ScaleSource.SYSTEM, system.source)
         assertEquals(16f, system.pxPerMm, 1e-5f)
-        assertEquals(406.4f, system.dpi, 1e-3f)
-        assertNull(system.calibratedPxPerMm)
 
         val calibrated = RulerMath.scaleFor(display(), 16.4f)
         assertEquals(ScaleSource.CALIBRATED, calibrated.source)
         assertEquals(16.4f, calibrated.pxPerMm, 1e-5f)
-        assertEquals(16.4f, calibrated.calibratedPxPerMm!!, 1e-5f)
-        // 系统报告的值照样带着，给页面比较
-        assertEquals(406.4f, calibrated.systemDpi, 1e-3f)
     }
 
     @Test
@@ -67,26 +62,14 @@ class RulerMathTest {
     }
 
     @Test
-    fun `calibrating against a bank card`() {
-        // 卡片长边 85.60 mm 对上了离零线 1404 像素的横线 → 每毫米 16.40 像素，约 416.6 dpi
-        val pxPerMm = RulerMath.calibrate(1404f, CalibrationReference.CARD_LONG.mm!!, display())!!
-        assertEquals(16.402f, pxPerMm, 1e-3f)
-        assertEquals(416.6f, RulerMath.dpiOf(pxPerMm), 0.1f)
-        // 系统报告的长度短了 2.5%
-        assertEquals(0.0251f, RulerMath.deviation(pxPerMm, 16f), 1e-3f)
-        // 短边同理
-        assertEquals(16f, RulerMath.calibrate(16f * 53.98f, CalibrationReference.CARD_SHORT.mm!!, display())!!, 1e-4f)
-    }
-
-    @Test
-    fun `calibration far from every reported density is rejected`() {
-        // 横线几乎没拖：10 mm 对 40 像素 → 4 px/mm，约 102 dpi，比 ydpi 和 densityDpi 都小一半以上
-        assertNull(RulerMath.calibrate(40f, 10f, display()))
-        // 超出可信范围
-        assertNull(RulerMath.calibrate(1f, 85.6f, display()))
-        assertNull(RulerMath.calibrate(0f, 85.6f, display()))
-        assertNull(RulerMath.calibrate(100f, 0f, display()))
-        assertNull(RulerMath.calibrate(Float.NaN, 85.6f, display()))
+    fun `calibration stays near one of the reported densities`() {
+        // ydpi 是 16 px/mm，densityDpi 420 约 16.54 px/mm：各往外放 1.6 倍
+        val range = RulerMath.calibrationRange(display())
+        assertEquals(10f, range.start, 1e-3f)
+        assertEquals(420f / 25.4f * 1.6f, range.endInclusive, 1e-3f)
+        assertTrue(RulerMath.isPlausibleCalibration(16.4f, display()))
+        assertFalse(RulerMath.isPlausibleCalibration(4f, display()))
+        assertFalse(RulerMath.isPlausibleCalibration(Float.NaN, display()))
     }
 
     @Test
@@ -94,9 +77,7 @@ class RulerMathTest {
         // ydpi 报成 160，真实约 420 dpi：和 ydpi 差 2.6 倍，但和界面密度档 420 一致
         val wrong = display(ydpi = 160f, densityDpi = 420)
         assertEquals(ScaleSource.SYSTEM, RulerMath.scaleFor(wrong, null).source)
-        val pxPerMm = RulerMath.calibrate(85.6f * 16.5f, 85.6f, wrong)
-        assertEquals(16.5f, pxPerMm!!, 1e-4f)
-        assertEquals(ScaleSource.CALIBRATED, RulerMath.scaleFor(wrong, pxPerMm).source)
+        assertEquals(ScaleSource.CALIBRATED, RulerMath.scaleFor(wrong, 16.5f).source)
         // 系统什么都不可信时只看绝对范围
         assertTrue(RulerMath.isPlausibleCalibration(16.5f, display(ydpi = 0f, densityDpi = 0)))
         assertFalse(RulerMath.isPlausibleCalibration(100f, display(ydpi = 0f, densityDpi = 0)))
@@ -112,27 +93,31 @@ class RulerMathTest {
     }
 
     @Test
-    fun `references that do not fit are skipped`() {
-        // 16 px/mm：卡片长边要 85.6 × 16 × 1.08 ≈ 1479 像素
-        assertEquals(CalibrationReference.CARD_LONG, RulerMath.defaultReference(1500f, 16f))
-        assertEquals(CalibrationReference.CARD_SHORT, RulerMath.defaultReference(1400f, 16f))
-        assertEquals(CalibrationReference.CUSTOM, RulerMath.defaultReference(900f, 16f))
-        assertTrue(RulerMath.fits(85.6f, 1480f, 16f))
-        assertFalse(RulerMath.fits(85.6f, 1470f, 16f))
+    fun `the usable length follows the scale`() {
         assertEquals(100f, RulerMath.maxLengthMm(1600f, 16f), 1e-4f)
         assertEquals(0f, RulerMath.maxLengthMm(Float.NaN, 16f), 0f)
     }
 
     @Test
-    fun `custom length steps by half a millimetre and is clamped`() {
-        assertEquals(50.5f, RulerMath.stepCustom(50f, 1), 0f)
-        assertEquals(48.5f, RulerMath.stepCustom(50f, -3), 0f)
-        // 多次步进不累积误差
-        var mm = 10f
-        repeat(181) { mm = RulerMath.stepCustom(mm, 1) }
-        assertEquals(100.5f, mm, 0f)
-        assertEquals(RulerMath.MIN_CUSTOM_MM, RulerMath.stepCustom(10f, -1), 0f)
-        assertEquals(RulerMath.MAX_CUSTOM_MM, RulerMath.stepCustom(199.5f, 5), 0f)
+    fun `a touch grabs the nearer line`() {
+        assertEquals(RulerEdge.TOP, RulerMath.edgeAt(5f, 20f, 70f))
+        assertEquals(RulerEdge.TOP, RulerMath.edgeAt(44f, 20f, 70f))
+        assertEquals(RulerEdge.BOTTOM, RulerMath.edgeAt(46f, 20f, 70f))
+        // 两条叠在一起：上面拖上面那条，下面拖下面那条，总能分开
+        assertEquals(RulerEdge.TOP, RulerMath.edgeAt(29f, 30f, 30f))
+        assertEquals(RulerEdge.BOTTOM, RulerMath.edgeAt(31f, 30f, 30f))
+    }
+
+    @Test
+    fun `the reading moves out when the lines get close`() {
+        fun spot(top: Float, bottom: Float) = RulerMath.readoutSpot(top, bottom, height = 100f, gap = 10f, area = 1000f)
+        assertEquals(ReadoutSpot.INSIDE, spot(100f, 220f))
+        assertEquals(ReadoutSpot.BELOW, spot(100f, 219f))
+        assertEquals(ReadoutSpot.BELOW, spot(800f, 890f))
+        assertEquals(ReadoutSpot.ABOVE, spot(800f, 891f))
+        assertEquals(110f, RulerMath.readoutTop(ReadoutSpot.INSIDE, 100f, 220f, 100f, 10f), 0f)
+        assertEquals(229f, RulerMath.readoutTop(ReadoutSpot.BELOW, 100f, 219f, 100f, 10f), 0f)
+        assertEquals(690f, RulerMath.readoutTop(ReadoutSpot.ABOVE, 800f, 891f, 100f, 10f), 0f)
     }
 
     @Test
@@ -168,17 +153,5 @@ class RulerMathTest {
         assertEquals("2.50", RulerMath.formatLength(63.5f, RulerUnit.INCH))
         assertEquals("0.0", RulerMath.formatLength(-2f, RulerUnit.MM))
         assertEquals("—", RulerMath.formatLength(Float.NaN, RulerUnit.MM))
-        assertEquals("85.60", RulerMath.formatReference(85.6f))
-        assertEquals("416.6", RulerMath.formatDpi(416.6f))
-        assertEquals("—", RulerMath.formatDpi(Float.POSITIVE_INFINITY))
-    }
-
-    @Test
-    fun `percent uses an explicit sign and a true minus`() {
-        assertEquals("+2.5%", RulerMath.formatPercent(0.0251f))
-        assertEquals("−1.9%", RulerMath.formatPercent(-0.019f))
-        assertEquals("0.0%", RulerMath.formatPercent(0.0004f))
-        assertEquals("0.0%", RulerMath.formatPercent(-0.0004f))
-        assertEquals("—", RulerMath.formatPercent(Float.NaN))
     }
 }

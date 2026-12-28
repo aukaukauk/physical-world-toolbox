@@ -5,54 +5,26 @@
     <string name="ruler_info_title">说明卡</string>
     <string name="ruler_close_info">关闭说明卡</string>
 
-    <!-- 直尺区 -->
+    <string name="ruler_mode_length">长度</string>
+    <string name="ruler_mode_circle">圆</string>
     <string name="ruler_unit_mm">mm</string>
-    <string name="ruler_unit_inch">in</string>
-    <string name="ruler_hint">从零线量起 · 上下拖动横线</string>
-    <string name="ruler_hint_locked">已锁定</string>
-    <string name="ruler_hint_calibrating">拖横线到参照物的另一端</string>
-    <string name="ruler_description">直尺。零线在直尺区顶部，上下拖动可以移动测量横线。</string>
-    <string name="ruler_state_mm">横线在 %1$s 毫米处</string>
-    <string name="ruler_state_inch">横线在 %1$s 英寸处</string>
-    <string name="ruler_state_calibrating">校准横线，对应 %1$s 毫米</string>
-
-    <!-- 单位 -->
-    <string name="ruler_unit_title">单位</string>
-    <string name="ruler_unit_option_mm">厘米</string>
-    <string name="ruler_unit_option_inch">英寸</string>
-
-    <!-- 参照 -->
-    <string name="ruler_reference_system">按系统报告的屏幕密度 %1$s dpi 换算，没有校准。不少手机报的值不准，长度可能差百分之几：用一张银行卡校准一次。</string>
-    <string name="ruler_reference_calibrated">已用参照物校准：%1$s dpi（系统报告 %2$s dpi，差 %3$s）。只对这块屏幕的这个分辨率有效。</string>
-    <string name="ruler_reference_fallback">系统报告的屏幕密度（%1$s dpi）明显不对，暂按界面密度估算，误差可能很大。请先校准。</string>
+    <string name="ruler_inches">%1$s\u00A0in</string>
+    <string name="ruler_length_description">直尺，两条横线夹住要量的长度。上下拖动移动离手指近的那条</string>
+    <string name="ruler_circle_description">量直径，往外拖圆变大，往里拖变小</string>
+    <string name="ruler_reading_state">%1$s 毫米，%2$s 英寸</string>
 
     <!-- 校准 -->
     <string name="ruler_calibrate">校准</string>
-    <string name="ruler_calibration_title">参照物</string>
-    <string name="ruler_reference_card_long">卡片长边</string>
-    <string name="ruler_reference_card_short">卡片短边</string>
-    <string name="ruler_reference_custom">自定长度</string>
-    <string name="ruler_reference_card_caption">银行卡、身份证、公交卡是同一个尺寸（ISO/IEC 7810 ID-1）：85.60 × 53.98\u00A0mm。直尺区放不下的那一项不能选。</string>
-    <string name="ruler_reference_custom_caption">用一把真的尺子或已知长度的东西，填它的长度。越长越准。</string>
-    <string name="ruler_custom_length_caption">参照物的长度，单位毫米</string>
-    <string name="ruler_draft_caption">按横线位置算出的 dpi（系统报告 %1$s，差 %2$s）· 每按一次移动 1 像素</string>
-    <string name="ruler_draft_up">横线往上 1 像素</string>
-    <string name="ruler_draft_down">横线往下 1 像素</string>
-    <string name="ruler_length_shorter">短 0.5 毫米</string>
-    <string name="ruler_length_longer">长 0.5 毫米</string>
-    <string name="ruler_calibration_rejected">算出来的密度和系统报告差得太多，多半是参照物选错了或横线没对上。检查后再保存。</string>
-    <string name="ruler_reset_calibration">恢复系统值</string>
-    <string name="ruler_save_calibration">保存校准</string>
+    <string name="ruler_card_title">放一张银行卡</string>
+    <string name="ruler_card_text">上下拖动，让框和卡一样\u2060大</string>
+    <string name="ruler_card_description">校准。放一张银行卡，上下拖动，让框和卡一样大</string>
+    <string name="ruler_save_calibration">保存</string>
     <string name="ruler_cancel_calibration">取消</string>
-    <string name="ruler_calibration_usage">手机平放，把参照物竖着放在直尺区上，一端贴住零线，拖横线到另一端，对齐后点「保存校准」。看不清时用下面的按钮一像素一像素地挪。</string>
-
-    <!-- 锁定 -->
-    <string name="ruler_lock">锁定读数</string>
-    <string name="ruler_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
+    <string name="ruler_reset_calibration">恢复系统值</string>
 
     <!-- 说明卡 -->
-    <string name="ruler_info_what">放在屏幕上的小物件的长度：一端对准零线，横线拖到另一端。</string>
-    <string name="ruler_info_range">最长约等于直尺区的高度，多数手机 7–10\u00A0cm。</string>
-    <string name="ruler_info_error">校准后约 ±0.3\u00A0mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10\u00A0cm 差几毫米）。</string>
-    <string name="ruler_info_failure">物体比直尺区长；屏幕边缘是曲面、有圆角时，边上的部分看不准；换了屏幕分辨率后要重新校准。</string>
+    <string name="ruler_info_what">放在屏幕上或靠在屏幕边的小东西有多长，圆的东西直径是多少。</string>
+    <string name="ruler_info_range">长度最长约等于刻度的长度，多数手机 9–11\u00A0cm；圆的直径受屏幕宽度限制，约 6\u00A0cm。</string>
+    <string name="ruler_info_error">校准后约 ±0.3\u00A0mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10\u00A0cm 差几毫米）。身份证、公交卡和银行卡一样大，都能用来校准。</string>
+    <string name="ruler_info_failure">屏幕边缘是曲面时，边上的刻度看不准；手机壳比屏幕高时，东西贴不到刻度；换了屏幕分辨率后要重新校准。</string>
 </resources>
