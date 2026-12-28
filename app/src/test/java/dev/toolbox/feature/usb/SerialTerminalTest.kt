@@ -63,7 +63,76 @@ class SerialTerminalTest {
         b.receive(bytes(0x41, 0xFF, 0x42), TerminalMode.TEXT)
         b.text("\n")
         b.text("a\tb\u0007c\u0000")
-        assertEquals(listOf("A�B", "a b·c·"), b.texts())
+        assertEquals(listOf("A�B", "a       b·c·"), b.texts())
+    }
+
+    @Test
+    fun colorCodesBecomeSpans() {
+        val b = TerminalBuffer()
+        b.text("\u001B[38;2;255;130;0mab\u001B[0mc\r\n\u001B[97md")
+        val (first, second) = b.snapshot()
+        assertEquals("abc", first.text)
+        assertEquals(listOf(ColorSpan(0, 2, 0xFF8200)), first.spans)
+        assertEquals("d", second.text)
+        assertEquals(listOf(ColorSpan(0, 1, 0xFFFFFF)), second.spans)
+    }
+
+    @Test
+    fun colorLastsAcrossLinesAndChunks() {
+        val b = TerminalBuffer()
+        b.text("\u001B[38;5;")
+        b.text("196ma\nb")
+        val red = 0xFF0000
+        assertEquals(listOf("a", "b"), b.texts())
+        assertTrue(b.snapshot().all { it.spans == listOf(ColorSpan(0, 1, red)) })
+        b.info(TerminalEvent.OPENED)
+        b.text("c")
+        assertTrue(b.snapshot().last().spans.isEmpty())
+    }
+
+    @Test
+    fun unknownCodesAreSwallowed() {
+        val b = TerminalBuffer()
+        b.text("\u001B[?25l\u001B[2;5Ha\u001B(Bb\u001B]0;title\u0007c\u001B]0;title\u001B\\d\u001B[4me")
+        assertEquals(listOf("abcde"), b.texts())
+    }
+
+    @Test
+    fun unfinishedStringCodeDoesNotSwallowTheNextLine() {
+        val b = TerminalBuffer()
+        b.text("\u001B]oops\nok")
+        assertEquals("ok", b.texts().last())
+    }
+
+    @Test
+    fun lineEditingFollowsTheCursor() {
+        val b = TerminalBuffer()
+        b.text("help\b \b\b \b")
+        assertEquals("he", b.texts().single().trimEnd())
+        b.text("y")
+        assertEquals("hey", b.texts().single().trimEnd())
+        b.text("\nabcd\u001B[2D\u001B[1PX")
+        assertEquals("abX", b.texts().last())
+        b.text("\nabcd\u001B[3D\u001B[K")
+        assertEquals("a", b.texts().last())
+        b.text("\nab\u001B[1D\u001B[1@-")
+        assertEquals("a-b", b.texts().last())
+        b.text("\n\u001B[3Cx")
+        assertEquals("   x", b.texts().last())
+    }
+
+    @Test
+    fun clearScreenCodeDropsEarlierLines() {
+        val b = TerminalBuffer()
+        b.text("a\nb\u001B[2J\u001B[Hc")
+        assertEquals(listOf("c"), b.texts())
+    }
+
+    @Test
+    fun hugeCursorMovesStayBounded() {
+        val b = TerminalBuffer()
+        repeat(50) { b.text("\u001B[99999Cx") }
+        assertTrue(b.texts().single().length < 1000)
     }
 
     @Test

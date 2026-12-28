@@ -167,7 +167,7 @@ internal fun LevelScreen(
 
 /**
  * 正方形仪表区：两圈参考环、十字线、中心环、气泡。
- * 气泡有一点惯性（[BubbleMotion]），跑得快时顺着方向拉长。调平后深色从中心涌开、铺满整块，中心环放大（强回弹）；
+ * 气泡有一点惯性（[BubbleMotion]），跑得快时顺着方向略微拉长。调平后深色从中心很快铺满整块，中心环略微放大；
  * 离开水平时深色收回中心。只有「没有读数、太陡 ↔ 有读数」时气泡淡入淡出。
  * 都在绘制阶段读取，不引起重组。
  */
@@ -177,8 +177,8 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val level = state.isLevel
-    val pour = animateFloatAsState(if (level) 1f else 0f, motion.colorPour(), label = "level-pour")
-    val ringScale = animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
+    val pour = animateFloatAsState(if (level) 1f else 0f, motion.statePour(), label = "level-pour")
+    val ringScale = animateFloatAsState(if (level) 1.1f else 1f, motion.control(), label = "level-ring")
 
     val presence = rememberPresence(state.tilt != null && !state.tooSteep)
     // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态

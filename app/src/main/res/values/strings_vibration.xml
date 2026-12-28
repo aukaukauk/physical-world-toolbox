@@ -26,7 +26,6 @@
     <string name="vibration_rate_high">高采样 %1$d\u00A0Hz</string>
     <string name="vibration_rate_high_plain">高采样</string>
     <string name="vibration_rate_high_unavailable">本机加速度计最高约 %1$d\u00A0Hz。</string>
-    <string name="vibration_rate_locked">录制中无法切换采样率，请先停止录\u2060制。</string>
 
 
     <string name="vibration_no_sensor">本机缺少加速度计，无法使\u2060用。</string>

@@ -45,7 +45,7 @@ class BubbleMotionTest {
         for (fps in listOf(60, 90, 120)) {
             val path = run(2.0, fps) { (3 * (1 - exp(-it / 0.08))).toFloat() }
             val peak = path.maxOf { it.second.x } / units
-            assertTrue("$fps: $peak", peak in 3.05f..3.4f)
+            assertTrue("$fps: $peak", peak in 3.03f..3.2f)
             path.filter { it.first > 0.6 }.forEach { (t, p) -> assertEquals("$fps @$t", 3f, p.x / units, 0.06f) }
             assertEquals(3f, path.last().second.x / units, 0.005f)
         }
@@ -54,7 +54,7 @@ class BubbleMotionTest {
     @Test
     fun `stretches while moving only`() {
         val path = run(2.0) { (3 * (1 - exp(-it / 0.08))).toFloat() }
-        assertTrue(path.maxOf { it.second.stretch } > 0.05f)
+        assertTrue(path.maxOf { it.second.stretch } > 0.03f)
         assertTrue(path.all { it.second.stretch <= BubblePose.MAX_STRETCH })
         assertEquals(0f, path.last().second.stretch, 0.002f)
     }

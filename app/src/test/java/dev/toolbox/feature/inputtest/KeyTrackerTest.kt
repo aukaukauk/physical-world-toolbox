@@ -147,4 +147,22 @@ class KeyTrackerTest {
         }
         assertEquals(5, k.seen.size)
     }
+
+    @Test
+    fun `recent keys are newest first without repeats`() {
+        val t = KeyTracker()
+        for (code in listOf(1, 2, 1, 3)) {
+            t.down(code, 0, "K$code")
+            t.up(code, 0)
+        }
+        assertEquals(listOf(3, 1, 2), t.recent.map { it.code })
+        for (code in 10..40) {
+            t.down(code, 0, "K$code")
+            t.up(code, 0)
+        }
+        assertEquals(KeyTracker.RECENT_SIZE, t.recent.size)
+        t.down(50, 0, "K50")
+        t.clearHistory()
+        assertEquals(listOf(50), t.recent.map { it.code })
+    }
 }

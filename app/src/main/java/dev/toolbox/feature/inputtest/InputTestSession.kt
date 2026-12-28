@@ -18,6 +18,8 @@ data class KeysView(
     val maxSimultaneous: Int = 0,
     val seenCount: Int = 0,
     val log: List<KeyLogEntry> = emptyList(),
+    /** 最近按过的键，新的在前。 */
+    val recent: List<KeyChip> = emptyList(),
     /** 正按着的、按过的键码，画图用。键码未知的键不在里面。 */
     val pressedCodes: Set<Int> = emptySet(),
     val seenCodes: Set<Int> = emptySet(),
@@ -116,6 +118,9 @@ class InputTestSession {
     }
 
     private var devices: List<InputDeviceInfo> = emptyList()
+
+    /** 系统的设备号 → 它属于哪台（那台显示用的设备号），见 [groupDevices]。 */
+    private var owner: Map<Int, Int> = emptyMap()
     private val states = HashMap<Int, DeviceState>()
     private var selectedId: Int? = null
     private var manual = false
@@ -127,7 +132,10 @@ class InputTestSession {
     val selected: Int? get() = selectedId
     val restMeasuring: Boolean get() = restRun != null
 
-    fun setDevices(list: List<InputDeviceInfo>, nowMillis: Long) {
+    fun setDevices(listed: List<InputDeviceInfo>, nowMillis: Long) {
+        val groups = groupDevices(listed)
+        val list = groups.map { it.info }
+        owner = groups.flatMap { g -> g.ids.map { it to g.info.id } }.toMap()
         devices = list
         unlisted.clear()
         val ids = list.mapTo(HashSet()) { it.id }
@@ -148,14 +156,14 @@ class InputTestSession {
         restRun?.let { if (it.deviceId !in ids || states[it.deviceId]?.pad == null) restRun = null }
     }
 
-    fun isListed(deviceId: Int): Boolean = deviceId in states
+    fun isListed(deviceId: Int): Boolean = deviceId in owner
 
     /** 这台设备的按键要不要触发重列：重列过一次还不在列表里的，到下次 [setDevices] 之前都不再重列。 */
-    fun shouldRelist(deviceId: Int): Boolean = deviceId !in states && deviceId !in unlisted
+    fun shouldRelist(deviceId: Int): Boolean = deviceId !in owner && deviceId !in unlisted
 
     /** 重列以后这台设备仍不在列表里：记下来，免得它的每个按键都重列一遍。 */
     fun markUnlisted(deviceId: Int) {
-        if (deviceId !in states) unlisted += deviceId
+        if (deviceId !in owner) unlisted += deviceId
     }
 
     /** 手柄各轴的轴号（按采样数组的顺序）；不是列表里的手柄返回 null。 */
@@ -169,11 +177,12 @@ class InputTestSession {
     }
 
     fun onKey(deviceId: Int, down: Boolean, code: Int, scanCode: Int, name: String) {
-        val s = states[deviceId] ?: return
+        val id = owner[deviceId] ?: return
+        val s = states[id] ?: return
         s.events++
         if (down) {
             s.keys.down(code, scanCode, name)
-            if (!manual) switchTo(deviceId)
+            if (!manual) switchTo(id)
         } else {
             s.keys.up(code, scanCode)
         }
@@ -354,6 +363,7 @@ class InputTestSession {
                 maxSimultaneous = keys.maxSimultaneous,
                 seenCount = keys.seen.size,
                 log = keys.log,
+                recent = keys.recent.map { KeyChip(it.name, it.scanCode, if (it in pressed) ChipState.PRESSED else ChipState.SEEN) },
                 pressedCodes = codes(keys.pressed),
                 seenCodes = codes(keys.seen),
             )

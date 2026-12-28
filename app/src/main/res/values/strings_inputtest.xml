@@ -51,9 +51,6 @@
     <string name="inputtest_drift_no_data">请先推动</string>
     <string name="inputtest_keys_ratio">%1$d / %2$d</string>
 
-    <!-- 设备列表 -->
-    <string name="inputtest_devices_title">设备</string>
-
     <!-- 摇杆漂移 -->
     <string name="inputtest_rest_title">摇杆漂移</string>
     <string name="inputtest_rest_hint">松开两个摇杆，点击「测摇杆漂移」，约 2\u00A0秒</string>
@@ -103,8 +100,7 @@
     <string name="inputtest_keys_empty">按任意键</string>
     <string name="inputtest_pressed_now">同时按下</string>
     <string name="inputtest_pressed_most">最多同时</string>
-    <string name="inputtest_key_down">按下</string>
-    <string name="inputtest_key_up">松开</string>
+    <string name="inputtest_recent_title">最近按键</string>
     <string name="inputtest_log_title">最近的事件</string>
     <string name="inputtest_log_down">↓ %1$s　键码 %2$d · 扫描码 %3$d</string>
     <string name="inputtest_log_up">↑ %1$s　键码 %2$d · 扫描码 %3$d</string>

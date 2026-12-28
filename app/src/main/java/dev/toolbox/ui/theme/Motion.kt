@@ -166,6 +166,9 @@ object ToolboxDurations {
     /** 贴屏取色：颜色从屏幕上沿涌出、铺满整屏。 */
     const val ColorPour = 780
 
+    /** 整块面板换状态色时从中心铺开（水平仪调平）。 */
+    const val StatePour = 340
+
     /** 贴屏取色：铺满的颜色收成一张色卡。 */
     const val ColorFold = 600
 }
@@ -216,6 +219,9 @@ class ToolboxMotion(
 
     /** 测出的颜色涌出、铺满整屏：开头快，越来越慢。 */
     fun <T> colorPour(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ColorPour, ToolboxEasing.EaseOut)
+
+    /** 整块面板换状态色时从中心铺开、收回。 */
+    fun <T> statePour(): FiniteAnimationSpec<T> = spec(ToolboxDurations.StatePour, ToolboxEasing.EaseOut)
 
     /** 铺满的颜色收成一张色卡。 */
     fun <T> colorFold(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ColorFold, ToolboxEasing.EaseInOut)

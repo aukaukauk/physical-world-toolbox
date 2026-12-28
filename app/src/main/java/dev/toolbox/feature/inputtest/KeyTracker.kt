@@ -19,6 +19,7 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
     private val pressedKeys = LinkedHashMap<Long, KeyRecord>()
     private val seenKeys = LinkedHashMap<Long, KeyRecord>()
     private val logEntries = ArrayDeque<KeyLogEntry>()
+    private val recentKeys = LinkedHashMap<Long, KeyRecord>()
 
     var maxSimultaneous = 0
         private set
@@ -29,6 +30,9 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
     /** 新的在前。 */
     val log: List<KeyLogEntry> get() = logEntries.toList()
 
+    /** 最近按过的键，新的在前，同一个键只出现一次。 */
+    val recent: List<KeyRecord> get() = recentKeys.values.reversed()
+
     fun down(code: Int, scanCode: Int, name: String) {
         val id = identity(code, scanCode)
         if (id in pressedKeys) return
@@ -37,6 +41,9 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         pressedKeys[id] = key
         if (id !in seenKeys && seenKeys.size < maxSeen) seenKeys[id] = key
         if (pressedKeys.size > maxSimultaneous) maxSimultaneous = pressedKeys.size
+        recentKeys.remove(id)
+        recentKeys[id] = key
+        if (recentKeys.size > RECENT_SIZE) recentKeys.remove(recentKeys.keys.first())
         record(KeyLogEntry(down = true, key = key, held = held))
     }
 
@@ -59,6 +66,8 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         seenKeys.clear()
         seenKeys.putAll(pressedKeys)
         logEntries.clear()
+        recentKeys.clear()
+        recentKeys.putAll(pressedKeys)
         maxSimultaneous = pressedKeys.size
     }
 
@@ -71,6 +80,9 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         /** 按过的键最多记几个：全尺寸键盘（104 / 108 键）加上多媒体键也放得下，挨个按一遍不会有键漏记。 */
         const val MAX_SEEN = 160
         const val LOG_SIZE = 12
+
+        /** 「最近按键」只排一行，多了也放不下。 */
+        const val RECENT_SIZE = 10
 
         private fun identity(code: Int, scanCode: Int): Long =
             if (scanCode != 0) (1L shl 32) or (scanCode.toLong() and 0xFFFF_FFFFL) else code.toLong()
