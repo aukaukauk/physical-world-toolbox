@@ -1,5 +1,6 @@
 package dev.toolbox.core.source
 
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,8 @@ fun interface FrameClock {
  *   落在哪一帧上看不出来，主线程只在真的有新内容要画时才醒；
  * - 再快一些、但比一帧慢的（30 Hz 的波形）先睡到那一帧跟前，只等那一帧。
  *
+ * 逐帧等的几路共用一个拍子（[SharedBeat]），在同一帧里刷新。
+ *
  * app 不在前台时没有帧：后台录制时数据照收照记，给界面算的那一半停着，不费电。
  */
 object DisplayFrameClock : FrameClock {
@@ -95,8 +98,20 @@ object DisplayFrameClock : FrameClock {
             val early = lastFrame + minInterval - FRAME_LEAD_NANOS - System.nanoTime()
             if (early > 0) delay(early / 1_000_000L)
         }
-        return super.awaitPacedFrame(lastFrame, minInterval)
+        return beat.await(this, lastFrame, minInterval).also { lastDriven = it }
     }
+
+    private val beat = SharedBeat()
+
+    /** 上一次有人按屏幕的帧刷新是哪一帧。跟着走的（[follow]）不算，不然它们自己就能一直走下去。 */
+    @Volatile
+    private var lastDriven = NO_FRAME
+
+    /** 现在有没有哪一路（曲线）在按屏幕的帧刷新。 */
+    internal fun isDriven(): Boolean = System.nanoTime() - lastDriven < DRIVEN_NANOS
+
+    /** 跟着它一起刷新。 */
+    internal suspend fun follow(lastFrame: Long, minInterval: Long): Long = beat.await(this, lastFrame, minInterval)
 
     /** app 不在前台时停在这里，回到前台再接着走。 */
     internal suspend fun awaitForeground() {
@@ -114,6 +129,9 @@ object DisplayFrameClock : FrameClock {
  * 拍子落在固定的格子上（[nextBeat]）：同一个频率的几路读数不管什么时候开始，都在同一刻刷新，一起画进同一帧。
  * 各走各的拍子时，首页三格每秒各换 10 次就要画 30 帧。
  *
+ * 页面上有曲线在按屏幕的帧往左滚时，60 Hz 的这几路跟着曲线的拍子走，和它画在同一帧里：反正那一帧主线程要醒，
+ * 各走各的反而会在两次滚动之间多画一帧。
+ *
  * app 不在前台时同样停着。
  */
 object TimerFrameClock : FrameClock {
@@ -121,10 +139,41 @@ object TimerFrameClock : FrameClock {
 
     override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long): Long {
         DisplayFrameClock.awaitForeground()
+        if (minInterval <= SLOW_INTERVAL_NANOS && DisplayFrameClock.isDriven()) {
+            return DisplayFrameClock.follow(lastFrame, minInterval)
+        }
         val now = System.nanoTime()
         val target = nextBeat(now, lastFrame, minInterval)
         delay((target - now + 999_999L) / 1_000_000L)
         return target
+    }
+}
+
+/**
+ * 几路刷新共用的拍子。每一路只管自己的话，120 Hz 屏幕上隔一帧刷新一次的两路可能一路落在单数帧、一路落在双数帧，
+ * 加起来每一帧都要画；共用拍子时大家都在同一批帧上刷新，中间那些帧空着。
+ *
+ * 一拍就是有人刷新的那一帧，下一拍至少隔 [MIN_FRAME_INTERVAL_NANOS]。新来的一路第一次最多多等一帧，之后就对齐了。
+ * 可以在任何线程上用。
+ */
+internal class SharedBeat {
+    private val last = AtomicLong(NO_FRAME)
+
+    /** 等到离 [lastFrame] 至少 [minInterval]、又在拍子上的那一帧。 */
+    suspend fun await(frames: FrameClock, lastFrame: Long, minInterval: Long): Long {
+        var t = frames.awaitFrame()
+        while (t - lastFrame < minInterval || !claim(t)) t = frames.awaitFrame()
+        return t
+    }
+
+    /** 帧 [t] 上能不能刷新：是这一拍，或者离这一拍够远（那它就是新的一拍）。醒晚了、帧已经过去的不拦。 */
+    fun claim(t: Long): Boolean {
+        while (true) {
+            val beat = last.get()
+            if (t <= beat) return true
+            if (t - beat < MIN_FRAME_INTERVAL_NANOS) return false
+            if (last.compareAndSet(beat, t)) return true
+        }
     }
 }
 
@@ -150,6 +199,9 @@ private val SLOW_INTERVAL_NANOS = minFrameIntervalNanos(TIMER_BELOW_HZ)
 
 /** 两次刷新至少隔这么久时，中间一定有用不上的帧。 */
 private const val SKIPS_FRAMES_NANOS = 20_000_000L
+
+/** 这么久之内有人按屏幕的帧刷新过，就算正在走。比 30 Hz 的一拍长。 */
+private const val DRIVEN_NANOS = 50_000_000L
 
 /** 比最早能用的那一刻早这么多去等帧：留给线程醒来和登记回调的时间。 */
 private const val FRAME_LEAD_NANOS = 5_000_000L

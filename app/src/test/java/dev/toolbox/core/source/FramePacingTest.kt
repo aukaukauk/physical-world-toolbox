@@ -180,4 +180,57 @@ class FramePacingTest {
         assertEquals(1, gaps.distinct().size)
         assertTrue("gap ${gaps[0]}", gaps[0] in 16_600_000L..16_700_000L)
     }
+
+    /** 和正式运行时一样，几路共用一个拍子。 */
+    private class BeatClock(private val frames: FrameClock, private val beat: SharedBeat) : FrameClock {
+        override suspend fun awaitFrame() = frames.awaitFrame()
+        override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long) = beat.await(frames, lastFrame, minInterval)
+    }
+
+    /** 三路在 [periodMillis] 一帧的屏幕上错开几帧开始，返回稳定以后每一路刷新的时刻。 */
+    private fun TestScope.refreshTimes(periodMillis: Long, hz: List<Int> = listOf(60, 60, 60)): List<List<Long>> {
+        val beat = SharedBeat()
+        val times = hz.mapIndexed { i, maxHz ->
+            val out = mutableListOf<Long>()
+            backgroundScope.launch {
+                frameTicks(BeatClock(TestFrameClock(testScheduler, periodMillis), beat), maxHz).collect { out += testScheduler.currentTime }
+            }
+            advanceTimeBy(periodMillis * (i + 1) + 1)
+            out
+        }
+        advanceTimeBy(1_000)
+        val from = testScheduler.currentTime - 800
+        return times.map { t -> t.filter { it >= from } }
+    }
+
+    @Test
+    fun `readings that refresh together share the same frames`() = runTest {
+        for (period in listOf(7L, 8L, 11L, 16L)) {
+            val times = refreshTimes(period)
+            assertEquals("period $period", times[0], times[1])
+            assertEquals("period $period", times[0], times[2])
+            // 共用拍子不会比各走各的慢：120 Hz 隔一帧，90 Hz 隔一帧，60 Hz 每帧
+            val expected = generateSequence(period) { it + period }.first { it * 1_000_000 >= MIN_FRAME_INTERVAL_NANOS }
+            assertTrue("period $period ${times[0]}", times[0].zipWithNext { a, b -> b - a }.all { it == expected })
+        }
+    }
+
+    @Test
+    fun `a slower reading refreshes on frames the faster one already uses`() = runTest {
+        for (period in listOf(8L, 11L, 16L)) {
+            val (fast, slow) = refreshTimes(period, listOf(60, 30))
+            assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
+            assertTrue("period $period", slow.zipWithNext { a, b -> b - a }.all { it >= 30 })
+        }
+    }
+
+    @Test
+    fun `a frame that has already passed is not held back`() {
+        val beat = SharedBeat()
+        assertTrue(beat.claim(100_000_000L))
+        assertTrue(beat.claim(100_000_000L))
+        assertTrue(!beat.claim(108_000_000L))
+        assertTrue(beat.claim(116_000_000L))
+        assertTrue(beat.claim(108_000_000L))
+    }
 }
