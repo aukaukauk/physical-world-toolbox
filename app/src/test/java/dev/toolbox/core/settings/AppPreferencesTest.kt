@@ -40,6 +40,7 @@ class AppPreferencesTest {
         val settings = MemoryAppSettings()
         settings.update { it.copy(highContrast = true) }
         settings.update { it.copy(haptics = false) }
-        assertEquals(AppPreferences(highContrast = true, haptics = false), settings.preferences.value)
+        settings.update { it.copy(reducedMotion = true) }
+        assertEquals(AppPreferences(highContrast = true, haptics = false, reducedMotion = true), settings.preferences.value)
     }
 }

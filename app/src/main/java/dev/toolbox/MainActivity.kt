@@ -28,6 +28,7 @@ import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
 import dev.toolbox.ui.theme.Appearance
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberSystemReducedMotion
 
 /** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放应用的根（首次启动的体检或导航图）、预热相机（[CameraWarmup]），并向系统要 120 Hz 刷新率。 */
 class MainActivity : ComponentActivity() {
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val preferences by container.settings.preferences.collectAsStateWithLifecycle()
             ToolboxTheme(
+                // 系统里关了动画，或者设置里打开了「减少动画」
+                reducedMotion = rememberSystemReducedMotion() || preferences.reducedMotion,
                 appearance = Appearance(
                     haptics = preferences.haptics,
                     highContrast = preferences.highContrast,

@@ -141,9 +141,13 @@ private fun ScriptPaper(lines: List<DuckyLine>, line: Int?) {
     val typography = ToolboxTheme.typography
     val list = rememberLazyListState()
     val unknown = firstUnknown(lines)
+    val reducedMotion = ToolboxTheme.motion.reduced
     LaunchedEffect(line, unknown) {
         // 不能运行时直接滚到有问题的那一行
-        (line ?: unknown)?.let { list.animateScrollToItem((it - LINES_ABOVE).coerceAtLeast(0)) }
+        (line ?: unknown)?.let {
+            val top = (it - LINES_ABOVE).coerceAtLeast(0)
+            if (reducedMotion) list.scrollToItem(top) else list.animateScrollToItem(top)
+        }
     }
     LazyColumn(
         state = list,

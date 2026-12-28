@@ -28,7 +28,7 @@ internal val LocalToolboxShapes = staticCompositionLocalOf { DefaultShapes }
 
 /**
  * 当前是否处于「减少动态效果」。一般不用直接读它，用 [ToolboxTheme.motion] 里的规格即可。
- * 由 [ToolboxTheme] 根据系统的 animator duration scale 提供，并随设置实时更新。
+ * 由 [ToolboxTheme] 根据系统的 animator duration scale 和设置里的「减少动画」提供，改了立即生效。
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
