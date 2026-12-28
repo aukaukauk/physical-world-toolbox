@@ -68,6 +68,7 @@ import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
+import dev.toolbox.feature.settings.AboutRoute
 import dev.toolbox.feature.settings.HomeTilesRoute
 import dev.toolbox.feature.settings.LicenseText
 import dev.toolbox.feature.settings.LicenseTextRoute
@@ -265,6 +266,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
                 nav = rememberNavigator(navController, entry),
             )
         }
+        composable(Routes.SETTINGS_ABOUT) { entry -> AboutRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SETTINGS_LICENSES) { entry -> LicensesRoute(nav = rememberNavigator(navController, entry)) }
         composable(
             Routes.SETTINGS_LICENSE,

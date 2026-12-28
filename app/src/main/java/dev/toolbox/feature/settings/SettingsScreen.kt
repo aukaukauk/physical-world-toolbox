@@ -20,7 +20,6 @@ import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SettingGroupLabel
 import dev.toolbox.ui.components.SwitchRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.theme.Appearance
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -39,11 +38,11 @@ fun SettingsRoute(nav: AppNavigator) {
         onHighContrast = vm::setHighContrast,
         onReducedMotion = vm::setReducedMotion,
         onCheckup = { nav.openTool(ToolId.HARDWARE_CHECK) },
-        onLicenses = nav::openLicenses,
+        onAbout = nav::openAbout,
     )
 }
 
-/** 设置页：记不记选项、首页显示什么、无障碍、关于，一屏放下。 */
+/** 设置页：记不记选项、首页显示什么、无障碍、体检和关于，一屏放下。 */
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -55,7 +54,7 @@ fun SettingsScreen(
     onHighContrast: (Boolean) -> Unit,
     onReducedMotion: (Boolean) -> Unit,
     onCheckup: () -> Unit,
-    onLicenses: () -> Unit,
+    onAbout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val preferences = state.preferences
@@ -89,11 +88,9 @@ fun SettingsScreen(
             SwitchRow(stringResource(R.string.settings_high_contrast), preferences.highContrast, onHighContrast)
             SwitchRow(stringResource(R.string.settings_reduced_motion), preferences.reducedMotion, onReducedMotion)
         }
-        SettingGroupLabel(stringResource(R.string.settings_about))
         SettingGroup {
             LinkRow(stringResource(R.string.tool_hardware_check), onCheckup)
-            LinkRow(stringResource(R.string.settings_licenses), onLicenses)
-            ValueRow(stringResource(R.string.settings_version), BuildConfig.VERSION_NAME, numeric = true)
+            LinkRow(stringResource(R.string.settings_about), onAbout, value = BuildConfig.VERSION_NAME, numeric = true)
         }
     }
 }
@@ -108,7 +105,7 @@ private fun PreviewSettings(preferences: AppPreferences) = ToolboxTheme(
     SettingsScreen(
         state = SettingsUiState.of(preferences, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
         onBack = {}, onHomeTiles = {}, onTools = {}, onRememberOptions = {}, onHaptics = {}, onHighContrast = {},
-        onReducedMotion = {}, onCheckup = {}, onLicenses = {},
+        onReducedMotion = {}, onCheckup = {}, onAbout = {},
     )
 }
 
