@@ -136,12 +136,6 @@ fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteres
     return orderWithHysteresis(previous, rssi, newcomers, hysteresisDb)
 }
 
-/** 同上，信号直接给（地址 → 取整的 dBm）：不是从设备表来的列表（跟踪器雷达的记账）用这个。 */
-fun stableSignalOrder(previous: List<String>, rssiDbm: Map<String, Int>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
-    val newcomers = rssiDbm.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
-    return orderWithHysteresis(previous, rssiDbm, newcomers, hysteresisDb)
-}
-
 /** [stableSignalOrder] 的做法。[newcomers] 是全部地址、按插进去的先后（信号从强到弱）排好，上一次就在的跳过。 */
 private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, newcomers: List<String>, hysteresisDb: Int): List<String> {
     val order = ArrayList<String>(rssi.size)

@@ -310,8 +310,6 @@
     <string name="tool_ir_remote_blurb">遥控码库与手动编码</string>
     <string name="tool_ble_finder">蓝牙寻物</string>
     <string name="tool_ble_finder_blurb">按信号强度查找设备</string>
-    <string name="tool_tracker_radar">跟踪器雷达</string>
-    <string name="tool_tracker_radar_blurb">附近 AirTag 类设备检测</string>
     <string name="tool_bluetooth_hid">蓝牙遥控</string>
     <string name="tool_bluetooth_hid_blurb">翻页鼠标与按键脚本</string>
     <string name="tool_reader_probe">读卡器探测</string>
