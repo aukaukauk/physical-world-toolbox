@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.os.Trace
 import android.util.Log
+import android.util.Range
 import android.util.Rational
 import android.util.Size
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
@@ -33,6 +34,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
 import androidx.camera.core.TorchState
+import androidx.camera.core.UseCase
 import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -343,7 +345,10 @@ class CameraSession internal constructor(private val context: Context) {
                 .also { it.setAnalyzer(executor!!, ::analyze) }
         }
         // 每帧的拍摄结果（曝光时间、卷帘读出时间、白平衡增益……）挂在整个会话的重复请求上
-        val sessionConfig = SessionConfig.Builder(listOfNotNull(preview, analysis))
+        val useCases = listOfNotNull(preview, analysis)
+        val frameRate = config.frameRate?.let { supportedFrameRate(provider, selector, useCases, it) }
+        val sessionConfig = SessionConfig.Builder(useCases)
+            .apply { if (frameRate != null) setFrameRateRange(frameRate) }
             .camera2Interop { repeatingCaptureCallback = captureCallback }
             .build()
         val lifecycle = SessionLifecycle()
@@ -369,7 +374,7 @@ class CameraSession internal constructor(private val context: Context) {
         val info = buildInfo(camera, config.lens)
         val b = Bound(camera, sessionConfig, preview, analysis, lifecycle, executor, info)
         bound = b
-        Log.i(TAG, "open $info analysis=${analysis?.resolutionInfo?.resolution} bind=${(System.nanoTime() - begin) / 1_000_000} ms")
+        Log.i(TAG, "open $info analysis=${analysis?.resolutionInfo?.resolution} rate=${frameRate ?: "auto"} bind=${(System.nanoTime() - begin) / 1_000_000} ms")
 
         val view = previewView
         if (view != null && preview != null) {
@@ -390,6 +395,21 @@ class CameraSession internal constructor(private val context: Context) {
             if (bound === b) _torchOn.value = t == TorchState.ON
         }.also { cameraInfo.torchState.observeForever(it) }
         applyTo(b)
+    }
+
+    /** 这组输出能用的、最接近 [wanted] 的帧率；查不到或都不合适时为 null。 */
+    private fun supportedFrameRate(
+        provider: ProcessCameraProvider,
+        selector: CameraSelector,
+        useCases: List<UseCase>,
+        wanted: Int,
+    ): Range<Int>? = try {
+        val ranges = provider.getCameraInfo(selector).getSupportedFrameRateRanges(SessionConfig.Builder(useCases).build())
+        Log.d(TAG, "frame rates $ranges")
+        pickFrameRate(ranges.map { it.lower..it.upper }, wanted)?.let { Range(it.first, it.last) }
+    } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "查不到帧率", e)
+        null
     }
 
     private fun cleanupFailedBind(lifecycle: SessionLifecycle, executor: ExecutorService?) {

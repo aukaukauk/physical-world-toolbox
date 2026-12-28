@@ -233,8 +233,8 @@
     <string name="tool_color_generator_blurb">纯色屏幕补光与验屏</string>
     <string name="tool_barcode">条码生成</string>
     <string name="tool_barcode_blurb">二维码与一维码</string>
-    <string name="tool_qr_transfer">屏幕传输</string>
-    <string name="tool_qr_transfer_blurb">动态码离线传文件</string>
+    <string name="tool_light_code">光码传输</string>
+    <string name="tool_light_code_blurb">用屏幕和相机传文件</string>
     <string name="tool_text_board">大字板</string>
     <string name="tool_text_board_blurb">打字代替说话</string>
 

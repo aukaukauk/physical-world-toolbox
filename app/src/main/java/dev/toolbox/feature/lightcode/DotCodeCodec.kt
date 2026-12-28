@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import com.google.zxing.common.reedsolomon.GenericGF
 import com.google.zxing.common.reedsolomon.ReedSolomonDecoder

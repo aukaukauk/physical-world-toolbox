@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import android.content.Context
 import android.net.Uri

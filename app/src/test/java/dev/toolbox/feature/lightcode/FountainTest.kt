@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -129,7 +129,7 @@ class FountainTest {
     fun `the largest file survives losing a third of the frames`() {
         val data = Random(4).nextBytes(TransferContainer.MAX_DATA_BYTES)
         val stream = TransferContainer.pack(TransferContent.File("big.bin", data))!!
-        val encoder = FountainEncoder(stream, SendUiState(code = CodeKind.DOTS).blockSize, 9)
+        val encoder = FountainEncoder(stream, LightCodeFormat.blockSize, 9)
         val decoder = FountainDecoder(encoder.k, encoder.blockSize, 9)
         var seq = 0L
         while (!decoder.complete) {

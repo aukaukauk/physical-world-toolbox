@@ -39,7 +39,7 @@ object Routes {
     const val FLASH = "tool/flash"
     const val COLOR_GEN = "tool/color_gen"
     const val BARCODE = "tool/barcode"
-    const val QR_TRANSFER = "tool/qr_transfer"
+    const val LIGHT_CODE = "tool/light_code"
     const val TEXT_BOARD = "tool/text_board"
 
     // 声学
@@ -196,7 +196,7 @@ object Routes {
         ToolId.USB -> USB
         ToolId.SENSOR_LIST -> SENSOR_LIST
         ToolId.BARCODE -> BARCODE
-        ToolId.QR_TRANSFER -> QR_TRANSFER
+        ToolId.LIGHT_CODE -> LIGHT_CODE
         ToolId.TEXT_BOARD -> TEXT_BOARD
         ToolId.LASER_DISTANCE -> LASER_DISTANCE
         ToolId.DTMF -> DTMF

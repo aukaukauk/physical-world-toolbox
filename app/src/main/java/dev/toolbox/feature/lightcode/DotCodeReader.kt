@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import dev.toolbox.core.camera.CameraFrame
 import dev.toolbox.core.camera.PlaneView
@@ -20,6 +20,8 @@ enum class DotCodeStage { NO_BORDER, NO_FIT, UNREADABLE, READ }
  * 3. 用边框上每个小点的位置把透视关系修准；
  * 4. 每个格子取色，靠颜色已知的校色点认方向、校正偏色和明暗，再逐格认色、纠错。
  *
+ * 上一帧刚读到过的话，码多半没挪多远，直接从上一帧的位置做第 3 步，省下前两步。
+ *
  * 不是线程安全的，相机分析线程自己持有一个。
  */
 class DotCodeReader {
@@ -38,6 +40,9 @@ class DotCodeReader {
     var stage: DotCodeStage = DotCodeStage.NO_BORDER
         private set
 
+    /** 最近一次认色里，有多少格子离第二近的颜色也不远、拿不准。 */
+    private var doubtful = 0
+
     /** 最近一次认出的颜色，按格子排；只在走到取色之后有意义。 */
     internal val colors = ByteArray(cells)
 
@@ -45,11 +50,23 @@ class DotCodeReader {
     fun read(frame: CameraFrame): ByteArray? {
         stage = DotCodeStage.NO_BORDER
         if (!load(frame.y, frame.width, frame.height)) return null
+        val tracked = track(frame)
+        if (tracked >= 0) {
+            val bytes = decode(tracked)
+            // 颜色都清楚却读不出，是画面里拼了前后两帧，找得再准也没用；颜色拿不准，也可能是对错了位，从头再找
+            if (bytes != null || doubtful < MIXED_DOUBT) return bytes
+        }
         val turn = locate(frame)
-        if (turn < 0) return null
+        return if (turn < 0) null else decode(turn)
+    }
+
+    private fun decode(turn: Int): ByteArray? {
         stage = DotCodeStage.UNREADABLE
-        val bytes = classify(turn) ?: return null
-        stage = DotCodeStage.READ
+        val bytes = classify(turn)
+        if (bytes != null) {
+            stage = DotCodeStage.READ
+            lastMap = map
+        }
         return bytes
     }
 
@@ -66,14 +83,17 @@ class DotCodeReader {
             buffer.position(row * plane.rowStride)
             buffer.get(luma, row * w, w)
         }
-        smallW = w / 2
-        smallH = h / 2
+        return true
+    }
+
+    private fun shrink() {
+        smallW = width / 2
+        smallH = height / 2
         if (small.size != smallW * smallH) small = FloatArray(smallW * smallH)
         for (y in 0 until smallH) for (x in 0 until smallW) {
-            val at = 2 * y * w + 2 * x
-            small[y * smallW + x] = (px(at) + px(at + 1) + px(at + w) + px(at + w + 1)) / 4f
+            val at = 2 * y * width + 2 * x
+            small[y * smallW + x] = (px(at) + px(at + 1) + px(at + width) + px(at + width + 1)) / 4f
         }
-        return true
     }
 
     private fun px(at: Int): Int = luma[at].toInt() and 0xFF
@@ -105,8 +125,31 @@ class DotCodeReader {
     /** 上一帧码的半边长（缩小图的像素），多半还是这么大，先试它。 */
     private var lastHalf = 0f
 
+    /** 这一帧对准的透视关系。 */
+    private var map: Homography? = null
+
+    /** 上一次读出时的透视关系；码找不到了就清掉。 */
+    private var lastMap: Homography? = null
+
+    /** 从上一次的位置接着对准，返回码转了几个 90°；对不准返回 -1。 */
+    private fun track(frame: CameraFrame): Int {
+        return align(refine(lastMap ?: return -1, TRACK_ROUNDS) ?: return -1, frame)
+    }
+
+    /** 按 [found] 取色、认方向。 */
+    private fun align(found: Homography, frame: CameraFrame): Int {
+        sample(found, frame.u, frame.v)
+        val turn = findTurn()
+        if (turn >= 0) {
+            map = found
+            lastHalf = found.pitch() * DotCodeLayout.HALF / 2
+        }
+        return turn
+    }
+
     /** 找到码并取好色，返回它转了几个 90°；没找到返回 -1。码有多大事先不知道，从大到小各试一遍。 */
     private fun locate(frame: CameraFrame): Int {
+        shrink()
         castRays()
         if (lastHalf > 0) {
             val turn = attempt(frame, lastHalf)
@@ -119,17 +162,14 @@ class DotCodeReader {
             half *= 0.8f
         }
         lastHalf = 0f
+        lastMap = null
         return -1
     }
 
     private fun attempt(frame: CameraFrame, half: Float): Int {
         val rough = findBorder(half) ?: return -1
         stage = DotCodeStage.NO_FIT
-        val map = refine(rough) ?: return -1
-        sample(map, frame.u, frame.v)
-        val turn = findTurn()
-        if (turn >= 0) lastHalf = map.pitch() * DotCodeLayout.HALF / 2
-        return turn
+        return align(refine(rough, REFINE_ROUNDS) ?: return -1, frame)
     }
 
     private fun castRays() {
@@ -214,9 +254,10 @@ class DotCodeReader {
     private fun bestLine(): Line? {
         var best: Line? = null
         var bestCount = 0
-        for (i in 0 until RAYS) {
+        // 一条边上有好几十个点，隔一个试一个就够
+        for (i in 0 until RAYS step 2) {
             if (!edgeOk[i]) continue
-            for (gap in 6..30 step 4) {
+            for (gap in 6..30 step 8) {
                 val j = (i + gap) % RAYS
                 if (!edgeOk[j]) continue
                 val line = through(edgeX[i], edgeY[i], edgeX[j] - edgeX[i], edgeY[j] - edgeY[i]) ?: continue
@@ -274,14 +315,14 @@ class DotCodeReader {
 
     // ── 修准 ──
 
-    private fun refine(rough: Homography): Homography? {
+    private fun refine(rough: Homography, rounds: Int): Homography? {
         var map = rough
         val n = layout.borderX.size
         val from = FloatArray(2 * n)
         val to = FloatArray(2 * n)
         val use = BooleanArray(n)
         val point = FloatArray(2)
-        repeat(REFINE_ROUNDS) { round ->
+        repeat(rounds) { round ->
             var found = 0
             for (i in 0 until n) {
                 from[2 * i] = layout.borderX[i]
@@ -425,7 +466,7 @@ class DotCodeReader {
 
     /**
      * 每个通道的取色值写成「这种颜色的值 + 随位置缓慢变化的明暗 + 四邻和斜邻渗过来的颜色」，最小二乘求系数。
-     * 第一遍只用校色点、不算渗色；读不出来再拿上一遍的结果当已知，把渗色也算进去重来。
+     * 第一遍只用校色点、不算渗色；读不出来再拿上一遍的结果当已知，把渗色也算进去重来一遍。
      */
     private fun classify(turn: Int): ByteArray? {
         val f = FloatArray(cells * 3)
@@ -433,17 +474,14 @@ class DotCodeReader {
             val at = turned(cell, turn)
             for (c in 0 until 3) f[3 * cell + c] = features[3 * at + c]
         }
-        var centers = pilotCenters(f)
+        val centers = pilotCenters(f)
         assign(f, centers, null, null)
         DotCodeCodec.decode(colors)?.let { return it }
-        repeat(FEEDBACK_ROUNDS) {
-            val near = neighbors(centers.values)
-            val next = feedbackCenters(f, near) ?: return null
-            assign(f, next, near, next.bleed)
-            centers = next
-            DotCodeCodec.decode(colors)?.let { return it }
-        }
-        return null
+        if (doubtful < MIXED_DOUBT) return null
+        val near = neighbors(centers.values)
+        val next = feedbackCenters(f, near) ?: return null
+        assign(f, next, near, next.bleed)
+        return DotCodeCodec.decode(colors)
     }
 
     /**
@@ -536,6 +574,7 @@ class DotCodeReader {
     private fun assign(f: FloatArray, m: Centers, near: FloatArray?, bleed: DoubleArray?) {
         val basis = DoubleArray(SHADE)
         val v = DoubleArray(3)
+        doubtful = 0
         for (cell in 0 until cells) {
             shadeBasis(cell, basis, 0)
             for (c in 0 until 3) {
@@ -545,6 +584,7 @@ class DotCodeReader {
             }
             var best = 0
             var bestD = Double.MAX_VALUE
+            var secondD = Double.MAX_VALUE
             for (k in 0 until DotCodeLayout.COLORS) {
                 var d = 0.0
                 for (c in 0 until 3) {
@@ -552,10 +592,14 @@ class DotCodeReader {
                     d += e * e * m.weight[c]
                 }
                 if (d < bestD) {
+                    secondD = bestD
                     bestD = d
                     best = k
+                } else if (d < secondD) {
+                    secondD = d
                 }
             }
+            if (bestD * DOUBT > secondD) doubtful++
             colors[cell] = best.toByte()
         }
     }
@@ -571,6 +615,10 @@ class DotCodeReader {
         const val LINE_TOLERANCE = 2.5f
         const val MIN_LINE_POINTS = 14
         const val REFINE_ROUNDS = 3
+        const val TRACK_ROUNDS = 2
+
+        /** 离最近颜色的距离平方乘这么多还超过第二近的，算拿不准。 */
+        const val DOUBT = 4.0
 
         /** 小点一带平均比底色暗多少才算有点；糊得厉害时对比会很低。 */
         const val MIN_DOT_CONTRAST = 0.08f
@@ -579,7 +627,8 @@ class DotCodeReader {
 
         /** 对准以后，校色点按颜色分开的散布应当小于不分颜色时的这个比例；没对准时接近 1。 */
         const val ALIGNED_SPREAD = 0.8
-        const val FEEDBACK_ROUNDS = 3
+        /** 拿不准的格子少于这么多还读不出，错的就不是认色，多算也救不回来。 */
+        const val MIXED_DOUBT = 700
 
         val COS = FloatArray(RAYS) { cos(2 * PI * it / RAYS).toFloat() }
         val SIN = FloatArray(RAYS) { sin(2 * PI * it / RAYS).toFloat() }

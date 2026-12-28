@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import dev.toolbox.core.camera.CameraFrame
 import dev.toolbox.core.camera.PlaneView

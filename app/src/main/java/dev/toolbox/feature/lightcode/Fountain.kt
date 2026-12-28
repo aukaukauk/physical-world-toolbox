@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 /**
  * 喷泉码：系统码 + GF(2) 上的随机线性组合。前 k 帧原样发各块，之后每帧是若干块的逐字节异或；

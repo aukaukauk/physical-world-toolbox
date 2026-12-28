@@ -82,6 +82,8 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -757,11 +759,11 @@ private fun ProntoField(text: String, onText: (String) -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.card)
-            .background(colors.track)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(colors.track),
     ) {
+        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
         if (field.text.isEmpty()) {
-            Text(stringResource(R.string.irremote_pronto_hint), style = ToolboxTheme.typography.body, color = colors.inkSecondary)
+            Text(stringResource(R.string.irremote_pronto_hint), style = ToolboxTheme.typography.body, color = colors.inkSecondary, modifier = inset)
         }
         BasicTextField(
             state = field,
@@ -776,8 +778,10 @@ private fun ProntoField(text: String, onText: (String) -> Unit) {
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .then(inset)
                 .semantics { contentDescription = description },
         )
+        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 48.dp, transformation = ProntoInput)
     }
 }
 
@@ -858,6 +862,12 @@ private fun IrRemoteSavePreview() = IrPreviewFrame(
 @Composable
 private fun IrRemoteProntoPreview() = IrPreviewFrame(
     IrRemoteUiState(carrierRanges = PreviewRanges, mode = IrMode.CUSTOM, pronto = true, prontoText = samplePronto()),
+)
+
+@Preview(name = "Pronto · 还没填", widthDp = 390, heightDp = 1100)
+@Composable
+private fun IrRemoteProntoEmptyPreview() = IrPreviewFrame(
+    IrRemoteUiState(carrierRanges = PreviewRanges, mode = IrMode.CUSTOM, pronto = true),
 )
 
 @Preview(name = "Pronto · 解析失败", widthDp = 390, heightDp = 1100)

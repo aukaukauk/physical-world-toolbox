@@ -1,7 +1,6 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import dev.toolbox.core.record.RecordFormat
-import dev.toolbox.feature.barcode.ModuleGrid
 import dev.toolbox.ui.haptics.HapticKind
 import java.io.File
 import java.util.Locale
@@ -14,39 +13,14 @@ enum class TransferMode { SEND, RECEIVE }
 enum class PayloadKind { TEXT, FILE }
 
 /**
- * 屏幕上放哪种码。接收端两种都认，不用选。
+ * 速度（帧 / 秒）的几档，都能整除 60：屏幕每次刷新的时刻固定，除得尽，每帧停留的时间才一样长。
  *
- * @property defaultFps 换到这种码时用的速率。
+ * 接收端每帧画面从开始曝光到读完要二十毫秒左右，这段时间里屏幕不能换码。相机每秒 60 帧时 30 帧也跟得上；
+ * 只有 30 帧的手机到 20 帧就开始漏，再快反而慢。
  */
-enum class CodeKind(val defaultFps: Int) {
-    /** 彩点码（[DotCodeLayout]），一帧装得多，要读准颜色。 */
-    DOTS(12),
-
-    /** 黑白二维码，颜色读不准的手机上用。 */
-    QR(8),
-}
-
-/**
- * 二维码的密度：每帧多少字节。所有帧等长，整段传输的二维码版本不变（纠错 L、字母数字模式）。
- * 这三档按「1280 × 960 的分析帧、2 倍变焦、25 厘米外每个模块 5–8 像素」估的，没在真机上调过。
- */
-enum class Density(val frameBytes: Int) {
-    /** 384 个字符，版本 10（57 × 57）。 */
-    SMALL(256),
-
-    /** 744 个字符，版本 15（77 × 77）。 */
-    MEDIUM(496),
-
-    /** 1236 个字符，版本 20（97 × 97）。 */
-    LARGE(824),
-    ;
-
-    val blockSize: Int get() = frameBytes - TransferFrame.HEADER_BYTES
-}
-
-/** 速度（帧 / 秒）的几档。 */
 object TransferSpeed {
-    val options = listOf(5, 8, 12, 15)
+    val options = listOf(10, 15, 20, 30)
+    const val DEFAULT = 20
 }
 
 /** 选好的文件：名字、大小（数据本身在 ViewModel 里）。 */
@@ -65,7 +39,6 @@ enum class SendStatus { EMPTY, READY, TOO_LARGE }
  * @property file 选好的文件；[fileIssue] 不为 null 时是上一次没选成的原因。
  * @property loading 正在读选中的文件。
  * @property noPicker 系统里打不开文件选择器。单独记，不动已经选好的文件和它的状态。
- * @property density 只对二维码有用。
  */
 data class SendUiState(
     val kind: PayloadKind = PayloadKind.TEXT,
@@ -75,9 +48,7 @@ data class SendUiState(
     val fileIssue: FileIssue? = null,
     val loading: Boolean = false,
     val noPicker: Boolean = false,
-    val code: CodeKind = CodeKind.DOTS,
-    val density: Density = Density.MEDIUM,
-    val fps: Int = code.defaultFps,
+    val fps: Int = TransferSpeed.DEFAULT,
     val playing: Boolean = false,
 ) {
     /** 实际要发的文字：没写（只有空格、换行也算）时发 [SAMPLE_TEXT]。 */
@@ -111,21 +82,14 @@ data class SendUiState(
     /** 当前选的是文件，而且正在读。 */
     val loadingFile: Boolean get() = kind == PayloadKind.FILE && loading
 
-    /** 每帧装多少字节数据（不含帧头）。 */
-    val blockSize: Int
-        get() = when (code) {
-            CodeKind.DOTS -> DotCodeCodec.frameBytes - TransferFrame.HEADER_BYTES
-            CodeKind.QR -> density.blockSize
-        }
-
     /** 整段（容器）切成几块；不能发时为 null。 */
     val blocks: Int?
         get() = if (status != SendStatus.READY) null else {
-            TransferFrame.blockCount(TransferContainer.packedSize(nameBytes, dataBytes!!), blockSize)
+            TransferFrame.blockCount(TransferContainer.packedSize(nameBytes, dataBytes!!), LightCodeFormat.blockSize)
         }
 
     /** 一轮（每块各发一次）要几秒。 */
-    val roundSeconds: Double? get() = blocks?.let { QrTransferFormat.roundSeconds(it, fps) }
+    val roundSeconds: Double? get() = blocks?.let { LightCodeFormat.roundSeconds(it, fps) }
 
     companion object {
         /** 文字没写时默认发的内容：本项目的仓库网址。 */
@@ -157,7 +121,7 @@ enum class ReceiveOutcome { SAVED, SAVE_FAILED, SHARE_FAILED, WRITE_FAILED, COPI
  *
  * @property canReceive 本机有后置摄像头；没有时「接收」只显示本机不支持，发送照常。
  */
-data class QrTransferUiState(
+data class LightCodeUiState(
     val canReceive: Boolean = true,
     val mode: TransferMode = TransferMode.SEND,
     val send: SendUiState = SendUiState(),
@@ -197,14 +161,14 @@ fun contentNote(send: SendUiState): ContentNote = when (send.kind) {
 enum class TransferSlot { SEND, RECEIVE, UNSUPPORTED }
 
 /** 发送；接收但本机没有后置相机；接收。没有后置相机时底部不放按钮。 */
-fun transferSlot(state: QrTransferUiState): TransferSlot = when {
+fun transferSlot(state: LightCodeUiState): TransferSlot = when {
     state.mode == TransferMode.SEND -> TransferSlot.SEND
     !state.canReceive -> TransferSlot.UNSUPPORTED
     else -> TransferSlot.RECEIVE
 }
 
 /** 相机（和接收时的常亮）只在「接收」、有后置相机、有权限、还没收完或校验失败时打开。 */
-fun cameraWanted(state: QrTransferUiState, permissionReady: Boolean): Boolean =
+fun cameraWanted(state: LightCodeUiState, permissionReady: Boolean): Boolean =
     transferSlot(state) == TransferSlot.RECEIVE && permissionReady && !state.receive.progress.phase.finished
 
 /** 接收底部的主按钮是哪一个。 */
@@ -239,22 +203,14 @@ fun receiveButtons(receive: ReceiveUiState): ReceiveButtons {
     }
 }
 
-/** 屏幕上的一个码。 */
-sealed interface CodeImage {
-    class Dots(val colors: ByteArray) : CodeImage
-    class Qr(val grid: ModuleGrid) : CodeImage
-
-    companion object {
-        /** 帧字节 → 码；二维码放不下时返回 null。 */
-        fun of(kind: CodeKind, frame: ByteArray): CodeImage? = when (kind) {
-            CodeKind.DOTS -> Dots(DotCodeCodec.encode(frame))
-            CodeKind.QR -> QrFrameCodec.toGrid(frame)?.let(::Qr)
-        }
-    }
+/**
+ * 发送时读数区要画的一帧。单独一个流，只有画码的那一块收集。
+ *
+ * @property colors 每个格子的颜色，[DotCodeCodec.encode] 的结果。
+ */
+class SendFrame(val colors: ByteArray, val seq: Long, val k: Int) {
+    constructor(encoder: FountainEncoder, seq: Long) : this(DotCodeCodec.encode(encoder.frame(seq).toBytes()), seq, encoder.k)
 }
-
-/** 发送时读数区要画的一帧。单独一个流，只有画码的那一块收集。 */
-class SendFrame(val image: CodeImage, val seq: Long, val k: Int)
 
 /** 收完 / 校验失败时的触感：收完 [HapticKind.CONFIRM]，失败 [HapticKind.REJECT]，其余没有。 */
 fun receiveHaptic(from: ReceivePhase, to: ReceivePhase): HapticKind? = when {
@@ -265,7 +221,10 @@ fun receiveHaptic(from: ReceivePhase, to: ReceivePhase): HapticKind? = when {
 }
 
 /** 数字的格式（`Locale.ROOT`）。纯函数。 */
-object QrTransferFormat {
+object LightCodeFormat {
+    /** 每帧装多少字节数据（不含帧头）。 */
+    val blockSize: Int = DotCodeCodec.frameBytes - TransferFrame.HEADER_BYTES
+
     /** 文字最多显示这么多个字，复制的是全文。 */
     const val TEXT_PREVIEW_CHARS = 2000
 
@@ -285,7 +244,7 @@ object QrTransferFormat {
     fun wholeSeconds(seconds: Double): Int = ceil(seconds).toInt().coerceAtLeast(1)
 
     /** 一帧都不漏时每秒多少字节。 */
-    fun maxBytesPerSecond(blockSize: Int, fps: Int): Double = blockSize.toDouble() * fps
+    fun maxBytesPerSecond(fps: Int): Double = blockSize.toDouble() * fps
 
     /** 文字结果只显示前 [TEXT_PREVIEW_CHARS] 个字；不切开代理对。 */
     fun previewText(text: String): String {

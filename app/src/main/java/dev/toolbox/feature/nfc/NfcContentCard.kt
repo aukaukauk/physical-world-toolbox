@@ -20,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -155,6 +158,8 @@ private fun draftText(draft: ContentDraft): String? = when (draft) {
  * 一个输入框：浅灰底、自绘占位字，没有标题。[name] 是这一格填什么，只念给读屏；[hint] 是空着时的占位字。
  * 值经 [onText] 推给 ViewModel。
  *
+ * [paste] 为 false 时右边没有粘贴 / 清空（只填几个字符的密码）。
+ *
  * [secret] 为真时（Wi-Fi 密码）输入框的内容不进页面保存状态：系统回收进程时不落盘，回来是空的。
  */
 @Composable
@@ -167,6 +172,7 @@ internal fun ContentField(
     secret: Boolean = false,
     multiLine: Boolean = false,
     autoCorrect: Boolean = false,
+    paste: Boolean = true,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -180,26 +186,29 @@ internal fun ContentField(
         Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.card)
-            .background(colors.background)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
+            .background(colors.background),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        if (field.text.isEmpty()) {
-            Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
+        Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = if (paste) PasteClearWidth else 18.dp, top = 15.dp, bottom = 15.dp)) {
+            if (field.text.isEmpty()) {
+                Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
+            }
+            BasicTextField(
+                state = field,
+                textStyle = typography.bodyStrong.copy(color = colors.ink),
+                lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
+                cursorBrush = SolidColor(colors.ink),
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = autoCorrect,
+                    keyboardType = keyboardType,
+                    imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
+                ),
+                onKeyboardAction = if (multiLine) null else KeyboardActionHandler { focus.clearFocus() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = name },
+            )
         }
-        BasicTextField(
-            state = field,
-            textStyle = typography.bodyStrong.copy(color = colors.ink),
-            lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = autoCorrect,
-                keyboardType = keyboardType,
-                imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
-            ),
-            onKeyboardAction = if (multiLine) null else KeyboardActionHandler { focus.clearFocus() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = name },
-        )
+        if (paste) PasteClearButton(field, Modifier.align(Alignment.TopEnd), singleLine = !multiLine)
     }
 }

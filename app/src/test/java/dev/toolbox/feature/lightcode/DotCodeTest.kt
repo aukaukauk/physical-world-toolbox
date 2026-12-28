@@ -1,4 +1,4 @@
-package dev.toolbox.feature.qrtransfer
+package dev.toolbox.feature.lightcode
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -134,5 +134,30 @@ class DotCodeTest {
         val received = session.finish(seq * 66).content
         assertNotNull(received)
         assertArrayEquals(content.data, (received as TransferContent.File).data)
+    }
+
+    @Test
+    fun `one reader follows a code that drifts, jumps and changes size`() {
+        val reader = DotCodeReader()
+        val shots = listOf(
+            handheld,
+            handheld.copy(shiftX = 0.004f, roll = 7.5f),
+            handheld.copy(shiftX = 0.05f, roll = 10f),
+            handheld.copy(roll = 100f, fill = 0.62f),
+            handheld.copy(tiltY = 22f, fill = 0.75f),
+        )
+        shots.forEachIndexed { i, camera ->
+            assertArrayEquals("shot $i", frame(i), reader.read(camera.shoot(DotCodeCodec.encode(frame(i)), seed = i)))
+        }
+    }
+
+    @Test
+    fun `a frame torn between two codes is dropped and the next one still reads`() {
+        val reader = DotCodeReader()
+        val (a, b) = DotCodeCodec.encode(frame(1)) to DotCodeCodec.encode(frame(2))
+        assertArrayEquals(frame(1), reader.read(handheld.shoot(a)))
+        assertNull(reader.read(handheld.copy(tear = 0.5f).shoot(a, b)))
+        assertEquals(DotCodeStage.UNREADABLE, reader.stage)
+        assertArrayEquals(frame(2), reader.read(handheld.shoot(b)))
     }
 }
