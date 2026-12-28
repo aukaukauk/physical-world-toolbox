@@ -19,7 +19,6 @@
     <string name="settings_source_host">GitHub</string>
     <string name="settings_issues">反馈问题</string>
     <string name="settings_licenses">开源许可</string>
-    <string name="settings_offline">没有联网权限，数据只存在本\u2060机。</string>
 
     <!-- 显示的工具 -->
     <string name="settings_unsupported">缺硬件的工具</string>

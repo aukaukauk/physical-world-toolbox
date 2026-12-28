@@ -52,7 +52,6 @@ import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
-import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -95,14 +94,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun RadioClockRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
     val vm = appViewModel {
-        val audioCheck = ToolCatalog[ToolId.AUDIO_CHECK]
         RadioClockViewModel(
             context = context,
             location = it.sources.location,
             hasSpeaker = it.hardware.has(Hardware.SPEAKER),
             gnssPresent = it.hardware.has(Hardware.GNSS),
-            // 没做完的工具 openTool 什么也不做：留一个点了没反应的按钮不行
-            audioCheckAvailable = audioCheck.implemented && it.hardware.supports(audioCheck),
+            // 硬件体检的「声音」那一栏要扬声器和麦克风，缺一样就没有
+            audioCheckAvailable = it.hardware.has(Hardware.SPEAKER) && it.hardware.has(Hardware.MICROPHONE),
             options = it.options.of(ToolId.RADIO_CLOCK),
         )
     }
@@ -143,7 +141,7 @@ fun RadioClockRoute(nav: AppNavigator) {
                 !awaitingPermission -> awaitingPermission = true
             }
         },
-        onAudioCheck = { nav.openTool(ToolId.AUDIO_CHECK) },
+        onAudioCheck = nav::openSoundCheck,
     )
 }
 

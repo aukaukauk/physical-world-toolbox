@@ -1,12 +1,13 @@
 package dev.toolbox.feature.checkup
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,48 +22,90 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.audio.OutputRoute
+import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.permission.PermissionStatus
+import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.feature.audiocheck.AcousticHardware
+import dev.toolbox.feature.audiocheck.AudioCheckUiState
+import dev.toolbox.feature.audiocheck.CheckMeasure
+import dev.toolbox.feature.audiocheck.CheckNote
+import dev.toolbox.feature.audiocheck.SoundCheckActions
+import dev.toolbox.feature.audiocheck.SoundCheckDetails
+import dev.toolbox.feature.audiocheck.SoundCheckPane
+import dev.toolbox.feature.audiocheck.SoundCheckUi
+import dev.toolbox.feature.audiocheck.previewHardware
+import dev.toolbox.feature.audiocheck.previewResult
+import dev.toolbox.feature.audiocheck.rememberSoundCheck
+import dev.toolbox.feature.audiocheck.soundCheckInfoRows
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.SectionTitle
-import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SettingGroupLabel
+import dev.toolbox.ui.components.SourceIcons
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
-/** 设备本体里的「硬件体检」入口。签名固定，导航图直接调用。 */
+/**
+ * 设备本体里的「硬件体检」入口。
+ *
+ * @param openSound 直接打开「声音」那一栏。
+ */
 @Composable
-fun CheckupRoute(nav: AppNavigator) {
-    val vm = appViewModel { CheckupViewModel(it.catalog, it.hardware, it.settings) }
+fun CheckupRoute(nav: AppNavigator, openSound: Boolean = false) {
+    val vm = appViewModel {
+        CheckupViewModel(it.catalog, it.hardware, it.settings, it.options.of(ToolId.HARDWARE_CHECK), openSound)
+    }
     val preferences by vm.preferences.collectAsStateWithLifecycle()
+    val tab by vm.tab.collectAsStateWithLifecycle()
+    // 本机有没有扬声器和麦克风在页面存在期间不变，这个分支不会来回换
+    val sound = if (vm.hasSound) rememberSoundCheck(nav, shown = tab == CheckupTab.SOUND) else null
     CheckupScreen(
         report = vm.report,
         showUnsupported = preferences.showUnsupported,
         onBack = nav::back,
+        tab = tab,
+        onTab = vm::selectTab,
+        sound = sound,
     )
 }
 
@@ -82,8 +125,10 @@ fun OnboardingRoute(onDone: () -> Unit) {
 }
 
 /**
- * 硬件体检页：本机可用多少个工具、缺哪些硬件（各自挡住哪些工具）、有哪些硬件。
- * 缺硬件的工具显示不显示在设置里改，这里只说现在是哪一种。
+ * 硬件体检页，两栏：「硬件」是本机可用多少个工具、有哪些硬件、缺哪些（各自挡住哪些工具）；
+ * 「声音」是扬声器和麦克风的频响，点麦克风那一块进下一层看声学参数。
+ *
+ * @param sound 「声音」那一栏；本机没有扬声器或麦克风时为 null，页面上也没有切换。
  */
 @Composable
 fun CheckupScreen(
@@ -91,14 +136,60 @@ fun CheckupScreen(
     showUnsupported: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    tab: CheckupTab = CheckupTab.HARDWARE,
+    onTab: (CheckupTab) -> Unit = {},
+    sound: SoundCheckUi? = null,
 ) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    val motion = ToolboxTheme.motion
+    val onSound = sound != null && tab == CheckupTab.SOUND
+    BackHandler(enabled = details) { details = false }
     ToolScaffold(
-        title = stringResource(R.string.tool_hardware_check),
-        onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        title = stringResource(if (details) R.string.audiocheck_details else R.string.tool_hardware_check),
+        onBack = { if (details) details = false else onBack() },
+        backContentDescription = stringResource(if (details) R.string.audiocheck_details_back else R.string.action_back),
         modifier = modifier,
+        onInfo = if (onSound) ({ showInfo = true }) else null,
+        infoContentDescription = stringResource(R.string.audiocheck_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (details) 1 else 0,
+        bottomBar = if (sound != null && onSound && !details) ({ SoundCheckActions(sound) }) else null,
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = Category.DEVICE.color.container,
+                title = stringResource(R.string.audiocheck_info_title),
+                closeContentDescription = stringResource(R.string.audiocheck_close_info),
+                rows = soundCheckInfoRows(),
+            )
+        },
     ) {
-        CheckupReportBody(report, showUnsupported)
+        AnimatedContent(targetState = details, transitionSpec = { motion.pageSwap() }, label = "checkup-depth") { deeper ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (deeper) {
+                    if (sound != null) SoundCheckDetails(sound.state)
+                    return@SwapPane
+                }
+                if (sound != null) {
+                    SegmentedToggle(
+                        labels = listOf(stringResource(R.string.checkup_tab_hardware), stringResource(R.string.checkup_tab_sound)),
+                        selectedIndex = tab.ordinal,
+                        onSelect = { onTab(CheckupTab.entries[it]) },
+                    )
+                }
+                AnimatedContent(targetState = tab, transitionSpec = { motion.pageSwap() }, label = "checkup-tab") { shown ->
+                    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                        if (shown == CheckupTab.SOUND && sound != null) {
+                            SoundCheckPane(sound, onDetails = { details = true })
+                        } else {
+                            CheckupReportBody(report, showUnsupported)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -244,7 +335,7 @@ private fun Report(report: CheckupReport) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(top = ToolboxDimens.HomeSectionGap),
-        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap),
+        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
     ) {
         PhaseHeading(stringResource(R.string.checkup_done_heading))
         CheckupReportBody(report, showUnsupported = false)
@@ -263,92 +354,134 @@ private fun PhaseHeading(text: String) {
     )
 }
 
-/** 体检报告的正文，首次启动的最后一步和工具页共用。放在间距为 `SectionGap` 的列里。 */
+/** 体检报告的正文，首次启动的最后一步和工具页共用：可用几个工具、硬件格子、缺哪些。放在一列里用。 */
 @Composable
 private fun CheckupReportBody(report: CheckupReport, showUnsupported: Boolean) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val category = Category.DEVICE.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val description = stringResource(R.string.checkup_supported_description, report.supportedTools, report.totalTools)
         HeroReading(
             value = report.supportedTools.toString(),
-            unit = stringResource(R.string.checkup_supported_unit),
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            unit = stringResource(R.string.checkup_of_total, report.totalTools),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
         Text(
-            text = when {
-                report.unsupported.isEmpty() -> stringResource(R.string.checkup_summary_all)
-                showUnsupported -> stringResource(R.string.checkup_summary_shown, report.unsupported.size)
-                else -> stringResource(R.string.checkup_summary_hidden, report.unsupported.size)
-            },
+            text = stringResource(
+                when {
+                    report.unsupported.isEmpty() -> R.string.checkup_summary_all
+                    showUnsupported -> R.string.checkup_summary_shown
+                    else -> R.string.checkup_summary_hidden
+                },
+            ),
             style = typography.bodyStrong,
             color = colors.ink,
         )
+        HardwareGrid(remember(report) { report.cells() }, Modifier.padding(top = 12.dp))
     }
     val missing = report.missing
     if (missing.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
-            SectionTitle(stringResource(R.string.checkup_section_missing))
+        SettingGroupLabel(stringResource(R.string.checkup_missing))
+        Column(
+            Modifier
+                .whiteTile()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             missing.forEach { item ->
-                val name = stringResource(item.hardware.label)
-                val tools = item.blocked.map { stringResource(it.name) }
-                val description = if (tools.isEmpty()) {
-                    stringResource(R.string.checkup_missing_plain_description, name)
-                } else {
-                    stringResource(R.string.checkup_missing_description, name, tools.joinToString("、"))
-                }
-                ReportCard(description) {
-                    Text(name, style = typography.cardTitle.headingLineBreak(), color = colors.ink)
-                    if (tools.isNotEmpty()) TagFlow(tools)
-                }
-            }
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
-        SectionTitle(stringResource(R.string.checkup_section_present))
-        report.groups.forEach { group ->
-            val present = group.items.filter { it.present }.map { stringResource(it.hardware.label) }
-            if (present.isNotEmpty()) {
-                val name = stringResource(group.group.title)
-                ReportCard(name + "：" + present.joinToString("、")) {
-                    Text(name, style = typography.label, color = colors.inkSecondary)
-                    TagFlow(present)
+                Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(item.hardware.label),
+                        style = typography.cardTitle.headingLineBreak(),
+                        color = colors.ink,
+                    )
+                    if (item.blocked.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.checkup_blocked, item.blocked.map { stringResource(it.name) }.joinToString("、")),
+                            style = typography.label,
+                            color = colors.inkSecondary,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 报告里的一张白卡；整张卡给读屏一句话。 */
+/** 硬件格子：有的是浅色圆底，没有的去掉圆底、变淡。整块给读屏一句话。 */
 @Composable
-private fun ReportCard(description: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
-            .padding(16.dp)
-            .clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        content()
+private fun HardwareGrid(cells: List<Pair<HardwareCell, Boolean>>, modifier: Modifier = Modifier) {
+    val ink = ToolboxTheme.colors.ink
+    // 大字体下五格一行放不下四个字
+    val columns = if (LocalDensity.current.fontScale > 1.15f) 4 else 5
+    val names = cells.map { (cell, present) -> stringResource(cell.label) to present }
+    val separator = "、"
+    val description = listOfNotNull(
+        names.filter { it.second }.takeIf { it.isNotEmpty() }
+            ?.let { have -> stringResource(R.string.checkup_grid_present, have.joinToString(separator) { it.first }) },
+        names.filterNot { it.second }.takeIf { it.isNotEmpty() }
+            ?.let { lack -> stringResource(R.string.checkup_grid_missing, lack.joinToString(separator) { it.first }) },
+    ).joinToString("")
+    Column(modifier.clearAndSetSemantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cells.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                row.forEach { (cell, present) ->
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .alpha(if (present) 1f else ABSENT_ALPHA),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(ToolboxTheme.shapes.pill)
+                                .then(if (present) Modifier.background(ToolboxTheme.colors.card.copy(alpha = 0.55f)) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(cell.icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = ink)
+                        }
+                        Text(
+                            stringResource(cell.label),
+                            style = ToolboxTheme.typography.labelSmall.headingLineBreak(),
+                            color = ink,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TagFlow(texts: List<String>) {
-    // 纯英文的标签（「NFC」「UWB」）比带汉字的矮一点，按中线对齐
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        texts.forEach { Tag(it) }
+/** 没有的硬件淡成这样；名字在下面的白卡里还有一份全的。 */
+private const val ABSENT_ALPHA = 0.4f
+
+private val HardwareCell.icon: ImageVector
+    get() = when (this) {
+        HardwareCell.ACCELEROMETER -> SourceIcons.Accelerometer
+        HardwareCell.GYROSCOPE -> SourceIcons.Gyroscope
+        HardwareCell.MAGNETOMETER -> SourceIcons.MagneticField
+        HardwareCell.LIGHT -> SourceIcons.Light
+        HardwareCell.BAROMETER -> SourceIcons.Pressure
+        HardwareCell.STEP_COUNTER -> SourceIcons.StepCounter
+        HardwareCell.TOF -> HardwareIcons.LaserRange
+        HardwareCell.MICROPHONE -> SourceIcons.Microphone
+        HardwareCell.SPEAKER -> HardwareIcons.Speaker
+        HardwareCell.VIBRATOR -> HardwareIcons.Vibrator
+        HardwareCell.CAMERA -> HardwareIcons.Camera
+        HardwareCell.GNSS -> SourceIcons.Gnss
+        HardwareCell.TELEPHONY -> SourceIcons.Cellular
+        HardwareCell.WIFI -> SourceIcons.Wifi
+        HardwareCell.WIFI_RTT -> HardwareIcons.WifiRange
+        HardwareCell.BLUETOOTH -> SourceIcons.Bluetooth
+        HardwareCell.NFC -> HardwareIcons.Nfc
+        HardwareCell.CONSUMER_IR -> HardwareIcons.Infrared
+        HardwareCell.USB_HOST -> HardwareIcons.Usb
+        HardwareCell.BATTERY -> SourceIcons.Battery
     }
-}
 
 // ── 预览 ──
 
@@ -394,22 +527,89 @@ private fun OnboardingReportNarrowPreview() {
     }
 }
 
-@Preview(name = "体检 · 工具页", widthDp = 390, heightDp = 1400)
 @Composable
-private fun CheckupScreenPreview() {
+private fun CheckupPreview(
+    tab: CheckupTab = CheckupTab.HARDWARE,
+    present: Set<Hardware> = typicalPhone,
+    sound: SoundCheckUi? = SoundCheckUi(AudioCheckUiState(hardware = previewHardware)),
+) {
     ToolboxTheme(reducedMotion = true) {
-        CheckupScreen(previewReport(), showUnsupported = false, onBack = {})
+        CheckupScreen(previewReport(present), showUnsupported = false, onBack = {}, tab = tab, sound = sound)
     }
 }
 
-@Preview(name = "体检 · 工具页 · 全部支持", widthDp = 390, heightDp = 1200)
+private fun previewSound(measure: CheckMeasure, route: OutputRoute = OutputRoute.SPEAKER, hardware: AcousticHardware = previewHardware) =
+    SoundCheckUi(AudioCheckUiState(hardware = hardware, recordSource = "未处理", measure = measure, route = route))
+
+@Preview(name = "体检 · 硬件", widthDp = 373, heightDp = 1000)
 @Composable
-private fun CheckupScreenAllPreview() {
+private fun CheckupHardwarePreview() = CheckupPreview()
+
+@Preview(name = "体检 · 硬件 · 全都有 · 不带切换", widthDp = 390, heightDp = 900)
+@Composable
+private fun CheckupAllPreview() = CheckupPreview(present = HardwareInventory.EVERYTHING.present, sound = null)
+
+@Preview(name = "体检 · 硬件 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Composable
+private fun CheckupNarrowPreview() = CheckupPreview()
+
+@Preview(name = "体检 · 声音 · 没测过", widthDp = 390, heightDp = 900)
+@Composable
+private fun SoundIdlePreview() = CheckupPreview(CheckupTab.SOUND)
+
+@Preview(name = "体检 · 声音 · 测完", widthDp = 373, heightDp = 812)
+@Composable
+private fun SoundDonePreview() = CheckupPreview(CheckupTab.SOUND, sound = previewSound(CheckMeasure(result = previewResult())))
+
+@Preview(name = "体检 · 声音 · 没录到", widthDp = 390, heightDp = 900)
+@Composable
+private fun SoundNotHeardPreview() = CheckupPreview(CheckupTab.SOUND, sound = previewSound(CheckMeasure(note = CheckNote.NotHeard)))
+
+@Preview(name = "体检 · 声音 · 未授权", widthDp = 390, heightDp = 900)
+@Composable
+private fun SoundPermissionPreview() = CheckupPreview(
+    CheckupTab.SOUND,
+    sound = SoundCheckUi(
+        AudioCheckUiState(hardware = previewHardware),
+        PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.NotRequested),
+        showPermission = true,
+    ),
+)
+
+@Preview(name = "体检 · 声音 · 麦克风打不开", widthDp = 390, heightDp = 900)
+@Composable
+private fun SoundFailurePreview() =
+    CheckupPreview(CheckupTab.SOUND, sound = previewSound(CheckMeasure(failure = MicFailure.OPEN_FAILED)))
+
+@Preview(name = "体检 · 声音 · 接着耳机 · 清单读不到", widthDp = 390, heightDp = 1000)
+@Composable
+private fun SoundWiredPreview() = CheckupPreview(
+    CheckupTab.SOUND,
+    sound = previewSound(
+        CheckMeasure(result = previewResult(), note = CheckNote.RouteChanged(OutputRoute.WIRED)),
+        OutputRoute.WIRED,
+        previewHardware.copy(microphones = null),
+    ),
+)
+
+@Preview(name = "体检 · 声音 · 被抢焦点 · 360 dp 大字", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
+@Composable
+private fun SoundNarrowPreview() = CheckupPreview(
+    CheckupTab.SOUND,
+    sound = previewSound(CheckMeasure(result = previewResult(gated = false), stopReason = StopReason.FOCUS_LOST)),
+)
+
+@Preview(name = "体检 · 声学参数", widthDp = 390, heightDp = 1100)
+@Composable
+private fun SoundDetailsPreview() {
     ToolboxTheme(reducedMotion = true) {
-        CheckupScreen(
-            previewReport(HardwareInventory.EVERYTHING.present),
-            showUnsupported = false,
-            onBack = {},
-        )
+        Column(
+            Modifier
+                .background(ToolboxTheme.colors.background)
+                .padding(ToolboxDimens.ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+        ) {
+            SoundCheckDetails(AudioCheckUiState(hardware = previewHardware, recordSource = "未处理", measure = CheckMeasure(result = previewResult())))
+        }
     }
 }

@@ -1,26 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AudioCheckRoute 的文案。资源名用 audiocheck_ 前缀。 -->
+<!-- 硬件体检「声音」那一栏的文案。资源名用 audiocheck_ 前缀。 -->
 <resources>
     <string name="audiocheck_show_info">查看说明卡</string>
     <string name="audiocheck_info_title">说明卡</string>
     <string name="audiocheck_close_info">关闭说明卡</string>
-    <string name="audiocheck_rationale">测频响需要麦克风把扬声器放出的扫频录回来。只在点了「测频响」的那几秒采集，不录音、不保存。上面的硬件信息不需要这个权限。</string>
+    <string name="audiocheck_rationale">测频响时要用麦克风录下扬声器放出的声音，录完就分析，不保存。下面的麦克风信息不需要这个权限。</string>
 
     <string name="audiocheck_start">测频响</string>
     <string name="audiocheck_stop">停止</string>
 
-    <string name="audiocheck_status_idle">还没测</string>
-    <string name="audiocheck_status_measuring">正在测</string>
-    <string name="audiocheck_status_done">已测</string>
-    <string name="audiocheck_status_not_heard">没录到</string>
-    <string name="audiocheck_clipped">录音削顶</string>
-    <string name="audiocheck_chip_path">扬声器 → 麦克风</string>
+    <string name="audiocheck_clipped">录音削顶了。把音量调低些再测，结果更准。</string>
+    <string name="audiocheck_measuring">正在测，大约 6\u00A0秒</string>
 
     <string name="audiocheck_unit_khz">kHz</string>
     <string name="audiocheck_hero_description">可用上限 %1$s\u00A0kHz</string>
     <string name="audiocheck_hero_description_missing">可用上限：还没有读数</string>
-    <string name="audiocheck_hero_caption">比中频低不超过 20\u00A0dB 的频率至少到这里</string>
-    <string name="audiocheck_ungated">。这次没能把失真和别的响声分出去，高频读数可能偏高。安静些再测一次。</string>
+    <string name="audiocheck_hero_caption">放得出、也录得到，至少到这个频率</string>
+    <string name="audiocheck_not_measured">还没测过</string>
+    <string name="audiocheck_ungated">这次没能把失真和别的响声分出去，高频读数可能偏高。安静些再测。</string>
     <string name="audiocheck_not_heard">没录到扫频。把媒体音量调到一半以上，周围安静些再测。</string>
     <string name="audiocheck_volume_zero">媒体音量是 0，放不出声。调大再测。</string>
     <string name="audiocheck_route_changed">声音改从%1$s出去了，这次没测完。</string>
@@ -32,9 +29,12 @@
     <string name="audiocheck_axis_mid">2.2k</string>
     <string name="audiocheck_axis_high">22k</string>
 
-    <string name="audiocheck_card_mics">内置麦克风</string>
-    <string name="audiocheck_card_near_ultrasound">近超声\n%1$s–\u200B%2$s\u00A0kHz</string>
-    <string name="audiocheck_card_high">高频 8–16\u00A0kHz</string>
+    <string name="audiocheck_card_near_ultrasound">近超声</string>
+    <string name="audiocheck_card_high">高频</string>
+    <string name="audiocheck_details">声学参数</string>
+    <string name="audiocheck_details_back">返回声音</string>
+    <string name="audiocheck_key_high_level">高频 8–16\u00A0kHz</string>
+    <string name="audiocheck_key_near_level">近超声 %1$s–%2$s\u00A0kHz</string>
     <string name="audiocheck_grade_ok">能用</string>
     <string name="audiocheck_grade_weak">偏弱</string>
     <string name="audiocheck_grade_none">基本没有</string>
@@ -60,6 +60,11 @@
     <string name="audiocheck_vendor_missing">厂商未提供</string>
 
     <string name="audiocheck_mic_title">麦克风 %1$d · %2$s</string>
+    <string name="audiocheck_mic_name">麦克风\u00A0%1$d</string>
+    <string name="audiocheck_mic_no_place">厂商没给位置</string>
+    <string name="audiocheck_side_top">顶部</string>
+    <string name="audiocheck_side_middle">中部</string>
+    <string name="audiocheck_side_bottom">底部</string>
     <string name="audiocheck_mics_more">只列出前 %1$d 颗，系统一共给了 %2$d 颗。</string>
     <string name="audiocheck_no_mic_list">系统没有给出麦克风清单。</string>
     <string name="audiocheck_key_location">位置</string>
@@ -93,7 +98,7 @@
     <string name="audiocheck_mic_stream_error">录音中途断了。</string>
     <string name="audiocheck_mic_retry">重试</string>
 
-    <string name="audiocheck_usage">点「测频响」，先静一会儿听环境声，再放约 4 秒的扫频、同时录回来，大约 6 秒出结果。近超声和高频两格是相对 1–4\u00A0kHz 中频的电平。</string>
+    <string name="audiocheck_usage">点「测频响」，先静一会儿听环境声，再放约 4 秒的扫频、同时录回来，大约 6 秒出结果。高频和近超声按比 1–4\u00A0kHz 的中频低多少分档。</string>
     <string name="audiocheck_limit">曲线是扬声器、机身、房间和麦克风合在一起的响应，分不出是哪一个的问题，也不是校准过的测量。录音用的是系统默认的那颗麦克风，不一定离扬声器最近。把手机平放在桌上、离墙远一点、保持安静，结果更稳定。</string>
     <string name="audiocheck_caution">测量时会放大约 4 秒从低到高的扫频声，有点刺耳。</string>
 

@@ -398,6 +398,22 @@ object ResponseMath {
         return segments
     }
 
+    /** 点画在频段中心，离图的两边还差半个频段：头尾的频段有效时平着接到边上。 */
+    fun reachEdges(segments: List<List<Pair<Float, Float>>>): List<List<Pair<Float, Float>>> {
+        val first = segments.firstOrNull()?.first() ?: return segments
+        val last = segments.last().last()
+        return segments.mapIndexed { i, points ->
+            buildList {
+                if (i == 0 && first.first in 0f..EDGE_GAP) add(0f to first.second)
+                addAll(points)
+                if (i == segments.lastIndex && last.first in 1f - EDGE_GAP..1f) add(1f to last.second)
+            }
+        }
+    }
+
+    /** 离边这么近算是头一个、最后一个频段（图宽的比例）。 */
+    private const val EDGE_GAP = 0.04f
+
     /** 中位数（偶数个取中间两个的平均）。 */
     fun median(values: List<Double>): Double {
         val sorted = values.sorted()
