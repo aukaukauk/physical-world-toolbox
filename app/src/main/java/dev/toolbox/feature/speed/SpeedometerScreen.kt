@@ -34,6 +34,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -74,6 +75,7 @@ fun SpeedometerRoute(nav: AppNavigator) {
             gnssPresent = it.hardware.has(Hardware.GNSS),
             records = { it.records },
             appScope = it.appScope,
+            options = it.options.of(ToolId.SPEEDOMETER),
         )
     }
     val state by vm.state.collectAsStateWhenSettled()

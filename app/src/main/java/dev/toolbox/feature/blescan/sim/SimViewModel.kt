@@ -9,6 +9,11 @@ import dev.toolbox.core.bleperipheral.HostKey
 import dev.toolbox.core.bleperipheral.HostState
 import dev.toolbox.core.bleperipheral.HostStats
 import dev.toolbox.core.bleperipheral.PeripheralAdvertiser
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.flag
+import dev.toolbox.core.settings.put
 import dev.toolbox.feature.blescan.link.appendTrace
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -32,9 +37,19 @@ class SimViewModel(
     present: Boolean,
     private val bluetoothOn: () -> Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    private val mutableState = MutableStateFlow(SimUiState(present = present, bluetoothOn = present && bluetoothOn()))
+    private val mutableState = MutableStateFlow(
+        SimUiState(
+            present = present,
+            bluetoothOn = present && bluetoothOn(),
+            config = SimConfig(
+                kind = options.choice(OptionKey.SIM_KIND, SimKind.HEART),
+                withName = options.flag(OptionKey.SIM_NAME, false),
+            ),
+        ),
+    )
     val state: StateFlow<SimUiState> = mutableState.asStateFlow()
 
     private var permissionReady = false
@@ -151,6 +166,7 @@ class SimViewModel(
     fun setKind(kind: SimKind) {
         if (kind == mutableState.value.config.kind) return
         change { it.copy(kind = kind) }
+        options.put(OptionKey.SIM_KIND, kind)
     }
 
     fun stepHeart(delta: Int) = change { it.copy(heartRate = (it.heartRate + delta).coerceIn(HEART_RANGE)) }
@@ -161,7 +177,10 @@ class SimViewModel(
 
     fun stepHumidity(delta: Int) = change { it.copy(humidity = (it.humidity + delta).coerceIn(PERCENT_RANGE)) }
 
-    fun setWithName(value: Boolean) = change { it.copy(withName = value) }
+    fun setWithName(value: Boolean) {
+        change { it.copy(withName = value) }
+        options.put(OptionKey.SIM_NAME, value)
+    }
 
     fun select(index: Int) = mutableState.update { it.copy(selected = index) }
 

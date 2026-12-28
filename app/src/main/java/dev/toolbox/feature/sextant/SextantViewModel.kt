@@ -6,6 +6,10 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroVectorState
 import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SmoothedFrame
@@ -86,6 +90,7 @@ class SextantViewModel(
     sources: DataSources,
     private val locate: suspend () -> Double? = { sources.location.currentApproximate()?.latitude },
     private val now: () -> Long = System::currentTimeMillis,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val sensorKind: SextantSensor = when {
@@ -108,7 +113,13 @@ class SextantViewModel(
         val referenceLatitude: Float? = null,
     )
 
-    private val controls = MutableStateFlow(Controls(declination = SextantMath.sunDeclination(now())))
+    private val controls = MutableStateFlow(
+        Controls(
+            target = options.choice(OptionKey.TARGET, SextantTarget.POLARIS),
+            sunSide = options.choice(OptionKey.SIDE, SunSide.SOUTH),
+            declination = SextantMath.sunDeclination(now()),
+        ),
+    )
     private val buffer = GravityBuffer()
     private var locateJob: Job? = null
 
@@ -133,15 +144,22 @@ class SextantViewModel(
             if (g != null) lastGravity = g
             val live = g?.let { SextantMath.altitude(it, c.target) }?.let(steadyText::apply)
             SextantUiState(sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
-        }.stateInScreen(viewModelScope, SextantUiState(sensor = sensorKind, declination = controls.value.declination))
+        }.stateInScreen(
+            viewModelScope,
+            controls.value.let { SextantUiState(sensor = sensorKind, target = it.target, sunSide = it.sunSide, declination = it.declination) },
+        )
 
     /** 换天体。两种瞄准方式不一样，记下的仰角作废。 */
-    fun selectTarget(target: SextantTarget) = controls.update {
-        if (it.target == target) it else it.copy(target = target, recorded = null)
+    fun selectTarget(target: SextantTarget) {
+        controls.update { if (it.target == target) it else it.copy(target = target, recorded = null) }
+        options.put(OptionKey.TARGET, target)
     }
 
     /** 正午太阳在南边还是北边。记下的仰角照样有效，只是换一个公式。 */
-    fun selectSunSide(side: SunSide) = controls.update { it.copy(sunSide = side) }
+    fun selectSunSide(side: SunSide) {
+        controls.update { it.copy(sunSide = side) }
+        options.put(OptionKey.SIDE, side)
+    }
 
     /**
      * 主按钮：记下仰角；已经记了再按是重测。

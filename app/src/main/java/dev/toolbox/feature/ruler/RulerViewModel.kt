@@ -2,6 +2,10 @@ package dev.toolbox.feature.ruler
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +60,7 @@ data class RulerUiState(
 class RulerViewModel(
     private val store: RulerCalibrationStore,
     io: CoroutineDispatcher = Dispatchers.IO,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private data class Controls(
@@ -69,7 +74,7 @@ class RulerViewModel(
 
     /** 存着的校准，按屏幕的键；还没读出来时为 null。 */
     private val calibrations = MutableStateFlow<Map<String, Float>?>(null)
-    private val controls = MutableStateFlow(Controls())
+    private val controls = MutableStateFlow(Controls(unit = options.choice(OptionKey.UNIT, RulerUnit.MM)))
 
     init {
         viewModelScope.launch(io) {
@@ -87,14 +92,17 @@ class RulerViewModel(
                 scale = if (d != null && c != null) RulerMath.scaleFor(d, c[d.key]) else null,
                 calibration = k.calibration,
             )
-        }.stateInScreen(viewModelScope, RulerUiState())
+        }.stateInScreen(viewModelScope, RulerUiState(unit = controls.value.unit))
 
     /** 页面拿到的屏幕信息（进入时、换屏或换分辨率时）。 */
     fun onDisplay(info: RulerDisplay) {
         display.value = info
     }
 
-    fun selectUnit(unit: RulerUnit) = controls.update { it.copy(unit = unit) }
+    fun selectUnit(unit: RulerUnit) {
+        controls.update { it.copy(unit = unit) }
+        options.put(OptionKey.UNIT, unit)
+    }
 
     /** 移动测量横线（锁定时不动）。 */
     fun setCursor(mm: Float) {

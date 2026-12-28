@@ -41,6 +41,7 @@ class AppPreferencesTest {
         settings.update { it.copy(highContrast = true) }
         settings.update { it.copy(haptics = false) }
         settings.update { it.copy(reducedMotion = true) }
-        assertEquals(AppPreferences(highContrast = true, haptics = false, reducedMotion = true), settings.preferences.value)
+        settings.update { it.copy(rememberOptions = false) }
+        assertEquals(AppPreferences(highContrast = true, haptics = false, reducedMotion = true, rememberOptions = false), settings.preferences.value)
     }
 }

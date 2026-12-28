@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -81,7 +82,7 @@ import kotlin.math.roundToInt
 @Composable
 fun RulerRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
-    val vm = appViewModel { RulerViewModel(PreferencesRulerCalibrationStore(appContext)) }
+    val vm = appViewModel { RulerViewModel(PreferencesRulerCalibrationStore(appContext), options = it.options.of(ToolId.RULER)) }
     val state by vm.state.collectAsStateWithLifecycle()
     val display = rememberRulerDisplay()
     LaunchedEffect(vm, display) { vm.onDisplay(display) }

@@ -2,6 +2,11 @@ package dev.toolbox.feature.pitch
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -67,11 +72,15 @@ internal class PitchUpdate(val output: PitchOutput?, val history: PitchHistorySn
  * 「清空」清掉曲线和统计，暂停着的读数也一起清掉。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class PitchViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
+class PitchViewModel(
+    private val microphone: MicrophoneSource?,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
     private val active = MutableStateFlow(false)
     private val paused = MutableStateFlow(false)
-    private val referenceIndex = MutableStateFlow(0)
-    private val view = MutableStateFlow(PitchView.DEVIATION)
+    private val referenceIndex =
+        MutableStateFlow(options.int(OptionKey.REFERENCE, default = 0, range = PitchMath.REFERENCE_OPTIONS_HZ.indices))
+    private val view = MutableStateFlow(options.choice(OptionKey.VIEW, PitchView.DEVIATION))
     private val clears = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /** 曲线和统计。分析线程和「清空」都会碰它，进出都先锁住。 */
@@ -93,11 +102,14 @@ class PitchViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
 
     /** 选参考音高（A4 = 440 / 442 Hz）。 */
     fun selectReference(index: Int) {
-        if (index in PitchMath.REFERENCE_OPTIONS_HZ.indices) referenceIndex.value = index
+        if (index !in PitchMath.REFERENCE_OPTIONS_HZ.indices) return
+        referenceIndex.value = index
+        options.put(OptionKey.REFERENCE, index)
     }
 
     fun selectView(value: PitchView) {
         view.value = value
+        options.put(OptionKey.VIEW, value)
     }
 
     fun togglePause() {
@@ -153,7 +165,7 @@ class PitchViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
         combine(view, referenceIndex, ::Pair),
         paused,
     ) { update, status, (view, reference), p -> reducer.reduce(update, status, view, reference, p) }
-        .stateInScreen(viewModelScope, PitchUiState())
+        .stateInScreen(viewModelScope, PitchUiState(view = view.value, referenceIndex = referenceIndex.value))
 }
 
 /**

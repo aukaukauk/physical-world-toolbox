@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.settings.AppSettings
+import dev.toolbox.core.settings.ToolOptionStore
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.stateInScreen
@@ -21,6 +22,7 @@ class SettingsViewModel(
     catalog: ToolCatalog,
     sources: DataSources,
     private val settings: AppSettings,
+    private val options: ToolOptionStore,
 ) : ViewModel() {
     private val tiles = LiveTile.available(LiveReadings.present(sources))
 
@@ -28,12 +30,17 @@ class SettingsViewModel(
         .map { SettingsUiState.of(it, catalog, sources.hardware, tiles) }
         .stateInScreen(viewModelScope, SettingsUiState.of(settings.preferences.value, catalog, sources.hardware, tiles))
 
+    /** 关掉时把记下的都忘掉，再打开从头记起。 */
+    fun setRememberOptions(on: Boolean) {
+        settings.update { it.copy(rememberOptions = on) }
+        if (!on) options.clear()
+    }
+
     fun setHaptics(on: Boolean) = settings.update { it.copy(haptics = on) }
 
     fun setHighContrast(on: Boolean) = settings.update { it.copy(highContrast = on) }
 
     fun setReducedMotion(on: Boolean) = settings.update { it.copy(reducedMotion = on) }
-
 }
 
 /** 「显示的工具」。 */

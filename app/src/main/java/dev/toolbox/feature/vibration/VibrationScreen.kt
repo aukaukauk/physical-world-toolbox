@@ -31,6 +31,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
@@ -62,7 +63,9 @@ import kotlin.math.roundToInt
 /** 振动频谱 / 转速入口。签名固定，导航图直接调用。 */
 @Composable
 fun VibrationRoute(nav: AppNavigator) {
-    val vm = appViewModel { VibrationViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
+    val vm = appViewModel {
+        VibrationViewModel(it.sources, records = { it.records }, appScope = it.appScope, options = it.options.of(ToolId.VIBRATION_SPECTRUM))
+    }
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：录制停止并保存（加速度计这时也注销了）

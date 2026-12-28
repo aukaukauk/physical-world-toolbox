@@ -26,8 +26,9 @@ class DiceRoller(
     private val secureRandom: (bound: Int) -> Int,
     private val animationRandom: (bound: Int) -> Int,
     private val onSettled: () -> Unit = {},
+    initial: DiceSession = DiceSession(),
 ) {
-    private val _session = MutableStateFlow(DiceSession())
+    private val _session = MutableStateFlow(initial)
     val session: StateFlow<DiceSession> = _session.asStateFlow()
 
     // 不重放：没人收（页面在后台）时出的结果直接丢掉，回到前台不补一下触感

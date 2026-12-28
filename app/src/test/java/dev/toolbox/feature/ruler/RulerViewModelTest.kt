@@ -1,5 +1,6 @@
 package dev.toolbox.feature.ruler
 
+import dev.toolbox.core.settings.MemoryToolOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -45,6 +46,14 @@ class RulerViewModelTest {
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         vm.onDisplay(display)
         return vm
+    }
+
+    @Test
+    fun `opens in the unit used last time`() = runTest(dispatcher) {
+        val options = MemoryToolOptions()
+        RulerViewModel(MemoryStore(), io = dispatcher, options = options).selectUnit(RulerUnit.entries.last())
+        // 还没有人订阅时的第一份状态就要对，转场里画的是它
+        assertEquals(RulerUnit.entries.last(), RulerViewModel(MemoryStore(), io = dispatcher, options = options).state.value.unit)
     }
 
     @Test

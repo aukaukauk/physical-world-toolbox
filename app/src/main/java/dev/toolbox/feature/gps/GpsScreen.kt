@@ -62,7 +62,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** GPS 入口。签名固定，导航图直接调用。 */
 @Composable
 fun GpsRoute(nav: AppNavigator) {
-    val vm = appViewModel { GpsViewModel(it.sources.gnssStatus, it.sources.location) }
+    val vm = appViewModel { GpsViewModel(it.sources.gnssStatus, it.sources.location, options = it.options.of(ToolId.GPS)) }
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

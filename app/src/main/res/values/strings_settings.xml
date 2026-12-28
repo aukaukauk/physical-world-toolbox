@@ -2,6 +2,7 @@
 <!-- 设置页和它的几个子页。归 feature/settings 的作者所有。 -->
 <resources>
     <string name="settings_title">设置</string>
+    <string name="settings_remember_options">记住上次的选项</string>
     <string name="settings_home_tiles">首页读数</string>
     <string name="settings_home_tiles_separator">、</string>
     <string name="settings_tools">显示的工具</string>

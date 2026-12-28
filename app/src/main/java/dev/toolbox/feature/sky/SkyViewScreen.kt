@@ -20,6 +20,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -61,6 +62,7 @@ fun SkyViewRoute(nav: AppNavigator) {
             records = { it.records },
             appScope = it.appScope,
             measurements = it.sources.gnssMeasurements,
+            options = it.options.of(ToolId.SKY_VIEW),
         )
     }
     // 页面展开完才订阅卫星状态：转场里是完整的版式（空天空图、「—」），不在容器变换中间重组
@@ -84,6 +86,8 @@ fun SkyViewRoute(nav: AppNavigator) {
         onDismissRecording = vm::dismissRecording,
         integrity = integrity,
         onResetIntegrity = vm::resetIntegrity,
+        initialPerspective = vm.initialPerspective,
+        onPerspective = vm::savePerspective,
     )
 }
 
@@ -95,7 +99,7 @@ fun SkyViewRoute(nav: AppNavigator) {
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  * @param integrity 「信号环境」的状态；[onResetIntegrity] 重新记录正常值。
- * @param initialPerspective 打开时是哪种看法，[initialFilter] 只看哪个星座。筛选只管显示，录制照样录全部。
+ * @param initialPerspective 打开时是哪种看法，换了以后 [onPerspective] 记下来；[initialFilter] 只看哪个星座。筛选只管显示，录制照样录全部。
  */
 @Composable
 fun SkyViewScreen(
@@ -111,6 +115,7 @@ fun SkyViewScreen(
     integrity: IntegrityUiState = IntegrityUiState(),
     onResetIntegrity: () -> Unit = {},
     initialPerspective: SkyPerspective = SkyPerspective.SKY,
+    onPerspective: (SkyPerspective) -> Unit = {},
     initialFilter: Constellation? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -180,7 +185,10 @@ fun SkyViewScreen(
                     integrity = integrity,
                     onIntegrity = { showIntegrity = true },
                     perspective = perspective,
-                    onPerspective = { perspective = it },
+                    onPerspective = {
+                        perspective = it
+                        onPerspective(it)
+                    },
                     only = only,
                     onFilter = { only = it },
                 )

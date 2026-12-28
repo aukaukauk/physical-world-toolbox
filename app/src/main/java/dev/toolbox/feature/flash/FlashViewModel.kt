@@ -9,6 +9,12 @@ import dev.toolbox.core.camera.TorchFailure
 import dev.toolbox.core.camera.TorchResult
 import dev.toolbox.core.camera.periodicEdges
 import dev.toolbox.core.camera.runLightEdges
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.doubleOrNull
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,13 +107,22 @@ data class FlashUiState(
 class FlashViewModel(
     context: Context,
     private val confirmStore: StrobeConfirmStore = PreferencesStrobeConfirmStore(context),
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     private val torch = TorchController(context.applicationContext).also { it.start() }
 
     private val _state = MutableStateFlow(
-        FlashUiState(hasFlash = torch.hasFlash, source = if (torch.hasFlash) FlashSource.LAMP else FlashSource.SCREEN),
+        FlashUiState(
+            hasFlash = torch.hasFlash,
+            source = if (torch.hasFlash) options.choice(OptionKey.SOURCE, FlashSource.LAMP) else FlashSource.SCREEN,
+            mode = options.choice(OptionKey.MODE, FlashMode.STROBE),
+            speed = options.int(OptionKey.SPEED, default = 1, range = FlashUiState.SPEEDS_WPM.indices),
+        ).let { it.withHz(options.doubleOrNull(OptionKey.HZ) ?: it.hz) },
     )
+
+    /** 上次的频率。屏幕能闪多快要等刷新率报上来才知道，那时再按它夹一次；用过或用户改过就清掉。 */
+    private var savedHz: Double? = options.doubleOrNull(OptionKey.HZ)
     val state: StateFlow<FlashUiState> = _state.asStateFlow()
 
     private val _lit = MutableStateFlow(false)
@@ -147,30 +162,38 @@ class FlashViewModel(
     }
 
     fun setRefreshRate(hz: Float) {
-        if (hz > 1f) _state.update { it.copy(refreshHz = hz.toDouble()).withHz(it.hz) }
+        if (hz <= 1f) return
+        val wanted = savedHz
+        savedHz = null
+        _state.update { it.copy(refreshHz = hz.toDouble()).withHz(wanted ?: it.hz) }
     }
 
     fun selectMode(mode: FlashMode) {
         if (mode == _state.value.mode) return
         stop()
         _state.update { it.copy(mode = mode, failure = null) }
+        options.put(OptionKey.MODE, mode)
     }
 
     fun selectSource(source: FlashSource) {
         if (source == _state.value.source || source == FlashSource.LAMP && !torch.hasFlash) return
         stop()
         _state.update { it.copy(source = source, failure = null).withHz(it.hz) }
+        options.put(OptionKey.SOURCE, source)
     }
 
     fun setHz(hz: Double) {
         val before = _state.value.hz
+        savedHz = null
         _state.update { it.withHz(hz) }
+        options.put(OptionKey.HZ, _state.value.hz)
         if (_state.value.hz != before) restartSoon()
     }
 
     fun selectSpeed(index: Int) {
         if (index == _state.value.speed || index !in FlashUiState.SPEEDS_WPM.indices) return
         _state.update { it.copy(speed = index) }
+        options.put(OptionKey.SPEED, index)
         restartSoon()
     }
 

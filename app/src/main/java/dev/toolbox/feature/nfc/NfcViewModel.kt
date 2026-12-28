@@ -10,6 +10,10 @@ import dev.toolbox.core.nfc.PasswordResult
 import dev.toolbox.core.nfc.emv.EmvResult
 import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.nfc.hce.HcePort
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -234,15 +238,25 @@ class NfcController(
 }
 
 /** NFC 页的 ViewModel：读写和内容各一个控制器。读到的卡号、填的密码等随 ViewModel 一起清掉。 */
-class NfcViewModel(hub: HceHub) : ViewModel() {
+class NfcViewModel(
+    hub: HceHub,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
     private val tags = NfcController(viewModelScope, Dispatchers.IO)
     private val content = TagContentController(hub, viewModelScope)
     val state: StateFlow<NfcUiState> = tags.state
     val contentState: StateFlow<TagContentState> = content.state
 
+    init {
+        // 只换到上次的页签和内容种类；写入、模拟都要再点一次才开始
+        tags.selectMode(options.choice(OptionKey.MODE, NfcMode.READ))
+        content.selectKind(options.choice(OptionKey.KIND, ContentKind.URI))
+    }
+
     fun selectMode(mode: NfcMode) {
         if (mode != NfcMode.EMULATE) content.stop()
         tags.selectMode(mode)
+        options.put(OptionKey.MODE, mode)
     }
 
     fun onTag(tag: NfcTagHandle) = tags.onTag(tag)
@@ -256,7 +270,11 @@ class NfcViewModel(hub: HceHub) : ViewModel() {
     }
 
     // 内容真的变了才取消等着的写入：输入框重建时会把同样的内容再推一次
-    fun selectKind(kind: ContentKind) = edit { content.selectKind(kind) }
+    fun selectKind(kind: ContentKind) {
+        edit { content.selectKind(kind) }
+        options.put(OptionKey.KIND, kind)
+    }
+
     fun setInput(input: ContentInput, value: String) = edit { content.setInput(input, value) }
 
     private inline fun edit(change: () -> Unit) {

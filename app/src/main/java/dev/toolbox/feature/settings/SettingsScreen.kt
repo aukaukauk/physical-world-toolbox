@@ -27,13 +27,14 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 设置页入口。首页右上角的齿轮打开这一页。 */
 @Composable
 fun SettingsRoute(nav: AppNavigator) {
-    val vm = appViewModel { SettingsViewModel(it.catalog, it.sources, it.settings) }
+    val vm = appViewModel { SettingsViewModel(it.catalog, it.sources, it.settings, it.options) }
     val state by vm.state.collectAsStateWithLifecycle()
     SettingsScreen(
         state = state,
         onBack = nav::back,
         onHomeTiles = { nav.openHomeTiles(0) },
         onTools = nav::openVisibleTools,
+        onRememberOptions = vm::setRememberOptions,
         onHaptics = vm::setHaptics,
         onHighContrast = vm::setHighContrast,
         onReducedMotion = vm::setReducedMotion,
@@ -42,13 +43,14 @@ fun SettingsRoute(nav: AppNavigator) {
     )
 }
 
-/** 设置页：首页显示什么、无障碍、关于，一屏放下。 */
+/** 设置页：记不记选项、首页显示什么、无障碍、关于，一屏放下。 */
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
     onBack: () -> Unit,
     onHomeTiles: () -> Unit,
     onTools: () -> Unit,
+    onRememberOptions: (Boolean) -> Unit,
     onHaptics: (Boolean) -> Unit,
     onHighContrast: (Boolean) -> Unit,
     onReducedMotion: (Boolean) -> Unit,
@@ -64,6 +66,7 @@ fun SettingsScreen(
         modifier = modifier,
     ) {
         SettingGroup {
+            SwitchRow(stringResource(R.string.settings_remember_options), preferences.rememberOptions, onRememberOptions)
             if (state.homeTiles.isNotEmpty()) {
                 LinkRow(
                     title = stringResource(R.string.settings_home_tiles),
@@ -104,8 +107,8 @@ private fun PreviewSettings(preferences: AppPreferences) = ToolboxTheme(
 ) {
     SettingsScreen(
         state = SettingsUiState.of(preferences, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-        onBack = {}, onHomeTiles = {}, onTools = {}, onHaptics = {}, onHighContrast = {}, onReducedMotion = {},
-        onCheckup = {}, onLicenses = {},
+        onBack = {}, onHomeTiles = {}, onTools = {}, onRememberOptions = {}, onHaptics = {}, onHighContrast = {},
+        onReducedMotion = {}, onCheckup = {}, onLicenses = {},
     )
 }
 

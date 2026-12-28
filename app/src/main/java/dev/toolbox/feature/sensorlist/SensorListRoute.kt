@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
 
@@ -20,7 +21,9 @@ import dev.toolbox.core.nav.AppNavigator
 fun SensorListRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val appContext = context.applicationContext
-    val vm = appViewModel { SensorListViewModel(it.hardware, appContext.getSystemService(SensorManager::class.java)) }
+    val vm = appViewModel {
+        SensorListViewModel(it.hardware, appContext.getSystemService(SensorManager::class.java), it.options.of(ToolId.SENSOR_LIST))
+    }
     val items by vm.items.collectAsStateWithLifecycle()
     val options by vm.options.collectAsStateWithLifecycle()
     val export by vm.export.collectAsStateWithLifecycle()

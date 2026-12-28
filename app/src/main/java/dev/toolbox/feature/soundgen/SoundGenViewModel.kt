@@ -14,6 +14,12 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.doubleOrNull
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.stateInScreen
 import java.io.File
 import java.io.IOException
@@ -84,12 +90,15 @@ data class SweepPosition(val hz: Double, val progress: Float)
  * 不需要正在播放，也不影响正在播放的那个。写好后经 [shareRequests] 让页面打开系统分享面板。
  * 写的过程中再点一次就取消；页面关掉（[onCleared]，`viewModelScope` 取消）也取消。取消、出错时删掉没写完的文件。
  */
-class SoundGenViewModel(context: Context) : ViewModel() {
+class SoundGenViewModel(
+    context: Context,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
     private val appContext = context.applicationContext
     private val output = AudioOutput(context)
     private val generator = SoundGenerator(output.sampleRate)
-    private val settings = MutableStateFlow(SoundSettings())
+    private val settings = MutableStateFlow(savedSettings())
     private val export = MutableStateFlow<WavExportState>(WavExportState.Idle)
     private var exportJob: Job? = null
 
@@ -108,7 +117,7 @@ class SoundGenViewModel(context: Context) : ViewModel() {
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
             export = ex,
         )
-    }.stateInScreen(viewModelScope, SoundGenUiState())
+    }.stateInScreen(viewModelScope, SoundGenUiState(settings.value))
 
     /** 播放 / 停止。 */
     fun toggle() {
@@ -141,8 +150,33 @@ class SoundGenViewModel(context: Context) : ViewModel() {
 
     fun setLevel(db: Int) = change { it.copy(levelDb = db.coerceIn(AudioLevel.MIN_DB, AudioLevel.MAX_DB)) }
 
+    /** 音量不记：一打开就很响会吓人。 */
+    private fun savedSettings(): SoundSettings {
+        val default = SoundSettings()
+        return default.copy(
+            mode = options.choice(OptionKey.MODE, default.mode),
+            hz = options.doubleOrNull(OptionKey.HZ)?.let(ToneMath::clamp) ?: default.hz,
+            waveform = options.choice(OptionKey.WAVEFORM, default.waveform),
+            sweep = SweepSettings(
+                mode = options.choice(OptionKey.SWEEP_MODE, default.sweep.mode),
+                seconds = options.int(OptionKey.SWEEP_SECONDS, default.sweep.seconds, SweepMath.MIN_SECONDS..SweepMath.MAX_SECONDS),
+            ),
+            noise = options.choice(OptionKey.NOISE, default.noise),
+        )
+    }
+
+    private fun save(s: SoundSettings) {
+        options.put(OptionKey.MODE, s.mode)
+        options.put(OptionKey.HZ, s.hz)
+        options.put(OptionKey.WAVEFORM, s.waveform)
+        options.put(OptionKey.SWEEP_MODE, s.sweep.mode)
+        options.put(OptionKey.SWEEP_SECONDS, s.sweep.seconds)
+        options.put(OptionKey.NOISE, s.noise)
+    }
+
     private fun change(edit: (SoundSettings) -> SoundSettings) {
         val next = settings.updateAndGet(edit)
+        save(next)
         generator.apply(next)
         output.gain = AudioLevel.dbToGain(next.levelDb.toDouble())
         settingsChanged()

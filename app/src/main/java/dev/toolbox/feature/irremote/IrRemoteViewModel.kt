@@ -5,7 +5,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
+import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.feature.irlibrary.LibrarySignal
 import dev.toolbox.feature.irlibrary.SignalBody
 import dev.toolbox.feature.irlibrary.cleanSignalName
@@ -104,12 +109,24 @@ data class IrRemoteUiState(
  * 红外发射的「手动」来源。发射走 [IrTransmitter]（`TRANSMIT_IR` 是普通权限，不用运行时申请），
  * 排进一个串行队列（[SerialQueue]），一次只发一个。页面离开、退到后台时页面调用 [stopAll]。
  */
-class IrRemoteViewModel(context: Context) : ViewModel() {
+class IrRemoteViewModel(
+    context: Context,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
     private val transmitter = IrTransmitter(context.applicationContext)
 
     private val _state = MutableStateFlow(
-        IrRemoteUiState(hasEmitter = transmitter.hasEmitter, carrierRanges = transmitter.carrierRanges),
+        IrRemoteUiState(
+            hasEmitter = transmitter.hasEmitter,
+            carrierRanges = transmitter.carrierRanges,
+            mode = if (savedSource() == CodeSource.FILE) IrMode.LIBRARY else IrMode.CUSTOM,
+            pronto = savedSource() == CodeSource.PRONTO,
+            custom = CustomCodeInput(
+                protocol = options.choice(OptionKey.PROTOCOL, IrProtocol.NEC),
+                base = options.choice(OptionKey.BASE, NumberBase.HEX),
+            ),
+        ),
     )
     val state: StateFlow<IrRemoteUiState> = _state.asStateFlow()
 
@@ -119,7 +136,16 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
     private val queue = SerialQueue<IrPattern>(viewModelScope) { run(it) }
 
     /** 每一块上次用的细分（索尼 15 位、RC6）：换出去再换回来还是它。 */
-    private val lastFormats = mutableMapOf<CodeSource, CustomFormat>()
+    private val lastFormats = CustomFormat.Protocol(_state.value.custom.protocol).let { mutableMapOf<CodeSource, CustomFormat>(CodeSource.of(it) to it) }
+
+    private fun savedSource(): CodeSource = options.choice(OptionKey.SOURCE, CodeSource.NEC)
+
+    private fun saveOptions() {
+        val s = _state.value
+        options.put(OptionKey.SOURCE, s.source)
+        options.put(OptionKey.PROTOCOL, s.custom.protocol)
+        options.put(OptionKey.BASE, s.custom.base)
+    }
 
     /** 点了六块里的一块。 */
     fun selectSource(source: CodeSource) {
@@ -127,6 +153,7 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
         selectMode(if (source == CodeSource.FILE) IrMode.LIBRARY else IrMode.CUSTOM)
         val format = lastFormats[source] ?: source.formats.firstOrNull()
         if (format != null) selectFormat(format)
+        saveOptions()
     }
 
     private fun selectMode(mode: IrMode) {
@@ -143,9 +170,13 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
                 is CustomFormat.Protocol -> it.copy(pronto = false, custom = it.custom.copy(protocol = format.protocol))
             }
         }
+        saveOptions()
     }
 
-    fun selectBase(base: NumberBase) = _state.update { it.copy(custom = it.custom.withBase(base)) }
+    fun selectBase(base: NumberBase) {
+        _state.update { it.copy(custom = it.custom.withBase(base)) }
+        saveOptions()
+    }
 
     fun setAddress(text: String) = _state.update { it.copy(custom = it.custom.copy(address = text)) }
 

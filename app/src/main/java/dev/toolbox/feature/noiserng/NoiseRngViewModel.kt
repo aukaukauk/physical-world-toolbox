@@ -3,6 +3,11 @@ package dev.toolbox.feature.noiserng
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.int
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
@@ -11,6 +16,8 @@ import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
+import java.security.SecureRandom
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,8 +38,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.security.SecureRandom
-import kotlin.math.roundToInt
 
 /** 麦克风：读数、状态、打不开后重试。 */
 class MicInput(val readings: Flow<AudioFrame>, val status: StateFlow<MicStatus>, val retry: () -> Unit)
@@ -306,6 +311,7 @@ class NoiseRngViewModel(
     private val sensors: Map<NoiseSource, SensorInput>,
     secureRandom: SecureRandom = SecureRandom(),
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
     /** 引擎只在这上面碰：引擎的方法都不挂起，同一个单线程调度器上的调用天然串行，不用锁。 */
     private val engineContext = Dispatchers.Default.limitedParallelism(1, "noiserng-engine")
@@ -321,7 +327,17 @@ class NoiseRngViewModel(
         onDraw = { draws.value = it },
     )
 
-    private val settings = MutableStateFlow(NoiseSettings())
+    private val settings = MutableStateFlow(
+        NoiseSettings().let {
+            it.copy(
+                mode = options.choice(OptionKey.MODE, it.mode),
+                diceKind = options.int(OptionKey.KIND, it.diceKind, DICE_FACES.indices),
+                diceCount = options.int(OptionKey.COUNT, it.diceCount, 1..NoiseParams.DICE_MAX),
+                hexSize = options.int(OptionKey.HEX_SIZE, it.hexSize, HEX_SIZES.indices),
+                view = options.choice(OptionKey.VIEW, it.view),
+            )
+        },
+    )
 
     /** 用户在本页点了「使用麦克风」。默认关：已授权也要点一次。 */
     private val micWanted = MutableStateFlow(false)
@@ -379,7 +395,7 @@ class NoiseRngViewModel(
         viewModelScope,
         NoiseRngReducer.reduce(
             NoiseSnapshot.initial(engine.present),
-            NoiseSettings(),
+            settings.value,
             DrawState.EMPTY,
             MicControl(mic != null, wanted = false, permitted = false, status = MicStatus.Idle),
             sensors.keys.associateWith { SensorStatus.Idle },
@@ -390,15 +406,18 @@ class NoiseRngViewModel(
     fun setMode(index: Int) {
         val mode = NoiseMode.entries.getOrNull(index) ?: return
         settings.update { it.copy(mode = mode) }
+        options.put(OptionKey.MODE, mode)
     }
 
     fun setDiceKind(index: Int) {
         if (index !in DICE_FACES.indices) return
         settings.update { it.copy(diceKind = index) }
+        options.put(OptionKey.KIND, index)
     }
 
-    fun changeDiceCount(delta: Int) = settings.update {
-        it.copy(diceCount = (it.diceCount + delta).coerceIn(1, NoiseParams.DICE_MAX))
+    fun changeDiceCount(delta: Int) {
+        settings.update { it.copy(diceCount = (it.diceCount + delta).coerceIn(1, NoiseParams.DICE_MAX)) }
+        options.put(OptionKey.COUNT, settings.value.diceCount)
     }
 
     fun setMinText(text: String) = settings.update { it.copy(minText = text) }
@@ -408,6 +427,7 @@ class NoiseRngViewModel(
     fun setHexSize(index: Int) {
         if (index !in HEX_SIZES.indices) return
         settings.update { it.copy(hexSize = index) }
+        options.put(OptionKey.HEX_SIZE, index)
     }
 
     fun setListText(text: String) = settings.update { it.copy(listText = text) }
@@ -415,6 +435,7 @@ class NoiseRngViewModel(
     fun setView(index: Int) {
         val view = BitViewKind.entries.getOrNull(index) ?: return
         settings.update { it.copy(view = view) }
+        options.put(OptionKey.VIEW, view)
     }
 
     fun setViewSource(source: NoiseSource) = settings.update { it.copy(viewSource = source) }

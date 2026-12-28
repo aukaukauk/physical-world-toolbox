@@ -47,6 +47,7 @@ import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecordFormat
@@ -80,7 +81,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SoundGenRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { SoundGenViewModel(context) }
+    val vm = appViewModel { SoundGenViewModel(context, options = it.options.of(ToolId.SOUND_GENERATOR)) }
     val state by vm.state.collectAsStateWhenSettled()
     AudioPageEffects(playing = state.playing, onStop = vm::stop)
 

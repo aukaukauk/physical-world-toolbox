@@ -2,6 +2,10 @@ package dev.toolbox.feature.barcode
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +34,19 @@ data class BarcodeUiState(
 
 /**
  * 没有上游数据源：输入存在 [MutableStateFlow] 里，每变一次在 [compute] 上重新编码（一次几毫秒，不防抖）。
- * 什么都不保存，离开页面即丢。
+ * 填的内容离开页面即丢，只记码的种类和容错级别。
  */
-class BarcodeViewModel(compute: CoroutineDispatcher = Dispatchers.Default) : ViewModel() {
+class BarcodeViewModel(
+    compute: CoroutineDispatcher = Dispatchers.Default,
+    private val options: ToolOptions = ToolOptions.None,
+) : ViewModel() {
 
-    private val inputs = MutableStateFlow(BarcodeInputs())
+    private val inputs = MutableStateFlow(
+        BarcodeInputs(
+            kind = options.choice(OptionKey.KIND, CodeKind.TEXT),
+            level = options.choice(OptionKey.LEVEL, QrLevel.M),
+        ),
+    )
     private val fullscreenRequested = MutableStateFlow(false)
 
     private val encoded = inputs
@@ -46,9 +58,13 @@ class BarcodeViewModel(compute: CoroutineDispatcher = Dispatchers.Default) : Vie
 
     val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { (input, shown, result), full ->
         BarcodeUiState(input, shown, result, fullscreen = full && result !is CodeResult.Invalid)
-    }.stateInScreen(viewModelScope, BarcodeUiState())
+    }.stateInScreen(viewModelScope, BarcodeUiState(inputs.value))
 
-    fun selectKind(kind: CodeKind) = edit { it.copy(kind = kind) }
+    fun selectKind(kind: CodeKind) {
+        options.put(OptionKey.KIND, kind)
+        edit { it.copy(kind = kind) }
+    }
+
     fun setSsid(value: String) = edit { it.copy(ssid = value) }
     fun setPassword(value: String) = edit { it.copy(password = value) }
     fun selectSecurity(value: WifiSecurity) = edit { it.copy(security = value) }
@@ -56,7 +72,11 @@ class BarcodeViewModel(compute: CoroutineDispatcher = Dispatchers.Default) : Vie
     fun setText(value: String) = edit { it.copy(text = value) }
     fun setEan(value: String) = edit { it.copy(ean = BarcodeMath.sanitizeDigits(value)) }
     fun setCode128(value: String) = edit { it.copy(code128 = value) }
-    fun selectLevel(value: QrLevel) = edit { it.copy(level = value) }
+
+    fun selectLevel(value: QrLevel) {
+        options.put(OptionKey.LEVEL, value)
+        edit { it.copy(level = value) }
+    }
 
     /** 只在结果有效时进全屏；内容在全屏期间改不了，所以不用担心中途变无效。 */
     fun setFullscreen(on: Boolean) {

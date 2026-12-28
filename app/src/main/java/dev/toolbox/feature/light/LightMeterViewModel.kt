@@ -14,6 +14,10 @@ import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
@@ -88,6 +92,7 @@ class LightMeterViewModel(
     private val back: LightInput?,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     // 统计和最近一条读数。写（readings、selectSide）和读（build）都在 viewModelScope 的主线程上
@@ -99,7 +104,9 @@ class LightMeterViewModel(
         val trouble: SensorUnavailable? = null,
     )
 
-    private val controls = MutableStateFlow(Controls())
+    private val controls = MutableStateFlow(
+        Controls(side = options.choice(OptionKey.SIDE, LightSide.FRONT).takeIf { input(it) != null } ?: LightSide.FRONT),
+    )
     private val side = controls.map { it.side }.distinctUntilChanged()
 
     private fun now() = SystemClock.elapsedRealtimeNanos()
@@ -123,6 +130,7 @@ class LightMeterViewModel(
     private var lastRecordedStamp = Long.MIN_VALUE
 
     init {
+        tracker.select(controls.value.side, now())
         viewModelScope.launch {
             side.flatMapLatest { input(it)?.status ?: flowOf(SensorStatus.Idle) }.collect { status ->
                 val trouble = (status as? SensorStatus.Unavailable)?.reason
@@ -182,7 +190,7 @@ class LightMeterViewModel(
      */
     val state: StateFlow<LightMeterUiState> =
         combine(merge(smoothed.map { }, frameTicks().map { }).perFrame(), controls) { _, c -> build(c) }
-            .stateInScreen(viewModelScope, build(Controls()))
+            .stateInScreen(viewModelScope, build(controls.value))
 
     /** 压暗只改屏幕亮度，不影响测量和录制。 */
     fun setDimmed(dimmed: Boolean) = controls.update { it.copy(dimmed = dimmed) }
@@ -192,6 +200,7 @@ class LightMeterViewModel(
         if (input(next) == null || recorder.state.value.isActive) return
         tracker.select(next, now())
         controls.update { it.copy(side = next) }
+        options.put(OptionKey.SIDE, next)
     }
 
     private fun input(side: LightSide): LightInput? = when (side) {

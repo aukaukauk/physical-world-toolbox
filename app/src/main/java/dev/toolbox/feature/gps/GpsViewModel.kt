@@ -3,6 +3,10 @@ package dev.toolbox.feature.gps
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.settings.OptionKey
+import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
+import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.GnssLocation
@@ -56,6 +60,7 @@ data class GpsUiState(
 class GpsViewModel(
     private val gnss: GnssStatusSource?,
     private val location: LocationSource,
+    private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
     val gnssPresent: Boolean = gnss != null
@@ -68,7 +73,7 @@ class GpsViewModel(
         val copied: Boolean = false,
     )
 
-    private val controls = MutableStateFlow(Controls())
+    private val controls = MutableStateFlow(Controls(format = options.choice(OptionKey.FORMAT, CoordinateFormat.DECIMAL)))
     private var copiedJob: Job? = null
 
     /** 权限和定位开关都到位后由页面置 true。本机没有卫星定位硬件时始终不打开。 */
@@ -114,7 +119,7 @@ class GpsViewModel(
             c.held?.copy(format = c.format, copied = c.copied) ?: build(session, snapshot, now, c)
         }
             .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, GpsUiState(gnssPresent = gnssPresent))
+            .stateInScreen(viewModelScope, GpsUiState(gnssPresent = gnssPresent, format = controls.value.format))
 
     private fun build(session: Session?, snapshot: GnssSnapshot?, now: Long, c: Controls): GpsUiState {
         val fix = session?.fix
@@ -131,7 +136,10 @@ class GpsViewModel(
         )
     }
 
-    fun selectFormat(format: CoordinateFormat) = controls.update { it.copy(format = format) }
+    fun selectFormat(format: CoordinateFormat) {
+        controls.update { it.copy(format = format) }
+        options.put(OptionKey.FORMAT, format)
+    }
 
     /** 锁定 / 继续。还没有定位时不锁。 */
     fun toggleHold() {

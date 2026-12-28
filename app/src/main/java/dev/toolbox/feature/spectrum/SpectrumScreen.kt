@@ -36,6 +36,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -87,6 +88,7 @@ fun SpectrumRoute(nav: AppNavigator) {
             SoundCalibration(PreferencesCalibrationStore(appContext)),
             records = { it.records },
             appScope = it.appScope,
+            options = it.options.of(ToolId.SPECTRUM),
         )
     }
     val state by vm.state.collectAsStateWhenSettled()

@@ -68,8 +68,6 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.leavingHidden
-import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -78,6 +76,8 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
@@ -103,6 +103,7 @@ fun RadioClockRoute(nav: AppNavigator) {
             gnssPresent = it.hardware.has(Hardware.GNSS),
             // 没做完的工具 openTool 什么也不做：留一个点了没反应的按钮不行
             audioCheckAvailable = audioCheck.implemented && it.hardware.supports(audioCheck),
+            options = it.options.of(ToolId.RADIO_CLOCK),
         )
     }
     // 转场走完再订阅：输出路由的监听、每 200 ms 的时钟不在页面展开的中途开始
