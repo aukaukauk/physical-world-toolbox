@@ -101,6 +101,7 @@ import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
@@ -496,6 +497,8 @@ private fun StickPlot(label: String, stick: () -> StickView?, modifier: Modifier
     val resources = LocalResources.current
     val x = { InputTestFormat.signed3(stick()?.x ?: 0f) }
     val y = { InputTestFormat.signed3(stick()?.y ?: 0f) }
+    val xWords = rememberPhrase(R.string.inputtest_stick_x)
+    val yWords = rememberPhrase(R.string.inputtest_stick_y)
     val path = remember { Path() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Spacer(
@@ -546,8 +549,8 @@ private fun StickPlot(label: String, stick: () -> StickView?, modifier: Modifier
         )
         Text(label, style = typography.label, color = category.onContainerSecondary)
         // X、Y 各一行：一行写两个数时大字下半宽的栏放不下
-        NumericText({ resources.getString(R.string.inputtest_stick_x, x()) }, style = typography.numericLabel, color = colors.ink)
-        NumericText({ resources.getString(R.string.inputtest_stick_y, y()) }, style = typography.numericLabel, color = colors.ink)
+        NumericText({ xWords(x()) }, style = typography.numericLabel, color = colors.ink)
+        NumericText({ yWords(y()) }, style = typography.numericLabel, color = colors.ink)
     }
 }
 
@@ -613,13 +616,13 @@ private fun RoundnessCards(state: State<InputTestUiState>) {
 
 @Composable
 private fun RoundnessCard(label: Int, stick: () -> StickView?) {
-    val resources = LocalResources.current
+    val percent = rememberPhrase(R.string.inputtest_percent)
     val missing = stringResource(R.string.value_missing)
     // 还差几段才出数；0 是已经有数了，null 是没有这个摇杆
     val more by rememberStructure(stick) { stick()?.roundness?.let { if (it.error == null) it.missingSectors else 0 } }
     ReadingCard(
         stringResource(label),
-        { stick()?.roundness?.error?.let { resources.getString(R.string.inputtest_percent, InputTestFormat.percent1(it)) } ?: missing },
+        { stick()?.roundness?.error?.let { percent(InputTestFormat.percent1(it)) } ?: missing },
         size = ReadingCardSize.Small,
         caption = when (val sectors = more) {
             null -> stringResource(R.string.inputtest_roundness_absent)

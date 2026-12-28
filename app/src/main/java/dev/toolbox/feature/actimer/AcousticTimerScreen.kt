@@ -60,6 +60,7 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
@@ -222,9 +223,8 @@ internal fun ThresholdCard(state: State<AcousticTimerUiState>, thresholdDb: Int,
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val resources = LocalResources.current
-    val level = {
-        state.value.levelAboveAmbientDb?.let { resources.getString(R.string.actimer_level_value, formatSigned(it.toDouble(), 0)) } ?: missing
-    }
+    val decibels = rememberPhrase(R.string.actimer_level_value)
+    val level = { state.value.levelAboveAmbientDb?.let { decibels(formatSigned(it.toDouble(), 0)) } ?: missing }
     ControlCard {
         StepperRow(
             value = stringResource(R.string.actimer_threshold_value, thresholdDb),

@@ -72,6 +72,7 @@ import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -389,8 +390,9 @@ private fun ReadingPanel(state: State<ColorTempUiState>, frame: ColorTempFrame, 
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 下面没有前后照度两张卡时，照度写在数字上面；还没有时空着，但照样占一行，读数区高度不跳
         if (!frame.hasFrontLux) {
+            val lux = rememberPhrase(R.string.colortemp_lux)
             NumericText(
-                text = { state.value.lux?.let { resources.getString(R.string.colortemp_lux, LightMath.formatLux(it)) }.orEmpty() },
+                text = { state.value.lux?.let { lux(LightMath.formatLux(it)) }.orEmpty() },
                 style = typography.sectionLabel,
                 color = category.onContainerSecondary,
                 modifier = if (frame.hasLux) {

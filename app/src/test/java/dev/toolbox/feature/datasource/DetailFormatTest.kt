@@ -88,6 +88,24 @@ class DetailFormatTest {
     }
 
     @Test
+    fun `a rate between two numbers does not flicker`() {
+        var shown: Float? = null
+        val written = listOf(62.6f, 62.4f, 62.5f, 62.6f, 62.3f, 63.4f, 62.4f).map { hz ->
+            shown = DetailFormat.steadyRate(hz, shown)
+            shown?.let(DetailFormat::rate)
+        }
+        assertEquals(List(written.size) { "63" }, written)
+        // 真的变了照样换
+        assertEquals(50f, DetailFormat.steadyRate(49.6f, 63f))
+        assertEquals(62f, DetailFormat.steadyRate(62.2f, 63f))
+        assertEquals(4.5f, DetailFormat.steadyRate(4.46f, null))
+        assertEquals(4.5f, DetailFormat.steadyRate(4.55f, 4.5f))
+        assertEquals(4.6f, DetailFormat.steadyRate(4.58f, 4.5f))
+        assertNull(DetailFormat.steadyRate(null, 63f))
+        assertNull(DetailFormat.steadyRate(0f, 63f))
+    }
+
+    @Test
     fun `how long ago follows the span on screen`() {
         fun ago(millis: Long, span: HistorySpan) = DetailFormat.ago(millis, span, "现在", "%1\$s 秒前", "%1\$d 分 %2\$d 秒前")
         assertEquals("现在", ago(20, HistorySpan.TEN_SECONDS))

@@ -19,9 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,6 +39,7 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
@@ -335,7 +333,7 @@ private fun SpectrumBars(state: State<VibrationUiState>, modifier: Modifier) {
     val from = remember { FloatArray(bars) }
     val to = remember { FloatArray(bars) }
     val progress = remember { Animatable(1f) }
-    val path = remember { Path() }
+    val brush = remember { BarBrush() }
     LaunchedEffect(state, spec) {
         snapshotFlow { state.value.spectrum?.bars }.collectLatest { heights ->
             val p = progress.value
@@ -352,22 +350,13 @@ private fun SpectrumBars(state: State<VibrationUiState>, modifier: Modifier) {
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (bars - 1)) / bars
         val minH = 4.dp.toPx()
-        val top = CornerRadius(3.dp.toPx())
-        val bottom = CornerRadius(2.dp.toPx())
+        brush.corners(top = 3.dp.toPx(), bottom = 2.dp.toPx())
         val p = progress.value
         for (i in 0 until bars) {
             val v = from[i] + (to[i] - from[i]) * p
             val h = (v * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
-            path.reset()
-            path.addRoundRect(
-                RoundRect(
-                    left = x, top = size.height - h, right = x + w, bottom = size.height,
-                    topLeftCornerRadius = top, topRightCornerRadius = top,
-                    bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
-                ),
-            )
-            drawPath(path, if (i == peak) colors.card else colors.ink)
+            brush.draw(this, x, size.height - h, x + w, size.height, if (i == peak) colors.card else colors.ink)
         }
     }
 }

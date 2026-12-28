@@ -72,6 +72,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -352,7 +353,8 @@ private fun ReadingPanel(state: State<SextantUiState>, visual: @Composable () ->
 @Composable
 private fun ReadingCards(frame: SextantUiState, state: State<SextantUiState>) {
     val missing = stringResource(R.string.value_missing)
-    val resources = LocalResources.current
+    val degrees = rememberPhrase(R.string.sextant_degrees)
+    val far = rememberPhrase(R.string.sextant_equator_value)
     // 对准太阳时赤纬从右边滑进来，前两张收窄；换回北极星时反过来
     val sunShare = animateFloatAsState(
         if (frame.target == SextantTarget.NOON_SUN) 1f else 0f,
@@ -363,17 +365,12 @@ private fun ReadingCards(frame: SextantUiState, state: State<SextantUiState>) {
         ReadingCardRow(lastShare = { sunShare.value }) {
             ReadingCard(
                 label = stringResource(R.string.sextant_altitude),
-                value = {
-                    state.value.altitude?.let { resources.getString(R.string.sextant_degrees, SextantMath.formatSigned(it)) } ?: missing
-                },
+                value = { state.value.altitude?.let { degrees(SextantMath.formatSigned(it)) } ?: missing },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.sextant_equator),
-                value = {
-                    SextantMath.equatorKilometers(state.value.latitude)?.let { resources.getString(R.string.sextant_equator_value, it) }
-                        ?: missing
-                },
+                value = { SextantMath.equatorKilometers(state.value.latitude)?.let { far(it.toString()) } ?: missing },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
@@ -417,15 +414,13 @@ private fun ReferenceCards(frame: SextantUiState, state: State<SextantUiState>) 
 @Composable
 private fun DifferenceCard(state: State<SextantUiState>) {
     val missing = stringResource(R.string.value_missing)
-    val resources = LocalResources.current
+    val degrees = rememberPhrase(R.string.sextant_degrees)
     val kilometers by rememberStructure(state) {
         state.value.difference?.let { SextantMath.formatKilometers(SextantMath.kilometers(it)) }
     }
     ReadingCard(
         label = stringResource(R.string.sextant_difference),
-        value = {
-            state.value.difference?.let { resources.getString(R.string.sextant_degrees, SextantMath.formatMagnitude(it)) } ?: missing
-        },
+        value = { state.value.difference?.let { degrees(SextantMath.formatMagnitude(it)) } ?: missing },
         size = ReadingCardSize.Small,
         caption = kilometers?.let { stringResource(R.string.sextant_km, it) },
     )

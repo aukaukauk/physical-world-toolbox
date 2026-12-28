@@ -1,6 +1,7 @@
 package dev.toolbox.core.source
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -184,7 +185,8 @@ class FramePacingTest {
     /** 和正式运行时一样，几路共用一个拍子。 */
     private class BeatClock(private val frames: FrameClock, private val beat: SharedBeat) : FrameClock {
         override suspend fun awaitFrame() = frames.awaitFrame()
-        override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long) = beat.await(frames, lastFrame, minInterval)
+        override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long) =
+            beat.await(frames, lastFrame, beat.leastInterval(lastFrame, minInterval))
     }
 
     /** 三路在 [periodMillis] 一帧的屏幕上错开几帧开始，返回稳定以后每一路刷新的时刻。 */
@@ -217,11 +219,70 @@ class FramePacingTest {
 
     @Test
     fun `a slower reading refreshes on frames the faster one already uses`() = runTest {
-        for (period in listOf(8L, 11L, 16L)) {
+        // 60、120 Hz 屏上 32 ms 一次；90 Hz 屏上跟着快的那一路每拍都刷新，不会掉到 44 ms 一次
+        for ((period, expected) in listOf(8L to 32L, 11L to 22L, 16L to 32L)) {
             val (fast, slow) = refreshTimes(period, listOf(60, 30))
             assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
-            assertTrue("period $period", slow.zipWithNext { a, b -> b - a }.all { it >= 30 })
+            assertTrue("period $period $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
         }
+    }
+
+    @Test
+    fun `a slower reading keeps its own pace when it is alone`() = runTest {
+        for ((period, expected) in listOf(8L to 32L, 11L to 33L, 16L to 32L)) {
+            val slow = refreshTimes(period, listOf(30)).single()
+            assertTrue("period $period $slow", slow.size > 20 && slow.zipWithNext { a, b -> b - a }.all { it == expected })
+        }
+    }
+
+    /** 曲线在按 [periodMillis] 一帧滚动（[driven]）时，跟着它的下一帧走。 */
+    private class ScrollingChart(private val scope: TestScope, private val periodMillis: Long) : DrivenBeat {
+        var driven = true
+        override fun isDriven() = driven
+        override suspend fun follow(lastFrame: Long, minInterval: Long): Long {
+            val now = scope.testScheduler.currentTime
+            delay(periodMillis - now % periodMillis)
+            return scope.testScheduler.currentTime * 1_000_000
+        }
+    }
+
+    @Test
+    fun `slow readings land on the frames of the scrolling chart`() = runTest {
+        // 麦克风 50 帧/秒，曲线 22 ms 一帧（90 Hz 隔一帧）
+        val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
+        val chart = ScrollingChart(this, periodMillis = 22)
+        val out = mutableListOf<Pair<Long, Int>>()
+        backgroundScope.launch { src.onBeat(chart).collect { out += testScheduler.currentTime to it } }
+        runCurrent()
+        for (i in 0 until 50) {
+            src.tryEmit(i)
+            advanceTimeBy(20)
+            runCurrent()
+        }
+        advanceTimeBy(40)
+        runCurrent()
+        // 都落在曲线的帧上，一帧最多一次，最后一个一定发出，不乱序
+        assertTrue(out.all { it.first % 22 == 0L })
+        assertEquals(out.size, out.map { it.first }.distinct().size)
+        assertEquals(49, out.last().second)
+        assertTrue(out.zipWithNext().all { (a, b) -> b.second > a.second })
+        // 最多晚一帧
+        assertTrue(out.all { (at, value) -> at - value * 20 <= 22 })
+    }
+
+    @Test
+    fun `without a scrolling chart readings pass at once`() = runTest {
+        val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
+        val chart = ScrollingChart(this, periodMillis = 22).apply { driven = false }
+        val out = mutableListOf<Pair<Long, Int>>()
+        backgroundScope.launch { src.onBeat(chart).collect { out += testScheduler.currentTime to it } }
+        runCurrent()
+        for (i in 0 until 5) {
+            src.tryEmit(i)
+            advanceTimeBy(20)
+        }
+        runCurrent()
+        assertEquals(List(5) { it * 20L to it }, out)
     }
 
     @Test

@@ -19,9 +19,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +36,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -296,7 +294,7 @@ private fun MinuteBars(bars: List<Int?>, modifier: Modifier) {
     val from = remember(n) { FloatArray(n) }
     val to = remember(n) { FloatArray(n) }
     val progress = remember { Animatable(1f) }
-    val path = remember { Path() }
+    val brush = remember { BarBrush() }
     LaunchedEffect(bars) {
         val p = progress.value
         val scale = maxOf(FULL_BAR_STEPS, bars.maxOf { it ?: 0 }).toFloat()
@@ -311,27 +309,18 @@ private fun MinuteBars(bars: List<Int?>, modifier: Modifier) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
-        val top = CornerRadius(3.dp.toPx())
-        val bottom = CornerRadius(2.dp.toPx())
+        brush.corners(top = 3.dp.toPx(), bottom = 2.dp.toPx())
         val p = progress.value
         for (i in 0 until n) {
             val v = from[i] + (to[i] - from[i]) * p
             val h = (v * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
-            path.reset()
-            path.addRoundRect(
-                RoundRect(
-                    left = x, top = size.height - h, right = x + w, bottom = size.height,
-                    topLeftCornerRadius = top, topRightCornerRadius = top,
-                    bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
-                ),
-            )
             val color = when {
                 i == n - 1 -> colors.card
                 bars[i] == null -> colors.ink.copy(alpha = 0.18f)
                 else -> colors.ink
             }
-            drawPath(path, color)
+            brush.draw(this, x, size.height - h, x + w, size.height, color)
         }
     }
 }

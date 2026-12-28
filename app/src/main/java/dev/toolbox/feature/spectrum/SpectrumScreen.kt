@@ -66,6 +66,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -222,25 +223,28 @@ fun SpectrumScreen(
             }
         }
         val missing = stringResource(R.string.value_missing)
+        val hz = rememberPhrase(R.string.spectrum_hz)
+        val khz = rememberPhrase(R.string.spectrum_khz)
+        val decibels = rememberPhrase(R.string.spectrum_db)
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_frequency),
-                value = { state.value.frame?.peak?.let { resources.frequencyText(it.frequencyHz) } ?: missing },
+                value = {
+                    state.value.frame?.peak?.let {
+                        val (text, kilo) = SpectrumMath.formatFrequency(it.frequencyHz)
+                        if (kilo) khz(text) else hz(text)
+                    } ?: missing
+                },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_level),
-                value = {
-                    state.value.frame?.peak?.let { resources.getString(R.string.spectrum_db, SpectrumMath.formatLevel(it.levelDb)) } ?: missing
-                },
+                value = { state.value.frame?.peak?.let { decibels(SpectrumMath.formatLevel(it.levelDb)) } ?: missing },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.spectrum_resolution),
-                value = {
-                    state.value.frame?.binHz?.takeIf { it > 0f }
-                        ?.let { resources.getString(R.string.spectrum_hz, SpectrumMath.formatResolution(it)) } ?: missing
-                },
+                value = { state.value.frame?.binHz?.takeIf { it > 0f }?.let { hz(SpectrumMath.formatResolution(it)) } ?: missing },
                 size = ReadingCardSize.Small,
             )
         }

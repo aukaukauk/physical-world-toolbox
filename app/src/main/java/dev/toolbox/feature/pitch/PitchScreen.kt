@@ -67,6 +67,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
@@ -317,9 +318,8 @@ private fun NoteReading(state: State<PitchUiState>) {
     val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
     val note = rememberLiveReading(missing = null) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
-    val hz = rememberLiveReading(missing = null) {
-        state.value.reading?.let { resources.getString(R.string.pitch_hz, PitchMath.formatHz(it.frequencyHz)) }
-    }
+    val hertz = rememberPhrase(R.string.pitch_hz)
+    val hz = rememberLiveReading(missing = null) { state.value.reading?.let { hertz(PitchMath.formatHz(it.frequencyHz)) } }
     val heard = !note.absent
     val status by rememberStructure(state) { state.value.status }
     // 为什么没有读数，只在没有读数时显示

@@ -334,20 +334,21 @@ data class SensorStatic(
  * 一个页面一份，只在拼状态的那一个协程里用。
  */
 class InfoFieldsMemo {
-    private var rate: String? = null
+    private var rate: Float? = null
     private var accuracy: SensorAccuracy? = null
     private var size = -1
     private var fields: List<InfoField>? = null
 
     fun of(static: SensorStatic, info: SensorHardwareInfo, live: LiveReading?): List<InfoField> {
-        val rate = live?.sampleRateHz?.let { DetailFormat.rate(it) }
+        val rate = DetailFormat.steadyRate(live?.sampleRateHz, this.rate)
         val size = live?.values?.size ?: 0
         val same = rate == this.rate && live?.accuracy == accuracy && size == this.size
         fields?.takeIf { same }?.let { return it }
         this.rate = rate
         accuracy = live?.accuracy
         this.size = size
-        return sensorInfoFields(info, static.layout, static.kind, static.basedOn, live, static.showIdentity).also { fields = it }
+        return sensorInfoFields(info, static.layout, static.kind, static.basedOn, live?.copy(sampleRateHz = rate), static.showIdentity)
+            .also { fields = it }
     }
 }
 
