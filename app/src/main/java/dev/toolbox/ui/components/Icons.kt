@@ -178,6 +178,33 @@ object ToolboxIcons {
             }
         }
     }
+
+    /** 闪光灯：实心闪电，外面描一圈让尖角变圆。 */
+    val Bolt: ImageVector by lazy {
+        icon("Bolt") {
+            val bolt: PathBuilder.() -> Unit = {
+                moveTo(13.8f, 2.2f)
+                lineTo(4.8f, 13.8f)
+                lineTo(11.1f, 13.8f)
+                lineTo(9.6f, 21.8f)
+                lineTo(19.2f, 9.9f)
+                lineTo(12.6f, 9.9f)
+                close()
+            }
+            fill(bolt)
+            stroke(2f, bolt)
+        }
+    }
+
+    /** 手机屏幕：竖着的圆角外框，下边比上边厚一点。 */
+    val Phone: ImageVector by lazy {
+        icon("Phone") {
+            fillEvenOdd {
+                roundRect(4.8f, 0.9f, 14.4f, 22.2f, 3.6f)
+                roundRect(7.8f, 3.6f, 8.4f, 15f, 1.5f)
+            }
+        }
+    }
 }
 
 /** 齿轮一个齿的四个角：相对齿中线的角度（度）和半径。 */

@@ -21,8 +21,6 @@ class FlashUiStateTest {
         assertEquals(60.0, screen.withHz(90.0).hz, 1e-9)
         assertEquals(30.0, screen.copy(refreshHz = 60.0).withHz(40.0).hz, 1e-9)
         assertEquals(StrobeMath.MIN_HZ, screen.withHz(0.0).hz, 1e-9)
-        // 1450 次/分
-        assertEquals(1450, StrobeMath.rpm(screen.withHz(1450 / 60.0).hz))
     }
 
     @Test

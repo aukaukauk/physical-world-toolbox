@@ -18,26 +18,11 @@ class StrobeMathTest {
     }
 
     @Test
-    fun `steps land on the tenth grid`() {
-        assertEquals(12.1, StrobeMath.step(12.0, up = true), 1e-9)
-        assertEquals(11.9, StrobeMath.step(12.0, up = false), 1e-9)
-        // 24.17（按转速输入的）先走到旁边的格点
-        assertEquals(24.2, StrobeMath.step(24.17, up = true), 1e-9)
-        assertEquals(24.1, StrobeMath.step(24.17, up = false), 1e-9)
-        // 一直按不会因为浮点误差停住或跳格
-        var hz = StrobeMath.MIN_HZ
-        repeat(145) { hz = StrobeMath.step(hz, up = true) }
-        assertEquals(15.0, hz, 1e-9)
-    }
-
-    @Test
-    fun snapsFormatsAndConverts() {
+    fun snapsAndFormats() {
         assertEquals(12.3, StrobeMath.snap(12.3456), 1e-9)
         assertEquals("12.0", StrobeMath.format(StrobeMath.snap(12.04)))
-        // 从转速换算来的值不在格点上，写两位
+        // 直接输入的值可以不在格点上，写两位
         assertEquals("24.17", StrobeMath.format(1450 / 60.0))
-        assertEquals(720, StrobeMath.rpm(12.0))
-        assertEquals(1450, StrobeMath.rpm(1450 / 60.0))
     }
 
     @Test

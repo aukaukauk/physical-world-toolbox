@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -72,6 +73,7 @@ import kotlin.math.roundToInt
  * @param selectionHaptic 一般不用传。换了选中项以后这个分段切换本身会被换掉时（首页：每个页签的列表里各有一份，
  *   被点的那一份跟着旧列表淡出，等不到选中项变化）才传：在外面用
  *   [dev.toolbox.ui.haptics.rememberSelectionHaptic] 按页面真正的选中项建一个，几份共用，否则点了不振。
+ * @param icons 给了就只画图标不写字，和 [labels] 一一对应，[labels] 留给读屏念。只给一看就懂的两三样东西用。
  */
 @Composable
 fun SegmentedToggle(
@@ -81,6 +83,7 @@ fun SegmentedToggle(
     modifier: Modifier = Modifier,
     disabledIndices: Set<Int> = emptySet(),
     selectionHaptic: SelectionHaptic? = null,
+    icons: List<ImageVector>? = null,
 ) {
     SegmentRow(
         labels = labels,
@@ -92,6 +95,7 @@ fun SegmentedToggle(
         role = Role.Tab,
         hapticOrigin = "SegmentedToggle",
         sharedSelectionHaptic = selectionHaptic,
+        icons = icons,
     )
 }
 
@@ -513,6 +517,7 @@ private fun SegmentedTogglePreview() {
             var a by remember { mutableIntStateOf(0) }
             SegmentedToggle(listOf("工具", "数据源"), a, { a = it })
             SegmentedToggle(listOf("磁北", "真北"), 0, {}, disabledIndices = setOf(1))
+            SegmentedToggle(listOf("闪光灯", "屏幕"), 0, {}, icons = listOf(ToolboxIcons.Bolt, ToolboxIcons.Phone))
         }
     }
 }

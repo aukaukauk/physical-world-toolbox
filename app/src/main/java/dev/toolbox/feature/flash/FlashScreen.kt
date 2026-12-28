@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -102,6 +103,7 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberNumberPadState
@@ -150,7 +152,6 @@ fun FlashRoute(nav: AppNavigator) {
         onSource = vm::selectSource,
         onSpeed = vm::selectSpeed,
         onHz = vm::setHz,
-        onStep = vm::step,
         onText = vm::setText,
         onConfirm = vm::confirm,
         onCancelConfirm = vm::cancelConfirm,
@@ -186,7 +187,6 @@ fun FlashScreen(
     onSource: (FlashSource) -> Unit,
     onSpeed: (Int) -> Unit,
     onHz: (Double) -> Unit,
-    onStep: (up: Boolean) -> Unit,
     onText: (String) -> Unit,
     onConfirm: (dontRemind: Boolean) -> Unit,
     onCancelConfirm: () -> Unit,
@@ -265,7 +265,7 @@ fun FlashScreen(
                 above = {
                     PanelSwap(target = state.mode, key = { it }, label = "flash-mode") { mode ->
                         when (mode) {
-                            FlashMode.STROBE -> StrobePanel(state.hz, state.maxHz, pad, onHz, onStep)
+                            FlashMode.STROBE -> StrobePanel(state.hz, state.maxHz, pad, onHz)
                             FlashMode.MORSE -> MorsePanel(
                                 message = remember(state.text) { Morse.compose(state.text) },
                                 mark = mark,
@@ -290,23 +290,27 @@ fun FlashScreen(
                 )
             }
         }
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.flash_modes).toList(),
-            selectedIndex = state.mode.ordinal,
-            onSelect = {
-                pad.close()
-                focusManager.clearFocus()
-                onMode(FlashMode.entries[it])
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.flash_sources).toList(),
-            selectedIndex = state.source.ordinal,
-            onSelect = { onSource(FlashSource.entries[it]) },
-            modifier = Modifier.fillMaxWidth(),
-            disabledIndices = if (state.hasFlash) emptySet() else setOf(FlashSource.LAMP.ordinal),
-        )
+        // 节奏写字，光源只用图标，并成一排：两条一样的开关上下叠着分不出轻重
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.flash_modes).toList(),
+                selectedIndex = state.mode.ordinal,
+                onSelect = {
+                    pad.close()
+                    focusManager.clearFocus()
+                    onMode(FlashMode.entries[it])
+                },
+                modifier = Modifier.weight(1f),
+            )
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.flash_sources).toList(),
+                selectedIndex = state.source.ordinal,
+                onSelect = { onSource(FlashSource.entries[it]) },
+                modifier = Modifier.width(SourceWidth),
+                disabledIndices = if (state.hasFlash) emptySet() else setOf(FlashSource.LAMP.ordinal),
+                icons = listOf(ToolboxIcons.Bolt, ToolboxIcons.Phone),
+            )
+        }
         // 两种模式各自的东西都在最底下，换模式时上面不动
         AnimatedContent(targetState = state.mode, transitionSpec = { motion.contentSwap() }, label = "flash-controls") { mode ->
             when (mode) {
@@ -349,6 +353,7 @@ private fun MorseControls(state: FlashUiState, focus: FocusRequester, onText: (S
 }
 
 private val FieldHeight = 60.dp
+private val SourceWidth = 112.dp
 
 /** 摩斯电码的内容：自动转大写，只收发得出去的字符，边打上面的字母边跟着变。 */
 @Composable
@@ -536,7 +541,7 @@ private fun FlashPreview(state: FlashUiState, mark: Int = -1, pad: NumberPadStat
     ToolboxTheme(reducedMotion = true) {
         FlashScreen(
             state, remember { mutableIntStateOf(mark) }, remember { mutableStateOf(false) }, { 60.0 },
-            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, pad = pad,
+            {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, pad = pad,
         )
     }
 }
