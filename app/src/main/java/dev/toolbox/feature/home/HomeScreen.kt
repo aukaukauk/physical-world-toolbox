@@ -544,7 +544,7 @@ private fun HomeLargeFontPreview() {
 
 private fun previewState(tab: HomeTab): HomeUiState {
     // 常见的一套：九个带默认实例的，几个别的标准类型，十二个厂商私有的
-    val standard = listOf(1, 4, 2, 5, 6, 10, 9, 11, 15, 20, 8, 19, 18, 35, 16, 14, 17).map { type ->
+    val standard = listOf(1, 4, 2, 5, 6, 10, 9, 11, 15, 20, 8, 19, 35, 16, 14).map { type ->
         val id = SensorTypes[type]?.dataSource
         previewSensor(id?.key ?: SourceKey.Sensor(type, "Sensor $type", "AOSP", false), type, "android.sensor.$type", "Sensor $type")
     }
@@ -565,7 +565,7 @@ private fun previewSensor(
     type: Int,
     stringType: String,
     name: String,
-    mode: ReportingMode = if (type == 17) ReportingMode.ONE_SHOT else ReportingMode.CONTINUOUS,
+    mode: ReportingMode = ReportingMode.CONTINUOUS,
 ) = SensorEntry(
     key = key,
     type = type,

@@ -60,13 +60,13 @@ class HomeSourcesTest {
     private fun row(id: DataSourceId) = rows.single { it.key == id.key }
 
     @Test
-    fun `common sources come first, then the other sensors, one-shots, and the vendor cell last`() {
+    fun `common sources come first, then the other sensors, unreadable ones, and the vendor cell last`() {
         val common = inventory.homeSources - DataSourceId.VENDOR_SENSORS
         assertEquals(common.map { it.key }, rows.take(common.size).map { it.key })
         assertEquals(
             listOf(
                 R.string.source_accelerometer, R.string.source_gravity, R.string.sensor_type_game_rotation_vector,
-                R.string.source_step_counter, null, R.string.sensor_type_significant_motion, R.string.sensor_type_heart_rate,
+                R.string.source_step_counter, null, R.string.sensor_type_heart_rate,
                 R.string.source_vendor_sensors_short,
             ).toSet(),
             rows.drop(common.size).map { it.title }.toSet(),
@@ -89,10 +89,22 @@ class HomeSourcesTest {
     @Test
     fun `sensors that cannot be read continuously are listed without a reading`() {
         assertEquals(
-            setOf(R.string.sensor_type_significant_motion, R.string.sensor_type_heart_rate),
+            setOf(R.string.sensor_type_heart_rate),
             rows.filter { it.kind == HomeSourceRow.Kind.STILL }.map { it.title }.toSet(),
         )
         rows.filter { it.kind != HomeSourceRow.Kind.VENDOR }.forEach { assertNull(it.text(null)) }
+    }
+
+    @Test
+    fun `trigger sensors are left out of the list and the total`() {
+        val accel = raw(Sensor.TYPE_ACCELEROMETER, "Accel")
+        val plain = HomeSourcesUi.of(inventoryOf(accel))
+        // 步伐检测、显著运动、静止、运动、心跳、离身、动态传感器、倾斜、各种手势、屏幕朝向
+        val triggers = listOf(17, 18, 22, 23, 24, 25, 26, 27, 29, 30, 31, 32, 34).map { raw(it, "T$it", mode = ReportingMode.ON_CHANGE) }
+        val oneShot = raw(98, "Future one-shot", mode = ReportingMode.ONE_SHOT)
+        assertEquals(plain, HomeSourcesUi.of(inventoryOf(accel, *triggers.toTypedArray(), oneShot)))
+        // 计步是累计的数，不是触发类
+        assertTrue(rows.any { it.title == R.string.source_step_counter })
     }
 
     @Test
@@ -131,8 +143,8 @@ class HomeSourcesTest {
     @Test
     fun `the total counts every vendor sensor and splits by category`() {
         val ui = HomeSourcesUi.of(inventory)
-        // 清单里的 11 个传感器，加上麦克风、GNSS、蜂窝、Wi-Fi
-        assertEquals(inventory.sensorCount + 4, ui.total)
+        // 清单里的 11 个传感器去掉显著运动，加上麦克风、GNSS、蜂窝、Wi-Fi
+        assertEquals(inventory.sensorCount - 1 + 4, ui.total)
         assertEquals(2, ui.shares.single { it.category == Category.WIRELESS }.count)
         assertEquals(ui.shares.map { it.category }.toSet().size, ui.shares.size)
         assertTrue(ui.shares.all { it.count > 0 })
