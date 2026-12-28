@@ -28,7 +28,6 @@ import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
@@ -78,12 +77,6 @@ fun AboutScreen(
             LinkRow(stringResource(R.string.settings_issues), onIssues)
             LinkRow(stringResource(R.string.settings_licenses), onLicenses)
         }
-        Text(
-            stringResource(R.string.settings_offline),
-            style = ToolboxTheme.typography.note,
-            color = ToolboxTheme.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = ToolboxDimens.ScreenPadding),
-        )
     }
 }
 
