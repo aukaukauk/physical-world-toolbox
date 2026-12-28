@@ -11,9 +11,8 @@ import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sky.SkyMath
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,12 +20,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -54,7 +55,7 @@ data class GpsUiState(
 }
 
 /**
- * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销。
+ * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销，锁定时也先停下。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GpsViewModel(
@@ -81,29 +82,48 @@ class GpsViewModel(
         active.value = value && gnssPresent
     }
 
-    /** 一次「请求定位」：最近一次定位、首次定位用时。 */
-    private class Session(val fix: GnssLocation?, val firstFixNanos: Long?)
-
-    // 每次开始订阅（进入页面、回到前台）都重新计首次定位用时
-    private val sessions: Flow<Session?> = active.flatMapLatest { on ->
-        if (!on) {
-            flowOf(null)
-        } else {
-            flow {
-                val start = SystemClock.elapsedRealtimeNanos()
-                var first: Long? = null
-                emit(Session(null, null))
-                location.gnssLocations.collect { f ->
-                    // 共享流可能先重放别的页面刚拿到的结果（早于开始时刻）：不算首次定位，等下一个
-                    if (first == null) first = GpsLogic.timeToFirstFix(f.timestampNanos, start) ?: return@collect
-                    emit(Session(f, first))
-                }
-            }
-        }
+    /**
+     * 定位和卫星颗数。锁定时读数停在那一刻，定位用不着，先关掉；解锁后重新打开，新的定位到之前写的还是锁定时的。
+     */
+    private val readings: Flow<GpsUiState> = flow {
+        var before: GpsUiState? = null
+        val phases = combine(active, controls.map { it.held }.distinctUntilChanged(), ::Pair)
+        emitAll(
+            phases.flatMapLatest { (on, held) ->
+                val from = before
+                before = held
+                if (!on) flowOf(GpsUiState()) else if (held != null) flowOf(held.copy(lostSeconds = 0)) else measure(from)
+            },
+        )
     }
 
-    private val snapshots: Flow<GnssSnapshot?> = active.flatMapLatest { on ->
-        if (on && gnss != null) gnss.readings.map<GnssSnapshot, GnssSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
+    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。[from] 是锁定时的读数，解锁后从它接着来。 */
+    private fun measure(from: GpsUiState?): Flow<GpsUiState> = flow {
+        val start = SystemClock.elapsedRealtimeNanos()
+        var clock = start
+        var now = GpsUiState(
+            fix = from?.fix,
+            usedSatellites = from?.usedSatellites,
+            visibleSatellites = from?.visibleSatellites,
+            firstFixNanos = from?.firstFixNanos,
+        )
+        emit(now)
+        merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
+            when (event) {
+                is GnssLocation -> {
+                    // 共享流可能先重放别的页面刚拿到的结果（早于开始时刻）：不算首次定位，等下一个
+                    val sinceStart = GpsLogic.timeToFirstFix(event.timestampNanos, start) ?: return@collect
+                    now = now.copy(fix = event, firstFixNanos = now.firstFixNanos ?: sinceStart)
+                }
+                is GnssSnapshot -> {
+                    val visible = SkyMath.visibleSatellites(event.satellites)
+                    now = now.copy(usedSatellites = SkyMath.usedCount(visible), visibleSatellites = visible.size)
+                }
+                is Long -> clock = event
+            }
+            // 解锁后还没等到新的定位时，从解锁算起
+            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(maxOf(it.timestampNanos, start), clock) } ?: 0))
+        }
     }
 
     /** 每秒一次：算「多久没有新定位」。 */
@@ -115,26 +135,10 @@ class GpsViewModel(
     }
 
     val state: StateFlow<GpsUiState> =
-        combine(sessions, snapshots, ticks, controls) { session, snapshot, now, c ->
-            c.held?.copy(format = c.format, copied = c.copied) ?: build(session, snapshot, now, c)
+        combine(readings, controls) { r, c ->
+            (c.held ?: r).copy(gnssPresent = gnssPresent, format = c.format, held = c.held != null, copied = c.copied)
         }
-            .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, GpsUiState(gnssPresent = gnssPresent, format = controls.value.format))
-
-    private fun build(session: Session?, snapshot: GnssSnapshot?, now: Long, c: Controls): GpsUiState {
-        val fix = session?.fix
-        val visible = snapshot?.let { SkyMath.visibleSatellites(it.satellites) }
-        return GpsUiState(
-            gnssPresent = gnssPresent,
-            fix = fix,
-            lostSeconds = fix?.let { GpsLogic.lostSeconds(it.timestampNanos, now) } ?: 0,
-            usedSatellites = visible?.let(SkyMath::usedCount),
-            visibleSatellites = visible?.size,
-            firstFixNanos = session?.firstFixNanos,
-            format = c.format,
-            copied = c.copied,
-        )
-    }
+            .stateInScreenWhenChanged(viewModelScope, GpsUiState(gnssPresent = gnssPresent, format = controls.value.format))
 
     fun selectFormat(format: CoordinateFormat) {
         controls.update { it.copy(format = format) }

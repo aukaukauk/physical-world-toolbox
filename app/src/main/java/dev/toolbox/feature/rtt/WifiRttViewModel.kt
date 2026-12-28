@@ -8,7 +8,7 @@ import dev.toolbox.core.source.wifi.WifiRttRanger
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -102,9 +101,19 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         combine(active, scans, available, running, focusChoice) { a, s, av, r, f -> Inputs(a, s, av, r, f) }
             .combine(session) { i, s -> i to s }
             .combine(ranging) { pair, _ -> pair }
-            .map { (i, s) -> buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers) }
-            .flowOn(Dispatchers.Default)
-    }.stateInScreen(viewModelScope, WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED, maxPeers = ranger.maxPeers))
+            .map { (i, s) -> shown(buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers)) }
+    }.stateInScreenWhenChanged(
+        viewModelScope,
+        WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED, maxPeers = ranger.maxPeers),
+        Dispatchers.Default,
+    )
+
+    /**
+     * 扫描快照每秒来一份，内容没变时只有两个秒数在走。页面只看「有没有扫描结果」，不写结果有多旧、几秒后再扫，
+     * 所以交给页面的那一份里秒数不走：周围没有变化时页面不跟着每秒重组一次。
+     */
+    private fun shown(state: WifiRttUiState): WifiRttUiState =
+        state.copy(resultAgeSeconds = state.resultAgeSeconds?.let { 0L }, nextScanSeconds = null)
 
     private data class Inputs(
         val active: Boolean,

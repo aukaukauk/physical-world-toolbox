@@ -66,6 +66,15 @@ data class SendSession(
     fun sentMillis(nowElapsedNanos: Long): Long? =
         startedElapsedNanos?.takeIf { active }?.let { ((nowElapsedNanos - it) / 1_000_000L).coerceAtLeast(0L) }
 
+    /**
+     * 把 [nowElapsedNanos] 退到开始后的整秒，不在发时为 0。发了多久页面上只写到秒，
+     * 一秒里的各拍这样算出来一样，页面就不用每拍都动。
+     */
+    fun wholeSecond(nowElapsedNanos: Long): Long {
+        val started = startedElapsedNanos?.takeIf { active } ?: return 0L
+        return nowElapsedNanos - Math.floorMod(nowElapsedNanos - started, 1_000_000_000L)
+    }
+
     /** 发满了，该自动停了。 */
     fun due(nowElapsedNanos: Long): Boolean =
         active && startedElapsedNanos != null && nowElapsedNanos - startedElapsedNanos >= MAX_SEND_NANOS
@@ -182,7 +191,7 @@ enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPOR
  * @property satelliteSupported 本机有卫星定位：没有时不出「用卫星校时」。
  * @property audioCheckAvailable 硬件体检有「声音」那一栏（本机有扬声器和麦克风）：没有时底栏不出次按钮。
  * @property clock 台站此刻的时间；页面还没订阅时为 null。
- * @property nowElapsedNanos 算 [clock] 的那一刻（单调时钟）。
+ * @property nowElapsedNanos 算 [clock] 的那一刻（单调时钟），只到 [SendSession.wholeSecond]，给 [sentMillis] 用。
  * @property volume 媒体音量和它的最大值；读不到时为 null。
  */
 data class RadioClockUiState(

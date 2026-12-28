@@ -4,7 +4,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,9 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -33,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,6 +65,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -77,6 +80,7 @@ import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -104,8 +108,9 @@ fun RadioClockRoute(nav: AppNavigator) {
         )
     }
     // 转场走完再订阅：输出路由的监听、每 200 ms 的时钟不在页面展开的中途开始
-    val state by vm.state.collectAsStateWhenSettled()
-    AudioPageEffects(playing = state.sending, onStop = vm::stop)
+    val state = vm.state.collectAsStateWhenSettled()
+    val sending by rememberStructure(state) { state.value.sending }
+    AudioPageEffects(playing = sending, onStop = vm::stop)
 
     // 精确位置权限只在点「用卫星校时」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
@@ -136,7 +141,7 @@ fun RadioClockRoute(nav: AppNavigator) {
         onSatellite = {
             when {
                 // 正在等（再点是取消）或已经有权限：直接交给 ViewModel
-                state.satelliteWaiting || gate.state.isReady -> vm.toggleSatellite()
+                state.value.satelliteWaiting || gate.state.isReady -> vm.toggleSatellite()
                 !awaitingPermission -> awaitingPermission = true
             }
         },
@@ -184,7 +189,7 @@ private const val SETTINGS_RETURN_GRACE_MILLIS = 500L
 /** 电波钟对时页面（无状态）。 */
 @Composable
 fun RadioClockScreen(
-    state: RadioClockUiState,
+    state: State<RadioClockUiState>,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onSelectStation: (TimeStation) -> Unit,
@@ -195,8 +200,10 @@ fun RadioClockScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 走着的秒、发了多久由写它们的那几块自己去 state 里读，别的变了才重组整页
+    val frame by rememberStructure(state) { state.value.run { copy(clock = clock?.copy(second = 0), nowElapsedNanos = 0L) } }
     // 开始 / 停止发送各一下
-    ToggleHaptic(on = state.sending, origin = "radioclock")
+    ToggleHaptic(on = frame.sending, origin = "radioclock")
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -208,20 +215,20 @@ fun RadioClockScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.radioclock_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (!state.supported) null else {
+        bottomBar = if (!frame.supported) null else {
             @Composable {
                 ToolActionRow(
                     primary = {
                         PrimaryActionButton(
-                            text = stringResource(if (state.sending) R.string.radioclock_stop else R.string.radioclock_start),
+                            text = stringResource(if (frame.sending) R.string.radioclock_stop else R.string.radioclock_start),
                             onClick = onToggle,
                             modifier = Modifier.fillMaxWidth(),
-                            active = state.sending,
+                            active = frame.sending,
                             activeContainerColor = category.container,
                             activeContentColor = colors.ink,
                         )
                     },
-                    secondary = if (state.audioCheckAvailable) {
+                    secondary = if (frame.audioCheckAvailable) {
                         @Composable { SecondaryActionButton(stringResource(R.string.radioclock_audio_check), onAudioCheck) }
                     } else {
                         null
@@ -247,7 +254,7 @@ fun RadioClockScreen(
             )
         },
     ) {
-        if (!state.supported) {
+        if (!frame.supported) {
             InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatusChip(stringResource(R.string.radioclock_status_unsupported))
                 Text(stringResource(R.string.radioclock_unsupported_text), style = typography.bodyStrong, color = colors.ink)
@@ -256,15 +263,15 @@ fun RadioClockScreen(
         }
 
         val motion = ToolboxTheme.motion
-        val station = state.settings.station
+        val station = frame.settings.station
         val codes = stringArrayResource(R.array.radioclock_station_codes)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ClockReading(state, codes[station.ordinal])
+            ClockReading(frame, codes[station.ordinal]) { state.value.clock?.text }
             // 停下的原因（自动停、拔耳机、被抢焦点）和「蓝牙对不上」连同上面的间距一起展开、收起
             FollowedBy(
-                value = state.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { state.bluetooth },
+                value = frame.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { frame.bluetooth },
                 gap = PanelGap,
-                above = { FrameBars(bars = state.clock?.bars, current = state.clock?.second ?: -1) },
+                above = { FrameBars(bars = frame.clock?.bars) { state.value.clock?.second ?: -1 } },
             ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
@@ -272,11 +279,11 @@ fun RadioClockScreen(
         ControlCard(description = stringResource(R.string.radioclock_station_title)) {
             StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
         }
-        val locked = if (state.controlsLocked) setOf(0, 1) else emptySet()
+        val locked = if (frame.controlsLocked) setOf(0, 1) else emptySet()
         ControlCard(description = stringResource(R.string.radioclock_tone_label)) {
             OptionGroup(
                 labels = listOf(RadioClockFormat.khz(station.audioHz(false)), RadioClockFormat.khz(station.audioHz(true))),
-                selectedIndex = if (state.settings.alternateTone) 1 else 0,
+                selectedIndex = if (frame.settings.alternateTone) 1 else 0,
                 onSelect = { onSelectTone(it == 1) },
                 modifier = Modifier.fillMaxWidth(),
                 disabledIndices = locked,
@@ -285,7 +292,7 @@ fun RadioClockScreen(
         ControlCard(description = stringResource(R.string.radioclock_wave_label)) {
             OptionGroup(
                 labels = stringArrayResource(R.array.radioclock_waves).toList(),
-                selectedIndex = if (state.settings.square) 1 else 0,
+                selectedIndex = if (frame.settings.square) 1 else 0,
                 onSelect = { onSelectSquare(it == 1) },
                 modifier = Modifier.fillMaxWidth(),
                 disabledIndices = locked,
@@ -300,24 +307,24 @@ fun RadioClockScreen(
             ) {
                 // 文字只在换了来源、校时有了进展时变
                 AnimatedContent(
-                    targetState = sourceText(state),
+                    targetState = sourceText(frame),
                     modifier = Modifier.weight(1f),
                     transitionSpec = { motion.contentSwap() },
                     label = "radioclock-source",
                 ) { text ->
                     Text(text, style = typography.note, color = colors.inkSecondary, modifier = Modifier.leavingHidden(this))
                 }
-                if (state.satelliteSupported) {
+                if (frame.satelliteSupported) {
                     // 白卡片上用页面底色做胶囊底，不然看不出按钮
                     SmallPillButton(
-                        stringResource(if (state.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
+                        stringResource(if (frame.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
                         onSatellite,
                         containerColor = colors.background,
                     )
                 }
             }
         }
-        ReadingCards(state)
+        ReadingCards(frame) { state.value.sentMillis }
     }
 }
 
@@ -392,10 +399,9 @@ private const val STATION_COLUMNS = 3
 private val StationTroughPadding = 4.dp
 private val StationCellHeight = 56.dp
 
-/** 主读数：台站当地时间，单位写 UTC 偏移。读屏念一整句，秒不念（每秒都变会一直播报）。 */
+/** 主读数：台站当地时间 [text]，单位写 UTC 偏移。读屏念一整句，秒不念（每秒都变会一直播报）。 */
 @Composable
-private fun ClockReading(state: RadioClockUiState, code: String) {
-    val missing = stringResource(R.string.value_missing)
+private fun ClockReading(state: RadioClockUiState, code: String, text: () -> String?) {
     val clock = state.clock
     val stationTime = stringArrayResource(R.array.radioclock_station_times)[state.settings.station.ordinal]
     val description = when {
@@ -405,7 +411,7 @@ private fun ClockReading(state: RadioClockUiState, code: String) {
         else -> stringResource(R.string.radioclock_clock_description_idle, stationTime, clock.hour, clock.minute)
     }
     HeroReading(
-        value = clock?.text ?: missing,
+        value = text,
         unit = clock?.offsetLabel,
         style = ToolboxTheme.typography.readingPanelCompact,
         modifier = Modifier
@@ -414,16 +420,19 @@ private fun ClockReading(state: RadioClockUiState, code: String) {
     )
 }
 
-/** 已发送多久、媒体音量、输出三格。 */
+/** 已发送多久（[sentMillis]）、媒体音量、输出三格。 */
 @Composable
-private fun ReadingCards(state: RadioClockUiState) {
+private fun ReadingCards(state: RadioClockUiState, sentMillis: () -> Long?) {
+    val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
     val output = state.shownRoute?.let { stringResource(it.label) }.orEmpty()
     ReadingCardRow {
         ReadingCard(
             stringResource(R.string.radioclock_card_sent),
-            state.sentMillis?.let(RadioClockFormat::minutesSeconds)
-                ?.let { (m, s) -> stringResource(R.string.radioclock_sent_value, m, s) } ?: missing,
+            {
+                sentMillis()?.let(RadioClockFormat::minutesSeconds)
+                    ?.let { (m, s) -> resources.getString(R.string.radioclock_sent_value, m, s) } ?: missing
+            },
             size = ReadingCardSize.Small,
         )
         ReadingCard(
@@ -443,12 +452,12 @@ private fun ReadingCards(state: RadioClockUiState) {
 }
 
 /**
- * 60 根柱子画这一分钟的码：柱高 = 这一秒里压低的格数 / 10，当前这一秒用 `ink`，其余 `meterOff`。
+ * 60 根柱子画这一分钟的码：柱高 = 这一秒里压低的格数 / 10，当前这一秒（[current]）用 `ink`，其余 `meterOff`。
  * 20 kHz 的音多数人听不见，这排柱子和走动的秒是「它在工作」的反馈。装饰图形，读屏跳过。
  * 还没有时间时画一排灰的矮柱；有了时间、换台、换分钟时柱子从旧的高度变到新的，走动的秒直接换。
  */
 @Composable
-private fun FrameBars(bars: List<Int>?, current: Int) {
+private fun FrameBars(bars: List<Int>?, current: () -> Int) {
     val ink = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.meterOff
     val motion = ToolboxTheme.motion
@@ -465,7 +474,7 @@ private fun FrameBars(bars: List<Int>?, current: Int) {
         progress.animateTo(1f, motion.stateChange())
     }
     val presence = rememberPresence(bars != null)
-    Canvas(
+    LiveCanvas(
         Modifier
             .fillMaxWidth()
             .height(64.dp)
@@ -483,10 +492,11 @@ private fun FrameBars(bars: List<Int>?, current: Int) {
         val minH = 4.dp.toPx()
         val p = progress.value
         val currentColor = lerp(off, ink, presence.value)
+        val second = current()
         for (i in 0 until n) {
             val h = ((from[i] + (to[i] - from[i]) * p) * size.height).coerceIn(minH, size.height)
             drawRoundRect(
-                color = if (i == current) currentColor else off,
+                color = if (i == second) currentColor else off,
                 topLeft = Offset(i * (w + gap), size.height - h),
                 size = Size(w, h),
                 cornerRadius = radius,
@@ -548,7 +558,7 @@ private fun sourceText(state: RadioClockUiState): String {
 @Composable
 private fun RadioClockPreview(state: RadioClockUiState) {
     ToolboxTheme(reducedMotion = true) {
-        RadioClockScreen(state, {}, {}, {}, {}, {}, {}, {})
+        RadioClockScreen(rememberUpdatedState(state), {}, {}, {}, {}, {}, {}, {})
     }
 }
 

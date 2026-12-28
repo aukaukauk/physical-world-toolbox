@@ -17,7 +17,7 @@ import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -248,7 +248,7 @@ class GnssTimeViewModel(
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
             autoStop = stopped,
         )
-    }.stateInScreen(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker))
+    }.stateInScreenWhenChanged(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker), Dispatchers.Default)
 
     /** 开始 / 停止整秒嘀声。 */
     fun toggleTick() {

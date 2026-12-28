@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -71,9 +73,7 @@ fun SignalIntegrityRow(state: IntegrityUiState, onClick: () -> Unit, modifier: M
  * @param onReset 清空正常值重新记录。记录中、还没有数据时不可点。
  */
 @Composable
-fun SignalIntegritySheet(visible: Boolean, state: IntegrityUiState, onReset: () -> Unit, onDismiss: () -> Unit, accentColor: Color) {
-    // 有 L1 就显示 L1 的增益，只有 L5 的手机显示 L5
-    val l5Only = state.agcL1Db == null && state.agcL5Db != null
+fun SignalIntegritySheet(visible: Boolean, state: State<IntegrityUiState>, onReset: () -> Unit, onDismiss: () -> Unit, accentColor: Color) {
     ToolSheet(
         visible = visible,
         onDismiss = onDismiss,
@@ -81,19 +81,23 @@ fun SignalIntegritySheet(visible: Boolean, state: IntegrityUiState, onReset: () 
         title = stringResource(R.string.integrity_title),
         closeContentDescription = stringResource(R.string.integrity_close),
     ) {
-        val learning = state.level == IntegrityLevel.LEARNING && state.learningSecondsLeft > 0
+        // 卡片开着时才读：里面的数每秒都变
+        val now = state.value
+        val learning = now.level == IntegrityLevel.LEARNING && now.learningSecondsLeft > 0
+        // 有 L1 就显示 L1 的增益，只有 L5 的手机显示 L5
+        val l5Only = now.agcL1Db == null && now.agcL5Db != null
         SheetLine(
             label = stringResource(R.string.integrity_level),
-            value = if (learning) stringResource(R.string.integrity_learning_left, state.learningSecondsLeft) else levelLabel(state.level),
+            value = if (learning) stringResource(R.string.integrity_learning_left, now.learningSecondsLeft) else levelLabel(now.level),
         )
         SheetLine(
             label = stringResource(R.string.integrity_cn0_top),
-            value = state.cn0TopDbHz?.let(IntegrityMath::formatCn0),
+            value = now.cn0TopDbHz?.let(IntegrityMath::formatCn0),
             unit = stringResource(R.string.integrity_unit_dbhz),
         )
         SheetLine(
             label = stringResource(if (l5Only) R.string.integrity_agc_l5 else R.string.integrity_agc_l1),
-            value = (state.agcL1Db ?: state.agcL5Db)?.let(IntegrityMath::formatDb),
+            value = (now.agcL1Db ?: now.agcL5Db)?.let(IntegrityMath::formatDb),
             unit = stringResource(R.string.integrity_unit_db),
         )
         SheetButton(
@@ -101,7 +105,7 @@ fun SignalIntegritySheet(visible: Boolean, state: IntegrityUiState, onReset: () 
             onClick = onReset,
             accentColor = accentColor,
             primary = true,
-            enabled = state.canReset,
+            enabled = now.canReset,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -189,7 +193,7 @@ private fun IntegrityPreview(state: IntegrityUiState) {
 @Composable
 private fun IntegritySheetPreview() = ToolboxTheme(reducedMotion = true) {
     Box(Modifier.background(ToolboxTheme.colors.background)) {
-        SignalIntegritySheet(true, normalState, {}, {}, Category.POSITION.color.container)
+        SignalIntegritySheet(true, rememberUpdatedState(normalState), {}, {}, Category.POSITION.color.container)
     }
 }
 

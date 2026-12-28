@@ -74,6 +74,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -566,7 +567,8 @@ private fun ColumnScope.StepsPicture(shift: ShiftView) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Canvas(Modifier.fillMaxWidth().height(14.dp).clip(ToolboxTheme.shapes.pill)) {
+                // 每过一秒往前走一截，走的时候每帧重画：只画这一条，不带着整页
+                LiveCanvas(Modifier.fillMaxWidth().height(14.dp).clip(ToolboxTheme.shapes.pill), bleed = 0.dp) {
                     val done = ((elapsed.value - phase.startSecond) / phase.seconds).coerceIn(0f, 1f)
                     drawRect(colors.card, alpha = GLASS_ALPHA)
                     drawRect(colors.inkFill, size = Size(size.width * done, size.height))

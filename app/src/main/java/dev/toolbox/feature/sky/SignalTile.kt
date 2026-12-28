@@ -8,17 +8,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,7 +38,9 @@ import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
 
@@ -42,12 +49,13 @@ import kotlin.math.roundToInt
  * 点一根只看这个星座，再点一下回到全部。五根总在，卫星来去时版面不动。
  */
 @Composable
-internal fun SignalTile(state: SkyViewUiState, only: Constellation?, onFilter: (Constellation?) -> Unit) {
+internal fun SignalTile(state: State<SkyViewUiState>, only: Constellation?, onFilter: (Constellation?) -> Unit) {
     Row(Modifier.whiteTile().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (constellation in Constellation.entries) {
+            val signal by rememberStructure(state, constellation) { ConstellationSignal.of(state.value.shown(constellation)) }
             ConstellationColumn(
                 constellation = constellation,
-                satellites = state.shown(constellation),
+                signal = signal,
                 selected = only == constellation,
                 dimmed = only != null && only != constellation,
                 onClick = { onFilter(if (only == constellation) null else constellation) },
@@ -57,10 +65,25 @@ internal fun SignalTile(state: SkyViewUiState, only: Constellation?, onFilter: (
     }
 }
 
+/** 一个星座的柱子要写、要画的，和上一秒一样时那根柱子就不用动。[strongest] 是最强的信号，取整；一颗也没有时为 null。 */
+private data class ConstellationSignal(val count: Int, val used: Int, val strongest: Int?, val level: Float) {
+    companion object {
+        fun of(satellites: List<Satellite>): ConstellationSignal {
+            val strongest = satellites.maxOfOrNull { it.cn0DbHz }
+            return ConstellationSignal(
+                count = satellites.size,
+                used = SkyMath.usedCount(satellites),
+                strongest = strongest?.roundToInt(),
+                level = strongest?.let(SkyMath::columnFraction) ?: 0f,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ConstellationColumn(
     constellation: Constellation,
-    satellites: List<Satellite>,
+    signal: ConstellationSignal,
     selected: Boolean,
     dimmed: Boolean,
     onClick: () -> Unit,
@@ -70,18 +93,23 @@ private fun ConstellationColumn(
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     val name = stringResource(constellationName(constellation))
-    val strongest = satellites.maxOfOrNull { it.cn0DbHz }
+    val strongest = signal.strongest
     val description = if (strongest == null) {
         stringResource(R.string.sky_constellation_none_description, name)
     } else {
-        stringResource(R.string.sky_constellation_description, name, satellites.size, SkyMath.usedCount(satellites), strongest.roundToInt())
+        stringResource(R.string.sky_constellation_description, name, signal.count, signal.used, strongest)
     }
     val fill by animateColorAsState(if (selected) colors.inkFill else Category.POSITION.color.container, motion.controlColor(), label = "sky-column")
     // 选中的星座一颗也没有时没有柱子可以变深，换成底色变深
     val track by animateColorAsState(if (selected && strongest == null) colors.inkFill else colors.track, motion.controlColor(), label = "sky-column-track")
     val content by animateColorAsState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "sky-column-content")
-    val level = animateFloatAsState(strongest?.let(SkyMath::columnFraction) ?: 0f, motion.readingSettle(), label = "sky-column-level")
+    val level = animateFloatAsState(signal.level, motion.readingSettle(), label = "sky-column-level")
     val strength = animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, motion.stateChange(), label = "sky-column-strength")
+    val shape = ToolboxTheme.shapes.row
+    val square = CornerSize(0.dp)
+    val top = remember(shape) { shape.copy(bottomStart = square, bottomEnd = square) }
+    val bottom = remember(shape) { shape.copy(topStart = square, topEnd = square) }
+    val corners = remember { SmoothCornerCovers() }
     Column(
         modifier = modifier
             .pressable(onClick = onClick)
@@ -93,8 +121,8 @@ private fun ConstellationColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(108.dp).clip(ToolboxTheme.shapes.row).background(track)) {
-            // 整根柱子往下沉，露出来的就是高度；底边的圆角由外面的底色裁出
+        Box(Modifier.fillMaxWidth().height(108.dp).background(track, top).clipToBounds()) {
+            // 整根柱子往下沉，露出来的就是高度；底边先是方的，最后用外面的底色盖圆
             Box(
                 Modifier
                     .fillMaxSize()
@@ -102,11 +130,10 @@ private fun ConstellationColumn(
                         translationY = (1f - level.value) * size.height
                         alpha = strength.value
                     }
-                    .clip(ToolboxTheme.shapes.row)
-                    .background(fill),
+                    .background(fill, shape),
             ) {
                 FadingReading(
-                    value = strongest?.roundToInt()?.toString(),
+                    value = strongest?.toString(),
                     unit = null,
                     style = typography.cardTitle,
                     unitStyle = typography.tag,
@@ -114,6 +141,7 @@ private fun ConstellationColumn(
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                 )
             }
+            Spacer(Modifier.fillMaxSize().drawBehind { corners.draw(this, bottom, colors.card) })
             Canvas(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).size(18.dp).graphicsLayer { alpha = strength.value }) {
                 drawSatelliteMarker(constellation, center, 17.dp.toPx(), content)
             }

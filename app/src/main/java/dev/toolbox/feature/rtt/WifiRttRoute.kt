@@ -58,6 +58,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
@@ -86,6 +87,8 @@ fun WifiRttRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.WIFI_RANGING)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    // 测距时人拿着手机走动，不碰屏幕；一熄屏测距就停了
+    KeepScreenOn(state.running && state.ready)
     WifiRttScreen(
         state = state,
         permission = gate.state,

@@ -24,8 +24,8 @@ interface GlobeSink {
 class WorldLand private constructor(
     /** 第 i 条轮廓的点是 `starts[i]` 到 `starts[i + 1]`。 */
     internal val starts: IntArray,
-    private val lon: FloatArray,
-    private val lat: FloatArray,
+    internal val lon: FloatArray,
+    internal val lat: FloatArray,
 ) {
     /** 各点的单位向量，x、y、z 连着放。 */
     internal val vectors = FloatArray(lon.size * 3).also {
@@ -247,6 +247,8 @@ class GlobeProjector(private val land: WorldLand) {
 
 /** 球面上的一条经线或纬线，每 3° 一个点。 */
 class GlobeLine private constructor(internal val vectors: FloatArray) {
+    internal val size: Int get() = vectors.size / 3
+
     companion object {
         /** 纬度 [latitude] 的一整圈。 */
         fun parallel(latitude: Double) = of(120) { latitude to it * 3.0 }

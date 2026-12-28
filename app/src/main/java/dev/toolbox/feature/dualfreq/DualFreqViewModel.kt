@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
@@ -266,7 +267,7 @@ class DualFreqReducer {
  * 双频实验。权限和定位开关都到位（页面调用 [setActive]）时订阅原始观测量（完整跟踪，载波相位才连续）和卫星状态；
  * 关掉时由数据源注销，进行中的实验作废。
  *
- * 每个事件都在 [compute]（默认 Default）上交给 [DualFreqReducer]，之后每秒最多 [UI_MAX_HZ] 次出界面状态。
+ * 每个事件都在 [compute]（默认 Default）上交给 [DualFreqReducer]，内容变了才出界面状态，每秒最多 [UI_MAX_HZ] 次。
  *
  * @param measurements 原始观测量（`GnssMeasurementSource.readings`）；本机没有卫星定位时为 null。
  * @param satellites 卫星状态（仰角、方位）；没有时为 null。
@@ -348,8 +349,10 @@ class DualFreqViewModel(
             reducer.handle(it)
             reducer.state(gnssPresent)
         }
-        .flowOn(compute)
+        // 定时的那几拍多半什么也没变：就地丢掉，不等帧，也不叫醒主线程
+        .distinctUntilChanged()
         .perFrame(frameClock, maxHz = UI_MAX_HZ)
+        .flowOn(compute)
         .combine(tab) { s, t -> s.copy(tab = t) }
         .stateInScreen(viewModelScope, DualFreqUiState(gnssPresent = gnssPresent, tab = tab.value))
 

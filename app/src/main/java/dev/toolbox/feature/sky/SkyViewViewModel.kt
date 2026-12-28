@@ -20,7 +20,7 @@ import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.gps.GlobePlace
 import dev.toolbox.feature.integrity.IntegrityEvent
 import dev.toolbox.feature.integrity.IntegrityUiState
@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -219,8 +218,7 @@ class SkyViewViewModel(
 
     val state: StateFlow<SkyViewUiState> =
         combine(snapshots, fixes, approximate) { s, f, a -> buildSkyState(s, f, gnssPresent, a) }
-            .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent))
+            .stateInScreenWhenChanged(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent), Dispatchers.Default)
 
     /** 点一次「重新记录正常值」加一：信号环境那一路重新开始。 */
     private val integrityReset = MutableStateFlow(0)
@@ -232,8 +230,7 @@ class SkyViewViewModel(
      * `listReadings`，AGC 和接收机钟每个历元都有，芯片照常省电。
      */
     val integrity: StateFlow<IntegrityUiState> = integrityFlow()
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, IntegrityUiState())
+        .stateInScreenWhenChanged(viewModelScope, IntegrityUiState(), Dispatchers.Default)
 
     private fun integrityFlow(): Flow<IntegrityUiState> {
         val statusSource = gnss ?: return flowOf(IntegrityUiState())

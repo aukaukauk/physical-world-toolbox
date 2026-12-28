@@ -17,7 +17,7 @@ import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.flag
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import java.time.DateTimeException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,6 +109,7 @@ class RadioClockViewModel(
         }
     }
 
+    /** 每拍都要问系统音量、算一遍台站时间，放在后台；大多数拍的结果和上一拍一样，不用叫醒界面。 */
     val state: StateFlow<RadioClockUiState> = combine(
         controls,
         output.state,
@@ -126,13 +127,14 @@ class RadioClockViewModel(
             satelliteSupported = gnssPresent,
             audioCheckAvailable = audioCheckAvailable,
             clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(tick.elapsedNanos), minuteMasks::of),
-            nowElapsedNanos = tick.elapsedNanos,
+            nowElapsedNanos = c.session.wholeSecond(tick.elapsedNanos),
             volume = tick.volume,
         )
-    }.stateInScreen(
+    }.stateInScreenWhenChanged(
         viewModelScope,
         RadioClockUiState.opening(hasSpeaker, gnssPresent, audioCheckAvailable, baseReference.kind)
             .copy(settings = controls.value.settings),
+        Dispatchers.Default,
     )
 
     init {
