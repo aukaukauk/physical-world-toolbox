@@ -82,7 +82,6 @@ import dev.toolbox.feature.spectrum.SpectrumRoute
 import dev.toolbox.feature.speed.SpeedometerRoute
 import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.textboard.TextBoardRoute
-import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
@@ -235,7 +234,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
             val name = Routes.parseName(entry.arguments?.getString(Routes.ARG_NAME))
             if (address != null) LinkRoute(nav = rememberNavigator(navController, entry), address = address, name = name)
         }
-        composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }

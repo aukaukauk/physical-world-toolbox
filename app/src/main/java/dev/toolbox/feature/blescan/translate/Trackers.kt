@@ -6,7 +6,7 @@ import dev.toolbox.core.source.bluetooth.COMPANY_APPLE
 import dev.toolbox.core.source.bluetooth.bleUuid16
 
 /*
- * 认查找网络的跟踪器（AirTag 一类）：哪个网络、自己报的是否已和主人分开、电量。蓝牙扫描页的广播翻译和跟踪器雷达共用。
+ * 认查找网络的跟踪器（AirTag 一类）：哪个网络、自己报的是否已和主人分开、电量。蓝牙扫描页的广播翻译用。
  * 苹果、三星的格式是社区逆向出来的；防跟踪标准按 IETF 的草案；Find Hub 按 Google 快速配对规范里的扩展。
  */
 

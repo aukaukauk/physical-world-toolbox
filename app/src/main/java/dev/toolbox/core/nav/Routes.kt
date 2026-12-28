@@ -91,14 +91,13 @@ object Routes {
     const val IR_REMOTE = "tool/ir_remote"
     const val BLE_FINDER = "tool/ble_finder"
 
-    /** 已经选好目标的蓝牙寻物（从蓝牙扫描详情、跟踪器雷达点进来）。参数是去掉冒号的 MAC 地址，见 [bleFinderDevice]。 */
+    /** 已经选好目标的蓝牙寻物（从蓝牙扫描详情点进来）。参数是去掉冒号的 MAC 地址，见 [bleFinderDevice]。 */
     const val ARG_ADDRESS = "address"
     const val BLE_FINDER_DEVICE = "tool/ble_finder/{$ARG_ADDRESS}"
 
     /** 连着一台蓝牙设备（从蓝牙扫描详情点「连接」进来）。参数是去掉冒号的 MAC 地址和编码过的名称，见 [bleLinkDevice]。 */
     const val ARG_NAME = "name"
     const val BLE_LINK_DEVICE = "tool/ble_scan/link/{$ARG_ADDRESS}/{$ARG_NAME}"
-    const val TRACKER_RADAR = "tool/tracker_radar"
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
     const val READER_PROBE = "tool/reader_probe"
     const val IR_SHUTTER = "tool/ir_shutter"
@@ -218,7 +217,6 @@ object Routes {
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.DUAL_FREQ -> DUAL_FREQ
         ToolId.BLE_FINDER -> BLE_FINDER
-        ToolId.TRACKER_RADAR -> TRACKER_RADAR
         ToolId.BLUETOOTH_HID -> BLUETOOTH_HID
         ToolId.READER_PROBE -> READER_PROBE
         ToolId.IR_SHUTTER -> IR_SHUTTER

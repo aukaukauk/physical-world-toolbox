@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(51, ToolId.entries.size)
+        assertEquals(50, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -79,7 +79,7 @@ class CatalogSearchTest {
             "nfc" to "tool:NFC", "hongwai" to "tool:IR_REMOTE", "jibu" to "tool:PEDOMETER",
             "步数" to "tool:PEDOMETER", "gyroscope" to "source:GYROSCOPE", "barometer" to "source:PRESSURE",
             "打字" to "tool:TEXT_BOARD", "dazi" to "tool:TEXT_BOARD", "聋哑" to "tool:TEXT_BOARD", "大字" to "tool:TEXT_BOARD",
-            "激光" to "tool:LASER_DISTANCE", "jgcj" to "tool:LASER_DISTANCE", "tof" to "tool:LASER_DISTANCE",
+            "激光" to "tool:LASER_DISTANCE", "jgcj" to "tool:LASER_DISTANCE", "tof" to "tool:LASER_DISTANCE", "airtag" to "tool:BLE_SCAN",
             "贴屏" to "tool:COLOR_PICKER", "测色" to "tool:COLOR_PICKER",
         )
         val differences = queries.mapNotNull { (query, expected) ->

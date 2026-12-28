@@ -31,7 +31,7 @@ enum class ToolId {
 
     // 射频
     CELLULAR, WIFI_SIGNAL, BLE_SCAN, NFC, IR_REMOTE,
-    BLE_FINDER, TRACKER_RADAR,
+    BLE_FINDER,
     BLUETOOTH_HID, READER_PROBE, IR_SHUTTER,
 
     // 设备本体
