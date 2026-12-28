@@ -51,6 +51,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -59,9 +60,9 @@ import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PlainStepper
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
@@ -234,10 +235,12 @@ private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
             enter = ToolboxTheme.motion.fadeEnter(),
             exit = ToolboxTheme.motion.fadeExit(),
         ) {
-            SmallPillButton(
-                stringResource(R.string.dice_clear),
-                actions.onClear,
+            CircleIconButton(
+                icon = ToolboxIcons.Trash,
+                onClick = actions.onClear,
+                contentDescription = stringResource(R.string.dice_clear),
                 containerColor = ToolboxTheme.colors.card.copy(alpha = 0.5f),
+                iconSize = 24.dp,
             )
         }
     }
