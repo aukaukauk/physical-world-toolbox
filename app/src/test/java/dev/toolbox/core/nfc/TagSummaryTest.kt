@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class TagSummaryTest {
     @Test
@@ -12,6 +13,14 @@ class TagSummaryTest {
         assertEquals("04:A2:00:FF", byteArrayOf(4, 0xa2.toByte(), 0, -1).tagHex(":"))
         assertEquals("4400", byteArrayOf(0x44, 0).tagHex())
         assertEquals("", byteArrayOf().tagHex(":"))
+    }
+
+    @Test
+    fun everyByteReadsAsTwoUpperCaseDigits() {
+        val all = ByteArray(256) { it.toByte() }
+        val expected = all.map { "%02X".format(Locale.ROOT, it.toInt() and 0xff) }
+        assertEquals(expected.joinToString(""), all.tagHex())
+        assertEquals(expected.joinToString(" "), all.tagHex(" "))
     }
 
     @Test

@@ -130,6 +130,9 @@ class RecordDetailViewModel(
         }
     }.stateInScreen(viewModelScope, DetailMeta.Loading)
 
+    /** 上次读出来的曲线，前面是读的时候文件的状态和大小。 */
+    private var curveRead: Pair<Pair<RecordStatus, Long>, RecordPreview>? = null
+
     val preview: StateFlow<PreviewState> = combine(meta, loaded.filterNotNull()) { m, s -> (m as? DetailMeta.Present)?.meta to s }
         // 只有这几样变了才重读：改名不重读；录制中的进度不读（等结束）
         .distinctUntilChanged { a, b ->
@@ -140,6 +143,13 @@ class RecordDetailViewModel(
                 m == null -> emit(PreviewState.Idle)
                 m.status == RecordStatus.RECORDING -> emit(PreviewState.Waiting)
                 else -> {
+                    val version = m.status to m.fileBytes
+                    // 切到别的应用、分享完再回来时会重新订阅：文件没变就用上次读出来的，不把几十兆的 CSV 从头再读一遍，
+                    // 正在横屏放大看的那一段也还在
+                    curveRead?.takeIf { it.first == version }?.let {
+                        emit(PreviewState.Ready(it.second))
+                        return@transformLatest
+                    }
                     emit(PreviewState.Loading)
                     val result = try {
                         withContext(io) {
@@ -151,6 +161,7 @@ class RecordDetailViewModel(
                     } catch (_: Exception) {
                         null
                     }
+                    if (result != null) curveRead = version to result
                     emit(result?.let { PreviewState.Ready(it) } ?: PreviewState.Failed)
                 }
             }

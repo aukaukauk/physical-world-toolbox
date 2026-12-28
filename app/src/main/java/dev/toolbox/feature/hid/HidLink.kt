@@ -22,7 +22,7 @@ interface HidPort {
     /** 注册成一套键盘 + 鼠标 + 多媒体键；系统当场拒绝时返回 false。结果另由 [HidEvent.AppStatus] 回来。 */
     fun register(): Boolean
 
-    /** 配对过的经典或双模设备。 */
+    /** 配对过的经典或双模设备。每台都要问系统好几次；可以在任何线程上调。 */
     fun bonded(): List<HidHost>
 
     /** 主动连一台配对过的主机；当场失败返回 false。 */

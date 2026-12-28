@@ -96,7 +96,8 @@ class HidViewModel(
                         lastBluetooth = on
                         onBluetooth(on)
                     }
-                    if (on && core.value.showHosts) refreshHosts()
+                    // 每台设备都要问系统好几次，配对得多时要十几毫秒，不占主线程
+                    if (on && core.value.showHosts) showHosts(withContext(io) { port.bonded() })
                     emit(Unit)
                     delay(pollMillis)
                 }
@@ -500,7 +501,10 @@ class HidViewModel(
     }
 
     private fun refreshHosts() {
-        val hosts = port?.bonded() ?: return
+        showHosts(port?.bonded() ?: return)
+    }
+
+    private fun showHosts(hosts: List<HidHost>) {
         core.update { if (it.hosts == hosts) it else it.copy(hosts = hosts) }
     }
 

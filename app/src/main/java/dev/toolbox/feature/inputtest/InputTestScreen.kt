@@ -31,22 +31,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -94,8 +98,11 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.liveDraw
+import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.pressScale
-import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -116,7 +123,8 @@ fun InputTestRoute(nav: AppNavigator) {
     val appContext = context.applicationContext
     // 第一帧就是真实的设备列表，已经接着手柄时不会先闪一下「等待设备」
     val vm = appViewModel { InputTestViewModel(InputDevices.list(appContext)) }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 推着摇杆时读数每帧都变：只把 State 传下去，写数字、画图的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
 
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
@@ -157,7 +165,7 @@ fun InputTestRoute(nav: AppNavigator) {
             onSelect = vm::select,
             onClearTrail = vm::clearTrails,
             onToggleRest = vm::toggleRest,
-            onVibrate = { state.selectedId?.let(InputDevices::vibrate) },
+            onVibrate = { state.value.selectedId?.let(InputDevices::vibrate) },
             onClearKeys = vm::clearKeys,
         ),
     )
@@ -193,12 +201,28 @@ private val InputTestUiState.slot: InputSlot
     }
 
 /**
+ * [source] 里属于这一块的读数。不再属于它以后（设备断开、换成键盘）停在最后一次：退场的那一份还要画一会儿。
+ */
+@Composable
+private fun rememberHeld(source: State<InputTestUiState>, mine: (InputTestUiState) -> Boolean): State<InputTestUiState> =
+    remember(source) {
+        var last = Snapshot.withoutReadObservation { source.value }
+        derivedStateOf {
+            val now = source.value
+            if (mine(now)) last = now
+            last
+        }
+    }
+
+/**
  * 手柄与键盘页面（无状态）。读数区是设备名和一张会跟着动的图，下面几格读数；
  * 轨迹、圆度、扳机行程、全部轴和按键在点开的下一层。
+ *
+ * @param state 推着摇杆时每帧都变，写数字、画图的地方才读；页面本身只看是哪种设备、按了哪些键。
  */
 @Composable
 fun InputTestScreen(
-    state: InputTestUiState,
+    state: State<InputTestUiState>,
     actions: InputTestActions,
     modifier: Modifier = Modifier,
     initialDetails: Boolean = false,
@@ -207,15 +231,15 @@ fun InputTestScreen(
     var details by rememberSaveable { mutableStateOf(initialDetails) }
     val category = Category.DEVICE.color
     val motion = ToolboxTheme.motion
-    val connected = state.selected != null
+    val slot by rememberStructure(state) { state.value.slot }
+    val connected = slot != InputSlot.WAITING
     // 看详细数据的时候设备断开：退回上一层，再连上也不自动进去
     LaunchedEffect(connected) { if (!connected) details = false }
     val deeper = details && connected
-    // 退场的那一份还要画一会儿：设备已经断开时用最后一次的
-    val lastConnected = rememberLastNonNull(state.takeIf { connected }) ?: state
+    val lastConnected = rememberHeld(state) { it.selected != null }
     BackHandler(enabled = deeper) { details = false }
     ToolScaffold(
-        title = stringResource(if (deeper) detailsTitle(state.slot) else R.string.tool_input_test),
+        title = stringResource(if (deeper) detailsTitle(slot) else R.string.tool_input_test),
         onBack = { if (deeper) details = false else actions.onBack() },
         backContentDescription = stringResource(if (deeper) R.string.inputtest_details_back else R.string.action_back),
         modifier = modifier,
@@ -223,7 +247,7 @@ fun InputTestScreen(
         infoContentDescription = stringResource(R.string.inputtest_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (deeper) 1 else 0,
-        bottomBar = { BottomBar(state, actions) },
+        bottomBar = { BottomBar(slot, state, actions) },
         overlay = {
             InfoSheet(
                 visible = showInfo,
@@ -243,18 +267,20 @@ fun InputTestScreen(
         AnimatedContent(targetState = deeper, transitionSpec = { motion.pageSwap() }, label = "inputtest-depth") { inDetails ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
                 if (inDetails) {
-                    SlotContent(lastConnected) { shown ->
-                        if (shown.slot == InputSlot.KEYBOARD) KeyboardDetails(shown) else GamepadDetails(shown, actions.onClearTrail)
+                    SlotContent(lastConnected) { shown, held ->
+                        if (shown == InputSlot.KEYBOARD) KeyboardDetails(held) else GamepadDetails(held, actions.onClearTrail)
                     }
                 } else {
                     // 等待和手柄画的是同一张图，连上时只换上面的字
-                    PanelSwap(target = state, key = { it.slot == InputSlot.KEYBOARD }) { DevicePanel(it) }
+                    PanelSwap(target = slot == InputSlot.KEYBOARD, key = { it }) { keyboard ->
+                        DevicePanel(rememberHeld(state) { (it.slot == InputSlot.KEYBOARD) == keyboard }, keyboard)
+                    }
                     DevicePicker(state, actions.onSelect)
-                    SlotContent(state) { shown ->
-                        when (shown.slot) {
+                    SlotContent(state) { shown, held ->
+                        when (shown) {
                             InputSlot.WAITING -> Unit
-                            InputSlot.GAMEPAD -> GamepadBody(shown, onDetails = { details = true })
-                            InputSlot.KEYBOARD -> KeyboardBody(shown.keys, onDetails = { details = true })
+                            InputSlot.GAMEPAD -> GamepadBody(held, onDetails = { details = true })
+                            InputSlot.KEYBOARD -> KeyboardBody(held, onDetails = { details = true })
                         }
                     }
                 }
@@ -266,33 +292,31 @@ fun InputTestScreen(
 private fun detailsTitle(slot: InputSlot): Int =
     if (slot == InputSlot.KEYBOARD) R.string.inputtest_keyboard_details else R.string.inputtest_gamepad_details
 
-/** 按设备种类换的一段内容，换的时候淡入淡出。 */
+/** 按设备种类换的一段内容，换的时候淡入淡出。[content] 拿到的读数只跟着自己那种设备走，见 [rememberHeld]。 */
 @Composable
-private fun SlotContent(state: InputTestUiState, content: @Composable (InputTestUiState) -> Unit) {
+private fun SlotContent(state: State<InputTestUiState>, content: @Composable (InputSlot, State<InputTestUiState>) -> Unit) {
     val motion = ToolboxTheme.motion
-    AnimatedContent(
-        targetState = state,
-        transitionSpec = { motion.contentSwap() },
-        contentKey = { it.slot },
-        label = "inputtest-slot",
-    ) { shown ->
-        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) { content(shown) }
+    val slot by rememberStructure(state) { state.value.slot }
+    AnimatedContent(targetState = slot, transitionSpec = { motion.contentSwap() }, label = "inputtest-slot") { shown ->
+        val held = rememberHeld(state) { it.slot == shown }
+        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) { content(shown, held) }
     }
 }
 
 // ── 底部按钮 ──
 
 @Composable
-private fun BottomBar(state: InputTestUiState, actions: InputTestActions) {
-    val slot = state.slot
-    val measuring = state.restMeasuring
+private fun BottomBar(slot: InputSlot, state: State<InputTestUiState>, actions: InputTestActions) {
+    val measuring by rememberStructure(state) { state.value.restMeasuring }
+    val hasVibrator by rememberStructure(state) { state.value.selected?.hasVibrator == true }
+    val hasSticks by rememberStructure(state) { state.value.pad?.layout?.hasSticks == true }
     // 同一个调用点：「震动」出现、消失时主按钮的宽度才会过渡
     val secondary: (@Composable () -> Unit)? = if (slot == InputSlot.GAMEPAD) {
         {
             SecondaryActionButton(
                 text = stringResource(R.string.inputtest_vibrate),
                 onClick = actions.onVibrate,
-                enabled = state.selected?.hasVibrator == true,
+                enabled = hasVibrator,
             )
         }
     } else {
@@ -318,7 +342,7 @@ private fun BottomBar(state: InputTestUiState, actions: InputTestActions) {
                     activeContainerColor = Category.DEVICE.color.container,
                     activeContentColor = ToolboxTheme.colors.ink,
                     // 只有按键的手柄没有摇杆可测
-                    enabled = waiting || state.pad?.layout?.hasSticks == true,
+                    enabled = waiting || hasSticks,
                 )
             }
         },
@@ -328,12 +352,14 @@ private fun BottomBar(state: InputTestUiState, actions: InputTestActions) {
 
 // ── 主读数区 ──
 
-/** 设备名、一行状态和一张图：手柄（等待时也画它，没有按键亮）或键盘。 */
+/** 设备名、一行状态和一张图：手柄（等待时也画它，没有按键亮），或者 [keyboard]。 */
 @Composable
-private fun DevicePanel(state: InputTestUiState) {
+private fun DevicePanel(state: State<InputTestUiState>, keyboard: Boolean) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val device = state.selected
+    val device = rememberStructure(state) { state.value.selected }.value
+    val idle by rememberStructure(state) { state.value.idle }
+    val pressed by rememberStructure(state) { state.value.keys.chips.filter { it.state == ChipState.PRESSED } }
     val title = when {
         device == null -> stringResource(R.string.inputtest_waiting_title)
         else -> device.name.ifBlank { stringResource(R.string.inputtest_device_unnamed) }
@@ -349,23 +375,25 @@ private fun DevicePanel(state: InputTestUiState) {
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                statusLine(device, state.idle),
+                statusLine(device, idle),
                 style = typography.bodyStrong.headingLineBreak(),
                 color = colors.ink,
-                modifier = Modifier.semantics { if (state.idle != IdleHint.NONE) liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.semantics { if (idle != IdleHint.NONE) liveRegion = LiveRegionMode.Polite },
             )
         }
-        val names = state.keys.chips.filter { it.state == ChipState.PRESSED }.map { keyLabel(it.name, it.scanCode) }
+        val names = pressed.map { keyLabel(it.name, it.scanCode) }
         val description = when {
             device == null -> ""
             names.isEmpty() -> stringResource(R.string.inputtest_drawing_idle)
             else -> stringResource(R.string.inputtest_drawing_pressed, names.joinToString("、"))
         }
         val semantics = Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }
-        if (state.slot == InputSlot.KEYBOARD) {
-            KeyboardDrawing(state.keys.pressedCodes, state.keys.seenCodes, semantics)
+        if (keyboard) {
+            val codes by rememberStructure(state) { state.value.keys.run { pressedCodes to seenCodes } }
+            KeyboardDrawing(codes.first, codes.second, semantics)
         } else {
-            GamepadDrawing(state.pad?.let { padPose(it, state.keys) } ?: PadPose(), semantics)
+            val pose = rememberStructure(state) { state.value.let { now -> now.pad?.let { padPose(it, now.keys) } ?: PadPose() } }
+            GamepadDrawing({ pose.value }, semantics)
         }
     }
 }
@@ -383,15 +411,20 @@ private fun statusLine(device: InputDeviceInfo?, idle: IdleHint): String = when 
 // ── 手柄 ──
 
 @Composable
-private fun GamepadBody(state: InputTestUiState, onDetails: () -> Unit) {
-    val pad = state.pad ?: return
-    val keys = state.keys
+private fun GamepadBody(state: State<InputTestUiState>, onDetails: () -> Unit) {
+    val left by rememberStructure(state) { state.value.run { driftReading(pad?.rest?.left, pad?.left != null, restMeasuring) } }
+    val right by rememberStructure(state) { state.value.run { driftReading(pad?.rest?.right, pad?.right != null, restMeasuring) } }
+    val keys by rememberStructure(state) { state.value.keys }
     ReadingCardRow {
-        DriftTile(R.string.inputtest_drift_left, driftReading(pad.rest?.left, pad.left != null, state.restMeasuring))
-        DriftTile(R.string.inputtest_drift_right, driftReading(pad.rest?.right, pad.right != null, state.restMeasuring))
+        DriftTile(R.string.inputtest_drift_left, left)
+        DriftTile(R.string.inputtest_drift_right, right)
     }
     ReadingCardRow {
-        ReadingTile(stringResource(R.string.inputtest_rate), pad.rateHz?.let(InputTestFormat::hz), stringResource(R.string.inputtest_hz))
+        ReadingTile(
+            stringResource(R.string.inputtest_rate),
+            { state.value.pad?.rateHz?.let(InputTestFormat::hz) },
+            stringResource(R.string.inputtest_hz),
+        )
         ReadingTile(
             stringResource(R.string.inputtest_keys_title),
             if (keys.declaredTotal > 0) {
@@ -423,97 +456,116 @@ private fun DriftTile(label: Int, drift: DriftReading) = ReadingTile(
 
 /** 「全部轴和按键」那一层。 */
 @Composable
-private fun GamepadDetails(state: InputTestUiState, onClearTrail: () -> Unit) {
-    val pad = state.pad ?: return
-    if (pad.layout.hasSticks) {
-        SticksPanel(pad, onClearTrail)
-        RoundnessCards(pad)
-        RestCard(pad, state.restMeasuring)
+private fun GamepadDetails(state: State<InputTestUiState>, onClearTrail: () -> Unit) {
+    val hasSticks by rememberStructure(state) { state.value.pad?.layout?.hasSticks == true }
+    val keys by rememberStructure(state) { state.value.keys }
+    val device by rememberStructure(state) { state.value.selected }
+    if (hasSticks) {
+        SticksPanel(state, onClearTrail)
+        RoundnessCards(state)
+        RestCard(state)
     }
-    TriggersCard(pad)
-    ButtonsCard(state.keys)
-    AxesCard(pad)
-    state.selected?.let { DeviceIds(it) }
+    TriggersCard(state)
+    ButtonsCard(keys)
+    AxesCard(state)
+    device?.let { DeviceIds(it) }
 }
 
 /** 两个摇杆的轨迹。 */
 @Composable
-private fun SticksPanel(pad: PadView, onClearTrail: () -> Unit) {
+private fun SticksPanel(state: State<InputTestUiState>, onClearTrail: () -> Unit) {
+    val left by rememberStructure(state) { state.value.pad?.left != null }
+    val right by rememberStructure(state) { state.value.pad?.right != null }
     InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pad.left?.let { StickPlot(stringResource(R.string.inputtest_stick_left), it, Modifier.weight(1f)) }
-            pad.right?.let { StickPlot(stringResource(R.string.inputtest_stick_right), it, Modifier.weight(1f)) }
+            if (left) StickPlot(stringResource(R.string.inputtest_stick_left), { state.value.pad?.left }, Modifier.weight(1f))
+            if (right) StickPlot(stringResource(R.string.inputtest_stick_right), { state.value.pad?.right }, Modifier.weight(1f))
             // 只有一个摇杆时也画成半宽，和两个时一样大
-            if (pad.left == null || pad.right == null) Spacer(Modifier.weight(1f))
+            if (!left || !right) Spacer(Modifier.weight(1f))
         }
         SmallPillButton(stringResource(R.string.inputtest_clear_trail), onClearTrail)
     }
 }
 
-/** 一个摇杆：单位圆、十字、声明的死区、最近的轨迹和当前位置。下面写名字和 X、Y。 */
+/** 一个摇杆：单位圆、十字、声明的死区、最近的轨迹和当前位置。下面写名字和 X、Y。[stick] 画的时候、写数字的地方才读。 */
 @Composable
-private fun StickPlot(label: String, stick: StickView, modifier: Modifier = Modifier) {
+private fun StickPlot(label: String, stick: () -> StickView?, modifier: Modifier = Modifier) {
     val category = Category.DEVICE.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val x = InputTestFormat.signed3(stick.x)
-    val y = InputTestFormat.signed3(stick.y)
-    val description = if (stick.hasData) {
-        stringResource(R.string.inputtest_stick_description, label, x, y)
-    } else {
-        stringResource(R.string.inputtest_stick_description_empty, label)
-    }
+    val resources = LocalResources.current
+    val x = { InputTestFormat.signed3(stick()?.x ?: 0f) }
+    val y = { InputTestFormat.signed3(stick()?.y ?: 0f) }
     val path = remember { Path() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Canvas(
+        Spacer(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clearAndSetSemantics { contentDescription = description },
-        ) {
-            val guide = colors.ink.copy(alpha = 0.22f)
-            val thin = 1.dp.toPx()
-            val dot = 5.dp.toPx()
-            val r = size.minDimension / 2f - dot
-            val c = center
-            drawCircle(guide, r, c, style = Stroke(thin))
-            drawLine(guide, Offset(c.x - r, c.y), Offset(c.x + r, c.y), thin)
-            drawLine(guide, Offset(c.x, c.y - r), Offset(c.x, c.y + r), thin)
-            if (stick.flat > 0f) drawCircle(guide, r * stick.flat.coerceAtMost(1f), c, style = Stroke(thin))
-            val trail = stick.trail
-            if (trail.size > 1) {
-                path.reset()
-                for (i in 0 until trail.size) {
-                    val px = c.x + trail.xs[i].coerceIn(-1f, 1f) * r
-                    val py = c.y + trail.ys[i].coerceIn(-1f, 1f) * r
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                .spoken {
+                    if (stick()?.hasData == true) {
+                        resources.getString(R.string.inputtest_stick_description, label, x(), y())
+                    } else {
+                        resources.getString(R.string.inputtest_stick_description_empty, label)
+                    }
                 }
-                drawPath(path, colors.ink, style = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round))
-            }
-            if (stick.hasData) {
-                drawCircle(colors.ink, dot, Offset(c.x + stick.x.coerceIn(-1f, 1f) * r, c.y + stick.y.coerceIn(-1f, 1f) * r))
-            }
-        }
+                .liveDrawWithCache {
+                    val guide = colors.ink.copy(alpha = 0.22f)
+                    val thin = 1.dp.toPx()
+                    val dot = 5.dp.toPx()
+                    val r = size.minDimension / 2f - dot
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val ring = Stroke(thin)
+                    val line = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round)
+                    // path 里现在是哪一份轨迹
+                    var traced: StickTrail? = null
+                    onDrawBehind {
+                        val now = stick() ?: return@onDrawBehind
+                        drawCircle(guide, r, c, style = ring)
+                        drawLine(guide, Offset(c.x - r, c.y), Offset(c.x + r, c.y), thin)
+                        drawLine(guide, Offset(c.x, c.y - r), Offset(c.x, c.y + r), thin)
+                        if (now.flat > 0f) drawCircle(guide, r * now.flat.coerceAtMost(1f), c, style = ring)
+                        val trail = now.trail
+                        if (trail.size > 1) {
+                            if (trail !== traced) {
+                                traced = trail
+                                path.reset()
+                                for (i in 0 until trail.size) {
+                                    val px = c.x + trail.xs[i].coerceIn(-1f, 1f) * r
+                                    val py = c.y + trail.ys[i].coerceIn(-1f, 1f) * r
+                                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                                }
+                            }
+                            drawPath(path, colors.ink, style = line)
+                        }
+                        if (now.hasData) {
+                            drawCircle(colors.ink, dot, Offset(c.x + now.x.coerceIn(-1f, 1f) * r, c.y + now.y.coerceIn(-1f, 1f) * r))
+                        }
+                    }
+                },
+        )
         Text(label, style = typography.label, color = category.onContainerSecondary)
         // X、Y 各一行：一行写两个数时大字下半宽的栏放不下
-        NumericText(stringResource(R.string.inputtest_stick_x, x), style = typography.numericLabel, color = colors.ink)
-        NumericText(stringResource(R.string.inputtest_stick_y, y), style = typography.numericLabel, color = colors.ink)
+        NumericText({ resources.getString(R.string.inputtest_stick_x, x()) }, style = typography.numericLabel, color = colors.ink)
+        NumericText({ resources.getString(R.string.inputtest_stick_y, y()) }, style = typography.numericLabel, color = colors.ink)
     }
 }
 
 // ── 设备选择（接了不止一台时） ──
 
 @Composable
-private fun DevicePicker(state: InputTestUiState, onSelect: (Int) -> Unit) {
-    if (state.devices.size < 2) return
-    val haptic = rememberSelectionHaptic(state.selectedId ?: -1, "InputTest.device")
+private fun DevicePicker(state: State<InputTestUiState>, onSelect: (Int) -> Unit) {
+    val devices by rememberStructure(state) { state.value.devices }
+    val selectedId by rememberStructure(state) { state.value.selectedId }
+    if (devices.size < 2) return
+    val haptic = rememberSelectionHaptic(selectedId ?: -1, "InputTest.device")
     SettingGroup(Modifier.selectableGroup()) {
-        state.devices.forEach { device ->
+        devices.forEach { device ->
             key(device.id) {
                 // 两个同型号的手柄名字一样，用系统给的编号分开
-                val twin = device.controllerNumber > 0 && state.devices.count { it.name == device.name } > 1
-                DeviceRow(device, numbered = twin, selected = device.id == state.selectedId) {
-                    haptic.noteTap(device.id, state.selectedId ?: -1)
+                val twin = device.controllerNumber > 0 && devices.count { it.name == device.name } > 1
+                DeviceRow(device, numbered = twin, selected = device.id == selectedId) {
+                    haptic.noteTap(device.id, selectedId ?: -1)
                     onSelect(device.id)
                 }
             }
@@ -552,34 +604,38 @@ private fun DeviceRow(device: InputDeviceInfo, numbered: Boolean, selected: Bool
 // ── 手柄下一层的卡片 ──
 
 @Composable
-private fun RoundnessCards(pad: PadView) {
+private fun RoundnessCards(state: State<InputTestUiState>) {
     ReadingCardRow {
-        RoundnessCard(R.string.inputtest_roundness_left, pad.left)
-        RoundnessCard(R.string.inputtest_roundness_right, pad.right)
+        RoundnessCard(R.string.inputtest_roundness_left) { state.value.pad?.left }
+        RoundnessCard(R.string.inputtest_roundness_right) { state.value.pad?.right }
     }
 }
 
 @Composable
-private fun RoundnessCard(label: Int, stick: StickView?) {
-    val error = stick?.roundness?.error
+private fun RoundnessCard(label: Int, stick: () -> StickView?) {
+    val resources = LocalResources.current
+    val missing = stringResource(R.string.value_missing)
+    // 还差几段才出数；0 是已经有数了，null 是没有这个摇杆
+    val more by rememberStructure(stick) { stick()?.roundness?.let { if (it.error == null) it.missingSectors else 0 } }
     ReadingCard(
         stringResource(label),
-        error?.let { stringResource(R.string.inputtest_percent, InputTestFormat.percent1(it)) } ?: stringResource(R.string.value_missing),
+        { stick()?.roundness?.error?.let { resources.getString(R.string.inputtest_percent, InputTestFormat.percent1(it)) } ?: missing },
         size = ReadingCardSize.Small,
-        caption = when {
-            stick == null -> stringResource(R.string.inputtest_roundness_absent)
-            error == null -> stringResource(R.string.inputtest_roundness_more, stick.roundness.missingSectors)
-            else -> null
+        caption = when (val sectors = more) {
+            null -> stringResource(R.string.inputtest_roundness_absent)
+            0 -> null
+            else -> stringResource(R.string.inputtest_roundness_more, sectors)
         },
     )
 }
 
 @Composable
-private fun RestCard(pad: PadView, measuring: Boolean) {
+private fun RestCard(state: State<InputTestUiState>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val measuring by rememberStructure(state) { state.value.restMeasuring }
+    val rest = rememberStructure(state) { state.value.pad?.rest }.value
     ControlCard(title = stringResource(R.string.inputtest_rest_title)) {
-        val rest = pad.rest
         when {
             measuring -> Note(stringResource(R.string.inputtest_rest_measuring))
             rest == null || rest.sticks.isEmpty() -> Note(stringResource(R.string.inputtest_rest_hint))
@@ -621,57 +677,64 @@ private fun RestCard(pad: PadView, measuring: Boolean) {
 }
 
 @Composable
-private fun TriggersCard(pad: PadView) {
+private fun TriggersCard(state: State<InputTestUiState>) {
+    val guessed by rememberStructure(state) { state.value.pad?.layout?.triggersGuessed == true }
+    // 按着的方向键；没有方向键时为 null
+    val dpad = rememberStructure(state) { state.value.pad?.let { pad -> pad.dpad.takeIf { pad.hasDpad } } }.value
     ControlCard(title = stringResource(R.string.inputtest_triggers_title)) {
-        TriggerRow(stringResource(R.string.inputtest_trigger_left), pad.leftTrigger)
-        TriggerRow(stringResource(R.string.inputtest_trigger_right), pad.rightTrigger)
-        if (pad.layout.triggersGuessed) Note(stringResource(R.string.inputtest_trigger_guessed))
+        TriggerRow(stringResource(R.string.inputtest_trigger_left)) { state.value.pad?.leftTrigger }
+        TriggerRow(stringResource(R.string.inputtest_trigger_right)) { state.value.pad?.rightTrigger }
+        if (guessed) Note(stringResource(R.string.inputtest_trigger_guessed))
         val arrows = listOf(
             KeyEvent.KEYCODE_DPAD_LEFT to R.string.inputtest_dpad_left,
             KeyEvent.KEYCODE_DPAD_UP to R.string.inputtest_dpad_up,
             KeyEvent.KEYCODE_DPAD_RIGHT to R.string.inputtest_dpad_right,
             KeyEvent.KEYCODE_DPAD_DOWN to R.string.inputtest_dpad_down,
-        ).filter { it.first in pad.dpad }.map { stringResource(it.second) }
+        ).filter { dpad != null && it.first in dpad }.map { stringResource(it.second) }
         val dpadText = when {
-            !pad.hasDpad -> stringResource(R.string.value_missing)
+            dpad == null -> stringResource(R.string.value_missing)
             arrows.isEmpty() -> stringResource(R.string.inputtest_dpad_none)
             else -> arrows.joinToString(" ")
         }
-        FieldRow(stringResource(R.string.inputtest_dpad), dpadText)
+        FieldRow(stringResource(R.string.inputtest_dpad)) { dpadText }
     }
 }
 
 /** 一个扳机：名字和数值，下面一条横条（底槽 track、填充 ink），见过的范围不到头、松开停不回去时各一句。 */
 @Composable
-private fun TriggerRow(label: String, trigger: TriggerView?) {
+private fun TriggerRow(label: String, trigger: () -> TriggerView?) {
     val colors = ToolboxTheme.colors
+    val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
-    val value = trigger?.let { t ->
-        stringResource(
-            R.string.inputtest_trigger_value,
-            InputTestFormat.fixed(t.value, 2),
-            t.seenMin?.let { InputTestFormat.fixed(it, 2) } ?: missing,
-            t.seenMax?.let { InputTestFormat.fixed(it, 2) } ?: missing,
-        )
-    } ?: missing
+    val present by rememberStructure(trigger) { trigger() != null }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldRow(label, value)
-        if (trigger != null) {
-            val fraction = trigger.fraction
+        FieldRow(label) {
+            trigger()?.let { t ->
+                resources.getString(
+                    R.string.inputtest_trigger_value,
+                    InputTestFormat.fixed(t.value, 2),
+                    t.seenMin?.let { InputTestFormat.fixed(it, 2) } ?: missing,
+                    t.seenMax?.let { InputTestFormat.fixed(it, 2) } ?: missing,
+                )
+            } ?: missing
+        }
+        if (present) {
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(ToolboxTheme.shapes.pill)
-                    .drawBehind {
+                    .liveDraw {
                         drawRect(colors.track)
-                        drawRect(colors.ink, size = Size(size.width * fraction, size.height))
+                        drawRect(colors.ink, size = Size(size.width * (trigger()?.fraction ?: 0f), size.height))
                     },
             )
-            trigger.shortOfFull?.let {
-                Note(stringResource(R.string.inputtest_trigger_short, InputTestFormat.fixed(it, 2), InputTestFormat.fixed(trigger.axis.max, 2)))
+            val short by rememberStructure(trigger) { trigger()?.let { t -> t.shortOfFull?.let { it to t.axis.max } } }
+            short?.let { (top, full) ->
+                Note(stringResource(R.string.inputtest_trigger_short, InputTestFormat.fixed(top, 2), InputTestFormat.fixed(full, 2)))
             }
-            trigger.restsAbove?.let { Note(stringResource(R.string.inputtest_trigger_rest, InputTestFormat.fixed(it, 2))) }
+            val rests by rememberStructure(trigger) { trigger()?.restsAbove }
+            rests?.let { Note(stringResource(R.string.inputtest_trigger_rest, InputTestFormat.fixed(it, 2))) }
         }
     }
 }
@@ -698,24 +761,26 @@ private fun ButtonsCard(keys: KeysView) {
 }
 
 @Composable
-private fun AxesCard(pad: PadView) {
+private fun AxesCard(state: State<InputTestUiState>) {
+    val resources = LocalResources.current
+    val axes by rememberStructure(state) { state.value.pad?.axes.orEmpty().map { it.first } }
     ControlCard(title = stringResource(R.string.inputtest_axes_title)) {
-        if (pad.axes.isEmpty()) {
+        if (axes.isEmpty()) {
             Note(stringResource(R.string.inputtest_axes_empty))
             return@ControlCard
         }
-        pad.axes.forEach { (axis, value) ->
-            val v = InputTestFormat.signed3(value)
+        axes.forEachIndexed { i, axis ->
             val min = InputTestFormat.fixed(axis.min, 3)
             val max = InputTestFormat.fixed(axis.max, 3)
-            FieldRow(
-                axis.name,
-                if (axis.flat > 0f) {
-                    stringResource(R.string.inputtest_axis_value, v, min, max, InputTestFormat.fixed(axis.flat, 3))
+            val flat = if (axis.flat > 0f) InputTestFormat.fixed(axis.flat, 3) else null
+            FieldRow(axis.name) {
+                val v = InputTestFormat.signed3(state.value.pad?.axes?.getOrNull(i)?.second ?: Float.NaN)
+                if (flat != null) {
+                    resources.getString(R.string.inputtest_axis_value, v, min, max, flat)
                 } else {
-                    stringResource(R.string.inputtest_axis_value_no_flat, v, min, max)
-                },
-            )
+                    resources.getString(R.string.inputtest_axis_value_no_flat, v, min, max)
+                }
+            }
         }
     }
 }
@@ -723,7 +788,8 @@ private fun AxesCard(pad: PadView) {
 // ── 键盘 ──
 
 @Composable
-private fun KeyboardBody(keys: KeysView, onDetails: () -> Unit) {
+private fun KeyboardBody(state: State<InputTestUiState>, onDetails: () -> Unit) {
+    val keys by rememberStructure(state) { state.value.keys }
     FollowedBy(
         value = keys.recent.takeIf { it.isNotEmpty() },
         gap = ToolboxDimens.SectionGapCompact,
@@ -741,8 +807,9 @@ private fun KeyboardBody(keys: KeysView, onDetails: () -> Unit) {
 
 /** 「全部按键」那一层：按过的每个键，和带键码的事件。 */
 @Composable
-private fun KeyboardDetails(state: InputTestUiState) {
-    val keys = state.keys
+private fun KeyboardDetails(state: State<InputTestUiState>) {
+    val keys by rememberStructure(state) { state.value.keys }
+    val device by rememberStructure(state) { state.value.selected }
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     ControlCard(
@@ -770,7 +837,7 @@ private fun KeyboardDetails(state: InputTestUiState) {
             }
         }
     }
-    state.selected?.let { DeviceIds(it) }
+    device?.let { DeviceIds(it) }
 }
 
 // ── 共用的小块 ──
@@ -844,9 +911,9 @@ private fun KeyChipView(chip: KeyChip) {
     )
 }
 
-/** 键值行：左边名字，右边数值右对齐（写法照 NFC 页的字段行）。 */
+/** 键值行：左边名字，右边数值右对齐（写法照 NFC 页的字段行）。[value] 变了只换右边的字。 */
 @Composable
-private fun FieldRow(label: String, value: String) {
+private fun FieldRow(label: String, value: () -> String) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Row(
@@ -857,14 +924,20 @@ private fun FieldRow(label: String, value: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
-        Text(
-            value,
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+        FieldValue(value, Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun FieldValue(value: () -> String, modifier: Modifier) {
+    val text by rememberStructure(value) { value() }
+    Text(
+        text,
+        style = ToolboxTheme.typography.numericLabel,
+        color = ToolboxTheme.colors.ink,
+        textAlign = TextAlign.End,
+        modifier = modifier,
+    )
 }
 
 /** 白卡片里的一行说明字；[alert] 时用警示色（测的时候摇杆被推动了）。 */
@@ -963,7 +1036,7 @@ private fun previewKeyboard(): InputTestUiState {
 
 @Composable
 private fun InputTestFrame(state: InputTestUiState, details: Boolean = false) = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(state, InputTestActions(), initialDetails = details)
+    InputTestScreen(rememberUpdatedState(state), InputTestActions(), initialDetails = details)
 }
 
 @Preview(name = "手柄与键盘 · 等待", widthDp = 373, heightDp = 812)

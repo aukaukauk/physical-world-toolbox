@@ -195,12 +195,19 @@ class PollingTracker {
         }
 
         /** 每一种寻卡帧留一个，顺序固定，免得列表跟着轮询来回换位置。场开关不是寻卡帧，不列。 */
-        internal fun kinds(recent: List<PollFrame>): List<FrameKind> = recent
-            .filter { it.type in POLL_TYPES }
-            .map { FrameKind(it.type, describe(it), hexPreview(it.data)) }
-            .distinct()
-            .sortedWith(compareBy({ POLL_TYPES.indexOf(it.type) }, { it.hex }))
-            .take(MAX_KINDS)
+        internal fun kinds(recent: List<PollFrame>): List<FrameKind> {
+            // 读卡器每轮发的都是那几种帧，3 秒里的一百多帧大多一模一样：先按内容去重，只给剩下的几种转文字
+            val unique = ArrayList<PollFrame>()
+            for (frame in recent) {
+                if (frame.type in POLL_TYPES && unique.none { it.type == frame.type && it.data.contentEquals(frame.data) }) unique += frame
+            }
+            return unique
+                .map { FrameKind(it.type, describe(it), hexPreview(it.data)) }
+                // 很长的帧只写前面几个字节，后面不同的几帧写出来可能还是一样
+                .distinct()
+                .sortedWith(compareBy({ POLL_TYPES.indexOf(it.type) }, { it.hex }))
+                .take(MAX_KINDS)
+        }
 
         internal fun guess(types: List<Char>): ReaderGuess? = when {
             PollFrame.TYPE_F in types -> ReaderGuess.UNIVERSAL

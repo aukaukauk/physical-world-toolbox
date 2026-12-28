@@ -254,7 +254,8 @@ internal fun RecordListRow(
                 onClick = onClick,
             )
             .background(colors.card, ToolboxTheme.shapes.card)
-            .border(2.5.dp, outline, ToolboxTheme.shapes.card)
+            // 没选中时描边是全透明的，干脆不挂：挂着的话每一行都要先画一张和行一样大的蒙版，打开、滑动列表时一行行现画
+            .then(if (outline.alpha > 0f) Modifier.border(2.5.dp, outline, ToolboxTheme.shapes.card) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { if (picked != null) selected = picked },
         horizontalArrangement = Arrangement.spacedBy(12.dp),

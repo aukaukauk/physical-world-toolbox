@@ -30,8 +30,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -47,11 +48,13 @@ import androidx.compose.ui.unit.max
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.liveDraw
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
 
 /*
- * 蓝牙遥控的触摸板：一整块半透明的板，下沿两条细缝分出左右键。页面上和全屏用同一块。
+ * 蓝牙遥控的触摸板：一整块半透明的板，下沿两条细缝分出左右键。页面上和全屏用同一块，都放在分类色的底上。
  */
 
 /** 触摸板占满给它的地方。手指按着的地方有一个圆点；左右键可以按住不放，再用另一根手指拖。 */
@@ -64,12 +67,26 @@ internal fun Touchpad(
 ) {
     val card = ToolboxTheme.colors.card
     val description = stringResource(R.string.hid_touchpad_hint)
-    Column(modifier.fillMaxSize().clip(ToolboxTheme.shapes.tile), verticalArrangement = Arrangement.spacedBy(Seam)) {
+    val shape = ToolboxTheme.shapes.tile
+    val outside = Category.WIRELESS.color.container
+    val corners = remember { SmoothCornerCovers() }
+    Column(
+        modifier
+            .fillMaxSize()
+            // 手指移动时每帧都重画，不按圆角裁切：画成方的，再用外面的底色盖住四个角
+            .drawWithContent {
+                drawContent()
+                corners.draw(this, shape, outside)
+            }
+            .clipToBounds(),
+        verticalArrangement = Arrangement.spacedBy(Seam),
+    ) {
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .drawBehind {
+                // 手指滑到下面的键上时，圆点要在键底下露出来
+                .liveDraw(bleed = Seam + KeyHeight) {
                     drawRect(card, alpha = PAD_ALPHA)
                     touches.value.forEach { drawCircle(card, FingerRadius.toPx(), it) }
                 }

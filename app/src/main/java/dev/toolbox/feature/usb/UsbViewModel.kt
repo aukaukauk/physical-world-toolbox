@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.hardware.camera2.CameraManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,12 +17,12 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -161,8 +162,8 @@ class UsbViewModel(
     @Volatile
     private var receiveMode = _state.value.settings.mode
 
-    @Volatile
-    private var dirty = false
+    /** 收到了还没画出来的数据：读线程放一个进去，[startPump] 取走。 */
+    private val arrived = Channel<Unit>(Channel.CONFLATED)
     private val rxBytes = AtomicLong()
     private val txBytes = AtomicLong()
 
@@ -362,7 +363,7 @@ class UsbViewModel(
     private fun onData(bytes: ByteArray) {
         synchronized(bufferLock) { buffer.receive(bytes, receiveMode) }
         rxBytes.addAndGet(bytes.size.toLong())
-        dirty = true
+        arrived.trySend(Unit)
     }
 
     /** 读线程上调用：设备拔掉或读出错。 */
@@ -392,12 +393,15 @@ class UsbViewModel(
         Thread({ p.close() }, "usb-serial-close").start()
     }
 
+    /** 每 [PUMP_MILLIS] 毫秒一个时刻，收到过东西的才发布一次；串口开着没数据时一直睡着，不每秒醒二十次来看。 */
     private fun startPump() {
         pumpJob?.cancel()
         pumpJob = viewModelScope.launch {
-            while (isActive) {
-                delay(PUMP_MILLIS)
-                if (dirty) publish()
+            val started = SystemClock.elapsedRealtime()
+            while (true) {
+                arrived.receive()
+                delay(PUMP_MILLIS - (SystemClock.elapsedRealtime() - started) % PUMP_MILLIS)
+                publish()
             }
         }
     }
@@ -408,7 +412,6 @@ class UsbViewModel(
     }
 
     private fun publish() {
-        dirty = false
         val lines = synchronized(bufferLock) { buffer.snapshot() }
         _terminal.value = TerminalUi(lines, rxBytes.get(), txBytes.get())
     }

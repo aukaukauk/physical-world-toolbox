@@ -18,7 +18,6 @@ import android.util.Log
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
-import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -40,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.core.camera.CameraArbiter
+import dev.toolbox.core.camera.LiveViewHost
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -323,13 +324,13 @@ internal fun ExternalCameraPreview(
     val run = active && started && settled && !leaving
     SideEffect { session.update(camera.id, size, texture, run) }
     val current by rememberUpdatedState(session)
+    val root = LocalView.current
     Box(modifier, contentAlignment = Alignment.Center) {
         if (settled && size != null) {
             val ratio = if (camera.rotated) size.height.toFloat() / size.width else size.width.toFloat() / size.height
             AndroidView(
                 factory = { ctx ->
-                    TextureView(ctx).apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    val view = TextureView(ctx).apply {
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
                                 texture = st
@@ -346,6 +347,7 @@ internal fun ExternalCameraPreview(
                             override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
                         }
                     }
+                    LiveViewHost(view, root)
                 },
                 modifier = Modifier.aspectRatio(ratio),
             )

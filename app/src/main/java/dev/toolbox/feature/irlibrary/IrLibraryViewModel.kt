@@ -79,7 +79,7 @@ fun readImport(document: ImportDocument): ImportRead = try {
  *
  * @param wallMillis 墙上时钟，只用来给新遥控器编号。
  * @param untitled 取不到文件名时的标题，参数是第几个遥控器。
- * @param io 读写文件的线程。
+ * @param io 读写文件、解析和把每个键编一遍的线程。
  */
 class IrLibraryViewModel(
     private val emitter: LibraryEmitter,
@@ -156,19 +156,17 @@ class IrLibraryViewModel(
             count = signals.size,
             protocol = dominantProtocol(signals),
         )
-        val written = withContext(io) {
+        // 每个键都编一遍才知道发不发得了，键多时要一会儿，和写文件一起在后台做
+        val unsendable = withContext(io) {
             try {
                 store.writeRemote(id, read.text)
-                true
+                signals.count { prepareSignal(it, emitter.hasEmitter, emitter.carrierRanges).block != null }
             } catch (_: IOException) {
-                false
+                null
             }
-        }
-        if (!written) return LibraryNotice.ImportFailed(ImportFailure.SAVE_FAILED)
+        } ?: return LibraryNotice.ImportFailed(ImportFailure.SAVE_FAILED)
         _state.update { it.copy(index = it.index.withRemote(entry)) }
         persist()
-        val s = _state.value
-        val unsendable = signals.count { prepareSignal(it, s.hasEmitter, s.carrierRanges).block != null }
         return LibraryNotice.Imported(entry.title, signals.size, unsendable, read.remote.skippedAt, read.remote.truncated)
     }
 
@@ -183,17 +181,11 @@ class IrLibraryViewModel(
         if (s.open != null || openJob?.isActive == true) return
         val entry = s.index.remote(id) ?: return
         openJob = viewModelScope.launch {
-            val text = withContext(io) {
-                try {
-                    store.readRemote(id)
-                } catch (_: RuntimeException) {
-                    null
-                }
-            }
-            val signals = text?.let { (parseRemoteFile(it) as? ParseResult.Ok)?.remote?.signals }
+            // 原文大的有几百 KB，拆开、把每个键编一遍要上百毫秒：在后台做完再给页面
+            val opened = withContext(io) { buildOpenRemote(entry, readSignals(id), emitter.hasEmitter, emitter.carrierRanges) }
             _state.update {
                 it.copy(
-                    open = buildOpenRemote(entry, signals, it.hasEmitter, it.carrierRanges),
+                    open = opened,
                     failure = null,
                     deleteArmed = false,
                     notice = null,
@@ -203,6 +195,16 @@ class IrLibraryViewModel(
                 )
             }
         }
+    }
+
+    /** 读存着的原文、解析出每个键，在后台线程调用。文件丢了、读不出来时为 null。 */
+    private fun readSignals(id: String): List<LibrarySignal>? {
+        val text = try {
+            store.readRemote(id)
+        } catch (_: RuntimeException) {
+            null
+        }
+        return text?.let { (parseRemoteFile(it) as? ParseResult.Ok)?.remote?.signals }
     }
 
     /** 回到列表这一层：正在发的停掉，没写的改动写掉。 */
@@ -478,13 +480,7 @@ class IrLibraryViewModel(
         val entry = _state.value.index.remote(id) ?: return SaveNotice.Failed(SaveFailure.LOST)
         // 打开着的就用内存里的（可能有还没写的改名）；否则读存着的原文
         val open = _state.value.open?.takeIf { it.id == id && !it.lost }
-        val current = open?.signals?.map { it.signal } ?: withContext(io) {
-            try {
-                store.readRemote(id)
-            } catch (_: RuntimeException) {
-                null
-            }
-        }?.let { (parseRemoteFile(it) as? ParseResult.Ok)?.remote?.signals }
+        val current = open?.signals?.map { it.signal } ?: withContext(io) { readSignals(id) }
         if (current == null) return SaveNotice.Failed(SaveFailure.LOST)
         if (current.size >= MAX_SIGNALS) return SaveNotice.Failed(SaveFailure.TOO_MANY_KEYS)
         val signals = current + signal

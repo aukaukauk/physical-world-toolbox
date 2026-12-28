@@ -5,15 +5,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.nfc.hce.ObservePort
+import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.frameTicks
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -27,7 +32,7 @@ import kotlinx.coroutines.launch
  * 时机调 [engage]、[release]。进入时先设首选，再反复试着开观察模式（首选登记要一点时间才生效）；
  * 退出一律走 [ObservePort.leaveObserve]，顺序写死在那里。
  *
- * @param ticks 每秒一次左右的节拍：没有新帧时也要更新「附近没有读卡器」。
+ * @param ticks 每秒一次左右的节拍：没有新帧时也要更新「附近没有读卡器」。只在监听时收，没在听时没有这句话。
  * @param nanos 和帧到达时刻同一基准的单调时钟。
  */
 class ReaderProbeController(
@@ -47,12 +52,19 @@ class ReaderProbeController(
     /** 正在反复试着开观察模式的协程。 */
     private var entering: Job? = null
 
+    /** 只在监听时走的节拍。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val listeningTicks: Flow<Any?> = control
+        .map { it.listening }
+        .distinctUntilChanged()
+        .flatMapLatest { listening -> if (listening) ticks else emptyFlow() }
+
     /** 界面状态：控制量变了、来了一批帧、节拍到了，都重新归纳一次。 */
     val state: Flow<ReaderProbeUiState> = combine(
         control,
         merge(
             hub.frames.map { batch -> if (engaged != null) tracker.add(batch.frames, batch.arrivalNanos) },
-            ticks.map { },
+            listeningTicks.map { },
         ).onStart { emit(Unit) },
     ) { c, _ -> ReaderProbeUiState(listening = c.listening, phase = c.phase, summary = tracker.snapshot(nanos())) }
 
@@ -138,7 +150,7 @@ class ReaderProbeController(
 /** 读卡器探测页的 ViewModel：把 [ReaderProbeController] 放进 viewModelScope。收到的帧随 ViewModel 一起清掉，不保存。 */
 class ReaderProbeViewModel(
     hub: HceHub,
-    ticks: Flow<Any?> = frameTicks(maxHz = 1),
+    ticks: Flow<Any?> = frameTicks(TimerFrameClock, maxHz = 1),
     nanos: () -> Long = SystemClock::elapsedRealtimeNanos,
 ) : ViewModel() {
     private val controller = ReaderProbeController(hub, viewModelScope, ticks, nanos)

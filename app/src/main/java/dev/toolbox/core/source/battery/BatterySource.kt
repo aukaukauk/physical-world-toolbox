@@ -17,10 +17,13 @@ import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -38,7 +41,7 @@ const val BATTERY_POLL_MILLIS = 250L
  *   有人订阅时每 [BATTERY_POLL_MILLIS] 读一次，和最近一份广播状态一起发出。单位和正负号按 [BatteryCurrent] 换算，
  *   换算器跨订阅保留，同一台机器认出来的约定不用每次重认。
  * - 电量计的剩余电荷（`BATTERY_PROPERTY_CHARGE_COUNTER`）和系统估的充满时间（`computeChargeTimeRemaining()`）
- *   约每秒读一次，附在读数上（[BatteryCounters]）；本机不报的为 null。
+ *   约每秒读一次，附在读数上（[BatteryCounters]）；本机不报的为 null。没接电源时系统对充满时间一律答「算不出」，不去问。
  * - 没有订阅者或 app 不在前台时注销接收器、停止轮询（[shareWhileForeground]）。
  *
  * 日志标签 `BatterySource` 打印每次注册、注销，和认出来的电流约定（单位、正负号），在真机上对照用。
@@ -99,15 +102,32 @@ class BatterySource(
         .flowOn(Dispatchers.IO)
         .shareWhileForeground(foreground, scope)
 
+    /** 只跟着广播走的那部分：电量、温度、电源。不读电流，只显示这几样的地方（首页的格子）用它。 */
+    val states: SharedFlow<BatteryState> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                trySend(intent.toBatteryState())
+            }
+        }
+        val sticky = ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, handler, ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        sticky?.let { trySend(it.toBatteryState()) }
+        awaitClose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+        .conflate()
+        .flowOn(Dispatchers.IO)
+        .shareWhileForeground(foreground, scope)
+
     private fun readRawCurrent(): Int =
         manager?.let { runCatching { it.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrNull() }
             ?: BatteryCurrent.UNSUPPORTED
 
-    private fun readCounters(): BatteryCounters {
+    private fun readCounters(state: BatteryState): BatteryCounters {
         val m = manager ?: return BatteryCounters.NONE
         return BatteryMath.counters(
             chargeCounter = runCatching { m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) }.getOrNull(),
-            chargeTimeRemaining = runCatching { m.computeChargeTimeRemaining() }.getOrNull(),
+            chargeTimeRemaining = if (state.plugged == BatteryPlugged.NONE) null else runCatching { m.computeChargeTimeRemaining() }.getOrNull(),
         )
     }
 
@@ -127,7 +147,8 @@ class BatterySource(
  *
  * @param readRawCurrent 读系统的电流整数；本机不上报时返回 [BatteryCurrent.UNSUPPORTED]。
  * @param latestState 最近一份广播状态。
- * @param readCounters 读剩余电荷、充满时间；变得慢，每 [countersEvery] 次轮询读一次（默认约每秒），中间沿用上一次的。
+ * @param readCounters 读剩余电荷、充满时间，传进去的是同一刻的 [latestState]；变得慢，每 [countersEvery] 次轮询读一次（默认约每秒），
+ *   中间沿用上一次的。
  */
 internal fun batteryPolling(
     intervalMillis: Long,
@@ -135,7 +156,7 @@ internal fun batteryPolling(
     latestState: () -> BatteryState,
     normalizer: CurrentNormalizer,
     clockNanos: () -> Long,
-    readCounters: () -> BatteryCounters = { BatteryCounters.NONE },
+    readCounters: (BatteryState) -> BatteryCounters = { BatteryCounters.NONE },
     countersEvery: Int = COUNTERS_EVERY_POLLS,
 ): Flow<BatteryReading> = flow {
     require(intervalMillis > 0) { "轮询间隔必须为正" }
@@ -145,7 +166,7 @@ internal fun batteryPolling(
     while (true) {
         val state = latestState()
         val current = normalizer.next(readRawCurrent(), state)
-        if (tick == 0) counters = readCounters()
+        if (tick == 0) counters = readCounters(state)
         tick = (tick + 1) % countersEvery
         emit(
             BatteryReading(

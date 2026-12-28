@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -84,21 +85,27 @@ class ScriptActions(
     val onDelete: () -> Unit = {},
 )
 
-/** 选中的脚本。跑的时候标着做到哪一行，点纸面不进编辑。 */
+/**
+ * 选中的脚本。跑的时候标着做到哪一行，点纸面不进编辑。
+ *
+ * @param running 在不在跑。退场的那一份拿到的是退场前的，那时 [line] 已经清掉了，照旧标着最后那一行。
+ * @param line 做到第几行（从 0 数），在这里才读：换一行不带着整页重组。
+ */
 @Composable
-internal fun ScriptArea(scripts: ScriptsUiState, line: Int?, actions: ScriptActions) {
+internal fun ScriptArea(scripts: ScriptsUiState, running: Boolean, line: () -> Int?, actions: ScriptActions) {
     val current = scripts.current
+    val doing = rememberLastNonNull(line()).takeIf { running }
     Box(
         Modifier
             .fillMaxSize()
             .padding(StageInset)
             .clip(ToolboxTheme.shapes.tile)
             .background(ToolboxTheme.colors.card)
-            .pressable(enabled = scripts.loaded && line == null, onClickLabel = stringResource(R.string.hid_script_edit), onClick = actions.onEdit),
+            .pressable(enabled = scripts.loaded && !running, onClickLabel = stringResource(R.string.hid_script_edit), onClick = actions.onEdit),
     ) {
         PanelSwap(target = current, key = { it?.name }, modifier = Modifier.fillMaxSize(), label = "hid-script") { shown ->
             when {
-                shown != null && shown.lines.isNotEmpty() -> ScriptPaper(shown.lines, line.takeIf { shown == current })
+                shown != null && shown.lines.isNotEmpty() -> ScriptPaper(shown.lines, doing.takeIf { shown == current })
                 scripts.loaded -> Text(
                     stringResource(if (shown == null) R.string.hid_script_none else R.string.hid_script_blank),
                     style = ToolboxTheme.typography.unitMedium,
@@ -111,15 +118,16 @@ internal fun ScriptArea(scripts: ScriptsUiState, line: Int?, actions: ScriptActi
     }
 }
 
-/** 「运行 ↔ 停止」，停下等按键时是「继续」；有不认识的行时写着是哪一行，不能点。 */
+/** 「运行 ↔ 停止」，停下等按键时是「继续」；有不认识的行时写着是哪一行，不能点。[line] 在这里才读，换一行只重组这个按钮。 */
 @Composable
-internal fun RunButton(lines: List<DuckyLine>, line: Int?, waiting: Boolean, actions: ScriptActions) {
-    val running = line != null
-    val unknown = firstUnknown(lines)
+internal fun RunButton(lines: List<DuckyLine>, running: Boolean, line: () -> Int?, waiting: Boolean, actions: ScriptActions) {
+    val unknown = remember(lines) { firstUnknown(lines) }
+    // 跑完那一下 [line] 可能比 [running] 先清掉一帧，数字先留着
+    val doing = rememberLastNonNull(line()) ?: 0
     PrimaryActionButton(
         text = when {
             waiting -> stringResource(R.string.hid_script_continue)
-            line != null -> stringResource(R.string.hid_typing_stop, line + 1, lines.size)
+            running -> stringResource(R.string.hid_typing_stop, doing + 1, lines.size)
             unknown != null -> stringResource(R.string.hid_script_unknown_line, unknown + 1)
             else -> stringResource(R.string.hid_script_run)
         },
@@ -140,7 +148,7 @@ private fun ScriptPaper(lines: List<DuckyLine>, line: Int?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val list = rememberLazyListState()
-    val unknown = firstUnknown(lines)
+    val unknown = remember(lines) { firstUnknown(lines) }
     val reducedMotion = ToolboxTheme.motion.reduced
     LaunchedEffect(line, unknown) {
         // 不能运行时直接滚到有问题的那一行

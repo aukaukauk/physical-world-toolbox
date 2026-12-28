@@ -53,6 +53,30 @@ class SettingsModelTest {
     }
 
     @Test
+    fun `the first screen of tools is the top of the whole list`() {
+        val state = VisibleToolsUiState.of(AppPreferences(), ToolCatalog, everything)
+        val all = ids(state)
+        for (rows in listOf(1, 7, 19, all.size - 1)) {
+            val first = state.firstGroups(rows)
+            assertEquals(all.take(rows), first.flatMap { it.tools }.map { it.tool.id })
+            assertTrue(first.none { it.tools.isEmpty() })
+        }
+        assertEquals(state.groups, state.firstGroups(all.size))
+        assertEquals(state.groups, state.firstGroups(1_000))
+    }
+
+    @Test
+    fun `the first screen of a licence ends with a whole paragraph`() {
+        val text = listOf("aaaa", "bb", "cccccc", "d")
+        assertEquals(listOf("aaaa"), LicenseLayout.first(text, 1))
+        assertEquals(listOf("aaaa"), LicenseLayout.first(text, 4))
+        assertEquals(listOf("aaaa", "bb"), LicenseLayout.first(text, 5))
+        assertEquals(text, LicenseLayout.first(text, 13))
+        assertEquals(text, LicenseLayout.first(text, 100))
+        assertTrue(LicenseLayout.first(emptyList(), 100).isEmpty())
+    }
+
+    @Test
     fun `licence text is joined into paragraphs`() {
         val text = "TITLE\r\n-----\r\n\r\nfirst line\r\n  second line\r\n\r\n\r\nnext"
         assertEquals(listOf("TITLE", "first line second line", "next"), LicenseLayout.paragraphs(text))

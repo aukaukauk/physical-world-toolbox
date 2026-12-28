@@ -17,7 +17,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 @Composable
 fun BatteryRoute(nav: AppNavigator) {
     val vm = recordingViewModel { BatteryToolViewModel(it.sources.battery, records = { it.records }, appScope = it.appScope) }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_battery)
     val chart = remember { TimeSeriesBuffer(capacity = TRAIL_CAPACITY, lineCount = 1) }

@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -45,6 +46,7 @@ class InputTestViewModelTest {
             initialDevices = devices,
             now = { testScheduler.currentTime },
             clock = TestFrameClock(testScheduler),
+            idleClock = TestFrameClock(testScheduler),
         )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         runCurrent()
@@ -94,6 +96,30 @@ class InputTestViewModelTest {
         assertEquals(125f, vm.state.value.pad!!.rateHz!!, 2f)
         advanceTimeBy(1_600)
         assertNull(vm.state.value.pad!!.rateHz)
+    }
+
+    @Test
+    fun `the state stays the same object while the gamepad lies still`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.onMotionSample(4, testScheduler.currentTime, floatArrayOf(0.2f, 0.1f))
+        advanceTimeBy(2_000)
+        val settled = vm.state.value
+        assertNull(settled.pad!!.rateHz)
+        advanceTimeBy(5_000)
+        assertSame(settled, vm.state.value)
+    }
+
+    @Test
+    fun `switching to a keyboard and back keeps the timed hints of the gamepad`() = runTest(dispatcher) {
+        val vm = viewModel(listOf(pad, keyboard))
+        vm.select(6)
+        advanceTimeBy(20)
+        assertEquals(IdleHint.NONE, vm.state.value.idle)
+        vm.select(4)
+        advanceTimeBy(20)
+        assertEquals(IdleHint.WAITING, vm.state.value.idle)
+        advanceTimeBy(10_600)
+        assertEquals(IdleHint.SLOW, vm.state.value.idle)
     }
 
     @Test

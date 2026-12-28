@@ -184,7 +184,8 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
                 toggleableState = ToggleableState(on)
             }
             .background(colors.card, ToolboxTheme.shapes.card)
-            .border(2.5.dp, outline, ToolboxTheme.shapes.card)
+            // 没选中时描边是全透明的，不挂它，每一格少画一张蒙版（同记录列表的行）
+            .then(if (outline.alpha > 0f) Modifier.border(2.5.dp, outline, ToolboxTheme.shapes.card) else Modifier)
             .heightIn(min = 64.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

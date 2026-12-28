@@ -8,9 +8,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.components.LinkRow
@@ -18,6 +21,7 @@ import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberPageSettled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -83,14 +87,24 @@ private fun readLicense(resources: Resources, license: LicenseText): List<String
 
 @Composable
 fun LicenseTextScreen(title: String, paragraphs: List<String>, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    // 上万个字一次排完要几十毫秒，正好卡在页面滑进来的时候：先排铺满一屏的，看不见的等页面停稳了再接在下面
+    val settled by rememberPageSettled()
+    val shown = if (settled) paragraphs else LicenseLayout.first(paragraphs, charactersPerScreen())
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
-        paragraphs.forEach { Text(it, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.ink) }
+        shown.forEach { Text(it, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.ink) }
     }
+}
+
+/** 一屏最多写得下多少个字，往多里算：最小的系统字号下，西文一个字也有 5 dp 宽、一行也有 15 dp 高。 */
+@Composable
+private fun charactersPerScreen(): Int {
+    val window = LocalWindowInfo.current.containerSize
+    return with(LocalDensity.current) { (window.width / 5.dp.toPx() * (window.height / 15.dp.toPx())).toInt() }
 }
 
 // ── 预览 ──

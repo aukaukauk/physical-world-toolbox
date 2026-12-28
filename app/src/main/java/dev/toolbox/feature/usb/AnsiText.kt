@@ -29,6 +29,9 @@ class AnsiScanner {
         params.clear()
     }
 
+    /** 不在控制码里、[c] 也不是控制码的开头：照字面显示就行，不用交给 [next]。 */
+    fun isPlain(c: Char): Boolean = state == State.TEXT && c != ESC
+
     fun next(c: Char): AnsiToken = when (state) {
         State.TEXT -> if (c == ESC) begin() else AnsiToken.Text(c)
         State.ESCAPE -> escape(c)
@@ -222,6 +225,23 @@ object TerminalFit {
      */
     fun columns(longest: Int, base: Int): Int =
         if (longest <= base) base else ((longest + STEP - 1) / STEP * STEP).coerceIn(base, maxOf(base, MAX_COLUMNS))
+
+    /**
+     * 字号缩到几倍放得下：从 1 倍起每次小 0.01，取第一个 [fits] 的；一个都放不下时是最后那一档（0.2 倍左右）。
+     * 字越小占得越窄，所以对半找，不从头一档一档排。
+     */
+    fun scale(fits: (Float) -> Boolean): Float {
+        var lo = 0
+        var hi = SCALES.lastIndex
+        while (lo < hi) {
+            val mid = (lo + hi) / 2
+            if (fits(SCALES[mid])) hi = mid else lo = mid + 1
+        }
+        return SCALES[lo]
+    }
+
+    /** 1 倍、小 0.01、再小 0.01……到不大于 0.2 为止。 */
+    private val SCALES: List<Float> = generateSequence(1f) { if (it > 0.2f) it - 0.01f else null }.toList()
 
     /** 一行占几列：汉字、全角符号占两列，行末的空格不算。 */
     fun width(text: String): Int = text.trimEnd().let { it.length + it.count(::isWide) }

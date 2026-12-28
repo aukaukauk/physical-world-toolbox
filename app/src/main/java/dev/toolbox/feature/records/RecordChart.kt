@@ -103,53 +103,71 @@ object RecordChart {
         return ChartRange.Fixed((range.first - pad).toFloat(), (range.second + pad).toFloat())
     }
 
+    /** 第 [bucket] 小段画在哪一刻（毫秒）：它的中点。 */
+    private fun timeOf(preview: RecordPreview, bucket: Int): Long = (preview.centerSeconds(bucket) * 1000).toLong()
+
+    /** 时刻不早于 [millis] 的第一小段；没有时是 [RecordPreview.usedBuckets]。 */
+    private fun firstAt(preview: RecordPreview, millis: Long): Int {
+        var lo = 0
+        var hi = preview.usedBuckets
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (timeOf(preview, mid) < millis) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+
     /**
      * 把 [window] 这一段装进图表缓冲，一列一条线。每一小段先放最低、再放最高（同一个时刻），峰值不会被抹掉。
      * 图表的右边总是最后一个采样，所以在 [window] 的末尾补一个：两边都有数时按直线取中间的值，曲线不断在边上。
+     *
+     * 两指放大、拖动时每一步都要装一次，只看 [window] 里和紧挨着它的那几小段。
      */
     fun buffer(preview: RecordPreview, choice: ChartChoice, window: TimeWindow): TimeSeriesBuffer {
         val columns = choice.columns
         val lines = columns.size.coerceAtLeast(1)
-        val out = TimeSeriesBuffer(preview.usedBuckets * 3 + 2, lines)
+        // 每一小段最多三个采样：没变时停在原来的值上的、最低、最高。左右边上各多一个
+        val inside = (firstAt(preview, window.end + 1) - firstAt(preview, window.start)).coerceAtLeast(0)
+        val out = Samples(inside * 3 + 3, lines)
         val lows = FloatArray(lines)
         val highs = FloatArray(lines)
         fun read(bucket: Int) = columns.forEachIndexed { i, c ->
             lows[i] = preview.min(c, bucket).toFloat()
             highs[i] = preview.max(c, bucket).toFloat()
         }
-        var before = -1
+        // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
+        fun blank(bucket: Int) = choice.bridges && columns.all { preview.min(it, bucket).isNaN() }
+        // 从左边缘外面最近的一个读数开始看
+        var before = firstAt(preview, window.start) - 1
+        while (before >= 0 && (!preview.hasRows(before) || blank(before))) before--
         // 上一个读数之后别的数据源有没有来过行：来过、这一列却空着，就是一直没变
         var skipped = false
-        for (b in 0 until preview.usedBuckets) {
+        for (b in before + 1 until preview.usedBuckets) {
             if (!preview.hasRows(b)) continue
-            if (choice.bridges && columns.all { preview.min(it, b).isNaN() }) {
+            if (blank(b)) {
                 skipped = true
                 continue
             }
-            val t = (preview.centerSeconds(b) * 1000).toLong()
-            val hold = before >= 0 && (skipped || choice.holds) && t - (preview.centerSeconds(before) * 1000).toLong() >= HOLD_MILLIS
+            val t = timeOf(preview, b)
+            val hold = before >= 0 && (skipped || choice.holds) && t - timeOf(preview, before) >= HOLD_MILLIS
             skipped = false
-            if (t < window.start) {
-                before = b
-                continue
-            }
             if (t > window.end) {
                 if (before >= 0) {
-                    val from = (preview.centerSeconds(before) * 1000).toLong()
+                    val from = timeOf(preview, before)
                     val part = (window.end - from).toFloat() / (t - from)
                     read(before)
                     val left = highs.copyOf()
                     read(b)
-                    if (out.isEmpty) out.add(from, left)
+                    if (out.size == 0) out.add(from, left)
                     out.add(window.end, FloatArray(lines) { if (hold) left[it] else left[it] + (lows[it] - left[it]) * part })
-                    return out
+                    return out.toBuffer()
                 }
                 break
             }
             // 左边缘外面的那一条也放进来，线从边上进来
-            if (before >= 0 && out.isEmpty) {
+            if (before >= 0 && out.size == 0) {
                 read(before)
-                out.add((preview.centerSeconds(before) * 1000).toLong(), highs)
+                out.add(timeOf(preview, before), highs)
             }
             if (hold) {
                 read(before)
@@ -160,18 +178,40 @@ object RecordChart {
             if (!lows.contentEquals(highs)) out.add(t, highs)
             before = b
         }
-        if ((out.latestTime ?: window.end) < window.end) {
+        val last = out.size - 1
+        if (last >= 0 && out.timeAt(last) < window.end) {
             // 几个数据源一起录时，后面没有新读数是没变（光线）或者正好轮到别的数据源：接着画到头
-            val last = out.size - 1
             out.add(window.end, FloatArray(lines) { if (choice.bridges || choice.holds) out.valueAt(it, last) else Float.NaN })
         }
-        return out
+        return out.toBuffer()
+    }
+
+    /** 先攒在普通数组里，攒完一次交给图表：往 [TimeSeriesBuffer] 里一个个加，每加一个都要通知一遍，一段有上万个。 */
+    private class Samples(capacity: Int, private val lines: Int) {
+        private val times = LongArray(capacity)
+        private val values = FloatArray(capacity * lines)
+        var size = 0
+            private set
+
+        fun add(time: Long, sample: FloatArray) {
+            times[size] = time
+            sample.copyInto(values, size * lines)
+            size++
+        }
+
+        fun timeAt(index: Int): Long = times[index]
+
+        fun valueAt(line: Int, index: Int): Float = values[index * lines + line]
+
+        fun toBuffer(): TimeSeriesBuffer = TimeSeriesBuffer(size.coerceAtLeast(1), lines).also { buffer ->
+            buffer.replaceAll(size, { times[it] }, { line, i -> valueAt(line, i) })
+        }
     }
 
     /** 「1:05」「1:02:03」；[stepMillis] 不到一秒时带一位小数「0:03.5」。 */
     fun clock(millis: Long, stepMillis: Long): String {
         val text = RecordFormat.duration(millis)
-        return if (stepMillis >= 1_000) text else String.format(Locale.ROOT, "%s.%d", text, (millis % 1000) / 100)
+        return if (stepMillis >= 1_000) text else "$text.${(millis % 1000) / 100}"
     }
 
     /** 横轴从左到右 [count] 个时刻的字。 */

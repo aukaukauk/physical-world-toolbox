@@ -1,5 +1,6 @@
 package dev.toolbox.feature.usb
 
+import java.util.Locale
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -142,6 +143,54 @@ class SerialTerminalTest {
         assertEquals(listOf("00 01 02 03 04 05 06 07", "08 09"), b.texts())
         b.receive(bytes(0x0A, 0xFF), TerminalMode.HEX)
         assertEquals(listOf("00 01 02 03 04 05 06 07", "08 09 0A FF"), b.texts())
+    }
+
+    @Test
+    fun hexRowsReadTheSameHoweverTheBytesArrive() {
+        val all = ByteArray(256) { it.toByte() }
+        val expected = all.toList().chunked(TerminalBuffer.HEX_PER_LINE) { row ->
+            row.joinToString(" ") { String.format(Locale.ROOT, "%02X", it.toInt() and 0xFF) }
+        }
+        for (size in listOf(1, 3, 8, 13, 256)) {
+            val b = TerminalBuffer()
+            for (from in all.indices step size) {
+                b.receive(all.copyOfRange(from, minOf(all.size, from + size)), TerminalMode.HEX)
+            }
+            assertEquals("每次收 $size 个字节", expected, b.texts())
+        }
+    }
+
+    @Test
+    fun unfinishedLineIsKeptWithoutAnyoneLookingAtIt() {
+        val b = TerminalBuffer()
+        b.text("ab")
+        b.text("\u001B[31mc")
+        b.info(TerminalEvent.CLOSED)
+        b.text("d")
+        b.receive(bytes(0x0F), TerminalMode.HEX)
+        val lines = b.snapshot()
+        assertEquals(listOf("abc", "", "d", "0F"), lines.map { it.text })
+        assertEquals(1, lines[0].spans.size)
+        assertEquals(2, lines[0].spans.single().start)
+    }
+
+    @Test
+    fun lookingInTheMiddleOfALineDoesNotDisturbIt() {
+        val b = TerminalBuffer()
+        b.text("ab")
+        assertEquals(listOf("ab"), b.texts())
+        assertEquals(listOf("ab"), b.texts())
+        b.text("c\b\bX")
+        assertEquals(listOf("aXc"), b.texts())
+        b.text("\n")
+        assertEquals(listOf("aXc"), b.texts())
+    }
+
+    @Test
+    fun lineRemembersHowManyColumnsItTakes() {
+        val line = TerminalLine(0, LineKind.RX, "温度 23  ")
+        assertEquals(TerminalFit.width(line.text), line.columns)
+        assertEquals(1, line.copy(text = "a").columns)
     }
 
     @Test

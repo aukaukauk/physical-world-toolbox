@@ -4,7 +4,9 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordTitles
+import dev.toolbox.ui.components.TimeSeriesBuffer
 import java.time.ZoneId
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,6 +97,75 @@ class RecordChartTest {
         val tail = RecordChart.buffer(s.result(), ChartChoice(ChoiceLabel.Text(""), listOf(0)), TimeWindow(8000, 20_000))
         assertEquals(20_000L, tail.latestTime)
         assertTrue(tail.valueAt(0, tail.size - 1).isNaN())
+    }
+
+    @Test fun aWindowLooksTheSameAsWalkingThroughTheWholeRecord() {
+        fun cells(b: TimeSeriesBuffer) = List(b.size) { i -> b.timeAt(i) to List(b.lineCount) { line -> b.valueAt(line, i) } }
+        val random = Random(11)
+        repeat(300) { round ->
+            val columns = 1 + round % 3
+            val s = PreviewDownsampler(bucketCount = 64, columns = columns, initialBucketSeconds = listOf(0.01, 0.25, 1.0)[round % 3])
+            var t = 0.0
+            repeat(random.nextInt(1, 200)) {
+                // 有密有疏，有的格子空着，有的值不变
+                t += if (random.nextInt(8) == 0) random.nextDouble(5.0) else random.nextDouble(0.1)
+                s.add(t, DoubleArray(columns) { if (random.nextInt(3) == 0) Double.NaN else random.nextInt(4).toDouble() })
+            }
+            val p = s.result()
+            val total = RecordChart.totalMillis(p)
+            val windows = listOf(TimeWindow(0, total), TimeWindow(0, total + 5_000), TimeWindow(total + 10, total + 900)) + List(12) {
+                val from = random.nextLong(total)
+                TimeWindow(from, from + random.nextLong(1, total + 1))
+            }
+            for (choice in listOf(false to false, true to false, false to true).map { (bridges, holds) ->
+                ChartChoice(ChoiceLabel.Text(""), List(columns) { it }, bridges, holds)
+            }) {
+                for (window in windows) {
+                    assertEquals("第 $round 份 $choice $window", walked(p, choice, window), cells(RecordChart.buffer(p, choice, window)))
+                }
+            }
+        }
+    }
+
+    /** 从第一小段走到最后一小段的写法：[RecordChart.buffer] 只看窗口附近的，结果要和它一样。 */
+    private fun walked(p: RecordPreview, choice: ChartChoice, window: TimeWindow): List<Pair<Long, List<Float>>> {
+        val out = mutableListOf<Pair<Long, List<Float>>>()
+        fun at(bucket: Int) = (p.centerSeconds(bucket) * 1000).toLong()
+        fun lows(bucket: Int) = choice.columns.map { p.min(it, bucket).toFloat() }
+        fun highs(bucket: Int) = choice.columns.map { p.max(it, bucket).toFloat() }
+        var before = -1
+        var skipped = false
+        for (b in 0 until p.usedBuckets) {
+            if (!p.hasRows(b)) continue
+            if (choice.bridges && choice.columns.all { p.min(it, b).isNaN() }) {
+                skipped = true
+                continue
+            }
+            val t = at(b)
+            val hold = before >= 0 && (skipped || choice.holds) && t - at(before) >= 1_000
+            skipped = false
+            if (t < window.start) {
+                before = b
+                continue
+            }
+            if (t > window.end) {
+                if (before < 0) break
+                val left = highs(before)
+                val right = lows(b)
+                val part = (window.end - at(before)).toFloat() / (t - at(before))
+                if (out.isEmpty()) out += at(before) to left
+                out += window.end to left.indices.map { if (hold) left[it] else left[it] + (right[it] - left[it]) * part }
+                return out
+            }
+            if (before >= 0 && out.isEmpty()) out += at(before) to highs(before)
+            if (hold) out += t - 1 to highs(before)
+            out += t to lows(b)
+            if (lows(b) != highs(b)) out += t to highs(b)
+            before = b
+        }
+        val last = out.lastOrNull() ?: return out
+        if (last.first < window.end) out += window.end to if (choice.bridges || choice.holds) last.second else last.second.map { Float.NaN }
+        return out
     }
 
     @Test fun zoomKeepsTheMomentUnderTheFingersAndStaysInside() {

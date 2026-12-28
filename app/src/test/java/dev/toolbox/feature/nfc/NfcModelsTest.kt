@@ -26,6 +26,7 @@ import dev.toolbox.ui.haptics.HapticKind
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -121,6 +122,11 @@ class NfcModelsTest {
     @Test fun hexPreviewTruncatesLongPayloads() {
         assertEquals("", hexPreview(byteArrayOf()))
         assertEquals("00 01 02 …", hexPreview(byteArrayOf(0, 1, 2, 3), max = 3))
+        assertEquals("00 01 FF", hexPreview(byteArrayOf(0, 1, -1), max = 3))
+    }
+
+    @Test fun pageNumbersAreAtLeastTwoHexDigits() {
+        for (page in 0..300) assertEquals("%02X".format(Locale.ROOT, page), pageHex(page))
     }
 
     @Test fun uriInputGetsHttpsWhenSchemeIsMissing() {

@@ -189,14 +189,58 @@ object CsvPreviewReader {
             var end = line.indexOf(',', start)
             if (end < 0) end = line.length
             if (index < 0) {
-                time = line.substring(start, end).toDoubleOrNull() ?: return null
+                val plain = plainDecimal(line, start, end)
+                time = if (plain.isNaN()) line.substring(start, end).toDoubleOrNull() ?: return null else plain
             } else if (index < out.size && end > start) {
-                out[index] = line.substring(start, end).toDoubleOrNull() ?: Double.NaN
+                val plain = plainDecimal(line, start, end)
+                out[index] = if (plain.isNaN()) line.substring(start, end).toDoubleOrNull() ?: Double.NaN else plain
             }
             index++
             start = end + 1
             if (index >= out.size) break
         }
         return time
+    }
+
+    /**
+     * [text] 里 [start] 到 [end] 前这一段「-12.3456」写法的数，和 `toDouble()` 一个结果；别的写法、有效数字太多的是 NaN，
+     * 交给标准库。
+     *
+     * 长的记录有上千万格，一格截一段字符串再交给标准库，光这一步就要很多秒。录下来的数最多九位有效数字，去掉小数点是一个
+     * 能精确表示的整数，除以的 10 的几次方也能精确表示，只在相除时舍入一次，得到的就是最近的那个 double。
+     */
+    internal fun plainDecimal(text: String, start: Int, end: Int): Double {
+        val negative = start < end && text[start] == '-'
+        var digits = 0L
+        // 有效数字（前面的 0 不算）、写了几个数字、小数点后面几位
+        var significant = 0
+        var written = 0
+        var decimals = 0
+        var point = false
+        for (i in (if (negative) start + 1 else start) until end) {
+            val c = text[i]
+            if (c == '.') {
+                if (point) return Double.NaN
+                point = true
+                continue
+            }
+            if (c !in '0'..'9') return Double.NaN
+            digits = digits * 10 + (c - '0')
+            if (digits != 0L && ++significant > MAX_EXACT_DIGITS) return Double.NaN
+            written++
+            if (point && ++decimals >= POWERS_OF_TEN.size) return Double.NaN
+        }
+        if (written == 0) return Double.NaN
+        val value = digits / POWERS_OF_TEN[decimals]
+        return if (negative) -value else value
+    }
+
+    /** 这么多位的整数 double 都能精确表示（2 的 53 次方约 9.007e15）。 */
+    private const val MAX_EXACT_DIGITS = 15
+
+    /** 10 的 0 到 22 次方：double 能精确表示的就到 22 次方。 */
+    private val POWERS_OF_TEN = DoubleArray(23).also { powers ->
+        powers[0] = 1.0
+        for (i in 1 until powers.size) powers[i] = powers[i - 1] * 10
     }
 }

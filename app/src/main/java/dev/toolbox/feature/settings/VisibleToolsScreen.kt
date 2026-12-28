@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,7 +21,9 @@ import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SettingGroupLabel
 import dev.toolbox.ui.components.SwitchRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberPageSettled
 
 /** 设置里的「显示的工具」。 */
 @Composable
@@ -38,6 +42,9 @@ fun VisibleToolsScreen(
     onShown: (ToolId, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 五十几行开关一次建完要几十毫秒，正好卡在页面滑进来的时候：先建铺满一屏的，看不见的等页面停稳了再接在下面
+    val settled by rememberPageSettled()
+    val groups = if (settled) state.groups else state.firstGroups(rowsPerScreen())
     ToolScaffold(
         title = stringResource(R.string.settings_tools),
         onBack = onBack,
@@ -54,7 +61,7 @@ fun VisibleToolsScreen(
                 )
             }
         }
-        state.groups.forEach { group ->
+        groups.forEach { group ->
             key(group.category) {
                 SettingGroupLabel(stringResource(group.category.title))
                 SettingGroup {
@@ -69,6 +76,11 @@ fun VisibleToolsScreen(
         }
     }
 }
+
+/** 一屏最多露出几行，往多里算：一行不会比触控区还矮。 */
+@Composable
+private fun rowsPerScreen(): Int =
+    LocalWindowInfo.current.containerSize.height / with(LocalDensity.current) { ToolboxDimens.MinTouchTarget.roundToPx() } + 1
 
 // ── 预览 ──
 
