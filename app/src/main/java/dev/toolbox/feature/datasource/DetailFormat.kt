@@ -1,6 +1,7 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.ui.components.ReadingUnits
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.HistorySpan
 import java.math.BigDecimal
 import java.math.MathContext
@@ -56,8 +57,31 @@ object DetailFormat {
         val a = abs(value)
         if (a >= EXPONENT_ABOVE || a < EXPONENT_BELOW) return scientific(value)
         if (value == floor(value)) return withMinus(value.roundToLong().toString())
+        fourDigits(value)?.let { return it }
         val text = BigDecimal(value.toString()).round(MathContext(4)).stripTrailingZeros().toPlainString()
         return withMinus(text).let { if (it.trimStart(SourceFormat.MINUS).all { c -> c == '0' || c == '.' }) "0" else it }
+    }
+
+    /**
+     * [smart] 里 4 位有效数字的快写法，结果和 `BigDecimal` 的一个字不差：厂商私有的数组可能有几十个分量，每秒各写几十次。
+     * 正好在「五入」边上的（`Float` 本身的误差大到分不清进不进）、太大太小的返回 null，照旧用 `BigDecimal`。
+     */
+    private fun fourDigits(value: Float): String? {
+        val a = abs(value)
+        val decimals = when {
+            a >= 10_000f || a < 0.001f -> return null
+            a >= 1_000f -> 0
+            a >= 100f -> 1
+            a >= 10f -> 2
+            a >= 1f -> 3
+            a >= 0.1f -> 4
+            a >= 0.01f -> 5
+            else -> 6
+        }
+        val scaled = a * 10.0.pow(decimals)
+        if (abs(scaled - floor(scaled) - 0.5) < NEAR_HALF) return null
+        val text = fixed(value, decimals)
+        return withMinus(if (decimals == 0) text else text.trimEnd('0').trimEnd('.'))
     }
 
     /**
@@ -125,4 +149,6 @@ object DetailFormat {
     /** 硬件参数到这么大才用指数写法：计步器量程常见 10⁹，照常写全。 */
     private const val HARDWARE_EXPONENT_ABOVE = 1e10f
 
+    /** 4 位有效数字以后，`Float` 自己的误差最多到 0.0006；离 0.5 比它多一点就不会进错。 */
+    private const val NEAR_HALF = 1e-3
 }

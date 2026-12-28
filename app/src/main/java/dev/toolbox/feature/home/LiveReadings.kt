@@ -9,17 +9,13 @@ import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.source.battery.BatteryState
-import dev.toolbox.core.source.perFrame
+import dev.toolbox.feature.datasource.ReadingSlot
+import dev.toolbox.feature.datasource.latestReadings
 import dev.toolbox.feature.gmeter.GMeterMath
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 
 /**
- * 不需要权限的实时读数（[LiveTile]）怎么从传感器算出来。首页的三格常用读数、设置里挑读数的那一页和分类页的深色实时卡共用，
+ * 不需要权限的实时读数（[LiveTile]）怎么从传感器算出来。首页的三格常用读数和设置里挑读数的那一页共用，
  * 和水平仪、指南针、G 值仪表用同一套计算（core/measure），卡片上的数字和工具页对得上。
  *
  * 返回的都是冷流：收集时才订阅对应的传感器，停止收集即注销（数据源的共享规则）。
@@ -37,45 +33,39 @@ object LiveReadings {
     internal fun candidates(hardware: HardwareInventory): List<DataSourceId> =
         hardware.dataLayer + listOf(DataSourceId.BATTERY).filter { hardware.has(it) }
 
-    /** 某一格的读数流，先发一个 null；本机没有对应传感器时一直是 null。 */
-    fun of(tile: LiveTile, sources: DataSources, present: Set<DataSourceId>): Flow<Float?> = when (tile) {
-        LiveTile.LIGHT -> valuesOf(sources, DataSourceId.LIGHT) { it.firstOrNull() }
-        LiveTile.LEVEL -> LiveTile.levelSource(present)
-            ?.let { id -> valuesOf(sources, id) { TiltMath.fromGravity(it)?.total } }
-            ?: flowOf(null)
-        LiveTile.COMPASS -> valuesOf(sources, DataSourceId.ROTATION_VECTOR) { HeadingMath.fromRotationVector(it) }
-        LiveTile.G_FORCE -> primaryOf(sources, DataSourceId.ACCELEROMETER).map { it?.let(GMeterMath::toG) }
-        LiveTile.PRESSURE -> primaryOf(sources, DataSourceId.PRESSURE)
-        LiveTile.MAGNETIC -> primaryOf(sources, DataSourceId.MAGNETIC_FIELD)
-        LiveTile.BATTERY_LEVEL -> batteryOf(sources) { it.levelPercent?.toFloat() }
-        LiveTile.BATTERY_TEMPERATURE -> batteryOf(sources) { it.temperatureCelsius }
+    /**
+     * 几格的读数，还没有读数的不在里面。合起来每秒最多刷新 [LIST_REFRESH_HZ]（10）次：几个传感器错开到来时也不会多刷新。
+     * 写成字还和上一份一样的（[HomeFormat.looksSame]）不发，留着上一份的数：手机放着不动时，读数只在末几位上晃。
+     */
+    fun of(tiles: List<LiveTile>, sources: DataSources, present: Set<DataSourceId>): Flow<Map<LiveTile, Float>> =
+        latestReadings(tiles.mapNotNull { slotOf(it, sources, present) }) { tile, old, new -> HomeFormat.looksSame(tile, old, new) }
+
+    /** 某一格读什么；本机没有对应的传感器时为 null。 */
+    private fun slotOf(tile: LiveTile, sources: DataSources, present: Set<DataSourceId>): ReadingSlot<LiveTile, *, Float>? = when (tile) {
+        LiveTile.LIGHT -> sensorSlot(tile, sources, DataSourceId.LIGHT) { it.firstOrNull() }
+        LiveTile.LEVEL -> LiveTile.levelSource(present)?.let { id -> sensorSlot(tile, sources, id) { TiltMath.fromGravity(it)?.total } }
+        LiveTile.COMPASS -> sensorSlot(tile, sources, DataSourceId.ROTATION_VECTOR) { HeadingMath.fromRotationVector(it) }
+        LiveTile.G_FORCE -> primarySlot(tile, sources, DataSourceId.ACCELEROMETER, GMeterMath::toG)
+        LiveTile.PRESSURE -> primarySlot(tile, sources, DataSourceId.PRESSURE)
+        LiveTile.MAGNETIC -> primarySlot(tile, sources, DataSourceId.MAGNETIC_FIELD)
+        LiveTile.BATTERY_LEVEL -> batterySlot(tile, sources) { it.levelPercent?.toFloat() }
+        LiveTile.BATTERY_TEMPERATURE -> batterySlot(tile, sources) { it.temperatureCelsius }
     }
 
-    /** 几格一起的读数，合起来每秒最多刷新 [LIST_REFRESH_HZ]（10）次：几个传感器错开到来时也不会多刷新。 */
-    fun of(tiles: List<LiveTile>, sources: DataSources, present: Set<DataSourceId>): Flow<Map<LiveTile, Float>> {
-        if (tiles.isEmpty()) return flowOf(emptyMap())
-        val flows = tiles.map { tile -> of(tile, sources, present).map { tile to it } }
-        return combine(flows) { pairs ->
-            buildMap { pairs.forEach { (tile, v) -> if (v != null) put(tile, v) } }
-        }.perFrame(maxHz = LIST_REFRESH_HZ)
-    }
+    /** 传感器的主读数，和数据源页上半部分同一个数；[unit] 换成别的单位。 */
+    private fun primarySlot(tile: LiveTile, sources: DataSources, id: DataSourceId, unit: (Float) -> Float = { it }) =
+        sensorSlot(tile, sources, id) { SensorMath.primaryValue(id, it)?.let(unit) }
 
-    /** 传感器的主读数，和数据源页上半部分同一个数。 */
-    private fun primaryOf(sources: DataSources, id: DataSourceId): Flow<Float?> =
-        valuesOf(sources, id) { SensorMath.primaryValue(id, it) }
+    /** 电池的一项。 */
+    private fun batterySlot(tile: LiveTile, sources: DataSources, value: (BatteryState) -> Float?): ReadingSlot<LiveTile, *, Float>? =
+        sources.battery?.let { battery -> ReadingSlot(tile, battery.states, value) }
 
-    /** 电池的一项。广播来了才变，不用再限节奏。 */
-    private fun batteryOf(sources: DataSources, value: (BatteryState) -> Float?): Flow<Float?> {
-        val battery = sources.battery ?: return flowOf(null)
-        return battery.readings.map { value(it.state) }.distinctUntilChanged().onStart { emit(null) }
-    }
-
-    /** 某个传感器的读数换算成一个数；本机没有这个传感器时一直是 null。 */
-    private fun valuesOf(sources: DataSources, id: DataSourceId, transform: (FloatArray) -> Float?): Flow<Float?> {
-        val sensor = sources.sensor(id) ?: return flowOf(null)
-        return sensor.readings(LIST_SENSOR_PERIOD_MICROS)
-            .perFrame(maxHz = LIST_REFRESH_HZ)
-            .map { transform(it.values) }
-            .onStart { emit(null) }
-    }
+    /** 某个传感器的读数换算成一个数。 */
+    private fun sensorSlot(
+        tile: LiveTile,
+        sources: DataSources,
+        id: DataSourceId,
+        value: (FloatArray) -> Float?,
+    ): ReadingSlot<LiveTile, *, Float>? =
+        sources.sensor(id)?.let { sensor -> ReadingSlot(tile, sensor.readings(LIST_SENSOR_PERIOD_MICROS)) { value(it.values) } }
 }

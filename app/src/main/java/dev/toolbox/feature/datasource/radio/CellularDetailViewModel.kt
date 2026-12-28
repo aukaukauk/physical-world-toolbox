@@ -24,7 +24,6 @@ import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,7 +33,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -180,7 +178,6 @@ class CellularDetailViewModel(
     } else {
         cellular.readings
             .signalHistory(spans, chartSpan) { it.primary?.power }
-            .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
 }

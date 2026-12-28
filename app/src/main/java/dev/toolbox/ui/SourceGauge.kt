@@ -36,6 +36,8 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.TofValues
+import dev.toolbox.core.source.MOTION_PX_PER_DP
+import dev.toolbox.core.source.VISIBLE_STEP_PIXELS
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.drawCapsule
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -130,13 +132,13 @@ fun LiveGauge(gauge: SourceGauge, values: () -> FloatArray?, disc: Color, modifi
     val path = remember { Path() }
     LiveCanvas(modifier.size(42.dp).clearAndSetSemantics { }) {
         drawCircle(disc)
-        drawGauge(gauge, values()?.takeIf { v -> v.isNotEmpty() && v.all { it.isFinite() } }, pen, path)
+        drawGauge(gauge, GaugeMath.drawable(values()), pen, path)
     }
 }
 
 private class GaugePen(val ink: Color, val light: Color)
 
-/** 画布按 48 × 48 的稿子画，圆心在正中。 */
+/** 画布按 48 × 48 的稿子画，圆心在正中。画法变了，[GaugeMath.motion] 要跟着改。 */
 private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePen, path: Path) {
     val u = size.minDimension / 48f
     val ink = pen.ink
@@ -180,7 +182,7 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         }
         SourceGauge.COLOR_TEMPERATURE -> {
             // 温度计：色温越高，柱子越高
-            val level = v?.let { CctValues.kelvin(it.asList()) }?.let(GaugeMath::kelvinLevel) ?: 0.5f
+            val level = GaugeMath.colorTemperature(v)
             drawRoundRect(ink, at(-4.5f, -15f), Size(9 * u, 24 * u), CornerRadius(4.5f * u), style = Stroke(2.2f * u))
             drawCircle(ink, 7f * u, at(0f, 8.5f))
             line(at(0f, 4f), at(0f, 1f - 11f * level), 3.4f)
@@ -228,10 +230,8 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         }
         SourceGauge.GRAVITY -> {
             // 指向地面的箭头；平放时地面在屏幕背后，箭头缩短
-            val b = if (v == null || v.size < 3) Offset(0f, 12f) else GaugeMath.fall(v[0], v[1], reach = 12f)
-            val length = hypot(b.x, b.y)
-            val half = 5f + 7f * (length / 12f)
-            rotate(if (length < 0.4f) 0f else atan2(-b.x, b.y) / RAD) {
+            val (angle, half) = GaugeMath.plumb(v)
+            rotate(angle) {
                 line(at(0f, -half), at(0f, half - 1f), 3f)
                 line(at(-6f, half - 7f), at(0f, half), 3f)
                 line(at(6f, half - 7f), at(0f, half), 3f)
@@ -250,14 +250,14 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         }
         SourceGauge.LASER -> {
             // 左边发出一束光，打在右边的面上；越远光束越长
-            val x = -2f + 14f * (v?.let(TofValues::distanceMm)?.let(GaugeMath::laserReach) ?: 0.7f)
+            val x = -2f + 14f * GaugeMath.laser(v)
             drawCircle(ink, 4.4f * u, at(-10f, 0f))
             line(at(-10f, 0f), at(x, 0f), 2f)
             line(at(x, -8f), at(x, 8f), 4f)
         }
         SourceGauge.STEPS -> {
             // 每走一步换一只脚在前
-            val lead = if (v == null) 1f else 0.5f + 0.5f * cos(v[0].mod(2f) * PI.toFloat())
+            val lead = GaugeMath.stride(v)
             drawOval(ink, at(-10f, -3f - 9f * lead), Size(8 * u, 13 * u))
             drawOval(ink, at(2f, -12f + 9f * lead), Size(8 * u, 13 * u))
         }
@@ -302,6 +302,9 @@ private fun lit(ink: Color, amount: Float) = ink.copy(alpha = 0.22f + 0.78f * am
 /** 小仪表的换算。纯函数，单元测试覆盖。 */
 internal object GaugeMath {
 
+    /** 画得出来的读数；空的、含非有限值的当没有读数，画静止的样子。 */
+    fun drawable(v: FloatArray?): FloatArray? = v?.takeIf { it.isNotEmpty() && it.all { x -> x.isFinite() } }
+
     fun fraction(v: Float, lo: Float, hi: Float): Float = ((v - lo) / (hi - lo)).coerceIn(0f, 1f)
 
     /**
@@ -330,8 +333,24 @@ internal object GaugeMath {
     /** 色温计的柱子多高：按 mired 算，2000 K 是 0，10000 K 是 1，暖光那一段才分得开。 */
     fun kelvinLevel(kelvin: Float): Float = fraction(-1e6f / kelvin, -500f, -100f)
 
+    /** 色温计画多高；没有读数、这会儿没测出来时停在中间。 */
+    fun colorTemperature(v: FloatArray?): Float = v?.let { CctValues.kelvin(it.asList()) }?.let(::kelvinLevel) ?: 0.5f
+
     /** 激光的光束多长：3 m 是 1；按平方根算，近处动一点也看得出来。 */
     fun laserReach(mm: Float): Float = sqrt(fraction(mm, 0f, 3_000f))
+
+    /** 激光画多长；没有读数、距离不可信时停在七成。 */
+    fun laser(v: FloatArray?): Float = v?.let(TofValues::distanceMm)?.let(::laserReach) ?: 0.7f
+
+    /** 重力的箭头：指向哪（度，0 是正下方）、半截多长。平放时没有方向，箭头最短。 */
+    fun plumb(v: FloatArray?): Pair<Float, Float> {
+        val b = if (v == null || v.size < 3) Offset(0f, 12f) else fall(v[0], v[1], reach = 12f)
+        val length = hypot(b.x, b.y)
+        return (if (length < 0.4f) 0f else atan2(-b.x, b.y) / RAD) to 5f + 7f * (length / 12f)
+    }
+
+    /** 左脚迈出去多少，0 到 1：每走一步换一只脚在前。 */
+    fun stride(v: FloatArray?): Float = if (v == null) 1f else 0.5f + 0.5f * cos(v[0].mod(2f) * PI.toFloat())
 
     /** 线性加速度的箭头：指向哪（度，0 是右，顺时针）、多长。没在动时是一支短箭头朝右，动得越快越长、越照实际的方向指。 */
     fun push(v: FloatArray?): Pair<Float, Float> {
@@ -351,50 +370,148 @@ internal object GaugeMath {
         return -atan2(2f * (w * z + x * y), 1f - 2f * (y * y + z * z)) / RAD
     }
 
+    /**
+     * 读数从 [a] 变成 [b]，仪表上挪得最多的那一处挪了多远（稿子的单位，边长 48），宁可估大；
+     * 一下子出现、消失、亮起来的算无穷远。放着不动的手机读数还在末几位上晃，靠它认出画出来其实没变。
+     */
+    fun motion(gauge: SourceGauge, a: FloatArray?, b: FloatArray?): Float {
+        val from = drawable(a)
+        val to = drawable(b)
+        if (gauge in STILL || from == null && to == null) return 0f
+        if (from == null || to == null || from.size != to.size) return Float.POSITIVE_INFINITY
+        if (from.contentEquals(to)) return 0f
+        fun moved(range: Float, at: (FloatArray) -> Float) = range * abs(at(from) - at(to))
+        return when (gauge) {
+            SourceGauge.ACCELERATION ->
+                if (from.size < 3) 0f else (fall(from[0], from[1], 13.4f) - fall(to[0], to[1], 13.4f)).getDistance()
+            SourceGauge.ROTATION -> moved(15.7f * RAD, ::spin)
+            SourceGauge.MAGNETIC ->
+                if (from.size < 3) 0f else 16f * turned(atan2(from[0], from[1]) / RAD, atan2(to[0], to[1]) / RAD)
+            SourceGauge.LIGHT -> moved(3.5f) { lightRays(it[0]) }
+            SourceGauge.COLOR_TEMPERATURE -> moved(11f, ::colorTemperature)
+            SourceGauge.PRESSURE -> moved(13f * 240f * RAD) { fraction(it[0], 950f, 1050f) }
+            SourceGauge.SOUND -> moved(15.1f) { fraction(it[0], -80f, -10f) }
+            SourceGauge.SATELLITES -> same((0..5).count { it < from[0] } == (0..5).count { it < to[0] })
+            // 不挪位置，是一格从淡变实：一格算挪 20，深浅还没差到一级（1/255）就会重画
+            SourceGauge.CELLULAR -> moved(20f * 4f) { fraction(it[0], -120f, -80f) }
+            SourceGauge.WIFI -> moved(20f * 3f) { fraction(it[0], -90f, -50f) }
+            SourceGauge.LINEAR -> arrow(13.5f, push(from), push(to))
+            SourceGauge.GRAVITY -> arrow(13.5f, plumb(from), plumb(to))
+            SourceGauge.ORIENTATION -> 15.5f * turned(yaw(from), yaw(to))
+            SourceGauge.PROXIMITY -> {
+                fun dots(v: FloatArray) = (0..2).count { -4f + it * 4 < -6f + 13f * fraction(v[0], 0f, 5f) }
+                same(dots(from) == dots(to)) + moved(13f) { fraction(it[0], 0f, 5f) }
+            }
+            SourceGauge.LASER -> moved(14f, ::laser)
+            SourceGauge.STEPS -> moved(9f, ::stride)
+            SourceGauge.BATTERY -> {
+                fun filled(v: FloatArray) = 16f * fraction(v[0], 0f, 100f) > 0.5f
+                same(filled(from) == filled(to)) + moved(16f) { fraction(it[0], 0f, 100f) }
+            }
+            SourceGauge.BLUETOOTH, SourceGauge.VENDOR, SourceGauge.EVENT, SourceGauge.VALUE -> 0f
+        }
+    }
+
+    /** 边长 [dp] 的仪表，读数从 [a] 变成 [b]，画出来看不看得出两样。 */
+    fun looksSame(gauge: SourceGauge, a: FloatArray?, b: FloatArray?, dp: Float): Boolean =
+        motion(gauge, a, b) * dp / 48f * MOTION_PX_PER_DP < VISIBLE_STEP_PIXELS
+
+    private fun same(yes: Boolean) = if (yes) 0f else Float.POSITIVE_INFINITY
+
+    /** 两个方向（度）差多少弧度，按近的那一边。 */
+    private fun turned(a: Float, b: Float): Float {
+        val d = abs(a - b) % 360f
+        return (if (d > 180f) 360f - d else d) * RAD
+    }
+
+    /** 从正中指出去的箭头（方向、长短）：尖上转过的弧长，加上伸缩的。[reach] 是尖离中心最远多少。 */
+    private fun arrow(reach: Float, a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
+        reach * turned(a.first, b.first) + abs(a.second - b.second)
+
+    /** 有没有读数都画一个样子的。 */
+    private val STILL = setOf(SourceGauge.BLUETOOTH, SourceGauge.VENDOR, SourceGauge.EVENT, SourceGauge.VALUE)
+
     private const val GRAVITY = 9.81f
 }
 
 /**
  * 列表里的小仪表跟着读数走，中间补上每一帧：列表的读数一秒只来十次左右，直接画会一顿一顿的。
  * 只在画面上往读数靠，不改读数本身，旁边的数字不经过这里。
+ *
+ * 各走各的：哪一格的图形动了只重画哪一格；离读数只差看不出来的一点就算走到了，手机放着不动时大多数格子不用画。
+ *
+ * @param gauges 各格画的是哪种仪表，看不看得出来按它算；不在里面的，读数差一点点也照样走。
  */
 @Stable
-class GaugeGlide<K : Any> internal constructor() {
-    private val shown = HashMap<K, FloatArray>()
-    private var frame by mutableIntStateOf(0)
+class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, SourceGauge> = emptyMap()) {
+
+    /** 一格。[now] 走到哪了，[shown] 是最近一次画出来的样子，[frame] 每画一次加一。 */
+    private class Spot(target: FloatArray) {
+        var now = target.copyOf()
+        var shown = target.copyOf()
+        var frame by mutableIntStateOf(0)
+    }
+
+    private val spots = HashMap<K, Spot>()
+
+    /** 有读数的格子多了、少了就加一：没有读数的格子靠它知道读数来了。 */
+    private var members by mutableIntStateOf(0)
 
     /** [key] 这一帧画在哪；还没有时为 null。在绘制阶段调。 */
     fun at(key: K): FloatArray? {
-        frame
-        return shown[key]
+        members
+        val spot = spots[key] ?: return null
+        spot.frame
+        return spot.shown
     }
 
     /**
      * 往 [targets] 走 [seconds] 秒的距离。读数没了的去掉，数组长度变了的直接换过去。
      *
-     * @return 这一次有没有动；全都走到了是 false，可以不再要下一帧。
+     * @return 还有没有要动的；全都走到了（差得看不出来也算）是 false，可以不再要下一帧。
      */
     internal fun step(targets: Map<K, FloatArray>, seconds: Float): Boolean {
-        var moved = shown.keys.retainAll(targets.keys)
+        var joined = spots.keys.retainAll(targets.keys)
+        var moved = false
         val k = 1f - exp(-seconds / TIME_CONSTANT_SECONDS)
         for ((key, target) in targets) {
-            val now = shown[key]
-            if (now == null || now.size != target.size) {
-                shown[key] = target.copyOf()
-                moved = true
+            val spot = spots[key]
+            if (spot == null) {
+                spots[key] = Spot(target)
+                joined = true
                 continue
             }
-            if (now.size in 4..5) turnTowards(now, target)
-            for (i in target.indices) {
-                val d = target[i] - now[i]
-                if (d == 0f) continue
-                val near = !d.isFinite() || abs(d) < 1e-4f * (1f + abs(target[i]))
-                now[i] = if (near) target[i] else now[i] + d * k
-                moved = true
+            if (spot.now.size != target.size) {
+                spot.now = target.copyOf()
+                spot.shown = target.copyOf()
+            } else if (looksSame(key, spot.shown, target)) {
+                // 画出来没有区别：位置跟过去，不重画。比的是画着的样子，一点点挪远了还是会画
+                target.copyInto(spot.now)
+                continue
+            } else {
+                glide(spot.now, target, k)
+                spot.now.copyInto(spot.shown)
             }
+            spot.frame++
+            moved = true
         }
-        if (moved) frame++
-        return moved
+        if (joined) members++
+        return moved || joined
+    }
+
+    private fun looksSame(key: K, shown: FloatArray, target: FloatArray): Boolean {
+        val gauge = gauges[key] ?: return shown.contentEquals(target)
+        return GaugeMath.looksSame(gauge, shown, target, LIST_DP)
+    }
+
+    /** [now] 往 [target] 走 [k] 成。 */
+    private fun glide(now: FloatArray, target: FloatArray, k: Float) {
+        if (now.size in 4..5) turnTowards(now, target)
+        for (i in target.indices) {
+            val d = target[i] - now[i]
+            val near = !d.isFinite() || abs(d) < 1e-4f * (1f + abs(target[i]))
+            now[i] = if (near) target[i] else now[i] + d * k
+        }
     }
 
     /** 四元数取反还是同一个朝向：离目标远的那一个先反过来，不然中间会多转一圈。 */
@@ -406,13 +523,24 @@ class GaugeGlide<K : Any> internal constructor() {
 
     private companion object {
         const val TIME_CONSTANT_SECONDS = 0.09f
+
+        /** 列表里的小仪表多大。 */
+        const val LIST_DP = 42f
     }
 }
 
-/** 页面可见、[running] 时跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。 */
+/**
+ * 页面可见、[running] 时跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。
+ *
+ * @param gauges 各格画的是哪种仪表，见 [GaugeGlide]。
+ */
 @Composable
-fun <K : Any> rememberGaugeGlide(running: Boolean, values: () -> Map<K, FloatArray>): GaugeGlide<K> {
-    val glide = remember { GaugeGlide<K>() }
+fun <K : Any> rememberGaugeGlide(
+    running: Boolean,
+    gauges: Map<K, SourceGauge> = emptyMap(),
+    values: () -> Map<K, FloatArray>,
+): GaugeGlide<K> {
+    val glide = remember(gauges) { GaugeGlide(gauges) }
     val current by rememberUpdatedState(values)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val instant = ToolboxTheme.motion.reduced
@@ -421,14 +549,16 @@ fun <K : Any> rememberGaugeGlide(running: Boolean, values: () -> Map<K, FloatArr
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var last = 0L
                 snapshotFlow { current() }.collectLatest { targets ->
-                    do {
-                        val moved = withFrameNanos { now ->
+                    // 先走 0 秒，看看有没有哪一格要动：都停着时不用要下一帧
+                    var moving = glide.step(targets, 0f)
+                    while (moving) {
+                        moving = withFrameNanos { now ->
                             // 停过一阵以后从一帧的距离重新走起
                             val seconds = if (instant) Float.MAX_VALUE else ((now - last) / 1e9f).coerceAtMost(1f / 30)
                             last = now
                             glide.step(targets, seconds)
                         }
-                    } while (moved)
+                    }
                 }
             }
         }

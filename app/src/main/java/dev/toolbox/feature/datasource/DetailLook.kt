@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,6 +77,7 @@ import dev.toolbox.ui.setFrom
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /*
  * 数据源详情页的样子，所有数据源共用，从上到下：
@@ -115,7 +117,10 @@ internal class SourceChart(val buffer: TimeSeriesBuffer, val hold: ChartHold, wi
     }
 }
 
-/** 收集历史快照，前 [lineCount] 个分量各是一条线。页面不可见时停；手指按着图表时不写，画面停住。 */
+/**
+ * 收集历史快照，前 [lineCount] 个分量各是一条线。页面不可见时停；手指按着图表时不写，画面停住，松手后补上最新的一份
+ * （整屏都是同一个数时历史不再出新的，等不到下一份，见 [recordHeld]）。
+ */
 @Composable
 internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int): SourceChart {
     val wide = rememberSaveable { mutableStateOf(false) }
@@ -124,11 +129,16 @@ internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(history, chart, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            history.collect { snapshot ->
-                if (chart.hold.active) return@collect
+            var skipped: HistorySnapshot? = null
+            fun show(snapshot: HistorySnapshot) {
+                skipped = null
                 chart.shown = HistorySpan.entries.firstOrNull { it.windowNanos == snapshot.windowNanos } ?: HistorySpan.TEN_SECONDS
                 chart.buffer.setFrom(snapshot, axes)
             }
+            launch {
+                snapshotFlow { chart.hold.active }.collect { held -> if (!held) skipped?.let { show(it) } }
+            }
+            history.collect { snapshot -> if (chart.hold.active) skipped = snapshot else show(snapshot) }
         }
     }
     return chart
@@ -219,7 +229,7 @@ internal fun HeadPanel(
             // 主区有最小高度，数字缩小时不会变矮；缩小的数字仍在竖直正中
             keepHeight = false,
         )
-        LiveGauge(gauge, gaugeValues, disc = ToolboxTheme.colors.card.copy(alpha = 0.5f), modifier = Modifier.size(76.dp))
+        LiveGauge(gauge, gaugeValues, disc = ToolboxTheme.colors.card.copy(alpha = 0.5f), modifier = Modifier.size(HEAD_GAUGE_DP.dp))
     }
 }
 

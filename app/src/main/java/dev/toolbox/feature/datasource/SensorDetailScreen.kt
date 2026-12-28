@@ -145,8 +145,9 @@ fun SensorDetailScreen(
 }
 
 /**
- * 页面里不随每条读数变的部分：标题、版式、读不到的原因、有没有读数、在不在等、硬件信息、工具。
- * 从页面状态派生，内容相同就不通知，读数来了不重组整页（只重组主区、小卡这些真正显示读数的块）。
+ * 页面里不随每条读数变的部分：标题、版式、读不到的原因、有没有读数、在不在等、工具。
+ * 从页面状态派生，内容相同就不通知，读数来了不重组整页（只更新主区、小卡这些真正显示读数的块）。
+ * 硬件信息不在里面：实测的采样率正好在两个整数中间时，一秒会来回跳很多次，谁显示谁去取（[SensorFacts]）。
  */
 private data class SensorFrame(
     val title: DetailTitle,
@@ -156,7 +157,6 @@ private data class SensorFrame(
     val blocker: Blocker?,
     val valueCount: Int,
     val waiting: Boolean,
-    val fields: List<InfoField>,
     val tools: List<ToolChip>,
 ) {
     constructor(state: SensorDetailUiState) : this(
@@ -167,7 +167,6 @@ private data class SensorFrame(
         blocker = state.blocker,
         valueCount = state.reading?.values?.size ?: 0,
         waiting = state.waiting,
-        fields = state.fields,
         tools = state.tools,
     )
 
@@ -208,6 +207,11 @@ private fun SensorDetailContent(
 ) {
     val frame by rememberStructure(state) { SensorFrame(state.value) }
     val layout = frame.layout
+    val fields = rememberStructure(state) { state.value.fields }
+    val beyondCard by rememberStructure(fields, layout) {
+        val onCard = cardFields(fields.value, raw = !layout.showTools).map { it.kind }.toSet()
+        fields.value.filter { it.kind !in onCard }
+    }
     val title = when (val t = frame.title) {
         is DetailTitle.Res -> stringResource(t.id)
         is DetailTitle.Raw -> t.text
@@ -221,7 +225,7 @@ private fun SensorDetailContent(
         title = title,
         onBack = onBack,
         category = category,
-        info = sensorInfoRows(frame),
+        info = sensorInfoRows(layout, frame.typeNumber, beyondCard),
         bottomBar = if (showSourceBar(readable, recording)) {
             {
                 val hasReading = readable && frame.valueCount > 0
@@ -280,7 +284,7 @@ private fun SensorDetailContent(
                 }
             }
         }
-        SensorFacts(frame, state)
+        SensorFacts(layout, fields, state)
         if (layout.showTools) UsedByRow(frame.tools, onTool)
     }
 }
@@ -315,7 +319,7 @@ private fun heldMain(chart: SourceChart, layout: SensorLayout): Float? {
     return panelValue(layout, values)
 }
 
-/** 彩色主区：每条读数都重组，只重组这一块。大读数是平滑后的（不平滑的传感器就是原始读数），小仪表也是。 */
+/** 彩色主区：读数来了只更新大数字和小仪表。大读数是平滑后的（不平滑的传感器就是原始读数），小仪表也是。 */
 @Composable
 private fun SensorHead(
     state: State<SensorDetailUiState>,
@@ -353,44 +357,41 @@ private fun SensorParts(state: State<SensorDetailUiState>, chart: SourceChart, l
     )
 }
 
-/** 资料卡。图上不画的分量（偏差估计）跟在后面，随读数更新，只重组这一块。 */
+/** 资料卡。图上不画的分量（偏差估计）跟在后面，这几个数变了才重组这一块，不跟着别的读数走。 */
 @Composable
-private fun SensorFacts(frame: SensorFrame, state: State<SensorDetailUiState>) {
-    if (frame.fields.isEmpty()) return
-    val layout = frame.layout
-    val facts = factsOf(remember(frame.fields) { cardFields(frame.fields, raw = !layout.showTools) })
+private fun SensorFacts(layout: SensorLayout, fields: State<List<InfoField>>, state: State<SensorDetailUiState>) {
+    val all = fields.value
+    if (all.isEmpty()) return
+    val facts = factsOf(remember(all, layout) { cardFields(all, raw = !layout.showTools) })
     if (!hasExtras(layout)) {
         FactCard(facts)
         return
     }
     val missing = stringResource(R.string.value_missing)
-    val extras = extraValues(layout, state.value.reading?.values.orEmpty()).map { extra ->
+    val values by rememberStructure(state, layout) { extraValues(layout, state.value.reading?.values.orEmpty()) }
+    val extras = values.map { extra ->
         val name = extra.meaning?.let { stringResource(it) } ?: stringResource(R.string.datasource_value_index, extra.index)
         val unit = extra.unit?.let { stringResource(it) }
-        val style = if (extra.unit == layout.unit) layout.number else SensorLayouts.numberFor(extra.unit)
-        val number = DetailFormat.value(extra.value, style)
+        val number = extraNumber(layout, extra)
         name to if (number == null) missing else if (unit == null) number else quantityText(number, unit)
     }
     FactCard(facts + extras)
 }
 
-/** 说明卡：参照、厂商私有和不认识的类型的说法，再加资料卡里没有的硬件信息。 */
+/** 说明卡：参照、厂商私有和不认识的类型的说法，再加资料卡里没有的硬件信息 [rest]。 */
 @Composable
-private fun sensorInfoRows(frame: SensorFrame): List<InfoSheetRow> {
-    val layout = frame.layout
+private fun sensorInfoRows(layout: SensorLayout, typeNumber: Int, rest: List<InfoField>): List<InfoSheetRow> {
     val lead = when {
         layout.family == LayoutFamily.VENDOR ->
             InfoSheetRow(stringResource(R.string.datasource_vendor_title), stringResource(R.string.datasource_vendor_body))
         layout.family == LayoutFamily.UNKNOWN_TYPE ->
-            InfoSheetRow(stringResource(R.string.datasource_unknown_title), stringResource(R.string.datasource_unknown_body, frame.typeNumber))
+            InfoSheetRow(stringResource(R.string.datasource_unknown_title), stringResource(R.string.datasource_unknown_body, typeNumber))
         layout.proximityMaxRange != null ->
             referenceRow(stringResource(R.string.datasource_proximity_reference, DetailFormat.smart(layout.proximityMaxRange).orEmpty()))
         layout.note != null -> referenceRow(stringResource(layout.note))
         else -> null
     }
-    val onCard = cardFields(frame.fields, raw = !layout.showTools).map { it.kind }.toSet()
-    val rest = factsOf(frame.fields.filter { it.kind !in onCard }).map { (name, value) -> InfoSheetRow(name, value) }
-    return listOfNotNull(lead) + rest
+    return listOfNotNull(lead) + factsOf(rest).map { (name, value) -> InfoSheetRow(name, value) }
 }
 
 // ── 预览 ──

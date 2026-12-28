@@ -12,14 +12,13 @@ import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SpanHistory
-import dev.toolbox.core.source.recordInto
 import dev.toolbox.feature.datasource.ChartLook
 import dev.toolbox.feature.datasource.HeadPanel
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.NumberStyle
 import dev.toolbox.feature.datasource.SourceChart
 import dev.toolbox.feature.datasource.SourceFormat
-import dev.toolbox.feature.datasource.holdLast
+import dev.toolbox.feature.datasource.recordHeld
 import dev.toolbox.feature.datasource.singleLook
 import dev.toolbox.feature.datasource.text
 import dev.toolbox.ui.SourceGauge
@@ -46,9 +45,10 @@ fun signalNumber(value: Int): String = SourceFormat.number(value.toFloat(), 0)
 
 /**
  * 信号强度的历史，记进 [history]。读数有效（[value] 不为 null）时记录，失效（断开、无服务）时停，再有效时从断口接着记，
- * 不把断开前后的两段连成一条线。信号只在变化时才上报（蜂窝几秒一次），用 [holdLast] 补点，曲线照样往左滚。
+ * 不把断开前后的两段连成一条线。信号只在变化时才上报（蜂窝几秒一次），用 [recordHeld] 补点，曲线照样往左滚。
  *
- * 上游应是热流（数据源的 `readings`）：这里会订阅它两次，一次看有没有效，一次取值。
+ * 上游应是热流（数据源的 `readings`）：这里会订阅它两次，一次看有没有效，一次取值。后面不要再接 `flowOn`：快照是主线程取的，
+ * 换个线程收，每一帧都要多叫醒一次那条线程。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun <R : Reading> Flow<R>.signalHistory(
@@ -69,8 +69,7 @@ internal fun <R : Reading> Flow<R>.signalHistory(
                     .mapNotNull { r ->
                         value(r)?.let { SensorReading(floatArrayOf(it.toFloat()), r.timestampNanos, SensorAccuracy.HIGH, null) }
                     }
-                    .holdLast(now = now)
-                    .recordInto(history, span)
+                    .recordHeld(history, span, now = now)
             }
         }
 }

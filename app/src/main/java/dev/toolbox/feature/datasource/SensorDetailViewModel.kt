@@ -24,13 +24,11 @@ import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.SpanHistory
-import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.core.stateInScreenWhenChanged
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,8 +57,8 @@ internal const val WAITING_AFTER_MILLIS = 1_500L
  * - 只取这一个传感器（`DataSources.sensor(key)`），只在页面收集时订阅（[stateInScreen]），
  *   离开页面一秒后、或者退到后台时注销。
  * - 图表的历史在这里（[history]），离开页面即释放。
- * - 读数文字每秒最多刷新 60 次（`smoothPerFrame`：每条读数都进平滑器，页面状态每帧最多拼一次）。主读数区的大数字和
- *   三轴数值是平滑后的（[smoothingFor]），图表是原始读数；
+ * - 读数文字每秒最多刷新 60 次（`smoothPerFrame`：每条读数都进平滑器，页面状态每帧最多拼一次），画出来没有变化的
+ *   不交给界面（[SensorPicture]）。主读数区的大数字和三轴数值是平滑后的（[smoothingFor]），图表是原始读数；
  *   离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -192,7 +190,7 @@ class SensorDetailViewModel(
 
     /**
      * 每一条读数都经过这里（状态流里、合并到每帧之前，传感器线程上一条接一条）：
-     * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[holdLast]）不经过这里。
+     * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[recordHeld]）不经过这里。
      */
     private fun take(r: SensorReading) {
         if (!throttle.tryPass(r.timestampNanos)) return
@@ -271,8 +269,10 @@ class SensorDetailViewModel(
             .onStart { emit(lastSeen) }
         val memo = InfoFieldsMemo()
         combine(source.status, live, waitedLong(source)) { status, frame, waited ->
-            static.reduce(status, frame?.reading, waited, frame?.panel, memo)
+            SensorPicture(static.reduce(status, frame?.reading, waited, frame?.panel, memo))
         }
+            .distinctUntilChanged { old, new -> old.looksLike(new) }
+            .map { it.state }
     }
         .stateInScreenWhenChanged(viewModelScope, static.reduce(source?.status?.value, null, false))
 
@@ -281,26 +281,28 @@ class SensorDetailViewModel(
 
     /**
      * 图表的历史快照：[chartSpan] 选的那一段，三段一直同时在记，切换时立刻有数据。
-     * 读数停下来超过 0.1 秒后每帧补一个点，曲线照样滚动（[holdLast]）。
+     * 读数停下来超过 0.1 秒后每帧补一个点，曲线照样滚动（[recordHeld]）。
      *
      * 一个分量一行的版式只看最近 10 秒，存全部分量（最多 [SensorLayouts.MAX_LANES] 个）；数组长度变了从头积累，
      * 分量多时每秒少出几份快照。
      */
     val history: StateFlow<HistorySnapshot> = when {
         source == null -> MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
+        // 换线程写在里面：快照是主线程取的，外面再套一层 flowOn，每一份都要去传感器线程转一圈
         layout.chart == ChartKind.LANES -> readings
             .map { laneCount(it.values.size) }
             .distinctUntilChanged()
-            .flatMapLatest { n -> readings.holdLast(now = SystemClock::elapsedRealtimeNanos).recordInto(SpanHistory(n), chartSpan, maxHz = if (n > 6) 15 else 30) }
-            .flowOn(Dispatchers.Default)
+            .flowOn(SensorThread.dispatcher)
+            .flatMapLatest { n ->
+                readings.recordHeld(SpanHistory(n), chartSpan, maxHz = if (n > 6) 15 else 30).flowOn(SensorThread.dispatcher)
+            }
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
         else -> readings
             .map { r ->
                 val v = historyValues(layout, r.values)
                 if (v === r.values) r else SensorReading(v, r.timestampNanos, r.accuracy, r.sampleRateHz)
             }
-            .holdLast(now = SystemClock::elapsedRealtimeNanos)
-            .recordInto(spans, chartSpan)
+            .recordHeld(spans, chartSpan)
             .flowOn(SensorThread.dispatcher)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(spans.axes))
     }

@@ -12,13 +12,16 @@ import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
+import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.gnss.GnssRawStatus
-import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.datasource.AudioLevelMath
 import dev.toolbox.feature.datasource.PanelKind
+import dev.toolbox.feature.datasource.ReadingSlot
+import dev.toolbox.feature.datasource.latestReadings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -30,9 +33,9 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
 
 /**
  * 首页。页签存在 [SavedStateHandle] 里：从工具页返回、进程被回收后恢复，都回到离开时的页签。
@@ -52,42 +55,48 @@ class HomeViewModel(
     private val available: List<LiveTile> = LiveTile.available(present)
     private val tab = MutableStateFlow(HomeTab.parse(saved.get<String>(KEY_TAB)))
 
-    /** 已经可以用的权限（位置还要系统定位开着）。由页面告诉 ViewModel（权限闸门在页面里），首页自己从不申请。 */
-    private val allowed = MutableStateFlow(emptySet<AppPermission>())
+    /**
+     * 已经可以用的权限（位置还要系统定位开着）。由页面告诉 ViewModel（权限闸门在页面里），首页自己从不申请。
+     * 只有「数据源」页签要查，还没查过时为 null。
+     */
+    private val allowed = MutableStateFlow<Set<AppPermission>?>(null)
 
-    private val structure = HomeUiState(
-        liveTiles = HomeTiles.resolve(preferences.value.homeTiles, available),
-        categories = CategoryTileUi.all(catalog, sources.hardware, preferences.value),
-        sources = HomeSourcesUi.of(sources.hardware),
-    )
+    /**
+     * 「数据源」页签的格子：几十个传感器归类、排序。打开首页多半先看「工具」，不为它耽误第一帧，在后台先备着，切过去时是现成的。
+     */
+    private val sourcesUi: Lazy<HomeSourcesUi> = lazy { HomeSourcesUi.of(sources.hardware) }
 
-    // 三格读数、色块和上面的工具数跟着设置变；其余结构进页面时算一次
-    val state: StateFlow<HomeUiState> = combine(tab, preferences) { t, prefs ->
-        structure.copy(
-            tab = t,
-            liveTiles = HomeTiles.resolve(prefs.homeTiles, available),
-            categories = CategoryTileUi.all(catalog, sources.hardware, prefs),
-        )
-    }.stateInScreen(viewModelScope, structure.copy(tab = tab.value))
+    /** 看过「数据源」页签没有。看过以后格子一直带着：切走时那一页还要画到淡出完。只在主线程上用。 */
+    private var sourcesSeen = tab.value == HomeTab.SOURCES
+
+    private val opening = preferences.value
+    private val structure = structureOf(opening)
+
+    // 三格读数、色块和上面的工具数跟着设置变，切页签时不用重算；刚打开时用上面算好的那一份
+    val state: StateFlow<HomeUiState> = combine(tab, preferences.map { if (it === opening) structure else structureOf(it) }) { t, s -> s.on(t) }
+        .stateInScreen(viewModelScope, structure.on(tab.value))
 
     private val homeTiles: Flow<List<LiveTile>> =
         preferences.map { HomeTiles.resolve(it.homeTiles, available) }.distinctUntilChanged()
 
-    val live: StateFlow<HomeLive> = combine(tab, allowed) { t, permissions ->
-        t to if (t == HomeTab.SOURCES) permissions else emptySet()
-    }
+    val live: StateFlow<HomeLive> = combine(tab, allowed) { t, permissions -> t to permissions.takeIf { t == HomeTab.SOURCES } }
         .distinctUntilChanged()
         .flatMapLatest { (t, permissions) ->
             when (t) {
                 HomeTab.TOOLS -> toolsLive()
-                HomeTab.SOURCES -> sourcesLive(permissions)
+                // 页面还没查完权限（一帧的事）时先不开，不然查完又要全部关了重开
+                HomeTab.SOURCES -> if (permissions == null) flowOf(HomeLive()) else sourcesLive(permissions)
                 HomeTab.RECORDS -> flowOf(HomeLive())
             }
         }
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, HomeLive())
+        .stateInScreenWhenChanged(viewModelScope, HomeLive())
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) { sourcesUi.value }
+    }
 
     fun selectTab(value: HomeTab) {
+        if (value == HomeTab.SOURCES) sourcesSeen = true
         tab.value = value
         saved[KEY_TAB] = value.name
     }
@@ -95,6 +104,14 @@ class HomeViewModel(
     fun setAllowed(permissions: Set<AppPermission>) {
         allowed.value = permissions
     }
+
+    /** 跟着设置变的那部分。 */
+    private fun structureOf(preferences: AppPreferences) = HomeUiState(
+        liveTiles = HomeTiles.resolve(preferences.homeTiles, available),
+        categories = CategoryTileUi.all(catalog, sources.hardware, preferences),
+    )
+
+    private fun HomeUiState.on(tab: HomeTab) = copy(tab = tab, sources = if (sourcesSeen) sourcesUi.value else HomeSourcesUi())
 
     /** 三格常用读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次。只开选中的那三格的传感器，换了一格立即跟着换。 */
     private fun toolsLive(): Flow<HomeLive> = homeTiles
@@ -106,66 +123,64 @@ class HomeViewModel(
      * 也费电。传感器按 [LIST_SENSOR_PERIOD_MICROS]（约 15 Hz）订阅；小仪表在两次之间自己补上（`GaugeGlide`）。
      */
     private fun sourcesLive(allowed: Set<AppPermission>): Flow<HomeLive> {
-        val flows: List<Flow<Pair<SourceKey, FloatArray?>>> = structure.sources.rows
+        val slots = sourcesUi.value.rows
             .filter { it.permission == null || it.permission in allowed }
-            .mapNotNull { row ->
-                val values = when (row.kind) {
-                    HomeSourceRow.Kind.SENSOR -> if (row.layout?.panel == PanelKind.TOF) distanceValues(row.key) else sensorValues(row.key)
-                    HomeSourceRow.Kind.MICROPHONE -> microphoneValues()
-                    HomeSourceRow.Kind.WIFI -> wifiValues()
-                    HomeSourceRow.Kind.CELLULAR -> cellularValues()
-                    HomeSourceRow.Kind.GNSS_MEASUREMENTS -> gnssMeasurementValues()
-                    HomeSourceRow.Kind.VENDOR, HomeSourceRow.Kind.STILL -> null
-                }
-                values?.onStart { emit(null) }?.map { row.key to it }
-            }
-        if (flows.isEmpty()) return flowOf(HomeLive())
-        return combine(flows) { pairs ->
-            HomeLive(sources = buildMap { pairs.forEach { (key, v) -> if (v != null) put(key, v) } })
-        }.perFrame(maxHz = LIST_REFRESH_HZ)
+            .mapNotNull { slotOf(it) }
+        return latestReadings(slots) { _, old, new -> old.contentEquals(new) }.map { HomeLive(sources = it) }
     }
 
-    /** 一个传感器的原始数组：按列表页的间隔订阅，先合并到每秒 10 次。 */
-    private fun sensorValues(key: SourceKey): Flow<FloatArray?>? =
-        sources.sensor(key)?.readings(LIST_SENSOR_PERIOD_MICROS)?.perFrame(maxHz = LIST_REFRESH_HZ)?.map { it.values }
+    /** 一格读什么；不订阅的、本机没有的为 null。 */
+    private fun slotOf(row: HomeSourceRow): ReadingSlot<SourceKey, *, FloatArray>? = when (row.kind) {
+        HomeSourceRow.Kind.SENSOR -> if (row.layout?.panel == PanelKind.TOF) distanceSlot(row.key) else sensorSlot(row.key)
+        HomeSourceRow.Kind.MICROPHONE -> microphoneSlot(row.key)
+        HomeSourceRow.Kind.WIFI -> wifiSlot(row.key)
+        HomeSourceRow.Kind.CELLULAR -> cellularSlot(row.key)
+        HomeSourceRow.Kind.GNSS_MEASUREMENTS -> gnssMeasurementSlot(row.key)
+        HomeSourceRow.Kind.VENDOR, HomeSourceRow.Kind.STILL -> null
+    }
 
-    /** 激光测距只取可信的距离（mm，一个数）；断一小会儿时接着给上一个，见 [TofHold]。 */
-    private fun distanceValues(key: SourceKey): Flow<FloatArray?>? {
+    /** 一个传感器的原始数组，按列表页的间隔订阅。 */
+    private fun sensorSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? =
+        sources.sensor(key)?.let { sensor -> ReadingSlot(key, sensor.readings(LIST_SENSOR_PERIOD_MICROS)) { it.values } }
+
+    /** 激光测距只取可信的距离（mm，一个数）；断一小会儿时接着给上一个，见 [TofHold]，所以每一条都要过它。 */
+    private fun distanceSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? {
         val readings = sources.sensor(key)?.readings(LIST_SENSOR_PERIOD_MICROS) ?: return null
-        return flow {
+        val distances: Flow<Float?> = flow {
             val hold = TofHold()
-            emitAll(readings.map { r -> hold.accept(r.values, r.timestampNanos)?.let { floatArrayOf(it) } })
-        }.perFrame(maxHz = LIST_REFRESH_HZ)
+            emitAll(readings.map { hold.accept(it.values, it.timestampNanos) })
+        }
+        return ReadingSlot(key, distances) { floatArrayOf(it) }
     }
 
     /**
-     * 麦克风每个音频帧（20 ms）的电平（dBFS）。麦克风本身不动，合起来的状态每秒最多刷新 10 次，显示的是最近一帧。
-     * 打不开或断了时不显示旧值。
+     * 麦克风的电平（dBFS）。每 20 ms 来一帧，只算刷新时最近的那一帧。打不开或断了时不显示旧值。
      */
-    private fun microphoneValues(): Flow<FloatArray?>? {
+    private fun microphoneSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? {
         val mic = sources.microphone ?: return null
-        val level = mic.readings
-            .map<_, FloatArray?> { floatArrayOf(AudioLevelMath.levelDbfs(it.samples)) }
-            .onStart { emit(null) }
-        return combine(level, mic.status) { v, status -> v.takeUnless { status is MicStatus.Failed } }
+        val frames: Flow<AudioFrame?> = combine(mic.readings.onStart<AudioFrame?> { emit(null) }, mic.status) { frame, status ->
+            frame.takeUnless { status is MicStatus.Failed }
+        }
+        return ReadingSlot(key, frames) { floatArrayOf(AudioLevelMath.levelDbfs(it.samples)) }
     }
 
     /** 当前 Wi-Fi 连接的 RSSI（dBm），数据源每秒读两次。没连上时没有值（「—」），不显示 0。不要权限。 */
-    private fun wifiValues(): Flow<FloatArray?>? =
-        sources.wifi?.readings?.map { r -> r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED }?.let { floatArrayOf(it.toFloat()) } }
+    private fun wifiSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? = sources.wifi?.let { wifi ->
+        ReadingSlot(key, wifi.readings) { r -> r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED }?.let { floatArrayOf(it.toFloat()) } }
+    }
 
     /** 服务小区的主读数（LTE / NR 是 RSRP，dBm），信号变化时由调制解调器上报。无服务时没有值。不要权限。 */
-    private fun cellularValues(): Flow<FloatArray?>? =
-        sources.cellular?.readings?.map { r -> r.primary?.power?.let { floatArrayOf(it.toFloat()) } }
+    private fun cellularSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? = sources.cellular?.let { cellular ->
+        ReadingSlot(key, cellular.readings) { r -> r.primary?.power?.let { floatArrayOf(it.toFloat()) } }
+    }
 
     /**
      * GNSS 原始观测量每个历元（约每秒一次）的条数。不要求完整跟踪（`GnssMeasurementSource.listReadings`）。
      * 本机不提供观测量、还没收到第一个历元时没有读数（「—」）。
      */
-    private fun gnssMeasurementValues(): Flow<FloatArray?>? =
-        sources.gnssMeasurements?.listReadings?.map { s ->
-            floatArrayOf(s.observations.size.toFloat()).takeIf { s.status == GnssRawStatus.RUNNING }
-        }
+    private fun gnssMeasurementSlot(key: SourceKey): ReadingSlot<SourceKey, *, FloatArray>? = sources.gnssMeasurements?.let { gnss ->
+        ReadingSlot(key, gnss.listReadings) { s -> floatArrayOf(s.observations.size.toFloat()).takeIf { s.status == GnssRawStatus.RUNNING } }
+    }
 
     private companion object {
         const val KEY_TAB = "home_tab"
