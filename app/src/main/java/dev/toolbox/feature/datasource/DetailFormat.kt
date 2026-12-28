@@ -114,18 +114,6 @@ object DetailFormat {
     }
 
     /**
-     * 采样率该写多少，已经取到 [rate] 写得出的那一位；写不出时为 null。
-     *
-     * 实测值正好在两个数中间时（62.5 Hz），直接取整会在「62」和「63」之间一秒跳几十次。
-     * 所以离现在写着的 [shown] 不到大半格就不改。
-     */
-    fun steadyRate(hz: Float?, shown: Float?): Float? {
-        val text = hz?.let(::rate) ?: return null
-        val grid = if (hz >= 10f) 1f else 0.1f
-        return if (shown != null && abs(hz - shown) < grid * 0.75f) shown else text.toFloat()
-    }
-
-    /**
      * 图表上按住的那一刻是多久以前。看 10 秒时留一位小数（「3.8 秒前」），看得更长时取整（「42 秒前」「3 分 20 秒前」）；
      * 就是最新那一点时写 [now]。
      *
