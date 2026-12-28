@@ -183,12 +183,13 @@ class BarcodeMathTest {
     fun `input hint priorities`() {
         val text = BarcodeInputs(kind = CodeKind.TEXT, text = "hello")
         val ok = BarcodeEncoder.build(text)
-        assertEquals(InputHint.Bytes(5, 512, alert = false), InputHint.of(text, ok, fullscreenModulePx = 20))
+        // 离上限还远，平常不提示
+        assertNull(InputHint.of(text, ok, fullscreenModulePx = 20))
         assertEquals(InputHint.ThinLines(2), InputHint.of(text, ok, fullscreenModulePx = 2))
         // 二维码 3 像素不算细，一维码 2 像素不算细
-        assertEquals(InputHint.Bytes(5, 512, alert = false), InputHint.of(text, ok, fullscreenModulePx = 3))
+        assertNull(InputHint.of(text, ok, fullscreenModulePx = 3))
         val code = BarcodeInputs(kind = CodeKind.CODE128, code128 = "AB")
-        assertEquals(InputHint.Chars(2, 32, alert = false), InputHint.of(code, BarcodeEncoder.build(code), 2))
+        assertNull(InputHint.of(code, BarcodeEncoder.build(code), 2))
         assertEquals(InputHint.ThinLines(1), InputHint.of(code, BarcodeEncoder.build(code), 1))
 
         val wifi = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home", password = "short")
@@ -196,17 +197,32 @@ class BarcodeMathTest {
 
         val ean = BarcodeInputs(kind = CodeKind.EAN13, ean = "6901")
         assertNull(InputHint.of(ean, BarcodeEncoder.build(ean), null))
-        val emptyEan = BarcodeInputs(kind = CodeKind.EAN13)
-        assertNull(InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
         // EAN-13 线太细时照样提醒
         assertEquals(InputHint.ThinLines(1), InputHint.of(ean.copy(ean = "690123456789"), BarcodeEncoder.build(ean.copy(ean = "690123456789")), 1))
-        // 名称没填时 Wi-Fi 用量记 0；还没填名称和空着的文字框一样，不用警示色
+        // 缺名称、缺密码的原因写在主读数区，这里不重复
         val noSsid = BarcodeInputs(kind = CodeKind.WIFI)
-        assertEquals(InputHint.Bytes(0, 512, alert = false), InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))
-        // 填了名称、缺密码才算内容不合规
+        assertNull(InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))
         val noPassword = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home")
-        val hint = InputHint.of(noPassword, BarcodeEncoder.build(noPassword), null)
-        assertTrue(hint is InputHint.Bytes && hint.alert)
+        assertNull(InputHint.of(noPassword, BarcodeEncoder.build(noPassword), null))
+    }
+
+    @Test
+    fun `usage hint shows from eighty percent of the limit`() {
+        fun textHint(length: Int): InputHint? {
+            val inputs = BarcodeInputs(kind = CodeKind.TEXT, text = "a".repeat(length))
+            return InputHint.of(inputs, BarcodeEncoder.build(inputs), null)
+        }
+        assertNull(textHint(409))
+        assertEquals(InputHint.Bytes(410, 512, alert = false), textHint(410))
+        assertEquals(InputHint.Bytes(512, 512, alert = false), textHint(512))
+        assertEquals(InputHint.Bytes(513, 512, alert = true), textHint(513))
+
+        fun codeHint(length: Int): InputHint? {
+            val inputs = BarcodeInputs(kind = CodeKind.CODE128, code128 = "A".repeat(length))
+            return InputHint.of(inputs, BarcodeEncoder.build(inputs), null)
+        }
+        assertNull(codeHint(25))
+        assertEquals(InputHint.Chars(26, 32, alert = false), codeHint(26))
     }
 
     // ── 版面 ──
