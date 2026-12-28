@@ -11,6 +11,26 @@ import kotlin.random.Random
 class StrobeMathTest {
 
     @Test
+    fun `period switches from milliseconds to seconds`() {
+        assertEquals("83\u00A0ms", StrobeMath.formatPeriod(12.0))
+        assertEquals("17\u00A0ms", StrobeMath.formatPeriod(60.0))
+        assertEquals("2.00\u00A0s", StrobeMath.formatPeriod(0.5))
+    }
+
+    @Test
+    fun `steps land on the tenth grid`() {
+        assertEquals(12.1, StrobeMath.step(12.0, up = true), 1e-9)
+        assertEquals(11.9, StrobeMath.step(12.0, up = false), 1e-9)
+        // 24.17（按转速输入的）先走到旁边的格点
+        assertEquals(24.2, StrobeMath.step(24.17, up = true), 1e-9)
+        assertEquals(24.1, StrobeMath.step(24.17, up = false), 1e-9)
+        // 一直按不会因为浮点误差停住或跳格
+        var hz = StrobeMath.MIN_HZ
+        repeat(145) { hz = StrobeMath.step(hz, up = true) }
+        assertEquals(15.0, hz, 1e-9)
+    }
+
+    @Test
     fun snapsFormatsAndConverts() {
         assertEquals(12.3, StrobeMath.snap(12.3456), 1e-9)
         assertEquals("12.0", StrobeMath.format(StrobeMath.snap(12.04)))
