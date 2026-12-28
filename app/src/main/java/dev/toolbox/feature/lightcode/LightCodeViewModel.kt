@@ -259,8 +259,8 @@ class LightCodeViewModel(
         publish(gen, progress)
         if (progress.phase == ReceivePhase.SOLVING) {
             progress = session.finish(clock())
-            publish(gen, progress)
             val content = progress.content
+            publish(gen, progress, content?.let(::receivedPreview))
             if (content is TransferContent.File) writeReceived(gen, content)
         }
     }
@@ -271,6 +271,10 @@ class LightCodeViewModel(
         val gen = generation
         _state.update { it.copy(receive = ReceiveUiState(generation = gen)) }
     }
+
+    /** 从结果卡打开预览窗口，或者关掉它。 */
+    fun setPreviewOpen(open: Boolean) =
+        _state.update { s -> s.copy(receive = s.receive.copy(previewOpen = open && s.receive.preview != null)) }
 
     fun onCopied() = setOutcome(ReceiveOutcome.COPIED)
 
@@ -307,9 +311,14 @@ class LightCodeViewModel(
         _state.update { s -> if (s.receive.generation == gen) s.copy(receive = s.receive.copy(outcome = outcome)) else s }
     }
 
-    private fun publish(gen: Int, progress: ReceiveProgress) {
+    /** [preview] 只在收完那一次给，给了就打开预览窗口。 */
+    private fun publish(gen: Int, progress: ReceiveProgress, preview: ReceivedPreview? = null) {
         _state.update { s ->
-            if (s.receive.generation == gen) s.copy(receive = s.receive.copy(progress = progress)) else s
+            when {
+                s.receive.generation != gen -> s
+                preview == null -> s.copy(receive = s.receive.copy(progress = progress))
+                else -> s.copy(receive = s.receive.copy(progress = progress, preview = preview, previewOpen = true))
+            }
         }
     }
 

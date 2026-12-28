@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AndroidUiDispatcher
@@ -107,6 +113,7 @@ import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
@@ -159,6 +166,14 @@ fun LightCodeRoute(nav: AppNavigator) {
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(FILE_MIME)) { uri ->
         if (uri != null) vm.saveReceived { file -> files.copyTo(file, uri) }
     }
+    val content = state.receive.progress.content
+    val picture by produceState<ImageBitmap?>(null, content, state.receive.preview) {
+        value = null
+        val file = content as? TransferContent.File
+        if (file != null && state.receive.preview is ReceivedPreview.Image) {
+            value = withContext(Dispatchers.Default) { decodePicture(file.data) }
+        }
+    }
     val shareTitle = stringResource(R.string.lightcode_share_title)
     val clipLabel = stringResource(R.string.lightcode_clip_label)
 
@@ -167,6 +182,7 @@ fun LightCodeRoute(nav: AppNavigator) {
         permission = gate.state,
         camera = camera,
         sendFrame = sendFrame,
+        picture = picture,
         actions = LightCodeActions(
             onBack = nav::back,
             onMode = vm::selectMode,
@@ -186,8 +202,7 @@ fun LightCodeRoute(nav: AppNavigator) {
             onRetryCamera = session::retry,
             onRestart = vm::restartReceive,
             onSave = {
-                val content = state.receive.progress.content as? TransferContent.File
-                if (content != null && state.receive.savedFile != null) {
+                if (content is TransferContent.File && state.receive.savedFile != null) {
                     try {
                         saveLauncher.launch(content.name)
                     } catch (_: ActivityNotFoundException) {
@@ -207,12 +222,23 @@ fun LightCodeRoute(nav: AppNavigator) {
                 }
             },
             onCopy = {
-                val content = state.receive.progress.content as? TransferContent.Text
-                if (content != null) {
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(clipLabel, content.text))
+                val text = copyText(content, state.receive.preview)
+                val file = state.receive.savedFile
+                val clip = when {
+                    text != null -> ClipData.newPlainText(clipLabel, text)
+                    // 剪贴板里放地址和类型，粘贴的应用拿到临时的只读授权
+                    file != null -> {
+                        val mime = (state.receive.preview as? ReceivedPreview.Image)?.mime ?: FILE_MIME
+                        ClipData(file.name, arrayOf(mime), ClipData.Item(Exports.uriOf(context, file)))
+                    }
+                    else -> null
+                }
+                if (clip != null) {
+                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                     vm.onCopied()
                 }
             },
+            onPreview = vm::setPreviewOpen,
         ),
         preview = { CameraPreview(session, Modifier.fillMaxSize()) },
     )
@@ -249,6 +275,7 @@ class LightCodeActions(
     val onSave: () -> Unit = {},
     val onShare: () -> Unit = {},
     val onCopy: () -> Unit = {},
+    val onPreview: (Boolean) -> Unit = {},
 )
 
 /**
@@ -256,6 +283,7 @@ class LightCodeActions(
  *
  * @param camera 相机会话的状态（接收时用）。
  * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在画码的那一小块里读。
+ * @param picture 收到的图片，解码好以后才有。
  * @param preview 取景框里的相机画面；预览图里不传。
  */
 @Composable
@@ -266,6 +294,7 @@ fun LightCodeScreen(
     sendFrame: State<SendFrame?>,
     actions: LightCodeActions,
     modifier: Modifier = Modifier,
+    picture: ImageBitmap? = null,
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -313,6 +342,14 @@ fun LightCodeScreen(
             }
         },
         overlay = {
+            ReceivedSheet(
+                receive = receive,
+                picture = picture,
+                accentColor = category.container,
+                onDismiss = { actions.onPreview(false) },
+                onCopy = actions.onCopy,
+                onSave = actions.onSave,
+            )
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -359,7 +396,7 @@ fun LightCodeScreen(
             SwapPane(ToolboxDimens.SectionGapCompact) {
                 when (shown) {
                     TransferSlot.SEND -> SendControls(send, actions, textField)
-                    TransferSlot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
+                    TransferSlot.RECEIVE -> ReceiveDetails(receive, canPreview(receive, picture != null), actions)
                     TransferSlot.UNSUPPORTED -> Unit
                 }
             }
@@ -618,7 +655,7 @@ private fun ReceivePanel(progress: ReceiveProgress, camera: CameraStatus, previe
 }
 
 @Composable
-private fun ReceiveDetails(receive: ReceiveUiState, onShare: () -> Unit) {
+private fun ReceiveDetails(receive: ReceiveUiState, canPreview: Boolean, actions: LightCodeActions) {
     val progress = receive.progress
     val missing = stringResource(R.string.value_missing)
     // 收完、校验失败时，读数卡下面展开结果卡；块间距跟着一起展开
@@ -647,12 +684,12 @@ private fun ReceiveDetails(receive: ReceiveUiState, onShare: () -> Unit) {
                 )
             }
         },
-        below = { shown -> ReceiveResult(shown, onShare) },
+        below = { shown -> ReceiveResult(shown, canPreview, actions) },
     )
 }
 
 @Composable
-private fun ReceiveResult(receive: ReceiveUiState, onShare: () -> Unit) {
+private fun ReceiveResult(receive: ReceiveUiState, canPreview: Boolean, actions: LightCodeActions) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val progress = receive.progress
@@ -664,15 +701,33 @@ private fun ReceiveResult(receive: ReceiveUiState, onShare: () -> Unit) {
                 above = {
                     Column(verticalArrangement = Arrangement.spacedBy(CARD_GAP)) {
                         when (val content = progress.content) {
-                            is TransferContent.Text -> {
-                                val shown = LightCodeFormat.previewText(content.text)
-                                Text(shown, style = typography.body, color = colors.ink)
-                                if (shown.length < content.text.length) {
-                                    Text(stringResource(R.string.lightcode_result_truncated), style = typography.note, color = colors.inkSecondary)
-                                }
-                            }
-                            is TransferContent.File -> ReceivedFile(content, ready = receive.savedFile != null, onShare = onShare)
+                            // 全文在预览窗口里看
+                            is TransferContent.Text -> Text(
+                                LightCodeFormat.previewText(content.text),
+                                style = typography.body,
+                                color = colors.ink,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            is TransferContent.File -> ReceivedFile(content)
                             null -> Unit
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (canPreview) {
+                                SmallPillButton(
+                                    text = stringResource(R.string.lightcode_preview),
+                                    onClick = { actions.onPreview(true) },
+                                    containerColor = colors.track,
+                                )
+                            }
+                            if (progress.content is TransferContent.File) {
+                                SmallPillButton(
+                                    text = stringResource(R.string.lightcode_share),
+                                    onClick = actions.onShare,
+                                    enabled = receive.savedFile != null,
+                                    containerColor = colors.track,
+                                )
+                            }
                         }
                     }
                 },
@@ -688,30 +743,22 @@ private fun ReceiveResult(receive: ReceiveUiState, onShare: () -> Unit) {
 }
 
 @Composable
-private fun ReceivedFile(content: TransferContent.File, ready: Boolean, onShare: () -> Unit) {
+private fun ReceivedFile(content: TransferContent.File) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(content.name, style = typography.bodyStrong, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                stringResource(R.string.lightcode_result_file_size, LightCodeFormat.bytes(content.data.size)),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        }
-        SmallPillButton(
-            text = stringResource(R.string.lightcode_share),
-            onClick = onShare,
-            enabled = ready,
-            containerColor = colors.track,
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(content.name, style = typography.bodyStrong, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(R.string.lightcode_result_file_size, LightCodeFormat.bytes(content.data.size)),
+            style = typography.label,
+            color = colors.inkSecondary,
         )
     }
 }
 
-/** 结果卡最后一行：保存、分享、写缓存的结果（失败用警示色）。复制的结果写在按钮上，这里不重复。 */
+/** 结果卡和预览窗口的最后一行：保存、分享、写缓存的结果（失败用警示色）。复制的结果写在按钮上，这里不重复。 */
 @Composable
-private fun outcomeText(outcome: ReceiveOutcome?): Pair<String, Boolean>? = when (outcome) {
+internal fun outcomeText(outcome: ReceiveOutcome?): Pair<String, Boolean>? = when (outcome) {
     ReceiveOutcome.SAVED -> stringResource(R.string.lightcode_outcome_saved) to false
     ReceiveOutcome.SAVE_FAILED -> stringResource(R.string.lightcode_outcome_save_failed) to true
     ReceiveOutcome.SHARE_FAILED -> stringResource(R.string.lightcode_outcome_share_failed) to true
@@ -767,6 +814,7 @@ private fun LightCodePreviewFrame(
     state: LightCodeUiState,
     permission: PermissionUiState = PreviewGranted,
     frame: SendFrame? = null,
+    picture: ImageBitmap? = null,
 ) {
     ToolboxTheme(reducedMotion = true) {
         LightCodeScreen(
@@ -775,6 +823,7 @@ private fun LightCodePreviewFrame(
             camera = PreviewOpen,
             sendFrame = remember { mutableStateOf(frame) },
             actions = LightCodeActions(),
+            picture = picture,
         )
     }
 }
@@ -825,6 +874,59 @@ private fun LightCodeReceivedFilePreview() = LightCodePreviewFrame(
             savedFile = File("report.pdf"),
         ),
     ),
+)
+
+private fun previewReceived(content: TransferContent, preview: ReceivedPreview, open: Boolean = true) = LightCodeUiState(
+    mode = TransferMode.RECEIVE,
+    receive = ReceiveUiState(
+        progress = ReceiveProgress(phase = ReceivePhase.DONE, rank = 178, k = 178, useful = 178, content = content),
+        savedFile = File("received"),
+        preview = preview,
+        previewOpen = open,
+    ),
+)
+
+/** 一张假照片：天、太阳、地。 */
+@Composable
+private fun previewPicture(): ImageBitmap {
+    val categories = ToolboxTheme.categories
+    return remember(categories) {
+        ImageBitmap(1200, 800).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            val paint = Paint()
+            fun color(color: Color) = paint.also { it.color = color }
+            canvas.drawRect(0f, 0f, 1200f, 800f, color(categories.position.container))
+            canvas.drawCircle(Offset(860f, 260f), 110f, color(categories.light.container))
+            canvas.drawRect(0f, 560f, 1200f, 800f, color(categories.position.onContainerSecondary))
+        }
+    }
+}
+
+private val PreviewPhoto = previewReceived(TransferContent.File("IMG_0412.jpg", ByteArray(386_000)), ReceivedPreview.Image("image/jpeg"))
+
+@Preview(name = "接收 · 图片预览", widthDp = 373, heightDp = 812)
+@Composable
+private fun LightCodePicturePreview() = LightCodePreviewFrame(PreviewPhoto, picture = previewPicture())
+
+@Preview(name = "接收 · 文本预览", widthDp = 373, heightDp = 812)
+@Composable
+private fun LightCodeTextPreview() {
+    val text = "明天上午十点在南门集合，带上手机和充电线。\n".repeat(160)
+    LightCodePreviewFrame(previewReceived(TransferContent.Text(text), ReceivedPreview.Text(text)))
+}
+
+@Preview(name = "接收 · 关掉预览以后", widthDp = 373, heightDp = 900)
+@Composable
+private fun LightCodePreviewClosedPreview() = LightCodePreviewFrame(
+    PreviewPhoto.copy(receive = PreviewPhoto.receive.copy(previewOpen = false, outcome = ReceiveOutcome.SAVED)),
+    picture = previewPicture(),
+)
+
+@Preview(name = "接收 · 图片预览 · 360 dp 大字", widthDp = 360, heightDp = 780, fontScale = 1.3f)
+@Composable
+private fun LightCodePictureNarrowPreview() = LightCodePreviewFrame(
+    PreviewPhoto.copy(receive = PreviewPhoto.receive.copy(outcome = ReceiveOutcome.SAVE_FAILED)),
+    picture = previewPicture(),
 )
 
 @Preview(name = "接收 · 没有相机", widthDp = 390, heightDp = 844)

@@ -37,9 +37,13 @@ object Exports {
         return File(dir, fileName)
     }
 
+    /** [file]（必须是 [newFile] 给的位置）给别的应用用的地址。 */
+    fun uriOf(context: Context, file: File): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.records", file, file.name)
+
     /** 分享 [file]（必须是 [newFile] 给的位置）。接收的应用拿到临时的只读授权，看到的文件名就是 [file] 的名字。 */
     fun shareIntent(context: Context, file: File, mimeType: String): Intent {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.records", file, file.name)
+        val uri = uriOf(context, file)
         return Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
