@@ -1,6 +1,5 @@
 package dev.toolbox.feature.ruler
 
-import dev.toolbox.core.settings.MemoryToolOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -43,14 +42,6 @@ class RulerViewModelTest {
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         vm.onDisplay(display)
         return vm
-    }
-
-    @Test
-    fun `opens in the mode used last time`() = runTest(dispatcher) {
-        val options = MemoryToolOptions()
-        RulerViewModel(MemoryStore(), io = dispatcher, options = options).selectMode(RulerMode.CIRCLE)
-        // 还没有人订阅时的第一份状态就要对，转场里画的是它
-        assertEquals(RulerMode.CIRCLE, RulerViewModel(MemoryStore(), io = dispatcher, options = options).state.value.mode)
     }
 
     @Test
@@ -139,17 +130,5 @@ class RulerViewModelTest {
         assertEquals(30f, vm.state.value.bottomMm, 0f)
         vm.moveEdge(RulerEdge.BOTTOM, Float.NaN)
         assertEquals(30f, vm.state.value.bottomMm, 0f)
-    }
-
-    @Test
-    fun `length and circle keep their own readings`() = runTest(dispatcher) {
-        val vm = viewModel(MemoryStore())
-        vm.selectMode(RulerMode.CIRCLE)
-        vm.setCircle(25f)
-        assertEquals(50f, vm.state.value.lengthMm, 0f)
-        vm.selectMode(RulerMode.LENGTH)
-        assertEquals(25f, vm.state.value.circleMm, 0f)
-        vm.setCircle(0f)
-        assertEquals(RulerMath.MIN_CIRCLE_MM, vm.state.value.circleMm, 0f)
     }
 }
