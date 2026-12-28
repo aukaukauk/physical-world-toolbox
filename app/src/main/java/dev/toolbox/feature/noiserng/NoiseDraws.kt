@@ -118,21 +118,6 @@ object NoiseDraws {
     }
 
     /**
-     * 从高位往低位、每次读 16 位，边读边取余：每读完一行，到此为止的结果是什么。最后一个就是 [decode]。
-     * 这是长除法，页面一行一行扫过去时显示它。
-     */
-    fun steps(request: DrawRequest, key: Bits256): List<List<Long>> {
-        val n = request.outcomes
-        val whole = key.toBigInteger()
-        var acc = BigInteger.ZERO
-        return List(ROWS) { row ->
-            val part = whole.shiftRight(ROW_BITS * (ROWS - 1 - row)).and(ROW_MASK)
-            acc = (acc.shiftLeft(ROW_BITS) + part).mod(n)
-            decode(request, acc)
-        }
-    }
-
-    /**
      * 第 i 个值是「剩下的数里第几个」，换成数本身：前面抽走的从小到大看，每遇到一个不大于它的就往后让一位。
      * 各种抽法一一对应，所以每种结果的概率相同；不用把整个范围列出来。
      */
@@ -145,8 +130,4 @@ object NoiseDraws {
             v
         }
     }
-
-    const val ROWS = 16
-    const val ROW_BITS = 16
-    private val ROW_MASK = BigInteger.valueOf((1L shl ROW_BITS) - 1)
 }

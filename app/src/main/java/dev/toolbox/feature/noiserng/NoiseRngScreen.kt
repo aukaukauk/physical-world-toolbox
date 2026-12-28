@@ -259,6 +259,7 @@ fun NoiseRngScreen(
             actions = FusionPanelActions(
                 onTouch = actions.onTouch,
                 onEnable = { if (it == NoiseSource.CAMERA) actions.onCamera(true) else actions.onMic(true) },
+                onCopy = actions.onCopy,
             ),
         )
         OptionGroup(
@@ -508,7 +509,7 @@ private object PreviewData {
     val traces = MutableStateFlow(NoiseTraces(NoiseSource.entries.map { BooleanArray(NoiseParams.TRACE) { random.nextBoolean() } }))
 
     /** 假的过程：每一步都是随机的格子，只有取余是真算的。 */
-    fun trace() = FusionTrace(listOf(Bits256.ZERO) + List(NoiseSource.entries.size) { bits256() }, bits256(), List(Fusion.FLIPS) { bits256() })
+    fun trace() = FusionTrace(listOf(Bits256.ZERO) + List(NoiseSource.entries.size) { bits256() }, bits256())
 
     fun result(number: Int, request: DrawRequest, trusted: Set<NoiseSource> = NoiseSource.counted.toSet()): DrawResult {
         val trace = trace()
@@ -533,14 +534,14 @@ private object PreviewData {
 }
 
 @Composable
-private fun NoisePreview(state: NoiseRngUiState, time: Float = FusionPlayer.REST, step: FusionStep? = null, flip: Int? = null) =
+private fun NoisePreview(state: NoiseRngUiState, time: Float = FusionPlayer.REST, step: FusionStep? = null) =
     ToolboxTheme(reducedMotion = true) {
         val motion = ToolboxTheme.motion
         NoiseRngScreen(
             state = state,
             traces = PreviewData.traces,
             actions = NoiseRngActions(),
-            player = remember { FusionPlayer(motion, time, step, flip, flipProgress = 1f) },
+            player = remember { FusionPlayer(motion, time, step) },
         )
     }
 
@@ -559,7 +560,7 @@ private fun NoiseWaitingPreview() = NoisePreview(PreviewData.state(Whole, null, 
 
 @Preview(name = "采集", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseGatherPreview() = NoisePreview(PreviewData.state(Whole, null, pending = true), 0f, FusionStep.GATHER)
+private fun NoiseGatherPreview() = NoisePreview(PreviewData.state(Whole, null, pending = true), 1f, FusionStep.GATHER)
 
 @Preview(name = "压缩", widthDp = 390, heightDp = 844)
 @Composable
@@ -573,9 +574,9 @@ private fun NoiseMixPreview() = NoisePreview(PreviewData.state(Whole, PreviewDat
 @Composable
 private fun NoiseReducePreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 3.53f, FusionStep.REDUCE)
 
-@Preview(name = "改 1 位输入", widthDp = 390, heightDp = 844)
+@Preview(name = "翻成结果", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseFlipPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), flip = 0)
+private fun NoiseShowPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 4.4f, FusionStep.SHOW)
 
 @Preview(name = "噪声不够", widthDp = 390, heightDp = 844)
 @Composable

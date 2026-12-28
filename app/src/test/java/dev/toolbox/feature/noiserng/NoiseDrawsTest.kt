@@ -64,17 +64,6 @@ class NoiseDrawsTest {
     }
 
     @Test
-    fun `reading row by row ends at the result`() {
-        val r = DrawRequest.Integer(1, 100)
-        val k = Bits256.of(Random(8).nextBytes(32))
-        val steps = NoiseDraws.steps(r, k)
-        assertEquals(NoiseDraws.ROWS, steps.size)
-        assertEquals(NoiseDraws.decode(r, k.toBigInteger()), steps.last())
-        // 第一行读完就是前 16 位除以 100 的余数
-        assertEquals(listOf(k.toBigInteger().shiftRight(240).mod(big(100)).toLong() + 1), steps.first())
-    }
-
-    @Test
     fun `coin is the last bit`() {
         assertEquals(listOf(1L), NoiseDraws.decode(DrawRequest.Coin, big(3)))
         assertEquals(listOf(0L), NoiseDraws.decode(DrawRequest.Coin, big(4)))

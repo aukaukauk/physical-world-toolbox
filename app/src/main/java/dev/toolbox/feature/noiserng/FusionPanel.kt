@@ -2,29 +2,27 @@ package dev.toolbox.feature.noiserng
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
@@ -35,8 +33,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -44,9 +44,9 @@ import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlin.math.floor
+import kotlin.math.ceil
 import kotlinx.coroutines.flow.StateFlow
 
 /** 主读数区上的动作。 */
@@ -55,12 +55,14 @@ internal class FusionPanelActions(
     val onTouch: (x: Float, y: Float) -> Unit,
     /** 点了没开的相机或麦克风。 */
     val onEnable: (NoiseSource) -> Unit,
+    /** 点了结果。 */
+    val onCopy: (DrawResult) -> Unit,
 )
 
 /**
- * 主读数区：左上角是结果（算的时候是这一步的名字），中间 16 × 16 格是密钥的 256 位，两边是 14 个来源。
+ * 主读数区：中间 16 × 16 格，算的时候是密钥的 256 位，算完翻成结果；两边是 14 个来源。
  *
- * 点没开的相机或麦克风就去开；点方格，输入改 1 位，看翻多少格。
+ * 点结果就复制；点没开的相机或麦克风就去开。
  */
 @Composable
 internal fun FusionPanel(
@@ -71,11 +73,7 @@ internal fun FusionPanel(
     modifier: Modifier = Modifier,
 ) {
     val category = Category.OTHER.color
-    val scope = rememberCoroutineScope()
-    val result = state.result
-    var flips by remember { mutableIntStateOf(0) }
-    val busy = state.pending || player.step != null
-
+    val touch by rememberUpdatedState(actions.onTouch)
     val onLane = { lane: Int ->
         val source = NoiseSource.entries.getOrNull(lane)
         when {
@@ -84,14 +82,6 @@ internal fun FusionPanel(
             else -> Unit
         }
     }
-    val onFlip = {
-        val trace = result?.trace
-        if (!busy && trace != null) {
-            val index = flips++ % trace.flips.size
-            player.launchIn(scope) { flip(index) }
-        }
-    }
-
     // 位置是照 1 倍字号排的：字太大会压到方格，放大到这里为止
     val density = LocalDensity.current
     val capped = remember(density) { Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)) }
@@ -101,30 +91,38 @@ internal fun FusionPanel(
                 .fillMaxWidth()
                 .height(PanelHeight)
                 .clip(ToolboxTheme.shapes.panel)
-                .background(category.container),
+                .background(category.container)
+                // 只看手指落在哪儿，不拦下面的点击和滚动
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        touch(down.position.x, down.position.y)
+                    }
+                },
         ) {
-            FusionCanvas(state, player, traces, onLane, onFlip, actions.onTouch, Modifier.fillMaxSize())
-            Headline(state, player, Modifier.padding(start = 22.dp, top = 16.dp, end = 22.dp))
+            val palette = rememberFusionPalette()
+            Lanes(state, player, traces, palette, onLane, Modifier.fillMaxSize())
+            ResultGrid(
+                state, player, palette, actions.onCopy,
+                Modifier.align(Alignment.TopCenter).padding(top = FusionGeometry.GRID_TOP.dp).size(FusionGeometry.GRID.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun FusionCanvas(
+private fun Lanes(
     state: NoiseRngUiState,
     player: FusionPlayer,
     traces: StateFlow<NoiseTraces>,
+    palette: FusionPalette,
     onLane: (Int) -> Unit,
-    onFlip: () -> Unit,
-    onTouch: (Float, Float) -> Unit,
     modifier: Modifier,
 ) {
-    val palette = rememberFusionPalette()
     val flow = remember { NoiseFlow().apply { fill(traces.value) } }
     LaunchedEffect(flow, traces) { traces.collect { flow.fill(it) } }
 
     val sources by rememberUpdatedState(state.sources)
-    val gathering = player.step == FusionStep.GATHER
     val flowing = !ToolboxTheme.motion.reduced &&
         (player.step in FlowingSteps || state.sources.any { it.filling })
     if (flowing) {
@@ -158,43 +156,20 @@ private fun FusionCanvas(
         }
     }
 
-    val description = stringResource(R.string.noiserng_description_grid)
+    val description = stringResource(R.string.noiserng_description_lanes)
     val laneActions = laneActions(state, onLane)
-    val flipLabel = stringResource(R.string.noiserng_action_flip)
-    val flipAction = if (state.result?.trace == null || state.pending || gathering) {
-        emptyList()
-    } else {
-        listOf(CustomAccessibilityAction(flipLabel) { onFlip(); true })
-    }
     val currentLane by rememberUpdatedState(onLane)
-    val currentFlip by rememberUpdatedState(onFlip)
-    val currentTouch by rememberUpdatedState(onTouch)
     Canvas(
         modifier
             .pointerInput(Unit) {
-                detectTapGestures { at ->
-                    currentTouch(at.x, at.y)
-                    val geometry = FusionGeometry(size.width.toFloat(), density)
-                    when {
-                        geometry.onGrid(at) -> currentFlip()
-                        else -> geometry.laneAt(at)?.let { currentLane(it) }
-                    }
-                }
+                detectTapGestures { at -> FusionGeometry(size.width.toFloat(), density).laneAt(at)?.let { currentLane(it) } }
             }
             .clearAndSetSemantics {
                 contentDescription = description
-                customActions = laneActions + flipAction
+                customActions = laneActions
             },
     ) {
-        drawFusion(
-            geometry = FusionGeometry(size.width, density),
-            palette = palette,
-            player = player,
-            flow = flow,
-            lanes = lanes,
-            trace = state.result?.trace,
-            secret = state.settings.mode.secret && (state.result != null || player.step != null),
-        )
+        drawLanes(FusionGeometry(size.width, density), palette, player, flow, lanes)
     }
 }
 
@@ -213,68 +188,80 @@ private fun laneActions(state: NoiseRngUiState, onLane: (Int) -> Unit): List<Cus
     }
 }
 
-/** 左上角：平时是结果；算的时候是这一步的名字，取余时是读到这一行为止的余数；改 1 位输入时是翻了几格。 */
+/** 中间的方格：算的过程和结果都在这里，停下来后整块可以点，点了复制。 */
 @Composable
-private fun Headline(state: NoiseRngUiState, player: FusionPlayer, modifier: Modifier) {
+private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: FusionPalette, onCopy: (DrawResult) -> Unit, modifier: Modifier) {
     val result = state.result
     val step = player.step
-    val heads = stringResource(R.string.noiserng_heads)
-    val tails = stringResource(R.string.noiserng_tails)
-    val missing = stringResource(R.string.value_missing)
-    fun text(values: List<Long>?): String = if (values == null || result == null) missing else resultText(result.request, values, heads, tails)
-
-    val trace = result?.trace
-    val steps = remember(result) { if (result != null && trace != null) NoiseDraws.steps(result.request, trace.key) else null }
-    // 只在换行时重组
-    val row by remember(player) { derivedStateOf { floor((player.time - 3) * NoiseDraws.ROWS).toInt().coerceIn(0, NoiseDraws.ROWS - 1) } }
-    val flipped = player.flip?.let { trace?.flips?.getOrNull(it)?.ones }
-    val reading = if (step == FusionStep.REDUCE) steps else null
-    val stepName = step?.let { stringArrayResource(R.array.noiserng_steps)[it.ordinal] }
-    val word = when {
-        flipped != null -> stringResource(R.string.noiserng_flipped, flipped)
-        reading != null -> null
-        else -> stepName
-    }
+    val dots = remember(result) { result?.let { ResultDots.of(it.request, it.values) } }
+    val written = if (result != null && dots == null) rememberWrittenResult(result) else null
+    val stepName = step?.let { stringArrayResource(R.array.noiserng_steps).getOrNull(it.ordinal) }
     // 算的过程只念这一步的名字，停下来再念结果
     val spoken = when {
         stepName != null -> stepName
-        word != null -> word
         result == null -> stringResource(R.string.noiserng_description_none)
-        else -> stringResource(R.string.noiserng_description_result, result.number, text(result.values))
+        else -> stringResource(
+            R.string.noiserng_description_result,
+            result.number,
+            resultText(result.request, result.values, stringResource(R.string.noiserng_heads), stringResource(R.string.noiserng_tails)),
+        )
     }
+    val copyable = result != null && result.request != DrawRequest.Coin && !state.pending && step == null
+    val copyLabel = stringResource(R.string.noiserng_action_copy)
     Box(
-        modifier.fillMaxWidth().height(HeadlineHeight).clearAndSetSemantics {
-            contentDescription = spoken
-            if (step == null) liveRegion = LiveRegionMode.Polite
-        },
-        contentAlignment = Alignment.CenterStart,
+        modifier.then(if (copyable) Modifier.pressable(onClickLabel = copyLabel) { onCopy(result) } else Modifier),
     ) {
-        if (word != null) {
-            NumericText(word, style = ToolboxTheme.typography.displayTitle, color = ToolboxTheme.colors.ink)
-        } else {
-            val shown = text(if (reading != null) reading[row] else result?.values)
-            ResultText(shown, result?.request, Modifier.graphicsLayer { alpha = if (reading != null) DIM_ALPHA else 1f })
+        Box(
+            Modifier.fillMaxSize().clearAndSetSemantics {
+                contentDescription = spoken
+                if (step == null) liveRegion = LiveRegionMode.Polite
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            val secret = state.settings.mode.secret && (result != null || step != null)
+            Canvas(Modifier.fillMaxSize()) {
+                drawCells(palette, player, result?.trace, secret, dots, written?.rows ?: 0)
+            }
+            if (written != null) {
+                // 行是自己排好的，不用 NumericText
+                Text(
+                    written.text,
+                    Modifier.graphicsLayer { alpha = textAlpha(player) },
+                    style = written.style,
+                    color = ToolboxTheme.colors.ink,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
 
+/** 写成字的结果：排好行的 [text]，用 [style] 画，方格要让出中间 [rows] 行。 */
+private class WrittenResult(val text: String, val style: TextStyle, val rows: Int)
+
 @Composable
-private fun ResultText(text: String, request: DrawRequest?, modifier: Modifier) {
-    val typography = ToolboxTheme.typography
-    val ink = ToolboxTheme.colors.ink
-    val unbounded = modifier.wrapContentHeight(unbounded = true)
-    when {
-        request == DrawRequest.Coin -> Text(text, unbounded, style = typography.displayTitle, color = ink, maxLines = 1)
-        request is DrawRequest.Password ->
-            NumericText(text, unbounded, style = typography.readingCardLarge, color = ink)
-        request is DrawRequest.Hex || (request is DrawRequest.Integer && request.count > 1) -> Text(
-            text,
-            modifier.fillMaxSize().wrapContentHeight(),
-            style = typography.readingCardLarge.copy(lineHeight = 1.15.em),
-            color = ink,
-            autoSize = remember { TextAutoSize.StepBased(LongMinSize, LongMaxSize, 1.sp) },
-        )
-        else -> NumericText(text, unbounded, style = typography.readingStepperLarge, color = ink)
+private fun rememberWrittenResult(result: DrawResult): WrittenResult {
+    val measurer = rememberTextMeasurer()
+    val base = ToolboxTheme.typography.readingCardLarge
+    val density = LocalDensity.current
+    return remember(result, measurer, base, density) {
+        val single = result.request is DrawRequest.Integer && result.values.size == 1
+        val largest = if (single) SingleMaxSize else ManyMaxSize
+        val side = with(density) { FusionGeometry.GRID.dp.toPx() }
+        val gap = with(density) { WindowGap.toPx() }
+        fun style(size: Int) = base.copy(fontSize = size.sp, lineHeight = 1.2.em, textAlign = TextAlign.Center)
+        val texts = ResultLines.candidates(result.request, result.values)
+        val sizes = texts.map { text ->
+            (largest downTo MinSize).firstOrNull { size ->
+                val box = measurer.measure(text, style(size), softWrap = false).size
+                box.width <= side && box.height + gap <= side * MAX_WINDOW
+            } ?: MinSize
+        }
+        val best = ResultLines.pick(sizes, ReadableSize)
+        val height = measurer.measure(texts[best], style(sizes[best]), softWrap = false).size.height
+        // 上下对称，所以是偶数行
+        val rows = ceil((height + gap) / (side / ResultDots.SIDE) / 2).toInt() * 2
+        WrittenResult(texts[best], style(sizes[best]), rows)
     }
 }
 
@@ -288,13 +275,19 @@ internal fun resultText(request: DrawRequest, values: List<Long>, heads: String,
 
 private val FlowingSteps = setOf(FusionStep.GATHER, FusionStep.COMPRESS, FusionStep.MIX)
 
-private val PanelHeight = 328.dp
-private val HeadlineHeight = 72.dp
-private val LongMinSize = 12.sp
-private val LongMaxSize = 30.sp
+private val PanelHeight = (FusionGeometry.GRID + 2 * FusionGeometry.GRID_TOP).dp
+
+/** 写成字的结果用多大的字（sp）：能到 [ReadableSize] 就少排几行。 */
+private const val SingleMaxSize = 48
+private const val ManyMaxSize = 28
+private const val ReadableSize = 20
+private const val MinSize = 10
+
+/** 字和上下的格子一共空多少，窗口最多占方格多高。 */
+private val WindowGap = 6.dp
+private const val MAX_WINDOW = 0.75f
 
 private const val MAX_FONT_SCALE = 1.12f
-private const val DIM_ALPHA = 0.45f
 
 /** 噪声格每秒走几格：正在倒进去的最快，页面刚打开自己攒着的最慢。 */
 private const val FAST_CELLS = 17f

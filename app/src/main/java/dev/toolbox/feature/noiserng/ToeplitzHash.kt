@@ -17,9 +17,6 @@ class Bits256(private val a: Long, private val b: Long, private val c: Long, pri
 
     infix fun xor(o: Bits256) = Bits256(a xor o.a, b xor o.b, c xor o.c, d xor o.d)
 
-    /** 有几个 1。 */
-    val ones: Int get() = a.countOneBits() + b.countOneBits() + c.countOneBits() + d.countOneBits()
-
     /** 当成一个大整数，第 0 位最高。 */
     fun toBigInteger(): BigInteger {
         val out = ByteArray(BYTES)
@@ -105,14 +102,6 @@ class ToeplitzHash(seedBytes: ByteArray) {
             }
         }
         return Bits256(a, b, c, d)
-    }
-
-    /** 输入第 [j] 位变了，输出跟着翻哪几位：种子从第 [j] 位起的 256 位。 */
-    fun column(j: Int): Bits256 {
-        require(j >= 0 && OUT_BITS + j <= seedBits) { "超出输入" }
-        val w = j ushr 6
-        val shift = j and 63
-        return Bits256(window(w, shift), window(w + 1, shift), window(w + 2, shift), window(w + 3, shift))
     }
 
     /** 种子从第 `w · 64 + shift` 位起的 64 位。 */
