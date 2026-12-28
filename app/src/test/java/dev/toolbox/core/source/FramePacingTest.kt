@@ -235,6 +235,33 @@ class FramePacingTest {
         }
     }
 
+    /** 数字和曲线吃的是同一路读数时，不管读数比拍子快还是慢，都画进同一帧，不会一个先画、一个再补一帧。 */
+    @Test
+    fun `two readings of one source are drawn in the same frames at any refresh rate`() = runTest {
+        for (period in listOf(8L, 11L, 16L)) for (every in listOf(10L, 20L, 40L)) {
+            val beat = SharedBeat()
+            val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
+            val drawn = List(2) { mutableListOf<Long>() }
+            val jobs = drawn.map { frames ->
+                // 写进状态以后，下一帧画出来
+                backgroundScope.launch {
+                    src.perFrame(BeatClock(TestFrameClock(testScheduler, period), beat))
+                        .collect { frames += (testScheduler.currentTime / period + 1) * period }
+                }
+            }
+            advanceTimeBy(3)
+            for (i in 0 until 100) {
+                src.tryEmit(i)
+                advanceTimeBy(every)
+                runCurrent()
+            }
+            assertEquals("period $period every $every", drawn[0], drawn[1])
+            // 一条读数最多画一帧，也不超过每秒 60 帧
+            assertTrue("period $period every $every", drawn[0].distinct().size <= minOf(100, (100 * every / 15).toInt()))
+            jobs.forEach { it.cancel() }
+        }
+    }
+
     /** 曲线在按 [periodMillis] 一帧滚动（[driven]）时，跟着它的下一帧走。 */
     private class ScrollingChart(private val scope: TestScope, private val periodMillis: Long) : DrivenBeat {
         var driven = true

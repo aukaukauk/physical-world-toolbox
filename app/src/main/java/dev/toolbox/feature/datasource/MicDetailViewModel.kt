@@ -19,7 +19,7 @@ import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.source.onBeat
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.core.stateInScreenWhenChanged
@@ -142,8 +142,9 @@ class MicDetailViewModel(
                     .filter { it == null || DisplayFrameClock.foreground?.value != false }
             }
         }
-        // 音频每 20 ms 一帧，比屏幕帧慢，每帧都写进状态，和曲线同一拍；主线程忙的时候自己只取最新的
-        combine(active, live, microphone.status) { on, l, status -> micDetailState(base, on, l, status) }.onBeat()
+        // 和曲线（recordInto）用同一种节拍：音频 20 ms 一帧，来得比拍子慢时两边都一到就发，来得比拍子快（90 Hz 屏隔一帧
+        // 刷新）时都等同一拍，数字和曲线总是画进同一帧
+        combine(active, live, microphone.status) { on, l, status -> micDetailState(base, on, l, status) }.perFrame()
     }
         .stateInScreenWhenChanged(viewModelScope, base, microphone?.frameDispatcher ?: Dispatchers.Default)
 
