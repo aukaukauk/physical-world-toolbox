@@ -10,7 +10,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.LIGHT_METER -> listOf("照度", "亮度", "光照", "lux", "light meter", "EV")
     ToolId.COLOR_PICKER -> listOf("取色", "取色仪", "吸管", "颜色识别", "贴屏取色", "测色", "color picker", "colorimeter", "RGB", "HEX")
     ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "CCT", "color temperature", "kelvin")
-    ToolId.FLICKER_DETECTOR -> listOf("灯光闪烁", "屏闪", "频闪测试", "flicker", "PWM")
     ToolId.FLASH -> listOf("爆闪", "闪光灯", "求救信号", "转速", "flash", "strobe", "stroboscope", "morse", "SOS")
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
     ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")

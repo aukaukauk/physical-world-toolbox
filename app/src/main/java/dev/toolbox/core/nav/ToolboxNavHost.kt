@@ -43,7 +43,6 @@ import dev.toolbox.feature.dice.DiceRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
 import dev.toolbox.feature.flash.FlashRoute
-import dev.toolbox.feature.flicker.FlickerRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
 import dev.toolbox.feature.gps.GpsRoute
@@ -177,7 +176,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         // 光学
         composable(Routes.COLOR_PICK) { entry -> ColorPickRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.FLICKER) { entry -> FlickerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.LASER_DISTANCE) { entry -> LaserDistanceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.FLASH) { entry -> FlashRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }

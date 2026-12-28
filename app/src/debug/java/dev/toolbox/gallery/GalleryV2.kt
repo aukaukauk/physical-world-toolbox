@@ -190,14 +190,14 @@ internal fun V2Sections() {
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
                 2 -> ToolTile("AR 测量", "距离、面积", {}, wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
-                4 -> ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                4 -> ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
                 5 -> ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }
         Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
         ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
-        ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, wide = true)
+        ToolTile("色温计", "光源的冷暖", {}, wide = true)
         ToolTile("AR 测量", "距离、面积", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
         PillRow {
