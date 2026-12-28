@@ -56,6 +56,8 @@ import dev.toolbox.feature.blescan.link.ValueView
 import dev.toolbox.feature.blescan.link.bitColumns
 import dev.toolbox.feature.blescan.link.traceRange
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.drawPositionMark
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.whiteTile
@@ -301,29 +303,28 @@ internal fun SheetField(field: TextFieldState, name: String, lead: String? = nul
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val focus = LocalFocusManager.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.background)
-            .padding(horizontal = 18.dp, vertical = 15.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (lead != null) {
-            Text(lead, Modifier.alignByBaseline().clearAndSetSemantics { }, style = typography.bodyStrong, color = colors.inkSecondary)
+    Box(Modifier.fillMaxWidth().clip(ToolboxTheme.shapes.card).background(colors.background), contentAlignment = Alignment.CenterStart) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = PasteClearWidth, top = 15.dp, bottom = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (lead != null) {
+                Text(lead, Modifier.alignByBaseline().clearAndSetSemantics { }, style = typography.bodyStrong, color = colors.inkSecondary)
+            }
+            Box(Modifier.weight(1f).alignByBaseline()) {
+                if (field.text.isEmpty()) Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
+                BasicTextField(
+                    state = field,
+                    textStyle = typography.bodyStrong.copy(color = colors.ink),
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+                    cursorBrush = SolidColor(colors.ink),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboardType, imeAction = ImeAction.Done),
+                    onKeyboardAction = KeyboardActionHandler { focus.clearFocus() },
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
+                )
+            }
         }
-        Box(Modifier.weight(1f).alignByBaseline()) {
-            if (field.text.isEmpty()) Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
-            BasicTextField(
-                state = field,
-                textStyle = typography.bodyStrong.copy(color = colors.ink),
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboardType, imeAction = ImeAction.Done),
-                onKeyboardAction = KeyboardActionHandler { focus.clearFocus() },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
-            )
-        }
+        PasteClearButton(field, Modifier.align(Alignment.TopEnd))
     }
 }
 

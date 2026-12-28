@@ -196,6 +196,14 @@ object ToolboxIcons {
         }
     }
 
+    /** 粘贴：剪贴板，空心的板子，上边一个实心夹子。 */
+    val Paste: ImageVector by lazy {
+        icon("Paste") {
+            stroke(2.2f) { roundRect(4.6f, 4.6f, 14.8f, 16.8f, 3.4f) }
+            fill { roundRect(8f, 2f, 8f, 5.2f, 1.8f) }
+        }
+    }
+
     /** 手机屏幕：竖着的圆角外框，下边比上边厚一点。 */
     val Phone: ImageVector by lazy {
         icon("Phone") {

@@ -77,6 +77,8 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -472,12 +474,14 @@ private fun CodeField(
                     .fillMaxWidth()
                     .clip(ToolboxTheme.shapes.card)
                     .background(colors.card)
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = FieldPadding, vertical = 12.dp),
+                    .heightIn(min = 52.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (field.text.isEmpty()) Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
-                inner()
+                Box(Modifier.fillMaxWidth().padding(start = FieldPadding, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)) {
+                    if (field.text.isEmpty()) Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
+                    inner()
+                }
+                PasteClearButton(field, Modifier.align(Alignment.TopEnd), singleLine = singleLine, transformation = transformation)
             }
         },
         modifier = Modifier
