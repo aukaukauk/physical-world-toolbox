@@ -75,7 +75,7 @@
 
     <string name="noiserng_heads">正面</string>
     <string name="noiserng_tails">反面</string>
-    <string name="noiserng_note_coin">正反各 1/2</string>
+    <string name="noiserng_note_coin">正反各一半</string>
     <string name="noiserng_note_password">长度 %1$d，格子不显示</string>
     <string name="noiserng_note_hex">%1$d&#160;字节，格子不显示</string>
     <string name="noiserng_note_system_only">噪声不够，主要靠系统随机数</string>
