@@ -97,6 +97,8 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -759,11 +761,11 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
         modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .background(colors.card),
     ) {
+        val inset = Modifier.padding(start = 20.dp, end = PasteClearWidth, top = 18.dp, bottom = 18.dp)
         if (field.text.isEmpty()) {
-            Text(stringResource(R.string.hid_typing_hint), style = typography.unitMedium, color = colors.inkSecondary)
+            Text(stringResource(R.string.hid_typing_hint), style = typography.unitMedium, color = colors.inkSecondary, modifier = inset)
         }
         BasicTextField(
             state = field,
@@ -775,8 +777,10 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
             // 点框里哪儿都能开始写
             modifier = Modifier
                 .fillMaxSize()
+                .then(inset)
                 .semantics { contentDescription = description },
         )
+        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 62.dp, enabled = !readOnly)
     }
 }
 
@@ -886,6 +890,12 @@ private fun HidTypingPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.TYPING), granted, true, HidActions())
 }
 
+@Preview(name = "蓝牙遥控 · 已连接 · 键入，还没写", widthDp = 390, heightDp = 1000)
+@Composable
+private fun HidTypingEmptyPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTED, HidTab.TYPING).copy(typingText = "", typing = false), granted, true, HidActions())
+}
+
 @Preview(name = "蓝牙遥控 · 本机不支持", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidUnsupportedPreview() = ToolboxTheme(reducedMotion = true) {
@@ -970,5 +980,17 @@ private fun HidScriptEditPreview() = ToolboxTheme(reducedMotion = true) {
         true,
         HidActions(),
         scripts = previewScripts(editing = ScriptDraft(script.name, script.name, script.text)),
+    )
+}
+
+@Preview(name = "蓝牙遥控 · 新写脚本", widthDp = 390, heightDp = 1000)
+@Composable
+private fun HidScriptNewPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(
+        previewState(HidPhase.CONNECTED, HidTab.SCRIPT),
+        granted,
+        true,
+        HidActions(),
+        scripts = previewScripts(editing = ScriptDraft("", "", "")),
     )
 }

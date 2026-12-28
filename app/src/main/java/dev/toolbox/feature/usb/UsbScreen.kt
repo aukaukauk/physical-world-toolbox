@@ -68,6 +68,8 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PasteClearButton
+import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -699,15 +701,16 @@ private fun SendRow(settings: SerialSettings, open: Boolean, onSend: (String) ->
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 44.dp)
-                .border(2.dp, colors.track, SmoothCornerShape(14.dp))
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .border(2.dp, colors.track, SmoothCornerShape(14.dp)),
             contentAlignment = Alignment.CenterStart,
         ) {
+            val inset = Modifier.padding(start = 12.dp, end = PasteClearWidth, top = 11.dp, bottom = 11.dp)
             if (field.text.isEmpty()) {
                 Text(
                     stringResource(if (hex) R.string.usb_term_input_hex else R.string.usb_term_input_text),
                     style = TerminalText.copy(fontSize = 14.sp),
                     color = colors.inkSecondary,
+                    modifier = inset,
                 )
             }
             BasicTextField(
@@ -719,8 +722,10 @@ private fun SendRow(settings: SerialSettings, open: Boolean, onSend: (String) ->
                 onKeyboardAction = { send() },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(inset)
                     .semantics { contentDescription = description },
             )
+            PasteClearButton(field, Modifier.align(Alignment.CenterEnd), height = 44.dp, singleLine = true)
         }
         SendButton(enabled = canSend, onClick = send)
     }
