@@ -3,9 +3,10 @@ package dev.toolbox.feature.laserdistance
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
+import dev.toolbox.core.catalog.TofValues
 import dev.toolbox.core.measure.DisplayHysteresis
-import dev.toolbox.core.measure.OneEuroParams
 import dev.toolbox.core.measure.OneEuroState
+import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuro
@@ -60,12 +61,12 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
 
     /** 每条读数都过一遍 [tracker]；不可信的是 null。 */
     private val samples = (readings ?: emptyFlow())
-        .map { tracker.accept(TofMath.parse(it), System.nanoTime()) }
+        .map { tracker.accept(TofValues.parse(it), System.nanoTime()) }
         .flowOn(Dispatchers.Default)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
 
     private val smoothed = samples
-        .smoothPerFrame(oneEuro<Float?>(SMOOTHING) { it })
+        .smoothPerFrame(oneEuro<Float?>(Smoothing.DISTANCE) { it })
         .flowOn(Dispatchers.Default)
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
 
@@ -97,13 +98,5 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
             heldMm = heldMm,
             shortestMm = tracker.shortestMm,
         )
-    }
-
-    private companion object {
-        /**
-         * 距离（mm）的平滑。对着不动的东西噪声约 1–6 mm，手持时每秒晃几十毫米，截止频率只抬零点几赫兹；
-         * 以 0.5 m/s 走动时升到约 5 Hz，换一个目标（一下差一两米）时几乎立即到位。
-         */
-        val SMOOTHING = OneEuroParams(minCutoffHz = 1.2f, beta = 0.008f, settleTolerance = 0.1f)
     }
 }

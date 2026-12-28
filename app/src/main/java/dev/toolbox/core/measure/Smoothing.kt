@@ -47,6 +47,12 @@ object Smoothing {
     /** 气压（hPa）。噪声约 0.01–0.03 hPa，显示两位小数，静止时滤得狠一些；举高 1 m/s 约 0.1 hPa/s。 */
     val PRESSURE = OneEuroParams(minCutoffHz = 0.5f, beta = 1.0f, settleTolerance = 5e-4f)
 
+    /**
+     * 激光测距的距离（mm）。对着不动的东西噪声约 1–6 mm，手持时每秒晃几十毫米，截止频率只抬零点几赫兹；
+     * 以 0.5 m/s 走动时升到约 5 Hz，换一个目标（一下差一两米）时几乎立即到位。
+     */
+    val DISTANCE = OneEuroParams(minCutoffHz = 1.2f, beta = 0.008f, settleTolerance = 0.1f)
+
     /** 旋转向量（无量纲，−1…1）。噪声约 0.001；以 90°/s 转动时分量每秒变 0.7 左右。 */
     val ROTATION = OneEuroParams(minCutoffHz = 1.2f, beta = 3.0f, settleTolerance = 1e-5f)
 

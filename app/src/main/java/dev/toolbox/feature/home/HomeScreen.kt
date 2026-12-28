@@ -549,6 +549,7 @@ private fun HomeSourcesPreview() {
                         DataSourceId.LIGHT.key to floatArrayOf(318f),
                         backKey(0) to floatArrayOf(264f),
                         backKey(1) to floatArrayOf(264f, 4_870f),
+                        backKey(2) to floatArrayOf(843f),
                         DataSourceId.PRESSURE.key to floatArrayOf(1013.2f),
                         DataSourceId.CELLULAR.key to floatArrayOf(-97f),
                         DataSourceId.WIFI.key to floatArrayOf(-58f),
@@ -589,7 +590,7 @@ private fun HomeLargeFontPreview() {
     }
 }
 
-private val backTypes = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT)
+private val backTypes = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT, SensorTypes.TOF)
 
 private fun backKey(i: Int) = SourceKey.Sensor(65_600 + i, backTypes[i], "Vendor", false)
 

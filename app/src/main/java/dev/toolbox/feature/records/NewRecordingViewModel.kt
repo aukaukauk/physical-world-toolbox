@@ -3,6 +3,7 @@ package dev.toolbox.feature.records
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
@@ -44,7 +45,12 @@ enum class RecordLength(val millis: Long?, @StringRes val label: Int) {
 }
 
 /** 能在后台录的一个数据源。 */
-data class RecordableSource(val key: SourceKey, @StringRes val title: Int, val icon: DataSourceId)
+data class RecordableSource(
+    val key: SourceKey,
+    @StringRes val title: Int,
+    val icon: DataSourceId,
+    val category: Category = icon.category,
+)
 
 /** 本机有哪些能录、选中的合起来是一张什么样的表。 */
 object NewRecording {
@@ -54,6 +60,7 @@ object NewRecording {
         val back = listOfNotNull(
             hardware.backLight?.let { RecordableSource(it.key, R.string.source_back_light, DataSourceId.LIGHT) },
             hardware.backCct?.let { RecordableSource(it.key, R.string.source_back_cct, DataSourceId.LIGHT) },
+            hardware.tof?.let { RecordableSource(it.key, R.string.source_tof, DataSourceId.PROXIMITY, Category.LIGHT_COLOR) },
         )
         return builtin(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.LIGHT) + back +
             builtin(DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI)

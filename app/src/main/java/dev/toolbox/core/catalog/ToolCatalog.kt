@@ -25,7 +25,7 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、测距、发出、红外、角度、随手量、随机、工具，射频按技术分栏
+ * @property title 栏标题：测量、实验、测距、发出、红外、角度、随机、显示、工具，射频按技术分栏
  *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；
  *   定位的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
@@ -461,7 +461,7 @@ object ToolCatalog {
         ),
         OTHER to listOf(
             ToolSection(
-                R.string.section_handy, R.string.section_note_no_permission, null,
+                R.string.section_measure, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.RULER,
                 ),
@@ -475,7 +475,7 @@ object ToolCatalog {
             ),
             // 几个人凑在一起时用的
             ToolSection(
-                R.string.section_face_to_face, R.string.section_note_no_permission, null,
+                R.string.section_display, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.TEXT_BOARD,
                 ),

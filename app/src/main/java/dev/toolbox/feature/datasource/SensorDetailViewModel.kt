@@ -256,7 +256,9 @@ class SensorDetailViewModel(
     } else {
         // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
-        val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout)) { panelUsable(layout, it) }
+        val smoother = panelSmoother(
+            smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout), panelHoldNanos(layout),
+        ) { panelInput(layout, it) }
         val live: Flow<LiveFrame?> = readings
             .onEach(::take)
             .smoothPerFrame(smoother)

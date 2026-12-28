@@ -559,6 +559,29 @@ private fun BackCctDarkPreview() = SensorPreview(
     category = Category.LIGHT_COLOR,
 )
 
+private fun tofState(vararg values: Float) = previewState(
+    SourceKey.Sensor(65_602, "ToF", "Vendor", wakeUp = false),
+    previewInfo("ToF", 65_602, 5_000f, 1f, vendor = "Vendor", stringType = SensorTypes.TOF),
+    values,
+    rate = 30f,
+)
+
+@Preview(name = "数据源 · 激光测距", widthDp = 390, heightDp = 1100)
+@Composable
+private fun LaserPreview() = SensorPreview(
+    tofState(843f, 0f, 840f, 846f, 0.8f, 0.9f),
+    previewHistory(1) { i, _ -> 800f + 60f * sin(i * 0.1f) },
+    category = Category.LIGHT_COLOR,
+)
+
+@Preview(name = "数据源 · 激光测距（回光太弱，窄屏大字）", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
+@Composable
+private fun LaserLostPreview() = SensorPreview(
+    tofState(1346f, 0f, 1294.25f, 1397.75f, 0.002f, 17.3f),
+    previewHistory(1) { i, _ -> if (i > 70) Float.NaN else 800f + 60f * sin(i * 0.1f) },
+    category = Category.LIGHT_COLOR,
+)
+
 @Preview(name = "数据源 · 旋转向量", widthDp = 390, heightDp = 1100)
 @Composable
 private fun RotationPreview() = SensorPreview(

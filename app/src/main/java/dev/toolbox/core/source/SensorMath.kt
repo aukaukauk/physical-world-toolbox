@@ -4,6 +4,7 @@ import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.PrimaryValue
 import dev.toolbox.core.catalog.SensorTypeInfo
+import dev.toolbox.core.catalog.TofValues
 import kotlin.math.sqrt
 
 /** 数据层通用的小计算。纯函数，单元测试覆盖。 */
@@ -38,6 +39,7 @@ object SensorMath {
             PrimaryValue.MAGNITUDE -> magnitude(values)
             PrimaryValue.FIRST -> values[0]
             PrimaryValue.CCT -> CctValues.kelvin(values.asList())
+            PrimaryValue.TOF -> TofValues.distanceMm(values)
             PrimaryValue.NONE -> null
         }
     }

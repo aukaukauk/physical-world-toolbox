@@ -194,6 +194,24 @@ class HomeSourcesTest {
     }
 
     @Test
+    fun `the laser distance sensor comes after the other back sensors`() {
+        val list = HomeSourceRow.of(
+            inventoryOf(
+                raw(Sensor.TYPE_LIGHT, "Light", mode = ReportingMode.ON_CHANGE),
+                raw(65_579, "tof", default = false, stringType = SensorTypes.TOF),
+                raw(65_580, "cct", default = false, stringType = SensorTypes.BACK_CCT),
+            ),
+        )
+        val at = list.indexOfFirst { it.key == DataSourceId.LIGHT.key }
+        assertEquals(listOf(R.string.source_back_cct, R.string.source_tof), list.subList(at + 1, at + 3).map { it.title })
+        val laser = list[at + 2]
+        assertEquals(SourceGauge.LASER, laser.gauge)
+        assertEquals(R.string.unit_mm, laser.unit)
+        assertEquals("843", laser.text(floatArrayOf(843.2f)))
+        assertTrue(list.none { it.kind == HomeSourceRow.Kind.VENDOR })
+    }
+
+    @Test
     fun `no vendor cell when every vendor sensor is known`() {
         val list = HomeSourceRow.of(inventoryOf(raw(65_581, "lux", stringType = SensorTypes.BACK_LIGHT)))
         assertTrue(list.none { it.kind == HomeSourceRow.Kind.VENDOR })

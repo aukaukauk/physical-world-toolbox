@@ -15,6 +15,9 @@ enum class PrimaryValue {
     /** 第二个分量是相关色温，第一个是同一时刻的照度；太暗或没测出来时没有读数，见 [CctValues]。 */
     CCT,
 
+    /** 激光测距的距离；读数不可信时没有，见 [TofValues]。 */
+    TOF,
+
     /** 没有有意义的单个数（姿态四元数、事件型、含义不明的）：只显示原始数组。 */
     NONE,
 }
@@ -122,6 +125,9 @@ object SensorTypes {
      * 同一颗传感器「变了才报」的那种，前两个数的先后在不同机型上不一样。
      */
     const val BACK_CCT = "xiaomi.sensor.back_cct_strm"
+
+    /** 机身背面的激光测距传感器，数组的含义见 [TofValues]。 */
+    const val TOF = "xiaomi.sensor.tof"
 
     private val XYZ = listOf(R.string.axis_x, R.string.axis_y, R.string.axis_z)
     private val QUATERNION = listOf(R.string.axis_qx, R.string.axis_qy, R.string.axis_qz, R.string.axis_qw)
@@ -348,6 +354,11 @@ object SensorTypes {
             VENDOR_TYPE_BASE, R.string.source_back_cct, null, listOf(R.string.axis_illuminance, R.string.axis_cct),
             PrimaryValue.CCT, Category.LIGHT_COLOR,
             reference = R.string.source_back_cct_reference, tools = listOf(ToolId.COLOR_TEMPERATURE),
+        ),
+        TOF to SensorTypeInfo(
+            VENDOR_TYPE_BASE, R.string.source_tof, R.string.unit_mm, listOf(R.string.axis_distance),
+            PrimaryValue.TOF, Category.LIGHT_COLOR,
+            reference = R.string.source_tof_reference, tools = listOf(ToolId.LASER_DISTANCE),
         ),
     )
 
