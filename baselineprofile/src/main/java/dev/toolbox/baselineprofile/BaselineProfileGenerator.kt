@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
  *
  * - [startup]：冷启动到首页停稳，进启动配置（R8 按它排 dex，启动要用的类放在最前面），也进基线配置。
  * - [journeys]：其余用户路径，只进基线配置。
+ * - [everyPage]：每个工具、每个数据源、设置和「新录制」都打开一遍，只进基线配置。没有规则的页面，装好后头几次打开要边解释边编译。
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -23,7 +24,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun startup() = rule.collect(packageName = TARGET_PACKAGE, includeInStartupProfile = true) {
-        grantPermissionsIfAsked()
+        prepare()
         pressHome()
         startActivityAndWait()
         waitForHome()
@@ -31,7 +32,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun journeys() = rule.collect(packageName = TARGET_PACKAGE, includeInStartupProfile = false) {
-        grantPermissionsIfAsked()
+        prepare()
         pressHome()
         startActivityAndWait()
         waitForHome()
@@ -42,5 +43,22 @@ class BaselineProfileGenerator {
         search()
         openDataSource()
         openRecord()
+    }
+
+    /** 只走一遍：几十页走一遍就要几分钟，多走几遍也不会多出什么。 */
+    @Test
+    fun everyPage() = rule.collect(
+        packageName = TARGET_PACKAGE,
+        maxIterations = 1,
+        stableIterations = 1,
+        includeInStartupProfile = false,
+    ) {
+        prepare()
+        pressHome()
+        startActivityAndWait()
+        waitForHome()
+        openEveryPage()
+        openSettings()
+        openNewRecording()
     }
 }

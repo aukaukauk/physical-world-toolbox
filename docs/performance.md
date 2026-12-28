@@ -14,7 +14,7 @@
 ```
 
 - 规则只记录启动与路径用到的类/方法，与设备性能无关，模拟器产出可直接提交（`app/src/main/generated/baselineProfiles/{baseline,startup}-prof.txt`）。
-- 若生成跑完但合并中断，可加 `-MergeOnly` 只拉取设备结果合并。`-GrantPermissions` 会授予麦克风权限，**不要对个人主力机使用**。
+- 若生成跑完但合并中断，可加 `-MergeOnly` 只拉取设备结果合并。`-GrantPermissions` 会授予麦克风、相机、位置、蓝牙等权限，**不要对个人主力机使用**；在模拟器上建议加上，否则这些页面只走到权限提示，生成不出它们真正用到的规则。
 - `adb install` 安装 `profile` 包后，需手动触发预编译以验证基线生效：
 
 ```powershell

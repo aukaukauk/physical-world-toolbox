@@ -5,7 +5,9 @@ import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 
@@ -16,7 +18,8 @@ import androidx.test.uiautomator.Until
  * 改了这些文字（strings_*.xml）要同步改这里，否则路径会在找不到元素时报错。
  *
  * 权限：默认不授予（这些测试也会在用户的真机上跑，不能替用户授权）。没有权限时工具页显示权限提示，路径照样走完。
- * 传仪器化参数 `-e grantPermissions true` 时才在开始前授予麦克风权限（见 [grantPermissionsIfAsked]）。
+ * 传仪器化参数 `-e grantPermissions true` 时才在开始前授予（见 [prepare]），用在模拟器和测试机上：
+ * 有了权限，工具页才会走到有读数、有画面的状态。
  */
 internal const val TARGET_PACKAGE = "dev.toolbox"
 
@@ -28,8 +31,15 @@ private const val SETTLE_MS = 700L
 /** 页签切换、点开说明卡这类小动画等的时间。 */
 private const val SHORT_SETTLE_MS = 450L
 
+/** 挨个打开时每一页停多久：够读数和曲线走起来，每帧都跑的那些函数才会被记成热的。 */
+private const val PAGE_STAY_MS = 2_500L
+
 // 界面上的文字，和 res/values/strings_*.xml 一致
-private const val DESC_SEARCH = "搜索工具" // home_search
+private const val SEARCH = "搜索工具" // home_search：「工具」页签上是搜索框里的字，另外两个页签上是图标的描述
+private const val SETTINGS = "设置"
+private const val SETTINGS_VISIBLE_TOOLS = "显示的工具"
+private const val SETTINGS_ABOUT = "关于"
+private const val ONBOARDING_FINISH = "开始使用" // 第一次启动停在硬件体检页
 private const val DESC_BACK_HOME = "返回首页" // 分类页的返回
 private const val DESC_BACK = "返回"
 private const val DESC_SHOW_INFO = "查看说明卡"
@@ -38,8 +48,9 @@ private const val TAB_TOOLS = "工具"
 private const val TAB_SOURCES = "数据源"
 private const val TAB_RECORDS = "记录"
 private const val TILE_LEVEL = "水平仪"
-private const val CATEGORY_SOUND = "声音"
-private const val CATEGORY_MOTION = "运动与姿态"
+private const val CATEGORY_SOUND = "声学"
+private const val CATEGORY_MOTION = "惯性"
+private const val TOOL_COUNT_SUFFIX = "个工具" // 首页每个分类色块上的「7 个工具」
 private const val TOOL_SOUND_LEVEL = "声级计"
 private const val TOOL_VIBRATION = "振动分析"
 private const val VIBRATION_RATE_HIGH_PREFIX = "高采样"
@@ -47,17 +58,39 @@ private const val VIBRATION_RATE_DEFAULT_PREFIX = "默认"
 private const val SOURCE_ACCELEROMETER = "加速度计"
 private const val SEARCH_QUERY = "shengji" // 拼音，搜到声级计
 private const val RECORDS_SUMMARY_PART = "条记录"
+private const val NEW_RECORDING = "新录制"
 
-/** 仪器化参数 `grantPermissions` 为 `true` 时才授予麦克风权限；默认不授予。 */
-internal fun MacrobenchmarkScope.grantPermissionsIfAsked() {
+/** 工具页要的运行时权限。 */
+private val PERMISSIONS = listOf(
+    "RECORD_AUDIO",
+    "CAMERA",
+    "ACCESS_FINE_LOCATION",
+    "ACCESS_COARSE_LOCATION",
+    "ACTIVITY_RECOGNITION",
+    "BLUETOOTH_SCAN",
+    "BLUETOOTH_CONNECT",
+    "BLUETOOTH_ADVERTISE",
+    "NEARBY_WIFI_DEVICES",
+    "POST_NOTIFICATIONS",
+)
+
+/** 每条路径开始前调。仪器化参数 `grantPermissions` 为 `true` 时授予工具页要的权限；默认不授予。 */
+internal fun MacrobenchmarkScope.prepare() {
+    // 首页的读数一秒变十次，界面永远不「空闲」。UiAutomator 默认每一步都先等空闲，最多 10 秒；这里不等，各步自己等要的东西出来
+    Configurator.getInstance().waitForIdleTimeout = 0
     val args = InstrumentationRegistry.getArguments()
     if (args.getString("grantPermissions")?.toBoolean() != true) return
-    device.executeShellCommand("pm grant $TARGET_PACKAGE android.permission.RECORD_AUDIO")
+    // 系统版本不认识的权限只会打印一行错误，不影响后面
+    for (name in PERMISSIONS) device.executeShellCommand("pm grant $TARGET_PACKAGE android.permission.$name")
 }
 
-/** 冷启动后等首页出来。 */
+/** 冷启动后等首页出来。全新安装先停在硬件体检页，点「开始使用」过去。 */
 internal fun MacrobenchmarkScope.waitForHome() {
-    waitDesc(DESC_SEARCH)
+    repeat(10) {
+        if (device.wait(Until.hasObject(By.text(SEARCH)), 1_000L)) return
+        device.findObject(By.text(ONBOARDING_FINISH))?.click()
+    }
+    error("首页一直没有出来")
 }
 
 /** 路径 2：首页上下滚动。工具页签在高屏上可能一屏放得下，所以在内容更长的数据源页签里滚，滚完回到工具页签。 */
@@ -88,27 +121,27 @@ internal fun MacrobenchmarkScope.switchTabs() {
 internal fun MacrobenchmarkScope.openCategories() {
     for (category in listOf(CATEGORY_SOUND, CATEGORY_MOTION)) {
         openCategory(category)
-        backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+        backTo { homeShown() }
         settle(SETTLE_MS)
     }
 }
 
-/** 路径 5：从首页打开几个工具再返回。水平仪（传感器）、声级计（麦克风）、振动频谱（曲线）；工具页里开关说明卡、切一次分段选项。 */
+/** 路径 5：从首页打开几个工具再返回。水平仪（传感器）、声级计（麦克风）、振动分析（曲线）；工具页里开关说明卡、切一次分段选项。 */
 internal fun MacrobenchmarkScope.openTools() {
     // 水平仪：首页的常用读数卡
     clickUntil(By.text(TILE_LEVEL), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
-    backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+    backTo { homeShown() }
     settle(SETTLE_MS)
 
-    // 声级计：声音分类里
+    // 声级计：声学分类里
     openCategory(CATEGORY_SOUND)
     clickUntil(By.text(TOOL_SOUND_LEVEL), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
-    backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+    backTo { homeShown() }
     settle(SETTLE_MS)
 
-    // 振动频谱：运动与姿态分类里，带曲线和采样率的分段选项
+    // 振动分析：惯性分类里，带曲线和采样率的分段选项
     openCategory(CATEGORY_MOTION)
     clickUntil(By.text(TOOL_VIBRATION), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
@@ -118,13 +151,13 @@ internal fun MacrobenchmarkScope.openTools() {
         device.findObject(By.textStartsWith(VIBRATION_RATE_DEFAULT_PREFIX))?.click()
         settle(SHORT_SETTLE_MS)
     }
-    backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+    backTo { homeShown() }
     settle(SETTLE_MS)
 }
 
 /** 路径 6：打开搜索、输入、点开一个结果，再一路返回首页。 */
 internal fun MacrobenchmarkScope.search() {
-    waitDesc(DESC_SEARCH).click()
+    waitText(SEARCH).click()
     val field = device.wait(Until.findObject(By.clazz("android.widget.EditText")), FIND_TIMEOUT_MS)
         ?: error("搜索页没有输入框")
     settle(SHORT_SETTLE_MS)
@@ -132,7 +165,7 @@ internal fun MacrobenchmarkScope.search() {
     // 结果列表里的声级计（输入框里是拼音，不会和它重名）
     clickUntil(By.text(TOOL_SOUND_LEVEL), By.desc(DESC_SHOW_INFO))
     settle(SETTLE_MS)
-    backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+    backTo { homeShown() }
     settle(SETTLE_MS)
 }
 
@@ -143,7 +176,7 @@ internal fun MacrobenchmarkScope.openDataSource() {
     settle(SHORT_SETTLE_MS)
     clickUntil(By.text(SOURCE_ACCELEROMETER), By.desc(DESC_BACK))
     settle(SETTLE_MS)
-    backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+    backTo { homeShown() }
     settle(SETTLE_MS)
     backToToolsTab()
 }
@@ -162,10 +195,57 @@ internal fun MacrobenchmarkScope.openRecord() {
             row.click()
             waitDesc(DESC_BACK)
             settle(SETTLE_MS)
-            backTo { device.hasObject(By.desc(DESC_SEARCH)) }
+            backTo { homeShown() }
             settle(SETTLE_MS)
         }
     }
+    backToToolsTab()
+}
+
+/**
+ * 挨个打开每个分类里的每个工具，和分类页最下面列的数据源，停一会儿、上下滚一下再返回。
+ * 只给生成基线配置用（几十页，走一遍要几分钟）。工具和分类都从界面上读，加了、改了名字的不用改这里。
+ */
+internal fun MacrobenchmarkScope.openEveryPage() {
+    val opened = mutableSetOf<String>()
+    for (category in blockTitles { texts -> texts.any { it.endsWith(TOOL_COUNT_SUFFIX) } }) {
+        openCategory(category)
+        val categoryPage = By.text("$TAB_TOOLS / $category")
+        // 有的分类一屏放不下，滚下去再看一遍
+        for (screen in 0..1) {
+            for (title in blockTitles()) if (opened.add(title)) openAndReturn(title, categoryPage)
+            if (screen == 0) scrollScreen(Direction.DOWN)
+        }
+        backTo { homeShown() }
+        settle(SETTLE_MS)
+    }
+}
+
+/** 设置页，和它里面的两页。只看，不拨开关。 */
+internal fun MacrobenchmarkScope.openSettings() {
+    clickUntil(By.desc(SETTINGS), By.text(SETTINGS_ABOUT))
+    settle(SETTLE_MS)
+    for (page in listOf(SETTINGS_VISIBLE_TOOLS, SETTINGS_ABOUT)) {
+        waitText(page).click()
+        settle(SETTLE_MS * 2)
+        scrollScreen(Direction.DOWN)
+        backTo { device.hasObject(By.text(SETTINGS_VISIBLE_TOOLS)) && device.hasObject(By.text(SETTINGS_ABOUT)) }
+        settle(SETTLE_MS)
+    }
+    backTo { homeShown() }
+    settle(SETTLE_MS)
+}
+
+/** 「新录制」页：打开看一眼就返回，不开始录。 */
+internal fun MacrobenchmarkScope.openNewRecording() {
+    bottomTab(TAB_RECORDS).click()
+    settle(SETTLE_MS)
+    waitText(NEW_RECORDING).click()
+    waitDesc(DESC_BACK)
+    settle(SETTLE_MS)
+    scrollScreen(Direction.DOWN)
+    backTo { homeShown() }
+    settle(SETTLE_MS)
     backToToolsTab()
 }
 
@@ -181,6 +261,53 @@ private fun MacrobenchmarkScope.clickUntil(target: BySelector, expected: BySelec
         if (device.wait(Until.hasObject(expected), FIND_TIMEOUT_MS / 2)) return
     }
     error("点了两次 $target 都没等到 $expected")
+}
+
+/** 首页露出来了（三个页签都算）。 */
+private fun MacrobenchmarkScope.homeShown(): Boolean = device.hasObject(By.text(SEARCH)) || device.hasObject(By.desc(SEARCH))
+
+/** 每隔一小会儿看一次 [done]，成立或到时间就走。 */
+private fun waitUntil(timeoutMillis: Long, done: () -> Boolean) {
+    val end = SystemClock.uptimeMillis() + timeoutMillis
+    while (!done() && SystemClock.uptimeMillis() < end) settle(50)
+}
+
+/**
+ * 屏幕上每个能点的块的第一行字，从上到下、从左到右。[accept] 按块里全部的字挑。
+ * 读数一直在变，节点可能刚拿到就过期，过期了重新取。
+ */
+private fun MacrobenchmarkScope.blockTitles(accept: (List<String>) -> Boolean = { true }): List<String> {
+    repeat(8) {
+        try {
+            return device.findObjects(By.clickable(true))
+                .sortedWith(compareBy({ it.visibleBounds.top }, { it.visibleBounds.left }))
+                .mapNotNull { block ->
+                    val texts = block.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }
+                    texts.firstOrNull()?.takeIf { it.isNotBlank() && accept(texts) }
+                }
+        } catch (_: StaleObjectException) {
+            settle(120)
+        }
+    }
+    error("界面一直在变，读不出能点的块")
+}
+
+/** 在分类页 [from] 上打开 [title]，停一会儿、上下滚一下，再回到 [from]。 */
+private fun MacrobenchmarkScope.openAndReturn(title: String, from: BySelector) {
+    repeat(3) {
+        if (!device.hasObject(from)) return@repeat
+        try {
+            device.findObject(By.text(title))?.click()
+        } catch (_: StaleObjectException) {
+            settle(120)
+        }
+        device.wait(Until.gone(from), FIND_TIMEOUT_MS / 4)
+    }
+    settle(PAGE_STAY_MS)
+    scrollScreen(Direction.DOWN)
+    scrollScreen(Direction.UP)
+    backTo { device.hasObject(from) }
+    settle(SHORT_SETTLE_MS)
 }
 
 /** 首页点分类色块进分类页，等展开的转场走完。 */
@@ -217,7 +344,7 @@ private fun MacrobenchmarkScope.backTo(done: () -> Boolean) {
     repeat(4) {
         if (done()) return
         device.pressBack()
-        device.wait(Until.hasObject(By.desc(DESC_SEARCH)), SETTLE_MS)
+        waitUntil(SETTLE_MS, done)
     }
     check(done()) { "按了 4 次返回还没回到首页" }
 }

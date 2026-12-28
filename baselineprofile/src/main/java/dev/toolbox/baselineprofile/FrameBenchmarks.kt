@@ -39,7 +39,7 @@ class FrameBenchmarks(private val compilationMode: CompilationMode) {
         startupMode = StartupMode.COLD,
         iterations = iterations(),
         setupBlock = {
-            grantPermissionsIfAsked()
+            prepare()
             pressHome()
         },
     ) {
@@ -75,7 +75,7 @@ class FrameBenchmarks(private val compilationMode: CompilationMode) {
         iterations = iterations(),
         setupBlock = {
             killProcess()
-            grantPermissionsIfAsked()
+            prepare()
             pressHome()
             startActivityAndWait()
             waitForHome()

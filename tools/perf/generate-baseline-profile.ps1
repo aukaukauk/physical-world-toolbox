@@ -16,7 +16,7 @@
 .PARAMETER Serial
 设备序列号（adb devices 里的那一列）。必填，没有默认值。
 .PARAMETER GrantPermissions
-在路径开始前授予麦克风权限，声级计页走到有读数的状态。默认不授予（页面显示权限提示，路径照样走完）。
+在路径开始前授予工具页要的权限（麦克风、相机、位置、蓝牙等，见 UserPaths.kt），页面走到有读数、有画面的状态。默认不授予（页面显示权限提示，路径照样走完）。只在模拟器和测试机上用。
 .PARAMETER AppApk
 应用 APK，默认 app/build/outputs/apk/nonMinifiedRelease/app-nonMinifiedRelease.apk。
 .PARAMETER TestApk

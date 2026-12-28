@@ -14,7 +14,7 @@
 注意：
 - 会用 benchmarkRelease 包覆盖设备上已装的 dev.toolbox（同一个 debug 签名，数据保留）。跑完想换回日常用的包，重新装 profile 或 debug 包。
 - 「不预编译」模式会清掉这个应用已有的编译结果（cmd package compile --reset），跑完系统会在空闲时重新编译。
-- 默认不授予任何权限；-GrantPermissions 时才在每次迭代前授予麦克风权限。
+- 默认不授予任何权限；-GrantPermissions 时才在每次迭代前授予工具页要的权限（见 UserPaths.kt）。
 - 模拟器上的数字只说明流程通了，不能当真（见 docs/performance.md）。
 
 .PARAMETER Serial
