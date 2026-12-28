@@ -7,12 +7,12 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.datasource.SourceFormat
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -164,7 +164,7 @@ object HomeFormat {
      * 同一个倾角在首页和水平仪上显示同样的数字。
      */
     fun tilt(degrees: Float): String =
-        String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
+        "${fixed(abs((degrees * 10f).roundToInt()) / 10f, 1)}°"
 
     /** 方向角：取整，360° 写成 0°。和指南针页的写法一致。 */
     fun heading(degrees: Float): String = "${AngleMath.normalize(degrees).roundToInt() % 360}°"

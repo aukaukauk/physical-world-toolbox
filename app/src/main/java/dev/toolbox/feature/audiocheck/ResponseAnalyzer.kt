@@ -1,8 +1,8 @@
 package dev.toolbox.feature.audiocheck
 
+import dev.toolbox.core.fixed
 import dev.toolbox.feature.sound.PowerSpectrum
 import dev.toolbox.feature.sound.SoundMath
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.log10
@@ -358,7 +358,7 @@ object ResponseMath {
     }
 
     /** 可用上限、频率范围的读数：「17.5」（kHz，一位小数）。 */
-    fun formatKhz(hz: Double?): String? = hz?.let { String.format(Locale.ROOT, "%.1f", it / 1000) }
+    fun formatKhz(hz: Double?): String? = hz?.let { fixed(it / 1000, 1) }
 
     /** 相对电平：「−23 dB」「+2 dB」「0 dB」，整数，负号 U+2212，数字和单位间不换行。 */
     fun formatRelativeDb(db: Double?): String? {

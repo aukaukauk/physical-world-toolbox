@@ -1,7 +1,7 @@
 package dev.toolbox.feature.light
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.NO_READING_TEXT
-import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
@@ -46,7 +46,7 @@ internal object LightMath {
     fun shutterDisplay(seconds: Double): ShutterDisplay? = when {
         !seconds.isFinite() || seconds <= 0.0 || seconds > MAX_SHUTTER_SECONDS -> null
         seconds >= 10 -> ShutterDisplay.Seconds(seconds.roundToInt().toString())
-        seconds >= FRACTION_MAX_SECONDS -> ShutterDisplay.Seconds(String.format(Locale.ROOT, "%.1f", seconds))
+        seconds >= FRACTION_MAX_SECONDS -> ShutterDisplay.Seconds(fixed(seconds, 1))
         else -> ShutterDisplay.Fraction((1 / seconds).roundToInt())
     }
 
@@ -69,7 +69,7 @@ internal object LightMath {
     fun formatEv(ev: Double): String {
         if (!ev.isFinite()) return NO_READING_TEXT
         val tenths = (ev * 10).roundToInt()
-        val body = String.format(Locale.ROOT, "%.1f", kotlin.math.abs(tenths) / 10.0)
+        val body = fixed(kotlin.math.abs(tenths) / 10.0, 1)
         return if (tenths < 0) "−$body" else body
     }
 
@@ -78,10 +78,10 @@ internal object LightMath {
      */
     fun formatLux(lux: Float): String = when {
         !lux.isFinite() -> NO_READING_TEXT
-        lux >= 10_000f -> String.format(Locale.ROOT, "%.1fk", lux / 1000f)
+        lux >= 10_000f -> "${fixed(lux / 1000f, 1)}k"
         lux >= 10f -> lux.roundToInt().toString()
         lux < ZERO_DISPLAY_LUX -> "0"
-        else -> String.format(Locale.ROOT, "%.1f", lux)
+        else -> fixed(lux, 1)
     }
 }
 

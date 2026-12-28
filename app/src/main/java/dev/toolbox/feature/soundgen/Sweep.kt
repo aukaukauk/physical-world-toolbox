@@ -1,7 +1,7 @@
 package dev.toolbox.feature.soundgen
 
 import dev.toolbox.core.audio.AudioGenerator
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -62,7 +62,7 @@ object SweepMath {
 
     /** 主读数的数字和单位：「345」「Hz」，1 kHz 起「1.2」「kHz」。 */
     fun reading(hz: Double): Pair<String, String> =
-        if (hz >= 999.5) String.format(Locale.ROOT, "%.1f", hz / 1000) to "kHz" else hz.roundToInt().toString() to "Hz"
+        if (hz >= 999.5) fixed(hz / 1000, 1) to "kHz" else hz.roundToInt().toString() to "Hz"
 }
 
 /**

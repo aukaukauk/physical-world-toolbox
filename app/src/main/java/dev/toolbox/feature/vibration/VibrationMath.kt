@@ -1,8 +1,8 @@
 package dev.toolbox.feature.vibration
 
+import dev.toolbox.core.fixed
 import dev.toolbox.feature.sound.PowerSpectrum
 import dev.toolbox.feature.sound.SoundMath
-import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -189,7 +189,7 @@ object VibrationMath {
     }
 
     /** 频率（Hz）一位小数。 */
-    fun formatHz(hz: Double): String = String.format(Locale.ROOT, "%.1f", hz)
+    fun formatHz(hz: Double): String = fixed(hz, 1)
 
     /** 整数 Hz（采样率、上限）。 */
     fun formatWholeHz(hz: Double): String = hz.roundToInt().toString()
@@ -199,7 +199,7 @@ object VibrationMath {
 
     /** g 值：小于 0.1 时三位小数，否则两位。 */
     fun formatG(g: Double): String =
-        if (g < 0.1) String.format(Locale.ROOT, "%.3f", g) else String.format(Locale.ROOT, "%.2f", g)
+        if (g < 0.1) fixed(g, 3) else fixed(g, 2)
 }
 
 /**

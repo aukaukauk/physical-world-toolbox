@@ -1,6 +1,6 @@
 package dev.toolbox.feature.pitch
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.ln
@@ -53,7 +53,7 @@ object PitchMath {
 
     /** 频率：1 kHz 以下一位小数（「440.0」），以上取整（「1318」）。 */
     fun formatHz(hz: Double): String =
-        if (hz < 1000.0) String.format(Locale.ROOT, "%.1f", hz) else hz.roundToInt().toString()
+        if (hz < 1000.0) fixed(hz, 1) else hz.roundToInt().toString()
 
     /** 显示频率的最后一位代表多少：1 kHz 以下 0.1 Hz，以上 1 Hz（和 [formatHz] 一致）。 */
     fun hzDisplayStep(hz: Double): Float = if (hz < 1000.0) 0.1f else 1f

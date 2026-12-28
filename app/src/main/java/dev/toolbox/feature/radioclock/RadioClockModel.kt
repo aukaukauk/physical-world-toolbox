@@ -6,6 +6,7 @@ import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.message
+import dev.toolbox.core.fixed
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import java.time.Instant
@@ -249,11 +250,11 @@ data class RadioClockUiState(
 object RadioClockFormat {
 
     /** 「13.7 kHz」「9.8 kHz」：数字和单位之间是不换行空格。 */
-    fun khz(hz: Double): String = String.format(Locale.ROOT, "%.1f\u00A0kHz", hz / 1000)
+    fun khz(hz: Double): String = "${fixed(hz / 1000, 1)}\u00A0kHz"
 
     /** 「68.5 kHz」这类载波：整千赫时不带小数。 */
     fun carrierKhz(hz: Int): String =
-        if (hz % 1000 == 0) "${hz / 1000}\u00A0kHz" else String.format(Locale.ROOT, "%.1f\u00A0kHz", hz / 1000.0)
+        if (hz % 1000 == 0) "${hz / 1000}\u00A0kHz" else "${fixed(hz / 1000.0, 1)}\u00A0kHz"
 
     /** 已发送时长拆成分、秒。 */
     fun minutesSeconds(millis: Long): Pair<Int, Int> {
@@ -266,7 +267,7 @@ object RadioClockFormat {
         if (max <= 0) null else ((volume.coerceIn(0, max) * 100.0 / max) + 0.5).toInt()
 
     /** 两个来源差多少秒（绝对值，一位小数）。 */
-    fun seconds(millis: Double): String = String.format(Locale.ROOT, "%.1f", kotlin.math.abs(millis) / 1000)
+    fun seconds(millis: Double): String = fixed(kotlin.math.abs(millis) / 1000, 1)
 
     /** 差不到这么多（毫秒）算「一致」。 */
     const val SAME_MILLIS = 50.0

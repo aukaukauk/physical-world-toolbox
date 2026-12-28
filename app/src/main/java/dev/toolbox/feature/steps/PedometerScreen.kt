@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -55,7 +56,6 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** 计步入口。签名固定，导航图直接调用。 */
@@ -265,7 +265,7 @@ private fun distanceText(meters: Double): String =
     if (meters < 1000) {
         stringResource(R.string.steps_meters, meters.roundToInt())
     } else {
-        stringResource(R.string.steps_kilometers, String.format(Locale.ROOT, "%.2f", meters / 1000))
+        stringResource(R.string.steps_kilometers, fixed(meters / 1000, 2))
     }
 
 /**

@@ -1,7 +1,7 @@
 package dev.toolbox.feature.scope
 
 import androidx.compose.runtime.Immutable
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -244,7 +244,7 @@ object ScopeMath {
     /** 量程的文字：「0.05」。 */
     fun formatScale(scale: Float): String {
         val i = SCALE_STEPS.indexOfFirst { abs(it - scale) <= it * 1e-3f }
-        return if (i >= 0) SCALE_LABELS[i] else String.format(Locale.ROOT, "%.4f", scale)
+        return if (i >= 0) SCALE_LABELS[i] else fixed(scale, 4)
     }
 
     /**
@@ -258,7 +258,7 @@ object ScopeMath {
         val decimals = if (i >= 0) SCALE_LABELS[i].substringAfter('.', "").length else 4
         val half = DIVISIONS_Y / 2
         return (half downTo -half).map { k ->
-            if (k == 0) "0" else (if (k > 0) "+" else "−") + String.format(Locale.ROOT, "%.${decimals}f", abs(k) * scale.toDouble())
+            if (k == 0) "0" else (if (k > 0) "+" else "−") + fixed(abs(k) * scale.toDouble(), decimals)
         }
     }
 
@@ -268,20 +268,20 @@ object ScopeMath {
 
     /** 峰峰值（FS）：≥ 0.1 两位小数，再小多一位，最小到四位小数。 */
     fun formatPeakToPeak(fs: Float): String = when {
-        fs >= 0.1f -> String.format(Locale.ROOT, "%.2f", fs)
-        fs >= 0.01f -> String.format(Locale.ROOT, "%.3f", fs)
-        else -> String.format(Locale.ROOT, "%.4f", fs)
+        fs >= 0.1f -> fixed(fs, 2)
+        fs >= 0.01f -> fixed(fs, 3)
+        else -> fixed(fs, 4)
     }
 
     /** dBFS，一位小数，负号用「−」。 */
-    fun formatDb(db: Float): String = String.format(Locale.ROOT, "%.1f", db).replace('-', '−')
+    fun formatDb(db: Float): String = fixed(db, 1).replace('-', '−')
 
     /** 频率：100 Hz 以下一位小数，1 kHz 以下取整，再往上换成 kHz（三位有效数字）。返回数字和是不是 kHz。 */
     fun formatFrequency(hz: Double): Pair<String, Boolean> = when {
-        hz < 100.0 -> String.format(Locale.ROOT, "%.1f", hz) to false
+        hz < 100.0 -> fixed(hz, 1) to false
         hz < 1000.0 -> hz.roundToInt().toString() to false
-        hz < 10_000.0 -> String.format(Locale.ROOT, "%.2f", hz / 1000.0) to true
-        else -> String.format(Locale.ROOT, "%.1f", hz / 1000.0) to true
+        hz < 10_000.0 -> fixed(hz / 1000.0, 2) to true
+        else -> fixed(hz / 1000.0, 1) to true
     }
 
     /** 均方根（FS），测试用。 */

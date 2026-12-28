@@ -1,7 +1,7 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.NO_READING_TEXT
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -90,7 +90,7 @@ internal object LevelMath {
     fun formatSigned(degrees: Float): String {
         if (!degrees.isFinite()) return NO_READING_TEXT
         val tenths = (degrees * 10f).roundToInt()
-        val body = String.format(Locale.ROOT, "%.1f°", abs(tenths) / 10f)
+        val body = "${fixed(abs(tenths) / 10f, 1)}°"
         return when {
             tenths > 0 -> "+$body"
             tenths < 0 -> "−$body"
@@ -103,7 +103,7 @@ internal object LevelMath {
         if (!degrees.isFinite()) {
             NO_READING_TEXT
         } else {
-            String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
+            "${fixed(abs((degrees * 10f).roundToInt()) / 10f, 1)}°"
         }
 
     private fun norm(v: FloatArray): Double {

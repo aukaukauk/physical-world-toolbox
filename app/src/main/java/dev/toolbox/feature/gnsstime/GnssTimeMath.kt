@@ -1,5 +1,6 @@
 package dev.toolbox.feature.gnsstime
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.gnss.NANOS_PER_SECOND
 import java.util.Locale
 import kotlin.math.abs
@@ -286,12 +287,12 @@ object GnssTimeFormat {
     fun offset(nanos: Long, coarse: Boolean, signed: Boolean = true): OffsetText {
         if (coarse) {
             val tenths = Math.round(nanos / 1e8)
-            return OffsetText(sign(tenths, signed) + String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0), seconds = true)
+            return OffsetText(sign(tenths, signed) + fixed(abs(tenths) / 10.0, 1), seconds = true)
         }
         val millis = Math.round(nanos / 1e6)
         if (abs(millis) >= 1_000) {
             val hundredths = Math.round(nanos / 1e7)
-            return OffsetText(sign(hundredths, signed) + String.format(Locale.ROOT, "%.2f", abs(hundredths) / 100.0), seconds = true)
+            return OffsetText(sign(hundredths, signed) + fixed(abs(hundredths) / 100.0, 2), seconds = true)
         }
         return OffsetText(sign(millis, signed) + abs(millis).toString(), seconds = false)
     }
@@ -305,12 +306,12 @@ object GnssTimeFormat {
     /** 正负都可能的小数，一位小数（走时快慢、晶振频偏）；四舍五入为 0 时不带符号。 */
     fun signedTenths(value: Double): String {
         val tenths = Math.round(value * 10)
-        return sign(tenths, true) + String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0)
+        return sign(tenths, true) + fixed(abs(tenths) / 10.0, 1)
     }
 
     /** 不确定度、抖动这类正数：小于 10 时一位小数，否则取整。 */
     fun magnitude(value: Double): String =
-        if (abs(value) < 10) String.format(Locale.ROOT, "%.1f", abs(value)) else Math.round(abs(value)).toString()
+        if (abs(value) < 10) fixed(abs(value), 1) else Math.round(abs(value)).toString()
 
     /** 纳秒 → 毫秒的 [magnitude]。 */
     fun millis(nanos: Double): String = magnitude(nanos / 1e6)

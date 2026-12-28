@@ -1,12 +1,12 @@
 package dev.toolbox.feature.integrity
 
 import android.location.GnssStatus
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.gnss.GnssAgc
 import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.gnss.bandOf
 import dev.toolbox.core.source.gnss.primaryFrequencyHz
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
@@ -172,7 +172,7 @@ object IntegrityMath {
     // ── 格式。Locale.ROOT，负号用 U+2212 ──
 
     private fun oneDecimal(v: Double): String {
-        val text = String.format(Locale.ROOT, "%.1f", v)
+        val text = fixed(v, 1)
         // 四舍五入后是 0 的负数不带负号
         return if (text == "-0.0") "0.0" else text.replace('-', '−')
     }
@@ -190,13 +190,13 @@ object IntegrityMath {
     fun formatDrop(v: Double): String = oneDecimal(abs(v))
 
     /** 强星平均 C/N0：取整。 */
-    fun formatCn0(v: Double): String = String.format(Locale.ROOT, "%.0f", v)
+    fun formatCn0(v: Double): String = fixed(v, 0)
 
     /** 秒数：10 秒以下一位小数，以上取整。 */
     fun formatSeconds(v: Double): String =
-        if (abs(v) < 10.0) oneDecimal(abs(v)) else String.format(Locale.ROOT, "%.0f", abs(v))
+        if (abs(v) < 10.0) oneDecimal(abs(v)) else fixed(abs(v), 0)
 
     /** 千米：10 千米以下一位小数，以上取整。 */
     fun formatKilometers(v: Double): String =
-        if (abs(v) < 10.0) oneDecimal(abs(v)) else String.format(Locale.ROOT, "%.0f", abs(v))
+        if (abs(v) < 10.0) oneDecimal(abs(v)) else fixed(abs(v), 0)
 }

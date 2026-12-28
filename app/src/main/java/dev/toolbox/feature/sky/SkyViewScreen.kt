@@ -20,6 +20,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -48,7 +49,6 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
@@ -256,7 +256,7 @@ private fun NoGnssPanel() {
 
 /** 水平精度：10 m 以下一位小数，以上取整。 */
 internal fun formatAccuracy(meters: Float): String =
-    if (meters < 10f) String.format(Locale.ROOT, "%.1f", meters) else meters.roundToInt().toString()
+    if (meters < 10f) fixed(meters, 1) else meters.roundToInt().toString()
 
 // ---- 预览 ----
 

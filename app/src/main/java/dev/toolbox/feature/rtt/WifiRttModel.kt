@@ -1,5 +1,6 @@
 package dev.toolbox.feature.rtt
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.RttRound
@@ -347,7 +348,7 @@ fun ceilSeconds(millis: Long): Long = if (millis <= 0L) 0L else (millis + 999L) 
 /** 米，[decimals] 位小数，负号用「−」；非有限值为 null。 */
 fun formatMeters(m: Double?, decimals: Int = 1): String? {
     if (m == null || !m.isFinite()) return null
-    val s = "%.${decimals}f".format(java.util.Locale.ROOT, m)
+    val s = fixed(m, decimals)
     // −0.0 显示成 0.0
     return if (s.startsWith("-")) {
         val body = s.substring(1)

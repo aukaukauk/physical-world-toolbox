@@ -1,6 +1,6 @@
 package dev.toolbox.feature.soundgen
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.ln
@@ -63,7 +63,7 @@ object ToneMath {
     }
 
     /** 「440.0」：一位小数。 */
-    fun formatHz(hz: Double): String = String.format(Locale.ROOT, "%.1f", hz)
+    fun formatHz(hz: Double): String = fixed(hz, 1)
 
     /**
      * 不限带宽的理想波形，[phase] 是 0..1 的周期位置，幅度 ±1。都从 0 往上走，和正弦同相。

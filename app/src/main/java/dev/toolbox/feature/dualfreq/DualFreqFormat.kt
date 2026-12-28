@@ -1,6 +1,6 @@
 package dev.toolbox.feature.dualfreq
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -8,8 +8,6 @@ import kotlin.math.roundToLong
 /** 双频实验页的数字格式。`Locale.ROOT`，负号用「−」（U+2212），四舍五入成 0 的不带符号。 */
 object DualFreqFormat {
     private const val MINUS = "−"
-
-    private fun fixed(value: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", value)
 
     /** 带正负号、[decimals] 位小数：「+0.42」「−0.42」「0.00」。 */
     fun signed(value: Double, decimals: Int): String {

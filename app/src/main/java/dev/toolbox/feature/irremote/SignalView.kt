@@ -1,5 +1,6 @@
 package dev.toolbox.feature.irremote
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
@@ -47,7 +48,7 @@ data class SignalView(
 fun hex(value: Int): String = "%02X".format(Locale.ROOT, value)
 
 /** 「67.8 ms」里的数：一位小数。 */
-fun formatFrameMillis(micros: Long): String = "%.1f".format(Locale.ROOT, micros / 1000.0)
+fun formatFrameMillis(micros: Long): String = fixed(micros / 1000.0, 1)
 
 /** 波形加上分段，算出第一帧有多长。[segments] 超出第一帧的部分截掉。 */
 fun signalView(pattern: IrPattern, segments: List<WaveSegment> = emptyList()): SignalView {

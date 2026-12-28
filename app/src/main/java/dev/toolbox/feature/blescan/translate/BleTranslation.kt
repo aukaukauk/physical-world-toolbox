@@ -1,11 +1,11 @@
 package dev.toolbox.feature.blescan.translate
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.COMPANY_APPLE
 import dev.toolbox.core.source.bluetooth.bleShortUuid
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
@@ -229,7 +229,7 @@ fun formatDecimal(value: Double, decimals: Int): String {
     val d = decimals.coerceAtLeast(0)
     val scale = 10.0.pow(d)
     val rounded = (abs(value) * scale).roundToLong() / scale
-    val text = String.format(Locale.ROOT, "%.${d}f", rounded)
+    val text = fixed(rounded, d)
     return if (value < 0 && rounded != 0.0) "−$text" else text
 }
 

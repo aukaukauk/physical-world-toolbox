@@ -8,12 +8,12 @@ import dev.toolbox.core.bleperipheral.HostKey
 import dev.toolbox.core.bleperipheral.HostService
 import dev.toolbox.core.bleperipheral.HostStats
 import dev.toolbox.core.bleperipheral.packAdvertising
+import dev.toolbox.core.fixed
 import dev.toolbox.core.gatt.uuid16
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.feature.blescan.link.WriteCheck
 import dev.toolbox.feature.blescan.link.parseHex
-import java.util.Locale
 import java.util.UUID
 
 /*
@@ -147,7 +147,7 @@ fun simValue(config: SimConfig): Float? = when (config.kind) {
 }
 
 fun temperatureText(tenths: Int): String =
-    (if (tenths < 0) "−" else "") + String.format(Locale.ROOT, "%.1f", kotlin.math.abs(tenths) / 10.0)
+    (if (tenths < 0) "−" else "") + fixed(kotlin.math.abs(tenths) / 10.0, 1)
 
 // ── 编辑 ──
 

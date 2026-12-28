@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
@@ -50,7 +51,6 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
-import java.util.Locale
 
 /** G 值仪表入口。签名固定，导航图直接调用。 */
 @Composable
@@ -270,7 +270,7 @@ private val DialBall = 14.dp
 /** 量程（g）：整数显示整数，否则一位小数。 */
 private fun formatRange(g: Float): String {
     val rounded = Math.round(g * 10f) / 10f
-    return if (rounded % 1f == 0f) rounded.toInt().toString() else String.format(Locale.ROOT, "%.1f", rounded)
+    return if (rounded % 1f == 0f) rounded.toInt().toString() else fixed(rounded, 1)
 }
 
 // ── 预览 ──

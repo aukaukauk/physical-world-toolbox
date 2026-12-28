@@ -1,6 +1,6 @@
 package dev.toolbox.feature.barcode
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -263,7 +263,7 @@ object BarcodeMath {
 
     /** 毫米数：小于 1 mm 留两位小数，否则一位。 */
     fun formatMm(mm: Float): String =
-        if (mm < 1f) String.format(Locale.ROOT, "%.2f", mm) else String.format(Locale.ROOT, "%.1f", mm)
+        if (mm < 1f) fixed(mm, 2) else fixed(mm, 1)
 }
 
 /**

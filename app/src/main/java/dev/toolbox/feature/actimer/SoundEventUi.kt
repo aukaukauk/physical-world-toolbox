@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.fixed
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.audio.MicFailure
@@ -18,7 +19,6 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.theme.ToolboxTheme
-import java.util.Locale
 import kotlin.math.abs
 
 // 声学秒表、多普勒等几个用麦克风的页面共用的界面小件（放在声学秒表包里，别的包直接 import）。
@@ -100,11 +100,11 @@ internal fun MicPanelSwitch(
 
 /** 固定小数位，负号用 U+2212。 */
 internal fun formatFixed(value: Double, decimals: Int): String =
-    String.format(Locale.ROOT, "%.${decimals}f", value).replace('-', '−')
+    fixed(value, decimals).replace('-', '−')
 
 /** 带符号（正数前面加「+」，负号用 U+2212），固定小数位；四舍五入后是 0 时不带符号。 */
 internal fun formatSigned(value: Double, decimals: Int): String {
-    val text = String.format(Locale.ROOT, "%.${decimals}f", abs(value))
+    val text = fixed(abs(value), decimals)
     val zero = text.all { it == '0' || it == '.' }
     return when {
         zero -> text

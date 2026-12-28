@@ -2,7 +2,7 @@ package dev.toolbox.feature.usb
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
-import java.util.Locale
+import dev.toolbox.core.fixed
 
 /*
  * USB 页面的纯数据：系统 USB 设备对象转成的快照、类代码的名称、串口芯片识别。不碰 Android 对象，单元测试覆盖。
@@ -145,8 +145,8 @@ object UsbFormat {
     /** 字节数：一万以下写整数「B」，再大写一位小数的 KB、MB（1024 进制）。 */
     fun bytes(n: Long): String = when {
         n < 10_000 -> "$n\u00A0B"
-        n < 10L * 1_048_576 -> String.format(Locale.ROOT, "%.1f\u00A0KB", n / 1_024.0)
-        else -> String.format(Locale.ROOT, "%.1f\u00A0MB", n / 1_048_576.0)
+        n < 10L * 1_048_576 -> "${fixed(n / 1_024.0, 1)}\u00A0KB"
+        else -> "${fixed(n / 1_048_576.0, 1)}\u00A0MB"
     }
 }
 

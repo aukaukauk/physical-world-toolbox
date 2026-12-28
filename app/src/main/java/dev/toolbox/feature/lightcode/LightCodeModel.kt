@@ -1,9 +1,9 @@
 package dev.toolbox.feature.lightcode
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.ui.haptics.HapticKind
 import java.io.File
-import java.util.Locale
 import kotlin.math.ceil
 
 /** 发送还是接收。 */
@@ -239,7 +239,7 @@ object LightCodeFormat {
     fun bytes(bytes: Int): String = RecordFormat.bytes(bytes.toLong()).replace(' ', '\u00A0')
 
     /** 每秒字节数 →「2.9」（KB/s 的数）。 */
-    fun kbPerSecond(bytesPerSecond: Double): String = String.format(Locale.ROOT, "%.1f", bytesPerSecond / 1000.0)
+    fun kbPerSecond(bytesPerSecond: Double): String = fixed(bytesPerSecond / 1000.0, 1)
 
     /** 一轮的秒数：每块各发一次。 */
     fun roundSeconds(blocks: Int, fps: Int): Double = blocks.toDouble() / fps

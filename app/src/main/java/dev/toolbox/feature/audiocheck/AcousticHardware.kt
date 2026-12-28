@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.MicrophoneInfo
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import dev.toolbox.core.fixed
 import java.util.Locale
 import kotlin.math.abs
 
@@ -241,7 +242,7 @@ object MicSpecFormat {
     fun decibels(value: Float?): String? = value?.let { signed(it.toDouble(), 1) }
 
     private fun signed(value: Double, decimals: Int): String {
-        val text = String.format(Locale.ROOT, "%.${decimals}f", abs(value))
+        val text = fixed(abs(value), decimals)
         val zero = text.all { it == '0' || it == '.' }
         return if (value < 0 && !zero) "$MINUS$text" else text
     }

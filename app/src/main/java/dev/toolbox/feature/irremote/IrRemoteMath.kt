@@ -1,5 +1,6 @@
 package dev.toolbox.feature.irremote
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrEncoder
 import dev.toolbox.core.ir.IrPattern
@@ -210,10 +211,10 @@ fun formatRanges(ranges: List<IntRange>): String =
 
 /** 只要数、不带单位：「38」「38.03」。 */
 internal fun formatKhz(hz: Int): String =
-    if (hz % 1000 == 0) "${hz / 1000}" else String.format(Locale.ROOT, "%.2f", hz / 1000.0)
+    if (hz % 1000 == 0) "${hz / 1000}" else fixed(hz / 1000.0, 2)
 
 /** 总时长，毫秒一位小数：「67.5」。 */
-fun formatMillis(micros: Long): String = String.format(Locale.ROOT, "%.1f", micros / 1000.0)
+fun formatMillis(micros: Long): String = fixed(micros / 1000.0, 1)
 
 /** RC5、RC6 的翻转位：每发一次翻转。 */
 fun IrProtocol.usesToggle(): Boolean = this == IrProtocol.RC5 || this == IrProtocol.RC6_MODE0

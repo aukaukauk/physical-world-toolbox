@@ -32,6 +32,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
@@ -53,7 +54,6 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -141,7 +141,7 @@ fun VibrationScreen(
                     ),
                     InfoSheetRow(
                         stringResource(R.string.ui_info_error),
-                        stringResource(R.string.vibration_info_error, String.format(Locale.ROOT, "%.2f", resolution)),
+                        stringResource(R.string.vibration_info_error, fixed(resolution, 2)),
                     ),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.vibration_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.vibration_info_failure)),

@@ -1,6 +1,6 @@
 package dev.toolbox.feature.speed
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 
 /** 速度单位（设计稿的三个选项）。[perMeterPerSecond]：1 m/s 等于多少个这个单位。 */
@@ -90,12 +90,12 @@ object SpeedMath {
 
     /** 速度：一位小数。非有限值、负数返回 null。 */
     fun format(value: Double): String? =
-        if (!value.isFinite() || value < 0.0) null else String.format(Locale.ROOT, "%.1f", value)
+        if (!value.isFinite() || value < 0.0) null else fixed(value, 1)
 
     /** 垂直速度：带正负号一位小数，「+0.2」「−1.5」「0.0」。 */
     fun formatVertical(mps: Double): String? {
         if (!mps.isFinite()) return null
-        val text = String.format(Locale.ROOT, "%.1f", abs(mps))
+        val text = fixed(abs(mps), 1)
         return when {
             text == "0.0" -> text
             mps > 0 -> "+$text"

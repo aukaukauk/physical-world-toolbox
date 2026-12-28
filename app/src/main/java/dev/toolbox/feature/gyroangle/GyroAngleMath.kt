@@ -1,7 +1,7 @@
 package dev.toolbox.feature.gyroangle
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.NO_READING_TEXT
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -201,7 +201,7 @@ object GyroAngleMath {
 
     /** 角度保留一位小数；没有读数时是「—」。 */
     fun format(degrees: Float?): String =
-        if (degrees == null || !degrees.isFinite()) NO_READING_TEXT else String.format(Locale.ROOT, "%.1f", abs(degrees))
+        if (degrees == null || !degrees.isFinite()) NO_READING_TEXT else fixed(abs(degrees), 1)
 
     /** 转轴在屏幕垂线上的分量小于这么多（负的）才算顺时针。 */
     private const val CLOCKWISE_AXIS = 0.5
