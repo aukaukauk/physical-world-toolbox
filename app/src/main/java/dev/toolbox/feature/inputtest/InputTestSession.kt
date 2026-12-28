@@ -1,5 +1,6 @@
 package dev.toolbox.feature.inputtest
 
+import android.view.KeyEvent
 import kotlin.math.max
 
 /** 按键胶囊的三种样子。 */
@@ -17,6 +18,9 @@ data class KeysView(
     val maxSimultaneous: Int = 0,
     val seenCount: Int = 0,
     val log: List<KeyLogEntry> = emptyList(),
+    /** 正按着的、按过的键码，画图用。键码未知的键不在里面。 */
+    val pressedCodes: Set<Int> = emptySet(),
+    val seenCodes: Set<Int> = emptySet(),
 )
 
 /** 一个摇杆的快照。 */
@@ -30,15 +34,15 @@ data class StickView(
     val roundness: Roundness,
 )
 
-/** 一个摇杆的静止偏移结果。[noData]：测之前从没收到过这个摇杆的数据，结果是 0。 */
+/** 一个摇杆的摇杆漂移结果。[noData]：测之前从没收到过这个摇杆的数据，结果是 0。 */
 data class StickRest(val result: RestResult, val noData: Boolean, val flat: Float)
 
-/** 一次「测静止偏移」的结果。 */
+/** 一次「测摇杆漂移」的结果。 */
 data class RestOutcome(val left: StickRest?, val right: StickRest?) {
     val sticks: List<StickRest> get() = listOfNotNull(left, right)
 }
 
-/** 静止偏移下面那句话说什么。 */
+/** 摇杆漂移下面那句话说什么。 */
 enum class RestVerdict { MOVED, INSIDE_DEADZONE, OUTSIDE_DEADZONE, NO_DEADZONE }
 
 /**
@@ -93,7 +97,7 @@ data class InputTestUiState(
  * - 选中哪台：默认第一台手柄，没有手柄就第一台键盘。用户没手动点过设备列表时，哪台设备「有意地」动了就跟到哪台
  *   （按下一个键、摇杆推出去一半以上、按方向键）；只靠摇杆漂移的小抖动不会把选择抢走。手动选过就不再自动换，
  *   直到选中的那台被拔掉，回到默认规则。
- * - 静止偏移：[startRest] 后由外面按帧调 [restTick]，每帧取一次两个摇杆的最近值，满 [REST_MILLIS] 出结果。
+ * - 摇杆漂移：[startRest] 后由外面按帧调 [restTick]，每帧取一次两个摇杆的最近值，满 [REST_MILLIS] 出结果。
  *   换设备、设备被拔掉、页面看不见（[pause]）、再点一次（[cancelRest]）都会作废这次测量。
  */
 class InputTestSession {
@@ -188,12 +192,12 @@ class InputTestSession {
         selectedState()?.pad?.clearTrails()
     }
 
-    /** 「清空记录」：选中设备的按键记录。 */
+    /** 「清除按键记录」：选中设备的按键记录。 */
     fun clearKeys() {
         selectedState()?.keys?.clearHistory()
     }
 
-    /** 开始测静止偏移。选中的不是有摇杆的手柄时什么也不做，返回 false。 */
+    /** 开始测摇杆漂移。选中的不是有摇杆的手柄时什么也不做，返回 false。 */
     fun startRest(nowMillis: Long): Boolean {
         val id = selectedId ?: return false
         val pad = states[id]?.pad ?: return false
@@ -237,7 +241,7 @@ class InputTestSession {
         return false
     }
 
-    /** 页面看不见了：松开事件可能丢，「按着」全部清空；正在测的静止偏移作废。 */
+    /** 页面看不见了：松开事件可能丢，「按着」全部清空；正在测的摇杆漂移作废。 */
     fun pause() {
         for (s in states.values) {
             s.keys.clearPressed()
@@ -301,7 +305,7 @@ class InputTestSession {
     }
 
     companion object {
-        /** 静止偏移取多长时间的平均。 */
+        /** 摇杆漂移取多长时间的平均。 */
         const val REST_MILLIS = 2_000L
 
         /** 连上以后这么久还没有任何事件，提示换模式或重连。 */
@@ -317,6 +321,9 @@ class InputTestSession {
             val codes = declared.mapTo(HashSet()) { it.code }
             return declared + StandardButtons.DPAD.filter { it.code !in codes }
         }
+
+        private fun codes(keys: Collection<KeyRecord>): Set<Int> =
+            keys.mapNotNullTo(HashSet()) { k -> k.code.takeIf { it != KeyEvent.KEYCODE_UNKNOWN } }
 
         /** 胶囊：先是 [declared]（没按过也列），再接上声明之外按到过的键，最多 [MAX_CHIPS] 个。 */
         fun keysView(keys: KeyTracker, declared: List<KeyRef>): KeysView {
@@ -347,6 +354,8 @@ class InputTestSession {
                 maxSimultaneous = keys.maxSimultaneous,
                 seenCount = keys.seen.size,
                 log = keys.log,
+                pressedCodes = codes(keys.pressed),
+                seenCodes = codes(keys.seen),
             )
         }
     }

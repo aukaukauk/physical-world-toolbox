@@ -169,7 +169,7 @@ object InputTestFormat {
     /** 百分数一位小数，不带「%」：0.041 → `4.1`。 */
     fun percent1(fraction: Float): String = fixed(fraction * 100f, 1)
 
-    /** 事件率取整：125.3 → `125`。 */
+    /** 上报频率取整：125.3 → `125`。 */
     fun hz(v: Float): String = if (v.isFinite()) v.roundToInt().toString() else NO_READING_TEXT
 
     /** VID / PID：四位大写十六进制。 */

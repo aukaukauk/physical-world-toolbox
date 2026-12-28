@@ -74,6 +74,31 @@ class KeyTrackerTest {
     }
 
     @Test
+    fun `a press remembers the keys that were already held`() {
+        val k = KeyTracker()
+        k.down(KeyEvent.KEYCODE_CTRL_LEFT, 29, "CTRL_LEFT")
+        k.down(KeyEvent.KEYCODE_SHIFT_LEFT, 42, "SHIFT_LEFT")
+        k.down(KeyEvent.KEYCODE_A, 30, "A")
+        k.up(KeyEvent.KEYCODE_A, 30)
+        assertTrue(k.log[0].held.isEmpty())
+        assertEquals(listOf("CTRL_LEFT", "SHIFT_LEFT"), k.log[1].held.map { it.name })
+        assertTrue(k.log.last().held.isEmpty())
+    }
+
+    @Test
+    fun `unknown key codes do not light the drawing`() {
+        val k = KeyTracker()
+        k.down(KeyEvent.KEYCODE_UNKNOWN, 120, "")
+        k.down(KeyEvent.KEYCODE_A, 30, "A")
+        k.down(KeyEvent.KEYCODE_B, 48, "B")
+        k.up(KeyEvent.KEYCODE_B, 48)
+        val view = InputTestSession.keysView(k, emptyList())
+        assertEquals(setOf(KeyEvent.KEYCODE_A), view.pressedCodes)
+        assertEquals(setOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_B), view.seenCodes)
+        assertEquals(2, view.pressedCount)
+    }
+
+    @Test
     fun `clearing pressed keys keeps the maximum`() {
         val k = KeyTracker()
         k.down(KeyEvent.KEYCODE_A, 30, "A")

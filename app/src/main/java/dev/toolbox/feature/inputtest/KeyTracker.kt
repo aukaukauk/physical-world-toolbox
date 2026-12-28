@@ -3,8 +3,8 @@ package dev.toolbox.feature.inputtest
 /** 一个键：键码、扫描码（0 表示没有）和系统名（键码未知时为空）。 */
 data class KeyRecord(val code: Int, val scanCode: Int, val name: String)
 
-/** 一条按键事件：[down] 为 true 是按下，false 是松开。 */
-data class KeyLogEntry(val down: Boolean, val key: KeyRecord)
+/** 一条按键事件：[down] 为 true 是按下，false 是松开。[held] 是按下这个键时已经按着的键，先按的在前。 */
+data class KeyLogEntry(val down: Boolean, val key: KeyRecord, val held: List<KeyRecord> = emptyList())
 
 /**
  * 一台设备的按键统计。只在主线程用。
@@ -33,10 +33,11 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         val id = identity(code, scanCode)
         if (id in pressedKeys) return
         val key = KeyRecord(code, scanCode, name)
+        val held = pressedKeys.values.toList()
         pressedKeys[id] = key
         if (id !in seenKeys && seenKeys.size < maxSeen) seenKeys[id] = key
         if (pressedKeys.size > maxSimultaneous) maxSimultaneous = pressedKeys.size
-        record(KeyLogEntry(down = true, key = key))
+        record(KeyLogEntry(down = true, key = key, held = held))
     }
 
     fun up(code: Int, scanCode: Int) {
@@ -53,7 +54,7 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         pressedKeys.clear()
     }
 
-    /** 「清空记录」：忘掉按过的键、事件和最多同时按着的个数；还按着的键照旧算按着。 */
+    /** 「清除按键记录」：忘掉按过的键、事件和最多同时按着的个数；还按着的键照旧算按着。 */
     fun clearHistory() {
         seenKeys.clear()
         seenKeys.putAll(pressedKeys)

@@ -5,24 +5,28 @@
     <string name="inputtest_info_title">说明卡</string>
     <string name="inputtest_close_info">关闭说明卡</string>
     <string name="inputtest_info_measures">外接手柄的摇杆位置、扳机行程、方向键和按键，外接键盘的按键和同时按下的个数。摇杆是系统换算后的 −1 到 1，扳机是 0 到 1。</string>
-    <string name="inputtest_info_range">USB（要转接线）或蓝牙连上的手柄、键盘。手机自己的音量键、屏幕键盘不算。</string>
-    <string name="inputtest_info_error">圆度误差把一圈分成 36 段，取每段推到的最远位置和 1 的差再平均，要转满一圈才给数。静止偏移取 2 秒平均。系统会滤掉很小的变化，很轻的抖动可能看不到。</string>
-    <string name="inputtest_info_failure">手柄切到别的模式（Switch、PC 模式）后轴的对应关系会变。有的手柄的震动、电量系统不支持，按钮会是灰的。连接或断开设备时页面可能闪一下重建，已经测到的内容还在。</string>
+    <string name="inputtest_info_range">USB（要转接线）或蓝牙连上的手柄、键盘。手柄一般要先长按配对键到指示灯快闪，再到系统蓝牙设置里配对。手机自己的音量键、屏幕键盘不算；主屏、最近任务、锁屏这类系统键不会交给应用。</string>
+    <string name="inputtest_info_error">漂移是松手后摇杆离中心多远，取 2 秒平均，1 是推到底。圆度误差把一圈分成 36 段，取每段推到的最远位置和 1 的差再平均，要转满一圈才给数。上报频率在摇杆动的时候才有。系统会滤掉很小的变化，很轻的抖动可能看不到。</string>
+    <string name="inputtest_info_failure">左右摇杆、扳机对应哪个轴按安卓的常见约定推测，手柄切到别的模式（Switch、PC 模式）后会变，对不上时看「全部轴」。有的手柄的震动、电量系统不支持。薄膜键盘有些组合只认 2 到 3 个键，走标准 USB 键盘协议的最多 6 个普通键加修饰键。</string>
 
     <!-- 读数区 -->
-    <string name="inputtest_chip_waiting">等待设备</string>
-    <string name="inputtest_chip_connected">已连接</string>
-    <string name="inputtest_waiting_title">还没有外接手柄或键盘</string>
-    <string name="inputtest_waiting_text">用 USB 转接线插上，或者在系统蓝牙设置里配对，然后按任意键。</string>
-    <string name="inputtest_note_pairing">手柄一般要先进配对模式（长按配对键到指示灯快闪）。</string>
+    <string name="inputtest_waiting_title">连上手柄或键盘</string>
+    <string name="inputtest_waiting_text">连接后按任意键</string>
     <string name="inputtest_open_bluetooth">打开蓝牙设置</string>
-    <string name="inputtest_device_unnamed">没有名字的设备</string>
+    <string name="inputtest_device_unnamed">未命名设备</string>
     <string name="inputtest_vid_pid">VID %1$s · PID %2$s</string>
-    <string name="inputtest_controller_number">%1$d\u00A0号手柄</string>
+    <string name="inputtest_vid">VID</string>
+    <string name="inputtest_pid">PID</string>
+    <string name="inputtest_controller_number">手柄编号</string>
     <string name="inputtest_battery">电量 %1$d%%</string>
     <string name="inputtest_clear_trail">清除轨迹</string>
     <string name="inputtest_hint_waiting">移动摇杆或按任意键</string>
     <string name="inputtest_hint_slow">如持续无反应，请切换手柄模式或重新连\u2060接</string>
+    <string name="inputtest_drawing_idle">示意图，没有键按着</string>
+    <string name="inputtest_drawing_pressed">示意图，正按着 %1$s</string>
+    <string name="inputtest_gamepad_details">全部轴和按键</string>
+    <string name="inputtest_keyboard_details">全部按键</string>
+    <string name="inputtest_details_back">返回手柄与键盘</string>
 
     <!-- 摇杆 -->
     <string name="inputtest_stick_left">左摇杆</string>
@@ -38,16 +42,21 @@
     <string name="inputtest_percent">%1$s\u00A0%%</string>
     <string name="inputtest_roundness_more">再转 %1$d\u00A0段</string>
     <string name="inputtest_roundness_absent">无此摇杆</string>
-    <string name="inputtest_rate">事件率</string>
-    <string name="inputtest_rate_value">%1$s\u00A0Hz</string>
-    <string name="inputtest_rate_caption">摇杆在动时</string>
+    <string name="inputtest_rate">上报频率</string>
+    <string name="inputtest_hz">Hz</string>
+    <string name="inputtest_drift_left">左摇杆漂移</string>
+    <string name="inputtest_drift_right">右摇杆漂移</string>
+    <string name="inputtest_drift_absent">无</string>
+    <string name="inputtest_drift_moved">请重测</string>
+    <string name="inputtest_drift_no_data">请先推动</string>
+    <string name="inputtest_keys_ratio">%1$d / %2$d</string>
 
     <!-- 设备列表 -->
     <string name="inputtest_devices_title">设备</string>
 
-    <!-- 静止偏移 -->
-    <string name="inputtest_rest_title">静止偏移</string>
-    <string name="inputtest_rest_hint">松开两个摇杆，点击「测静止偏移」，约 2\u00A0秒</string>
+    <!-- 摇杆漂移 -->
+    <string name="inputtest_rest_title">摇杆漂移</string>
+    <string name="inputtest_rest_hint">松开两个摇杆，点击「测摇杆漂移」，约 2\u00A0秒</string>
     <string name="inputtest_rest_measuring">正在测量，请松开摇杆</string>
     <string name="inputtest_rest_row">%1$s　(%2$s, %3$s)　偏移 %4$s</string>
     <string name="inputtest_rest_no_data">未收到%1$s数据，请先推动摇\u2060杆</string>
@@ -55,9 +64,9 @@
     <string name="inputtest_rest_outside">偏移超出死区（%1$s）</string>
     <string name="inputtest_rest_no_deadzone">偏移超过约 0.1 时，死区较小的游戏可能出现漂\u2060移</string>
     <string name="inputtest_rest_moved">测量时摇杆被推动，请松开后重\u2060测</string>
-    <string name="inputtest_rest_start">测静止偏移</string>
-    <string name="inputtest_rest_running">正\u2060在\u2060测\u00A0· 别\u2060碰\u2060摇\u2060杆</string>
-    <string name="inputtest_vibrate">震动一下</string>
+    <string name="inputtest_rest_start">测摇杆漂移</string>
+    <string name="inputtest_rest_running">正在测量\u00A0· 请松开摇杆</string>
+    <string name="inputtest_vibrate">震动</string>
 
     <!-- 扳机和方向键 -->
     <string name="inputtest_triggers_title">扳机和方向键</string>
@@ -88,18 +97,16 @@
     <string name="inputtest_axis_value">%1$s　范\u2060围\u00A0%2$s–%3$s　死\u2060区\u00A0%4$s</string>
     <string name="inputtest_axis_value_no_flat">%1$s　范\u2060围\u00A0%2$s–%3$s</string>
     <string name="inputtest_axes_empty">此设备未报告摇杆轴</string>
-    <string name="inputtest_note_limit_pad">读数为系统换算值，非手柄原始报告。摇杆和扳机的对应关系为推测，不符时以「全部轴」为\u2060准。</string>
 
     <!-- 键盘 -->
-    <string name="inputtest_unit_pressed">个键按着</string>
-    <string name="inputtest_pressed_description">现在按着 %1$d\u00A0个键</string>
-    <string name="inputtest_keyboard_summary">最多同时认出 %1$d\u00A0个\u00A0· 已经按过 %2$d\u00A0个\u2060键</string>
     <string name="inputtest_keys_title">按过的键</string>
     <string name="inputtest_keys_empty">按任意键</string>
+    <string name="inputtest_pressed_now">同时按下</string>
+    <string name="inputtest_pressed_most">最多同时</string>
+    <string name="inputtest_key_down">按下</string>
+    <string name="inputtest_key_up">松开</string>
     <string name="inputtest_log_title">最近的事件</string>
     <string name="inputtest_log_down">↓ %1$s　键码 %2$d · 扫描码 %3$d</string>
     <string name="inputtest_log_up">↑ %1$s　键码 %2$d · 扫描码 %3$d</string>
-    <string name="inputtest_clear_keys">清空记录</string>
-    <string name="inputtest_note_usage_keyboard">同时按住多个键，可通过「最多同时认出」测试按键冲突。常见薄膜键盘的部分组合仅识别 2–3\u00A0个键，标准 USB 键盘协议最多 6\u00A0个普通键加修饰\u2060键。</string>
-    <string name="inputtest_note_limit_keyboard">主屏、最近任务、锁屏等系统键不会传给应\u2060用。</string>
+    <string name="inputtest_clear_keys">清除按键记录</string>
 </resources>
