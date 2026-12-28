@@ -17,7 +17,6 @@
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-- **正式版**的包名是 `com.aukaukauk.toolbox`，用 `assembleRelease` 构建，出来的包没有签名；其余构建都是 `dev.toolbox`，可以和正式版同时安装。
 - **真机试用**请构建 `assembleProfile`（R8 优化 + debug 签名 + 掉帧记录），并用 `adb -s <序列号> install -r` 指定设备安装；为防止误覆盖连着的个人手机，`build.gradle.kts` 默认拦截 `install*` / `connected*` 等面向所有设备的 Gradle 任务。
 - **JVM 静态排版截图**见 [`docs/screenshots.md`](docs/screenshots.md)；**帧率基准与基线配置**见 [`docs/performance.md`](docs/performance.md)；**面向开发与智能体的核心约定**见 [`AGENTS.md`](AGENTS.md)。
 
