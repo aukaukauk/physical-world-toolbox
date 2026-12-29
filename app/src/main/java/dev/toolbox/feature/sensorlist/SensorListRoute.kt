@@ -12,20 +12,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
 
-/** 全传感器列表的入口。签名固定，导航图直接调用。 */
+/** 传感器列表的入口。签名固定，导航图直接调用。 */
 @Composable
 fun SensorListRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val vm = appViewModel {
-        SensorListViewModel(it.hardware, appContext.getSystemService(SensorManager::class.java), it.options.of(ToolId.SENSOR_LIST))
+        SensorListViewModel(it.hardware, appContext.getSystemService(SensorManager::class.java))
     }
     val items by vm.items.collectAsStateWithLifecycle()
-    val options by vm.options.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
     val export by vm.export.collectAsStateWithLifecycle()
     val title = stringResource(R.string.tool_sensor_list)
     val chooserTitle = stringResource(R.string.sensorlist_export_chooser)
@@ -46,13 +45,10 @@ fun SensorListRoute(nav: AppNavigator) {
     SensorListScreen(
         counts = vm.counts,
         items = items,
-        options = options,
+        query = query,
         export = export,
         onBack = nav::back,
         onQuery = vm::setQuery,
-        onGrouping = vm::setGrouping,
-        onSort = vm::setSort,
-        onToggleDetails = vm::toggleDetails,
         onSensor = nav::openDataSource,
         onExport = {
             val device = SensorListCsv.Device(Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)

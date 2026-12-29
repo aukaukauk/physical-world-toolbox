@@ -1,11 +1,11 @@
 package dev.toolbox.feature.sensorlist
 
+import android.hardware.Sensor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Transition
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,14 +14,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -42,19 +40,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -65,6 +62,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.SensorKind
 import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.EmptyState
@@ -73,61 +71,53 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PickerCards
-import dev.toolbox.ui.components.PickerItem
-import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 全传感器列表页面（无状态）。
+ * 传感器列表页面（无状态）。
  *
- * 版式按稿子：分类色主读数区（「本机」、传感器个数、厂商私有和只在变化时上报的个数），
- * 下面「全部传感器」一行一个、点开是该传感器的数据源页（原始读数）。稿子之外加了搜索框、分组与排序，
- * 和「展开参数」（每行列出版本、量程、分辨率、功耗、采样间隔、FIFO、唤醒、上报方式）。
- * 列表是静态信息，不订阅传感器，所以没有稿子里的「暂停刷新」。「导出列表」把整份清单写成 CSV（[SensorListCsv]）
+ * 主读数区是传感器个数和按来历分的一条构成条，下面搜索框和一整张清单，一行一个。点一行从底部弹出它的全部参数，
+ * 再从那里进读数页。列表是静态信息，不订阅传感器。「导出清单」把整份清单写成 CSV（[SensorListCsv]）
  * 交给系统分享面板；写失败、没有能接收的应用时按钮上方一条红色提示。
  */
 @Composable
 fun SensorListScreen(
     counts: SensorCounts,
     items: List<SensorListItem>,
-    options: SensorListOptions,
+    query: String,
     export: SensorExportState,
     onBack: () -> Unit,
     onQuery: (String) -> Unit,
-    onGrouping: (SensorGrouping) -> Unit,
-    onSort: (SensorSort) -> Unit,
-    onToggleDetails: () -> Unit,
     onSensor: (SourceKey) -> Unit,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
+    initialOpen: Int? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    // 点开的是第几张卡，没点开时为 null
-    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
-    val arrange = arrangeItems(options, onGrouping, onSort)
+    // 点开的是哪一行（[SensorListItem.index]），没点开时为 null
+    var open by rememberSaveable { mutableStateOf(initialOpen) }
     val category = Category.DEVICE.color
-    // 已知类型的中文名，筛选、排序、行上的副标题都用
+    // 认得的类型的中文名，筛选和行上都用
     val titleIds = remember(items) { items.mapNotNull { it.entry.typeInfo?.title }.distinct() }
     val titleTexts = titleIds.map { stringResource(it) }
     val titles = remember(titleIds, titleTexts) { titleIds.zip(titleTexts).toMap() }
     val titleOf: (SensorEntry) -> String? = remember(titles) { { e: SensorEntry -> e.typeInfo?.title?.let(titles::get) } }
-    val groups = remember(items, options.query, options.sort, options.grouping, titleOf) {
-        SensorListLogic.arrange(items, options.query, options.sort, options.grouping, titleOf)
-    }
+    val shown = remember(items, query, titleOf) { SensorListLogic.filter(items, query, titleOf) }
     ToolScaffold(
         title = stringResource(R.string.tool_sensor_list),
         onBack = onBack,
@@ -162,7 +152,15 @@ fun SensorListScreen(
             }
         },
         overlay = {
-            PickerSheet(picking?.let(arrange::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
+            SpecSheet(
+                item = open?.let(items::getOrNull),
+                titleOf = titleOf,
+                onDismiss = { open = null },
+                onReadings = {
+                    open = null
+                    onSensor(it)
+                },
+            )
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -187,70 +185,34 @@ fun SensorListScreen(
             )
             return@ToolScaffold
         }
-        SearchField(options.query, onQuery)
-        PickerCards(arrange, onOpen = { picking = it })
-        ListHeader(
-            matches = groups.sumOf { it.items.size },
-            filtered = options.query.isNotBlank(),
-            details = options.details,
-            onToggleDetails = onToggleDetails,
-        )
-        if (groups.isEmpty()) {
+        SearchField(query, onQuery)
+        if (shown.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.sensorlist_no_match_title),
                 message = stringResource(R.string.sensorlist_no_match_message),
                 icon = SourceIcons.Sensor,
             )
-        }
-        val rows = remember(groups) { SensorListLogic.rows(groups) }
-        if (rows.isNotEmpty()) {
-            // 分组标题和传感器行摊平在同一列里、各有自己的键：换排序、换分组、筛选时同一个传感器还是同一行，
-            // 滑到新位置（跨组也一样），新出现的淡入
+        } else {
+            // 搜索时留下的行滑到新位置，新出现的淡入，卡片跟着变高变矮
             val rowMotion = rememberRowMotion()
-            // 「展开参数」同时改变每一行的高度：这时行的位置不补位（补位会按展开后的位置先跳过去、中间空出缝），
-            // 跟着展开一起自然往下推；展开完再恢复补位
-            val detailsMotion = updateTransition(options.details, label = "details")
             LookaheadScope {
-                val lookahead = this.takeIf { rowMotion && !detailsMotion.isRunning }
-                Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
-                    rows.forEach { row ->
-                        key(row.key) {
-                            MotionRow(lookahead) {
-                                when (row) {
-                                    is SensorListRow.Header -> GroupHeader(row)
-                                    is SensorListRow.Sensor -> {
-                                        val item = row.item
-                                        SensorRow(item, titleOf(item.entry), detailsMotion, onClick = { onSensor(item.entry.key) })
-                                    }
-                                }
-                            }
+                val lookahead = this.takeIf { rowMotion }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
+                        .animateContentSize(ToolboxTheme.motion.layoutChange())
+                        .padding(vertical = 8.dp),
+                ) {
+                    shown.forEach { item ->
+                        key(item.index) {
+                            MotionRow(lookahead) { SensorRow(item.entry, titleOf(item.entry), onClick = { open = item.index }) }
                         }
                     }
                 }
             }
         }
-        NoteBar(stringResource(R.string.sensorlist_reference), label = stringResource(R.string.ui_note_reference))
     }
-}
-
-/** 行间距 8，和首页列表、厂商私有传感器页一样。 */
-private val RowGap = 8.dp
-
-/**
- * 分组标题。上面留 4；不是第一组时再多留「块间距 − 行间距」，和以前每组单独一块时的间距一样
- * （上一组最后一行到这个标题 12 + 4）。
- */
-@Composable
-private fun GroupHeader(header: SensorListRow.Header) {
-    val top = if (header.first) 4.dp else 4.dp + ToolboxDimens.SectionGapCompact - RowGap
-    Text(
-        text = stringResource(R.string.sensorlist_group_header, groupTitle(header.group), header.count),
-        style = ToolboxTheme.typography.sectionLabel,
-        color = ToolboxTheme.colors.inkSecondary,
-        modifier = Modifier
-            .padding(top = top)
-            .semantics { heading() },
-    )
 }
 
 /** 导出失败的提示：红底胶囊，和记录详情页操作失败的提示一个样子。 */
@@ -270,36 +232,59 @@ private fun ExportFailedStrip() {
 
 // ── 主读数区 ──
 
+/** 个数，和按来历分成几段的一条：越深的越靠近芯片本身。 */
 @Composable
 private fun CountPanel(counts: SensorCounts) {
-    val category = Category.DEVICE.color
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.sensorlist_this_phone))
-        val description = stringResource(R.string.sensorlist_count_description, counts.total)
-        HeroReading(
-            value = counts.total.toString(),
-            unit = null,
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
-        Text(
-            stringResource(R.string.sensorlist_summary, counts.vendorPrivate, counts.onChange),
-            style = typography.bodyStrong,
-            color = colors.ink,
-        )
-        if (counts.merged > 0) {
-            Text(
-                stringResource(R.string.sensorlist_merged, counts.raw),
-                style = typography.label,
-                color = category.onContainerSecondary,
-            )
+    val parts = counts.kinds.map { (kind, count) -> stringResource(kind.part, count) }
+    val description = stringResource(R.string.sensorlist_count_description, counts.total, parts.joinToString("，"))
+    InstrumentPanel(
+        containerColor = Category.DEVICE.color.container,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        HeroReading(value = counts.total.toString(), unit = null, style = ToolboxTheme.typography.readingPanel)
+        if (counts.kinds.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                counts.kinds.forEachIndexed { i, (kind, count) ->
+                    // 个数很少的也留够写字的宽度
+                    Column(
+                        Modifier.weight((count.toFloat() / counts.total).coerceAtLeast(MIN_PART)),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(16.dp)
+                                .background(colors.ink.copy(alpha = kind.shade), ToolboxTheme.shapes.pill),
+                        )
+                        Text(parts[i], style = ToolboxTheme.typography.label, color = colors.ink)
+                    }
+                }
+            }
         }
     }
 }
 
-// ── 搜索、分组、排序 ──
+private const val MIN_PART = 0.24f
+
+private val SensorKind.part: Int
+    get() = when (this) {
+        SensorKind.HARDWARE -> R.string.sensorlist_part_hardware
+        SensorKind.COMPOSITE -> R.string.sensorlist_part_composite
+        SensorKind.VENDOR -> R.string.sensorlist_part_vendor
+        SensorKind.UNKNOWN -> R.string.sensorlist_part_unknown
+    }
+
+private val SensorKind.shade: Float
+    get() = when (this) {
+        SensorKind.HARDWARE -> 1f
+        SensorKind.COMPOSITE -> 0.5f
+        SensorKind.VENDOR -> 0.2f
+        SensorKind.UNKNOWN -> 0.1f
+    }
+
+// ── 搜索 ──
 
 /** 搜索框：白底胶囊，单行，键盘上的「搜索」收起键盘。有字时右边一个「清除」。 */
 @Composable
@@ -319,8 +304,10 @@ private fun SearchField(text: String, onText: (String) -> Unit) {
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .background(colors.card, ToolboxTheme.shapes.pill)
             .padding(start = 18.dp, end = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(ToolboxIcons.Search, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
         Box(
             Modifier
                 .weight(1f)
@@ -375,229 +362,160 @@ private fun sideExit(motion: ToolboxMotion): ExitTransition =
         shrinkHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Start) + fadeOut(motion.itemFade())
     }
 
-/** 分组和排序，点开 [PickerSheet] 选。 */
-@Composable
-private fun arrangeItems(options: SensorListOptions, onGrouping: (SensorGrouping) -> Unit, onSort: (SensorSort) -> Unit): List<PickerItem> {
-    val groupings = listOf(SensorGrouping.NONE, SensorGrouping.KIND, SensorGrouping.VENDOR, SensorGrouping.REPORTING)
-    val sorts = listOf(SensorSort.DEFAULT, SensorSort.NAME, SensorSort.RATE, SensorSort.POWER)
-    return listOf(
-        PickerItem(
-            label = stringResource(R.string.sensorlist_group_label),
-            labels = listOf(
-                stringResource(R.string.sensorlist_group_none),
-                stringResource(R.string.sensorlist_group_kind),
-                stringResource(R.string.sensorlist_group_vendor),
-                stringResource(R.string.sensorlist_group_reporting),
-            ),
-            selectedIndex = groupings.indexOf(options.grouping),
-            onSelect = { onGrouping(groupings[it]) },
-        ),
-        PickerItem(
-            label = stringResource(R.string.sensorlist_sort_label),
-            labels = listOf(
-                stringResource(R.string.sensorlist_sort_default),
-                stringResource(R.string.sensorlist_sort_name),
-                stringResource(R.string.sensorlist_sort_rate),
-                stringResource(R.string.sensorlist_sort_power),
-            ),
-            selectedIndex = sorts.indexOf(options.sort),
-            onSelect = { onSort(sorts[it]) },
-        ),
-    )
-}
+// ── 一行 ──
 
-/** 「全部传感器」标题行：标题、「点击查看原始读数」（搜索时是「找到 N 个」），右边「展开参数」。 */
+/** 一行：图标、名称、型号，右边是采样率。厂商传感器的名字常是一长串不带空格的 `xxx.sensor.yyy`，在「.」「_」后面断行。 */
 @Composable
-private fun ListHeader(matches: Int, filtered: Boolean, details: Boolean, onToggleDetails: () -> Unit) {
+private fun SensorRow(entry: SensorEntry, title: String?, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .pressable(onClickLabel = stringResource(R.string.sensorlist_open_specs), onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                stringResource(R.string.sensorlist_list_title),
-                style = typography.secondaryButton,
-                color = colors.ink,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                if (filtered) stringResource(R.string.sensorlist_matches, matches) else stringResource(R.string.sensorlist_list_hint),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
+        Box(
+            Modifier
+                .size(38.dp)
+                .background(Category.DEVICE.color.container, ToolboxTheme.shapes.pill),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(entry.icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))
         }
-        SmallPillButton(
-            text = stringResource(if (details) R.string.sensorlist_details_hide else R.string.sensorlist_details_show),
-            onClick = onToggleDetails,
+        Column(Modifier.weight(1f)) {
+            Text(TitleFit.breakable(SensorListLogic.displayName(entry, title)), style = typography.segment, color = colors.ink)
+            val subtitle = SensorListLogic.subtitle(entry, title)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(rateText(entry.info), style = typography.bodyStrong, color = colors.ink, maxLines = 1, softWrap = false)
+    }
+}
+
+/** 数据源有自己的图标；它们的未校准、游戏版本用同一个，其余是芯片。 */
+private val SensorEntry.icon: ImageVector
+    get() = typeInfo?.dataSource?.icon ?: when (type) {
+        Sensor.TYPE_ACCELEROMETER_UNCALIBRATED -> SourceIcons.Accelerometer
+        Sensor.TYPE_GYROSCOPE_UNCALIBRATED -> SourceIcons.Gyroscope
+        Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED -> SourceIcons.MagneticField
+        Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> SourceIcons.RotationVector
+        Sensor.TYPE_STEP_DETECTOR -> SourceIcons.StepCounter
+        else -> when (stringType) {
+            SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT -> SourceIcons.Light
+            SensorTypes.TOF -> SourceIcons.Proximity
+            else -> SourceIcons.Sensor
+        }
+    }
+
+/** 连续上报的写最高采样率，其余写上报方式。 */
+@Composable
+private fun rateText(info: SensorHardwareInfo): String {
+    val hz = info.nominalRateHz?.let { DetailFormat.rate(it) }
+    return if (hz != null) stringResource(R.string.sensorlist_rate_hz, hz) else stringResource(info.reportingMode.label)
+}
+
+// ── 点开一个 ──
+
+/** 一个传感器的全部参数，下面「查看读数」进它的数据源页。[item] 为 null 时收起。 */
+@Composable
+private fun SpecSheet(item: SensorListItem?, titleOf: (SensorEntry) -> String?, onDismiss: () -> Unit, onReadings: (SourceKey) -> Unit) {
+    // 收起的过程中还画着刚才那一个
+    val shown = rememberLastNonNull(item) ?: return
+    val accent = Category.DEVICE.color.container
+    val title = titleOf(shown.entry)
+    ToolSheet(
+        visible = item != null,
+        onDismiss = onDismiss,
+        accentColor = accent,
+        title = TitleFit.breakable(SensorListLogic.displayName(shown.entry, title)),
+        closeContentDescription = stringResource(R.string.ui_close),
+        contentGap = 12.dp,
+    ) {
+        val e = shown.entry
+        // 标题写的就是型号时不再写一遍
+        if (title != null && e.name.isNotBlank()) Spec(stringResource(R.string.sensorlist_detail_model) to e.name, Modifier.fillMaxWidth())
+        val type = if (e.stringType.isBlank()) e.type.toString() else "${e.stringType}（${e.type}）"
+        Spec(stringResource(R.string.sensorlist_detail_type) to type, Modifier.fillMaxWidth())
+        specs(shown).chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { Spec(it, Modifier.weight(1f)) }
+            }
+        }
+        SheetButton(
+            text = stringResource(R.string.sensorlist_open_readings),
+            onClick = { onReadings(e.key) },
+            accentColor = accent,
+            primary = true,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun groupTitle(key: SensorGroupKey): String = when (key) {
-    SensorGroupKey.All -> stringResource(R.string.sensorlist_group_all)
-    is SensorGroupKey.Kind -> stringResource(key.kind.label)
-    is SensorGroupKey.Reporting -> stringResource(key.mode.label)
-    is SensorGroupKey.Vendor -> key.vendor.ifEmpty { stringResource(R.string.sensorlist_vendor_blank) }
-}
-
-// ── 一行 ──
-
-/**
- * 一行：和首页「全部传感器」、厂商私有传感器页的行同一个样式（白底圆角、分类色圆点图标、名称、副标题、小标签）。
- * 厂商传感器的名字常是一长串不带空格的 `xxx.sensor.yyy`，在「.」「_」后面断行（[TitleFit.breakable]）。
- * 展开参数时，下面再列硬件参数。
- */
-@Composable
-private fun SensorRow(item: SensorListItem, title: String?, details: Transition<Boolean>, onClick: () -> Unit) {
+private fun Spec(spec: Pair<String, String>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val e = item.entry
-    val type = title ?: e.stringType.ifEmpty { e.type.toString() }
-    val subtitle = if (e.vendor.isBlank()) type else stringResource(R.string.sensorlist_subtitle, type, e.vendor)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressable(onClick = onClick)
-            .background(colors.card, ToolboxTheme.shapes.row)
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // 28 dp 分类色圆里一个 18 dp 图标，装饰，读屏跳过
-        Box(
-            Modifier
-                .padding(top = 2.dp)
-                .size(28.dp)
-                .background(e.category.color.container, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(SourceIcons.Sensor, contentDescription = null, tint = colors.ink, modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(TitleFit.breakable(SensorListLogic.displayName(e) { title }), style = typography.segment, color = colors.ink)
-            Text(TitleFit.breakable(subtitle), style = typography.label, color = colors.inkSecondary)
-            FlowRow(
-                modifier = Modifier.padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Tag(stringResource(e.kind.label), compact = true)
-                Tag(rateText(e.info), compact = true)
-                when {
-                    e.hasWakeUpVariant -> Tag(stringResource(R.string.sensorlist_tag_has_wakeup), compact = true)
-                    e.isWakeUp -> Tag(stringResource(R.string.sensorlist_tag_wakeup), compact = true)
-                }
-                if (item.extras?.dynamic == true) Tag(stringResource(R.string.sensorlist_tag_dynamic), compact = true)
-            }
-            // 展开参数：每行的参数从摘要下面展开出来（展开时外面不补位，见列表那里）
-            details.AnimatedVisibility(visible = { it }, enter = ToolboxTheme.motion.expandEnter(), exit = ToolboxTheme.motion.collapseExit()) {
-                SensorDetails(item, title)
-            }
-        }
+    Column(modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(spec.first, style = typography.label, color = colors.onInkSecondary)
+        Text(TitleFit.breakable(spec.second), style = typography.bodyStrong, color = colors.onInk)
     }
 }
 
-/** 采样率标签：连续上报的写「最高 N Hz」，其余写上报方式。 */
+/** 两列排的参数：项目名和值。量程、分辨率带上已知类型的单位；厂商填 0 的当没填，写「—」。 */
 @Composable
-private fun rateText(info: SensorHardwareInfo): String {
-    val hz = info.nominalRateHz?.let { DetailFormat.rate(it) }
-    return if (hz != null) stringResource(R.string.sensorlist_rate_max, hz) else stringResource(info.reportingMode.label)
-}
-
-/** 展开的硬件参数：左边项目名，右边值；量程、分辨率带上已知类型的单位。 */
-@Composable
-private fun SensorDetails(item: SensorListItem, title: String?) {
+private fun specs(item: SensorListItem): List<Pair<String, String>> {
     val e = item.entry
     val info = e.info
     val extras = item.extras
     val missing = stringResource(R.string.value_missing)
     val unit = e.typeInfo?.unit?.let { stringResource(it) }
     // 角度的「°」紧跟数字（「360°」）；其余单位和数字之间用不换行空格，不拆到两行
-    fun withUnit(v: String): String = when (unit) {
-        null -> v
-        DEGREE -> "$v$unit"
-        else -> "$v\u00A0$unit"
+    fun declared(v: Float): String {
+        val text = if (v > 0f) DetailFormat.hardware(v) else return missing
+        return when (unit) {
+            null -> text
+            DEGREE -> "$text$unit"
+            else -> "$text\u00A0$unit"
+        }
     }
-    val rows = buildList {
-        add(
-            stringResource(R.string.sensorlist_detail_type) to
-                stringResource(R.string.sensorlist_detail_type_value, title ?: e.stringType.ifEmpty { missing }, e.type),
-        )
-        if (title != null && e.stringType.isNotEmpty()) add("" to e.stringType)
-        add(stringResource(R.string.sensorlist_detail_version) to info.version.toString())
-        add(stringResource(R.string.sensorlist_detail_range) to withUnit(DetailFormat.hardware(info.maximumRange)))
-        add(stringResource(R.string.sensorlist_detail_resolution) to withUnit(DetailFormat.hardware(info.resolution)))
-        add(stringResource(R.string.sensorlist_detail_power) to stringResource(R.string.sensorlist_detail_power_value, DetailFormat.hardware(info.powerMilliAmps)))
-        val maxDelay = extras?.maxDelayMicros?.takeIf { it > 0 }
-        add(
-            stringResource(R.string.sensorlist_detail_delay) to when {
-                info.minDelayMicros <= 0 -> stringResource(R.string.sensorlist_detail_delay_none)
-                maxDelay != null -> stringResource(R.string.sensorlist_detail_delay_range, info.minDelayMicros.toString(), maxDelay.toString())
-                else -> stringResource(R.string.sensorlist_detail_delay_min, info.minDelayMicros.toString())
+    val fastest = info.nominalRateHz?.let { DetailFormat.rate(it) }
+    val slowest = extras?.maxDelayMicros?.takeIf { it > 0 }?.let { DetailFormat.rate(1_000_000f / it)?.removeSuffix(".0") }
+    return listOf(
+        stringResource(R.string.sensorlist_detail_vendor) to e.vendor.ifBlank { missing },
+        stringResource(R.string.sensorlist_detail_kind) to
+            stringResource(if (extras?.dynamic == true) R.string.sensorlist_tag_dynamic else e.kind.label),
+        stringResource(R.string.sensorlist_detail_range) to declared(info.maximumRange),
+        stringResource(R.string.sensorlist_detail_resolution) to declared(info.resolution),
+        stringResource(R.string.sensorlist_detail_rate) to when {
+            fastest == null -> missing
+            slowest == null || slowest == fastest -> stringResource(R.string.sensorlist_rate_hz, fastest)
+            else -> stringResource(R.string.sensorlist_rate_range, slowest, fastest)
+        },
+        stringResource(R.string.sensorlist_detail_reporting) to stringResource(e.reportingMode.label),
+        stringResource(R.string.sensorlist_detail_power) to
+            if (info.powerMilliAmps > 0f) stringResource(R.string.sensorlist_detail_power_value, DetailFormat.hardware(info.powerMilliAmps)) else missing,
+        stringResource(R.string.sensorlist_detail_fifo) to when {
+            extras == null -> missing
+            extras.fifoMax <= 0 -> stringResource(R.string.sensorlist_detail_fifo_none)
+            else -> stringResource(R.string.sensorlist_detail_fifo_count, extras.fifoMax)
+        },
+        stringResource(R.string.sensorlist_detail_wakeup) to stringResource(
+            when {
+                e.hasWakeUpVariant -> R.string.sensorlist_detail_wakeup_both
+                e.isWakeUp -> R.string.sensorlist_detail_wakeup_yes
+                else -> R.string.sensorlist_detail_wakeup_no
             },
-        )
-        add(
-            stringResource(R.string.sensorlist_detail_fifo) to when {
-                extras == null -> missing
-                extras.fifoMax <= 0 && extras.fifoReserved <= 0 -> stringResource(R.string.sensorlist_detail_fifo_none)
-                else -> stringResource(R.string.sensorlist_detail_fifo_value, extras.fifoReserved, extras.fifoMax)
-            },
-        )
-        add(
-            stringResource(R.string.sensorlist_detail_wakeup) to stringResource(
-                when {
-                    e.hasWakeUpVariant -> R.string.sensorlist_detail_wakeup_both
-                    e.isWakeUp -> R.string.sensorlist_detail_wakeup_yes
-                    else -> R.string.sensorlist_detail_wakeup_no
-                },
-            ),
-        )
-        add(stringResource(R.string.sensorlist_detail_reporting) to stringResource(e.reportingMode.label))
-    }
-    // 参数名一栏按最长的名称量宽度：系统字体放大后「采样间隔」「上报方式」也不折成「采样间 / 隔」
-    val labelStyle = ToolboxTheme.typography.labelSmall
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val labels = rows.map { it.first }
-    val labelWidth = remember(labels, labelStyle, density) {
-        val widest = labels.maxOfOrNull { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width } ?: 0
-        with(density) { widest.toDp() }.coerceAtLeast(DetailLabelMinWidth)
-    }
-    Column(
-        modifier = Modifier.padding(top = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        rows.forEach { (label, value) -> DetailLine(label, value, labelWidth) }
-    }
-}
-
-@Composable
-private fun DetailLine(label: String, value: String, labelWidth: Dp) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(label, style = typography.labelSmall, color = colors.inkSecondary, maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth).alignByBaseline())
-        // 两种字号按首行基线对齐，值折成多行时也只对齐第一行
-        Text(TitleFit.breakable(value), style = typography.label, color = colors.ink, modifier = Modifier.weight(1f).alignByBaseline())
-    }
+        ),
+        stringResource(R.string.sensorlist_detail_version) to info.version.toString(),
+    )
 }
 
 private const val DEGREE = "°"
-
-/** 参数名一栏至少这么宽（默认字号下正好放得下四个字），各行的值左边对齐。 */
-private val DetailLabelMinWidth = 56.dp
 
 // ── 预览 ──
 
@@ -642,44 +560,68 @@ private fun previewEntry(
     )
 }
 
+private fun previewSource(id: DataSourceId, name: String, vendor: String, mode: ReportingMode = ReportingMode.CONTINUOUS, minDelay: Int = 2_500) =
+    previewEntry(checkNotNull(SensorTypes.typeOf(id)), name, vendor, SourceKey.Builtin(id), mode, minDelay, variant = true)
+
 private val previewItems = listOf(
-    previewEntry(1, "LSM6DSO Accelerometer Non-wakeup", "STMicroelectronics", SourceKey.Builtin(DataSourceId.ACCELEROMETER), variant = true),
-    previewEntry(5, "TCS3701 Ambient Light Sensor", "AMS", SourceKey.Builtin(DataSourceId.LIGHT), mode = ReportingMode.ON_CHANGE, minDelay = 0),
-    previewEntry(65_571, "qti.sensor.amd_lite Wakeup", "Qualcomm", SourceKey.Sensor(65_571, "amd", "Qualcomm", true), mode = ReportingMode.ON_CHANGE, minDelay = 0, wake = true),
-).mapIndexed { i, e -> SensorListItem(e, SensorExtras(200_000, 300, 10_000, dynamic = false, additionalInfo = false), i) }
+    previewSource(DataSourceId.ACCELEROMETER, "LSM6DSO Accelerometer Non-wakeup", "STMicro"),
+    previewSource(DataSourceId.GYROSCOPE, "LSM6DSO Gyroscope Non-wakeup", "STMicro"),
+    previewSource(DataSourceId.MAGNETIC_FIELD, "AK09918 Magnetometer", "AKM", minDelay = 10_000),
+    previewSource(DataSourceId.LIGHT, "TCS3701 Ambient Light Sensor", "ams", ReportingMode.ON_CHANGE, 0),
+    previewSource(DataSourceId.PROXIMITY, "TCS3701 Proximity Sensor", "ams", ReportingMode.ON_CHANGE, 0),
+    previewSource(DataSourceId.PRESSURE, "LPS22HH Pressure Sensor", "STMicro", minDelay = 40_000),
+    previewSource(DataSourceId.GRAVITY, "Gravity", "QTI", minDelay = 5_000),
+    previewSource(DataSourceId.ROTATION_VECTOR, "Rotation Vector", "QTI", minDelay = 5_000),
+    previewEntry(65_571, "qti.sensor.amd_lite Wakeup", "Qualcomm", SourceKey.Sensor(65_571, "amd", "Qualcomm", true), ReportingMode.ON_CHANGE, 0, wake = true),
+    previewEntry(65_600, "pickup", "", SourceKey.Sensor(65_600, "pickup", "", true), ReportingMode.ONE_SHOT, -1, wake = true),
+).mapIndexed { i, e -> SensorListItem(e, SensorExtras(1_000_000, 300, 10_000, dynamic = false, additionalInfo = false), i) }
 
 @Composable
 private fun SensorListPreviewFrame(
-    options: SensorListOptions,
+    query: String = "",
     items: List<SensorListItem> = previewItems,
     export: SensorExportState = SensorExportState.Idle,
+    open: Int? = null,
 ) {
     ToolboxTheme(reducedMotion = true) {
         SensorListScreen(
-            counts = SensorListLogic.counts(items.map { it.entry }, items.size + 1),
+            counts = SensorListLogic.counts(items.map { it.entry }),
             items = items,
-            options = options,
+            query = query,
             export = export,
             onBack = {},
             onQuery = {},
-            onGrouping = {},
-            onSort = {},
-            onToggleDetails = {},
             onSensor = {},
             onExport = {},
+            initialOpen = open,
         )
     }
 }
 
-@Preview(name = "全传感器列表", widthDp = 390, heightDp = 1400)
+@Preview(name = "传感器列表", widthDp = 390, heightDp = 844)
 @Composable
-private fun SensorListPreview() = SensorListPreviewFrame(SensorListOptions())
+private fun SensorListPreview() = SensorListPreviewFrame()
 
-@Preview(name = "全传感器列表 · 按来历分组、展开参数（窄屏大字）", widthDp = 360, heightDp = 2400, fontScale = 1.5f)
+@Preview(name = "传感器列表 · 点开一个", widthDp = 390, heightDp = 844)
 @Composable
-private fun SensorListDetailsPreview() =
-    SensorListPreviewFrame(SensorListOptions(grouping = SensorGrouping.KIND, details = true), export = SensorExportState.Failed)
+private fun SensorListOpenPreview() = SensorListPreviewFrame(open = 0)
 
-@Preview(name = "全传感器列表 · 没有", widthDp = 390, heightDp = 844)
+@Preview(name = "传感器列表 · 点开厂商私有的", widthDp = 390, heightDp = 844)
 @Composable
-private fun SensorListEmptyPreview() = SensorListPreviewFrame(SensorListOptions(), items = emptyList())
+private fun SensorListVendorPreview() = SensorListPreviewFrame(open = 8)
+
+@Preview(name = "传感器列表 · 搜索", widthDp = 390, heightDp = 844)
+@Composable
+private fun SensorListSearchPreview() = SensorListPreviewFrame(query = "ams", export = SensorExportState.Failed)
+
+@Preview(name = "传感器列表 · 搜不到", widthDp = 390, heightDp = 844)
+@Composable
+private fun SensorListNoMatchPreview() = SensorListPreviewFrame(query = "zzz")
+
+@Preview(name = "传感器列表 · 窄屏大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Composable
+private fun SensorListLargeFontPreview() = SensorListPreviewFrame()
+
+@Preview(name = "传感器列表 · 没有", widthDp = 390, heightDp = 844)
+@Composable
+private fun SensorListEmptyPreview() = SensorListPreviewFrame(items = emptyList())

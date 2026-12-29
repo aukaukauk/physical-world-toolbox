@@ -8,11 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
-import dev.toolbox.core.settings.OptionKey
-import dev.toolbox.core.settings.ToolOptions
-import dev.toolbox.core.settings.choice
-import dev.toolbox.core.settings.flag
-import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorListing
 import dev.toolbox.core.source.rawSensors
@@ -24,11 +19,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 「导出列表」走到哪一步了。 */
+/** 「导出清单」走到哪一步了。 */
 sealed interface SensorExportState {
     data object Idle : SensorExportState
 
@@ -43,7 +37,7 @@ sealed interface SensorExportState {
 }
 
 /**
- * 全传感器列表。清单是启动时检测好的静态信息（[HardwareInventory.sensors]）；清单里没有的几项参数
+ * 传感器列表。清单是启动时检测好的静态信息（[HardwareInventory.sensors]）；清单里没有的几项参数
  * （最慢间隔、FIFO、动态传感器）打开页面时从系统传感器对象上读一次。只读系统声明，不注册任何传感器，
  * 所以这一页不耗电，也没有要在离开时关掉的东西。
  *
@@ -52,42 +46,22 @@ sealed interface SensorExportState {
 class SensorListViewModel(
     private val hardware: HardwareInventory,
     private val sensorManager: SensorManager?,
-    private val saved: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    val counts: SensorCounts = SensorListLogic.counts(hardware.sensors, hardware.rawSensorCount)
+    val counts: SensorCounts = SensorListLogic.counts(hardware.sensors)
 
     private val itemsState = MutableStateFlow(hardware.sensors.mapIndexed { i, e -> SensorListItem(e, null, i) })
 
     /** 列表的行；先给不带额外参数的，读完系统对象后换成完整的。 */
     val items: StateFlow<List<SensorListItem>> = itemsState.asStateFlow()
 
-    private val optionsState = MutableStateFlow(
-        SensorListOptions(
-            grouping = saved.choice(OptionKey.GROUPING, SensorGrouping.NONE),
-            sort = saved.choice(OptionKey.SORT, SensorSort.DEFAULT),
-            details = saved.flag(OptionKey.DETAILS, false),
-        ),
-    )
+    private val queryState = MutableStateFlow("")
 
-    /** 搜索词、分组、排序、展开参数。搜索词离开页面清掉，其余记到下次。 */
-    val options: StateFlow<SensorListOptions> = optionsState.asStateFlow()
+    /** 搜索词，离开页面就清掉。 */
+    val query: StateFlow<String> = queryState.asStateFlow()
 
-    fun setQuery(query: String) = optionsState.update { it.copy(query = query) }
-
-    fun setGrouping(grouping: SensorGrouping) {
-        optionsState.update { it.copy(grouping = grouping) }
-        saved.put(OptionKey.GROUPING, grouping)
-    }
-
-    fun setSort(sort: SensorSort) {
-        optionsState.update { it.copy(sort = sort) }
-        saved.put(OptionKey.SORT, sort)
-    }
-
-    fun toggleDetails() {
-        optionsState.update { it.copy(details = !it.details) }
-        saved.put(OptionKey.DETAILS, optionsState.value.details)
+    fun setQuery(query: String) {
+        queryState.value = query
     }
 
     private val exportState = MutableStateFlow<SensorExportState>(SensorExportState.Idle)

@@ -66,12 +66,10 @@ class SensorListLogicTest {
     private fun names(list: List<SensorListItem>) = list.map { it.entry.name }
 
     @Test
-    fun `counts and merged wake-up variants`() {
-        val c = SensorListLogic.counts(entries, raws.size)
+    fun `counts go by where a sensor comes from, without the empty ones`() {
+        val c = SensorListLogic.counts(entries)
         assertEquals(6, c.total)
-        assertEquals(2, c.vendorPrivate)
-        assertEquals(2, c.onChange)
-        assertEquals(1, c.merged)
+        assertEquals(listOf(SensorKind.HARDWARE to 3, SensorKind.COMPOSITE to 1, SensorKind.VENDOR to 2), c.kinds)
     }
 
     @Test
@@ -107,122 +105,14 @@ class SensorListLogicTest {
     }
 
     @Test
-    fun `default order is the inventory order`() {
-        val shuffled = items.reversed()
-        assertEquals(names(items), names(SensorListLogic.sort(shuffled, SensorSort.DEFAULT, noTitle)))
-    }
-
-    @Test
-    fun `sort by name, rate and power`() {
-        assertEquals(
-            listOf("amd", "BMI Accelerometer", "BMI Gyroscope", "Light", "pickup", "Rotation Vector"),
-            names(SensorListLogic.sort(items, SensorSort.NAME, noTitle)),
-        )
-        // 400 Hz、200 Hz、100 Hz，其余（变化时、一次性）没有采样率，保持原顺序排在后面
-        val byRate = names(SensorListLogic.sort(items, SensorSort.RATE, noTitle))
-        assertEquals(listOf("BMI Accelerometer", "BMI Gyroscope", "Rotation Vector"), byRate.take(3))
-        assertEquals(names(items).filter { it !in byRate.take(3) }, byRate.drop(3))
-        // 功耗填 0 的排在最后
-        val byPower = names(SensorListLogic.sort(items, SensorSort.POWER, noTitle))
-        assertEquals(listOf("BMI Gyroscope", "BMI Accelerometer", "Light"), byPower.take(3))
-    }
-
-    @Test
-    fun `name sort falls back to the type title for nameless sensors`() {
-        val nameless = items.first { it.entry.type == 4 }.let { it.copy(entry = it.entry.copy(name = "")) }
-        val list = listOf(items.first { it.entry.type == 1 }, nameless)
-        assertEquals("陀螺仪", SensorListLogic.displayName(nameless.entry, titles))
-        assertEquals(listOf(1, 4), SensorListLogic.sort(list, SensorSort.NAME, titles).map { it.entry.type })
-        assertEquals("android.sensor.t4", SensorListLogic.displayName(nameless.entry, noTitle))
-    }
-
-    @Test
-    fun `group by kind in a fixed order without empty groups`() {
-        val groups = SensorListLogic.group(items, SensorGrouping.KIND)
-        assertEquals(
-            listOf(SensorKind.HARDWARE, SensorKind.COMPOSITE, SensorKind.VENDOR),
-            groups.map { (it.key as SensorGroupKey.Kind).kind },
-        )
-        // 组内保持清单顺序（首页数据源的顺序：加速度计、陀螺仪、…、光线）
-        assertEquals(listOf("BMI Accelerometer", "BMI Gyroscope", "Light"), names(groups[0].items))
-        assertEquals(listOf("Rotation Vector"), names(groups[1].items))
-        assertTrue(SensorTypes[11]!!.composite)
-    }
-
-    @Test
-    fun `group by vendor, biggest first, blank vendor last`() {
-        val groups = SensorListLogic.group(items, SensorGrouping.VENDOR)
-        assertEquals(
-            listOf("Bosch", "AMS", "AOSP", "Qualcomm", ""),
-            groups.map { (it.key as SensorGroupKey.Vendor).vendor },
-        )
-        assertEquals(2, groups[0].items.size)
-    }
-
-    @Test
-    fun `group by reporting mode and no grouping`() {
-        val groups = SensorListLogic.group(items, SensorGrouping.REPORTING)
-        assertEquals(
-            listOf(ReportingMode.CONTINUOUS, ReportingMode.ON_CHANGE, ReportingMode.ONE_SHOT),
-            groups.map { (it.key as SensorGroupKey.Reporting).mode },
-        )
-        val all = SensorListLogic.group(items, SensorGrouping.NONE)
-        assertEquals(listOf(SensorGroupKey.All), all.map { it.key })
-        assertEquals(items, all.single().items)
-        assertEquals(emptyList<SensorGroup>(), SensorListLogic.group(emptyList(), SensorGrouping.NONE))
-    }
-
-    @Test
-    fun `arrange filters, sorts and then groups`() {
-        val groups = SensorListLogic.arrange(items, "bmi", SensorSort.POWER, SensorGrouping.KIND, noTitle)
-        assertEquals(1, groups.size)
-        assertEquals(listOf("BMI Gyroscope", "BMI Accelerometer"), names(groups.single().items))
-    }
-
-    // ── 摊平成行（页面的键） ──
-
-    private fun keys(rows: List<SensorListRow>) = rows.map { it.key }
-
-    @Test
-    fun `rows flatten groups with a header each, none for the ungrouped list`() {
-        val flat = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.NONE, noTitle))
-        assertTrue(flat.all { it is SensorListRow.Sensor })
-        assertEquals(items.map { it.entry.key }, keys(flat))
-
-        val grouped = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.KIND, noTitle))
-        val headers = grouped.filterIsInstance<SensorListRow.Header>()
-        assertEquals(SensorListLogic.group(items, SensorGrouping.KIND).map { it.key }, headers.map { it.group })
-        assertEquals(listOf(true) + List(headers.size - 1) { false }, headers.map { it.first })
-        assertEquals(headers.sumOf { it.count }, grouped.count { it is SensorListRow.Sensor })
-        assertTrue(grouped.first() is SensorListRow.Header)
-    }
-
-    @Test
-    fun `a sensor keeps its key across sorting, grouping and filtering`() {
-        fun keyOf(rows: List<SensorListRow>, name: String) =
-            rows.filterIsInstance<SensorListRow.Sensor>().single { it.item.entry.name == name }.key
-        val layouts = listOf(
-            SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.NONE, noTitle),
-            SensorListLogic.arrange(items, "", SensorSort.POWER, SensorGrouping.VENDOR, noTitle),
-            SensorListLogic.arrange(items, "", SensorSort.NAME, SensorGrouping.REPORTING, titles),
-            SensorListLogic.arrange(items, "gyro", SensorSort.RATE, SensorGrouping.KIND, noTitle),
-        ).map(SensorListLogic::rows)
-        val gyro = layouts.map { keyOf(it, "BMI Gyroscope") }.toSet()
-        assertEquals(1, gyro.size)
-        // 和打开数据源页的卡片是同一个键
-        assertEquals(items.single { it.entry.name == "BMI Gyroscope" }.entry.key, gyro.single())
-        layouts.forEach { rows -> assertEquals(rows.size, keys(rows).toSet().size) }
-    }
-
-    @Test
-    fun `header keys never equal sensor keys and duplicate sensor keys are told apart`() {
-        val grouped = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.REPORTING, noTitle))
-        val headerKeys = grouped.filterIsInstance<SensorListRow.Header>().map { it.key }.toSet()
-        val sensorKeys = grouped.filterIsInstance<SensorListRow.Sensor>().map { it.key }.toSet()
-        assertTrue(headerKeys.intersect(sensorKeys).isEmpty())
-        // 万一同一个数据源键出现两次（不该发生），两行的键仍然不同
-        val twice = listOf(items[0], items[0].copy(index = 99))
-        val rows = SensorListLogic.rows(listOf(SensorGroup(SensorGroupKey.All, twice)))
-        assertEquals(2, keys(rows).toSet().size)
+    fun `a known sensor shows its title and model, an unknown one its own name and vendor`() {
+        val accelerometer = entries.first { it.type == 1 }.copy(name = "BMI Accelerometer Non-wakeup")
+        assertEquals("加速度计", SensorListLogic.displayName(accelerometer, "加速度计"))
+        assertEquals("BMI Accelerometer", SensorListLogic.subtitle(accelerometer, "加速度计"))
+        assertEquals("Bosch", SensorListLogic.subtitle(accelerometer.copy(name = ""), "加速度计"))
+        val pickup = entries.first { it.type == 65_600 }
+        assertEquals("pickup", SensorListLogic.displayName(pickup, null))
+        assertEquals("Qualcomm", SensorListLogic.subtitle(pickup, null))
+        assertEquals("qti.sensor.pickup", SensorListLogic.displayName(pickup.copy(name = ""), null))
     }
 }

@@ -235,7 +235,7 @@
     <string name="tool_color_temperature_blurb">光源色温与照度</string>
     <string name="tool_laser_distance">激光测距</string>
     <string name="tool_laser_distance_blurb">前方物体距离测量</string>
-    <string name="tool_flash">闪光</string>
+    <string name="tool_flash">灯光信号</string>
     <string name="tool_flash_blurb">频闪与摩斯电码</string>
     <string name="tool_color_generator">颜色发生器</string>
     <string name="tool_color_generator_blurb">纯色补光与屏幕检测</string>
