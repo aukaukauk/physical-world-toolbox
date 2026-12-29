@@ -1,176 +1,333 @@
 package dev.toolbox.ui.theme
 
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.Measurable
-import androidx.compose.ui.layout.MeasureResult
-import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.constrainHeight
-import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
 /*
- * 转场里的一整页怎么画。接在共享边界（`sharedBounds`，尺寸每帧跟着容器变）的后面：先 [pageFrame]，再 [pagePicture]。
- * 下面那页、横滑的页也用它们，那时尺寸不变，不缩放也不裁。
+ * 转场里的页和卡片怎么画。
+ *
+ * 每一页始终按整屏排版、停在原来的位置。在动的时候它自己那里什么也不画，只把画面录成一张图；
+ * 最上面一层透明的画布（[PageOverlay]）再把这些图按各自的框缩放、裁圆角、盖上卡片的底色画出来。
+ * 所以动的过程中没有任何排版，也不挡下面那页的点击：正在收回的页只是画布上的一张图。
  */
 
-/** [pageFrame] 每帧都要用的东西，每页一份。 */
-internal class PageFrameState {
-    /** 圆角的轮廓。 */
+/** 圆角从 0 长到卡片圆角所需的「比整屏小多少」。 */
+private val CornerRamp = 64.dp
+
+/** 读圆角大小时假设的卡片尺寸（px），只对百分比圆角有影响。 */
+private val CornerProbeSize = Size(400f, 400f)
+
+/** 展开到这个程度以后就能点页面里的东西；再早，看到的位置和实际的位置差得多。 */
+private const val TouchableOpenness = 0.95f
+
+/** 转场里的一页的图和坐标，每页一份。 */
+internal class PageCanvas {
+    /** 在动时才有。 */
+    var picture: GraphicsLayer? = null
+    var coordinates: LayoutCoordinates? = null
     val outline = SmoothRoundRectPath()
-
-    /** 已经画过至少一帧。 */
-    var drawn = false
 }
 
-/**
- * 卡片底色盖住页面的程度（1 全盖住，0 完全露出页面）。打开时跟着 [opening] 退掉，整页跟着 [fadeIn] 淡入；
- * 收起时（[closing]）只看框现在多高，[done] 把高度换成走完了几成。只在主线程的绘制阶段读。
- */
-internal class PageCover(
-    private val opening: State<Float>,
-    private val fadeIn: State<Float>,
-    private val closing: () -> Boolean,
-    private val done: (Float) -> Float,
-) : State<Float> {
-    /** 框这一帧的高度（px）。排版时写，绘制时读，同一帧里就对得上。 */
-    var height: Float by mutableFloatStateOf(0f)
+/** 各页的图，给 [PageOverlay] 画。 */
+internal class PageCanvases {
+    private val all = HashMap<String, PageCanvas>()
 
-    private var lastOpening = 0f
-    private var lastAlpha = 1f
-    private var handOver: CloseHandOver? = null
-    private var farthest = 0f
+    operator fun get(id: String): PageCanvas = all.getOrPut(id) { PageCanvas() }
 
-    /**
-     * 收起走到了几成，只进不退。转场结束的那一帧，框已经不归转场管、页面却还没拿掉，这时量到的是整屏的高度；
-     * 照着算就成了「还没开始收」，页面盖着卡片，卡片跟着少画一帧，看着就是闪一下。
-     */
-    private fun closed(): Pair<CloseHandOver, Float> {
-        val now = done(height)
-        val hand = handOver ?: CloseHandOver(now, lastOpening).also {
-            handOver = it
-            farthest = now
-        }
-        farthest = maxOf(farthest, now)
-        return hand to farthest
+    fun drop(id: String) {
+        all -= id
     }
-
-    override val value: Float
-        get() {
-            if (!closing()) {
-                handOver = null
-                return opening.value.also { lastOpening = it }
-            }
-            val (hand, now) = closed()
-            return hand.cover(now)
-        }
-
-    /** 整页的不透明度：只在打开的头一小段不是 1。收起时停在当时的值上，后面的淡出见 [fading]。 */
-    val pageAlpha: Float
-        get() = if (closing()) lastAlpha else fadeIn.value.also { lastAlpha = it }
-
-    /** 收起时底色盖满以后还剩多浓；没盖满、或者不在收起时为 null，照常画页面。 */
-    val fading: Float?
-        get() {
-            if (!closing()) return null
-            val (hand, now) = closed()
-            return if (hand.cover(now) < 1f) null else hand.left(now)
-        }
 }
 
 /**
- * 把页面裁成容器的圆角，再盖上卡片的底色（[cover] 是盖住的程度，只在绘制阶段读，不重组；横滑时没有卡片，不盖）。
+ * 包住一整页。停着时照常画，被上面的页盖住时按它打开的程度压暗、错开；在动时只录成图，由 [PageOverlay] 画。
+ * 不是最上面的一页、或者还没展开到差不多时，不接受点击。
+ */
+@Composable
+internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer): Modifier {
+    val layers = transitions.layers
+    val canvases = transitions.canvases
+    val canvas = remember(canvases, layer) { canvases[layer.id] }
+    val context = LocalGraphicsContext.current
+    val moving = layer.moving
+    // 整页的图有两三百万像素，只在动的时候有，停下就还掉
+    val picture = remember(canvas, context, moving) {
+        if (moving) context.createGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen } else null
+    }
+    canvas.picture = picture
+    DisposableEffect(picture) { onDispose { picture?.let(context::releaseGraphicsLayer) } }
+    DisposableEffect(canvases, layer) { onDispose { canvases.drop(layer.id) } }
+    return this
+        .pointerInput(layers, layer) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val open = layers.topId == layer.id && (layer.goal == PageGoal.REST || layer.openness(layers.root) >= TouchableOpenness)
+                    if (!open) event.changes.forEach { it.consume() }
+                }
+            }
+        }
+        .graphicsLayer()
+        .drawWithContent {
+            val target = canvas.picture
+            if (layer.moving && target != null) {
+                if (layer.ready) target.record { this@drawWithContent.drawContent() }
+            } else {
+                covered(layers, layer.id) { this@drawWithContent.drawContent() }
+            }
+        }
+        // 上面每帧重画的只有这一层的外壳，页面自己不重画
+        .graphicsLayer()
+        .onPlaced { canvas.coordinates = it }
+}
+
+/** 画一页的内容，按上面盖着的页打开的程度错开（横滑）、压暗。 */
+private inline fun DrawScope.covered(layers: PageLayers, pageId: String, content: DrawScope.() -> Unit) {
+    var dim = 0f
+    var shift = 0f
+    layers.forEachMovingOn(pageId) {
+        val open = it.openness(layers.root)
+        dim = maxOf(dim, open)
+        if (it.move == PageMove.SLIDE) shift = maxOf(shift, open)
+    }
+    val aside = shift * PageMotion.Parallax * size.width
+    translate(left = if (layers.mirrored) aside else -aside) { content() }
+    if (dim > 0f) drawRect(PageMotion.Veil, alpha = dim)
+}
+
+/** 盖在所有页上面的画布，画正在动的那几页。不接受点击，没有页在动时什么也不画。 */
+@Composable
+internal fun PageOverlay(transitions: PageTransitions) {
+    Spacer(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer()
+            .drawBehind {
+                val layers = transitions.layers
+                for (i in layers.all.indices) {
+                    val layer = layers.all[i]
+                    if (layer.moving && layers.isRoot(layer)) moving(transitions, layer)
+                }
+            },
+    )
+}
+
+private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
+    val layers = transitions.layers
+    val frame = layer.frame.value
+    if (frame.width <= 0f || frame.height <= 0f) return
+    if (layer.move == PageMove.SLIDE) {
+        translate(frame.left, frame.top) { clipRect(0f, 0f, layers.root.width, layers.root.height) { page(transitions, layer) } }
+        return
+    }
+    val cover = layer.cover(layers.root)
+    val opacity = layer.opacity(layers.root)
+    val card = layer.key?.let { key -> layer.parentId?.let { transitions.card(it, key) } }
+    translate(frame.left, frame.top) {
+        rounded(transitions.canvases[layer.id].outline, layers.root, layer, frame) {
+            // 底色全盖着时才可能透出下面的卡片：先画放大到框那么宽的卡片，下面铺满它的底色，不会透出别的卡片。
+            // 卡片已经不在了（在页面里删掉了那条记录）就没有可露的，底色直接淡掉
+            if (opacity < 1f && card != null) {
+                drawRect(layer.cardColor, size = frame.size)
+                val picture = card.picture()
+                if (picture != null && layer.cardRect.width > 0f) {
+                    scale(frame.width / layer.cardRect.width, pivot = Offset.Zero) { drawLayer(picture) }
+                }
+            }
+            if (cover < 1f) scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
+            val veil = if (cover < 1f) cover else opacity
+            if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
+        }
+    }
+}
+
+/** 一页的图，连同画在它里面的页。 */
+private fun DrawScope.page(transitions: PageTransitions, layer: PageLayer) {
+    val layers = transitions.layers
+    val picture = transitions.canvases[layer.id].picture ?: return
+    covered(layers, layer.id) { drawLayer(picture) }
+    layers.forEachMovingOn(layer.id) { moving(transitions, it) }
+}
+
+/**
+ * 裁成框的圆角：按框比整屏小了多少插值（宽和高里差得多的那个，通栏的卡片一开始就和屏幕差不多宽），整屏时是直角，
+ * 小了 [CornerRamp] 以上就是卡片的圆角，和卡片自己的轮廓完全重合，收回的最后一帧不会跳。
  *
  * 圆角只碰得到最上面和最下面两条窄带，中间那一大段按矩形裁。按路径裁切每帧都要在 CPU 上画一张和裁切范围一样大的蒙版，
  * 整页是两三百万像素，两条窄带合起来不到十分之一，画出来完全一样。
- *
- * 展开的第一帧只画底色，页面留到下一帧再画：第一帧还要组合和排版，本来就是最慢的一帧，再把整页画成一张图会更晚出来，
- * 而这时底色正把页面全盖着，画了也看不见。[cover] 一变就会重画，不会漏掉。收起时底色盖满以后页面也不再画，只把底色淡出。
  */
-internal fun Modifier.pageFrame(
-    transitions: PageTransitions,
-    key: String,
-    rampPx: Float,
-    state: PageFrameState,
-    cover: PageCover,
-): Modifier = drawWithContent {
-    val active = transitions.activeKey == key
-    val fading = if (active) cover.fading else null
-    val veil = fading ?: if (active) cover.value else 0f
-    val color = transitions.cardColor(key)
-    val hidden = fading != null || (!state.drawn && veil >= 1f && color.alpha == 1f)
-    state.drawn = true
-    val radius = transitions.morphRadius(key, size.width, size.height, rampPx)
+private inline fun DrawScope.rounded(outline: SmoothRoundRectPath, root: Size, layer: PageLayer, frame: Rect, content: DrawScope.() -> Unit) {
+    val w = frame.width
+    val h = frame.height
+    val shrink = maxOf(root.width - w, root.height - h, 0f)
+    val radius = layer.cardRadius * (shrink / CornerRamp.toPx()).coerceIn(0f, 1f)
     if (radius <= 0f) {
-        page(color, veil, hidden)
-        return@drawWithContent
+        clipRect(0f, 0f, w, h) { content() }
+        return
     }
-    val page = this
-    val smoothing = transitions.cardSmoothing(key)
-    val path = state.outline.update(0f, 0f, size.width, size.height, radius, smoothing)
-    val band = ceil(radius * (1f + smoothing)).coerceAtMost(size.height / 2f)
-    clipRect(bottom = band) { clipPath(path) { page.page(color, veil, hidden) } }
-    clipRect(top = band, bottom = size.height - band) { page.page(color, veil, hidden) }
-    clipRect(top = size.height - band) { clipPath(path) { page.page(color, veil, hidden) } }
-}
-
-private fun ContentDrawScope.page(color: Color, veil: Float, hidden: Boolean) {
-    if (!hidden) drawContent()
-    if (veil > 0f) drawRect(color, alpha = veil)
+    val path = outline.update(0f, 0f, w, h, radius, layer.cardSmoothing)
+    val band = ceil(radius * (1f + layer.cardSmoothing)).coerceAtMost(h / 2f)
+    clipRect(0f, 0f, w, band) { clipPath(path) { content() } }
+    clipRect(0f, band, w, h - band) { content() }
+    clipRect(0f, h - band, w, h) { clipPath(path) { content() } }
 }
 
 /**
- * 页面一直按转场结束后的大小排版，容器变大变小时整页按宽度缩放。
+ * 打开页面的卡片：点它打开的页面从这张卡片展开，关闭时收回这里。
  *
- * [moving] 期间整页先画进一张图，每帧只缩放、移动这张图：直接缩放的话，页面上的每个字、每个圆角每帧都要按新的比例重新画。
- * 页面里有东西在变时，系统只重画图里变了的那一块；转场一结束就不再用这张图，停下以后没有开销。
+ * - [key] 用目标页面的路由（`Routes.tool(id)`、`Routes.category(c)`、`Routes.dataSource(key)`），为 null 时什么也不做
+ *   （例如还没实现的工具）。同一屏上不要有两张同键的卡片。
+ * - [shape] 是卡片的形状（`ToolboxTheme.shapes.card` 这类圆角矩形），转场时页面的圆角从它的圆角开始变；
+ *   [color] 是卡片的底色，展开的开头和收回的末尾由它铺满容器。
+ * - 只给成格的卡片和「记录」里的每一条用；别处通栏的列表行、设置项和按钮不加，从那里打开的页面整屏滑入。
+ * - 放在卡片修饰符链的最前面（在 clip、background、点击之前），这样整张卡片（连底色和形状）都参与变换。
+ *   外边距（列表行之间的 padding）放在它前面，不算进卡片。
  */
-internal fun Modifier.pagePicture(moving: () -> Boolean): Modifier = this then PagePictureElement(moving)
+fun Modifier.sharedCard(key: String?, shape: Shape, color: Color): Modifier =
+    if (key == null) this else this then SharedCardElement(key, shape, color)
 
-private data class PagePictureElement(private val moving: () -> Boolean) : ModifierNodeElement<PagePictureNode>() {
-    override fun create() = PagePictureNode(moving)
+private data class SharedCardElement(
+    private val key: String,
+    private val shape: Shape,
+    private val color: Color,
+) : ModifierNodeElement<SharedCardNode>() {
+    override fun create() = SharedCardNode(key, shape, color)
 
-    override fun update(node: PagePictureNode) {
-        node.moving = moving
-    }
+    override fun update(node: SharedCardNode) = node.update(key, shape, color)
 
     override fun InspectorInfo.inspectableProperties() {
-        name = "pagePicture"
+        name = "sharedCard"
+        properties["key"] = key
     }
 }
 
-private class PagePictureNode(var moving: () -> Boolean) : Modifier.Node(), LayoutModifierNode {
+/** 登记卡片；它正对应着一页的转场时，自己不画，录成图给 [PageOverlay] 缩放着画。 */
+private class SharedCardNode(private var key: String, private var shape: Shape, private var color: Color) :
+    Modifier.Node(),
+    DrawModifierNode,
+    LayoutAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
 
-    /** 页面排版用的约束：转场结束后的大小（共享边界先按目标大小排一遍，再按这一帧的大小排）。 */
-    private var pageConstraints: Constraints? = null
+    private var transitions: PageTransitions? = null
+    private var pageId: String? = null
+    private var coordinates: LayoutCoordinates? = null
+    private var picture: GraphicsLayer? = null
 
-    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
-        if (isLookingAhead) pageConstraints = constraints
-        val page = measurable.measure(pageConstraints ?: constraints)
-        val width = constraints.constrainWidth(page.width)
-        val height = constraints.constrainHeight(page.height)
-        val scale = if (page.width > 0) width.toFloat() / page.width else 1f
-        return layout(width, height) {
-            page.placeWithLayer(0, 0) {
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(0f, 0f)
-                compositingStrategy = if (moving()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-            }
+    private val card = PageCard().also {
+        it.bounds = ::bounds
+        it.picture = ::ensurePicture
+    }
+
+    override fun onDetach() {
+        unregister()
+        release()
+        coordinates = null
+        transitions = null
+        pageId = null
+    }
+
+    fun update(key: String, shape: Shape, color: Color) {
+        if (key != this.key) {
+            unregister()
+            this.key = key
+            register()
+        }
+        this.shape = shape
+        this.color = color
+        describe()
+        invalidateDraw()
+    }
+
+    private fun describe() {
+        // 圆角按 dp 定义，和卡片大小无关；百分比圆角（胶囊）这里拿到的值不准，卡片不用那种形状
+        card.radius = (shape as? CornerBasedShape)?.topStart?.toPx(CornerProbeSize, requireDensity()) ?: 0f
+        // 普通圆角（RoundedCornerShape）按平滑度 0 处理，转场里的圆角和卡片一样
+        card.smoothing = (shape as? SmoothCornerShape)?.smoothing ?: 0f
+        card.color = color
+    }
+
+    private fun register() {
+        val page = pageId ?: return
+        transitions?.addCard(page, key, card)
+    }
+
+    private fun unregister() {
+        val page = pageId ?: return
+        transitions?.removeCard(page, key, card)
+    }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        this.coordinates = coordinates
+        if (transitions != null) return
+        // 第一次放好时登记：一张卡片从头到尾都在同一页里，这两样不会变
+        transitions = currentValueOf(LocalPageTransitions)
+        pageId = currentValueOf(LocalPageLayer)?.id
+        describe()
+        register()
+    }
+
+    private fun bounds(): Rect? {
+        val page = transitions?.canvases?.get(pageId ?: return null)?.coordinates?.takeIf { it.isAttached } ?: return null
+        val own = coordinates?.takeIf { it.isAttached } ?: return null
+        return page.localBoundingBoxOf(own, clipBounds = false)
+    }
+
+    private fun ensurePicture(): GraphicsLayer? {
+        if (!isAttached) return null
+        return picture ?: requireGraphicsContext().createGraphicsLayer().also { picture = it }
+    }
+
+    private fun release() {
+        picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        picture = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        val page = pageId
+        val moving = if (page != null) transitions?.layers?.movingFrom(page, key) else null
+        if (moving == null) {
+            release()
+            drawContent()
+        } else {
+            ensurePicture()?.record { this@draw.drawContent() }
         }
     }
 }
