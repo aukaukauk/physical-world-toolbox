@@ -6,7 +6,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,6 +134,7 @@ private fun SheetCard(
     val drag = remember(scope, motion, density) {
         SheetDrag(scope, motion, density) { currentOnDismiss() }
     }
+    val dragEnd = remember { DragEnd() }
     // 往下甩走、还没滑完又打开的，把拖出去的那段收回来
     LaunchedEffect(visible) { if (visible) drag.settleBack() }
     val scroll = rememberScrollState()
@@ -153,8 +157,15 @@ private fun SheetCard(
                     }
                 }
             }
-            // 竖着拖都先到下面的滚动，内容不用滚时也一样；它用不完的转给 drag
+            // 手指竖着拖都先到下面的滚动，内容不用滚时也一样；它用不完的转给 drag
             .nestedScroll(drag)
+            // 滚动不认鼠标，鼠标拖的到这里来
+            .draggable(
+                state = rememberDraggableState { delta -> drag.dragBy(delta) },
+                orientation = Orientation.Vertical,
+                interactionSource = dragEnd,
+                onDragStopped = { velocity -> if (dragEnd.cancelled) drag.settleBack() else drag.release(velocity) },
+            )
             .semantics { paneTitle = title }
             // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画
             .scrollEdgeFade(scroll, colors.inkFill)
