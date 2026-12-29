@@ -484,7 +484,7 @@ private fun specs(item: SensorListItem): List<Pair<String, String>> {
         }
     }
     val fastest = info.nominalRateHz?.let { DetailFormat.rate(it) }
-    val slowest = extras?.maxDelayMicros?.takeIf { it > 0 }?.let { DetailFormat.rate(1_000_000f / it) }
+    val slowest = extras?.maxDelayMicros?.takeIf { it > 0 }?.let { DetailFormat.rate(1_000_000f / it)?.removeSuffix(".0") }
     return listOf(
         stringResource(R.string.sensorlist_detail_vendor) to e.vendor.ifBlank { missing },
         stringResource(R.string.sensorlist_detail_kind) to
