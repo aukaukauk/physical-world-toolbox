@@ -4,6 +4,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -116,26 +117,26 @@ class PageLayersTest {
         bar = Rect(0f, card.center.y, layers.root.width, card.bottom + 50f).takeIf { !it.overlaps(other) }
             ?: Rect(card.left, card.top, card.right, card.bottom)
         push("home")
-        assertNull(layers.underBar("home"))
+        assertFalse(layers.hasUnderBar("home"))
         // 不压着的卡片、横滑的页：栏不动
         for (id in listOf("sound", "settings")) {
             push(id)
-            play(80) { assertNull(layers.underBar("home")) }
+            play(80) { assertFalse(layers.hasUnderBar("home")) }
             pop()
-            play(700) { assertNull(layers.underBar("home")) }
+            play(700) { assertFalse(layers.hasUnderBar("home")) }
         }
         for (openFor in listOf(40, 700)) {
             push("light")
             val going = ArrayList<Float>()
-            play(openFor) { if (layers.underBar("home") != null) going += layers.barAlpha("home") }
+            play(openFor) { if (layers.hasUnderBar("home")) going += layers.barAlpha("home") }
             assertEquals(going.sortedDescending(), going)
             if (openFor > 100) assertEquals(0f, going.last(), 0f)
             pop()
             val back = ArrayList<Float>()
-            play(700) { if (layers.underBar("home") != null) back += layers.barAlpha("home") }
+            play(700) { if (layers.hasUnderBar("home")) back += layers.barAlpha("home") }
             // 收回走完的前一帧几乎全露出来了，换回原位画时看不出
             assertTrue("${back.last()}", back.last() > 0.97f)
-            assertNull(layers.underBar("home"))
+            assertFalse(layers.hasUnderBar("home"))
         }
     }
 

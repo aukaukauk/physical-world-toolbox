@@ -213,15 +213,15 @@ internal object PageOpening {
 }
 
 /**
- * 一页底部的浮动栏（首页的导航栏）在转场里怎么让开。平时它就在页里，动着的页从它上面过，什么都不用做；
- * 只有从被它压住的卡片打开、往那里收回的页，最后要落到它下面：这时栏画在那页的上面，原地淡出，收回到末尾再淡入。
- * 跟着那页打开的程度走，不另外计时，中途掉头也接得上。
+ * 一页底部的浮动栏（首页的导航栏）在转场里怎么让开。它一直在页里原样画着，动着的页从它上面盖过去；
+ * 只有从被它压住的卡片打开、往那里收回的页，最后要落到它下面：这时在那页的框里再叠一份栏，打开时淡掉，收回到末尾再淡出来。
+ * 栏本身不变透明，不然底下那排卡片会透上来闪一下。跟着那页打开的程度走，不另外计时，中途掉头也接得上。
  */
 internal object PageBarFade {
-    /** 那页打开到这个程度时，栏刚好全部淡掉。 */
+    /** 那页打开到这个程度时，叠的那份刚好全部淡掉。 */
     const val GONE_AT = 0.35f
 
-    /** 栏的不透明度。 */
+    /** 叠的那份的不透明度。 */
     fun alpha(openness: Float): Float = 1f - (openness / GONE_AT).coerceIn(0f, 1f)
 }
 
@@ -268,11 +268,11 @@ internal class PageLayers(
         for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
     }
 
-    /** [pageId] 这一页的浮动栏要画在哪一页的上面：最后打开的、来自被它压着的卡片的那页。没有时为 null，栏在原位照常画。 */
-    fun underBar(pageId: String): PageLayer? =
-        _all.lastOrNull { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.underBar }
+    /** 正有页从被 [pageId] 这一页的浮动栏压着的卡片展开、或往那里收回，见 [PageBarFade]。 */
+    fun hasUnderBar(pageId: String): Boolean =
+        _all.any { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.underBar }
 
-    /** 这时栏的不透明度，按这样的页里打开得最多的算。 */
+    /** 叠在这样的页上的那份栏的不透明度，按打开得最多的那页算（几页共用一张图）。 */
     fun barAlpha(pageId: String): Float {
         var open = 0f
         forEachMovingOn(pageId) { if (it.move == PageMove.CARD && it.underBar) open = maxOf(open, it.openness(root)) }
