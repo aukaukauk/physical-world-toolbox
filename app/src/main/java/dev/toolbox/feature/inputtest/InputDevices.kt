@@ -12,7 +12,7 @@ import dev.toolbox.core.input.ExternalInputTap
 import kotlin.math.roundToInt
 
 /**
- * 系统的输入设备 → [InputDeviceInfo]，以及震动。这一页里和系统版本有关的判断都在这个文件。
+ * 系统的输入设备 → [InputDeviceInfo]，以及振动。这一页里和系统版本有关的判断都在这个文件。
  *
  * 只列外接（`isExternal`，API 29 起有，正好是最低版本）、不是虚拟设备的手柄和字母键盘（[deviceKind]）。
  */
@@ -23,7 +23,7 @@ internal object InputDevices {
         return manager.inputDeviceIds.asList().mapNotNull { id -> InputDevice.getDevice(id)?.let(::info) }
     }
 
-    /** 让这台手柄震 300 毫秒。设备没有马达、系统不支持、中途出错都当没有，不报错。 */
+    /** 让这台手柄振 300 毫秒。设备没有马达、系统不支持、中途出错都当没有，不报错。 */
     fun vibrate(deviceId: Int) {
         runCatching {
             val device = InputDevice.getDevice(deviceId) ?: return

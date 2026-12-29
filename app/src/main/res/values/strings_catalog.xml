@@ -334,5 +334,5 @@
     <string name="tool_sensor_list">传感器列表</string>
     <string name="tool_sensor_list_blurb">全部传感器与参数</string>
     <string name="tool_input_test">手柄与键盘</string>
-    <string name="tool_input_test_blurb">摇杆按键与震动</string>
+    <string name="tool_input_test_blurb">摇杆按键与振动</string>
 </resources>

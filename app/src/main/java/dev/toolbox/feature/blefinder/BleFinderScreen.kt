@@ -399,7 +399,7 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
     }
     val modeTitle = stringResource(R.string.blefinder_mode_title)
     SegmentedToggle(
-        labels = stringArrayResource(R.array.blefinder_modes).toList(),
+        labels = stringArrayResource(R.array.ui_output_kinds).toList(),
         selectedIndex = state.mode.ordinal,
         onSelect = { actions.onMode(FinderMode.entries[it]) },
         modifier = Modifier.semantics { contentDescription = modeTitle },

@@ -41,11 +41,6 @@
     <string name="blefinder_trend_settling">保持不动</string>
     <string name="blefinder_best">本次最强</string>
     <string name="blefinder_mode_title">提示方式</string>
-    <string-array name="blefinder_modes">
-        <item>声音和振动</item>
-        <item>只振动</item>
-        <item>只声音</item>
-    </string-array>
     <string name="blefinder_lost">设备可能已关机、连接其他设备或更换地址，可点击「更换设备」重新选\u2060择。</string>
     <string name="blefinder_candidate">附近有一台特征相同的设备：%1$s（…%2$s，%3$s dBm）。</string>
     <string name="blefinder_candidate_button">可能已更换地址，改为寻找这\u2060台</string>

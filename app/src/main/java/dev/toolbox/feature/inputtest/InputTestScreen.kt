@@ -309,7 +309,7 @@ private fun BottomBar(slot: InputSlot, state: State<InputTestUiState>, actions: 
     val measuring by rememberStructure(state) { state.value.restMeasuring }
     val hasVibrator by rememberStructure(state) { state.value.selected?.hasVibrator == true }
     val hasSticks by rememberStructure(state) { state.value.pad?.layout?.hasSticks == true }
-    // 同一个调用点：「震动」出现、消失时主按钮的宽度才会过渡
+    // 同一个调用点：「振动」出现、消失时主按钮的宽度才会过渡
     val secondary: (@Composable () -> Unit)? = if (slot == InputSlot.GAMEPAD) {
         {
             SecondaryActionButton(
