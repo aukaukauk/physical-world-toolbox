@@ -13,7 +13,7 @@ data class CurveWindow(val low: Int, val high: Int) {
 }
 
 /**
- * 音高曲线和统计的纯计算：纵轴、刻度、两段参考范围、百分位和格式化。单元测试覆盖。
+ * 音高曲线的纯计算：纵轴、刻度和两段参考范围。单元测试覆盖。
  *
  * 两条参考带是成年人说话基频常被引用的两段范围（低的一段约 85–180 Hz，高的一段约 165–255 Hz），
  * 中间 165–180 Hz 重叠。界面上只画成纵轴旁边的两根竖条，不写它们代表谁。
@@ -23,16 +23,6 @@ object CurveMath {
     const val LOW_BAND_TO_HZ = 180.0
     const val HIGH_BAND_FROM_HZ = 165.0
     const val HIGH_BAND_TO_HZ = 255.0
-
-    /** 统计用最近多少秒的有声帧。 */
-    const val STATS_SECONDS = 60.0
-
-    /** 攒够这么多秒的有声帧才给统计值。 */
-    const val MIN_STATS_SECONDS = 0.5
-
-    /** 常用范围取有声帧的第几个百分位到第几个。 */
-    const val RANGE_LOW_PERCENTILE = 0.1
-    const val RANGE_HIGH_PERCENTILE = 0.9
 
     /** 纵轴分几格，格线之间标数字。 */
     const val DIVISIONS = 5
@@ -81,19 +71,4 @@ object CurveMath {
 
     /** 纵轴上标数字的频率，从低到高：上下两边之间的格线。 */
     fun marks(window: CurveWindow): List<Int> = (1 until DIVISIONS).map { window.low + it * window.stepHz }
-
-    /** 排好序的 [sorted] 的第 [p]（0..1）个百分位，相邻两个之间线性插值。 */
-    fun percentile(sorted: DoubleArray, p: Double, size: Int = sorted.size): Double {
-        require(size > 0)
-        val position = p.coerceIn(0.0, 1.0) * (size - 1)
-        val below = position.toInt()
-        val above = minOf(below + 1, size - 1)
-        val t = position - below
-        return sorted[below] * (1 - t) + sorted[above] * t
-    }
-
-    fun formatHz(hz: Double): String = hz.roundToInt().toString()
-
-    /** 「142–196」：两头都取整，中间是短横线（U+2013）。 */
-    fun formatRange(lowHz: Double, highHz: Double): String = "${lowHz.roundToInt()}–${highHz.roundToInt()}"
 }

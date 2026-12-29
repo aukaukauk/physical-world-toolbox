@@ -40,9 +40,8 @@ enum class PitchView { DEVIATION, CURVE }
  * @property reading 当前（或暂停那一刻）的读数；没有时为 null。
  * @property status 没有读数时该说什么。
  * @property traced 最近 10 秒的曲线里有没有点，[window] 是曲线的纵轴。
- * @property stats 中位数和常用范围；有声时长不够时为 null。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
- * @property paused 暂停了：麦克风关掉，读数、曲线和统计停在暂停那一刻。
+ * @property paused 暂停了：麦克风关掉，读数和曲线停在暂停那一刻。
  */
 data class PitchUiState(
     val view: PitchView = PitchView.DEVIATION,
@@ -51,27 +50,26 @@ data class PitchUiState(
     val status: PitchStatus = PitchStatus.WAITING,
     val traced: Boolean = false,
     val window: CurveWindow = CurveWindow.SPEECH,
-    val stats: PitchStats? = null,
     val failure: MicFailure? = null,
     val paused: Boolean = false,
 ) {
     val referenceHz: Int get() = PitchMath.REFERENCE_OPTIONS_HZ[referenceIndex]
 
     /** 有没有可以清掉的东西。 */
-    val hasData: Boolean get() = stats != null || (paused && reading != null) || traced
+    val hasData: Boolean get() = (paused && reading != null) || traced
 }
 
-/** 分析线程交给界面的一份：此刻的读数（刚开始时为 null），和到此刻为止的曲线、统计。 */
+/** 分析线程交给界面的一份：此刻的读数（刚开始时为 null），和到此刻为止的曲线。 */
 internal class PitchUpdate(val output: PitchOutput?, val history: PitchHistorySnapshot)
 
 /**
  * 音高。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）估计一次基频（[PitchAnalyzer]），
- * 同一份估计交给两边：[PitchTracker] 平滑、防跳，出音名和频率；[PitchHistory] 不平滑，出曲线和统计。
+ * 同一份估计交给两边：[PitchTracker] 平滑、防跳，出音名和频率；[PitchHistory] 不平滑，出曲线。
  * 从收采样到拼出界面状态都排在麦克风分帧的那一条上（[MicrophoneSource.frameDispatcher]），一口气做完；内容和上一帧一样
  * （安静、没有明确音高）就到此为止，不叫醒主线程。
  *
- * 暂停时不再订阅麦克风（麦克风随之关闭），读数、曲线留在原处；继续时读数从头来，曲线接着画、统计接着算。
- * 「清空」清掉曲线和统计，暂停着的读数也一起清掉。
+ * 暂停时不再订阅麦克风（麦克风随之关闭），读数、曲线留在原处；继续时读数从头来，曲线接着画。
+ * 「清空」清掉曲线，暂停着的读数也一起清掉。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PitchViewModel(
@@ -85,7 +83,7 @@ class PitchViewModel(
     private val view = MutableStateFlow(options.choice(OptionKey.VIEW, PitchView.DEVIATION))
     private val clears = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    /** 曲线和统计。分析线程和「清空」都会碰它，进出都先锁住，见 [withHistory]。 */
+    /** 曲线。分析线程和「清空」都会碰它，进出都先锁住，见 [withHistory]。 */
     private val history = PitchHistory()
 
     private val latestCurve = MutableStateFlow(PitchCurve.EMPTY)
@@ -152,7 +150,7 @@ class PitchViewModel(
         return PitchUpdate(output, withHistory { snapshot() })
     }
 
-    /** 锁住曲线和统计取一份，曲线也在锁里交出去：分析和「清空」撞在一起时，[curve] 不会倒回清空前的样子。 */
+    /** 锁住曲线取一份，曲线也在锁里交出去：分析和「清空」撞在一起时，[curve] 不会倒回清空前的样子。 */
     private inline fun withHistory(take: PitchHistory.() -> PitchHistorySnapshot): PitchHistorySnapshot =
         synchronized(history) { history.take().also { latestCurve.value = it.curve } }
 
@@ -205,7 +203,6 @@ internal class PitchStateReducer {
             status = fresh?.status ?: PitchStatus.WAITING,
             traced = update.history.curve.traced,
             window = update.history.window,
-            stats = update.history.stats,
         )
     }
 }

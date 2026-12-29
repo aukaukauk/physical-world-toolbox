@@ -1,7 +1,6 @@
 package dev.toolbox.feature.pitch
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -51,6 +48,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GlidePace
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
@@ -80,7 +78,6 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.sin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 
 /** 音高页入口。签名固定，导航图直接调用。 */
 @Composable
@@ -118,7 +115,7 @@ class PitchActions(
     val onClear: () -> Unit = {},
 )
 
-/** 决定版式的那几样，变了才重组；有声音时每帧都变的读数、统计不在里面。 */
+/** 决定版式的那几样，变了才重组；有声音时每帧都变的读数不在里面。 */
 private data class PitchLayout(
     val view: PitchView,
     val referenceIndex: Int,
@@ -130,7 +127,7 @@ private data class PitchLayout(
 }
 
 /**
- * 音高页面（无状态）：主读数区上面总是音名和频率，下面按「偏差 / 曲线」换图；再下面两格读数跟着换，最后是参考音。
+ * 音高页面（无状态）：主读数区上面总是音名和频率，下面按「偏差 / 曲线」换图；看偏差时再下面有两格读数，最后是参考音。
  *
  * @param state 读数在写数字的地方才读，页面本身只看 [PitchLayout]。
  * @param curve 最近 10 秒的曲线，只有看着「曲线」时才收。
@@ -205,12 +202,18 @@ fun PitchScreen(
                 PanelSlot.Reading -> PitchPanel(state, layout.view, curve)
             }
         }
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.pitch_views).toList(),
-            selectedIndex = layout.view.ordinal,
-            onSelect = { actions.onView(PitchView.entries[it]) },
-        )
-        StatTiles(state, layout.view)
+        // 偏差和清晰度只在看偏差时有，换图时连同间距一起展开、收起
+        FollowedBy(
+            value = Unit.takeIf { layout.view == PitchView.DEVIATION },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                SegmentedToggle(
+                    labels = stringArrayResource(R.array.pitch_views).toList(),
+                    selectedIndex = layout.view.ordinal,
+                    onSelect = { actions.onView(PitchView.entries[it]) },
+                )
+            },
+        ) { DeviationTiles(state) }
         SubOptionCard(
             options = SubOptions(
                 key = "reference",
@@ -224,43 +227,23 @@ fun PitchScreen(
     }
 }
 
-/** 两格读数：看偏差时是偏差和清晰度，看曲线时是中位数和常用范围。 */
+/** 看偏差时的两格读数：偏差和清晰度。 */
 @Composable
-private fun StatTiles(state: State<PitchUiState>, view: PitchView) {
-    val motion = ToolboxTheme.motion
+private fun DeviationTiles(state: State<PitchUiState>) {
     val midi by rememberStructure(state) { state.value.reading?.midi }
     // 音名当时就换，偏差是相对它说的，也得当时换（换一个 lambda 就不等节奏）；还是同一个音时照旧放慢
     val cents = remember(state, midi) { { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } } }
-    AnimatedContent(targetState = view, transitionSpec = { motion.contentSwap() }, label = "pitch-tiles") { shown ->
-        ReadingCardRow {
-            when (shown) {
-                PitchView.DEVIATION -> {
-                    ReadingTile(
-                        label = stringResource(R.string.pitch_deviation),
-                        value = cents,
-                        unit = stringResource(R.string.pitch_cents_axis_label),
-                    )
-                    ReadingTile(
-                        label = stringResource(R.string.pitch_clarity),
-                        value = { state.value.reading?.let { PitchMath.formatClarity(it.clarity) } },
-                        unit = null,
-                    )
-                }
-                PitchView.CURVE -> {
-                    val unit = stringResource(R.string.pitch_hz_unit)
-                    ReadingTile(
-                        label = stringResource(R.string.pitch_median),
-                        value = { state.value.stats?.let { CurveMath.formatHz(it.medianHz) } },
-                        unit = unit,
-                    )
-                    ReadingTile(
-                        label = stringResource(R.string.pitch_usual_range),
-                        value = { state.value.stats?.let { CurveMath.formatRange(it.lowHz, it.highHz) } },
-                        unit = unit,
-                    )
-                }
-            }
-        }
+    ReadingCardRow {
+        ReadingTile(
+            label = stringResource(R.string.pitch_deviation),
+            value = cents,
+            unit = stringResource(R.string.pitch_cents_axis_label),
+        )
+        ReadingTile(
+            label = stringResource(R.string.pitch_clarity),
+            value = { state.value.reading?.let { PitchMath.formatClarity(it.clarity) } },
+            unit = null,
+        )
     }
 }
 
@@ -289,16 +272,7 @@ private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: State
                         state = state,
                         curve = curve,
                         modifier = Modifier.fillMaxSize().spoken {
-                            val stats = state.value.stats
-                            if (stats != null) {
-                                resources.getString(
-                                    R.string.pitch_curve_description,
-                                    CurveMath.formatHz(stats.medianHz),
-                                    CurveMath.formatRange(stats.lowHz, stats.highHz),
-                                )
-                            } else {
-                                resources.getString(R.string.pitch_curve_description_empty)
-                            }
+                            resources.getString(if (state.value.traced) R.string.pitch_curve_description else R.string.pitch_curve_description_empty)
                         },
                     )
                 }
@@ -524,7 +498,6 @@ private val speaking = PitchUiState(
     reading = PitchReading(frequencyHz = 180.0, midi = 54, cents = -47.0, centsShown = -47, clarity = 0.93f),
     status = PitchStatus.PITCHED,
     traced = true,
-    stats = PitchStats(medianHz = 171.4, lowHz = 148.2, highHz = 197.6, voicedSeconds = 23.0),
 )
 
 @Composable
@@ -551,7 +524,6 @@ private fun PitchMelodyPreview() = PitchPreview(
         status = PitchStatus.PITCHED,
         traced = true,
         window = CurveMath.window(melody.values, CurveWindow.SPEECH),
-        stats = PitchStats(medianHz = 442.0, lowHz = 392.0, highHz = 587.0, voicedSeconds = 8.6),
     ),
     melody,
 )

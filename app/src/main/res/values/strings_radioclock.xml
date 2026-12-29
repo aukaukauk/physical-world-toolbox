@@ -46,15 +46,11 @@
         <item>方波</item>
     </string-array>
 
-    <string name="radioclock_source_title">时间来源</string>
-    <string name="radioclock_source_system">系统时钟，可能差一两秒。</string>
-    <string name="radioclock_source_network">系统上次联网对到的时间，一般差不到 1&#160;秒。</string>
-    <string name="radioclock_source_satellite">卫星时间，误差约 0.2&#160;秒以&#8288;内。</string>
     <string name="radioclock_compare_system">系统时钟</string>
     <string name="radioclock_compare_network">系统上次联网对到的时间</string>
-    <string name="radioclock_satellite_faster">比%1$s快 %2$s&#160;秒。</string>
-    <string name="radioclock_satellite_slower">比%1$s慢 %2$s&#160;秒。</string>
-    <string name="radioclock_satellite_same">与%1$s一致。</string>
+    <string name="radioclock_satellite_faster">已改用卫星时间，比%1$s快 %2$s&#160;秒。</string>
+    <string name="radioclock_satellite_slower">已改用卫星时间，比%1$s慢 %2$s&#160;秒。</string>
+    <string name="radioclock_satellite_same">已改用卫星时间，与%1$s一致。</string>
     <string name="radioclock_satellite_rejected">卫星时间与%1$s相差 %2$s&#160;秒，结果异常，未采&#8288;用。</string>
     <string name="radioclock_satellite_waiting">正在等待卫星定位（最长 90&#160;秒），室外或窗边更快…</string>
     <string name="radioclock_satellite_timeout">90&#160;秒内未获得卫星定位，沿用原时间。请在窗边或室外重&#8288;试。</string>
