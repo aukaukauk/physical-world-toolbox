@@ -23,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -184,9 +183,9 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
                 role = Role.Checkbox
                 toggleableState = ToggleableState(on)
             }
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
-            .border(2.5.dp, outline, ToolboxTheme.shapes.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
+            // 没选中时描边是全透明的，不挂它，每一格少画一张蒙版（同记录列表的行）
+            .then(if (outline.alpha > 0f) Modifier.border(2.5.dp, outline, ToolboxTheme.shapes.card) else Modifier)
             .heightIn(min = 64.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -195,8 +194,7 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
         Box(
             Modifier
                 .size(38.dp)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(source.category.color.container),
+                .background(source.category.color.container, ToolboxTheme.shapes.pill),
             contentAlignment = Alignment.Center,
         ) {
             Icon(source.icon.icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))

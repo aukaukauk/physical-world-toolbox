@@ -2,10 +2,15 @@ package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.catalog.TofSample
 import dev.toolbox.core.catalog.TofValues
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * 逐条吃读数：挑出可信的，记住最近一次可信读数的时刻和测到过的最短距离。
- * 读数在后台线程上来，「重测最短」和取状态在主线程上，所以方法都加锁。
+ * 读数和取状态在传感器线程上，「重测最短」和锁定在主线程上，所以方法都加锁。
  */
 class LaserTracker {
     private var lastReliableNanos: Long? = null
@@ -51,6 +56,14 @@ class LaserTracker {
         else -> LaserSignal.WAITING
     }
 
+    /**
+     * [since] 时重新打开了传感器，到 [nanos] 还在等第一条可信的读数。和 [signal] 一样最多等 [TofValues.HOLD_NANOS]，
+     * 再久就算测不到了。
+     */
+    @Synchronized
+    fun awaitingAfter(since: Long, nanos: Long): Boolean =
+        lastReliableNanos.let { it == null || it < since } && nanos - since <= TofValues.HOLD_NANOS
+
     @Synchronized
     fun resetShortest() {
         shortest = null
@@ -59,6 +72,22 @@ class LaserTracker {
 
     private fun Long?.within(nanos: Long): Boolean = this != null && nanos - this <= TofValues.HOLD_NANOS
 }
+
+/**
+ * 锁定解除满 [TofValues.HOLD_NANOS] 以后换成 null。平时由新读数触发重新判断；重新打开的传感器要是一条读数都不来，
+ * 就靠这一下，不然锁定时的距离会一直当成现在的写着。
+ *
+ * @param releasedAt 解除的时刻；还锁定着为 null。
+ * @param now 和 [releasedAt] 同一个时钟。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T : Any> Flow<T?>.droppedAfterRelease(now: () -> Long = System::nanoTime, releasedAt: (T) -> Long?): Flow<T?> =
+    transformLatest { hold ->
+        emit(hold)
+        val released = hold?.let(releasedAt) ?: return@transformLatest
+        delay((released + TofValues.HOLD_NANOS - now()).nanoseconds)
+        emit(null)
+    }
 
 /** 现在有没有读数。 */
 enum class LaserSignal {

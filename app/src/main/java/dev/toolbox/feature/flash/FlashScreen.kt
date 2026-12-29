@@ -13,7 +13,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,8 +45,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -59,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -91,7 +90,6 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
@@ -106,9 +104,11 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
@@ -259,7 +259,7 @@ fun FlashScreen(
             }
         },
     ) {
-        InstrumentPanel(containerColor = category.container, contentPadding = PaddingValues()) {
+        FlashPanel {
             FollowedBy(
                 value = state.trouble,
                 gap = 0.dp,
@@ -320,6 +320,29 @@ fun FlashScreen(
             }
         }
     }
+}
+
+/**
+ * 主读数区。刻度和放不下的电码要一直伸到左右两边，得收在圆角里。按平滑圆角裁的话，里面每动一下、外面整屏每闪一下，
+ * 都要重做一张和面板一样大的蒙版；所以里面按方的裁，再用页面底色把四个角盖圆（[SmoothCornerCovers]），看起来一样。
+ */
+@Composable
+private fun FlashPanel(content: @Composable () -> Unit) {
+    val container = Category.LIGHT_COLOR.color.container
+    val outside = ToolboxTheme.colors.background
+    val shape = ToolboxTheme.shapes.panel
+    val corners = remember { SmoothCornerCovers() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .drawWithContent {
+                clipRect {
+                    drawRect(container)
+                    this@drawWithContent.drawContent()
+                }
+                corners.draw(this, shape, outside)
+            },
+    ) { content() }
 }
 
 /** 频闪的两个读数：现在的光源最快能闪多少，和一个周期多长。 */
@@ -384,8 +407,7 @@ private fun MorseField(text: String, focus: FocusRequester, onText: (String) -> 
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.card)
+                    .background(colors.card, ToolboxTheme.shapes.card)
                     .heightIn(min = FieldHeight)
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -504,7 +526,7 @@ private fun ScreenFlash(running: Boolean, lit: () -> Boolean, onStop: () -> Unit
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(if (lit()) Color.White else Color.Black) }
+            .liveDraw(bleed = 0.dp) { drawRect(if (lit()) Color.White else Color.Black) }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -525,8 +547,7 @@ private fun ScreenFlash(running: Boolean, lit: () -> Boolean, onStop: () -> Unit
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(bottom = 24.dp)
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(colors.inkFill)
+                    .background(colors.inkFill, ToolboxTheme.shapes.pill)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }

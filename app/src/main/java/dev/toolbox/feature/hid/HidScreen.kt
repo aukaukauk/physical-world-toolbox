@@ -42,7 +42,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -108,6 +107,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -132,7 +132,10 @@ fun HidRoute(nav: AppNavigator) {
             store = PreferencesTouchpadStore(app),
         )
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val live = vm.state.collectAsStateWithLifecycle()
+    // 键入时发出去几个字、脚本做到第几行，快的时候一秒变几十次，只有按钮上的数字和脚本那张纸要跟着变：
+    // 别处拿到的状态里没有这两个数，只知道脚本在不在跑
+    val state by rememberStructure(live) { live.value.run { copy(typingSent = 0, scriptLine = scriptLine?.let { 0 }) } }
     val library = appViewModel(key = "hid-scripts") {
         val app = context.applicationContext
         ScriptsViewModel(FileScriptStore(File(app.filesDir, "hidscripts")), app.getString(R.string.hid_script_untitled))
@@ -230,6 +233,8 @@ fun HidRoute(nav: AppNavigator) {
             onExport = { name -> pickFile { exportPicker.launch("$name.txt") } },
             onDelete = library::deleteDraft,
         ),
+        typingSent = { live.value.typingSent },
+        scriptLine = { live.value.scriptLine },
     )
 }
 
@@ -274,6 +279,8 @@ class HidActions(
  * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明；没能开始的原因在读数区下面展开。用法、注意、限制都在说明卡里。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
+ * @param typingSent 键入时已经发出去几个字，由写它的按钮自己读。
+ * @param scriptLine 正在跑的脚本做到第几行（从 0 数），由按钮和脚本那张纸自己读；[state] 里的只用来看在不在跑。
  */
 @Composable
 fun HidScreen(
@@ -284,6 +291,8 @@ fun HidScreen(
     modifier: Modifier = Modifier,
     scripts: ScriptsUiState = ScriptsUiState(),
     scriptActions: ScriptActions = ScriptActions(),
+    typingSent: () -> Int = { state.typingSent },
+    scriptLine: () -> Int? = { state.scriptLine },
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
@@ -309,7 +318,7 @@ fun HidScreen(
         bottomBar = when {
             place == HidPlace.EDITOR -> ({ EditorBar(scriptActions) { sheet = ScriptSheet.MORE } })
             panel == HidPanel.UNSUPPORTED -> null
-            else -> ({ LinkBar(state, scripts, panel, permissionReady, actions, scriptActions) { sheet = ScriptSheet.ADD } })
+            else -> ({ LinkBar(state, scripts, panel, permissionReady, actions, scriptActions, scriptLine) { sheet = ScriptSheet.ADD } })
         },
         overlay = {
             InfoSheet(
@@ -356,7 +365,9 @@ fun HidScreen(
                         )
                     }
                     HidPlace.PAGE -> if (page != null) {
-                        TopPanel(state, scripts, panel, permission, actions) { PageStage(page, it, actions, scripts, scriptActions) }
+                        TopPanel(state, scripts, panel, permission, actions) {
+                            PageStage(page, it, actions, scripts, scriptActions, typingSent, scriptLine)
+                        }
                         if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, actions, scriptActions)
                     }
                     HidPlace.HOME -> {
@@ -381,6 +392,7 @@ private fun LinkBar(
     permissionReady: Boolean,
     actions: HidActions,
     scriptActions: ScriptActions,
+    scriptLine: () -> Int?,
     onAdd: () -> Unit,
 ) {
     val script = state.page == HidTab.SCRIPT && panel == HidPanel.MAIN
@@ -390,7 +402,7 @@ private fun LinkBar(
             if (panel == HidPanel.BLUETOOTH_OFF) {
                 PrimaryActionButton(stringResource(R.string.hid_open_settings), actions.onBluetoothSettings, Modifier.fillMaxWidth())
             } else if (script && state.link.connected) {
-                RunButton(lines, state.scriptLine, state.scriptWaiting, scriptActions)
+                RunButton(lines, state.scriptLine != null, scriptLine, state.scriptWaiting, scriptActions)
             } else {
                 // 选设备时单子盖在上面，按钮先不变
                 val stage = hidStage(state)
@@ -487,7 +499,15 @@ private fun HomeStage(state: HidUiState) {
 
 /** 一种用法的遥控器占的那块：没连上时是淡的、按不动；正在连、等新设备时换成那台电脑。鼠标页的高一些。 */
 @Composable
-private fun PageStage(page: HidTab, state: HidUiState, actions: HidActions, scripts: ScriptsUiState, scriptActions: ScriptActions) {
+private fun PageStage(
+    page: HidTab,
+    state: HidUiState,
+    actions: HidActions,
+    scripts: ScriptsUiState,
+    scriptActions: ScriptActions,
+    typingSent: () -> Int,
+    scriptLine: () -> Int?,
+) {
     val motion = ToolboxTheme.motion
     val spoken = stateText(state)
     val content: @Composable () -> Unit = {
@@ -509,8 +529,8 @@ private fun PageStage(page: HidTab, state: HidUiState, actions: HidActions, scri
                         HidTab.PRESENTER -> PresenterPad(actions, lit)
                         HidTab.MEDIA -> MediaPad(actions, lit)
                         HidTab.MOUSE -> Touchpad(actions.touchpad, lit, Modifier.padding(StageInset))
-                        HidTab.TYPING -> TypingArea(state, actions, lit)
-                        HidTab.SCRIPT -> ScriptArea(scripts, state.scriptLine, scriptActions)
+                        HidTab.TYPING -> TypingArea(state, typingSent, actions, lit)
+                        HidTab.SCRIPT -> ScriptArea(scripts, state.scriptLine != null, scriptLine, scriptActions)
                     }
                 }
             }
@@ -521,9 +541,13 @@ private fun PageStage(page: HidTab, state: HidUiState, actions: HidActions, scri
         liveRegion = LiveRegionMode.Polite
     }
     if (page == HidTab.MOUSE) {
-        InstrumentPanel(Category.WIRELESS.color.container, speaking, contentPadding = PaddingValues()) {
-            Box(Modifier.fillMaxWidth().height(MouseStageHeight)) { content() }
-        }
+        // 样子同主读数区。触摸板四边都离开圆角，只垫底色、不裁切：手指移动时这里每帧都在重画
+        Box(
+            speaking
+                .fillMaxWidth()
+                .background(Category.WIRELESS.color.container, ToolboxTheme.shapes.panel)
+                .height(MouseStageHeight),
+        ) { content() }
     } else {
         InstrumentStage(containerColor = Category.WIRELESS.color.container, modifier = speaking) { content() }
     }
@@ -610,12 +634,12 @@ private fun RoundPad(enabled: Boolean, center: PadKey, top: PadKey, bottom: PadK
         val core = pad * 0.4f
         val band = (pad - core) / 2
         val shift = (pad - band) / 2
-        Box(Modifier.size(pad).clip(CircleShape).background(colors.card))
+        Box(Modifier.size(pad).background(colors.card, CircleShape))
         PadButton(top, enabled, Modifier.offset(y = -shift).size(pad * 0.42f, band))
         PadButton(bottom, enabled, Modifier.offset(y = shift).size(pad * 0.42f, band))
         PadButton(left, enabled, Modifier.offset(x = -shift).size(band, pad * 0.42f))
         PadButton(right, enabled, Modifier.offset(x = shift).size(band, pad * 0.42f))
-        PadButton(center, enabled, Modifier.size(core), Modifier.clip(CircleShape).background(colors.inkFill))
+        PadButton(center, enabled, Modifier.size(core), Modifier.background(colors.inkFill, CircleShape))
     }
 }
 
@@ -732,18 +756,23 @@ private val WideKeyHeight = 68.dp
 
 /** 输入框占满方形，下面是发送；发送期间按钮上写进度。能发哪些字符写在说明卡里。 */
 @Composable
-private fun TypingArea(state: HidUiState, actions: HidActions, enabled: Boolean) {
-    val total = state.typingTotal
+private fun TypingArea(state: HidUiState, sent: () -> Int, actions: HidActions, enabled: Boolean) {
     Column(Modifier.fillMaxSize().padding(StageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TypingField(state.typingText, readOnly = state.typing || !enabled, onText = actions.onTypingText, modifier = Modifier.weight(1f))
-        PrimaryActionButton(
-            text = if (state.typing) stringResource(R.string.hid_typing_stop, state.typingSent, total) else stringResource(R.string.hid_typing_send),
-            onClick = actions.onToggleTyping,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled && (state.typing || total > 0),
-            textKey = state.typing,
-        )
+        TypingButton(state.typing, sent, state.typingTotal, enabled, actions.onToggleTyping)
     }
+}
+
+/** 「发送 ↔ 停止 5 / 13」。数字在这里读，发送时只重组这一个按钮。 */
+@Composable
+private fun TypingButton(typing: Boolean, sent: () -> Int, total: Int, enabled: Boolean, onToggle: () -> Unit) {
+    PrimaryActionButton(
+        text = if (typing) stringResource(R.string.hid_typing_stop, sent(), total) else stringResource(R.string.hid_typing_send),
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled && (typing || total > 0),
+        textKey = typing,
+    )
 }
 
 /** 要发的文字：多行，占满给它的地方，再长就在框里滚。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
@@ -760,8 +789,7 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
     Box(
         modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card),
+            .background(colors.card, ToolboxTheme.shapes.tile),
     ) {
         val inset = Modifier.padding(start = 20.dp, end = PasteClearWidth, top = 18.dp, bottom = 18.dp)
         if (field.text.isEmpty()) {

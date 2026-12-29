@@ -25,11 +25,29 @@ class NoiseEngineTest {
         /** 每个源噪声的标准差（以最低位为 1）；0 是死的。 */
         val sigma = NoiseSource.counted.associateWith { 6.0 }.toMutableMap()
 
+        /** 照页面的做法：引擎不要的源就停掉。数据还是照样生成，只是不送。 */
+        var onlyWanted = false
+
+        /** 接下来这么多帧麦克风是系统垫的零。 */
+        var micZeros = 0
+
+        val wanted: Set<NoiseSource> get() = engine.demand.value.sources
+
         init {
             engine.restart(0)
         }
 
         private fun noise(s: NoiseSource) = Math.round(random.nextGaussian() * sigma.getValue(s)).toInt()
+
+        private fun give(s: NoiseSource, input: NoiseInput) {
+            if (!onlyWanted || s in wanted) engine.accept(input, now)
+        }
+
+        private fun micFrame(): FloatArray {
+            val silent = micZeros > 0
+            if (silent) micZeros--
+            return FloatArray(960) { if (silent) 0f else noise(NoiseSource.MIC) / 32768f }
+        }
 
         /** 走 [millis] 毫秒，或者走到 [until] 成立。 */
         fun run(millis: Int, until: () -> Boolean = { false }) {
@@ -38,14 +56,14 @@ class NoiseEngineTest {
                 now += 1_000_000
                 ticks++
                 if (NoiseSource.MIC in sources && ticks % 20 == 0) {
-                    engine.accept(NoiseInput.Mic(FloatArray(960) { noise(NoiseSource.MIC) / 32768f }, now), now)
+                    give(NoiseSource.MIC, NoiseInput.Mic(micFrame(), now))
                 }
                 if (NoiseSource.CAMERA in sources && ticks % 33 == 0) {
-                    engine.accept(NoiseInput.Camera(ByteArray(64 * 64) { (120 + noise(NoiseSource.CAMERA)).toByte() }, now), now)
+                    give(NoiseSource.CAMERA, NoiseInput.Camera(ByteArray(64 * 64) { (120 + noise(NoiseSource.CAMERA)).toByte() }, now))
                 }
                 for (s in listOf(NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE, NoiseSource.MAGNETOMETER)) {
                     if (s in sources && ticks % 5 == 0) {
-                        engine.accept(NoiseInput.Sensor(s, FloatArray(3) { (1000 + noise(s)) * 0.0625f }, now), now)
+                        give(s, NoiseInput.Sensor(s, FloatArray(3) { (1000 + noise(s)) * 0.0625f }, now))
                     }
                 }
                 if (ticks % 100 == 0) engine.accept(NoiseInput.Tick, now)
@@ -199,6 +217,150 @@ class NoiseEngineTest {
         // 没来过读数的不算掺进去了
         assertFalse(NoiseSource.WIFI in r.mixed)
         assertFalse(NoiseSource.LIGHT in r.trusted)
+    }
+
+    @Test
+    fun `a source is asked for until its blocks are full and again after a draw`() {
+        val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC, *motion)
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC, *motion), p.wanted)
+        p.run(1_000)
+        // 相机和麦克风按下以前只攒一块，先满；运动传感器两块都是现在攒
+        assertEquals(motion.toSet(), p.wanted)
+        p.run(9_000)
+        assertEquals(NoiseDemand(emptySet(), gathering = false), p.engine.demand.value)
+
+        assertTrue(p.engine.draw(DrawRequest.Coin, p.now))
+        assertEquals(NoiseDemand(setOf(NoiseSource.CAMERA, NoiseSource.MIC, *motion), gathering = true), p.engine.demand.value)
+        p.run(1_500) { p.states.last().pending == null }
+        // 攒的都用掉了，全部重新攒
+        assertEquals(NoiseDemand(setOf(NoiseSource.CAMERA, NoiseSource.MIC, *motion), gathering = false), p.engine.demand.value)
+    }
+
+    @Test
+    fun `an extra source is asked for until its block is full`() {
+        val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC, NoiseSource.LIGHT)
+        // 每个数四个字节
+        val ints = NoiseParams.EXTRA_BLOCK_BYTES / 4
+        p.engine.accept(NoiseInput.Extra(NoiseSource.LIGHT, IntArray(ints - 1) { it }), p.now)
+        assertTrue(NoiseSource.LIGHT in p.wanted)
+        p.engine.accept(NoiseInput.Extra(NoiseSource.LIGHT, intArrayOf(7)), p.now)
+        assertFalse(NoiseSource.LIGHT in p.wanted)
+        assertTrue(NoiseSource.LIGHT in p.draw().first.mixed)
+        assertTrue(NoiseSource.LIGHT in p.wanted)
+    }
+
+    @Test
+    fun `a round with too few trusted sources starts over and asks again`() {
+        val p = Phone(NoiseSource.MIC, NoiseSource.CAMERA)
+        p.sigma[NoiseSource.CAMERA] = 0.0
+        p.onlyWanted = true
+        p.run(3_000)
+        // 相机一直不可信，只剩麦克风一个：不能停在这儿等
+        assertTrue(p.wanted.isNotEmpty())
+        p.sigma[NoiseSource.CAMERA] = 6.0
+        p.run(3_000)
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), p.engine.trustedNow())
+        assertEquals(emptySet<NoiseSource>(), p.wanted)
+    }
+
+    @Test
+    fun `switching a source off and on asks for it again`() {
+        val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
+        p.run(1_000)
+        assertEquals(emptySet<NoiseSource>(), p.wanted)
+        p.engine.resetSource(NoiseSource.MIC, p.now)
+        assertEquals(setOf(NoiseSource.MIC), p.wanted)
+    }
+
+    @Test
+    fun `leaving out what is not asked for gives the same result`() {
+        fun trace(onlyWanted: Boolean): FusionTrace {
+            val p = Phone(*motion, seed = 4)
+            p.onlyWanted = onlyWanted
+            p.run(12_000)
+            assertEquals(emptySet<NoiseSource>(), p.wanted)
+            return p.draw().first.trace!!
+        }
+        val everything = trace(onlyWanted = false)
+        val asked = trace(onlyWanted = true)
+        assertEquals(everything.stages, asked.stages)
+        assertEquals(everything.key, asked.key)
+    }
+
+    @Test
+    fun `camera and microphone that stopped are ready again within a draw`() {
+        val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC, *motion)
+        p.onlyWanted = true
+        p.run(12_000)
+        assertEquals(emptySet<NoiseSource>(), p.wanted)
+        // 重新打开的麦克风先有 100 毫秒的零
+        p.micZeros = 5
+        val (r, waited) = p.draw()
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC, *motion), r.trusted)
+        assertTrue("等了 $waited 毫秒", waited in 900..1_000)
+    }
+
+    /** 一条麦克风流水线：先攒满按下以前那一块，停两秒，按下，再打开，开头 [zeros] 帧是零。取走这一轮的块。 */
+    private fun reopenedMic(zeros: Int): Map<BlockSlot, ByteArray> {
+        val random = Random(8)
+        fun noise() = FloatArray(960) { Math.round(random.nextGaussian() * 6).toInt() / 32768f }
+        val mic = SourcePipeline(NoiseSource.MIC, 0f)
+        var now = 0L
+        fun frame(samples: FloatArray) {
+            now += 20_000_000
+            mic.acceptMic(samples, now)
+        }
+        mic.restart(0)
+        repeat(20) { frame(noise()) }
+        assertFalse(mic.wanting)
+        now += 2_000_000_000
+        mic.press()
+        repeat(zeros) { frame(FloatArray(960)) }
+        // 零和声音的交界在一帧中间
+        if (zeros > 0) frame(noise().also { it.fill(0f, 0, 300) })
+        repeat(20) { frame(noise()) }
+        return LinkedHashMap<BlockSlot, ByteArray>().also(mic::takeTo)
+    }
+
+    @Test
+    fun `zeros at the start of a reopened microphone do not cost its block`() {
+        val slots = BlockLayout.of(NoiseSource.MIC)
+        assertTrue(slots.last().afterPress)
+        assertEquals(slots.toSet(), reopenedMic(zeros = 0).keys)
+        assertEquals(slots.toSet(), reopenedMic(zeros = 5).keys)
+        // 半秒都是零就不是刚打开，是麦克风关着
+        assertEquals(setOf(slots.first()), reopenedMic(zeros = 25).keys)
+    }
+
+    @Test
+    fun `a camera frame from before a pause is not paired with one after it`() {
+        val p = Phone(NoiseSource.CAMERA)
+        val pair = 64L * 64
+        fun frame(millis: Long) {
+            p.now += millis * 1_000_000
+            p.engine.accept(NoiseInput.Camera(ByteArray(64 * 64) { 120 }, p.now), p.now)
+        }
+        frame(33)
+        frame(33)
+        assertEquals(pair, p.engine.symbols(NoiseSource.CAMERA))
+        frame(33)
+        // 停了一秒：手里那一帧不要了，从这一帧重新配对
+        frame(1_000)
+        assertEquals(pair, p.engine.symbols(NoiseSource.CAMERA))
+        frame(33)
+        assertEquals(2 * pair, p.engine.symbols(NoiseSource.CAMERA))
+    }
+
+    @Test
+    fun `a snapshot is replaced only when another source starts`() {
+        val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
+        val opened = p.engine.snapshots.value
+        assertEquals(emptySet<NoiseSource>(), opened.running)
+        p.run(100)
+        val both = p.engine.snapshots.value
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), both.running)
+        p.run(500)
+        assertTrue(both === p.engine.snapshots.value)
     }
 
     @Test

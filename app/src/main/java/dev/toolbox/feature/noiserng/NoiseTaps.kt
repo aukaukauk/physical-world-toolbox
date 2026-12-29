@@ -79,6 +79,12 @@ object NoiseParams {
     /** |样本| 到这个值当作削波，跳过不出符号。 */
     const val MIC_CLIP = 32767
 
+    /** 麦克风每 20 ms 一帧，隔了这么久才来，当它关过又打开。只是来晚了也没关系：开头不是零，什么也不会丢。 */
+    const val MIC_PAUSE_NANOS = 60_000_000L
+
+    /** 重新打开以后，最多等这么久让它出声。 */
+    const val MIC_WARM_NANOS = 300_000_000L
+
     /** 每个传感器先收这么多条读数识别量化步长。 */
     const val STEP_TRAINING = 128
 
@@ -128,6 +134,9 @@ object NoiseParams {
     /** 相机每帧取 64 × 64 个点。 */
     const val CAMERA_GRID = 64
 
+    /** 相机隔了这么久才来下一帧，当它停过；帧率再低也不会隔这么久。 */
+    const val CAMERA_PAUSE_NANOS = 500_000_000L
+
     /** 亮度到这两头就当作全黑、过曝，跳过。 */
     const val CAMERA_DARK = 2
     const val CAMERA_BRIGHT = 253
@@ -168,11 +177,14 @@ object NoiseParams {
 class MicTap {
     private var phase = 0
 
-    /** 对每个取到的样本调用 [sink]：符号（0..3）和样本的整数值（只用来认出全静音，调用方不要存）；削波的样本跳过。 */
-    fun tap(samples: FloatArray, sink: (symbol: Int, count: Int) -> Unit) {
-        for (x in samples) {
+    /**
+     * 从第 [from] 个样本起，对每个取到的样本调用 [sink]：符号（0..3）和样本的整数值（只用来认出全静音，调用方不要存）；
+     * 削波的样本跳过。
+     */
+    fun tap(samples: FloatArray, from: Int = 0, sink: (symbol: Int, count: Int) -> Unit) {
+        for (i in from until samples.size) {
             if (phase == 0) {
-                val s = toInt16(x)
+                val s = toInt16(samples[i])
                 if (s < NoiseParams.MIC_CLIP && s > -NoiseParams.MIC_CLIP) sink(symbolOf(s), s)
             }
             phase++
@@ -289,7 +301,8 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
         private set
 
     /** 识别完、全部轴都不变。 */
-    val frozen: Boolean get() = steps?.all { it == StepResult.Frozen } == true
+    var frozen = false
+        private set
 
     /** 对每个在用的轴调用 [sink]：通道（0 起）、这一位、计数（这一位就是它的奇偶，调用方不要存）。 */
     fun tap(values: FloatArray, sink: (lane: Int, bit: Int, count: Long) -> Unit) {
@@ -311,6 +324,7 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
                     frozenAt[i] = if (result[i] == StepResult.Frozen) training[i].maxBy { abs(it) } else 0.0
                 }
                 steps = result
+                frozen = result.all { it == StepResult.Frozen }
                 training.forEach { it.fill(0.0) }
             }
             return
@@ -330,6 +344,7 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
 
     private fun restartTraining() {
         steps = null
+        frozen = false
         trained = 0
         frozenAt.fill(0.0)
     }

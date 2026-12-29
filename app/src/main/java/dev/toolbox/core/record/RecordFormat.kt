@@ -1,5 +1,6 @@
 package dev.toolbox.core.record
 
+import dev.toolbox.core.fixed
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -43,7 +44,7 @@ object RecordFormat {
             value /= 1000.0
             unit++
         }
-        val text = if (value < 99.95) String.format(Locale.ROOT, "%.1f", value) else String.format(Locale.ROOT, "%.0f", value)
+        val text = if (value < 99.95) fixed(value, 1) else fixed(value, 0)
         return "$text ${units[unit]}"
     }
 

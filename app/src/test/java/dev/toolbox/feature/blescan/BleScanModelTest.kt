@@ -17,7 +17,9 @@ import dev.toolbox.feature.blescan.translate.FactValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.roundToInt
@@ -581,6 +583,75 @@ class BleScanModelTest {
         assertEquals(3, sensors.total)
         // 回到「全部」
         assertEquals(3, t.state(true, BleControls(), natural).rows.size)
+    }
+
+    // ── 记着认出来的东西 ──
+
+    @Test
+    fun `a device is recognised again only when its broadcast changes`() {
+        val known = BleIdentities()
+        val pods = device("00:00:00:00:3A:9F", null, -50f, ad = airPodsAd)
+        val first = known.of(pods)
+        assertEquals("AirPods Pro", first.name)
+        // 只是信号、时间变了：内容一样的广播不用重认，换了个对象也一样
+        assertSame(first, known.of(pods.copy(rssiDbm = -60f, lastSeenNanos = 11 * sec, advertising = airPodsAd.copy())))
+        // 名称、周期广播间隔、广播内容变了都要重认
+        val renamed = known.of(pods.copy(name = "耳机"))
+        assertNotSame(first, renamed)
+        val periodic = known.of(pods.copy(name = "耳机", periodicIntervalMillis = 100))
+        assertNotSame(renamed, periodic)
+        val other = pods.copy(advertising = BleAdData(manufacturerData = listOf(BleManufacturerData(0x0075, bytes(1)))))
+        assertEquals("Samsung", known.of(other).name)
+        assertEquals(1, known.size)
+    }
+
+    @Test
+    fun `a row keeps its object until something in it changes`() {
+        val known = BleIdentities()
+        val pods = device("00:00:00:00:3A:9F", null, -50f, ad = airPodsAd)
+        val row = known.row(pods)
+        assertEquals(bleRow(pods), row)
+        // 取整后的信号没变：还是同一个对象
+        assertSame(row, known.row(pods.copy(rssiDbm = -50.3f, lastSeenNanos = 11 * sec)))
+        // 信号、能不能连接变了：和重新写一行一样
+        val weaker = pods.copy(rssiDbm = -71f, connectable = false)
+        assertEquals(bleRow(weaker), known.row(weaker))
+        val renamed = weaker.copy(name = "耳机")
+        assertEquals(bleRow(renamed), known.row(renamed))
+    }
+
+    @Test
+    fun `devices that left are forgotten`() {
+        val known = BleIdentities()
+        all.forEach { known.row(it) }
+        assertEquals(all.size, known.size)
+        val row = known.row(tv)
+        known.retain(listOf(tv))
+        assertEquals(1, known.size)
+        assertSame(row, known.row(tv))
+        known.clear()
+        assertEquals(0, known.size)
+    }
+
+    @Test
+    fun `tracker hands out the same rows while nothing changed`() {
+        val t = BleScanTracker()
+        t.onSnapshot(snapshot(10 * sec, *all.toTypedArray()))
+        val before = t.state(true, BleControls(), natural).rows
+        // 一秒后只有电视的信号变了
+        t.onSnapshot(snapshot(11 * sec, *all.map { it.copy(lastSeenNanos = 11 * sec, rssiDbm = if (it == tv) -72f else it.rssiDbm) }.toTypedArray()))
+        val after = t.state(true, BleControls(), natural).rows
+        assertEquals(before.map { it.key }, after.map { it.key })
+        for ((old, new) in before.zip(after)) {
+            if (new.key == tv.address) assertEquals(-72, new.rssiDbm) else assertSame(old, new)
+        }
+    }
+
+    @Test
+    fun `sorting by name falls back to pinyin`() {
+        val t = BleScanTracker()
+        t.onSnapshot(snapshot(10 * sec, band, earbuds, device("00:00:00:00:00:01", "电视", -90f)))
+        assertEquals(listOf("电视", "耳机", "手环"), t.state(true, BleControls(sort = BleSort.NAME)).rows.map { it.name })
     }
 
     @Test

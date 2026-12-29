@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -31,8 +30,7 @@ import dev.toolbox.ui.theme.headingLineBreak
 @Composable
 fun Modifier.whiteTile(): Modifier = this
     .fillMaxWidth()
-    .clip(ToolboxTheme.shapes.tile)
-    .background(ToolboxTheme.colors.card)
+    .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
 
 /**
  * 小块：上面是名称，下面是读数和单位。两块一排放进 [ReadingCardRow]。
@@ -44,7 +42,7 @@ fun Modifier.whiteTile(): Modifier = this
 @Composable
 fun ReadingTile(
     label: String,
-    value: String?,
+    value: () -> String?,
     unit: String?,
     modifier: Modifier = Modifier,
     sentence: String? = null,
@@ -67,13 +65,24 @@ fun ReadingTile(
     }
 }
 
+/** 同上，[value] 是固定的，或者一秒最多变几次。 */
+@Composable
+fun ReadingTile(
+    label: String,
+    value: String?,
+    unit: String?,
+    modifier: Modifier = Modifier,
+    sentence: String? = null,
+    onClick: (() -> Unit)? = null,
+) = ReadingTile(label, { value }, unit, modifier, sentence, onClick)
+
 /**
- * 一个读数：没有时空着（等久了写「—」），有了淡入；数字跳动不过渡。
+ * 一个读数：没有（null）时空着（等久了写「—」），有了淡入；数字跳动不过渡，由写数字的控件自己读（[LiveReading]）。
  * [sentence] 不为 null 时写这一句话，占一样高，字号是数字的 [sentenceScale] 倍。
  */
 @Composable
 fun FadingReading(
-    value: String?,
+    value: () -> String?,
     unit: String?,
     style: TextStyle,
     unitStyle: TextStyle,
@@ -82,9 +91,16 @@ fun FadingReading(
     sentence: String? = null,
     sentenceScale: Float = SENTENCE_SCALE,
 ) {
-    val long = rememberLongWait(value == null)
-    val text = sentence ?: value ?: if (long) stringResource(R.string.value_missing) else ""
-    val kind = if (sentence != null) ReadingKind.SENTENCE else if (value != null) ReadingKind.NUMBER else ReadingKind.NONE
+    val reading = rememberLiveReading(null, value)
+    val absent = reading.absent
+    val long = rememberLongWait(absent)
+    val missing = stringResource(R.string.value_missing)
+    val kind = if (sentence != null) ReadingKind.SENTENCE else if (!absent) ReadingKind.NUMBER else ReadingKind.NONE
+    val text: () -> String = when (kind) {
+        ReadingKind.SENTENCE -> ({ sentence.orEmpty() })
+        ReadingKind.NUMBER -> reading.text
+        ReadingKind.NONE -> if (long) ({ missing }) else ShownReading.Blank.text
+    }
     // 等久了写上的「—」也淡入
     val swap = rememberValueSwap(
         key = kind to (kind == ReadingKind.NONE && long),
@@ -100,7 +116,7 @@ fun FadingReading(
         val min = if (height.isSpecified) with(density) { height.toDp() } else 0.dp
         Box(faded.heightIn(min = min), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = shown,
+                text = shown(),
                 style = ToolboxTheme.typography.pageTitle.copy(fontSize = (style.fontSize.value * sentenceScale).sp, lineHeight = style.lineHeight),
                 color = color,
                 maxLines = 1,
@@ -110,6 +126,19 @@ fun FadingReading(
         PlainHeroReading(value = shown, unit = shownUnit, style = style, unitStyle = unitStyle, color = color, modifier = faded)
     }
 }
+
+/** 同上，[value] 是固定的，或者一秒最多变几次。 */
+@Composable
+fun FadingReading(
+    value: String?,
+    unit: String?,
+    style: TextStyle,
+    unitStyle: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = ToolboxTheme.colors.ink,
+    sentence: String? = null,
+    sentenceScale: Float = SENTENCE_SCALE,
+) = FadingReading({ value }, unit, style, unitStyle, modifier, color, sentence, sentenceScale)
 
 private enum class ReadingKind { NONE, NUMBER, SENTENCE }
 

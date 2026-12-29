@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -89,6 +88,7 @@ import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.rememberGaugeGlide
@@ -104,16 +104,15 @@ fun HomeRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
-    // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）
+    // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）。录着的时候每秒变一次，由写它的那几处自己读，整页不跟着重组
     val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.live, it.background) }
-    val records by recordsVm.state.collectAsStateWithLifecycle()
+    val records = recordsVm.state.collectAsStateWithLifecycle()
 
-    // 要权限的数据源：只看有没有权限（回到前台时重查），首页从不申请
-    val microphone = rememberPermissionGate(AppPermission.MICROPHONE).state
-    val location = rememberPermissionGate(AppPermission.LOCATION_PRECISE).state
-    val activity = rememberPermissionGate(AppPermission.ACTIVITY_RECOGNITION).state
-    val allowed = listOf(microphone, location, activity).filter { it.isReady }.map { it.permission }.toSet()
-    LaunchedEffect(allowed) { vm.setAllowed(allowed) }
+    // 查权限要问好几次系统，只有「数据源」页签用得上，别的页签不查
+    if (state.tab == HomeTab.SOURCES) {
+        val allowed = allowedPermissions()
+        LaunchedEffect(allowed) { vm.setAllowed(allowed) }
+    }
 
     // 不在「工具」页签时，返回键先回到「工具」，再按才退出
     val backTarget = state.tab.backTarget()
@@ -122,7 +121,8 @@ fun HomeRoute(nav: AppNavigator) {
     // 多选时返回键先退出多选
     val context = LocalContext.current
     var deleting by rememberSaveable { mutableStateOf(false) }
-    val selecting = state.tab == HomeTab.RECORDS && records.selecting
+    val picking by rememberStructure(records) { records.value.selecting }
+    val selecting = state.tab == HomeTab.RECORDS && picking
     BackHandler(enabled = selecting) { recordsVm.clearSelection() }
 
     HomeScreen(
@@ -138,7 +138,7 @@ fun HomeRoute(nav: AppNavigator) {
         onSearch = nav::openSearch,
         onSettings = nav::openSettings,
         onEditTile = nav::openHomeTiles,
-        records = records,
+        records = { records.value },
         recordsActions = RecordsActions(
             onOpen = nav::openRecord,
             onToggle = recordsVm::toggle,
@@ -157,9 +157,10 @@ fun HomeRoute(nav: AppNavigator) {
             onStop = recordsVm::stop,
         ),
         overlay = {
+            val count by rememberStructure(records) { records.value.selected.size }
             DeleteSheet(
                 visible = deleting && selecting,
-                count = records.selected.size,
+                count = count,
                 onDelete = {
                     deleting = false
                     recordsVm.deleteSelected()
@@ -170,6 +171,15 @@ fun HomeRoute(nav: AppNavigator) {
     )
 }
 
+/** 要权限的数据源里现在能读的。只看有没有权限（回到前台时重查），首页从不申请。 */
+@Composable
+private fun allowedPermissions(): Set<AppPermission> {
+    val microphone = rememberPermissionGate(AppPermission.MICROPHONE).state
+    val location = rememberPermissionGate(AppPermission.LOCATION_PRECISE).state
+    val activity = rememberPermissionGate(AppPermission.ACTIVITY_RECOGNITION).state
+    return listOf(microphone, location, activity).filter { it.isReady }.map { it.permission }.toSet()
+}
+
 /**
  * 首页（新稿 HomeD / DataList）：大标题和右边的设置按钮，「工具」页签下面有一整行搜索入口，
  * 另两个页签的搜索是设置左边的圆按钮，
@@ -177,9 +187,9 @@ fun HomeRoute(nav: AppNavigator) {
  *
  * 整页是一个懒加载列表：「数据源」页签的格子在真机上可能有二三十个。
  *
- * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
+ * @param live 实时读数。传函数而不是值：由写数字、画仪表的地方自己读，标题、色块、列表不动。
  * @param onEditTile 长按第几格常用读数：去设置里换这一格。
- * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。
+ * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。传函数，同 [live]：只有那一页的列表跟着变。
  * @param overlay 盖在整页（连同导航栏）上面的卡片。
  */
 @Composable
@@ -193,15 +203,16 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onSettings: () -> Unit = {},
     onEditTile: (slot: Int) -> Unit = {},
-    records: RecordsUi = RecordsUi(),
+    records: () -> RecordsUi = { RecordsUi() },
     recordsActions: RecordsActions = RecordsActions(),
     overlay: @Composable () -> Unit = {},
 ) {
     val tab = state.tab
     // 每个页签一个滚动位置，切回来时停在原处
     val listStates = HomeTab.entries.map { rememberLazyListState() }
-    // 小仪表：读数一秒来十次，中间每帧往读数靠；不在这个页签、页面不可见时停
-    val glide = rememberGaugeGlide(running = tab == HomeTab.SOURCES) { live().sources }
+    // 小仪表：读数一秒来十次，中间每帧往读数靠，都走到了就停；不在这个页签、页面不可见时也停
+    val gauges = remember(state.sources) { state.sources.rows.associate { it.key to it.gauge } }
+    val glide = rememberGaugeGlide(running = tab == HomeTab.SOURCES, gauges = gauges) { live().sources }
 
     // 顶部状态栏那一条不放内容（列表在它下面收住，滚动时不压住时间和电量），收住的地方是柔和过渡、不是一条直线；
     // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
@@ -276,7 +287,7 @@ fun HomeScreen(
                     when (shown) {
                         HomeTab.TOOLS -> Unit
                         HomeTab.SOURCES -> sourcesTab(state.sources, live, glide, onSource, bodyMotion)
-                        HomeTab.RECORDS -> recordsTab(records, recordsActions, bodyMotion)
+                        HomeTab.RECORDS -> recordsTab(records(), recordsActions, bodyMotion)
                     }
                 }
             }
@@ -325,8 +336,7 @@ private fun SearchBar(onSearch: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onSearch)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.track)
+            .background(colors.track, ToolboxTheme.shapes.pill)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -392,7 +402,7 @@ private fun ToolsPage(
 /** 切换页签时的过渡：[header] 给标题和搜索入口，[body] 给正文。 */
 private class TabMotion(val header: Modifier, val body: Modifier)
 
-/** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。点一下打开对应的工具，长按去换读数。 */
+/** 三格常用读数。数字由卡片自己从 [live] 里读，读数变了这一排不重组。点一下打开对应的工具，长按去换读数。 */
 @Composable
 private fun LiveTiles(
     tiles: List<LiveTile>,
@@ -402,19 +412,19 @@ private fun LiveTiles(
     onEdit: (slot: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val values = live().tiles
     val missing = stringResource(R.string.value_missing)
     val editLabel = stringResource(R.string.home_tile_edit)
     ReadingCardRow(modifier) {
         tiles.forEachIndexed { i, tile ->
-            val value = values[tile]
             val tool = tile.tool
+            // 指南针那一格下面写的是方位，转到另一个方位才变；别的几格是单位，一直不变
+            val caption by rememberStructure(live, tile) { HomeFormat.liveCaption(tile, live().tiles[tile]) }
             // 电量和电池温度打开的是同一个工具：两格都在时只有前一格参加展开转场，同一页里不能有两个一样的键
             val shared = tool != null && tiles.indexOfFirst { it.tool == tool } == i
             ReadingCard(
                 label = stringResource(tile.label),
-                value = value?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
-                caption = stringResource(HomeFormat.liveCaption(tile, value)),
+                value = { live().tiles[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing },
+                caption = stringResource(caption),
                 onClick = { if (tool != null) onTool(tool) else onSource(SourceKey.Builtin(DataSourceId.MAGNETIC_FIELD)) },
                 onLongClick = { onEdit(i) },
                 onLongClickLabel = editLabel,
@@ -572,7 +582,7 @@ private fun HomeRecordsPreview() {
             state = previewState(HomeTab.RECORDS),
             live = { HomeLive() },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
-            records = RecordsUi(RecordsTabState.Ready(emptyList(), "0 B")),
+            records = { RecordsUi(RecordsTabState.Ready(emptyList(), "0 B")) },
         )
     }
 }

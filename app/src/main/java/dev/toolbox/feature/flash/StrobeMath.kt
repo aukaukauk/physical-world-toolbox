@@ -1,6 +1,6 @@
 package dev.toolbox.feature.flash
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -29,13 +29,13 @@ internal object StrobeMath {
     /** 「12.0」「24.17」：在 0.1 格点上写一位小数，否则两位。 */
     fun format(hz: Double): String {
         val onGrid = kotlin.math.abs(hz * GRID - (hz * GRID).roundToLong()) < 1e-6
-        return String.format(Locale.ROOT, if (onGrid) "%.1f" else "%.2f", hz)
+        return fixed(hz, if (onGrid) 1 else 2)
     }
 
     /** 周期的文字：1 s 以下写毫秒（整数），以上写秒（两位小数）。 */
     fun formatPeriod(hz: Double): String {
         val ms = 1000 / hz
-        return if (ms < 1000) "${ms.roundToInt()}\u00A0ms" else String.format(Locale.ROOT, "%.2f\u00A0s", ms / 1000)
+        return if (ms < 1000) "${ms.roundToInt()}\u00A0ms" else "${fixed(ms / 1000, 2)}\u00A0s"
     }
 
     /**

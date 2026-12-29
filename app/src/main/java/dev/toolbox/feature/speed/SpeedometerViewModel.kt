@@ -16,24 +16,24 @@ import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.update
  * @property speedMps 最近一次定位的水平速度；没有新鲜定位（还在搜索、信号丢了）或定位没给速度时为 null。
  * @property hasFix 收到过定位（区分「还在搜索」和「定位了但没给速度」）。
  * @property lostSeconds 多少秒没有新定位；还新鲜时为 0。
- * @property verticalMps 气压计算出的垂直速度（向上为正）；没有气压计或还没算出来时为 null。
+ * @property verticalMps 气压计算出的垂直速度（向上为正），写出来的那一位小数变了才换新的；没有气压计或还没算出来时为 null。
  */
 data class SpeedometerUiState(
     val gnssPresent: Boolean = true,
@@ -103,7 +103,7 @@ class SpeedometerViewModel(
         clock = SystemClock::elapsedRealtimeNanos,
     )
 
-    // 定位和每秒的空行在 combine 的两个上游协程里，可能同时跑：各用各的数组（录制器会复制）
+    // 定位和每秒的空行在 combine 的两个上游协程里：各用各的数组（录制器会复制）
     private val fixRow = DoubleArray(SpeedRecording.COLUMNS.size)
     private val emptyRow = DoubleArray(SpeedRecording.COLUMNS.size)
 
@@ -142,7 +142,9 @@ class SpeedometerViewModel(
         }
     }
 
-    // 气压 → 高度 → 最近 4 秒的斜率。每条读数都进估计器（在 Default 上），界面每秒最多刷新 10 次
+    // 气压 → 高度 → 最近 4 秒的斜率。每条读数都进估计器（在传感器线程上，窗口里只有两百来条），录制用的是算出来的原数。
+    // 往页面传的只看写出来的那一位小数：写出来的没变就不传，变了每秒最多传 10 次。原数的后几位一直在动，照着传的话
+    // 手机放着不动，页面也要跟着一秒更新十次
     private val vertical: Flow<Double?> = pressure?.let { source ->
         flow {
             val estimator = VerticalSpeedEstimator()
@@ -151,9 +153,9 @@ class SpeedometerViewModel(
                 emit(if (altitude != null) estimator.update(r.timestampNanos, altitude) else estimator.value)
             }
         }
-            .flowOn(Dispatchers.Default)
             .onEach { lastVerticalMps = it }
-            .perFrame(maxHz = LIST_REFRESH_HZ)
+            .distinctUntilChangedBy { it?.let(SpeedMath::formatVertical) }
+            .perFrame(TimerFrameClock, maxHz = LIST_REFRESH_HZ)
             .onStart { emit(null) }
     } ?: flowOf(null)
 
@@ -186,8 +188,7 @@ class SpeedometerViewModel(
                 unit = c.unit,
             )
         }
-            .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, baseState)
+            .stateInScreenWhenChanged(viewModelScope, baseState)
 
     fun selectUnit(unit: SpeedUnit) {
         controls.update { it.copy(unit = unit) }

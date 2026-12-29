@@ -14,9 +14,12 @@ data class PitchStats(
 
 /**
  * 最近 10 秒的音高曲线：每帧一个点，旧的在前；没有声音的帧是 NaN（曲线在那里断开）。
- * 不比较内容：每次输出都是新的一份。
+ * 不比较内容：只要里面有点，每次输出都是新的一份；一个点都没有时总是 [EMPTY] 这同一份，图不用跟着重画。
  */
 class PitchCurve(val values: FloatArray) {
+    /** 里面有没有点。 */
+    val traced: Boolean = values.any { !it.isNaN() }
+
     companion object {
         val EMPTY = PitchCurve(FloatArray(PitchHistory.TRACE_POINTS) { Float.NaN })
     }
@@ -37,6 +40,9 @@ class PitchHistory {
     private val trace = FloatArray(TRACE_POINTS) { Float.NaN }
     private var traceHead = 0
 
+    /** [trace] 里的点从小到大排好，纵轴按它取。 */
+    private val traceSorted = SortedWindow(TRACE_POINTS)
+
     private val recent = ArrayDeque<Double>(3)
     private var unvoicedSeconds = 0.0
 
@@ -44,36 +50,54 @@ class PitchHistory {
 
     private val voiced = DoubleArray(STATS_POINTS)
     private var voicedHead = 0
-    private var voicedCount = 0
-    private val sortScratch = DoubleArray(STATS_POINTS)
+
+    /** [voiced] 里的有声帧从小到大排好，中位数和百分位按它取。 */
+    private val voicedSorted = SortedWindow(STATS_POINTS)
     private var voicedSecondsTotal = 0.0
     private var stats: PitchStats? = null
 
     fun update(frame: PitchFrame): PitchHistorySnapshot {
         val hz = frame.estimate?.frequencyHz?.takeIf { frame.status == PitchFrameStatus.PITCHED }
         val point = if (hz != null) onVoiced(hz, frame.seconds) else onUnvoiced(frame.seconds)
-        trace[traceHead] = point?.toFloat() ?: Float.NaN
-        traceHead = (traceHead + 1) % TRACE_POINTS
+        push(point?.toFloat() ?: Float.NaN)
         return snapshot()
     }
 
     /** 当前的输出（清空后、暂停时给界面用）。 */
     fun snapshot(): PitchHistorySnapshot {
-        val ordered = FloatArray(TRACE_POINTS) { trace[(traceHead + it) % TRACE_POINTS] }
-        window = CurveMath.window(ordered, window)
-        return PitchHistorySnapshot(PitchCurve(ordered), window, stats)
+        window = CurveMath.window(traceSorted.values, traceSorted.size, window)
+        val curve = if (traceSorted.size == 0) PitchCurve.EMPTY else PitchCurve(ordered())
+        return PitchHistorySnapshot(curve, window, stats)
     }
 
     fun clear() {
         trace.fill(Float.NaN)
         traceHead = 0
+        traceSorted.clear()
         recent.clear()
         unvoicedSeconds = 0.0
         window = CurveWindow.SPEECH
         voicedHead = 0
-        voicedCount = 0
+        voicedSorted.clear()
         voicedSecondsTotal = 0.0
         stats = null
+    }
+
+    /** 曲线的末尾接上一个点，最老的那个出去。 */
+    private fun push(point: Float) {
+        val gone = trace[traceHead]
+        if (!gone.isNaN()) traceSorted.remove(gone.toDouble())
+        if (!point.isNaN()) traceSorted.add(point.toDouble())
+        trace[traceHead] = point
+        traceHead = (traceHead + 1) % TRACE_POINTS
+    }
+
+    /** 环形缓冲按时间顺序展开。 */
+    private fun ordered(): FloatArray {
+        val out = FloatArray(TRACE_POINTS)
+        trace.copyInto(out, 0, traceHead, TRACE_POINTS)
+        trace.copyInto(out, TRACE_POINTS - traceHead, 0, traceHead)
+        return out
     }
 
     private fun onVoiced(hz: Double, seconds: Double): Double {
@@ -83,9 +107,10 @@ class PitchHistory {
         recent.addLast(hz)
         val point = median(recent)
 
+        if (voicedSorted.size == STATS_POINTS) voicedSorted.remove(voiced[voicedHead])
+        voicedSorted.add(point)
         voiced[voicedHead] = point
         voicedHead = (voicedHead + 1) % STATS_POINTS
-        if (voicedCount < STATS_POINTS) voicedCount++
         voicedSecondsTotal = minOf(voicedSecondsTotal + seconds, CurveMath.STATS_SECONDS)
         stats = computeStats()
         return point
@@ -98,12 +123,12 @@ class PitchHistory {
 
     private fun computeStats(): PitchStats? {
         if (voicedSecondsTotal < CurveMath.MIN_STATS_SECONDS - 1e-6) return null
-        System.arraycopy(voiced, 0, sortScratch, 0, voicedCount)
-        sortScratch.sort(0, voicedCount)
+        val sorted = voicedSorted.values
+        val count = voicedSorted.size
         return PitchStats(
-            medianHz = CurveMath.percentile(sortScratch, 0.5, voicedCount),
-            lowHz = CurveMath.percentile(sortScratch, CurveMath.RANGE_LOW_PERCENTILE, voicedCount),
-            highHz = CurveMath.percentile(sortScratch, CurveMath.RANGE_HIGH_PERCENTILE, voicedCount),
+            medianHz = CurveMath.percentile(sorted, 0.5, count),
+            lowHz = CurveMath.percentile(sorted, CurveMath.RANGE_LOW_PERCENTILE, count),
+            highHz = CurveMath.percentile(sorted, CurveMath.RANGE_HIGH_PERCENTILE, count),
             voicedSeconds = voicedSecondsTotal,
         )
     }

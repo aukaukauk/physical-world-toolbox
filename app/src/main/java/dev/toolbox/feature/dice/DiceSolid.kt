@@ -34,10 +34,19 @@ internal data class Quat(val w: Float, val x: Float, val y: Float, val z: Float)
         w * o.z + x * o.y - y * o.x + z * o.w,
     ).unit()
 
+    /**
+     * 转 [v]：`t = 2 (u × v)`，结果是 `v + w t + u × t`，u 是 (x, y, z)。
+     * 滚动时每颗每帧要转几百个点，中间这几步不建对象，只建结果。
+     */
     operator fun times(v: Vec3): Vec3 {
-        val u = Vec3(x, y, z)
-        val t = (u cross v) * 2f
-        return v + t * w + (u cross t)
+        val tx = (y * v.z - z * v.y) * 2f
+        val ty = (z * v.x - x * v.z) * 2f
+        val tz = (x * v.y - y * v.x) * 2f
+        return Vec3(
+            v.x + tx * w + (y * tz - z * ty),
+            v.y + ty * w + (z * tx - x * tz),
+            v.z + tz * w + (x * ty - y * tx),
+        )
     }
 
     fun inverse() = Quat(w, -x, -y, -z)

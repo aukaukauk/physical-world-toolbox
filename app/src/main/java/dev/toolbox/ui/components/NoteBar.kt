@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,12 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
@@ -71,8 +67,7 @@ fun NoteBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(if (content != null) ToolboxTheme.shapes.tile else ToolboxTheme.shapes.card)
-            .background(if (caution) colors.inkFill else colors.card)
+            .background(if (caution) colors.inkFill else colors.card, if (content != null) ToolboxTheme.shapes.tile else ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = if (content != null) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -105,12 +100,11 @@ fun ReferenceScale(
     // 底轨是平滑胶囊，和主题里的胶囊一样；路径只在宽度变了时重建，圆点每秒动几十次也不重算
     val trackPath = remember { SmoothRoundRectPath() }
     // 有了读数时圆点在当时的位置淡入，没有了停在最后的位置淡出；读数变化直接画，不重组
-    val current by rememberUpdatedState(position)
-    val known by remember { derivedStateOf { current()?.isFinite() == true } }
+    val known by rememberStructure(position) { position()?.isFinite() == true }
     val presence = rememberPresence(known)
     val last = remember { floatArrayOf(0f) }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        Canvas(
+        LiveCanvas(
             Modifier
                 .fillMaxWidth()
                 .height(20.dp),

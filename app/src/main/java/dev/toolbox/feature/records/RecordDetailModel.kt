@@ -4,6 +4,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordMeta
@@ -252,16 +253,16 @@ object RecordDetails {
         if (a >= SCIENTIFIC_ABOVE || a < SCIENTIFIC_BELOW) {
             var exp = kotlin.math.floor(kotlin.math.log10(a)).toInt()
             var mantissa = v / 10.0.pow(exp)
-            if (abs(String.format(Locale.ROOT, "%.2f", mantissa).toDouble()) >= 10.0) {
+            if (abs(fixed(mantissa, 2).toDouble()) >= 10.0) {
                 mantissa /= 10.0
                 exp += 1
             }
-            return (String.format(Locale.ROOT, "%.2f", mantissa) + "e" + exp).replace('-', '−')
+            return (fixed(mantissa, 2) + "e" + exp).replace('-', '−')
         }
         val text = when {
-            a >= 99.95 -> String.format(Locale.ROOT, "%.0f", v)
-            a >= 10 -> String.format(Locale.ROOT, "%.1f", v)
-            a >= 1 -> String.format(Locale.ROOT, "%.2f", v)
+            a >= 99.95 -> fixed(v, 0)
+            a >= 10 -> fixed(v, 1)
+            a >= 1 -> fixed(v, 2)
             else -> String.format(Locale.ROOT, "%.3g", v)
         }
         return text.replace('-', '−')

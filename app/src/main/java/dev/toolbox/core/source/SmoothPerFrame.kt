@@ -54,11 +54,13 @@ fun <T> oneEuroVector(
  * 平滑器在上游的协程里逐条更新，发出在另一个协程里：两边用锁隔开，平滑器本身不用线程安全。
  * 时间统一用 [nanoClock]（`System.nanoTime()`，和帧时间同一个基准）记读数的到达时间。
  *
+ * 节拍默认是 [TimerFrameClock]：图形的位置由界面按显示帧求，这里不用和屏幕对齐，也就不用每一拍都去主线程等一帧。
+ *
  * @param newSmoother 每次收集新建一个平滑器（每个收集者各自的状态）。
  */
 fun <T, S : Trajectory<*>> Flow<T>.smoothPerFrame(
     newSmoother: () -> Smoother<T, S>,
-    clock: FrameClock = DisplayFrameClock,
+    clock: FrameClock = TimerFrameClock,
     nanoClock: () -> Long = System::nanoTime,
     maxHz: Int = MAX_REFRESH_HZ,
 ): Flow<SmoothedFrame<S>> {

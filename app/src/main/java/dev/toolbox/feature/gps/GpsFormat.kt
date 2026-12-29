@@ -1,5 +1,6 @@
 package dev.toolbox.feature.gps
 
+import dev.toolbox.core.fixed
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -14,13 +15,13 @@ object GpsFormat {
     /** 水平 / 垂直精度：10 m 以下一位小数，以上取整（和卫星天空图一致）。 */
     fun accuracy(meters: Float): String? {
         if (!meters.isFinite() || meters < 0f) return null
-        return if (meters < 10f) String.format(Locale.ROOT, "%.1f", meters) else meters.roundToInt().toString()
+        return if (meters < 10f) fixed(meters, 1) else meters.roundToInt().toString()
     }
 
     /** 海拔：一位小数，负数用「−」。 */
     fun altitude(meters: Double): String? {
         if (!meters.isFinite()) return null
-        return minus(String.format(Locale.ROOT, "%.1f", meters))
+        return minus(fixed(meters, 1))
     }
 
     /** 方向：整度，0–359。 */
@@ -36,7 +37,7 @@ object GpsFormat {
 
     /** m/s → km/h，一位小数。 */
     fun kmh(metersPerSecond: Float): String? =
-        if (metersPerSecond.isFinite() && metersPerSecond >= 0f) String.format(Locale.ROOT, "%.1f", metersPerSecond * 3.6f) else null
+        if (metersPerSecond.isFinite() && metersPerSecond >= 0f) fixed(metersPerSecond * 3.6f, 1) else null
 
     /** 比这还慢时分不清是走动还是误差。 */
     const val MOVING_METERS_PER_SECOND = 0.6f
@@ -50,7 +51,7 @@ object GpsFormat {
     fun seconds(nanos: Long): String? {
         if (nanos < 0L) return null
         val s = nanos / 1e9
-        return if (s < 100.0) String.format(Locale.ROOT, "%.1f", s) else s.roundToInt().toString()
+        return if (s < 100.0) fixed(s, 1) else s.roundToInt().toString()
     }
 
     /** 把 ASCII 负号换成「−」；四舍五入成 0 的负数（「-0.0」）去掉负号。 */

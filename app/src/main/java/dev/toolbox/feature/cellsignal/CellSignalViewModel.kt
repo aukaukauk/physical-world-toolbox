@@ -144,7 +144,9 @@ class CellSignalViewModel(
     val state: StateFlow<CellSignalUiState> = if (cellular == null) {
         flowOf(CellSignalUiState(present = false))
     } else {
-        combine(signal, cells, history, slot) { r, c, h, s -> buildCellState(true, r, c, h, slot = s) }
+        // 曲线每秒添一个点，信号和小区几秒才变一次：曲线添点时不用把小区重新整理一遍
+        combine(signal, cells, slot) { r, c, s -> buildCellState(true, r, c, emptyList(), slot = s) }
+            .combine(history) { page, points -> page.copy(history = points) }
             .flowOn(Dispatchers.Default)
     }.stateInScreen(viewModelScope, CellSignalUiState(present = cellular != null))
 

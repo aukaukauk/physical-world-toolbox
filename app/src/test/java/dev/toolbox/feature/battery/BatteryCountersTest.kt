@@ -3,6 +3,7 @@ package dev.toolbox.feature.battery
 import android.os.BatteryManager
 import dev.toolbox.core.source.battery.BatteryCounters
 import dev.toolbox.core.source.battery.BatteryMath
+import dev.toolbox.core.source.battery.BatteryPlugged
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.CurrentNormalizer
@@ -65,5 +66,31 @@ class BatteryCountersTest {
         assertEquals(8, out.size)
         assertEquals(2, reads)
         assertEquals(List(4) { 1000 } + List(4) { 2000 }, out.map { it.chargeCounterMicroAmpHours })
+    }
+
+    @Test
+    fun `counters are read for the state of the same moment`() = runTest {
+        var state = BatteryState(plugged = BatteryPlugged.NONE)
+        val asked = mutableListOf<BatteryState>()
+        val out = mutableListOf<BatteryReading>()
+        backgroundScope.launch {
+            batteryPolling(
+                intervalMillis = 250,
+                readRawCurrent = { -400 },
+                latestState = { state },
+                normalizer = CurrentNormalizer(),
+                clockNanos = { 0L },
+                readCounters = {
+                    asked += it
+                    BatteryCounters.NONE
+                },
+            ).collect { out.add(it) }
+        }
+        runCurrent()
+        state = BatteryState(plugged = BatteryPlugged.USB)
+        advanceTimeBy(1_100)
+        runCurrent()
+        assertEquals(listOf(BatteryPlugged.NONE, BatteryPlugged.USB), asked.map { it.plugged })
+        assertEquals(listOf(out[0].state, out[4].state), asked)
     }
 }

@@ -2,7 +2,6 @@ package dev.toolbox.feature.pitch
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,11 +14,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -27,11 +30,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -62,24 +65,34 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.sin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 
 /** 音高页入口。签名固定，导航图直接调用。 */
 @Composable
 fun PitchRoute(nav: AppNavigator) {
     val vm = appViewModel { PitchViewModel(it.sources.microphone, options = it.options.of(ToolId.PITCH)) }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 有声音时读数每秒变几十次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
+    val listening by rememberStructure(state) { !state.value.paused && state.value.failure == null }
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
-    KeepScreenOn(gate.state.isReady && !state.paused && state.failure == null)
+    KeepScreenOn(gate.state.isReady && listening)
     PitchScreen(
         state = state,
+        curve = vm.curve,
         permission = gate.state,
         onBack = nav::back,
         actions = PitchActions(
@@ -103,15 +116,36 @@ class PitchActions(
     val onClear: () -> Unit = {},
 )
 
+/** 决定版式的那几样，变了才重组；有声音时每帧都变的读数、统计不在里面。 */
+private data class PitchLayout(
+    val view: PitchView,
+    val referenceIndex: Int,
+    val paused: Boolean,
+    val failure: MicFailure?,
+    val hasData: Boolean,
+) {
+    constructor(state: PitchUiState) : this(state.view, state.referenceIndex, state.paused, state.failure, state.hasData)
+}
+
 /**
  * 音高页面（无状态）：主读数区上面总是音名和频率，下面按「偏差 / 曲线」换图；再下面两格读数跟着换，最后是参考音。
+ *
+ * @param state 读数在写数字的地方才读，页面本身只看 [PitchLayout]。
+ * @param curve 最近 10 秒的曲线，只有看着「曲线」时才收。
  */
 @Composable
-fun PitchScreen(state: PitchUiState, permission: PermissionUiState, onBack: () -> Unit, actions: PitchActions) {
+fun PitchScreen(
+    state: State<PitchUiState>,
+    curve: StateFlow<PitchCurve>,
+    permission: PermissionUiState,
+    onBack: () -> Unit,
+    actions: PitchActions,
+) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
-    val paused = state.paused
+    val layout by rememberStructure(state) { PitchLayout(state.value) }
+    val paused = layout.paused
     ToolScaffold(
         title = stringResource(R.string.tool_pitch),
         onBack = onBack,
@@ -129,11 +163,11 @@ fun PitchScreen(state: PitchUiState, permission: PermissionUiState, onBack: () -
                         active = paused,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = paused || (permission.isReady && state.failure == null),
+                        enabled = paused || (permission.isReady && layout.failure == null),
                     )
                 },
                 secondary = {
-                    SecondaryActionButton(stringResource(R.string.pitch_clear), actions.onClear, enabled = state.hasData)
+                    SecondaryActionButton(stringResource(R.string.pitch_clear), actions.onClear, enabled = layout.hasData)
                 },
             )
         },
@@ -153,7 +187,7 @@ fun PitchScreen(state: PitchUiState, permission: PermissionUiState, onBack: () -
             )
         },
     ) {
-        val failure = state.failure
+        val failure = layout.failure
         val slot = when {
             !permission.isReady && !paused -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
@@ -169,21 +203,21 @@ fun PitchScreen(state: PitchUiState, permission: PermissionUiState, onBack: () -
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, actions.onRetry)
-                PanelSlot.Reading -> PitchPanel(state)
+                PanelSlot.Reading -> PitchPanel(state, layout.view, curve)
             }
         }
         SegmentedToggle(
             labels = stringArrayResource(R.array.pitch_views).toList(),
-            selectedIndex = state.view.ordinal,
+            selectedIndex = layout.view.ordinal,
             onSelect = { actions.onView(PitchView.entries[it]) },
         )
-        StatTiles(state)
+        StatTiles(state, layout.view)
         SubOptionCard(
             options = SubOptions(
                 key = "reference",
                 label = stringResource(R.string.pitch_reference_title),
                 labels = PitchMath.REFERENCE_OPTIONS_HZ.map { stringResource(R.string.pitch_hz, PitchMath.formatReference(it)) },
-                selectedIndex = state.referenceIndex,
+                selectedIndex = layout.referenceIndex,
             ),
             gap = 0.dp,
             onSelect = actions.onReference,
@@ -193,25 +227,35 @@ fun PitchScreen(state: PitchUiState, permission: PermissionUiState, onBack: () -
 
 /** 两格读数：看偏差时是偏差和清晰度，看曲线时是中位数和常用范围。 */
 @Composable
-private fun StatTiles(state: PitchUiState) {
+private fun StatTiles(state: State<PitchUiState>, view: PitchView) {
     val motion = ToolboxTheme.motion
-    AnimatedContent(targetState = state.view, transitionSpec = { motion.contentSwap() }, label = "pitch-tiles") { view ->
+    AnimatedContent(targetState = view, transitionSpec = { motion.contentSwap() }, label = "pitch-tiles") { shown ->
         ReadingCardRow {
-            when (view) {
+            when (shown) {
                 PitchView.DEVIATION -> {
-                    val reading = state.reading
                     ReadingTile(
                         label = stringResource(R.string.pitch_deviation),
-                        value = reading?.let { PitchMath.formatCents(it.centsShown) },
+                        value = { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } },
                         unit = stringResource(R.string.pitch_cents_axis_label),
                     )
-                    ReadingTile(stringResource(R.string.pitch_clarity), reading?.let { PitchMath.formatClarity(it.clarity) }, null)
+                    ReadingTile(
+                        label = stringResource(R.string.pitch_clarity),
+                        value = { state.value.reading?.let { PitchMath.formatClarity(it.clarity) } },
+                        unit = null,
+                    )
                 }
                 PitchView.CURVE -> {
-                    val stats = state.stats
                     val unit = stringResource(R.string.pitch_hz_unit)
-                    ReadingTile(stringResource(R.string.pitch_median), stats?.let { CurveMath.formatHz(it.medianHz) }, unit)
-                    ReadingTile(stringResource(R.string.pitch_usual_range), stats?.let { CurveMath.formatRange(it.lowHz, it.highHz) }, unit)
+                    ReadingTile(
+                        label = stringResource(R.string.pitch_median),
+                        value = { state.value.stats?.let { CurveMath.formatHz(it.medianHz) } },
+                        unit = unit,
+                    )
+                    ReadingTile(
+                        label = stringResource(R.string.pitch_usual_range),
+                        value = { state.value.stats?.let { CurveMath.formatRange(it.lowHz, it.highHz) } },
+                        unit = unit,
+                    )
                 }
             }
         }
@@ -220,43 +264,41 @@ private fun StatTiles(state: PitchUiState) {
 
 /** 主读数区：音名和频率，下面是偏差条或者曲线。高度固定，换图时不变高。 */
 @Composable
-private fun PitchPanel(state: PitchUiState) {
+private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: StateFlow<PitchCurve>) {
     val motion = ToolboxTheme.motion
+    val resources = LocalResources.current
     InstrumentPanel(Category.SOUND.color.container) {
         Column(Modifier.fillMaxWidth().height(PanelHeight)) {
-            NoteReading(state.reading, state.status)
+            NoteReading(state)
             AnimatedContent(
-                targetState = state.view,
+                targetState = view,
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
                 transitionSpec = { motion.contentSwap() },
                 label = "pitch-view",
-            ) { view ->
-                when (view) {
+            ) { shown ->
+                when (shown) {
                     PitchView.DEVIATION -> Column(Modifier.fillMaxSize()) {
                         Spacer(Modifier.weight(1f))
-                        CentsBar(state.reading?.cents)
+                        CentsBar(state)
                         CentsAxis()
                         Spacer(Modifier.weight(0.4f))
                     }
-                    PitchView.CURVE -> {
-                        val stats = state.stats
-                        val description = if (stats != null) {
-                            stringResource(
-                                R.string.pitch_curve_description,
-                                CurveMath.formatHz(stats.medianHz),
-                                CurveMath.formatRange(stats.lowHz, stats.highHz),
-                            )
-                        } else {
-                            stringResource(R.string.pitch_curve_description_empty)
-                        }
-                        PitchCurvePlot(
-                            curve = state.curve,
-                            window = state.window,
-                            medianHz = stats?.medianHz,
-                            live = !state.paused && state.reading != null,
-                            modifier = Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = description },
-                        )
-                    }
+                    PitchView.CURVE -> PitchCurvePlot(
+                        state = state,
+                        curve = curve,
+                        modifier = Modifier.fillMaxSize().spoken {
+                            val stats = state.value.stats
+                            if (stats != null) {
+                                resources.getString(
+                                    R.string.pitch_curve_description,
+                                    CurveMath.formatHz(stats.medianHz),
+                                    CurveMath.formatRange(stats.lowHz, stats.highHz),
+                                )
+                            } else {
+                                resources.getString(R.string.pitch_curve_description_empty)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -270,10 +312,16 @@ private val PanelHeight = 230.dp
  * 「听到了 ↔ 没听到」之间淡入淡出，一直有声时换音名直接换。
  */
 @Composable
-private fun NoteReading(reading: PitchReading?, status: PitchStatus) {
+private fun NoteReading(state: State<PitchUiState>) {
     val typography = ToolboxTheme.typography
     val colors = ToolboxTheme.colors
+    val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
+    val note = rememberLiveReading(missing = null) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
+    val hertz = rememberPhrase(R.string.pitch_hz)
+    val hz = rememberLiveReading(missing = null) { state.value.reading?.let { hertz(PitchMath.formatHz(it.frequencyHz)) } }
+    val heard = !note.absent
+    val status by rememberStructure(state) { state.value.status }
     // 为什么没有读数，只在没有读数时显示
     val statusText = stringResource(
         when (status) {
@@ -283,31 +331,32 @@ private fun NoteReading(reading: PitchReading?, status: PitchStatus) {
             else -> R.string.pitch_status_listening
         },
     )
-    val note = reading?.let { PitchMath.noteLabel(it.midi) } ?: missing
-    val description = if (reading != null) {
-        stringResource(
-            R.string.pitch_reading_description,
-            note,
-            PitchMath.formatHz(reading.frequencyHz),
-            PitchMath.formatCents(reading.centsShown),
-        )
-    } else {
-        stringResource(R.string.pitch_no_reading_description, statusText)
-    }
-    val longWait = rememberLongWait(reading == null)
+    val longWait = rememberLongWait(!heard)
     val line = when {
-        reading != null -> NoteLine(note, stringResource(R.string.pitch_hz, PitchMath.formatHz(reading.frequencyHz)), "")
+        heard -> NoteLine(note.text, hz.text, "")
         // 没有信号时不写字，只留「—」（读屏照样念原因）
-        longWait -> NoteLine(missing, null, if (status == PitchStatus.NO_SIGNAL) "" else statusText)
-        else -> NoteLine("", null, "")
+        longWait -> NoteLine({ missing }, null, if (status == PitchStatus.NO_SIGNAL) "" else statusText)
+        else -> NoteLine({ "" }, null, "")
     }
-    val swap = rememberValueSwap(if (reading != null) PitchStatus.PITCHED else status.takeIf { longWait }, line, waiting = reading == null)
+    val swap = rememberValueSwap(if (heard) PitchStatus.PITCHED else status.takeIf { longWait }, line, waiting = !heard)
     val (shownNote, shownHz, shownStatus) = swap.shown
     Row(
         Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = swap.alpha() }
-            .semantics(mergeDescendants = true) { contentDescription = description },
+            .spoken(clear = false) {
+                val reading = state.value.reading
+                if (reading != null) {
+                    resources.getString(
+                        R.string.pitch_reading_description,
+                        PitchMath.noteLabel(reading.midi),
+                        PitchMath.formatHz(reading.frequencyHz),
+                        PitchMath.formatCents(reading.centsShown),
+                    )
+                } else {
+                    resources.getString(R.string.pitch_no_reading_description, statusText)
+                }
+            },
     ) {
         // 带升号的音名（A#2）更宽，放不下时字号缩小；行高仍按原字号占着，主读数区不随音名变矮
         NumericText(
@@ -353,8 +402,8 @@ private fun CentsAxis() {
     }
 }
 
-/** 主读数区那一行写什么：音名和频率，或者「—」和原因；[hz] 为 null 时写 [status]。 */
-private data class NoteLine(val note: String, val hz: String?, val status: String)
+/** 主读数区那一行写什么：音名和频率（写的时候才读），或者「—」和原因；[hz] 为 null 时写 [status]。 */
+private data class NoteLine(val note: () -> String, val hz: (() -> String)?, val status: String)
 
 /** 主读数区的位置上放什么。 */
 private sealed interface PanelSlot {
@@ -369,22 +418,28 @@ private sealed interface PanelSlot {
  * 听到声音时圆点在当时的位置淡入，没声音了停在原处淡出。
  */
 @Composable
-private fun CentsBar(cents: Double?) {
+private fun CentsBar(state: State<PitchUiState>) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val spec = remember(motion) { motion.readingFollow<Float>() }
-    val presence = rememberPresence(cents != null)
-    val position = remember { Animatable(cents?.let(PitchMath::centsPosition) ?: 0.5f) }
-    LaunchedEffect(cents) {
-        if (cents == null) return@LaunchedEffect
-        val target = PitchMath.centsPosition(cents)
-        // 还看不见时直接放到位，不从上一次停的地方滑过来
-        if (presence.value == 0f) position.snapTo(target) else position.animateTo(target, spec)
+    val heard by rememberStructure(state) { state.value.reading != null }
+    val presence = rememberPresence(heard)
+    val position = remember {
+        val cents = Snapshot.withoutReadObservation { state.value.reading?.cents }
+        Animatable(cents?.let(PitchMath::centsPosition) ?: 0.5f)
+    }
+    LaunchedEffect(state, spec) {
+        snapshotFlow { state.value.reading?.cents }.collectLatest { cents ->
+            if (cents == null) return@collectLatest
+            val target = PitchMath.centsPosition(cents)
+            // 还看不见时直接放到位，不从上一次停的地方滑过来
+            if (presence.value == 0f) position.snapTo(target) else position.animateTo(target, spec)
+        }
     }
     // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
     val borderPx = with(LocalDensity.current) { 4.dp.toPx() }
     val ring = remember(borderPx) { Stroke(borderPx) }
-    Canvas(
+    LiveCanvas(
         Modifier
             .fillMaxWidth()
             .height(32.dp),
@@ -475,14 +530,14 @@ private val speaking = PitchUiState(
     view = PitchView.CURVE,
     reading = PitchReading(frequencyHz = 180.0, midi = 54, cents = -47.0, centsShown = -47, clarity = 0.93f),
     status = PitchStatus.PITCHED,
-    curve = speech,
+    traced = true,
     stats = PitchStats(medianHz = 171.4, lowHz = 148.2, highHz = 197.6, voicedSeconds = 23.0),
 )
 
 @Composable
-private fun PitchPreview(state: PitchUiState, permission: PermissionUiState = granted) {
+private fun PitchPreview(state: PitchUiState, curve: PitchCurve = PitchCurve.EMPTY, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
-        PitchScreen(state, permission, {}, PitchActions())
+        PitchScreen(rememberUpdatedState(state), remember(curve) { MutableStateFlow(curve) }, permission, {}, PitchActions())
     }
 }
 
@@ -492,7 +547,7 @@ private fun PitchReadingPreview() = PitchPreview(PitchUiState(reading = sampleRe
 
 @Preview(name = "音高 · 曲线，说话", widthDp = 390, heightDp = 844)
 @Composable
-private fun PitchCurvePreview() = PitchPreview(speaking)
+private fun PitchCurvePreview() = PitchPreview(speaking, speech)
 
 @Preview(name = "音高 · 曲线，旋律", widthDp = 390, heightDp = 844)
 @Composable
@@ -501,10 +556,11 @@ private fun PitchMelodyPreview() = PitchPreview(
         view = PitchView.CURVE,
         reading = sampleReading,
         status = PitchStatus.PITCHED,
-        curve = melody,
+        traced = true,
         window = CurveMath.window(melody.values, CurveWindow.SPEECH),
         stats = PitchStats(medianHz = 442.0, lowHz = 392.0, highHz = 587.0, voicedSeconds = 8.6),
     ),
+    melody,
 )
 
 @Preview(name = "音高 · 升号，已暂停，442 Hz", widthDp = 390, heightDp = 844)
@@ -533,8 +589,8 @@ private fun PitchFailedPreview() = PitchPreview(PitchUiState(failure = MicFailur
 @Preview(name = "音高 · 未授权", widthDp = 390, heightDp = 844)
 @Composable
 private fun PitchPermissionPreview() =
-    PitchPreview(PitchUiState(), PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.NotRequested))
+    PitchPreview(PitchUiState(), permission = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.NotRequested))
 
 @Preview(name = "音高 · 窄屏大字", widthDp = 360, heightDp = 900, fontScale = 1.3f)
 @Composable
-private fun PitchNarrowPreview() = PitchPreview(speaking)
+private fun PitchNarrowPreview() = PitchPreview(speaking, speech)

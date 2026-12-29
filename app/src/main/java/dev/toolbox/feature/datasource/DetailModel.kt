@@ -330,15 +330,41 @@ data class SensorStatic(
 )
 
 /**
+ * 记着上一次拼好的硬件信息：它只跟采样率、精度、数组长度走，读数每秒变几十次时不用每次都重拼。
+ * 一个页面一份，只在拼状态的那一个协程里用。
+ */
+class InfoFieldsMemo {
+    private val steady = SteadyRate()
+    private var rate: Float? = null
+    private var accuracy: SensorAccuracy? = null
+    private var size = -1
+    private var fields: List<InfoField>? = null
+
+    fun of(static: SensorStatic, info: SensorHardwareInfo, live: LiveReading?): List<InfoField> {
+        val rate = steady.of(live?.sampleRateHz)
+        val size = live?.values?.size ?: 0
+        val same = rate == this.rate && live?.accuracy == accuracy && size == this.size
+        fields?.takeIf { same }?.let { return it }
+        this.rate = rate
+        accuracy = live?.accuracy
+        this.size = size
+        return sensorInfoFields(info, static.layout, static.kind, static.basedOn, live?.copy(sampleRateHz = rate), static.showIdentity)
+            .also { fields = it }
+    }
+}
+
+/**
  * 合成页面状态。纯函数，单元测试覆盖。
  *
  * @param panel 主读数区平滑后的分量；不平滑时为 null。读不到数（有 [Blocker]）时和读数一起丢掉。
+ * @param memo 接着上一次拼时给，见 [InfoFieldsMemo]。
  */
 fun SensorStatic.reduce(
     status: SensorStatus?,
     reading: SensorReading?,
     waitedLong: Boolean,
     panel: List<Float>? = null,
+    memo: InfoFieldsMemo = InfoFieldsMemo(),
 ): SensorDetailUiState {
     val present = info != null
     val blocker = blockerOf(present, status, info?.reportingMode, permission)
@@ -353,7 +379,7 @@ fun SensorStatic.reduce(
         waiting = blocker == null && waitedLong && status is SensorStatus.Listening,
         reading = live,
         panel = panel?.takeIf { live != null },
-        fields = info?.let { sensorInfoFields(it, layout, kind, basedOn, live, showIdentity) }.orEmpty(),
+        fields = info?.let { memo.of(this, it, live) }.orEmpty(),
         tools = tools,
     )
 }

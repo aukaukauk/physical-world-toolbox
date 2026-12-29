@@ -1,7 +1,5 @@
 package dev.toolbox.core.nfc
 
-import java.util.Locale
-
 /** 一次贴卡读到的摘要。ATQA 按空中传输的字节顺序显示，UID 各字节以冒号隔开。 */
 data class NfcTagSummary(
     val uidHex: String,
@@ -30,8 +28,18 @@ data class NdefInfo(
     val message: List<NdefRecordData>?,
 )
 
-internal fun ByteArray.tagHex(separator: String = ""): String =
-    joinToString(separator) { "%02X".format(Locale.ROOT, it.toInt() and 0xff) }
+internal fun ByteArray.tagHex(separator: String = ""): String = buildString(size * (2 + separator.length)) {
+    for (i in this@tagHex.indices) {
+        if (i > 0) append(separator)
+        appendHexByte(this@tagHex[i])
+    }
+}
+
+/** 把一个字节写成两位大写十六进制。一张卡上千个字节，逐个走 `String.format` 要好几毫秒。 */
+internal fun StringBuilder.appendHexByte(byte: Byte): StringBuilder =
+    append(HEX_DIGITS[(byte.toInt() shr 4) and 0xf]).append(HEX_DIGITS[byte.toInt() and 0xf])
+
+private const val HEX_DIGITS = "0123456789ABCDEF"
 
 /** NXP NTAG213/215/216 表 28、MF0ULX1 表 15。匹配完整版本，以免仅凭容量误认其他芯片。 */
 internal fun versionModel(version: ByteArray): String? = when (version.tagHex()) {

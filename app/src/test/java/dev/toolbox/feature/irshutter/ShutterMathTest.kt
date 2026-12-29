@@ -100,6 +100,22 @@ class ShutterMathTest {
         assertEquals(1f, intervalProgress(-20f, 5_000), 0f)
     }
 
+    @Test
+    fun `a ring that takes seconds is drawn every frame, one that takes minutes only when it has moved`() {
+        val length = 1_940f
+        assertEquals(0, ringStepMillis(5_000, length))
+        // 一分钟一圈：7 毫秒多就挪四分之一个像素，每一帧都有得画
+        assertEquals(0, ringStepMillis(60_000, length))
+        assertEquals(38, ringStepMillis(300_000, length))
+        assertEquals(77, ringStepMillis(600_000, length))
+        // 等一次挪得不超过四分之一个像素
+        for (seconds in INTERVAL_LADDER_SECONDS) {
+            val moved = ringStepMillis(seconds * 1000L, length) * length / (seconds * 1000f)
+            assertTrue("$seconds s", moved <= 0.25f)
+        }
+        assertEquals(0, ringStepMillis(600_000, 0f))
+    }
+
     // ── runIntervals ──
 
     /** 假的快门：记下每次开拍的时刻，耗时 [cost] 毫秒（按第几次给）。 */

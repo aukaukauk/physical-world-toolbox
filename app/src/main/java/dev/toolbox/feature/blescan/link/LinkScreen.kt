@@ -1,18 +1,22 @@
 package dev.toolbox.feature.blescan.link
 
 import android.annotation.SuppressLint
+import android.content.res.Resources
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
@@ -56,6 +60,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -77,8 +82,11 @@ fun LinkRoute(nav: AppNavigator, address: String, name: String?) {
             bluetoothOn = { bluetoothAdapter(app)?.isEnabled == true },
         )
     }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val log by vm.log.collectAsStateWithLifecycle()
+    // 通知一秒可能来几十次，这里不读值，谁用到谁自己读
+    val state = vm.state.collectAsStateWithLifecycle()
+    val log = vm.log.collectAsStateWithLifecycle()
+    val phase by rememberStructure(state) { state.value.phase }
+    val subscribed by rememberStructure(state) { state.value.chars.values.any { it.sub == SubState.ON } }
     val gate = rememberPermissionGate(AppPermission.BLUETOOTH_CONNECT)
     val ready = peripheralPermissionReady(gate.state)
     val settled by rememberPageSettled()
@@ -106,8 +114,8 @@ fun LinkRoute(nav: AppNavigator, address: String, name: String?) {
             }
         }
     }
-    KeepScreenOn(state.chars.values.any { it.sub == SubState.ON })
-    TransitionHaptic(state.phase, origin = "blelink") { from, to -> linkHaptic(from, to, state.drop) }
+    KeepScreenOn(subscribed)
+    TransitionHaptic(phase, origin = "blelink") { from, to -> linkHaptic(from, to, state.value.drop) }
 
     val scope = rememberCoroutineScope()
     val title = stringResource(R.string.blelink_export_title)
@@ -170,11 +178,14 @@ private fun panelKind(state: LinkUiState, permissionReady: Boolean): PanelKind =
  * 连接页（无状态）。最上面是正在看的那个特征：数字画曲线，别的一位画一格；下面每个特征一行，点一行就换到上面。
  * 主按钮对正在看的特征做一件事（订阅、写入或读取），断开以后是「重新连接」；其余的在「更多」里。
  * 断开以后读到的值留着。
+ *
+ * @param state 值和曲线由主读数区、列表里那一行自己读，页面本身只看连没连着、有没有特征。
+ * @param log 打开日志时才读。
  */
 @Composable
 fun LinkScreen(
-    state: LinkUiState,
-    log: List<LogEntry>,
+    state: State<LinkUiState>,
+    log: State<List<LogEntry>>,
     permission: PermissionUiState,
     permissionReady: Boolean,
     actions: LinkActions,
@@ -184,17 +195,21 @@ fun LinkScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(initialSheet) }
     val category = Category.WIRELESS.color
-    val kind = panelKind(state, permissionReady)
+    val name by rememberStructure(state) { state.value.name }
+    val kind by rememberStructure(state, permissionReady) { panelKind(state.value, permissionReady) }
+    val connected by rememberStructure(state) { state.value.connected }
+    val listed by rememberStructure(state) { state.value.order.isNotEmpty() }
+    val hasLog by rememberStructure(log) { log.value.isNotEmpty() }
     // 断开了就没有可设、可写的了；日志还能看
-    LaunchedEffect(state.connected) { if (!state.connected && sheet == LinkSheetPage.WRITE) sheet = null }
+    LaunchedEffect(connected) { if (!connected && sheet == LinkSheetPage.WRITE) sheet = null }
     ToolScaffold(
-        title = state.name ?: stringResource(R.string.blescan_unnamed),
+        title = name ?: stringResource(R.string.blescan_unnamed),
         onBack = actions.onBack,
         backContentDescription = stringResource(R.string.action_back),
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.blelink_info_show),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (kind != PanelKind.VALUE) null else ({ LinkButtons(state, actions, hasLog = log.isNotEmpty()) { sheet = it } }),
+        bottomBar = if (kind != PanelKind.VALUE) null else ({ LinkButtons(state, actions, hasLog) { sheet = it } }),
         overlay = {
             LinkSheet(sheet, state, log, exportFailed, actions, onPage = { sheet = it })
             InfoSheet(
@@ -227,21 +242,23 @@ fun LinkScreen(
                 PanelKind.VALUE -> ValuePanel(state)
             }
         }
-        if (kind == PanelKind.VALUE && state.order.isNotEmpty()) CharacteristicList(state, actions.onSelect)
+        if (kind == PanelKind.VALUE && listed) CharacteristicList(state, actions.onSelect)
     }
 }
 
-/** 主读数区：没连着时一句状态，连着时是选中的特征的值。 */
+/** 主读数区：没连着时一句状态，连着时是选中的特征的值。来一个新值只重组这一块。 */
 @Composable
-private fun ValuePanel(state: LinkUiState) {
+private fun ValuePanel(source: State<LinkUiState>) {
+    val resources = LocalResources.current
+    val state = source.value
     val key = state.selected
     val char = key?.let(state::charState)
     val view = char?.view
     val sentence = when {
         state.phase == LinkPhase.IDLE || state.phase == LinkPhase.CONNECTING -> stringResource(R.string.blelink_connecting)
-        !state.connected -> dropText(state.drop)
+        !state.connected -> dropText(state.drop, resources)
         state.order.isEmpty() -> stringResource(R.string.blelink_empty)
-        view == null -> char?.error?.let { errorText(it) }
+        view == null -> char?.error?.let { errorText(it, resources) }
         view.kind != ValueKind.NUMBER -> headText(view)
         else -> null
     }
@@ -254,6 +271,8 @@ private fun ValuePanel(state: LinkUiState) {
         unit = unit,
         description = stringResource(R.string.blelink_panel_description, key?.takeIf { state.connected }?.let { rowTitle(state, it) } ?: state.name.orEmpty(), said),
         sentence = sentence,
+        // 曲线和格子离左右和底边都留了边，画不到圆角上
+        clipContent = false,
     ) {
         ValueGraphic(
             value = char?.value.takeIf { state.connected },
@@ -263,25 +282,29 @@ private fun ValuePanel(state: LinkUiState) {
 }
 
 @Composable
-private fun CharacteristicList(state: LinkUiState, onSelect: (CharKey) -> Unit) {
+private fun CharacteristicList(state: State<LinkUiState>, onSelect: (CharKey) -> Unit) {
+    val order by rememberStructure(state) { state.value.order }
     SignalList {
-        state.order.forEach { item ->
-            key(item) {
-                val info = state.info(item)
-                if (info != null) CharacteristicRow(state, item, info) { onSelect(item) }
-            }
-        }
+        order.forEach { item -> key(item) { CharacteristicRow(state, item, onSelect) } }
     }
 }
 
+/** 一行里不跟着值变的：是哪个特征、在哪个服务里、是不是正在看的那一个。 */
+private data class RowFrame(val info: GattCharacteristicInfo, val service: UUID, val selected: Boolean)
+
+private fun LinkUiState.rowFrame(item: CharKey): RowFrame? = info(item)?.let { RowFrame(it, services[item.service].uuid, item == selected) }
+
+/** 每一行只盯着自己的特征，别的特征来了新值不跟着重组。 */
 @Composable
-private fun CharacteristicRow(state: LinkUiState, item: CharKey, info: GattCharacteristicInfo, onClick: () -> Unit) {
-    val char = state.charState(item)
+private fun CharacteristicRow(state: State<LinkUiState>, item: CharKey, onSelect: (CharKey) -> Unit) {
+    val resources = LocalResources.current
+    val frame by rememberStructure(state, item) { state.value.rowFrame(item) }
+    val char by rememberStructure(state, item) { state.value.charState(item) }
+    val (info, service, selected) = frame ?: return
     val view = char.view
-    val service = state.services[item.service].uuid
-    val title = rowTitle(state, item)
+    val error = char.error
+    val title = char.label ?: characteristicTitle(info.uuid)
     val caption = (listOf(serviceName(service)) + propertyNames(info)).joinToString(" · ")
-    val selected = item == state.selected
     val value = view?.let { it.main + it.unit.orEmpty() } ?: stringResource(R.string.blelink_no_value)
     ValueRow(
         title = title,
@@ -290,11 +313,11 @@ private fun CharacteristicRow(state: LinkUiState, item: CharKey, info: GattChara
         selected = selected,
         description = listOf(title, value, caption).joinToString("，"),
         onClickLabel = stringResource(R.string.blelink_row_action),
-        onClick = onClick,
+        onClick = { onSelect(item) },
     )
     if (selected) {
         val lines = buildList<Pair<String, String>> {
-            char.error?.let { add(stringResource(R.string.blelink_log_failed) to errorText(it)) }
+            if (error != null) add(stringResource(R.string.blelink_log_failed) to errorText(error, resources))
             view?.more?.forEach { add(it.label to it.value + (it.unit?.let { u -> "\u00A0" + u } ?: "")) }
             // 上面那一格和行里都写不下的，这里写全
             if (view != null && isShortened(view)) add(stringResource(R.string.blelink_value) to view.main)
@@ -322,21 +345,29 @@ internal fun rowTitle(state: LinkUiState, key: CharKey): String {
 internal fun characteristicTitle(uuid: UUID): String = characteristicName(uuid)
     ?: stringResource(if (uuid.shortOrNull() != null) R.string.blelink_unknown else R.string.blelink_custom, briefId(uuid))
 
+/** 底部按钮由这几样决定，值怎么变都不影响。 */
+private data class ButtonsFrame(val phase: LinkPhase, val key: CharKey?, val op: OpKind?, val subscribed: Boolean)
+
+private fun LinkUiState.buttons() = ButtonsFrame(
+    phase = phase,
+    key = selected,
+    op = selected?.let { info(it) }?.let(::primaryOp),
+    subscribed = selected?.let { charState(it).sub != SubState.OFF } ?: false,
+)
+
 @Composable
-private fun LinkButtons(state: LinkUiState, actions: LinkActions, hasLog: Boolean, onSheet: (LinkSheetPage) -> Unit) {
-    val key = state.selected
-    val info = key?.let(state::info)
-    val op = info?.let(::primaryOp)
-    val char = key?.let(state::charState) ?: CharState()
-    val subscribed = char.sub != SubState.OFF
-    val connecting = state.phase == LinkPhase.IDLE || state.phase == LinkPhase.CONNECTING
+private fun LinkButtons(state: State<LinkUiState>, actions: LinkActions, hasLog: Boolean, onSheet: (LinkSheetPage) -> Unit) {
+    val frame by rememberStructure(state) { state.value.buttons() }
+    val (phase, key, op, subscribed) = frame
+    val connected = phase == LinkPhase.CONNECTED
+    val connecting = phase == LinkPhase.IDLE || phase == LinkPhase.CONNECTING
     ToolActionRow(
         primary = {
             PrimaryActionButton(
                 text = stringResource(
                     when {
                         connecting -> R.string.blelink_cancel
-                        !state.connected -> R.string.blelink_reconnect
+                        !connected -> R.string.blelink_reconnect
                         op == OpKind.SUBSCRIBE -> if (subscribed) R.string.blelink_unsubscribe else R.string.blelink_subscribe
                         op == OpKind.WRITE -> R.string.blelink_write
                         op == OpKind.READ -> R.string.blelink_read
@@ -346,7 +377,7 @@ private fun LinkButtons(state: LinkUiState, actions: LinkActions, hasLog: Boolea
                 onClick = {
                     when {
                         connecting -> actions.onDisconnect()
-                        !state.connected -> actions.onReconnect()
+                        !connected -> actions.onReconnect()
                         key == null || op == null -> actions.onDisconnect()
                         op == OpKind.SUBSCRIBE -> actions.onSubscribe(key)
                         op == OpKind.WRITE -> onSheet(LinkSheetPage.WRITE)
@@ -354,13 +385,13 @@ private fun LinkButtons(state: LinkUiState, actions: LinkActions, hasLog: Boolea
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                active = state.connected && op == OpKind.SUBSCRIBE && subscribed,
+                active = connected && op == OpKind.SUBSCRIBE && subscribed,
                 activeContainerColor = Category.WIRELESS.color.container,
                 activeContentColor = ToolboxTheme.colors.ink,
-                enabled = state.phase != LinkPhase.IDLE,
+                enabled = phase != LinkPhase.IDLE,
             )
         },
-        secondary = if (state.connected || (hasLog && !connecting)) {
+        secondary = if (connected || (hasLog && !connecting)) {
             ({ SecondaryActionButton(stringResource(R.string.blelink_more), onClick = { onSheet(LinkSheetPage.MORE) }) })
         } else {
             null
@@ -368,27 +399,25 @@ private fun LinkButtons(state: LinkUiState, actions: LinkActions, hasLog: Boolea
     )
 }
 
-@Composable
-internal fun dropText(drop: LinkDrop?): String = when (drop?.kind) {
-    null, DropKind.USER, DropKind.BACKGROUND -> stringResource(R.string.blelink_drop_user)
-    DropKind.REMOTE -> stringResource(R.string.blelink_drop_remote)
-    DropKind.OUT_OF_RANGE -> stringResource(R.string.blelink_drop_range)
-    DropKind.TIMEOUT -> stringResource(R.string.blelink_drop_timeout)
-    DropKind.NOT_ESTABLISHED -> stringResource(R.string.blelink_drop_refused)
-    DropKind.BLUETOOTH_OFF -> stringResource(R.string.blelink_drop_bluetooth)
-    DropKind.NO_PERMISSION -> stringResource(R.string.blelink_drop_permission)
-    DropKind.OTHER -> drop.code?.let { stringResource(R.string.blelink_drop_code, it) } ?: stringResource(R.string.blelink_drop_refused)
+internal fun dropText(drop: LinkDrop?, resources: Resources): String = when (drop?.kind) {
+    null, DropKind.USER, DropKind.BACKGROUND -> resources.getString(R.string.blelink_drop_user)
+    DropKind.REMOTE -> resources.getString(R.string.blelink_drop_remote)
+    DropKind.OUT_OF_RANGE -> resources.getString(R.string.blelink_drop_range)
+    DropKind.TIMEOUT -> resources.getString(R.string.blelink_drop_timeout)
+    DropKind.NOT_ESTABLISHED -> resources.getString(R.string.blelink_drop_refused)
+    DropKind.BLUETOOTH_OFF -> resources.getString(R.string.blelink_drop_bluetooth)
+    DropKind.NO_PERMISSION -> resources.getString(R.string.blelink_drop_permission)
+    DropKind.OTHER -> drop.code?.let { resources.getString(R.string.blelink_drop_code, it) } ?: resources.getString(R.string.blelink_drop_refused)
 }
 
-@Composable
-internal fun errorText(error: OpError): String = when (error.kind) {
-    OpFailure.NO_PERMISSION -> stringResource(R.string.blelink_error_permission)
-    OpFailure.NEEDS_PAIRING -> stringResource(R.string.blelink_error_pairing)
-    OpFailure.DENIED -> stringResource(R.string.blelink_error_denied)
-    OpFailure.INVALID_LENGTH -> stringResource(R.string.blelink_error_length)
-    OpFailure.TIMEOUT -> stringResource(R.string.blelink_error_timeout)
-    OpFailure.DISCONNECTED -> stringResource(R.string.blelink_error_dropped)
-    OpFailure.OTHER -> error.code?.let { stringResource(R.string.blelink_error_code, it) } ?: stringResource(R.string.blelink_error_other)
+internal fun errorText(error: OpError, resources: Resources): String = when (error.kind) {
+    OpFailure.NO_PERMISSION -> resources.getString(R.string.blelink_error_permission)
+    OpFailure.NEEDS_PAIRING -> resources.getString(R.string.blelink_error_pairing)
+    OpFailure.DENIED -> resources.getString(R.string.blelink_error_denied)
+    OpFailure.INVALID_LENGTH -> resources.getString(R.string.blelink_error_length)
+    OpFailure.TIMEOUT -> resources.getString(R.string.blelink_error_timeout)
+    OpFailure.DISCONNECTED -> resources.getString(R.string.blelink_error_dropped)
+    OpFailure.OTHER -> error.code?.let { resources.getString(R.string.blelink_error_code, it) } ?: resources.getString(R.string.blelink_error_other)
 }
 
 // ── 预览 ──
@@ -446,7 +475,8 @@ private val previewState = LinkUiState(
 private fun show(state: LinkUiState, ready: Boolean = true, sheet: LinkSheetPage? = null, log: List<LogEntry> = previewLog) {
     val status = if (ready) PermissionStatus.Granted else PermissionStatus.NotRequested
     ToolboxTheme(reducedMotion = true) {
-        LinkScreen(state, log, PermissionUiState(AppPermission.BLUETOOTH_CONNECT, status), ready, LinkActions(), initialSheet = sheet)
+        val permission = PermissionUiState(AppPermission.BLUETOOTH_CONNECT, status)
+        LinkScreen(rememberUpdatedState(state), rememberUpdatedState(log), permission, ready, LinkActions(), initialSheet = sheet)
     }
 }
 

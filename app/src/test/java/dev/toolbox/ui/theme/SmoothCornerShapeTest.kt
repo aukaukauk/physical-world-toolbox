@@ -245,12 +245,11 @@ class SmoothCornerShapeTest {
         )
         for ((name, pair) in expected) {
             val (shape, radius) = pair
-            assertTrue("$name 应是平滑圆角", shape is SmoothCornerShape)
             assertEquals(name, SmoothCornerShape(radius.dp), shape)
         }
         // 胶囊是平滑胶囊：四个角都是短边的 50%，平滑度和别的圆角一样
         assertSame(SmoothCapsuleShape, s.pill)
         assertEquals(SmoothCornerShape(50), s.pill)
-        assertEquals(DefaultCornerSmoothing, (s.pill as SmoothCornerShape).smoothing, 0f)
+        assertEquals(DefaultCornerSmoothing, s.pill.smoothing, 0f)
     }
 }

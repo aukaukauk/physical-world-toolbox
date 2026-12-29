@@ -17,7 +17,7 @@ import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.feature.sound.SoundMath
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +27,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,7 +47,8 @@ data class SpectrumSettings(
 /**
  * 频谱分析仪的界面状态（纯数据）。
  *
- * @property frame 最近一帧的结果；还没有、麦克风出错时为 null。
+ * @property frame 最近一帧的结果；还没有、麦克风出错时为 null。[SpectrumViewModel.state] 只在字和版式要变时才发新的，
+ *   所以这里的柱子、频谱图只看有没有，要画的到 [SpectrumPlots] 里取。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
  * @property sourceName 实际在用的音源名（「未处理」「语音识别」）；没在录音时为 null。
  * @property calibrationDb 当前音源在声级计页校准的偏移（dB），没校准为 0。
@@ -62,14 +62,40 @@ data class SpectrumUiState(
     val calibrationDb: Float = 0f,
     val nyquistHz: Float = DEFAULT_NYQUIST_HZ,
 ) {
+    /**
+     * 除了图里的数，和 [other] 是不是一样：每 20 ms 就有新的一帧，而峰值一秒只换五次，其余的几乎不变，
+     * 一样时不用叫醒主线程。
+     */
+    fun readsLike(other: SpectrumUiState): Boolean {
+        val mine = frame
+        val its = other.frame
+        val sameFrame = mine === its || (mine != null && its != null && mine.readsLike(its))
+        return sameFrame && copy(frame = its) == other
+    }
+
     companion object {
         const val DEFAULT_NYQUIST_HZ = 24_000f
     }
 }
 
+/** 除了柱子和频谱图里的数，两帧是不是一样；柱子、频谱图只比有没有。 */
+private fun SpectrumFrame.readsLike(other: SpectrumFrame): Boolean =
+    axis == other.axis && averaging == other.averaging && peak == other.peak && binHz == other.binHz && nyquistHz == other.nyquistHz &&
+        noSignal == other.noSignal && clipping == other.clipping &&
+        (bandDb != null) == (other.bandDb != null) && (holdDb != null) == (other.holdDb != null) &&
+        (spectrogram != null) == (other.spectrogram != null)
+
 /**
- * 频谱分析仪。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）做一次 FFT（[SpectrumAnalyzer]），
- * 分析在 Default 线程上做。
+ * 两张图各自要画的。柱子每帧都变，频谱图每 0.2 秒多一行，页面上的字又是另一种节奏，所以分开给：看着哪张图就只收哪一份。
+ *
+ * @property bars 最近一帧有柱子的；没有柱子可画（还没攒够、没有信号、麦克风出错）时为 null。
+ * @property spectrogram 最近的频谱图；没有时为 null。
+ */
+class SpectrumPlots(val bars: StateFlow<SpectrumFrame?>, val spectrogram: StateFlow<Spectrogram?>)
+
+/**
+ * 频谱分析仪。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）做一次 FFT（[SpectrumAnalyzer]）。
+ * 从收采样到拼出界面状态都排在麦克风分帧的那一条上（[MicrophoneSource.frameDispatcher]），一口气做完，主线程只在有东西要换时才醒。
  *
  * 电平按每帧实际的音源换算：标称灵敏度（[SoundMath.splOffset]）加上声级计页存的用户校准（[SoundCalibration]，
  * 这里只读）。存的偏移在后台线程上读出来之后才开始测量。
@@ -166,13 +192,10 @@ class SpectrumViewModel(
     private val frames: Flow<SpectrumFrame?> = combine(active, calibration.loaded) { on, loaded -> on && loaded }
         .distinctUntilChanged()
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
-        // 平均、频谱图按帧累计，分析要吃到每一帧；界面只要最新的一个
-        .conflate()
-        .flowOn(Dispatchers.Default)
 
     /**
      * 一次订阅：新的分析器；显示方式和偏移每帧读一次。每次（重新）开始先发一个 null。
-     * 录制的摘要在这里、合并到界面之前攒：每一帧都经过（[conflate] 在它下游）。
+     * 平均、频谱图、录制的摘要都按帧累计，所以在这里攒：每一帧都经过，合并到界面之后就不一定了。
      */
     private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame?> = flow {
         emit(null)
@@ -203,6 +226,12 @@ class SpectrumViewModel(
 
     private val reducer = SpectrumStateReducer()
 
+    private val latestBars = MutableStateFlow<SpectrumFrame?>(null)
+    private val latestSpectrogram = MutableStateFlow<Spectrogram?>(null)
+
+    /** 两张图要画的，跟着 [state] 一起更新。 */
+    val plots = SpectrumPlots(latestBars, latestSpectrogram)
+
     private val fallbackNyquist: Float =
         microphone?.info?.sampleRateHz?.takeIf { it > 0 }?.let { it / 2f } ?: SpectrumUiState.DEFAULT_NYQUIST_HZ
 
@@ -213,7 +242,17 @@ class SpectrumViewModel(
         calibration.offsets,
     ) { frame, status, s, offsets ->
         reducer.reduce(frame, status, s, offsets, microphone?.info?.audioSource, fallbackNyquist)
-    }.stateInScreen(viewModelScope, SpectrumUiState(settings = settings.value))
+    }
+        .onEach {
+            latestBars.value = it.frame?.takeIf { frame -> frame.bandDb != null }
+            latestSpectrogram.value = it.frame?.spectrogram
+        }
+        .distinctUntilChanged { old, new -> new.readsLike(old) }
+        .stateInScreenWhenChanged(
+            viewModelScope,
+            SpectrumUiState(settings = settings.value),
+            on = microphone?.frameDispatcher ?: Dispatchers.Default,
+        )
 }
 
 /**

@@ -21,31 +21,36 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
  * 手柄，正面看。按着的键、推出去的摇杆填深色，扳机按行程渐渐变深。
  * 轮廓取自 OpenGameArt 的「8th gen console vector gamepad collection」（CC0），重新描线上色。
+ *
+ * @param pose 现在的样子，画的时候才读：推摇杆时每帧都变，只重画这一张图。
  */
 @Composable
-internal fun GamepadDrawing(pose: PadPose, modifier: Modifier = Modifier) {
+internal fun GamepadDrawing(pose: () -> PadPose, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val base = Category.DEVICE.color.container
     val pale = lerp(base, colors.card, 0.5f)
     val well = lerp(colors.card, base, 0.55f)
-    Canvas(modifier.fillMaxWidth().aspectRatio(PAD_WIDTH / PAD_HEIGHT)) {
+    // 两边握把的弧线比画布宽出一点
+    LiveCanvas(modifier.fillMaxWidth().aspectRatio(PAD_WIDTH / PAD_HEIGHT), bleed = 16.dp) {
+        val now = pose()
         val k = size.width / PAD_WIDTH
         scale(k, k, Offset.Zero) {
             translate(-PAD_LEFT, -PAD_TOP) {
                 val outline = Stroke(3.dp.toPx() / k, join = StrokeJoin.Round)
                 val thin = Stroke(2.5.dp.toPx() / k, join = StrokeJoin.Round)
-                fun on(code: Int) = code in pose.pressed
+                fun on(code: Int) = code in now.pressed
                 fun part(path: Path, color: Color, stroke: Stroke = outline) {
                     drawPath(path, color)
                     drawPath(path, colors.ink, style = stroke)
                 }
-                part(PadPaths.leftTrigger, lerp(pale, colors.inkFill, pose.leftTrigger))
-                part(PadPaths.rightTrigger, lerp(pale, colors.inkFill, pose.rightTrigger))
+                part(PadPaths.leftTrigger, lerp(pale, colors.inkFill, now.leftTrigger))
+                part(PadPaths.rightTrigger, lerp(pale, colors.inkFill, now.rightTrigger))
                 part(PadPaths.leftBumper, if (on(KeyEvent.KEYCODE_BUTTON_L1)) colors.inkFill else pale)
                 part(PadPaths.rightBumper, if (on(KeyEvent.KEYCODE_BUTTON_R1)) colors.inkFill else pale)
                 part(PadPaths.body, colors.card)
@@ -63,8 +68,8 @@ internal fun GamepadDrawing(pose: PadPose, modifier: Modifier = Modifier) {
                     drawPath(face.letter, if (on(face.code)) colors.onInk else colors.ink)
                 }
 
-                stick(LEFT_STICK, pose.left, well, colors.card, colors.inkFill, colors.ink, thin)
-                stick(RIGHT_STICK, pose.right, well, colors.card, colors.inkFill, colors.ink, thin)
+                stick(LEFT_STICK, now.left, well, colors.card, colors.inkFill, colors.ink, thin)
+                stick(RIGHT_STICK, now.right, well, colors.card, colors.inkFill, colors.ink, thin)
 
                 drawPath(PadPaths.dpad, well)
                 for ((code, corner, arm) in DPAD_ARMS) if (on(code)) drawRect(colors.inkFill, corner, arm)

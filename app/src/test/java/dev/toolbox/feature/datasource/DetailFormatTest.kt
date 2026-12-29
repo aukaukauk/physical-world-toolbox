@@ -4,6 +4,12 @@ import dev.toolbox.core.source.HistorySpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.math.BigDecimal
+import java.math.MathContext
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.random.Random
 
 class DetailFormatTest {
 
@@ -49,6 +55,21 @@ class DetailFormatTest {
         assertEquals("0.0123", DetailFormat.smart(0.0123f))
         assertEquals("−2.5", DetailFormat.smart(-2.5f))
         assertEquals("1235", DetailFormat.smart(1234.56f))
+    }
+
+    @Test
+    fun `four significant digits round exactly like the decimal they stand for`() {
+        fun check(v: Float) {
+            if (v == floor(v) || abs(v) < 1e-4f || abs(v) >= 1e7f) return
+            val exact = BigDecimal(v.toString()).round(MathContext(4)).stripTrailingZeros().toPlainString()
+            assertEquals("$v", exact.replace('-', SourceFormat.MINUS), DetailFormat.smart(v))
+        }
+        val random = Random(7)
+        repeat(50_000) { check((10.0.pow(random.nextDouble(-4.0, 7.0)) * if (random.nextBoolean()) 1 else -1).toFloat()) }
+        // 第五位正好在 5 附近的，最容易往错的一边进
+        for (digits in 1_000..9_999 step 13) for (exponent in -8..-1) for (tail in listOf("5", "49999", "50001")) {
+            check("$digits${tail}e$exponent".toFloat())
+        }
     }
 
     @Test

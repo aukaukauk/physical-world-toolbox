@@ -18,8 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,8 +50,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
         style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = modifier
-            .clip(ToolboxTheme.shapes.pill)
-            .background(ToolboxTheme.colors.track)
+            .background(ToolboxTheme.colors.track, ToolboxTheme.shapes.pill)
             .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 3.dp else 4.dp),
     )
 }
@@ -69,8 +66,7 @@ internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
         style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = modifier
-            .clip(ToolboxTheme.shapes.pill)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -167,8 +163,7 @@ fun SmallPillButton(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .padding(vertical = 2.dp)
-                .clip(ToolboxTheme.shapes.pill)
-                .drawBehind { drawRect(container.value) }
+                .filled(ToolboxTheme.shapes.pill) { container.value }
                 .animateContentSize(motion.layoutChange(IntSize.VisibilityThreshold))
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
@@ -210,14 +205,13 @@ private fun PillBase(
         Row(
             modifier = Modifier
                 .padding(vertical = 4.dp)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(containerColor)
+                .background(containerColor, ToolboxTheme.shapes.pill)
                 .heightIn(min = 40.dp)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (dotColor != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+            if (dotColor != null) Box(Modifier.size(8.dp).background(dotColor, CircleShape))
             Text(text, style = textStyle.headingLineBreak())
             trailing?.invoke()
         }

@@ -44,6 +44,16 @@ class MetronomeTest {
     }
 
     @Test
+    fun `next beat frame is the first one after the given frame`() {
+        val s = BeatSchedule.start(97.0, Meter.THREE_FOUR, rate)
+        assertEquals(0L, s.nextBeatFrame(-1))
+        for (k in 0L..300L) {
+            assertEquals(s.frameOf(k + 1), s.nextBeatFrame(s.frameOf(k)))
+            assertEquals(s.frameOf(k + 1), s.nextBeatFrame(s.frameOf(k + 1) - 1))
+        }
+    }
+
+    @Test
     fun `tempo change applies from the given beat and keeps earlier beats`() {
         val s = BeatSchedule.start(120.0, Meter.FOUR_FOUR, rate).withChange(atBeat = 4, sampleRate = rate, bpm = 60.0)
         for (k in 0L..4L) assertEquals(k * 24_000, s.frameOf(k))
@@ -106,6 +116,21 @@ class MetronomeTest {
         assertEquals(Meter.TWO_FOUR, s.meterOf(2))
         assertEquals(0, s.beatInBar(2))
         assertEquals(0, s.beatInBar(4))
+    }
+
+    @Test
+    fun `a change does not move the beat being waited for`() {
+        // 指示灯睡到下一拍前才醒：睡着的时候改速度、改拍号，正在等的那一拍不能提前
+        for (written in listOf(24_000L, 30_000L, 47_999L, 48_000L, 49_000L, 60_000L)) {
+            val clock = MetronomeClock(rate, 120, Meter.FOUR_FOUR)
+            // 放出来的比写进去的晚一点
+            val heard = written - 2_000
+            val waiting = clock.schedule.nextBeatFrame(heard)
+            clock.requestBpm(260)
+            clock.requestMeter(Meter.TWO_FOUR)
+            clock.advance(written)
+            assertEquals("写到 $written", waiting, clock.schedule.nextBeatFrame(heard))
+        }
     }
 
     // ── 生成器：「嗒」在拍子的那一帧 ──

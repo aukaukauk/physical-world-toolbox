@@ -1,9 +1,9 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.fixed
 import java.math.BigDecimal
 import java.math.MathContext
-import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -42,13 +42,10 @@ object SourceFormat {
 
     /** 固定小数位数，用正式负号，「−0.00」写成「0.00」。 */
     fun number(value: Float, decimals: Int): String {
-        val text = String.format(Locale.ROOT, "%.${decimals}f", value)
-        val isZero = text.all { it == '-' || it == '0' || it == '.' }
-        return when {
-            isZero -> text.removePrefix("-")
-            text.startsWith("-") -> MINUS + text.substring(1)
-            else -> text
-        }
+        val text = fixed(value, decimals)
+        if (text[0] != '-') return text
+        val isZero = text.none { it != '-' && it != '0' && it != '.' }
+        return if (isZero) text.substring(1) else MINUS + text.substring(1)
     }
 
     /**

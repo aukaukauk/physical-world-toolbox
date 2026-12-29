@@ -98,19 +98,24 @@ class PreferencesAppSettings(context: Context) : AppSettings {
         }
     }
 
-    private companion object {
-        const val PREFS_NAME = "app_settings"
-        const val KEY_ONBOARDED = "onboarded"
-        const val KEY_SHOW_UNSUPPORTED = "show_unsupported"
-        const val KEY_HIDDEN_TOOLS = "hidden_tools"
-        const val KEY_HOME_TILES = "home_tiles"
-        const val KEY_REMEMBER_OPTIONS = "remember_options"
-        const val KEY_HAPTICS = "haptics"
-        const val KEY_HIGH_CONTRAST = "high_contrast"
-        const val KEY_REDUCED_MOTION = "reduced_motion"
-        const val SEPARATOR = ","
+    companion object {
+        private const val PREFS_NAME = "app_settings"
+        private const val KEY_ONBOARDED = "onboarded"
+        private const val KEY_SHOW_UNSUPPORTED = "show_unsupported"
+        private const val KEY_HIDDEN_TOOLS = "hidden_tools"
+        private const val KEY_HOME_TILES = "home_tiles"
+        private const val KEY_REMEMBER_OPTIONS = "remember_options"
+        private const val KEY_HAPTICS = "haptics"
+        private const val KEY_HIGH_CONTRAST = "high_contrast"
+        private const val KEY_REDUCED_MOTION = "reduced_motion"
+        private const val SEPARATOR = ","
 
-        fun read(prefs: SharedPreferences): AppPreferences {
+        /** 让系统开始在后台读设置文件，马上返回。真正要用时多半已经读好了。 */
+        fun preload(context: Context) {
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        }
+
+        private fun read(prefs: SharedPreferences): AppPreferences {
             val default = AppPreferences()
             // 以后改名或拆掉的工具认不出来，丢掉就是
             val hidden = prefs.getStringSet(KEY_HIDDEN_TOOLS, null).orEmpty()

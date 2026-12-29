@@ -1,6 +1,7 @@
 package dev.toolbox.feature.level
 
 import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -99,5 +100,18 @@ class LevelMathTest {
         }
         // 置零后的重力含 NaN：倾角算不出来，不是一个 NaN 读数
         assertNull(TiltMath.fromGravity(LevelMath.relativeTo(gravityTilted(1.0, 1.0), floatArrayOf(Float.NaN, 0f, 9.8f))))
+    }
+
+    @Test
+    fun `pixels between two bubbles follow the drawing`() {
+        val a = LevelBubble(1f, 0f, true)
+        val (x0, y0) = a.offset()
+        val b = LevelBubble(1.2f, 0f, true)
+        val (x1, y1) = b.offset()
+        assertEquals(hypot(x1 - x0, y1 - y0) * MOTION_PX_PER_DP, LevelBubble.pixelsBetween(a, b), 1e-3f)
+        assertEquals(Float.POSITIVE_INFINITY, LevelBubble.pixelsBetween(a, LevelBubble.Hidden), 0f)
+        assertEquals(0f, LevelBubble.pixelsBetween(LevelBubble.Hidden, LevelBubble.Hidden.copy(x = 9f)), 0f)
+        // 立着时按大圆上的位置算
+        assertTrue(LevelBubble.pixelsBetween(LevelBubble.upright(2f), LevelBubble.upright(3f)) > 1f)
     }
 }

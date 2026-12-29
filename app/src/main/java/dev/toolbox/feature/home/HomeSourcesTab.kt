@@ -15,13 +15,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +37,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.sharedCard
@@ -78,14 +75,12 @@ private val CountGap = 12.dp
 private fun CountPanel(sources: HomeSourcesUi, live: () -> HomeLive, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val current by rememberUpdatedState(live)
-    val reading by remember { derivedStateOf { current().sources.size } }
+    val reading by rememberStructure(live) { live().sources.size }
     val spoken = stringResource(R.string.home_sources_count_description, sources.total, reading)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(horizontal = 20.dp, vertical = 14.dp)
             .clearAndSetSemantics { contentDescription = spoken },
     ) {
@@ -126,7 +121,7 @@ private fun CountPanel(sources: HomeSourcesUi, live: () -> HomeLive, modifier: M
     }
 }
 
-/** 一格：小仪表、名称、读数。读数的文字变了才重组，小仪表只重画。 */
+/** 一格：小仪表、名称、读数。读数变了只更新那几个字，小仪表只重画。 */
 @Composable
 private fun SourceCell(
     row: HomeSourceRow,
@@ -145,8 +140,7 @@ private fun SourceCell(
             .heightIn(min = 68.dp)
             .sharedCard(Routes.dataSource(row.key), ToolboxTheme.shapes.row, colors.card)
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.row)
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
             .semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(11.dp),
@@ -162,28 +156,31 @@ private fun SourceCell(
 
 @Composable
 private fun CellReading(row: HomeSourceRow, live: () -> HomeLive) {
-    val current by rememberUpdatedState(live)
-    val text by remember(row) { derivedStateOf { row.text(current().sources[row.key]) } }
+    val missing = stringResource(R.string.value_missing)
     val unit = row.unit?.let { stringResource(it) }
     // 「°」紧贴数字、和数字一样大；别的单位小一号，隔开一点
     val hugs = unit != null && DetailFormat.unitHugsNumber(unit)
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         NumericText(
-            text?.let { if (hugs) it + unit else it } ?: stringResource(R.string.value_missing),
+            { row.text(live().sources[row.key])?.let { if (hugs) it + unit else it } ?: missing },
             Modifier
                 .alignByBaseline()
                 .weight(1f, fill = false),
             style = ToolboxTheme.typography.readingRow,
             color = ToolboxTheme.colors.ink,
         )
-        if (unit != null && !hugs && text != null) {
-            Text(
-                unit,
-                Modifier.alignByBaseline(),
-                style = ToolboxTheme.typography.label,
-                color = ToolboxTheme.colors.inkSecondary,
-                maxLines = 1,
-            )
+        if (unit != null && !hugs) {
+            // 没有读数时不写单位
+            val present by rememberStructure(row, live) { live().sources[row.key]?.let(row::main) != null }
+            if (present) {
+                Text(
+                    unit,
+                    Modifier.alignByBaseline(),
+                    style = ToolboxTheme.typography.label,
+                    color = ToolboxTheme.colors.inkSecondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

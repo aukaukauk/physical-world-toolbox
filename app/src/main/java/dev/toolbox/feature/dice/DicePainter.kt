@@ -441,46 +441,70 @@ private val SolidShape.fontSize: Float
         SolidShape.D100 -> 0.5f
     }
 
-/** 一堆点的外圈（单调链）。 */
+/**
+ * 一堆点的外圈（单调链）。滚动时每颗每帧算一次影子，百面骰一次将近两百个点，所以点和外圈都放在数组里，就地排，不建对象。
+ */
 internal class ConvexHull {
-    private val points = ArrayList<Offset>()
-    private val ring = ArrayList<Offset>()
+    /** 一个点一个数，见 [pack]。 */
+    private var points = LongArray(64)
+    private var count = 0
 
-    fun start() = points.clear()
+    /** 外圈上的点，每个两个数。 */
+    private var ring = FloatArray(64)
+    private var size = 0
+
+    fun start() {
+        count = 0
+    }
 
     fun add(x: Float, y: Float) {
-        points += Offset(x, y)
+        if (count == points.size) points = points.copyOf(count * 2)
+        points[count++] = pack(x, y)
     }
 
     fun trace(path: Path) {
         path.rewind()
-        val out = solve()
-        for (i in out.indices) if (i == 0) path.moveTo(out[i].x, out[i].y) else path.lineTo(out[i].x, out[i].y)
+        for (i in 0 until solve()) if (i == 0) path.moveTo(x(i), y(i)) else path.lineTo(x(i), y(i))
         path.close()
     }
 
-    fun solve(): List<Offset> {
-        points.sortWith(ORDER)
-        ring.clear()
-        for (p in points) push(p, 0)
-        ring.removeAt(ring.lastIndex)
-        val floor = ring.size
-        for (i in points.indices.reversed()) push(points[i], floor)
-        ring.removeAt(ring.lastIndex)
-        return ring
+    /** 算出外圈，返回有几个点；第几个在哪儿，问 [x] 和 [y]。 */
+    fun solve(): Int {
+        points.sort(0, count)
+        size = 0
+        for (i in 0 until count) push(points[i], 0)
+        size--
+        val floor = size
+        for (i in count - 1 downTo 0) push(points[i], floor)
+        size--
+        return size
     }
 
-    private fun push(p: Offset, floor: Int) {
-        while (ring.size - floor >= 2) {
-            val a = ring[ring.size - 2]
-            val b = ring[ring.size - 1]
-            if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0f) break
-            ring.removeAt(ring.lastIndex)
+    fun x(i: Int): Float = ring[i * 2]
+
+    fun y(i: Int): Float = ring[i * 2 + 1]
+
+    private fun push(point: Long, floor: Int) {
+        val px = Float.fromBits(ordered((point shr 32).toInt()))
+        val py = Float.fromBits(ordered(point.toInt() xor Int.MIN_VALUE))
+        while (size - floor >= 2) {
+            val ax = x(size - 2)
+            val ay = y(size - 2)
+            if ((x(size - 1) - ax) * (py - ay) - (y(size - 1) - ay) * (px - ax) > 0f) break
+            size--
         }
-        ring += p
+        if (ring.size < size * 2 + 2) ring = ring.copyOf(ring.size * 2)
+        ring[size * 2] = px
+        ring[size * 2 + 1] = py
+        size++
     }
 
     private companion object {
-        val ORDER = compareBy<Offset>({ it.x }, { it.y })
+        /** x 在高位、y 在低位拼成一个数：从小到大排，就是先按 x、x 一样再按 y。 */
+        fun pack(x: Float, y: Float): Long =
+            (ordered(x.toRawBits()).toLong() shl 32) or ((ordered(y.toRawBits()) xor Int.MIN_VALUE).toLong() and 0xFFFF_FFFFL)
+
+        /** 浮点数的二进制当成整数比，正数的先后是对的，负数的正好反着，翻过来就都对了；再翻一次变回原样。 */
+        fun ordered(bits: Int): Int = bits xor ((bits shr 31) and Int.MAX_VALUE)
     }
 }

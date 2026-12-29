@@ -544,6 +544,9 @@ class CameraSession internal constructor(private val context: Context) {
                 else -> {
                     val b = target ?: return
                     target = null
+                    // 相机库会留着最后一次的预览用例，直到下次再开相机：把画面控件从它手里拿走，
+                    // 不然控件和它所在的整个界面都放不掉
+                    b.preview?.surfaceProvider = null
                     val executorMs = shutdownAnalysis(b)
                     Log.i(
                         TAG,

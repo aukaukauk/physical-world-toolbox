@@ -3,6 +3,7 @@ package dev.toolbox.feature.inputtest
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import dev.toolbox.core.fixed as plainDecimals
 import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
 import kotlin.math.abs
@@ -153,7 +154,7 @@ object InputTestFormat {
     /** 轴值：`+0.012`、`−0.004`；四舍五入为 0 时写 `0.000`，不带符号。 */
     fun signed3(v: Float): String {
         if (!v.isFinite()) return NO_READING_TEXT
-        val digits = String.format(Locale.ROOT, "%.3f", abs(v))
+        val digits = plainDecimals(abs(v), 3)
         if (digits == "0.000") return digits
         return (if (v < 0) MINUS else '+') + digits
     }
@@ -161,7 +162,7 @@ object InputTestFormat {
     /** 不带正号的定点数（范围、死区、偏移、扳机值）。负数用 U+2212，四舍五入为 0 时不带负号。 */
     fun fixed(v: Float, decimals: Int): String {
         if (!v.isFinite()) return NO_READING_TEXT
-        val digits = String.format(Locale.ROOT, "%.${decimals}f", abs(v))
+        val digits = plainDecimals(abs(v), decimals)
         val zero = digits.all { it == '0' || it == '.' }
         return if (v < 0 && !zero) MINUS + digits else digits
     }

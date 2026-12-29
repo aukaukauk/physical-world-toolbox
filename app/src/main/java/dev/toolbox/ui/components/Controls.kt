@@ -46,6 +46,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -122,8 +123,9 @@ fun ControlCard(
         modifier = modifier
             .fillMaxWidth()
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
+            // 里面的行滑上来补位、换成矮一点的内容时，伸到卡片外面的那截裁掉。按矩形裁就够，不用描圆角
+            .clipToBounds()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -205,7 +207,6 @@ fun StepperRow(
                         entry != null -> Modifier.entrySemantics(entry, entryUnit, listOfNotNull(entering, caption).joinToString("，"))
                         onValueClick != null ->
                             Modifier
-                                .clip(ToolboxTheme.shapes.swatch)
                                 .clickable(onClickLabel = editLabel, role = Role.Button, onClick = onValueClick)
                                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                         else -> Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
@@ -297,7 +298,7 @@ fun PlainStepper(
 ) {
     val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "PlainStepper")
     Row(
-        modifier = modifier.clip(ToolboxTheme.shapes.pill).background(ToolboxTheme.colors.card),
+        modifier = modifier.background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, CompactStepSize, 20.dp, plain = true) {
@@ -380,8 +381,7 @@ private fun StepButton(
                 }
             }
             .pressScale(interaction)
-            .clip(CircleShape)
-            .background(bg),
+            .background(bg, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
@@ -512,7 +512,6 @@ fun ScrollingOptionGroup(
                         )
                         .onPlaced { spans.record(index, it) }
                         .pressScale(interaction)
-                        .clip(shape)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -799,8 +798,7 @@ internal fun SegmentRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(colors.track)
+                .background(colors.track, shape)
                 // 选中块画在底槽上、各格文字下面，位置在绘制阶段读
                 .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
                 .segmentDrag(
@@ -857,7 +855,6 @@ internal fun SegmentRow(
                         // 胶囊的矩形，选中块按它走
                         .onPlaced { spans.record(index, it) }
                         .pressScale(interaction)
-                        .clip(shape)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = SegmentFit.CapsulePadding, vertical = 6.dp),
                     contentAlignment = Alignment.Center,

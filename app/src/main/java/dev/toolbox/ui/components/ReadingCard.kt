@@ -9,14 +9,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -26,6 +29,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.toolbox.R
 import dev.toolbox.ui.theme.LocalReducedMotion
 import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -63,7 +67,7 @@ enum class ReadingCardSize {
  * 文字读数（[numeric] = false）换行时同样各行平均（「开始 / 放映」，不剩一个字）。
  * 一排多格时放进 [ReadingCardRow]，它负责等宽、等高和间距，并让各格读数从同一高度开始、数字字号一致。
  *
- * @param value 已格式化好的读数文字，例如「+1.2°」。
+ * @param value 已格式化好的读数文字，例如「+1.2°」。由写数字的控件自己读，变了只更新那几个字，不重组这张卡，见 [LiveReading]。
  * @param numeric 读数是数字时用 Space Grotesk；为 false 时用系统字体（例如「良好」这种文字状态）。
  * @param caption 读数下面的一行说明，例如首页常用读数的单位「lux」。
  * @param onClick 不为 null 时整张卡可点，带按下缩放。
@@ -77,7 +81,7 @@ enum class ReadingCardSize {
 @Composable
 fun ReadingCard(
     label: String,
-    value: String,
+    value: () -> String,
     modifier: Modifier = Modifier,
     size: ReadingCardSize = ReadingCardSize.Medium,
     numeric: Boolean = true,
@@ -107,11 +111,7 @@ fun ReadingCard(
     val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
     val plan = LocalReadingRowPlan.current
     // 量高度的那一份按新内容量，只有画出来的那一份过渡
-    val swap = when {
-        metrics != null -> null
-        valueKind != null -> rememberValueSwap(valueKind, value to numeric, waiting = value.isEmpty() || isMissingReading(value))
-        else -> rememberReadingSwap(isMissingReading(value), value to numeric, "" to numeric)
-    }
+    val swap = if (metrics != null) null else rememberCardSwap(value, numeric, valueKind)
     val shownValue = swap?.shown?.first ?: value
     val shownNumeric = swap?.shown?.second ?: numeric
     val fade = if (swap != null) Modifier.graphicsLayer { alpha = swap.alpha() } else Modifier
@@ -119,8 +119,7 @@ fun ReadingCard(
         modifier = (if (metrics != null) Modifier.layoutId(metrics) else Modifier)
             .then(modifier)
             .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card, container).pressable(onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick) else Modifier)
-            .clip(ToolboxTheme.shapes.card)
-            .background(container)
+            .background(container, ToolboxTheme.shapes.card)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -150,17 +149,16 @@ fun ReadingCard(
                     plan != null -> Modifier.unboundedHeight()
                     else -> Modifier
                 }.fillMaxWidth().then(fade),
-                onFontSizeResolved = metrics?.let { m -> { size: TextUnit -> m.resolvedFontSize = size } },
+                onFontSizeResolved = metrics?.let { m -> remember(m) { m::onFontSize } },
             )
         } else {
             // 原型「校准状态 · 良好」：系统字体 800，比数字小 6 sp，行高 1.4，和旁边的数字格大致等高
             Text(
-                text = shownValue,
+                text = shownValue(),
                 modifier = if (metrics != null) {
                     Modifier.reportHeight {
                         metrics.valueHeight = it
                         metrics.valueStyle = null
-                        metrics.resolvedFontSize = TextUnit.Unspecified
                     }
                 } else {
                     fade
@@ -175,6 +173,38 @@ fun ReadingCard(
         if (caption != null) {
             Text(text = caption, color = secondary, autoSize = labelFit, style = labelStyle)
         }
+    }
+}
+
+/** 同上，[value] 是固定的，或者一秒最多变几次；一句话的读数（[numeric] = false）用这个。 */
+@Composable
+fun ReadingCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    size: ReadingCardSize = ReadingCardSize.Medium,
+    numeric: Boolean = true,
+    caption: String? = null,
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    sharedKey: String? = null,
+    valueKind: Any? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+) = ReadingCard(label, { value }, modifier, size, numeric, caption, onClick, onClickLabel, sharedKey, valueKind, onLongClick, onLongClickLabel)
+
+/** [ReadingCard] 里读数的过渡：写什么、是不是数字。 */
+@Composable
+private fun rememberCardSwap(value: () -> String, numeric: Boolean, valueKind: Any?): ValueSwap<Pair<() -> String, Boolean>> {
+    val missing = stringResource(R.string.value_missing)
+    val reading = rememberLiveReading(missing, value)
+    val absent = reading.absent
+    val shown = (if (absent) ({ missing }) else reading.text) to numeric
+    return if (valueKind == null) {
+        rememberReadingSwap(absent, shown, ShownReading.Blank.text to numeric)
+    } else {
+        val empty by rememberStructure(value) { value().isEmpty() }
+        rememberValueSwap(valueKind, shown, waiting = absent || empty)
     }
 }
 
@@ -244,11 +274,14 @@ fun ReadingCardRow(
         val leadingWidth = leadingCellWidth(totalWidth, gap, count, share)
         val items = probes.mapIndexed { i, probe ->
             val probeWidth = if (i < count - 1) leadingWidth else cellWidth
-            // 先量：读数卡在测量时才把标签、读数的高度写进 metrics
-            val height = probe.measure(Constraints(minWidth = probeWidth, maxWidth = probeWidth)).height
+            fun height() = probe.measure(Constraints(minWidth = probeWidth, maxWidth = probeWidth)).height
             when (val metrics = probe.layoutId) {
-                is ReadingCardMetrics -> ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueFont())
-                else -> ReadingRowItem.Other(height)
+                is ReadingCardMetrics -> {
+                    // 先量：读数卡在测量时才把标签、读数的高度写进 metrics
+                    val height = metrics.watch { height() }
+                    ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueFont())
+                }
+                else -> ReadingRowItem.Other(height())
             }
         }
         val full = readingRowPlan(items, uniformValues, ValueScaleFloor, spToPx)
@@ -345,12 +378,36 @@ private val LocalReadingRowPlan = compositionLocalOf<ReadingRowPlan?> { null }
 /**
  * 量高度的那一份里，一张读数卡在测量时写下的尺寸，作为根布局的 layoutId 交给 [ReadingCardRow]。
  * 高度是像素；[valueStyle] 是数字读数没缩放过的样式（文字读数为 null），[resolvedFontSize] 是它自动缩小以后实际用的字号。
+ *
+ * 读数自己更新时（[LiveReading]）这一排不重组，也就不会重新量。高度变了布局系统会往上传，只有字号变了的要另外说一声（[watch]）。
  */
 private class ReadingCardMetrics {
     var labelHeight = 0
     var valueHeight = 0
     var valueStyle: TextStyle? = null
     var resolvedFontSize: TextUnit = TextUnit.Unspecified
+        private set
+
+    private var measuring = false
+    private var outdated by mutableIntStateOf(0)
+
+    /** 读数排好了，字号是 [size]。这一排正在量的时候马上就会来读，不用通知。 */
+    fun onFontSize(size: TextUnit) {
+        if (size == resolvedFontSize) return
+        resolvedFontSize = size
+        if (!measuring) outdated++
+    }
+
+    /** 在这一排量的过程里调：量一次，以后读数自己换了字号时让这一排重新量。 */
+    inline fun <T> watch(measure: () -> T): T {
+        outdated
+        measuring = true
+        return try {
+            measure()
+        } finally {
+            measuring = false
+        }
+    }
 }
 
 /** 数字读数的字号，交给 [readingRowPlan]；文字读数、字号单位不是 sp 时为 null（不参与统一）。 */

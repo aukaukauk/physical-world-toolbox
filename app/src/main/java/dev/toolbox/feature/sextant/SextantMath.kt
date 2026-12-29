@@ -1,9 +1,9 @@
 package dev.toolbox.feature.sextant
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.NO_READING_TEXT
 import dev.toolbox.core.measure.SunMath
 import dev.toolbox.core.measure.TiltMath
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.tan
@@ -107,7 +107,7 @@ object SextantMath {
     fun formatSigned(degrees: Float?): String {
         if (degrees == null || !degrees.isFinite()) return NO_READING_TEXT
         val rounded = (degrees * 10f).roundToInt()
-        return (if (rounded < 0) MINUS else "") + String.format(Locale.ROOT, "%.1f", abs(rounded) / 10f)
+        return (if (rounded < 0) MINUS else "") + fixed(abs(rounded) / 10f, 1)
     }
 
     /** 角度的大小，一位小数，不带正负号（相差）。 */
@@ -118,7 +118,7 @@ object SextantMath {
     fun formatKilometers(km: Float): String =
         if (!km.isFinite()) NO_READING_TEXT else km.roundToInt().toString()
 
-    private fun tenths(value: Float): String = String.format(Locale.ROOT, "%.1f", (value * 10f).roundToInt() / 10f)
+    private fun tenths(value: Float): String = fixed((value * 10f).roundToInt() / 10f, 1)
 
     private const val RIGHT_ANGLE = 90f
     private const val EQUATOR_STEP_KM = 10

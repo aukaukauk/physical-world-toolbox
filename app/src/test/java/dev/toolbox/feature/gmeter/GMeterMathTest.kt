@@ -52,4 +52,11 @@ class GMeterMathTest {
         assertEquals("0.00", GMeterMath.format(-0.001f))
         assertEquals("0.00", GMeterMath.format(0f))
     }
+
+    @Test
+    fun `pixels between two ball positions grow with the distance`() {
+        assertEquals(0f, GMeterMath.pixelsBetween(0.1f to 0.2f, 0.1f to 0.2f), 0f)
+        assertEquals(5 * GMeterMath.pixelsBetween(0f to 0f, 0.01f to 0f), GMeterMath.pixelsBetween(0f to 0f, 0.03f to 0.04f), 1e-2f)
+        assertEquals(Float.POSITIVE_INFINITY, GMeterMath.pixelsBetween(null, 0f to 0f), 0f)
+    }
 }

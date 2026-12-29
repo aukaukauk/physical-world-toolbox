@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +39,7 @@ import dev.toolbox.ui.components.TickMark
 import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -66,7 +66,7 @@ fun HomeTilesRoute(initialSlot: Int, nav: AppNavigator) {
 /**
  * 换首页三格读数：上面点要换的那一格，下面选换成什么。选了别的格里已有的，两格对调。
  *
- * @param live 全部候选的实时读数。传函数：只有画数字的几小块跟着重组。
+ * @param live 全部候选的实时读数，一秒最多变十次。传函数：由写数字的控件自己读，页面不重组。
  */
 @Composable
 fun HomeTilesScreen(
@@ -125,25 +125,26 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
         if (selected) colors.onInkSecondary else colors.inkSecondary, motion.controlColor(), label = "slot-label",
     )
     val interaction = remember { MutableInteractionSource() }
-    val value = live()[tile]
+    val missing = stringResource(R.string.value_missing)
+    // 单位不会变；指南针写的是方位，转到另一个方位才变
+    val caption by rememberStructure(tile, live) { HomeFormat.liveCaption(tile, live()[tile]) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
             .pressScale(interaction)
-            .clip(ToolboxTheme.shapes.card)
-            .background(background)
+            .background(background, ToolboxTheme.shapes.card)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(stringResource(tile.label), style = typography.label.headingLineBreak(), color = secondary)
         NumericText(
-            text = value?.let { HomeFormat.liveNumber(tile, it) } ?: stringResource(R.string.value_missing),
+            text = { live()[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing },
             style = typography.readingCard,
             color = primary,
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(stringResource(HomeFormat.liveCaption(tile, value)), style = typography.label, color = secondary)
+        Text(stringResource(caption), style = typography.label, color = secondary)
     }
 }
 
@@ -184,15 +185,15 @@ private fun CandidateRow(
 
 @Composable
 private fun CandidateValue(tile: LiveTile, live: () -> Map<LiveTile, Float>) {
-    val value = live()[tile]
-    val text = if (value == null) {
-        stringResource(R.string.value_missing)
-    } else {
-        val number = HomeFormat.liveNumber(tile, value)
-        // 角度的数字自己带着「°」，别的把单位接在后面
-        if (tile == LiveTile.LEVEL || tile == LiveTile.COMPASS) number else number + "\u00A0" + stringResource(HomeFormat.liveCaption(tile, value))
-    }
-    NumericText(text, style = ToolboxTheme.typography.readingInline, color = ToolboxTheme.colors.inkSecondary, autoShrink = false)
+    val missing = stringResource(R.string.value_missing)
+    // 角度的数字自己带着「°」，别的把单位接在后面；单位不跟着读数变
+    val unit = if (tile == LiveTile.LEVEL || tile == LiveTile.COMPASS) "" else "\u00A0" + stringResource(HomeFormat.liveCaption(tile, null))
+    NumericText(
+        text = { live()[tile]?.let { HomeFormat.liveNumber(tile, it) + unit } ?: missing },
+        style = ToolboxTheme.typography.readingInline,
+        color = ToolboxTheme.colors.inkSecondary,
+        autoShrink = false,
+    )
 }
 
 // ── 预览 ──

@@ -118,7 +118,7 @@ fun rankByRssi(devices: Collection<BleDevice>): List<BleDevice> =
 
 /**
  * 扫描到的设备表：同一个地址的广播合并成一台，RSSI 平滑，名称和「可连接」记住最近见过的，
- * 超过 [ttlNanos] 没有广播的去掉。不是线程安全的，调用方加锁（扫描回调在主线程，取快照在后台）。
+ * 超过 [ttlNanos] 没有广播的去掉。不是线程安全的，调用方加锁（取快照在后台，看收到过的包在主线程）。
  */
 class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
 
@@ -142,20 +142,43 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
         /** 最近的包，旧的在前。内容和上一包一样时共用同一份字节。 */
         val packets = ArrayDeque<BlePacket>()
 
+        /** 最近一次合并进 [advertising] 的那一条拆出来的内容。 */
+        private var lastContent: BleAdData? = null
+
         fun arrived(advert: BleAdvert) {
             advert.raw?.let { raw ->
-                val same = packets.takeLast(2).firstOrNull { it.data == raw }?.data
+                val bytes = shared(raw)
                 if (packets.size >= BLE_PACKETS_KEPT) packets.removeFirst()
-                packets.addLast(BlePacket(advert.timestampNanos, advert.rssiDbm, same ?: raw))
+                packets.addLast(BlePacket(advert.timestampNanos, advert.rssiDbm, bytes))
             }
             arrivals[count % arrivals.size] = advert.timestampNanos
             count++
             lastRssi = advert.rssiDbm
             if (advert.txPowerDbm != null) scanTxPower = advert.txPowerDbm
-            advert.advertising?.let { advertising = it.mergedOver(advertising) }
+            advert.advertising?.let(::merge)
             // 同一台设备的旧式广播和扩展广播交替到达：发过一次扩展广播就记着，直到它从表里消失
             extended = extended || advert.extended
             advert.periodicIntervalMillis?.let { periodicInterval = it }
+        }
+
+        /** 和最近两包之一一样时给那一份，同样的字节不各存一份。 */
+        private fun shared(raw: BleBytes): BleBytes {
+            for (back in minOf(2, packets.size) downTo 1) {
+                val kept = packets[packets.size - back].data
+                if (kept == raw) return kept
+            }
+            return raw
+        }
+
+        /**
+         * 同一份内容（[BleAdContents] 对同样的字节给的是同一个对象）连着来，再合并一遍结果也一样，不用算。
+         * 合并完没有变化时留着原来的对象：后面的翻译按 [advertising] 的引用记着，内容没变就不用重翻。
+         */
+        private fun merge(content: BleAdData) {
+            if (content === lastContent) return
+            lastContent = content
+            val merged = content.mergedOver(advertising)
+            if (merged != advertising) advertising = merged
         }
 
         fun interval(): Int? = estimateAdvertisingIntervalMillis(arrivals.copyOf(minOf(count, arrivals.size)))

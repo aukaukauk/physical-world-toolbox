@@ -1,6 +1,6 @@
 package dev.toolbox.feature.altitude
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -82,20 +82,20 @@ object BaroMath {
     fun formatQnh(hpa: Double): String {
         val tenths = hpa * 10
         val onGrid = abs(tenths - tenths.roundToInt()) < 1e-6
-        return String.format(Locale.ROOT, if (onGrid) "%.1f" else "%.2f", hpa)
+        return fixed(hpa, if (onGrid) 1 else 2)
     }
 
     /** 气压读数：一位小数（设计稿「1013.2 hPa」）。 */
-    fun formatPressure(hpa: Double): String? = if (hpa.isFinite()) String.format(Locale.ROOT, "%.1f", hpa) else null
+    fun formatPressure(hpa: Double): String? = if (hpa.isFinite()) fixed(hpa, 1) else null
 
     /** 高度：一位小数，负数用「−」，四舍五入成 0 时不带负号。 */
     fun formatAltitude(meters: Double): String? =
-        if (meters.isFinite()) minus(String.format(Locale.ROOT, "%.1f", meters)) else null
+        if (meters.isFinite()) minus(fixed(meters, 1)) else null
 
     /** 带正负号的一位小数（「+0.3」「−1.2」「0.0」），气压变化用。 */
     fun formatSigned(value: Double): String? {
         if (!value.isFinite()) return null
-        val text = String.format(Locale.ROOT, "%.1f", value)
+        val text = fixed(value, 1)
         return when {
             text.trimStart('-').all { it == '0' || it == '.' } -> text.trimStart('-')
             value > 0 -> "+$text"
@@ -104,10 +104,10 @@ object BaroMath {
     }
 
     /** 沸点：一位小数。 */
-    fun formatBoilingPoint(celsius: Double): String? = if (celsius.isFinite()) String.format(Locale.ROOT, "%.1f", celsius) else null
+    fun formatBoilingPoint(celsius: Double): String? = if (celsius.isFinite()) fixed(celsius, 1) else null
 
     /** 相对含氧量：整数。 */
-    fun formatOxygen(percent: Double): String? = if (percent.isFinite()) String.format(Locale.ROOT, "%.0f", percent) else null
+    fun formatOxygen(percent: Double): String? = if (percent.isFinite()) fixed(percent, 0) else null
 
     /** 把 ASCII 负号换成「−」；「-0.0」去掉负号。 */
     fun minus(text: String): String =

@@ -283,15 +283,11 @@ fun inspectType2(version: ByteArray?, ultralightType: Int?, uid: ByteArray, link
         hinted.takeIf { confirmed }
     }
 
-    val signature = if (chip?.hasSignature == true || version?.getOrNull(1)?.toInt() == NXP_VENDOR) {
-        val reply = send(byteArrayOf(READ_SIG, 0x00), ORIGINALITY_SIGNATURE_BYTES)
-        when {
-            reply != null -> verifyOriginality(uid, reply)
-            alive -> SignatureCheck.NoSignature
-            else -> SignatureCheck.Interrupted
-        }
-    } else {
-        null
+    var signature: SignatureCheck? = null
+    var signatureReply: ByteArray? = null
+    if (chip?.hasSignature == true || version?.getOrNull(1)?.toInt() == NXP_VENDOR) {
+        signatureReply = send(byteArrayOf(READ_SIG, 0x00), ORIGINALITY_SIGNATURE_BYTES)
+        if (signatureReply == null) signature = if (alive) SignatureCheck.NoSignature else SignatureCheck.Interrupted
     }
 
     var dump: PageDump? = null
@@ -323,6 +319,9 @@ fun inspectType2(version: ByteArray?, ultralightType: Int?, uid: ByteArray, link
             counters = counterRange.map { n -> counterValue(send(byteArrayOf(READ_CNT, n.toByte()), 3)) }
         }
     }
+
+    // 验签全是大数运算，不用标签在场：放到要读的都读完以后，免得算的时候标签还得贴着
+    signatureReply?.let { signature = verifyOriginality(uid, it) }
 
     return ChipInspection(
         chip = chip,

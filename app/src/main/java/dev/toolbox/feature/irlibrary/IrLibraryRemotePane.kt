@@ -21,7 +21,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -253,8 +252,7 @@ private fun SignalKey(
                 contentDescription = description
                 if (editing) selected = highlighted
             }
-            .clip(ToolboxTheme.shapes.row)
-            .background(bg)
+            .background(bg, ToolboxTheme.shapes.row)
             .padding(8.dp),
         contentAlignment = Alignment.Center,
     ) {

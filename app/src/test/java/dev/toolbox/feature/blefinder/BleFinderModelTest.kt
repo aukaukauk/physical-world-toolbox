@@ -3,9 +3,11 @@ package dev.toolbox.feature.blefinder
 import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
+import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.core.source.bluetooth.bleUuid16
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -57,6 +59,20 @@ class BleFinderModelTest {
         assertEquals(FinderStage.PICK, back.stage)
         assertFalse(back.fromPicker)
         assertEquals(2, back.rows.size)
+    }
+
+    @Test
+    fun `a nameless device is called by its newest broadcast`() {
+        val model = FinderModel()
+        fun nameless(ad: BleAdData, t: Long) = snapshot(t, device("AA", -60f, t).copy(advertising = ad))
+        fun recognized() = model.state(FinderControls(), present = true, modes = modes).rows.single().recognized
+        model.onSnapshot(nameless(BleAdData(), sec))
+        assertNull(recognized())
+        model.onSnapshot(nameless(BleAdData(appearance = 0x00C1), 2 * sec))
+        assertEquals("手表", recognized())
+        model.onSnapshot(nameless(BleAdData(serviceUuids = listOf(bleUuid16(0x180D))), 3 * sec))
+        assertEquals("心率设备", recognized())
+        assertEquals("心率设备", model.state(FinderControls().picked("AA"), present = true, modes = modes).target?.name)
     }
 
     @Test

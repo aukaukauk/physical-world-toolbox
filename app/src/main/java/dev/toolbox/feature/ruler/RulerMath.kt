@@ -1,7 +1,7 @@
 package dev.toolbox.feature.ruler
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.NO_READING_TEXT
-import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -188,8 +188,8 @@ object RulerMath {
         if (!mm.isFinite()) return NO_READING_TEXT
         val v = max(mm, 0f)
         return when (unit) {
-            RulerUnit.MM -> String.format(Locale.ROOT, "%.1f", v)
-            RulerUnit.INCH -> String.format(Locale.ROOT, "%.2f", v / MM_PER_INCH)
+            RulerUnit.MM -> fixed(v, 1)
+            RulerUnit.INCH -> fixed(v / MM_PER_INCH, 2)
         }
     }
 

@@ -21,13 +21,12 @@ import dev.toolbox.feature.datasource.SourceCsvExporter
 import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -96,6 +95,8 @@ class WifiDetailViewModel(
     } else {
         wifi.readings
             .onEach(::take)
+            // 页面上不写读数的时间，只有时间不一样的不用再画
+            .distinctUntilChanged { old, new -> old == new.copy(timestampNanos = old.timestampNanos) }
             .map<_, WifiReading?> { it }
             .onStart { emit(null) }
             .map { r -> base.copy(reading = r) }
@@ -120,7 +121,6 @@ class WifiDetailViewModel(
     } else {
         wifi.readings
             .signalHistory(spans, chartSpan) { r -> r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED } }
-            .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
 }

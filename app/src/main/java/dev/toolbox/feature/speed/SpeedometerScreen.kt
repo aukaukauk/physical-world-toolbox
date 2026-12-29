@@ -11,13 +11,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
@@ -57,9 +58,11 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawDialTick
 import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.pointOnDial
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -77,7 +80,7 @@ fun SpeedometerRoute(nav: AppNavigator) {
             options = it.options.of(ToolId.SPEEDOMETER),
         )
     }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_speedometer)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
@@ -101,12 +104,13 @@ fun SpeedometerRoute(nav: AppNavigator) {
  *
  * 录制固定按 m/s 记速度，切换显示单位不影响录下的数，所以录制中单位照常可以切换。
  *
+ * @param state 垂直速度由写它的那一格自己读，别的跟着定位走，一秒一次。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun SpeedometerScreen(
-    state: SpeedometerUiState,
+    state: State<SpeedometerUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -120,8 +124,10 @@ fun SpeedometerScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
-    val unitLabel = stringResource(unitLabel(state.unit))
-    val ready = state.gnssPresent && permission.isReady
+    // 除了垂直速度（跟着气压计，一秒最多变十次）和没写出来的「断了几秒」
+    val calm by rememberStructure(state) { state.value.copy(verticalMps = null, lostSeconds = 0) }
+    val unitLabel = stringResource(unitLabel(calm.unit))
+    val ready = calm.gnssPresent && permission.isReady
     ToolScaffold(
         title = stringResource(R.string.tool_speedometer),
         onBack = onBack,
@@ -159,7 +165,7 @@ fun SpeedometerScreen(
         // 没有硬件 / 权限提示 / 速度表之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的定位不触发。
         // 权限提示带着当时的权限状态，退场的那一份照旧画退场前的样子
         val panel = when {
-            !state.gnssPresent -> SpeedPanelKind.NO_GNSS
+            !calm.gnssPresent -> SpeedPanelKind.NO_GNSS
             !permission.isReady -> SpeedPanelKind.PROMPT
             else -> SpeedPanelKind.GAUGE
         }
@@ -174,33 +180,33 @@ fun SpeedometerScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                SpeedPanelKind.GAUGE -> SpeedPanel(state, unitLabel)
+                SpeedPanelKind.GAUGE -> SpeedPanel(calm, unitLabel)
             }
         }
         // 三个单位自己说得清，不写标题；名称只读给读屏听
         val unitTitle = stringResource(R.string.speed_unit_title)
         SegmentedToggle(
             labels = SpeedUnit.entries.map { stringResource(unitLabel(it)) },
-            selectedIndex = state.unit.ordinal,
+            selectedIndex = calm.unit.ordinal,
             onSelect = { onSelectUnit(SpeedUnit.entries[it]) },
             modifier = Modifier.semantics { contentDescription = unitTitle },
         )
-        fun inUnit(mps: Double?): String? = mps?.takeIf { ready }?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) }
+        fun inUnit(mps: Double?): String? = mps?.takeIf { ready }?.let { SpeedMath.format(calm.unit.fromMetersPerSecond(it)) }
         ReadingCardRow {
-            ReadingTile(stringResource(R.string.speed_max), inUnit(state.maxMps), unitLabel)
-            ReadingTile(stringResource(R.string.speed_avg), inUnit(state.avgMps), unitLabel)
+            ReadingTile(stringResource(R.string.speed_max), inUnit(calm.maxMps), unitLabel)
+            ReadingTile(stringResource(R.string.speed_avg), inUnit(calm.avgMps), unitLabel)
         }
         ReadingCardRow {
             // 垂直速度来自气压计，固定用 m/s；没有气压计时一直是「—」
             ReadingTile(
                 label = stringResource(R.string.speed_vertical),
-                value = state.verticalMps?.let(SpeedMath::formatVertical),
+                value = { state.value.verticalMps?.let(SpeedMath::formatVertical) },
                 unit = stringResource(R.string.speed_unit_ms),
             )
             // 系统给的速度精度：读数低于它时，可能只是静止时的漂移
             ReadingTile(
                 label = stringResource(R.string.speed_accuracy),
-                value = inUnit(state.speedAccuracyMps)?.let { stringResource(R.string.speed_accuracy_value, it) },
+                value = inUnit(calm.speedAccuracyMps)?.let { stringResource(R.string.speed_accuracy_value, it) },
                 unit = unitLabel,
             )
         }
@@ -212,7 +218,7 @@ private enum class SpeedPanelKind { NO_GNSS, PROMPT, GAUGE }
 
 /**
  * 主读数区：从左下到右下的一圈刻度，走过的变深，圆点停在现在的速度，中间是读数和单位。
- * 圆点每秒随定位跳一次，用 130 ms 的读数过渡接上；换单位、满刻度变大时也这样转过去。
+ * 圆点每秒随定位跳一次，用 130 ms 的读数过渡接上，过渡时只重画表盘；换单位、满刻度变大时也这样转过去。
  * 没有新鲜定位（还在搜索、信号断了、这次定位没给速度）时圆点和深色刻度淡出，读数等久了才写「—」。
  */
 @Composable
@@ -244,7 +250,7 @@ private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
         Spacer(
             Modifier
                 .fillMaxSize()
-                .drawWithCache {
+                .liveDrawWithCache {
                     val s = size.minDimension / 350f
                     // 弧口朝下，下面空着一截：圆心往下挪一点，整圈看起来才居中
                     val c = Offset(size.width / 2, size.height / 2 + DIAL_DROP * s)
@@ -316,7 +322,7 @@ private fun SpeedPreview(
     recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SpeedometerScreen(state, permission, {}, {}, {}, {}, {}, recording = recording)
+        SpeedometerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 

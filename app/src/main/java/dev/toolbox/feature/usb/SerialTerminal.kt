@@ -4,7 +4,6 @@ import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CharsetDecoder
 import java.nio.charset.CodingErrorAction
-import java.util.Locale
 
 /*
  * 串口终端的纯逻辑：收到的字节怎么显示（文本 / 十六进制）、要发的内容怎么变成字节。不碰 Android 对象，单元测试覆盖。
@@ -36,7 +35,10 @@ data class TerminalLine(
     val text: String,
     val event: TerminalEvent? = null,
     val spans: List<ColorSpan> = emptyList(),
-)
+) {
+    /** 这一行占几列。每来一批数据都要在几百行里找最长的，数过的行记着，不再逐字数。只在主线程上读。 */
+    val columns: Int by lazy(LazyThreadSafetyMode.NONE) { TerminalFit.width(text) }
+}
 
 /** 正在写的一行：文字、每个字的颜色和光标。命令行回显时会退格、挪光标、改掉前面的字。 */
 private class OpenLine {
@@ -151,6 +153,9 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     private val lines = ArrayDeque<TerminalLine>()
     private var nextId = 0L
     private var openLine: OpenLine? = null
+
+    /** [openLine] 上有新写的、还没抄进 [lines]。 */
+    private var uncommitted = false
     private val scanner = AnsiScanner()
     private val style = AnsiStyle()
     private var openHex = 0
@@ -160,7 +165,10 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         .onUnmappableCharacter(CodingErrorAction.REPLACE)
     private var carry = ByteArray(0)
 
-    fun snapshot(): List<TerminalLine> = lines.toList()
+    fun snapshot(): List<TerminalLine> {
+        if (uncommitted) commit()
+        return lines.toList()
+    }
 
     fun receive(data: ByteArray, mode: TerminalMode) {
         if (data.isEmpty()) return
@@ -181,6 +189,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     fun clear() {
         lines.clear()
         openLine = null
+        uncommitted = false
         openHex = 0
         pendingCr = false
         resetStyle()
@@ -196,13 +205,20 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         carry = ByteArray(input.remaining()).also { input.get(it) }
         out.flip()
         while (out.hasRemaining()) {
-            when (val token = scanner.next(out.get())) {
+            val c = out.get()
+            // 绝大多数是普通的字，不为每个字建一个对象
+            if (scanner.isPlain(c)) {
+                char(c)
+                continue
+            }
+            when (val token = scanner.next(c)) {
                 is AnsiToken.Text -> char(token.char)
                 is AnsiToken.Control -> control(token.params, token.final)
                 AnsiToken.Pending -> Unit
             }
         }
-        commit()
+        // 没写完的一行等有人来看（[snapshot]）再拼成字符串：设备一直不换行时，收一截就从头拼一次会越来越慢
+        uncommitted = openLine != null
     }
 
     private fun char(c: Char) {
@@ -237,6 +253,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
             'J' -> if (first == 2 || first == 3) {
                 lines.clear()
                 openLine = null
+                uncommitted = false
             }
         }
     }
@@ -248,6 +265,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     /** 把正在写的一行写回列表。 */
     private fun commit() {
+        uncommitted = false
         val open = openLine ?: return
         lines.addLast(lines.removeLast().copy(text = open.text, spans = open.spans()))
     }
@@ -264,21 +282,28 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     }
 
     private fun receiveHex(data: ByteArray) {
+        if (uncommitted) commit()
         openLine = null
         pendingCr = false
-        for (b in data) {
-            val hex = String.format(Locale.ROOT, "%02X", b.toInt() and 0xFF)
-            if (openHex == 0) {
-                add(LineKind.RX, hex, closeOpen = false)
-            } else {
-                replaceLast(lines.last().text + " " + hex)
+        var from = 0
+        // 一次写满一行，不是写一个字节就换一次字符串
+        while (from < data.size) {
+            val to = minOf(data.size, from + HEX_PER_LINE - openHex)
+            val row = StringBuilder(HEX_PER_LINE * 3)
+            if (openHex > 0) row.append(lines.last().text)
+            for (i in from until to) {
+                if (row.isNotEmpty()) row.append(' ')
+                row.appendHex(data[i])
             }
-            openHex = (openHex + 1) % HEX_PER_LINE
+            if (openHex == 0) add(LineKind.RX, row.toString(), closeOpen = false) else replaceLast(row.toString())
+            openHex = (openHex + to - from) % HEX_PER_LINE
+            from = to
         }
     }
 
     private fun add(kind: LineKind, text: String, closeOpen: Boolean, event: TerminalEvent? = null) {
         if (closeOpen) {
+            if (uncommitted) commit()
             openLine = null
             openHex = 0
             pendingCr = false
@@ -327,8 +352,23 @@ object TerminalInput {
     /** 发出去的内容在终端里怎么显示：文本原样（行尾写成 ␍␊ 记号），十六进制按「48 65」写。 */
     fun display(bytes: ByteArray, mode: TerminalMode, text: String, ending: LineEnding): String = when (mode) {
         TerminalMode.TEXT -> "> " + text + ending.bytes.replace("\r", "␍").replace("\n", "␊")
-        TerminalMode.HEX -> "> " + bytes.joinToString(" ") { String.format(Locale.ROOT, "%02X", it.toInt() and 0xFF) }
+        TerminalMode.HEX -> buildString {
+            append("> ")
+            for (i in bytes.indices) {
+                if (i > 0) append(' ')
+                appendHex(bytes[i])
+            }
+        }
     }
 
     private val SEPARATORS = Regex("""[\s,:;]+""")
 }
+
+/** 一个字节写成两位大写十六进制，和 `%02X` 一样。收数据时每个字节都要写一次，不走 `String.format`。 */
+private fun StringBuilder.appendHex(b: Byte) {
+    val v = b.toInt() and 0xFF
+    append(HEX_DIGITS[v shr 4])
+    append(HEX_DIGITS[v and 0xF])
+}
+
+private const val HEX_DIGITS = "0123456789ABCDEF"

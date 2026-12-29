@@ -159,6 +159,21 @@ class RadioClockModelTest {
     }
 
     @Test
+    fun `whole seconds show the same sent time and hold still in between`() {
+        val begin = started.startedElapsedNanos!!
+        val ticks = (0L..300L).map { begin + 70_000_000L + it * 200_000_000L }
+        for (now in ticks) {
+            val shown = started.sentMillis(started.wholeSecond(now))!!
+            assertEquals(RadioClockFormat.minutesSeconds(started.sentMillis(now)!!), RadioClockFormat.minutesSeconds(shown))
+        }
+        // 每秒五拍，只有一个值
+        assertEquals(ticks.size / 5, ticks.map(started::wholeSecond).distinct().size - 1)
+        // 开始之前取的那一拍算 0 秒，不是负的
+        assertEquals(0L, started.sentMillis(started.wholeSecond(begin - 100_000_000L)))
+        assertEquals(0L, SendSession().wholeSecond(70 * second))
+    }
+
+    @Test
     fun `settings pick the audio frequency of the station`() {
         assertEquals(13_700.0, RadioClockSettings().audioHz, 1e-6)
         assertEquals(12_000.0, RadioClockSettings(station = TimeStation.WWVB, alternateTone = true).audioHz, 1e-6)

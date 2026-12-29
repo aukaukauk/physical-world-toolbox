@@ -8,12 +8,11 @@ import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 声级计的纯计算：电平、时间计权、统计、FFT、频段合并、削波。不碰 Android，全部有单元测试。
- * A 计权滤波器在 [AWeightingFilter]。
+ * 声级计的纯计算：电平、时间计权、统计、频段合并、削波。不碰 Android，全部有单元测试。
+ * A 计权滤波器在 [AWeightingFilter]，FFT 和功率谱在 [Fft]、[PowerSpectrum]。
  *
  * 约定：采样是归一化到 −1..1 的浮点数；dBFS 以满幅方波（均方根 = 1）为 0 dBFS，
  * 所以满幅正弦波是 −3 dBFS。下面的「均方」都是这个尺度上的（满幅方波 = 1）。
@@ -310,82 +309,4 @@ class LevelStatistics {
     /** LAeq 的均方：能量平均；没有数据为 NaN。 */
     val leqMeanSquare: Double
         get() = if (sampleCount == 0L) Double.NaN else energySum / sampleCount
-}
-
-/**
- * 基 2 的复数 FFT（就地、迭代），大小固定为 2 的幂。旋转因子和位反转表在构造时算好，
- * 同一个对象可以反复用，但不是线程安全的。
- */
-class Fft(val size: Int) {
-    init {
-        require(size >= 2 && size and (size - 1) == 0) { "FFT 大小必须是 2 的幂：$size" }
-    }
-
-    private val cosTable = DoubleArray(size / 2) { cos(2.0 * PI * it / size) }
-    private val sinTable = DoubleArray(size / 2) { -sin(2.0 * PI * it / size) }
-    private val reversed = IntArray(size).also { table ->
-        val bits = Integer.numberOfTrailingZeros(size)
-        for (i in 0 until size) table[i] = Integer.reverse(i) ushr (32 - bits)
-    }
-
-    /** 就地变换。[re]、[im] 长度都是 [size]。 */
-    fun transform(re: DoubleArray, im: DoubleArray) {
-        require(re.size == size && im.size == size)
-        for (i in 0 until size) {
-            val j = reversed[i]
-            if (j > i) {
-                var t = re[i]; re[i] = re[j]; re[j] = t
-                t = im[i]; im[i] = im[j]; im[j] = t
-            }
-        }
-        var len = 2
-        while (len <= size) {
-            val half = len / 2
-            val step = size / len
-            var start = 0
-            while (start < size) {
-                var k = 0
-                for (j in start until start + half) {
-                    val wr = cosTable[k]
-                    val wi = sinTable[k]
-                    val l = j + half
-                    val tr = re[l] * wr - im[l] * wi
-                    val ti = re[l] * wi + im[l] * wr
-                    re[l] = re[j] - tr
-                    im[l] = im[j] - ti
-                    re[j] += tr
-                    im[j] += ti
-                    k += step
-                }
-                start += len
-            }
-            len *= 2
-        }
-    }
-}
-
-/**
- * 加 Hann 窗做 FFT，得到单边功率谱（每个 bin 的均方贡献）。归一化使各 bin 之和约等于信号的均方：
- * 幅度为 A 的正弦，主瓣各 bin 加起来约为 A²/2。
- */
-class PowerSpectrum(val size: Int = SoundMath.FFT_SIZE) {
-    private val fft = Fft(size)
-    private val window = SoundMath.hannWindow(size)
-    private val windowPower: Double = window.sumOf { it.toDouble() * it } / size
-    private val re = DoubleArray(size)
-    private val im = DoubleArray(size)
-
-    /** 结果的长度是 size / 2，下标 k 对应 k·采样率/size Hz。[out] 可以复用。 */
-    fun compute(samples: FloatArray, out: DoubleArray = DoubleArray(size / 2)): DoubleArray {
-        require(samples.size == size)
-        for (i in 0 until size) {
-            re[i] = samples[i].toDouble() * window[i]
-            im[i] = 0.0
-        }
-        fft.transform(re, im)
-        val scale = 2.0 / (size.toDouble() * size * windowPower)
-        out[0] = (re[0] * re[0] + im[0] * im[0]) * scale / 2
-        for (k in 1 until size / 2) out[k] = (re[k] * re[k] + im[k] * im[k]) * scale
-        return out
-    }
 }

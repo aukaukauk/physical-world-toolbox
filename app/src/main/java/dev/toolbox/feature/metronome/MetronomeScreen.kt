@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +43,7 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
@@ -68,16 +69,19 @@ fun MetronomeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     AudioPageEffects(playing = state.running, onStop = vm::stop)
 
-    // 指示灯：每帧按此刻放出来的帧号查是第几拍，变了才更新。只在指示灯那一排里读，整页不跟着每拍重组
+    // 指示灯：按此刻放出来的帧号查是第几拍，变了才更新。快到下一拍时每帧查一次，两拍之间灯不会变，不醒。
+    // 只有圆点在绘制时读，页面不跟着每拍重组
     var beat by remember { mutableStateOf<BeatIndicator?>(null) }
     LaunchedEffect(vm, state.running) {
         beat = null
         if (!state.running) return@LaunchedEffect
         while (true) {
-            withFrameNanos { t ->
+            val now = withFrameNanos { t ->
                 val next = vm.beatAt(t)
                 if (next != beat) beat = next
+                t
             }
+            vm.awaitNextBeat(now)
         }
     }
 
@@ -96,7 +100,7 @@ fun MetronomeRoute(nav: AppNavigator) {
 
 /**
  * 节拍器页面（无状态）。[beat] 读出指示灯此刻亮第几拍；没在跑时为 null。
- * 传读取函数：每拍只有指示灯那一排重组，页面其余部分不跟着重组。
+ * 传读取函数：每拍只重画指示灯那几个圆点，页面不重组。
  */
 @Composable
 fun MetronomeScreen(
@@ -223,27 +227,45 @@ fun MetronomeScreen(
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
 
+/** 按哪个拍号画一排圆点；[live] 是正在走（有一拍在放）。 */
+private data class DotRow(val meter: Meter, val live: Boolean)
+
 /**
- * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。只在拍子变了时重组（[beat] 在这里读）。读屏跳过。
+ * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。读屏跳过。
  * 拍号刚换、新的一小节还没开始时，按正在放的那一拍的拍号画；没在跑时按设置的拍号 [meter]。
+ * 这里只在开始、停下、换拍号时重组；亮到第几拍由圆点在绘制时读，每拍只重画圆点。
  */
 @Composable
 private fun BeatDots(beat: () -> BeatIndicator?, meter: Meter) {
     val motion = ToolboxTheme.motion
+    val row by remember(beat, meter) { derivedStateOf { beat().let { DotRow(it?.meter ?: meter, live = it != null) } } }
     AnimatedContent(
-        targetState = beat() ?: BeatIndicator(beatInBar = -1, meter = meter),
+        targetState = row,
         modifier = Modifier.fillMaxWidth(),
         // 停着时换拍号有过渡；在跑时直接换，亮灯要和声音同步
         transitionSpec = {
-            if (targetState.beatInBar >= 0) EnterTransition.None togetherWith ExitTransition.None else motion.contentSwap()
+            if (targetState.live) EnterTransition.None togetherWith ExitTransition.None else motion.contentSwap()
         },
         contentKey = { it.meter },
         label = "metronome-dots",
-    ) { shown -> BeatDots(meter = shown.meter, current = shown.beatInBar) }
+    ) { shown ->
+        // 换走的那一排淡出时，停在最后亮着的样子
+        val last = remember { intArrayOf(-1) }
+        BeatDots(shown.meter) {
+            val now = beat()
+            if (now != null && now.meter == shown.meter) {
+                last[0] = now.beatInBar
+            } else if (row.meter == shown.meter) {
+                last[0] = -1
+            }
+            last[0]
+        }
+    }
 }
 
+/** [current] 是亮着第几拍，−1 是都不亮；只在绘制时读。 */
 @Composable
-private fun BeatDots(meter: Meter, current: Int) {
+private fun BeatDots(meter: Meter, current: () -> Int) {
     val colors = ToolboxTheme.colors
     Row(
         modifier = Modifier
@@ -260,12 +282,8 @@ private fun BeatDots(meter: Meter, current: Int) {
                 Accent.MEDIUM -> 32.dp
                 Accent.NORMAL -> 28.dp
             }
-            val color = when {
-                i == current -> colors.onInk
-                accent == Accent.STRONG -> colors.ink
-                else -> colors.meterOff
-            }
-            Canvas(Modifier.size(size)) { drawCircle(color) }
+            val unlit = if (accent == Accent.STRONG) colors.ink else colors.meterOff
+            LiveCanvas(Modifier.size(size), bleed = 0.dp) { drawCircle(if (i == current()) colors.onInk else unlit) }
         }
     }
 }

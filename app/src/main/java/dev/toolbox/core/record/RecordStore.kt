@@ -166,7 +166,7 @@ class RecordStore internal constructor(
                     }
                     if (meta.complete && !csv(id).isFile) continue
                     val actual = try {
-                        val rows = if (meta.complete) meta else recoverCsv(csv(id), meta)
+                        val rows = if (meta.complete || isRecovered(csv(id), meta)) meta else recoverCsv(csv(id), meta)
                         rows.attachment?.let { recoverAttachment(attachment(id, it.extension), rows) } ?: rows
                     } catch (_: IllegalArgumentException) {
                         // 表头格式不匹配时保留原件，继续恢复其他记录。
@@ -181,6 +181,14 @@ class RecordStore internal constructor(
         byId.putAll(restored)
         publish()
     }
+
+    /**
+     * 没正常结束的这一条，上次启动时已经收拾过了：文件和登记的一样长。收拾要把整个文件读一遍（最大 200 MB），
+     * 收拾完它仍然标着「未正常结束」，不认出来就每次启动都要重读。
+     * 刚被中断、还没收拾的不会被错当成收拾过：旁文件里登记的长度只有表头，写进去过一行就对不上。
+     */
+    private fun isRecovered(csv: File, meta: RecordMeta): Boolean =
+        meta.stopReason != null && csv.isFile && csv.length() == meta.fileBytes
 
     @Synchronized
     internal fun progress(id: String, rows: Long, bytes: Long) {

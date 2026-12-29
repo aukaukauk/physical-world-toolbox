@@ -185,6 +185,16 @@ class LinkModelTest {
     }
 
     @Test
+    fun `log keeps the newest entries and earlier lists stay as they were`() {
+        val book = LinkLog(keep = 5)
+        val all = (1L..23L).map { LogEntry(it, it, LogKind.READ) }
+        val lists = all.map(book::add)
+        // 全部加完再看：前面给出去的每一份都还是那时最近的 5 条
+        lists.forEachIndexed { i, list -> assertEquals(all.subList(maxOf(0, i - 4), i + 1), list) }
+        assertEquals(listOf(23L, 22L, 21L), lists.last().takeLast(3).asReversed().map { it.id })
+    }
+
+    @Test
     fun `ids are written short`() {
         assertEquals("0x2A19", shortId(uuid16(0x2A19)))
         assertEquals("EBE0CCB0", briefId(custom))

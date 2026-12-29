@@ -22,6 +22,7 @@ import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.plus
 
 /**
  * 一帧麦克风采样。
@@ -56,9 +58,14 @@ enum class MicAudioSource(val androidSource: Int, @StringRes val label: Int) {
     VOICE_RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION, R.string.sound_source_voice_recognition),
 }
 
-/** 麦克风的硬件信息：用了哪个音源、实际采样率。 */
+/**
+ * 麦克风的硬件信息：用了哪个音源、实际采样率。
+ *
+ * @param builtInName 内置麦克风的名字。要跨进程问音频服务，而数据源在应用启动时就在主线程上建好，
+ *   所以等真有人看 [name] 时才去问。
+ */
 data class MicrophoneInfo(
-    override val name: String,
+    private val builtInName: Lazy<String>,
     override val vendor: String,
     val sampleRateHz: Int,
     /** 实际用上的音源，如「未处理」或「语音识别」。 */
@@ -67,7 +74,9 @@ data class MicrophoneInfo(
     val audioSource: MicAudioSource = MicAudioSource.VOICE_RECOGNITION,
     /** 系统是否声明支持「未处理」音源。 */
     val unprocessedSupported: Boolean = false,
-) : SourceInfo
+) : SourceInfo {
+    override val name: String get() = builtInName.value
+}
 
 /**
  * 麦克风数据源：48 kHz 单声道 16 位 `AudioRecord`，每帧 20 ms（960 个采样）。
@@ -78,7 +87,7 @@ data class MicrophoneInfo(
  * - 打开和关闭（`AudioRecord` 构造、`startRecording`、`stop`、`release`）都在一条专用的后台线程上，
  *   一次一个：这几步会阻塞几十到几百毫秒，不能放在主线程（页面转场会卡），也不该占 Default 的计算线程。
  *   关掉旧的一次之后才会打开新的一次。
- * - 采集在一条独立的高优先级线程上做阻塞读，不占主线程。
+ * - 采集在一条独立的高优先级线程上做阻塞读，不占主线程。读到的每一帧交给 [frameDispatcher]，分给各个订阅者。
  * - 没有 RECORD_AUDIO 权限、或者打不开（被别的 app 占用、机型不支持）时，流直接结束，不抛异常。
  *
  * 日志标签 `MicrophoneSource` 打印每次打开和释放，以及在哪条线程上做的。
@@ -99,7 +108,7 @@ class MicrophoneSource(
 
     @Volatile
     private var currentInfo: MicrophoneInfo = MicrophoneInfo(
-        name = builtInMicName(),
+        builtInName = lazy { builtInMicName() },
         vendor = "",
         sampleRateHz = PREFERRED_SAMPLE_RATE,
         audioSourceName = sourceName(preferredSources().first()),
@@ -129,10 +138,17 @@ class MicrophoneSource(
      */
     private val openCloseThread = Dispatchers.IO.limitedParallelism(1, "microphone-open-close")
 
+    /**
+     * 收帧、分给订阅者都在这一条上，一次一件；页面分析每一帧、拼界面状态也放在这里。
+     *
+     * 一秒 50 帧，每一帧从收下到界面状态要经过好几个协程。各走各的线程时，每一步都要再叫醒一条；都排在这一条上，
+     * 一帧只叫醒一次，一口气算完。算的是 FFT 这类几百微秒到几毫秒的活，不和传感器线程共用，免得耽误传感器的读数。
+     */
+    val frameDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1, "microphone-frames")
+
     override val readings: SharedFlow<AudioFrame> =
-        restartable(attempts) { session() }
-            .flowOn(openCloseThread)
-            .shareWhileForeground(foreground, scope)
+        restartable(attempts) { session().flowOn(openCloseThread) }
+            .shareWhileForeground(foreground, scope + frameDispatcher)
 
     /** 一次录音：打开 → 读 → 关闭。打不开或读出错时把原因写进 [status] 后结束，等 [retry]。 */
     private fun session() = callbackFlow {

@@ -100,8 +100,10 @@ class WifiSource(
     override val info: WifiSourceInfo = WifiSourceInfo()
 
     private val app = context.applicationContext
-    private val wifi: WifiManager? = app.getSystemService(WifiManager::class.java)
-    private val connectivity: ConnectivityManager? = app.getSystemService(ConnectivityManager::class.java)
+
+    // 数据源在应用启动时就建好，系统服务等真的有人订阅了再取
+    private val wifi: WifiManager? by lazy { app.getSystemService(WifiManager::class.java) }
+    private val connectivity: ConnectivityManager? by lazy { app.getSystemService(ConnectivityManager::class.java) }
     private val foregroundState = foreground
 
     /** 主动扫描的次数安排，整个应用共用一份：系统的「2 分钟 4 次」是按应用算的，页面进出多少次都算在一起。 */

@@ -1,7 +1,6 @@
 package dev.toolbox.feature.actimer
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +14,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,9 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,15 +53,18 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -72,12 +76,13 @@ import dev.toolbox.ui.theme.drawSmoothRoundRect
 @Composable
 fun AcousticTimerRoute(nav: AppNavigator) {
     val vm = appViewModel { AcousticTimerViewModel(it.sources.microphone, options = it.options.of(ToolId.ACOUSTIC_STOPWATCH)) }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
+    val listening by rememberStructure(state) { state.value.listening }
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
-    StopWhenHidden(state.listening, vm::stop)
+    StopWhenHidden(listening, vm::stop)
     // 监听时在等一声拍手：马达那一下可能被当成一声，监听期间整个界面不出触感
-    QuietHaptics(active = state.listening, reason = "actimer-listening")
+    QuietHaptics(active = listening, reason = "actimer-listening")
     AcousticTimerScreen(
         state = state,
         permission = gate.state,
@@ -111,10 +116,10 @@ internal fun StopWhenHidden(listening: Boolean, stop: () -> Unit) {
     KeepScreenOn(listening)
 }
 
-/** 声学秒表页面（无状态）。 */
+/** 声学秒表页面（无状态）。电平和走着的时间每 20 ms 变一次，谁画谁读，页面不跟着重组。 */
 @Composable
 fun AcousticTimerScreen(
-    state: AcousticTimerUiState,
+    state: State<AcousticTimerUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -127,7 +132,9 @@ fun AcousticTimerScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
-    val listening = state.listening
+    // 每一帧都变的都在 snapshot 里，去掉它，剩下的变了才重组
+    val steady by rememberStructure(state) { state.value.copy(snapshot = null) }
+    val listening = steady.listening
     ToolScaffold(
         title = stringResource(R.string.tool_acoustic_stopwatch),
         onBack = onBack,
@@ -146,7 +153,7 @@ fun AcousticTimerScreen(
                         active = listening,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = listening || (permission.isReady && state.available),
+                        enabled = listening || (permission.isReady && steady.available),
                     )
                 },
             )
@@ -169,37 +176,39 @@ fun AcousticTimerScreen(
     ) {
         MicPanelSwitch(
             permission = permission,
-            failure = state.failure,
+            failure = steady.failure,
             rationale = stringResource(R.string.actimer_rationale),
             onPermissionAction = onPermissionAction,
             onRetry = onRetry,
             label = "actimer-panel",
         ) { TimerPanel(state) }
         ThresholdCard(
-            thresholdDb = state.thresholdDb,
-            levelDb = state.levelAboveAmbientDb,
-            triggerDb = state.triggerAboveAmbientDb,
+            state = state,
+            thresholdDb = steady.thresholdDb,
             onDown = onThresholdDown,
             onUp = onThresholdUp,
         )
-        HistoryCard(state.history, onClear)
+        HistoryCard(steady.history, onClear)
     }
 }
 
 /** 主读数区：只有大读数，不挂状态标签、不写提示。 */
 @Composable
-private fun TimerPanel(state: AcousticTimerUiState) {
-    val snapshot = state.snapshot
-    val seconds = state.displaySeconds
-        ?: if (state.listening && snapshot != null && snapshot.phase != TimerPhase.CALIBRATING) 0.0 else null
-    val valueText = seconds?.let { formatFixed(it, 3) } ?: stringResource(R.string.value_missing)
-    val description = stringResource(R.string.actimer_reading_description, valueText)
+private fun TimerPanel(state: State<AcousticTimerUiState>) {
+    val missing = stringResource(R.string.value_missing)
+    val resources = LocalResources.current
+    val value = {
+        val s = state.value
+        val phase = s.phase
+        val seconds = s.displaySeconds ?: if (s.listening && phase != null && phase != TimerPhase.CALIBRATING) 0.0 else null
+        seconds?.let { formatFixed(it, 3) } ?: missing
+    }
     InstrumentPanel(Category.SOUND.color.container) {
         HeroReading(
-            value = valueText,
+            value = value,
             unit = stringResource(R.string.actimer_unit_seconds),
             style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier.spoken(clear = false) { resources.getString(R.string.actimer_reading_description, value()) },
         )
     }
 }
@@ -209,9 +218,13 @@ private fun TimerPanel(state: AcousticTimerUiState) {
  * 条的长度是这一帧最响的 1 ms 比环境声高多少，竖线是触发线，越过竖线就算一声。
  */
 @Composable
-internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?, onDown: () -> Unit, onUp: () -> Unit) {
+internal fun ThresholdCard(state: State<AcousticTimerUiState>, thresholdDb: Int, onDown: () -> Unit, onUp: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
+    val resources = LocalResources.current
+    val decibels = rememberPhrase(R.string.actimer_level_value)
+    val level = { state.value.levelAboveAmbientDb?.let { decibels(formatSigned(it.toDouble(), 0)) } ?: missing }
     ControlCard {
         StepperRow(
             value = stringResource(R.string.actimer_threshold_value, thresholdDb),
@@ -221,18 +234,14 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
             canDecrement = thresholdDb > ClapDetector.MIN_THRESHOLD_DB,
             canIncrement = thresholdDb < ClapDetector.MAX_THRESHOLD_DB,
         )
-        val levelText = levelDb?.let { stringResource(R.string.actimer_level_value, formatSigned(it.toDouble(), 0)) }
-            ?: stringResource(R.string.value_missing)
-        val meterDescription = stringResource(R.string.actimer_level_description, levelText)
         LevelMeter(
-            levelDb = levelDb,
+            state = state,
             thresholdDb = thresholdDb.toFloat(),
-            triggerDb = triggerDb,
-            modifier = Modifier.semantics { contentDescription = meterDescription },
+            modifier = Modifier.spoken { resources.getString(R.string.actimer_level_description, level()) },
         )
         // 电平条下面只写数，靠右（读屏念电平条的描述）
         FadingNumber(
-            levelText,
+            level,
             style = typography.numericCaption,
             color = colors.inkSecondary,
             modifier = Modifier
@@ -244,23 +253,27 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
 
 /**
  * 电平条：0 到 [METER_RANGE_DB]（比环境声高多少），竖线是触发线。没在监听时是空的。
- * 开始有电平时淡入，停了画着最后的长度淡出；竖线同时在设的阈值 [thresholdDb] 和实际的触发线 [triggerDb] 之间移过去。
+ * 开始有电平时淡入，停了画着最后的长度淡出；竖线同时在设的阈值 [thresholdDb] 和实际的触发线之间移过去。
  */
 @Composable
-private fun LevelMeter(levelDb: Float?, thresholdDb: Float, triggerDb: Float?, modifier: Modifier = Modifier) {
+private fun LevelMeter(state: State<AcousticTimerUiState>, thresholdDb: Float, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val presence = rememberPresence(levelDb != null)
-    val lastLevel = rememberLastNonNull(levelDb)
-    val lastTrigger = rememberLastNonNull(triggerDb) ?: thresholdDb
+    val present by rememberStructure(state) { state.value.levelAboveAmbientDb != null }
+    val presence = rememberPresence(present)
+    val last = remember { LastLevel() }
     val accent = Category.SOUND.color.container
     // 底轨和电平都是平滑胶囊；各用一条可复用的路径，电平变了只重写那一条，不每次新建
     val trackPath = remember { SmoothRoundRectPath() }
     val levelPath = remember { SmoothRoundRectPath() }
-    Canvas(
+    LiveCanvas(
         modifier
             .fillMaxWidth()
             .height(14.dp),
     ) {
+        state.value.levelAboveAmbientDb?.let { last.level = it }
+        state.value.triggerAboveAmbientDb?.let { last.trigger = it }
+        val lastLevel = last.level
+        val lastTrigger = last.trigger ?: thresholdDb
         val radius = size.height / 2f
         drawSmoothRoundRect(trackPath, colors.track, cornerRadius = radius)
         val live = presence.value
@@ -279,6 +292,12 @@ private fun LevelMeter(levelDb: Float?, thresholdDb: Float, triggerDb: Float?, m
         val stroke = 3.dp.toPx()
         drawLine(colors.ink, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = stroke)
     }
+}
+
+/** 最后一次的电平和触发线，淡出时画的还是它们。只在绘制时读写，不是状态。 */
+private class LastLevel {
+    var level: Float? = null
+    var trigger: Float? = null
 }
 
 private const val METER_RANGE_DB = 50f
@@ -364,7 +383,7 @@ private val sampleHistory = listOf(
 @Composable
 private fun TimerPreview(state: AcousticTimerUiState, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
-        AcousticTimerScreen(state, permission, {}, {}, {}, {}, {}, {})
+        AcousticTimerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, {})
     }
 }
 

@@ -52,8 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -111,6 +109,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -596,8 +595,7 @@ private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modif
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = ToolboxDimens.MinTouchTarget)
-                        .clip(shape)
-                        .drawBehind { drawRect(background.value) }
+                        .filled(shape) { background.value }
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) { inner() }

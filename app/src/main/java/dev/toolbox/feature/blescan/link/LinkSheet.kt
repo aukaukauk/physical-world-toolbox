@@ -1,5 +1,6 @@
 package dev.toolbox.feature.blescan.link
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,12 +10,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,6 +38,7 @@ import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.time.Instant
@@ -48,8 +52,8 @@ enum class LinkSheetPage { MORE, WRITE, LOG }
 @Composable
 internal fun LinkSheet(
     page: LinkSheetPage?,
-    state: LinkUiState,
-    log: List<LogEntry>,
+    state: State<LinkUiState>,
+    log: State<List<LogEntry>>,
     exportFailed: Boolean,
     actions: LinkActions,
     onPage: (LinkSheetPage?) -> Unit,
@@ -71,7 +75,7 @@ internal fun LinkSheet(
         PanelSwap(target = shown, key = { it }, label = "blelink-sheet") { current ->
             when (current) {
                 LinkSheetPage.MORE -> MorePage(state, actions, onPage)
-                LinkSheetPage.WRITE -> WritePage(state) { key, bytes ->
+                LinkSheetPage.WRITE -> WritePage(state.value) { key, bytes ->
                     actions.onWrite(key, bytes)
                     onPage(null)
                 }
@@ -84,7 +88,9 @@ internal fun LinkSheet(
 // ── 更多 ──
 
 @Composable
-private fun MorePage(state: LinkUiState, actions: LinkActions, onPage: (LinkSheetPage?) -> Unit) {
+private fun MorePage(source: State<LinkUiState>, actions: LinkActions, onPage: (LinkSheetPage?) -> Unit) {
+    // 这一页不写特征的值，值变了不用跟着重组
+    val state by rememberStructure(source) { source.value.copy(chars = emptyMap()) }
     val info = state.selected?.let(state::info)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.connected) {
@@ -242,27 +248,30 @@ internal class LogWords(val kinds: Map<LogKind, String>, val failures: Map<Strin
 
 @Composable
 internal fun rememberLogText(): LogWords {
-    val words = LogKind.entries.associateWith {
-        stringResource(
-            when (it) {
-                LogKind.CONNECTING -> R.string.blelink_log_connecting
-                LogKind.CONNECTED -> R.string.blelink_log_connected
-                LogKind.READ -> R.string.blelink_log_read
-                LogKind.WRITTEN -> R.string.blelink_log_written
-                LogKind.NOTIFIED -> R.string.blelink_log_notified
-                LogKind.SUBSCRIBED -> R.string.blelink_log_subscribed
-                LogKind.UNSUBSCRIBED -> R.string.blelink_log_unsubscribed
-                LogKind.FAILED -> R.string.blelink_log_failed
-                LogKind.MTU -> R.string.blelink_log_mtu
-                LogKind.PHY -> R.string.blelink_log_phy
-                LogKind.PAIRED -> R.string.blelink_log_paired
-                LogKind.DROPPED -> R.string.blelink_log_dropped
-            },
+    val resources = LocalResources.current
+    return remember(resources) {
+        LogWords(
+            kinds = LogKind.entries.associateWith { resources.getString(logRes(it)) },
+            failures = OpFailure.entries.associate { it.name to errorText(OpError(it), resources) },
+            drops = DropKind.entries.associate { it.name to dropText(LinkDrop(it), resources) },
         )
     }
-    val failures = OpFailure.entries.associate { it.name to errorText(OpError(it)) }
-    val drops = DropKind.entries.associate { it.name to dropText(LinkDrop(it)) }
-    return remember(words, failures, drops) { LogWords(words, failures, drops) }
+}
+
+@StringRes
+private fun logRes(kind: LogKind): Int = when (kind) {
+    LogKind.CONNECTING -> R.string.blelink_log_connecting
+    LogKind.CONNECTED -> R.string.blelink_log_connected
+    LogKind.READ -> R.string.blelink_log_read
+    LogKind.WRITTEN -> R.string.blelink_log_written
+    LogKind.NOTIFIED -> R.string.blelink_log_notified
+    LogKind.SUBSCRIBED -> R.string.blelink_log_subscribed
+    LogKind.UNSUBSCRIBED -> R.string.blelink_log_unsubscribed
+    LogKind.FAILED -> R.string.blelink_log_failed
+    LogKind.MTU -> R.string.blelink_log_mtu
+    LogKind.PHY -> R.string.blelink_log_phy
+    LogKind.PAIRED -> R.string.blelink_log_paired
+    LogKind.DROPPED -> R.string.blelink_log_dropped
 }
 
 /** 一条日志的左半边（发生了什么、哪个特征）和右半边（值）。纯函数。 */
@@ -295,9 +304,8 @@ internal fun logText(log: List<LogEntry>, words: LogWords, zone: ZoneId = ZoneId
 
 /** 最近的 [LOG_SHOWN] 条，新的在上；导出的是全部。 */
 @Composable
-private fun LogPage(log: List<LogEntry>, exportFailed: Boolean, onExport: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+private fun LogPage(source: State<List<LogEntry>>, exportFailed: Boolean, onExport: () -> Unit) {
+    val log = source.value
     val words = rememberLogText()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SheetButton(
@@ -309,19 +317,23 @@ private fun LogPage(log: List<LogEntry>, exportFailed: Boolean, onExport: () -> 
             enabled = log.isNotEmpty(),
         )
         Column(Modifier.whiteTile().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            log.takeLast(LOG_SHOWN).asReversed().forEach { entry ->
-                key(entry.id) {
-                    val (what, detail) = logParts(entry, words)
-                    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(what, Modifier.weight(1f).alignByBaseline(), style = typography.bodyStrong, color = colors.ink)
-                            Text(logClock(entry.atMillis), Modifier.alignByBaseline(), style = typography.numericCaption, color = colors.inkSecondary)
-                        }
-                        if (detail.isNotEmpty()) Text(detail, style = typography.numericCaption, color = colors.inkSecondary)
-                    }
-                }
-            }
+            log.takeLast(LOG_SHOWN).asReversed().forEach { entry -> key(entry.id) { LogRow(entry, words) } }
         }
+    }
+}
+
+/** 日志的一条。单独成一个函数：来了新的一条，已经写着的几十条不用再写一遍。 */
+@Composable
+private fun LogRow(entry: LogEntry, words: LogWords) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val (what, detail) = logParts(entry, words)
+    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(what, Modifier.weight(1f).alignByBaseline(), style = typography.bodyStrong, color = colors.ink)
+            Text(logClock(entry.atMillis), Modifier.alignByBaseline(), style = typography.numericCaption, color = colors.inkSecondary)
+        }
+        if (detail.isNotEmpty()) Text(detail, style = typography.numericCaption, color = colors.inkSecondary)
     }
 }
 

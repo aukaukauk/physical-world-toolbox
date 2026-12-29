@@ -11,6 +11,7 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.compass.CompassMath
 import dev.toolbox.feature.level.LevelMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,6 +175,17 @@ class HomeModelTest {
         assertEquals("46", HomeFormat.liveNumber(LiveTile.MAGNETIC, 46.3f))
         assertEquals("82", HomeFormat.liveNumber(LiveTile.BATTERY_LEVEL, 82f))
         assertEquals("31.5", HomeFormat.liveNumber(LiveTile.BATTERY_TEMPERATURE, 31.5f))
+    }
+
+    @Test
+    fun `a reading looks the same only while its number and caption stay as they were`() {
+        assertTrue(HomeFormat.looksSame(LiveTile.LIGHT, 318.2f, 318.4f))
+        assertFalse(HomeFormat.looksSame(LiveTile.LIGHT, 318.2f, 318.6f))
+        assertTrue(HomeFormat.looksSame(LiveTile.LEVEL, 0.61f, -0.58f))
+        assertFalse(HomeFormat.looksSame(LiveTile.LEVEL, 0.61f, 0.72f))
+        assertTrue(HomeFormat.looksSame(LiveTile.COMPASS, 359.6f, 0.2f))
+        assertFalse(HomeFormat.looksSame(LiveTile.COMPASS, 22.4f, 22.6f))
+        assertTrue(HomeFormat.looksSame(LiveTile.G_FORCE, 1.001f, 0.999f))
     }
 
     @Test

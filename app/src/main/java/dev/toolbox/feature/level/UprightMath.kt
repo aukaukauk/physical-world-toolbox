@@ -30,6 +30,9 @@ internal object UprightMath {
     private const val FLAT_LIMIT = LevelMath.RANGE_DEGREES
     private const val FACE_DOWN_LIMIT = 135f
 
+    /** 总倾角过了这里算扣平在桌上。 */
+    private const val LYING_FACE_DOWN = 170f
+
     /** 换过去以后要往回多走这么多度才换回来，手拿着停在分界上时不来回切。 */
     private const val MODE_GAP = 3f
 
@@ -72,6 +75,13 @@ internal object UprightMath {
         previous != null && abs(wrap(angle - previous * 90f)) <= 45f + EDGE_GAP -> previous
         else -> Math.floorMod((angle / 90f).roundToInt(), 4)
     }
+
+    /**
+     * 现在看不看得见环在哪条边上：立着时，还有屏幕朝下但没扣平时（躺着举起手机，环还画着，换了边要跟着转）。
+     * 扣平以后哪条边朝上全是噪声。[total] 是总倾角。
+     */
+    fun showsEdge(mode: LevelMode, total: Float): Boolean =
+        mode == LevelMode.UPRIGHT || (mode == LevelMode.FACE_DOWN && total < LYING_FACE_DOWN)
 
     /** 角度折到 −180..180。 */
     fun wrap(degrees: Float): Float {

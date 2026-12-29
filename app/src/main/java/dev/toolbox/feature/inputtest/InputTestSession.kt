@@ -132,6 +132,12 @@ class InputTestSession {
     val selected: Int? get() = selectedId
     val restMeasuring: Boolean get() = restRun != null
 
+    /**
+     * 选中的是手柄。只有手柄的界面状态不来事件也会变：上报频率停下后变成「—」、扳机停稳、一直没反应时的提示；
+     * 键盘和没有设备时，两次事件之间 [snapshot] 一直一样。
+     */
+    val padSelected: Boolean get() = selectedState()?.pad != null
+
     fun setDevices(listed: List<InputDeviceInfo>, nowMillis: Long) {
         val groups = groupDevices(listed)
         val list = groups.map { it.info }

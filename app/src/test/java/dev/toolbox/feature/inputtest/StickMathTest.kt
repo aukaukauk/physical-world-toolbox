@@ -3,7 +3,9 @@ package dev.toolbox.feature.inputtest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -87,6 +89,22 @@ class StickMathTest {
         assertEquals(88 / 1000f, trail.xs.first(), 0f)
         assertEquals(599 / 1000f, trail.xs.last(), 0f)
         assertEquals(599 / 1000f, t.x, 0f)
+    }
+
+    @Test
+    fun `the trail is copied again only after it changed`() {
+        val t = circle(1f, points = 10)
+        val first = t.trail()
+        assertSame(first, t.trail())
+        t.add(0.5f, 0f)
+        val second = t.trail()
+        assertNotSame(first, second)
+        assertEquals(10, first.size)
+        assertEquals(11, second.size)
+        assertEquals(0.5f, second.xs.last(), 0f)
+        t.clear()
+        assertEquals(0, t.trail().size)
+        assertEquals(11, second.size)
     }
 
     @Test

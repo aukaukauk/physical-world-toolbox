@@ -9,24 +9,28 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -57,23 +61,26 @@ import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.SlidingListScope
+import dev.toolbox.ui.components.SlidingRow
+import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.haptics.ToggleHaptic
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -321,42 +328,49 @@ private fun PickContent(state: BleFinderUiState, actions: BleFinderActions) {
         unit = "",
         description = title,
         sentence = title,
+        clipContent = false,
     ) { SignalRings(heat = null) }
     // 没有行、扫描也没出问题（刚开始、还没收到）时下面不画
     if (state.rows.isEmpty()) {
         scanTrouble(state)?.let { NoteBar(it) }
         return
     }
-    val rowMotion = rememberRowMotion()
+    // actions 每次重组都是新的一份；行拿到的一直是同一个回调，没变的行就不用跟着重组
+    val latest = rememberUpdatedState(actions)
+    val pick: (FinderPickRow) -> Unit = remember(latest) { { latest.value.onPick(it) } }
     // 排序带回差（FinderModel 里的 stableSignalOrder），不会每秒换位置；增删时新行淡入、其余的滑到新位置
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        SignalList {
-            state.rows.forEach { row -> key(row.address) { MotionRow(lookahead) { PickRowView(row) { actions.onPick(row) } } } }
-            if (state.rowsCapped) {
-                Text(
-                    stringResource(R.string.blefinder_pick_footer_capped, state.rows.size),
-                    style = ToolboxTheme.typography.label,
-                    color = ToolboxTheme.colors.inkSecondary,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                )
-            }
+    SlidingSignalList(slides = rememberRowMotion()) {
+        state.rows.forEach { row -> key(row.address) { PickItem(row, pick) } }
+        if (state.rowsCapped) {
+            Text(
+                stringResource(R.string.blefinder_pick_footer_capped, state.rows.size),
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
         }
     }
 }
 
+/** 列表的一行和它的滑动、淡入。单独成一个函数：[row] 的内容没变时，这一行整个跳过。 */
+@Composable
+private fun SlidingListScope.PickItem(row: FinderPickRow, onPick: (FinderPickRow) -> Unit) =
+    SlidingRow { PickRowView(row) { onPick(row) } }
+
 /** 一台设备：名称（没有时写认出来的是什么），下面写认出来的是什么或者地址尾。 */
 @Composable
 private fun PickRowView(row: FinderPickRow, onClick: () -> Unit) {
+    val resources = LocalResources.current
     val title = row.name ?: row.recognized ?: stringResource(R.string.blefinder_unnamed)
     val caption = row.recognized?.takeIf { it != title } ?: stringResource(R.string.blefinder_address_tail, row.tail)
     val rssi = FinderFormat.dbm(row.rssiDbm.toFloat())
+    val current = rememberUpdatedState(rssi)
     SignalRow(
         level = signalFraction(row.rssiDbm),
         title = title,
         caption = caption,
         value = rssi,
-        description = stringResource(R.string.blefinder_pick_row_description, "$title，$caption", rssi),
+        description = { resources.getString(R.string.blefinder_pick_row_description, "$title，$caption", current.value) },
         onClickLabel = stringResource(R.string.blefinder_pick_row_action),
         onClick = onClick,
     )
@@ -418,6 +432,7 @@ private fun SeekStage(state: BleFinderUiState) {
             stringResource(R.string.blefinder_reading_missing_description)
         },
         sentence = stringResource(R.string.blefinder_silent).takeIf { value == null && reading.silentSeconds > 0 },
+        clipContent = false,
     ) { SignalRings(reading.heat) }
 }
 
@@ -425,24 +440,39 @@ private fun SeekStage(state: BleFinderUiState) {
  * 底边中间一个小圆点是要找的东西，外面套着 [FINDER_RINGS] 道圈：越靠近，白圈从外往里亮得越多（[ringLight]）。
  * [heat] 为 null（选设备、收不到）时圆点和白圈都淡掉，只留浅色的底。
  * 信号每秒更新一次，用很短的过渡接上，只重画。
+ *
+ * 它是面板里最下面的一块，最外面的圈伸到面板底边的两个圆角上：画成方的，再用页面底色把角盖圆（[SmoothCornerCovers]），面板不用裁。
  */
 @Composable
 private fun SignalRings(heat: Float?) {
     val colors = ToolboxTheme.colors
+    val container = Category.WIRELESS.color.container
+    val panel = ToolboxTheme.shapes.panel
+    val shape = remember(panel) { panel.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)) }
+    val corners = remember { SmoothCornerCovers() }
     val here = rememberPresence(heat != null)
     val level = animateFloatAsState(rememberLastNonNull(heat) ?: 0f, ToolboxTheme.motion.readingSettle(), label = "finder-rings")
-    Canvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
-        val center = Offset(size.width / 2, size.height)
-        val width = RING_WIDTH.toPx()
-        for (i in 0 until FINDER_RINGS) {
-            val radius = (RING_INNER + (RING_WIDTH + RING_GAP) * (FINDER_RINGS - 1 - i)).toPx() + width / 2
-            val light = ringLight(level.value, i) * here.value
-            drawCircle(colors.card, radius, center, alpha = RING_DIM + (1f - RING_DIM) * light, style = Stroke(width))
-        }
-        val dot = DOT_RADIUS.toPx()
-        drawCircle(colors.card, dot, center, alpha = RING_DIM * (1f - here.value))
-        drawCircle(colors.ink, dot, center, alpha = here.value)
-    }
+    Spacer(
+        Modifier.fillMaxWidth().height(CountGraphicHeight).liveDrawWithCache {
+            val center = Offset(size.width / 2, size.height)
+            val width = RING_WIDTH.toPx()
+            val ring = Stroke(width)
+            val radii = FloatArray(FINDER_RINGS) { i -> (RING_INNER + (RING_WIDTH + RING_GAP) * (FINDER_RINGS - 1 - i)).toPx() + width / 2 }
+            val dot = DOT_RADIUS.toPx()
+            onDrawBehind {
+                clipRect {
+                    drawRect(container)
+                    for (i in 0 until FINDER_RINGS) {
+                        val light = ringLight(level.value, i) * here.value
+                        drawCircle(colors.card, radii[i], center, alpha = RING_DIM + (1f - RING_DIM) * light, style = ring)
+                    }
+                    drawCircle(colors.card, dot, center, alpha = RING_DIM * (1f - here.value))
+                    drawCircle(colors.ink, dot, center, alpha = here.value)
+                }
+                corners.draw(this, shape, colors.background)
+            }
+        },
+    )
 }
 
 /** 最里面一道圈的内半径、圈的粗细和间隔。最外一道的顶刚好到图的上沿。 */

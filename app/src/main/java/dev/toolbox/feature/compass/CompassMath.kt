@@ -1,8 +1,10 @@
 package dev.toolbox.feature.compass
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.NO_READING_TEXT
-import java.util.Locale
+import dev.toolbox.core.source.MOTION_PX_PER_DP
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -28,6 +30,15 @@ internal object CompassMath {
         if (!wasShown) return isInterference(fieldMicroTesla)
         val margin = INTERFERENCE_HYSTERESIS_MICRO_TESLA
         return fieldMicroTesla < FIELD_MIN_MICRO_TESLA + margin || fieldMicroTesla > FIELD_MAX_MICRO_TESLA - margin
+    }
+
+    /** 表盘的半径（dp），宁可估大。 */
+    private const val DIAL_RADIUS_DP = 170f
+
+    /** 两个方向角画在表盘上，边缘差多少像素。 */
+    fun pixelsBetween(a: Float?, b: Float?): Float {
+        if (a == null || b == null) return if (a == b) 0f else Float.POSITIVE_INFINITY
+        return abs(AngleMath.difference(a, b)) * (PI.toFloat() / 180f) * DIAL_RADIUS_DP * MOTION_PX_PER_DP
     }
 
     /** 磁北方向角 + 磁偏角（东偏为正）= 真北方向角，归一化到 [0, 360)。 */
@@ -63,7 +74,7 @@ internal object CompassMath {
     fun formatDeclination(declination: Float): String {
         if (!declination.isFinite()) return NO_READING_TEXT
         val tenths = (declination * 10f).roundToInt()
-        val body = String.format(Locale.ROOT, "%.1f°", abs(tenths) / 10f)
+        val body = "${fixed(abs(tenths) / 10f, 1)}°"
         return when {
             tenths > 0 -> "+$body"
             tenths < 0 -> "−$body"
@@ -73,5 +84,5 @@ internal object CompassMath {
 
     /** 磁场强度：一位小数。NaN / 无穷大写「—」。 */
     fun formatField(microTesla: Float): String =
-        if (microTesla.isFinite()) String.format(Locale.ROOT, "%.1f", microTesla) else NO_READING_TEXT
+        if (microTesla.isFinite()) fixed(microTesla, 1) else NO_READING_TEXT
 }

@@ -4,40 +4,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSources
-import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
-import dev.toolbox.core.source.perFrame
-import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 
 /**
  * 厂商私有传感器的清单。清单是启动时探测好的，读数在页面可见时订阅，和首页「数据源」一样每秒最多刷新 10 次。
  */
-class VendorSensorsViewModel(sources: DataSources) : ViewModel() {
+class VendorSensorsViewModel(private val sources: DataSources) : ViewModel() {
     val rows: List<VendorSensorRow> = vendorSensorRows(sources.hardware.vendorSensors)
 
-    /** 各行原始数组的第一个数；还没有读数的不在里面。 */
-    val live: StateFlow<Map<SourceKey, Float>> = run {
-        val flows: List<Flow<Pair<SourceKey, Float?>>> = rows.filter { it.readable }.mapNotNull { row ->
-            sources.sensor(row.key)?.readings(LIST_SENSOR_PERIOD_MICROS)
-                ?.perFrame(maxHz = LIST_REFRESH_HZ)
-                ?.map<_, Pair<SourceKey, Float?>> { row.key to it.values.firstOrNull() }
-                ?.onStart { emit(row.key to null) }
-        }
-        if (flows.isEmpty()) {
-            flowOf(emptyMap())
-        } else {
-            combine(flows) { pairs -> buildMap { pairs.forEach { (key, v) -> if (v != null) put(key, v) } } }
-                .perFrame(maxHz = LIST_REFRESH_HZ)
+    /** 各行写什么：原始数组的第一个数；还没有读数的不在里面。写出来还是那几个字时不发。 */
+    val live: StateFlow<Map<SourceKey, String>> =
+        // 二三十个数据源对象开始收的时候再建，不占打开页面的那一帧
+        flow { emitAll(latestReadings(slots())) }.stateInScreenWhenChanged(viewModelScope, emptyMap())
+
+    private fun slots() = rows.filter { it.readable }.mapNotNull { row ->
+        sources.sensor(row.key)?.let { sensor ->
+            ReadingSlot(row.key, sensor.readings(LIST_SENSOR_PERIOD_MICROS)) { it.values.firstOrNull()?.let(DetailFormat::smart) }
         }
     }
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, emptyMap())
 }

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.colortemp
 
+import android.content.res.Resources
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,15 +13,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,6 +71,10 @@ import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.rememberPhrase
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -91,7 +97,8 @@ fun ColorTempRoute(nav: AppNavigator) {
 
 @Composable
 private fun SensorColorTempRoute(nav: AppNavigator, vm: CctSensorViewModel) {
-    val state by vm.state.collectAsStateWhenSettled()
+    // 照度、色温每秒变很多次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_color_temperature)
     ColorTempScreen(
@@ -109,7 +116,7 @@ private fun SensorColorTempRoute(nav: AppNavigator, vm: CctSensorViewModel) {
 private fun CameraColorTempRoute(nav: AppNavigator) {
     val vm = appViewModel { ColorTempViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     // 转场走完再订阅：照度那一格背后的光线传感器不在页面展开的中途注册（相机由会话自己等转场走完）
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：停止并保存（相机这时本来就关了）
     StopRecordingWhenHidden(vm.recorder)
@@ -141,16 +148,38 @@ private fun CameraColorTempRoute(nav: AppNavigator) {
     )
 }
 
+/** [ColorTempUiState] 里决定版式的部分，变了才重组；照度、色温由写它们的地方自己读。 */
+private data class ColorTempFrame(
+    val method: CctMethod?,
+    val canRecord: Boolean,
+    val hasLux: Boolean,
+    val hasFrontLux: Boolean,
+    val referenceIndex: Int?,
+    val tooDark: Boolean,
+    val trouble: SensorUnavailable?,
+) {
+    constructor(s: ColorTempUiState) : this(
+        method = s.method,
+        canRecord = s.canRecord,
+        hasLux = s.lux != null,
+        hasFrontLux = s.hasFrontLux,
+        referenceIndex = s.referenceIndex,
+        tooDark = s.hint == ColorTempHint.DARK,
+        trouble = s.trouble,
+    )
+}
+
 /**
  * 色温计页面（无状态）。原稿没有取景框：只看颜色，不显示画面。
  *
+ * @param state 照度、色温在写它们的地方才读，页面本身只看 [ColorTempFrame] 里的那些。
  * @param permission 相机权限，[camera] 是相机的状态；用色温传感器时（[CctMethod.SENSOR]）都不看。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有相机权限、相机没打开、这台相机不能估计时不能开始（在录时总能停）。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun ColorTempScreen(
-    state: ColorTempUiState,
+    state: State<ColorTempUiState>,
     onBack: () -> Unit,
     onRecord: () -> Unit,
     onRawData: () -> Unit,
@@ -165,7 +194,8 @@ fun ColorTempScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
-    val sensor = state.method == CctMethod.SENSOR
+    val frame by rememberStructure(state) { ColorTempFrame(state.value) }
+    val sensor = frame.method == CctMethod.SENSOR
     ToolScaffold(
         title = stringResource(R.string.tool_color_temperature),
         onBack = onBack,
@@ -180,7 +210,7 @@ fun ColorTempScreen(
                 onToggle = onRecord,
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
-                enabled = state.canRecord && (sensor || permission.isReady && camera is CameraStatus.Open),
+                enabled = frame.canRecord && (sensor || permission.isReady && camera is CameraStatus.Open),
                 // 相机退到后台就关，这一种录不了后台
                 note = if (sensor) null else stringResource(R.string.recording_live_hint),
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
@@ -199,7 +229,7 @@ fun ColorTempScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colortemp_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (sensor) R.string.colortemp_sensor_info_error else R.string.colortemp_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(if (sensor) R.string.colortemp_sensor_info_failure else R.string.colortemp_info_failure)),
-                    when (state.method) {
+                    when (frame.method) {
                         CctMethod.SENSOR -> stringResource(R.string.colortemp_info_method_sensor)
                         CctMethod.AWB_NEUTRAL -> stringResource(R.string.colortemp_info_method, stringResource(R.string.colortemp_method_awb))
                         CctMethod.DAYLIGHT_PRESET -> stringResource(R.string.colortemp_info_method, stringResource(R.string.colortemp_method_daylight))
@@ -210,7 +240,7 @@ fun ColorTempScreen(
         },
     ) {
         if (sensor) {
-            ReadingPanel(state, opening = false)
+            ReadingPanel(state, frame, opening = false)
         } else {
             CameraPanelGate(
                 permission = permission,
@@ -221,19 +251,27 @@ fun ColorTempScreen(
                 containerColor = category.container,
             ) {
                 // 相机打开以后才知道本机能不能估计
-                PanelSwap(target = state.method == CctMethod.UNSUPPORTED, key = { it }) { unsupported ->
-                    if (unsupported) UnsupportedPanel() else ReadingPanel(state, opening = camera !is CameraStatus.Open)
+                PanelSwap(target = frame.method == CctMethod.UNSUPPORTED, key = { it }) { unsupported ->
+                    if (unsupported) UnsupportedPanel() else ReadingPanel(state, frame, opening = camera !is CameraStatus.Open)
                 }
             }
         }
-        if (state.hasFrontLux) {
+        if (frame.hasFrontLux) {
             val missing = stringResource(R.string.value_missing)
             ReadingCardRow {
-                ReadingCard(stringResource(R.string.colortemp_lux_front), state.frontLux?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.colortemp_lux_back), state.lux?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
+                ReadingCard(
+                    label = stringResource(R.string.colortemp_lux_front),
+                    value = { state.value.frontLux?.let(LightMath::formatLux) ?: missing },
+                    size = ReadingCardSize.Small,
+                )
+                ReadingCard(
+                    label = stringResource(R.string.colortemp_lux_back),
+                    value = { state.value.lux?.let(LightMath::formatLux) ?: missing },
+                    size = ReadingCardSize.Small,
+                )
             }
         }
-        SourceList(current = state.referenceIndex)
+        SourceList(current = frame.referenceIndex)
     }
 }
 
@@ -266,8 +304,7 @@ private fun SourceList(current: Int?) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(ToolboxTheme.shapes.row)
-                        .drawBehind { drawRect(highlight.value) }
+                        .filled(ToolboxTheme.shapes.row) { highlight.value }
                         .semantics(mergeDescendants = true) { contentDescription = description }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -276,8 +313,7 @@ private fun SourceList(current: Int?) {
                     Box(
                         Modifier
                             .size(28.dp)
-                            .clip(ToolboxTheme.shapes.swatch)
-                            .background(swatchColor(Color(ColorTempMath.kelvinArgb(kelvin))))
+                            .background(swatchColor(Color(ColorTempMath.kelvinArgb(kelvin))), ToolboxTheme.shapes.swatch)
                             .clearAndSetSemantics {},
                     )
                     Text(
@@ -320,60 +356,69 @@ private fun UnsupportedPanel() {
     }
 }
 
+/** 主读数念成一整句：多少 K、像哪种光；没有读数时念原因。 */
+private fun describeReading(resources: Resources, state: ColorTempUiState, opening: Boolean): String {
+    val kelvin = state.shownKelvin
+    val trouble = state.trouble
+    val reading = when {
+        kelvin != null -> resources.getString(
+            R.string.colortemp_reading_description,
+            ColorTempMath.formatKelvin(kelvin),
+            state.referenceIndex?.let { resources.getStringArray(R.array.colortemp_references).getOrNull(it) }.orEmpty(),
+        )
+        trouble != null -> resources.getString(trouble.label)
+        state.hint == ColorTempHint.DARK -> resources.getString(R.string.colortemp_dark)
+        opening -> resources.getString(R.string.colortemp_opening)
+        else -> resources.getString(R.string.colortemp_waiting)
+    }
+    // 太亮、超量程、偏离黑体轨迹这几种提示不在面板上占一行（数字和刻度已经够了），只让读屏念出来
+    val hint = when {
+        kelvin == null -> null
+        state.hint == ColorTempHint.BRIGHT -> resources.getString(R.string.colortemp_bright)
+        state.outOfRange -> resources.getString(R.string.colortemp_out_of_range)
+        state.offLocus -> resources.getString(R.string.colortemp_off_locus)
+        else -> null
+    }
+    return if (hint != null) resources.getString(R.string.colortemp_reading_with_hint, reading, hint) else reading
+}
+
 @Composable
-private fun ReadingPanel(state: ColorTempUiState, opening: Boolean) {
+private fun ReadingPanel(state: State<ColorTempUiState>, frame: ColorTempFrame, opening: Boolean) {
     val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val references = stringArrayResource(R.array.colortemp_references)
+    val resources = LocalResources.current
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 下面没有前后照度两张卡时，照度写在数字上面；还没有时空着，但照样占一行，读数区高度不跳
-        if (!state.hasFrontLux) {
-            val lux = state.lux?.let(LightMath::formatLux)
-            val luxDescription = lux?.let { stringResource(R.string.colortemp_lux_description, it) }
+        if (!frame.hasFrontLux) {
+            val lux = rememberPhrase(R.string.colortemp_lux)
             NumericText(
-                lux?.let { stringResource(R.string.colortemp_lux, it) }.orEmpty(),
+                text = { state.value.lux?.let { lux(LightMath.formatLux(it)) }.orEmpty() },
                 style = typography.sectionLabel,
                 color = category.onContainerSecondary,
-                modifier = if (luxDescription != null) Modifier.semantics { contentDescription = luxDescription } else Modifier,
+                modifier = if (frame.hasLux) {
+                    Modifier.spoken(clear = false) {
+                        state.value.lux?.let { resources.getString(R.string.colortemp_lux_description, LightMath.formatLux(it)) }.orEmpty()
+                    }
+                } else {
+                    Modifier
+                },
             )
         }
-        val kelvin = state.shownKelvin
-        val value = kelvin?.let(ColorTempMath::formatKelvin) ?: missing
-        // 太亮、超量程、偏离黑体轨迹这几种提示不在面板上占一行（数字和刻度已经够了），只让读屏念出来
-        val hint = when {
-            kelvin == null -> null
-            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
-            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
-            state.offLocus -> stringResource(R.string.colortemp_off_locus)
-            else -> null
-        }
-        val reading = when {
-            kelvin != null -> stringResource(
-                R.string.colortemp_reading_description,
-                value,
-                state.referenceIndex?.let { references.getOrNull(it) }.orEmpty(),
-            )
-            state.trouble != null -> stringResource(state.trouble.label)
-            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
-            opening -> stringResource(R.string.colortemp_opening)
-            else -> stringResource(R.string.colortemp_waiting)
-        }
-        val description = if (hint != null) stringResource(R.string.colortemp_reading_with_hint, reading, hint) else reading
+        val trouble = frame.trouble
         HeroReadingOrReason(
-            value = value,
+            value = { state.value.shownKelvin?.let(ColorTempMath::formatKelvin) },
             unit = stringResource(R.string.colortemp_unit),
             reason = when {
-                state.trouble != null -> stringResource(state.trouble.label)
-                state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_too_dark)
+                trouble != null -> stringResource(trouble.label)
+                frame.tooDark -> stringResource(R.string.colortemp_too_dark)
                 else -> null
             },
             style = typography.readingPanel,
-            reasonStyle = if (state.trouble != null) typography.bodyStrong else typography.pageTitle,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            reasonStyle = if (trouble != null) typography.bodyStrong else typography.pageTitle,
+            modifier = Modifier.spoken { describeReading(resources, state.value, opening) },
         )
         ReferenceScale(
-            position = { kelvin?.let(ColorTempMath::scalePosition) },
+            position = { state.value.shownKelvin?.let(ColorTempMath::scalePosition) },
             marks = listOf(
                 ScaleMark(0f, stringResource(R.string.colortemp_scale_low)),
                 ScaleMark(ColorTempMath.scalePosition(5500.0), stringResource(R.string.colortemp_scale_mid)),
@@ -396,7 +441,7 @@ private fun ColorTempPreviewFrame(
 ) {
     ToolboxTheme(reducedMotion = true) {
         ColorTempScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             permission = permission,
             camera = camera,
             onPermissionAction = {},

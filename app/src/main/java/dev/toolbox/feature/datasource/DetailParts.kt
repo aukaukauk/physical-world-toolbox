@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -55,8 +54,7 @@ internal fun StatusPanel(title: String, text: String, modifier: Modifier = Modif
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.dataPanel)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.dataPanel)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -191,8 +189,7 @@ private fun ExportNotice(state: SourceExportState, onDismiss: () -> Unit) {
         color = if (failed) colors.onAlert else colors.onInk,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(if (failed) colors.alert else colors.inkFill)
+            .background(if (failed) colors.alert else colors.inkFill, ToolboxTheme.shapes.card)
             .pressable(onClickLabel = stringResource(R.string.datasource_export_dismiss), onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },

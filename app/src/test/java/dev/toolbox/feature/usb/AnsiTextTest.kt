@@ -72,6 +72,20 @@ class AnsiTextTest {
     }
 
     @Test
+    fun `the font shrinks to the first step that fits`() {
+        // 从 1 倍起一档一档往下试的写法
+        fun walked(fits: (Float) -> Boolean): Float {
+            var scale = 1f
+            while (scale > 0.2f && !fits(scale)) scale -= 0.01f
+            return scale
+        }
+        for (limit in 0..120) {
+            val fits = { scale: Float -> scale <= limit / 100f }
+            assertEquals("$limit", walked(fits), TerminalFit.scale(fits), 0f)
+        }
+    }
+
+    @Test
     fun `wide characters take two columns`() {
         assertEquals(3, TerminalFit.width("abc   "))
         assertEquals(6, TerminalFit.width("温度 1"))

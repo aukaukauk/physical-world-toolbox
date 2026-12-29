@@ -89,11 +89,14 @@ class GnssMeasurementSource(
 
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
-    override val info: GnssInfo = GnssInfo(
-        name = runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty(),
-        vendor = "",
-        yearOfHardware = runCatching { manager?.gnssYearOfHardware }.getOrNull()?.takeIf { it > 0 },
-    )
+    // 要问系统服务，用到才问：数据源在应用启动时就建好了，那时主线程正忙着画第一帧
+    override val info: GnssInfo by lazy {
+        GnssInfo(
+            name = runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty(),
+            vendor = "",
+            yearOfHardware = runCatching { manager?.gnssYearOfHardware }.getOrNull()?.takeIf { it > 0 },
+        )
+    }
 
     // 回调在这条线程上转换，不占主线程
     private val handler: Handler by lazy { Handler(HandlerThread("gnss-measurements").apply { start() }.looper) }

@@ -77,6 +77,25 @@ class BubbleMotionTest {
         var n = START + FRAME
         repeat(240) { n += FRAME; motion.step(n, LevelBubble(1f, 1f, true)) }
         assertTrue(motion.atRest)
+        assertEquals(BubblePose.at(LevelBubble(1f, 1f, true)), motion.step(n + FRAME, LevelBubble(1f, 1f, true)))
+    }
+
+    /** 抖动只有零点几个像素时，几帧就停稳，不会为它一直走下去。 */
+    @Test
+    fun `sensor noise settles within a few frames`() {
+        val motion = BubbleMotion()
+        var n = START
+        motion.step(n, LevelBubble(1f, 0f, true))
+        for (noise in listOf(0.2f, -0.2f, 0.25f)) {
+            val target = LevelBubble(1f + noise / units, 0f, true)
+            var frames = 0
+            do {
+                n += FRAME
+                motion.step(n, target)
+                frames++
+            } while (!motion.atRest)
+            assertTrue("$noise: $frames", frames <= 24)
+        }
     }
 
     @Test
@@ -86,7 +105,65 @@ class BubbleMotionTest {
         assertFalse(motion.step(START + FRAME, LevelBubble.Hidden).visible)
         assertEquals(-2 * units, motion.step(START + 2 * FRAME, LevelBubble(-2f, 0f, true)).x, 1e-3f)
         // 切走一会儿再回来也一样
+        motion.forget()
         assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
+        // 跑到一半画面停了很久
+        motion.step(START + 3_000_000_000L + FRAME, LevelBubble(1f, 0f, true))
+        assertFalse(motion.atRest)
+        assertEquals(0f, motion.step(START + 5_000_000_000L, LevelBubble(0f, 0f, true)).x, 1e-3f)
+    }
+
+    /** 切走再回来，传感器重新打开之前手里还是旧读数：真读数一到就停过去，不飞；过一会儿再置零，照常滑过去。 */
+    @Test
+    fun `waits on the old reading and then appears on the first new one`() {
+        for (wait in listOf(40_000_000L, 90_000_000L, 300_000_000L)) {
+            val motion = BubbleMotion()
+            motion.arrive(START)
+            motion.step(START, LevelBubble(4f, 0f, true))
+            motion.forget()
+            // 离开时在等的那一帧先用旧读数走一步，再来一份也是旧的，晃开了一点点
+            val back = START + 5_000_000_000L
+            assertEquals(4 * units, motion.step(back, LevelBubble(4f, 0f, true)).x, 1e-3f)
+            motion.arrive(back + 1_000_000L)
+            var t = back + FRAME
+            while (t < back + wait) {
+                assertEquals(4 * units, motion.step(t, LevelBubble(4.02f, 0f, true)).x, 1f)
+                t += FRAME
+            }
+            motion.arrive(back + wait)
+            val landed = motion.step(t, LevelBubble(0f, 0f, true))
+            assertEquals(0f, landed.x, 1e-3f)
+            assertEquals(0f, landed.stretch, 1e-3f)
+            // 接着来的照常有惯性，过了一会儿停着时置零也是滑过去
+            motion.arrive(back + wait + 16_000_000L)
+            assertTrue(motion.step(t + 2 * FRAME, LevelBubble(1f, 0f, true)).x in 0.1f..units * 0.6f)
+            repeat(120) { motion.step(t + (3 + it) * FRAME, LevelBubble(1f, 0f, true)) }
+            motion.arrive(back + 2_000_000_000L)
+            assertTrue(motion.step(back + 2_000_000_000L + FRAME, LevelBubble(0f, 0f, true)).x > units * 0.6f)
+        }
+    }
+
+    /** 停稳以后界面不再按帧走；这时置零、从平放换成立着，落点突然变了，气泡照样滑过去，和一直按帧走时一样。 */
+    @Test
+    fun `springs to a target that jumps after a long rest`() {
+        for (target in listOf(LevelBubble(0f, 0f, true), LevelBubble.upright(3f))) {
+            val (rested, busy) = listOf(3_000_000_000L, FRAME * 2).map { pause ->
+                val motion = BubbleMotion()
+                motion.step(START, LevelBubble(2f, 0f, true))
+                motion.step(START + FRAME, LevelBubble(2f, 0f, true))
+                List(120) { i -> motion.step(START + FRAME + pause + i * FRAME, target) }
+            }
+            rested.zip(busy).forEach { (a, b) ->
+                assertEquals(b.x, a.x, 1e-3f)
+                assertEquals(b.y, a.y, 1e-3f)
+            }
+            val (x, y) = target.offset()
+            val (fromX, fromY) = LevelBubble(2f, 0f, true).offset()
+            val whole = hypot(x - fromX, y - fromY)
+            assertTrue(hypot(rested[0].x - fromX, rested[0].y - fromY) < whole * 0.4f)
+            assertEquals(x, rested.last().x, 0.1f)
+            assertEquals(y, rested.last().y, 0.1f)
+        }
     }
 
     @Test

@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -51,14 +50,14 @@ import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.SlidingRow
+import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -277,6 +276,8 @@ private fun HeroPanel(state: WifiSignalUiState) {
         unit = stringResource(R.string.unit_dbm),
         description = listOfNotNull(name, reads, chart).joinToString("，"),
         sentence = reason,
+        // 信道图离左右和底边都留了边，画不到圆角上
+        clipContent = false,
     ) { ChannelChart(state) }
 }
 
@@ -311,15 +312,11 @@ internal fun elapsedText(seconds: Long): String =
 @Composable
 private fun AccessPoints(rows: List<ApRow>, onSelect: (String?) -> Unit, returnTo: String?) {
     // 连续扫描约 30 秒才出一份新结果：新结果来了，接入点滑到新的位置，新出现的淡入
-    val rowMotion = rememberRowMotion()
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        SignalList {
-            // 键是 BSSID：重新排序时行跟着接入点走
-            rows.forEach { row ->
-                key(row.bssid) {
-                    MotionRow(lookahead) { AccessPointRow(row, bringIntoView = row.bssid == returnTo) { onSelect(row.bssid) } }
-                }
+    SlidingSignalList(slides = rememberRowMotion()) {
+        // 键是 BSSID：重新排序时行跟着接入点走
+        rows.forEach { row ->
+            key(row.bssid) {
+                SlidingRow { AccessPointRow(row, bringIntoView = row.bssid == returnTo) { onSelect(row.bssid) } }
             }
         }
     }

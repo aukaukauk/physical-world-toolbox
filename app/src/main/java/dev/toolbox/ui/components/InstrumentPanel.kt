@@ -17,15 +17,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -34,6 +38,9 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * 底色变化（例如进入警示状态）用状态反馈动效过渡。
  *
  * 色块上的文字：主文字用 ink，次要文字用该分类的 [dev.toolbox.ui.theme.CategoryColor.onContainerSecondary]。
+ *
+ * @param clipContent 内容铺到圆角上去的才要裁：平滑圆角只能按路径裁，里面有东西在动时每一帧都要重做一张和面板
+ * 一样大的蒙版。四边都留了 [ClipFreePadding] 以上的到不了圆角上，默认不裁；贴着边、但自己让开了四个圆角的图形传 false。
  */
 @Composable
 fun InstrumentPanel(
@@ -41,38 +48,49 @@ fun InstrumentPanel(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(ToolboxDimens.PanelPadding),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    clipContent: Boolean = !contentPadding.keepsOffCorners(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "panel-bg")
+    val shape = ToolboxTheme.shapes.panel
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.panel)
-            .background(bg)
+            .then(if (clipContent) Modifier.clip(shape).background(bg) else Modifier.background(bg, shape))
             .padding(contentPadding),
         verticalArrangement = verticalArrangement,
         content = content,
     )
 }
 
+/** 四边都至少留这么多时，内容（方方正正的一块）碰不到半径 36 的圆角：36 × (1 − 1/√2) ≈ 10.5，多留一点。 */
+private val ClipFreePadding = 12.dp
+
+private fun PaddingValues.keepsOffCorners(): Boolean =
+    calculateTopPadding() >= ClipFreePadding && calculateBottomPadding() >= ClipFreePadding &&
+        calculateLeftPadding(LayoutDirection.Ltr) >= ClipFreePadding && calculateRightPadding(LayoutDirection.Ltr) >= ClipFreePadding
+
 /**
- * 正方形的仪表区（水平仪、指南针、天空图），圆角 44，宽度撑满，内容居中叠放，超出部分裁掉。
+ * 正方形的仪表区（水平仪、指南针、天空图），圆角 44，宽度撑满，内容居中叠放。
  * 仪表图形自己用 Canvas 画；位置和角度在绘制阶段读取，避免整屏重组。
  * 底色变化用状态反馈动效过渡。
+ *
+ * @param clipContent 内容会画到圆角外面去的才设成 true。圆形的表盘碰不到四个角，不用裁（裁切每一帧都要重做蒙版，见 [InstrumentPanel]）。
  */
 @Composable
 fun InstrumentStage(
     containerColor: Color,
     modifier: Modifier = Modifier,
+    clipContent: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "stage-bg")
+    val shape = ToolboxTheme.shapes.stage
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(ToolboxTheme.shapes.stage)
-            .background(bg),
+            .then(if (clipContent) Modifier.clip(shape).background(bg) else Modifier.background(bg, shape)),
         contentAlignment = Alignment.Center,
         content = content,
     )
@@ -89,11 +107,30 @@ fun InstrumentStage(
  * 还没有读数（[value] 是「—」）时先空着，位置照占；来了读数连单位一起淡入，等久了还没有才写「—」（[rememberReadingSwap]）。
  * 有读数以后数字怎么跳都直接换。
  *
- * @param value 已格式化好的读数，例如「318」「46.2」。
+ * @param value 已格式化好的读数，例如「318」「46.2」。由写数字的控件自己读，变了只更新那几个字，见 [LiveReading]。
  * @param unit 单位，例如「lux」「dB」；为 null 时只显示数字。
  * @param style 数字的样式，默认 104 sp；指南针表盘用 [dev.toolbox.ui.theme.ToolboxTypography.readingDial]。
  * @param keepHeight 为 false 时读数缩小，这一行跟着变矮（[NumericText] 的 `keepLineHeight`）。
  */
+@Composable
+fun HeroReading(
+    value: () -> String?,
+    unit: String?,
+    modifier: Modifier = Modifier,
+    style: TextStyle = ToolboxTheme.typography.readingHero,
+    color: Color = Color.Unspecified,
+    unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
+    keepHeight: Boolean = true,
+) {
+    val missing = stringResource(R.string.value_missing)
+    val reading = rememberLiveReading(missing, value)
+    val absent = reading.absent
+    val swap = rememberReadingSwap(absent, if (absent) ShownReading({ missing }, null) else ShownReading(reading.text, unit), ShownReading.Blank)
+    val (shown, shownUnit) = swap.shown
+    PlainHeroReading(shown, shownUnit, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, unitStyle, keepHeight)
+}
+
+/** 同上，[value] 是固定的，或者一秒最多变几次。 */
 @Composable
 fun HeroReading(
     value: String,
@@ -103,12 +140,7 @@ fun HeroReading(
     color: Color = Color.Unspecified,
     unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
     keepHeight: Boolean = true,
-) {
-    val absent = isMissingReading(value)
-    val swap = rememberReadingSwap(absent, value to unit.takeUnless { absent }, "" to null)
-    val (shown, shownUnit) = swap.shown
-    PlainHeroReading(shown, shownUnit, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, unitStyle, keepHeight)
-}
+) = HeroReading({ value }, unit, modifier, style, color, unitStyle, keepHeight)
 
 /**
  * 主读数，或者没有读数的原因：[reason] 不为 null 时写在数字的位置上，不另占一行，读数区高度不变。
@@ -116,7 +148,7 @@ fun HeroReading(
  */
 @Composable
 fun HeroReadingOrReason(
-    value: String,
+    value: () -> String?,
     unit: String?,
     reason: String?,
     modifier: Modifier = Modifier,
@@ -134,10 +166,21 @@ fun HeroReadingOrReason(
     }
 }
 
+/** 同上，[value] 是固定的，或者一秒最多变几次。 */
+@Composable
+fun HeroReadingOrReason(
+    value: String,
+    unit: String?,
+    reason: String?,
+    modifier: Modifier = Modifier,
+    style: TextStyle = ToolboxTheme.typography.readingHero,
+    reasonStyle: TextStyle = ToolboxTheme.typography.bodyStrong,
+) = HeroReadingOrReason({ value }, unit, reason, modifier, style, reasonStyle)
+
 /** 只排版、不管过渡的 [HeroReading]，给自己处理「没有读数」的 [FadingReading] 用。 */
 @Composable
 internal fun PlainHeroReading(
-    value: String,
+    value: () -> String,
     unit: String?,
     modifier: Modifier,
     style: TextStyle,
@@ -149,7 +192,7 @@ internal fun PlainHeroReading(
     val attached = unit != null && ReadingUnits.attachesToNumber(unit)
     Row(modifier = modifier) {
         NumericText(
-            text = if (attached) value + unit else value,
+            text = if (attached) remember(value, unit) { { value() + unit } } else value,
             style = style,
             color = resolved,
             modifier = Modifier

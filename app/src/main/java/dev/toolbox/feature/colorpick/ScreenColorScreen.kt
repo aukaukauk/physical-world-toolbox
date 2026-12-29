@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -445,8 +444,7 @@ internal fun SwatchCard(color: Rgb, onClick: () -> Unit, onSwatchPlaced: (Rect) 
             .fillMaxWidth()
             .pressable(onClickLabel = stringResource(R.string.colorpick_copy_hex_action), onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .clip(ToolboxTheme.shapes.viewfinder)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.viewfinder)
             .padding(24.dp),
     ) {
         Box(
@@ -454,8 +452,7 @@ internal fun SwatchCard(color: Rgb, onClick: () -> Unit, onSwatchPlaced: (Rect) 
                 .fillMaxWidth()
                 .height(194.dp)
                 .onGloballyPositioned { onSwatchPlaced(it.boundsInRoot()) }
-                .clip(ToolboxTheme.shapes.swatch)
-                .background(Color(color.argb))
+                .background(Color(color.argb), ToolboxTheme.shapes.swatch)
                 // 接近白色时和卡片分得开
                 .border(1.dp, colors.ink.copy(alpha = 0.08f), ToolboxTheme.shapes.swatch),
         )

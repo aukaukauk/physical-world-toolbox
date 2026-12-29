@@ -1,9 +1,9 @@
 package dev.toolbox.feature.lightcode
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.ui.haptics.HapticKind
 import java.io.File
-import java.util.Locale
 import kotlin.math.ceil
 
 /** 发送还是接收。 */
@@ -132,6 +132,19 @@ data class LightCodeUiState(
     val receive: ReceiveUiState = ReceiveUiState(),
 )
 
+/**
+ * 只留决定版式、按钮和触感的部分。收到几块、速率、还要多久在接收时每秒变几十次，这里都清掉，由写它们的那几个字自己去读；
+ * 页面按这里返回的画，它们变了不用整页重来。
+ */
+fun LightCodeUiState.layout(): LightCodeUiState {
+    val progress = receive.progress
+    return copy(
+        receive = receive.copy(
+            progress = ReceiveProgress(phase = progress.phase, useful = if (progress.anyFrame) 1 else 0, content = progress.content),
+        ),
+    )
+}
+
 /** 内容卡最后一行写什么。 */
 enum class ContentNote(val alert: Boolean = false) {
     NONE,
@@ -239,7 +252,7 @@ object LightCodeFormat {
     fun bytes(bytes: Int): String = RecordFormat.bytes(bytes.toLong()).replace(' ', '\u00A0')
 
     /** 每秒字节数 →「2.9」（KB/s 的数）。 */
-    fun kbPerSecond(bytesPerSecond: Double): String = String.format(Locale.ROOT, "%.1f", bytesPerSecond / 1000.0)
+    fun kbPerSecond(bytesPerSecond: Double): String = fixed(bytesPerSecond / 1000.0, 1)
 
     /** 一轮的秒数：每块各发一次。 */
     fun roundSeconds(blocks: Int, fps: Int): Double = blocks.toDouble() / fps

@@ -51,4 +51,13 @@ class CompassMathTest {
             assertEquals("—", CompassMath.formatField(bad))
         }
     }
+
+    @Test
+    fun `pixels between two headings take the short way round`() {
+        val oneDegree = CompassMath.pixelsBetween(359.5f, 0.5f)
+        assertEquals(oneDegree, CompassMath.pixelsBetween(90f, 91f), 1e-2f)
+        assertTrue(oneDegree > 158f * Math.toRadians(1.0).toFloat() * 3f)
+        assertEquals(Float.POSITIVE_INFINITY, CompassMath.pixelsBetween(null, 0f), 0f)
+        assertEquals(0f, CompassMath.pixelsBetween(null, null), 0f)
+    }
 }

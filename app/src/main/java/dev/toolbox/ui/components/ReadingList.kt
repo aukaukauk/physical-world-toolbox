@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -40,8 +39,7 @@ fun ReadingList(modifier: Modifier = Modifier, content: @Composable ColumnScope.
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.panel)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.panel)
             .padding(vertical = 6.dp),
         content = content,
     )

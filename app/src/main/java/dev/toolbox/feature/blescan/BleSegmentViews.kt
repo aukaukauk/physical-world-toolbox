@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -52,7 +51,7 @@ private fun SegmentRow(item: SegmentItem) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(8.dp, 34.dp).clip(ToolboxTheme.shapes.pill).background(colors.track))
+        Box(Modifier.size(8.dp, 34.dp).background(colors.track, ToolboxTheme.shapes.pill))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(stringResource(segmentRes(item.kind)), style = typography.cardTitle, color = colors.ink)
             if (item.note != null) Text(item.note, style = typography.label, color = colors.inkSecondary)

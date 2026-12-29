@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -65,6 +64,7 @@ import kotlinx.coroutines.delay
  *
  * @param enabled 主按钮能不能点（例如还没有权限、数据源打不开）。在录时始终可以点「停止」。
  * @param note 录制中多写的一行。只给离开就停的页面（相机）用，其余页面离开、锁屏都接着录，不用说。
+ * @param covered 这一行被整个盖住了（照度计压暗屏幕）：录制照常，红点不闪。
  */
 @Composable
 fun RecordingActionRow(
@@ -75,11 +75,12 @@ fun RecordingActionRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     note: String? = null,
+    covered: Boolean = false,
     secondary: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         // 状态条和按钮之间的 10 dp 算在状态条里，跟着它一起展开、收起
-        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp, note = note)
+        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp, note = note, covered = covered)
         ToolActionRow(
             primary = { RecordButton(state, onToggle, Modifier.fillMaxWidth(), enabled) },
             secondary = secondary,
@@ -141,6 +142,7 @@ fun RecordButton(
  * 「正在开始」「正在保存」那一瞬间条不动，保持之前的样子（见 [recordingStrip]）。「减少动态效果」时直接出现和消失。
  *
  * @param gap 条下面和按钮之间的距离，算在条里跟着展开、收起。放在 `spacedBy` 的 Column 里时保持 0。
+ * @param covered 见 [RecordingActionRow]。
  */
 @Composable
 fun RecordingStatus(
@@ -150,6 +152,7 @@ fun RecordingStatus(
     modifier: Modifier = Modifier,
     gap: Dp = 0.dp,
     note: String? = null,
+    covered: Boolean = false,
 ) {
     val motion = ToolboxTheme.motion
     val memo = remember { StripMemo() }
@@ -175,7 +178,7 @@ fun RecordingStatus(
             label = "recording-status-kind",
         ) { s ->
             // 留给阴影的一圈和下面的间距都在每一份内容自己的边界里（淡入淡出按这个边界画）
-            StatusStrip(s, note, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
+            StatusStrip(s, note, covered, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
         }
     }
     // 按真实状态计时，不按画出来的
@@ -213,12 +216,13 @@ internal fun recordButtonPhase(state: RecorderState): RecordButtonPhase = when (
 private fun StatusStrip(
     state: RecorderState,
     note: String?,
+    covered: Boolean,
     onOpenRecord: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
-        is RecorderState.Recording -> LiveStrip(state, note, modifier)
+        is RecorderState.Recording -> LiveStrip(state, note, covered, modifier)
         is RecorderState.Saved -> {
             NoticeStrip(
                 title = stringResource(
@@ -285,7 +289,7 @@ private fun savedDetail(state: RecorderState.Saved): String? = when (state.reaso
 }
 
 @Composable
-private fun LiveStrip(state: RecorderState.Recording, note: String?, modifier: Modifier) {
+private fun LiveStrip(state: RecorderState.Recording, note: String?, covered: Boolean, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Column(
@@ -293,14 +297,13 @@ private fun LiveStrip(state: RecorderState.Recording, note: String?, modifier: M
             .fillMaxWidth()
             // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
             .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LiveDot()
+            LiveDot(blinking = !covered)
             Text(
                 text = stringResource(R.string.recording_live, RecordFormat.rows(state.rows), RecordFormat.bytes(state.bytes)),
                 style = typography.sectionLabel.headingLineBreak(),
@@ -330,8 +333,7 @@ private fun NoticeStrip(
             .fillMaxWidth()
             // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
             .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
-            .clip(ToolboxTheme.shapes.card)
-            .background(container)
+            .background(container, ToolboxTheme.shapes.card)
             .heightIn(min = 56.dp)
             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

@@ -46,6 +46,14 @@ class UprightMathTest {
     }
 
     @Test
+    fun `the edge is followed face down until the phone lies flat`() {
+        assertTrue(UprightMath.showsEdge(LevelMode.UPRIGHT, 90f))
+        assertTrue(UprightMath.showsEdge(LevelMode.FACE_DOWN, 150f))
+        assertFalse(UprightMath.showsEdge(LevelMode.FACE_DOWN, 178f))
+        assertFalse(UprightMath.showsEdge(LevelMode.FLAT, 3f))
+    }
+
+    @Test
     fun `angle and lean read back the attitude`() {
         for (angle in listOf(0.0, 2.3, -88.0, 90.0, 135.0)) for (lean in listOf(-30.0, 0.0, 12.0)) {
             val g = gravity(angle, lean)

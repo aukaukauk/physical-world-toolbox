@@ -9,7 +9,7 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -79,7 +79,7 @@ data class AcousticTimerUiState(
 /**
  * 声学秒表。打开页面就开始监听（打开即测，按钮用来停），有麦克风权限时才订阅麦克风；
  * 每次开始用一个新的 [AcousticTimerEngine]。
- * 处理在 Default 线程上逐帧做（计时、历史一帧都不能漏），界面只拿最新的结果（conflate）。
+ * 处理在 [worker] 上逐帧做（计时、历史一帧都不能漏），界面只拿最新的结果（conflate），和上一份一样就不叫醒主线程。
  * 停止、离开页面、退到后台时不再收集，麦克风随之关闭；历史保留到 ViewModel 销毁。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -87,6 +87,9 @@ class AcousticTimerViewModel(
     private val microphone: MicrophoneSource?,
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
+    /** 每 20 ms 一帧的处理和拼界面状态都排在麦克风收帧的那一条上，一帧只叫醒一个线程。 */
+    private val worker = microphone?.frameDispatcher ?: Dispatchers.Default
+
     private val permitted = MutableStateFlow(false)
     private val running = MutableStateFlow(microphone != null)
     private val threshold = MutableStateFlow(
@@ -170,7 +173,7 @@ class AcousticTimerViewModel(
             }
         }
         .conflate()
-        .flowOn(Dispatchers.Default)
+        .flowOn(worker)
 
     private val controls = combine(permitted, running, threshold) { p, r, t -> Triple(p, r, t) }
 
@@ -192,7 +195,11 @@ class AcousticTimerViewModel(
             notice = n,
             failure = failure,
         )
-    }.stateInScreen(viewModelScope, AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value))
+    }.stateInScreenWhenChanged(
+        viewModelScope,
+        AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value),
+        on = worker,
+    )
 
     companion object {
         const val MAX_HISTORY = 50

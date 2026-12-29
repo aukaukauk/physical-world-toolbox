@@ -9,6 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.hypot
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 class ColorTempMathTest {
 
@@ -46,6 +48,52 @@ class ColorTempMathTest {
                 assertEquals("T=$t duv=$duv", t, r.kelvin, t * 0.002)
                 assertEquals("T=$t duv=$duv", duv, r.duv, 2e-4)
             }
+        }
+    }
+
+    /** 直接照定义找：每 2 mired 算一次轨迹上的点，再在最近的那一格两边黄金分割。 */
+    private fun nearestByStepping(u: Double, v: Double): Cct {
+        fun distance2(mired: Double): Double {
+            val p = ColorTempMath.planckUv(1e6 / mired)
+            return (u - p[0]) * (u - p[0]) + (v - p[1]) * (v - p[1])
+        }
+        val lo = 1e6 / ColorTempMath.MAX_K
+        val hi = 1e6 / ColorTempMath.MIN_K
+        var best = lo
+        var bestD = Double.MAX_VALUE
+        var m = lo
+        while (m <= hi) {
+            val d = distance2(m)
+            if (d < bestD) {
+                bestD = d
+                best = m
+            }
+            m += 2.0
+        }
+        var a = (best - 2.0).coerceAtLeast(lo)
+        var b = (best + 2.0).coerceAtMost(hi)
+        val r = (sqrt(5.0) - 1) / 2
+        while (b - a > 1e-6) {
+            val c = b - r * (b - a)
+            val d = a + r * (b - a)
+            if (distance2(c) < distance2(d)) b = d else a = c
+        }
+        val kelvin = 1e6 / ((a + b) / 2)
+        val p = ColorTempMath.planckUv(kelvin)
+        return Cct(kelvin, hypot(u - p[0], v - p[1]) * if (v < p[1]) -1 else 1)
+    }
+
+    @Test
+    fun nearestPointMatchesSteppingAlongTheLocus() {
+        val random = Random(7)
+        // 白光附近、两头以外都要有
+        repeat(300) {
+            val u = 0.15 + random.nextDouble() * 0.25
+            val v = 0.27 + random.nextDouble() * 0.12
+            val expected = nearestByStepping(u, v)
+            val actual = ColorTempMath.nearestOnLocus(u, v)
+            assertEquals("($u, $v)", expected.kelvin, actual.kelvin, expected.kelvin * 1e-6)
+            assertEquals("($u, $v)", expected.duv, actual.duv, 1e-9)
         }
     }
 
@@ -289,6 +337,26 @@ class ColorTempMathTest {
         }
         assertTrue(ColorTempMath.RANGE_LOW_EXIT_K in 2040.0..2042.0)
         assertTrue(ColorTempMath.RANGE_HIGH_EXIT_K in 9090.0..9092.0)
+    }
+
+    @Test
+    fun statesLookAlikeWhenTheyReadTheSameAndTheDotDoesNotMove() {
+        val a = ColorTempUiState(kelvin = 5430.2, lux = 812.1f, frontLux = 96.2f, hasFrontLux = true, method = CctMethod.SENSOR)
+        assertTrue(a.looksLike(a.copy(kelvin = 5430.9, lux = 812.3f, frontLux = 96.4f)))
+        // 写出来都是 5430，但刻度上的圆点该挪了
+        assertFalse(a.looksLike(a.copy(kelvin = 5431.0)))
+        assertFalse(a.looksLike(a.copy(lux = 813f)))
+        assertFalse(a.looksLike(a.copy(frontLux = 97f)))
+        assertFalse(a.looksLike(a.copy(kelvin = null)))
+        assertFalse(a.looksLike(a.copy(hint = ColorTempHint.DARK)))
+        assertFalse(a.looksLike(a.copy(offLocus = true)))
+        assertFalse(a.looksLike(a.copy(cameraOpen = true)))
+        // 取整到 10 K、分档的界线都在整数上，不会夹在同一个整数里
+        for (edge in listOf(3000.0, 4500.0, 6000.0, 5435.0)) {
+            assertFalse(ColorTempUiState(kelvin = edge - 0.01).looksLike(ColorTempUiState(kelvin = edge)))
+        }
+        // 刚好跨过量程的界线：差不到 1 K，但提示变了
+        assertFalse(ColorTempUiState(kelvin = 10_000.0).looksLike(ColorTempUiState(kelvin = 10_000.5)))
     }
 
     @Test

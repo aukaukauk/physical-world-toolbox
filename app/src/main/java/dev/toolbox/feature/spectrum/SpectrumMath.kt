@@ -1,7 +1,7 @@
 package dev.toolbox.feature.spectrum
 
+import dev.toolbox.core.fixed
 import dev.toolbox.feature.sound.SoundMath
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.ln
@@ -130,20 +130,20 @@ object SpectrumMath {
     fun axisNumber(hz: Float): String {
         if (hz < 1000f) return hz.roundToInt().toString()
         val k = (hz / 100f).roundToInt() / 10f
-        return if (k == k.toInt().toFloat()) k.toInt().toString() else String.format(Locale.ROOT, "%.1f", k)
+        return if (k == k.toInt().toFloat()) k.toInt().toString() else fixed(k, 1)
     }
 
     /** 频率读数：100 Hz 以下一位小数，1 kHz 以下取整，再往上换成 kHz（三位有效数字）。返回数字和是不是 kHz。 */
     fun formatFrequency(hz: Float): Pair<String, Boolean> = when {
-        hz < 100f -> String.format(Locale.ROOT, "%.1f", hz) to false
+        hz < 100f -> fixed(hz, 1) to false
         hz < 1000f -> hz.roundToInt().toString() to false
-        hz < 10_000f -> String.format(Locale.ROOT, "%.2f", hz / 1000f) to true
-        else -> String.format(Locale.ROOT, "%.1f", hz / 1000f) to true
+        hz < 10_000f -> fixed(hz / 1000f, 2) to true
+        else -> fixed(hz / 1000f, 1) to true
     }
 
     /** 电平，一位小数，负号用「−」。 */
-    fun formatLevel(db: Float): String = String.format(Locale.ROOT, "%.1f", db).replace('-', '−')
+    fun formatLevel(db: Float): String = fixed(db, 1).replace('-', '−')
 
     /** 分辨率（Hz），一位小数。 */
-    fun formatResolution(binHz: Float): String = String.format(Locale.ROOT, "%.1f", binHz)
+    fun formatResolution(binHz: Float): String = fixed(binHz, 1)
 }

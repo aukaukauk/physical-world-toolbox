@@ -1,5 +1,6 @@
 package dev.toolbox.feature.readerprobe
 
+import dev.toolbox.core.fixed
 import java.util.Locale
 
 /** 观察模式要的最低系统版本：Android 15。 */
@@ -98,7 +99,7 @@ data class ReaderProbeUiState(
 /** 毫秒数：不到 10 留一位小数，其余取整。输入是微秒。 */
 fun formatMillis(micros: Long): String {
     val ms = micros / 1000.0
-    return if (ms < 10) String.format(Locale.ROOT, "%.1f", ms) else String.format(Locale.ROOT, "%.0f", ms)
+    return if (ms < 10) fixed(ms, 1) else fixed(ms, 0)
 }
 
 /** 在找的卡：「A · B · F」（细空格，圆环里一行放得下）。 */

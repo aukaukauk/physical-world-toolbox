@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,11 +46,11 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.SlidingRow
+import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.rememberRowMotion
@@ -138,14 +137,10 @@ private fun glyphOf(kind: BtKind?): DeviceGlyph = when (kind) {
 @Composable
 internal fun PairableList(rows: List<BtRow>, onSelect: (String) -> Unit) {
     if (rows.isEmpty()) return
-    val rowMotion = rememberRowMotion()
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        SignalList {
-            rows.forEach { row ->
-                // 键是完整地址：重新排序时行跟着设备走
-                key(row.key) { MotionRow(lookahead) { DeviceRow(row) { onSelect(row.key) } } }
-            }
+    SlidingSignalList(slides = rememberRowMotion()) {
+        rows.forEach { row ->
+            // 键是完整地址：重新排序时行跟着设备走
+            key(row.key) { SlidingRow { DeviceRow(row) { onSelect(row.key) } } }
         }
     }
 }
@@ -282,8 +277,7 @@ private fun WhiteCard(description: String, content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = description }
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) { content() }

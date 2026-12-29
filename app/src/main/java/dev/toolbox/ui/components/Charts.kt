@@ -17,7 +17,6 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -94,8 +94,8 @@ object ChartLines {
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
  * - [fill] 不为 null 时把第一条线下面填到底边，断开的地方不填；用在铺满整宽、贴着面板底边的曲线上。
  * - 缓冲为空时在中间显示 [emptyText]；折行时每行居中、各行长度平均。
- * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块。点多时每个像素列只连最高、最低两个点。
- *   画笔按尺寸缓存，刻度数字只在纵轴范围变了时重新格式化、重新量。
+ * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块（[liveDrawWithCache]），线用 [LineMesh] 画。
+ *   刻度数字只在纵轴范围变了时重新格式化、重新量。
  *
  * 读屏把整张图当一个元素，念 [contentDescription]（例如「加速度计最近十秒的曲线」）；具体数值由旁边的读数提供。
  */
@@ -116,8 +116,7 @@ fun TimeSeriesChart(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val measurer = rememberTextMeasurer()
-    val path = remember { Path() }
-    val area = remember { Path() }
+    val series = remember { SeriesPainter() }
     val order = remember(lines) { lines.indices.sortedBy { lines[it].width.value } }
     val labelStyle = typography.numericAxis.copy(color = colors.inkSecondary)
     // 自适应纵轴上一帧画到哪（见 settleAutoRange）。换了缓冲、范围规则或参考线就从头来
@@ -133,14 +132,16 @@ fun TimeSeriesChart(
         Spacer(
             Modifier
                 .matchParentSize()
-                .drawWithCache {
+                .liveDrawWithCache {
                     // 只在尺寸、线样、标签样式变了时重建；每来一条数据只走下面的 onDrawBehind
-                    val strokes = lines.map { lineStroke(it) }
                     // 上下留出半个最粗线宽，线不会被裁掉
                     val inset = (lines.maxOfOrNull { it.width } ?: 2.dp).toPx() / 2f
                     val labelGap = 6.dp.toPx()
                     val referenceWidth = 2.dp.toPx()
+                    val bleed = LiveBleed.toPx()
                     val labels = yLabels?.let { YAxisLabels(measurer, labelStyle, it) }
+                    // 刻度和参考线只在纵轴范围变了时重画
+                    val still = StillPicture()
                     onDrawBehind {
                         data.version // 订阅：数据变化时只重绘
                         val latest = data.latestTime ?: return@onDrawBehind
@@ -155,7 +156,6 @@ fun TimeSeriesChart(
                             // 三个刻度数字只在纵轴范围变了时重新格式化、重新量
                             labels.update(lo, hi)
                             left = labels.width + labelGap
-                            labels.draw(this, left - labelGap)
                         }
                         val plot = PlotMapping(
                             from = from,
@@ -168,17 +168,20 @@ fun TimeSeriesChart(
                             bottom = size.height - inset,
                         )
 
-                        referenceLines.forEach { r ->
-                            if (r.isFinite() && r in lo..hi) {
-                                drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = referenceWidth)
+                        if (labels != null || referenceLines.isNotEmpty()) {
+                            still.draw(this, lo to hi) {
+                                labels?.draw(this, left - labelGap)
+                                referenceLines.forEach { r ->
+                                    if (r.isFinite() && r in lo..hi) {
+                                        drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = referenceWidth)
+                                    }
+                                }
                             }
                         }
                         for (line in order) {
                             if (line >= data.lineCount) continue
-                            val filled = fill != null && line == 0
-                            buildDecimatedPath(path, data, line, first, plot, area.takeIf { filled }, size.height)
-                            if (fill != null && filled) drawPath(area, fill)
-                            drawPath(path, lines[line].color, style = strokes[line])
+                            if (fill != null && line == 0) series.fill(this, data, line, first, plot, fill, size.height)
+                            series.draw(this, data, line, first, plot, lines[line], -bleed, size.width + bleed)
                         }
                     }
                 },
@@ -314,10 +317,10 @@ private fun visibleRange(
  * 函数类型的参数和返回值会逐个装箱。
  */
 internal class PlotMapping(
-    private val from: Long,
+    val from: Long,
     private val windowMillis: Long,
     private val left: Float,
-    private val width: Float,
+    val width: Float,
     private val lo: Float,
     private val hi: Float,
     private val top: Float,
@@ -325,78 +328,107 @@ internal class PlotMapping(
 ) {
     fun x(t: Long): Float = left + (t - from).toFloat() / windowMillis * width
 
+    /** 一段时间有多少像素宽。 */
+    fun pixels(millis: Long): Float = millis.toFloat() / windowMillis * width
+
     fun y(v: Float): Float = bottom - (v.coerceIn(lo, hi) - lo) / (hi - lo) * (bottom - top)
+
+    /** 只是窗口往后走了：同样的时间长短、同样的数值，画出来的样子也一样。 */
+    fun hasSameScale(other: PlotMapping): Boolean =
+        windowMillis == other.windowMillis && width == other.width && lo == other.lo && hi == other.hi && top == other.top && bottom == other.bottom
 }
 
-/**
- * 按像素列抽稀：同一列里的点只连进入值、最低、最高和离开值，形状不变、点数和宽度同级。
- * 遇到非有限值断开。[area] 不为 null 时同时把线下面到 [areaBottom] 的一块画进去，一段一块。
- */
-internal fun buildDecimatedPath(
-    path: Path,
-    data: TimeSeriesBuffer,
-    line: Int,
-    first: Int,
-    plot: PlotMapping,
-    area: Path? = null,
-    areaBottom: Float = 0f,
-) {
-    path.reset()
-    area?.reset()
-    var penDown = false
-    var column = Int.MIN_VALUE
-    var colMin = 0f
-    var colMax = 0f
-    var colX = 0f
-    var colLast = 0f
-    fun lineTo(x: Float, y: Float) {
-        path.lineTo(x, y)
-        area?.lineTo(x, y)
-    }
-    fun flush() {
-        if (column == Int.MIN_VALUE) return
-        if (colMin != colMax) {
-            lineTo(colX, plot.y(colMin))
-            lineTo(colX, plot.y(colMax))
-        }
-        lineTo(colX, plot.y(colLast))
-    }
-    fun endSegment() {
-        flush()
-        area?.lineTo(colX, areaBottom)
-        area?.close()
-    }
-    for (i in first until data.size) {
-        val v = data.valueAt(line, i)
-        if (!v.isFinite()) {
-            if (penDown) endSegment()
-            penDown = false
-            column = Int.MIN_VALUE
-            continue
-        }
-        val px = plot.x(data.timeAt(i))
-        val c = floor(px).toInt()
-        if (!penDown) {
-            path.moveTo(px, plot.y(v))
-            area?.moveTo(px, areaBottom)
-            area?.lineTo(px, plot.y(v))
-            penDown = true
-            column = c
-            colMin = v; colMax = v; colX = px; colLast = v
-            continue
-        }
-        if (c != column) {
-            flush()
-            column = c
-            colMin = v; colMax = v
+/** 把缓冲里的线画出来：实线铺成三角形、每帧只算新来的几个点（[TapeLine]），点线照旧描路径。遇到非有限值断开。一张图一份，重复用。 */
+internal class SeriesPainter {
+    private val tapes = arrayOfNulls<TapeLine>(TimeSeriesBuffer.MAX_LINES)
+    private val area = AreaMesh()
+    private val path = Path()
+
+    /** 从第 [first] 个采样画到最后一个；只画横坐标 [left]..[right] 之间的。 */
+    fun draw(scope: DrawScope, data: TimeSeriesBuffer, line: Int, first: Int, plot: PlotMapping, style: ChartLine, left: Float, right: Float) {
+        if (style.dotted) {
+            thinned(data, line, first, plot)
+            scope.clipRect(left, Float.NEGATIVE_INFINITY, right, Float.POSITIVE_INFINITY) { drawPath(path, style.color, style = lineStroke(style)) }
         } else {
-            if (v < colMin) colMin = v
-            if (v > colMax) colMax = v
+            val tape = tapes[line] ?: TapeLine().also { tapes[line] = it }
+            tape.draw(scope, data, line, first, plot, style.color, with(scope) { style.width.toPx() }, left, right)
         }
-        colX = px
-        colLast = v
     }
-    if (penDown) endSegment()
+
+    /** 把线下面到 [bottom] 的一块填上，断开的地方不填。 */
+    fun fill(scope: DrawScope, data: TimeSeriesBuffer, line: Int, first: Int, plot: PlotMapping, color: Color, bottom: Float) {
+        area.draw(scope, color, bottom) {
+            walk(data, line, first, plot, { x, y -> moveTo(x, y) }, { x, y -> lineTo(x, y) })
+        }
+    }
+
+    /**
+     * 点线的路径，按像素列抽稀：同一列里的点只连最低、最高和离开值，点数和宽度同级。
+     * 圆点是沿着路径一个个排的，路径上挤着很多点时会糊成一片，所以要先抽稀。
+     */
+    private fun thinned(data: TimeSeriesBuffer, line: Int, first: Int, plot: PlotMapping) {
+        path.rewind()
+        var column = Int.MIN_VALUE
+        var low = 0f
+        var high = 0f
+        var x = 0f
+        var last = 0f
+        fun flush() {
+            if (column == Int.MIN_VALUE) return
+            if (low != high) {
+                path.lineTo(x, plot.y(low))
+                path.lineTo(x, plot.y(high))
+            }
+            path.lineTo(x, plot.y(last))
+        }
+        for (i in first until data.size) {
+            val v = data.valueAt(line, i)
+            if (!v.isFinite()) {
+                flush()
+                column = Int.MIN_VALUE
+                continue
+            }
+            val px = plot.x(data.timeAt(i))
+            val c = floor(px).toInt()
+            if (column == Int.MIN_VALUE) {
+                path.moveTo(px, plot.y(v))
+            }
+            if (c != column) {
+                flush()
+                column = c
+                low = v
+                high = v
+            } else {
+                if (v < low) low = v
+                if (v > high) high = v
+            }
+            x = px
+            last = v
+        }
+        flush()
+    }
+
+    private inline fun walk(
+        data: TimeSeriesBuffer,
+        line: Int,
+        first: Int,
+        plot: PlotMapping,
+        moveTo: (Float, Float) -> Unit,
+        lineTo: (Float, Float) -> Unit,
+    ) {
+        var penDown = false
+        for (i in first until data.size) {
+            val v = data.valueAt(line, i)
+            if (!v.isFinite()) {
+                penDown = false
+                continue
+            }
+            val x = plot.x(data.timeAt(i))
+            val y = plot.y(v)
+            if (penDown) lineTo(x, y) else moveTo(x, y)
+            penDown = true
+        }
+    }
 }
 
 /**
@@ -416,21 +448,14 @@ fun Sparkline(
     maxPoints: Int = 16,
     color: Color = ToolboxTheme.colors.ink,
 ) {
-    val path = remember { Path() }
-    Spacer(
-        modifier
-            .size(64.dp, 24.dp)
-            .drawWithCache {
-                val stroke = sparkStroke()
-                onDrawBehind {
-                    data.version
-                    val n = minOf(maxPoints, data.size)
-                    if (n == 0 || line >= data.lineCount) return@onDrawBehind
-                    val start = data.size - n
-                    drawSpark(path, n, color, stroke) { data.valueAt(line, start + it) }
-                }
-            },
-    )
+    val mesh = remember { LineMesh() }
+    LiveCanvas(modifier.size(64.dp, 24.dp), bleed = 2.dp) {
+        data.version
+        val n = minOf(maxPoints, data.size)
+        if (n == 0 || line >= data.lineCount) return@LiveCanvas
+        val start = data.size - n
+        drawSpark(mesh, n, color) { data.valueAt(line, start + it) }
+    }
 }
 
 /** 静态数据的迷你曲线，预览或一次性的数据用。 */
@@ -440,17 +465,14 @@ fun Sparkline(
     modifier: Modifier = Modifier,
     color: Color = ToolboxTheme.colors.ink,
 ) {
-    val path = remember { Path() }
+    val mesh = remember { LineMesh() }
     Canvas(modifier.size(64.dp, 24.dp)) {
         if (values.isEmpty()) return@Canvas
-        drawSpark(path, values.size, color, sparkStroke()) { values[it] }
+        drawSpark(mesh, values.size, color) { values[it] }
     }
 }
 
-/** 迷你曲线的线：ink 线宽 2，圆头圆角。 */
-private fun Density.sparkStroke(): Stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, stroke: Stroke, value: (Int) -> Float) {
+private inline fun DrawScope.drawSpark(mesh: LineMesh, n: Int, color: Color, value: (Int) -> Float) {
     var lo = Float.POSITIVE_INFINITY
     var hi = Float.NEGATIVE_INFINITY
     for (i in 0 until n) {
@@ -464,19 +486,21 @@ private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, stroke:
     val u = size.height / 24f
     val top = 3f * u
     val bottom = 21f * u
-    path.reset()
-    var penDown = false
-    for (i in 0 until n) {
-        val yv = sparkY(value(i), lo, hi, top, bottom)
-        if (yv.isNaN()) {
-            penDown = false
-            continue
+    // 线宽 2，圆头比画布左右各宽出半个线宽
+    val width = 2.dp.toPx()
+    mesh.draw(this, color, width, -width, size.width + width) {
+        var penDown = false
+        for (i in 0 until n) {
+            val yv = sparkY(value(i), lo, hi, top, bottom)
+            if (yv.isNaN()) {
+                penDown = false
+                continue
+            }
+            val xv = if (n == 1) size.width else i * size.width / (n - 1)
+            if (penDown) lineTo(xv, yv) else moveTo(xv, yv)
+            penDown = true
         }
-        val xv = if (n == 1) size.width else i * size.width / (n - 1)
-        if (penDown) path.lineTo(xv, yv) else path.moveTo(xv, yv)
-        penDown = true
     }
-    drawPath(path, color, style = stroke)
 }
 
 /** 图例上的线样：14 × 4 的短条（点线是三个圆点），和曲线里的线一个样子。装饰，读屏跳过。 */

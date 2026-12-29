@@ -71,6 +71,16 @@ class CompassSmootherTest {
     }
 
     @Test
+    fun `the layout part of the state ignores the numbers`() {
+        val a = CompassUiState(heading = 41f, fieldMicroTesla = 48.2f)
+        assertEquals(a.frame, a.copy(heading = 233f, fieldMicroTesla = 51.7f).frame)
+        assertEquals(DialCenter.HEADING, a.frame.center)
+        assertFalse(a.frame == a.copy(heading = null, upright = true).frame)
+        assertFalse(a.frame == a.copy(fieldMicroTesla = null).frame)
+        assertFalse(a.frame == a.copy(held = true).frame)
+    }
+
+    @Test
     fun `the dial centre stays empty until something is known`() {
         assertEquals(DialCenter.EMPTY, CompassUiState().center)
         assertEquals(DialCenter.EMPTY, CompassUiState(fieldMicroTesla = 48f).center)

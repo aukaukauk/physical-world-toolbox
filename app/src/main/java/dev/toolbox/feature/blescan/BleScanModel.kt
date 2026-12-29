@@ -1,5 +1,6 @@
 package dev.toolbox.feature.blescan
 
+import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
@@ -82,24 +83,77 @@ fun kindOf(device: BleDevice): String? {
     return ad.appearance?.let(BleNames::appearance) ?: BleNames.kindOfServices(ad.serviceUuids)
 }
 
-/** 没有名称时用它当名称：认出来的格式、种类、品牌，依次取第一个有的；都没有就是「未识别」，为 null。 */
-fun recognizedName(device: BleDevice): String? =
-    translate(device).firstOrNull()?.rowTitle ?: kindOf(device) ?: brandOf(device)
-
 const val BRAND_IBEACON = "iBeacon"
 const val BRAND_EDDYSTONE = "Eddystone"
 
-fun matchesFilter(device: BleDevice, filter: BleFilter): Boolean {
+/**
+ * 一台设备的广播认出来了什么。
+ *
+ * @property translations 见 [translate]。
+ * @property kind 见 [kindOf]。
+ * @property brand 见 [brandOf]。
+ */
+class BleIdentity(val translations: List<BleTranslation>, val kind: String?, val brand: String?) {
+    /** 没有名称时用它当名称：认出来的格式、种类、品牌，依次取第一个有的；都没有就是「未识别」，为 null。 */
+    val name: String? get() = translations.firstOrNull()?.rowTitle ?: kind ?: brand
+}
+
+fun identify(device: BleDevice): BleIdentity = BleIdentity(translate(device), kindOf(device), brandOf(device))
+
+/**
+ * 记着每台设备认出来的东西和它在表格里的那一行。快照每秒一份，多数设备只是信号变了、广播内容没变：
+ * 认出来的照旧用上次的，不用每秒把几十台重新翻译一遍；行写出来和上次一样时给同一个对象，界面比一下引用就知道不用动它。
+ *
+ * 不是线程安全的，和 [BleScanTracker] 一样只在收集快照的那一个协程里用。
+ */
+class BleIdentities {
+    private class Known(val content: BleAdData?, val name: String?, val interval: Int?, val identity: BleIdentity, var row: BleRow)
+
+    private val known = HashMap<String, Known>()
+
+    /** 记着几台设备。 */
+    val size: Int get() = known.size
+
+    fun of(device: BleDevice): BleIdentity = lookUp(device).identity
+
+    fun row(device: BleDevice): BleRow {
+        val k = lookUp(device)
+        val rssi = device.rssiDbm.roundToInt()
+        if (rssi != k.row.rssiDbm || device.connectable != k.row.connectable) {
+            k.row = k.row.copy(rssiDbm = rssi, fraction = signalFraction(rssi), connectable = device.connectable)
+        }
+        return k.row
+    }
+
+    /** 不在 [devices] 里的忘掉。 */
+    fun retain(devices: List<BleDevice>) {
+        known.keys.retainAll(devices.mapTo(HashSet(devices.size * 2)) { it.address })
+    }
+
+    fun clear() = known.clear()
+
+    /** 认的时候只看广播内容、名称和周期广播间隔（[translate]、[kindOf]、[brandOf]），这三样没变就不用重认。 */
+    private fun lookUp(device: BleDevice): Known {
+        val k = known[device.address]
+        if (k != null && k.content == device.advertising && k.name == device.name && k.interval == device.periodicIntervalMillis) return k
+        val identity = identify(device)
+        return Known(device.advertising, device.name, device.periodicIntervalMillis, identity, bleRow(device, identity))
+            .also { known[device.address] = it }
+    }
+}
+
+/** @param identity 从哪儿取认出来的东西；要按种类筛、按字搜时才取。 */
+fun matchesFilter(device: BleDevice, filter: BleFilter, identity: (BleDevice) -> BleIdentity = ::identify): Boolean {
     if (filter.connectableOnly && !device.connectable) return false
     val min = filter.minRssiDbm
     if (min != null && device.rssiDbm.roundToInt() < min) return false
     val q = filter.query.trim()
     val group = filter.group
     if (q.isEmpty() && group == null) return true
-    val translations = translate(device)
-    if (group != null && translations.none { it.kind.group == group }) return false
+    val known = identity(device)
+    if (group != null && known.translations.none { it.kind.group == group }) return false
     if (q.isEmpty()) return true
-    return (listOfNotNull(device.name, kindOf(device), brandOf(device), macTail(device.address)) + translationKeywords(translations))
+    return (listOfNotNull(device.name, known.kind, known.brand, macTail(device.address)) + translationKeywords(known.translations))
         .any { it.contains(q, ignoreCase = true) }
 }
 
@@ -139,8 +193,8 @@ fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteres
 /** [stableSignalOrder] 的做法。[newcomers] 是全部地址、按插进去的先后（信号从强到弱）排好，上一次就在的跳过。 */
 private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, newcomers: List<String>, hysteresisDb: Int): List<String> {
     val order = ArrayList<String>(rssi.size)
-    for (a in previous) if (a in rssi && a !in order) order += a
-    val known = order.toHashSet()
+    val known = HashSet<String>(rssi.size * 2)
+    for (a in previous) if (a in rssi && known.add(a)) order += a
     newcomers.filter { it !in known }.forEach { address ->
         val r = rssi.getValue(address)
         val at = order.indexOfFirst { rssi.getValue(it) < r }
@@ -200,7 +254,8 @@ fun filterAndSort(
     sort: BleSort,
     names: Comparator<in String> = chineseOrder(),
     signalOrder: List<String> = emptyList(),
-): List<BleDevice> = sortDevices(devices.filter { matchesFilter(it, filter) }, sort, names, signalOrder)
+    identity: (BleDevice) -> BleIdentity = ::identify,
+): List<BleDevice> = sortDevices(devices.filter { matchesFilter(it, filter, identity) }, sort, names, signalOrder)
 
 /**
  * 表格的一行。
@@ -209,7 +264,7 @@ fun filterAndSort(
  * @property name 广播名称；没有为 null，界面写「未命名」。
  * @property tail 地址末两段（「3A:9F」）。
  * @property fraction 信号条的长度（0.04–1）：−100 dBm 最短，−40 dBm 满格（同设计稿）。
- * @property brand 认出来的是什么（[recognizedName]）；null 就是未识别。
+ * @property brand 认出来的是什么（[BleIdentity.name]）；null 就是未识别。
  * @property maker [brand] 写的是种类时，再写是哪家的。
  * @property facts 行里跟在名称后面的读数（电量、温湿度、跟踪器状态），最多 [BLE_ROW_FACTS] 项。
  */
@@ -233,11 +288,9 @@ const val BLE_ROW_FACTS = 2
 
 fun signalFraction(rssiDbm: Int): Float = ((rssiDbm + 100) / 60f).coerceIn(0.04f, 1f)
 
-fun bleRow(device: BleDevice): BleRow {
+fun bleRow(device: BleDevice, identity: BleIdentity = identify(device)): BleRow {
     val rssi = device.rssiDbm.roundToInt()
-    val first = translate(device).firstOrNull()
-    val kind = kindOf(device)
-    val brand = brandOf(device)
+    val first = identity.translations.firstOrNull()
     return BleRow(
         key = device.address,
         name = device.name,
@@ -245,8 +298,8 @@ fun bleRow(device: BleDevice): BleRow {
         rssiDbm = rssi,
         fraction = signalFraction(rssi),
         connectable = device.connectable,
-        brand = first?.rowTitle ?: kind ?: brand,
-        maker = brand.takeIf { first == null && kind != null },
+        brand = identity.name,
+        maker = identity.brand.takeIf { first == null && identity.kind != null },
         facts = rowFacts(first?.facts.orEmpty()),
     )
 }
@@ -505,6 +558,8 @@ enum class BleEmpty {
  */
 class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
     private val history = BleSignalHistory(windowNanos)
+    private val identities = BleIdentities()
+    private val chinese: Comparator<in String> by lazy(LazyThreadSafetyMode.NONE) { chineseOrder() }
     private var snapshot: BleScanSnapshot? = null
     private var selectedCache: BleDevice? = null
 
@@ -516,23 +571,32 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
         snapshot = s
         signalOrder = stableSignalOrder(signalOrder, s.devices)
         history.add(s.timestampNanos, s.devices)
+        identities.retain(s.devices)
     }
 
     /** 权限没了：全部清掉。 */
     fun reset() {
         history.clear()
+        identities.clear()
         snapshot = null
         selectedCache = null
         signalOrder = emptyList()
     }
 
-    fun state(present: Boolean, controls: BleControls, names: Comparator<in String> = chineseOrder()): BleScanUiState {
+    /** @param names 按名称排时用的顺序；null 是中文按拼音（[chineseOrder]）。 */
+    fun state(present: Boolean, controls: BleControls, names: Comparator<in String>? = null): BleScanUiState {
         val s = snapshot
         val devices = s?.devices.orEmpty()
-        val matched = filterAndSort(devices, controls.filter, controls.sort, names, signalOrder)
+        // 按信号、按出现先后排时用不到名称的顺序，不为它建 Collator
+        val byName: Comparator<in String> = when {
+            controls.sort != BleSort.NAME -> naturalOrder<String>()
+            names != null -> names
+            else -> chinese
+        }
+        val matched = filterAndSort(devices, controls.filter, controls.sort, byName, signalOrder, identities::of)
         // 正在搜索时不收：搜的就是要找的那一台
         val folds = controls.filter.query.isBlank()
-        val (unknown, known) = matched.map(::bleRow).partition { folds && it.unknown }
+        val (unknown, known) = matched.map(identities::row).partition { folds && it.unknown }
         val rows = known.take(BLE_MAX_ROWS)
         return BleScanUiState(
             present = present,

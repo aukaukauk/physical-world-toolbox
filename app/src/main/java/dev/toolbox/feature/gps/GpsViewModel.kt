@@ -11,9 +11,8 @@ import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sky.SkyMath
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -21,12 +20,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -81,29 +79,30 @@ class GpsViewModel(
         active.value = value && gnssPresent
     }
 
-    /** 一次「请求定位」：最近一次定位、首次定位用时。 */
-    private class Session(val fix: GnssLocation?, val firstFixNanos: Long?)
+    /** 定位和卫星颗数。锁定时照样收：点「继续」马上就是现在的位置，不用重新等卫星。 */
+    private val readings: Flow<GpsUiState> = active.flatMapLatest { on -> if (on) measure() else flowOf(GpsUiState()) }
 
-    // 每次开始订阅（进入页面、回到前台）都重新计首次定位用时
-    private val sessions: Flow<Session?> = active.flatMapLatest { on ->
-        if (!on) {
-            flowOf(null)
-        } else {
-            flow {
-                val start = SystemClock.elapsedRealtimeNanos()
-                var first: Long? = null
-                emit(Session(null, null))
-                location.gnssLocations.collect { f ->
+    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。 */
+    private fun measure(): Flow<GpsUiState> = flow {
+        val start = SystemClock.elapsedRealtimeNanos()
+        var clock = start
+        var now = GpsUiState()
+        emit(now)
+        merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
+            when (event) {
+                is GnssLocation -> {
                     // 共享流可能先重放别的页面刚拿到的结果（早于开始时刻）：不算首次定位，等下一个
-                    if (first == null) first = GpsLogic.timeToFirstFix(f.timestampNanos, start) ?: return@collect
-                    emit(Session(f, first))
+                    val sinceStart = GpsLogic.timeToFirstFix(event.timestampNanos, start) ?: return@collect
+                    now = now.copy(fix = event, firstFixNanos = now.firstFixNanos ?: sinceStart)
                 }
+                is GnssSnapshot -> {
+                    val visible = SkyMath.visibleSatellites(event.satellites)
+                    now = now.copy(usedSatellites = SkyMath.usedCount(visible), visibleSatellites = visible.size)
+                }
+                is Long -> clock = event
             }
+            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(it.timestampNanos, clock) } ?: 0))
         }
-    }
-
-    private val snapshots: Flow<GnssSnapshot?> = active.flatMapLatest { on ->
-        if (on && gnss != null) gnss.readings.map<GnssSnapshot, GnssSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
     }
 
     /** 每秒一次：算「多久没有新定位」。 */
@@ -115,26 +114,10 @@ class GpsViewModel(
     }
 
     val state: StateFlow<GpsUiState> =
-        combine(sessions, snapshots, ticks, controls) { session, snapshot, now, c ->
-            c.held?.copy(format = c.format, copied = c.copied) ?: build(session, snapshot, now, c)
+        combine(readings, controls) { r, c ->
+            (c.held ?: r).copy(gnssPresent = gnssPresent, format = c.format, held = c.held != null, copied = c.copied)
         }
-            .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, GpsUiState(gnssPresent = gnssPresent, format = controls.value.format))
-
-    private fun build(session: Session?, snapshot: GnssSnapshot?, now: Long, c: Controls): GpsUiState {
-        val fix = session?.fix
-        val visible = snapshot?.let { SkyMath.visibleSatellites(it.satellites) }
-        return GpsUiState(
-            gnssPresent = gnssPresent,
-            fix = fix,
-            lostSeconds = fix?.let { GpsLogic.lostSeconds(it.timestampNanos, now) } ?: 0,
-            usedSatellites = visible?.let(SkyMath::usedCount),
-            visibleSatellites = visible?.size,
-            firstFixNanos = session?.firstFixNanos,
-            format = c.format,
-            copied = c.copied,
-        )
-    }
+            .stateInScreenWhenChanged(viewModelScope, GpsUiState(gnssPresent = gnssPresent, format = controls.value.format))
 
     fun selectFormat(format: CoordinateFormat) {
         controls.update { it.copy(format = format) }

@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import kotlin.random.Random
 
 class CsvPreviewTest {
     @get:Rule val temp = TemporaryFolder()
@@ -33,6 +34,34 @@ class CsvPreviewTest {
         assertNull(CsvPreviewReader.parseRow("时间 (s),a", out))
         assertEquals(5.0, CsvPreviewReader.parseRow("5,x,1", out)!!, 0.0)
         assertTrue(out[0].isNaN())
+    }
+
+    @Test fun plainDecimalsAreTheSameNumbersTheStandardLibraryGives() {
+        fun plain(text: String) = CsvPreviewReader.plainDecimal(text, 0, text.length)
+        val random = Random(7)
+        val written = listOf("0", "-0", "0.0", "-0.000", "7", "-7", "007", "5.", ".5", "-.25", "0.1", "0.3", "2.675", "1013.25", "123456789", "-0.000000001") +
+            List(20_000) {
+                // 和录制写下来的一样：最多九位有效数字，小数点在哪都有
+                val digits = random.nextLong(1_000_000_000).toString()
+                val point = random.nextInt(digits.length + 1)
+                val zeros = "0".repeat(random.nextInt(6))
+                (if (random.nextBoolean()) "-" else "") + digits.take(point).ifEmpty { "0" } + "." + zeros + digits.drop(point)
+            } +
+            List(2_000) { random.nextLong(1_000_000_000_000_000).toString().let { digits -> digits.dropLast(6).ifEmpty { "0" } + "." + digits.takeLast(6) } }
+        for (text in written) {
+            // 连正负零也要一样
+            assertEquals(text, text.toDouble().toRawBits(), plain(text).toRawBits())
+        }
+        // 别的写法、太长的交给标准库
+        for (text in listOf("", "-", ".", "-.", "+1", "1e5", "1.2.3", "--1", "1-", " 1", "１", "NaN", "Infinity", "1234567890123456", "0.00000000000000000000001")) {
+            assertTrue(text, plain(text).isNaN())
+        }
+        // 只看给定的那一段
+        assertEquals(-3.25, CsvPreviewReader.plainDecimal("1.5,-3.25,7", 4, 9), 0.0)
+        // 整行：标准库认的写法照样认
+        val out = DoubleArray(3)
+        assertEquals(1e-3, CsvPreviewReader.parseRow("1e-3,+2.5,1234567890.12345678,-", out)!!, 0.0)
+        assertArrayEquals(doubleArrayOf(2.5, 1234567890.12345678, Double.NaN), out, 0.0)
     }
 
     @Test fun downsamplerKeepsMinMaxPerBucketAndGrowsBucketsByMerging() {

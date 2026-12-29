@@ -1,6 +1,5 @@
 package dev.toolbox.feature.pitch
 
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log2
@@ -75,10 +74,15 @@ object CurveMath {
      */
     fun window(values: FloatArray, previous: CurveWindow): CurveWindow {
         val sorted = values.filter { !it.isNaN() }.sorted()
-        if (sorted.isEmpty()) return previous
-        val trim = sorted.size / 50
-        val from = step(sorted[trim].toDouble()) - MARGIN_STEPS
-        val to = step(sorted[sorted.size - 1 - trim].toDouble()) + MARGIN_STEPS
+        return window(DoubleArray(sorted.size) { sorted[it].toDouble() }, sorted.size, previous)
+    }
+
+    /** 同上，给已经排好的：[sorted] 的前 [count] 个从小到大，没有 NaN。 */
+    internal fun window(sorted: DoubleArray, count: Int, previous: CurveWindow): CurveWindow {
+        if (count == 0) return previous
+        val trim = count / 50
+        val from = step(sorted[trim]) - MARGIN_STEPS
+        val to = step(sorted[count - 1 - trim]) + MARGIN_STEPS
         if (from >= CurveWindow.SPEECH.low - MARGIN_STEPS && to <= CurveWindow.SPEECH.high + MARGIN_STEPS) return CurveWindow.SPEECH
         var low = floor(from).toInt()
         var high = ceil(to).toInt()
@@ -112,6 +116,5 @@ object CurveMath {
     fun formatHz(hz: Double): String = hz.roundToInt().toString()
 
     /** 「142–196」：两头都取整，中间是短横线（U+2013）。 */
-    fun formatRange(lowHz: Double, highHz: Double): String =
-        String.format(Locale.ROOT, "%d–%d", lowHz.roundToInt(), highHz.roundToInt())
+    fun formatRange(lowHz: Double, highHz: Double): String = "${lowHz.roundToInt()}–${highHz.roundToInt()}"
 }

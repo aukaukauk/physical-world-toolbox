@@ -1,5 +1,7 @@
 package dev.toolbox.feature.altitude
 
+import dev.toolbox.core.fixed
+
 /** 读屏说「最近多久」用的时间：放得下已记录数据的最小一档，最长 6 小时（和 [PressureTrend] 保留的长度一样）。 */
 enum class TrendWindow(val millis: Long) {
     MIN_1(1 * MINUTE),
@@ -18,6 +20,21 @@ enum class TrendWindow(val millis: Long) {
 }
 
 private const val MINUTE = 60_000L
+
+/**
+ * 一份趋势快照里读屏要说的两样：最近多久、气压变了多少（取到 0.1 hPa，念的就是这么多；不到两个点时为 null）。
+ * 曲线一秒换二十几份快照，这两样要过一阵才变一次。
+ */
+data class TrendNote(val window: TrendWindow, val changeHpa: Double?) {
+    companion object {
+        fun of(trend: TrendSnapshot): TrendNote {
+            val window = TrendWindow.forSpan(trend.spanMillis)
+            val change = PressureTrend.change(trend, window.millis)?.first
+            // 加 0.0 是把 −0.0 变成 0.0：两个都念「0.0」，别算作变了
+            return TrendNote(window, change?.let { fixed(it, 1).toDouble() + 0.0 })
+        }
+    }
+}
 
 /** 这一页的小判断，纯函数，单元测试覆盖。 */
 object AltitudeLogic {

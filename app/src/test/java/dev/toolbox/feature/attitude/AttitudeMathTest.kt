@@ -1,6 +1,7 @@
 package dev.toolbox.feature.attitude
 
 import dev.toolbox.core.measure.HeadingMath
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,5 +121,19 @@ class AttitudeMathTest {
         assertEquals("6.3°", AttitudeMath.formatAngle(6.3f))
         assertEquals("247°", AttitudeMath.formatHeading(246.6f))
         assertEquals("0°", AttitudeMath.formatHeading(359.7f))
+    }
+
+    @Test
+    fun `pixels between two attitudes cover the far corners of the horizon`() {
+        val a = Attitude(pitch = 5f, roll = 179.9f, heading = 10f)
+        assertEquals(0f, AttitudeMath.pixelsBetween(a, a.copy(heading = 200f)), 0f)
+        // 俯仰 1° 是 4 dp
+        assertEquals(4 * MOTION_PX_PER_DP, AttitudeMath.pixelsBetween(a, a.copy(pitch = 6f)), 1e-3f)
+        // 横滚过 ±180° 走近路；离中心 223 dp 的角挪得不比算出来的多
+        val rolled = AttitudeMath.pixelsBetween(a, a.copy(roll = -179.1f))
+        assertEquals(4 * MOTION_PX_PER_DP, rolled, 0.01f)
+        assertTrue(rolled >= 223f * Math.toRadians(1.0).toFloat() * MOTION_PX_PER_DP)
+        assertEquals(Float.POSITIVE_INFINITY, AttitudeMath.pixelsBetween(null, a), 0f)
+        assertEquals(0f, AttitudeMath.pixelsBetween(null, null), 0f)
     }
 }

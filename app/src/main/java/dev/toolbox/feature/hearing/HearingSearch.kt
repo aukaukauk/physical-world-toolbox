@@ -1,6 +1,6 @@
 package dev.toolbox.feature.hearing
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.roundToInt
 
 /** 一只耳朵（或双耳一起）测完的结果。 */
@@ -92,7 +92,7 @@ object HearingFormat {
     /**
      * 赫兹 → 千赫：「15.5」「16.0」一位小数；格子上的 x.25、x.75 kHz 写两位「16.25」，不四舍五入成高 50 Hz 的数。
      */
-    fun khz(hz: Int): String = String.format(Locale.ROOT, if (hz % 100 == 0) "%.1f" else "%.2f", hz / 1000.0)
+    fun khz(hz: Int): String = fixed(hz / 1000.0, if (hz % 100 == 0) 1 else 2)
 
     /**
      * 结果的读数：「16.0」；到了测试上限是「≥ 19.75」；8 kHz 都没听到时为 null（界面上是「—」）。

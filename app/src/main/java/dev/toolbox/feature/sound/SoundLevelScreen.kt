@@ -1,7 +1,5 @@
 package dev.toolbox.feature.sound
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,36 +11,41 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.Phrase
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -54,11 +57,13 @@ import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -67,15 +72,20 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.glide
+import dev.toolbox.ui.components.rememberLiveReading
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -93,7 +103,7 @@ fun SoundLevelRoute(nav: AppNavigator) {
         )
     }
     // 转场走完再订阅：麦克风不在页面展开的中途打开
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_sound_level)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
@@ -112,11 +122,16 @@ fun SoundLevelRoute(nav: AppNavigator) {
     )
 }
 
+/** 决定版式的那部分状态：出错没有，说明卡里写的音源和偏移。读数和频谱每 20 ms 一变，不放进来。 */
+private data class SoundFrame(val failure: MicFailure?, val audioSource: MicAudioSource?, val userOffsetDb: Float) {
+    constructor(state: SoundLevelUiState) : this(state.failure, state.audioSource, state.userOffsetDb)
+}
+
 /**
  * 声级计页面（无状态）。
  *
- * 读数每帧（约 20 ms）一变，所以底栏和说明卡的 lambda 只捕获它们自己用到的字段：
- * 读数变化时它们保持同一个实例，跳过重组，只有读数相关的几块跟着重组。
+ * 读数每帧（约 20 ms）一变，页面这一层只取决定版式的几样（[SoundFrame]），变了才重组；
+ * 大读数、电平条、三格统计和频谱各自去读 [state]，变了只更新自己那一块。
  *
  * 校准卡（[SoundCalibrationSheet]）暂时没有入口；以前存下的校准偏移照常计入读数。
  *
@@ -125,7 +140,7 @@ fun SoundLevelRoute(nav: AppNavigator) {
  */
 @Composable
 fun SoundLevelScreen(
-    state: SoundLevelUiState,
+    state: State<SoundLevelUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -138,9 +153,11 @@ fun SoundLevelScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
-    val canRecord = permission.isReady && state.failure == null
-    val audioSource = state.audioSource
-    val userOffsetDb = state.userOffsetDb
+    val frame by rememberStructure(state) { SoundFrame(state.value) }
+    val failure = frame.failure
+    val audioSource = frame.audioSource
+    val userOffsetDb = frame.userOffsetDb
+    val canRecord = permission.isReady && failure == null
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
@@ -168,8 +185,6 @@ fun SoundLevelScreen(
             )
         },
     ) {
-        val m = state.measurement
-        val failure = state.failure
         val slot = when {
             !permission.isReady -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
@@ -190,19 +205,14 @@ fun SoundLevelScreen(
                             containerColor = category.container,
                         )
                         is PanelSlot.Failure -> FailurePanel(shown.failure, onRetry)
-                        PanelSlot.Level -> LevelPanel(
-                            level = m?.levelDb,
-                            clipping = m?.clipping == true,
-                            userOffsetDb = userOffsetDb,
-                        )
+                        PanelSlot.Level -> LevelPanel(state, calibrated = userOffsetDb != 0f)
                     }
                 }
             },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
-                // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
-                StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
-                SpectrumCard(m?.spectrum)
+                StatsRow(state)
+                SpectrumCard(state)
             }
         }
     }
@@ -215,14 +225,20 @@ private sealed interface PanelSlot {
     data object Level : PanelSlot
 }
 
-/** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。null 显示「—」。 */
+/** 三格统计写的字，还没有数的是 null。 */
+private data class StatTexts(val min: String?, val avg: String?, val max: String?) {
+    constructor(m: SoundMeasurement?) : this(formatDb(m?.minDb), formatDb(m?.leqDb), formatDb(m?.maxDb))
+}
+
+/** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。没有数时显示「—」。多数帧里这三个数不变，写出来的字一样时三张卡都不用动。 */
 @Composable
-private fun StatsRow(min: String?, avg: String?, max: String?) {
+private fun StatsRow(state: State<SoundLevelUiState>) {
     val missing = stringResource(R.string.value_missing)
+    val texts = rememberStructure(state) { StatTexts(state.value.measurement) }
     ReadingCardRow {
-        ReadingCard(stringResource(R.string.sound_min), min ?: missing, size = ReadingCardSize.Small)
-        ReadingCard(stringResource(R.string.sound_avg), avg ?: missing, size = ReadingCardSize.Small)
-        ReadingCard(stringResource(R.string.sound_max), max ?: missing, size = ReadingCardSize.Small)
+        ReadingCard(stringResource(R.string.sound_min), { texts.value.min ?: missing }, size = ReadingCardSize.Small)
+        ReadingCard(stringResource(R.string.sound_avg), { texts.value.avg ?: missing }, size = ReadingCardSize.Small)
+        ReadingCard(stringResource(R.string.sound_max), { texts.value.max ?: missing }, size = ReadingCardSize.Small)
     }
 }
 
@@ -245,21 +261,26 @@ private fun soundInfoRows(audioSourceName: String, userOffsetDb: Float): List<In
     InfoSheetRow(stringResource(R.string.sound_info_fail_label), stringResource(R.string.sound_info_fail)),
 )
 
+/** 主读数区里跟着读数走、但很少变的两样：是不是削波，物理参照是哪一句（字符串资源）。 */
+private data class LevelLook(val clipping: Boolean, val reference: Int?) {
+    constructor(m: SoundMeasurement?) : this(m?.clipping == true, m?.levelDb?.let(::referenceText))
+}
+
 /**
  * 主读数区：左上角「音量过大」（只在削波时出现）、右上角的物理参照、大读数（LAF，dB(A)）、24 段电平条。
- * 没有信号时读数是「—」，不另外提示。
+ * 还没有读数、或者这一帧没有信号（数字静音）时读数是「—」，不另外提示。
  *
- * @param level 当前 LAF（已含校准）；还没有读数或这一帧是数字静音时为 null，显示「—」。
- * @param userOffsetDb 当前音源的用户校准偏移，0 表示没校准（只用于读屏的描述）。
+ * @param calibrated 当前音源校准过（只用于读屏的描述）。
  */
 @Composable
-private fun LevelPanel(level: Float?, clipping: Boolean, userOffsetDb: Float) {
+private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean) {
     val category = Category.SOUND.color
-    // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
-    val reference = level?.let(::referenceText)
-    val calibrated = userOffsetDb != 0f
+    val resources = LocalResources.current
+    val missing = stringResource(R.string.value_missing)
+    val look by rememberStructure(state) { LevelLook(state.value.measurement) }
+    val clipping = look.clipping
     val chip = rememberPresence(clipping)
-    val referenceLine = reference?.takeUnless { clipping }?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }
+    val referenceLine = look.reference?.takeUnless { clipping }?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }
     // 只在有没有这句话之间过渡：声音在两档之间来回时一秒能换好几次，换档直接换
     val referenceSwap = rememberValueSwap(referenceLine != null, referenceLine.orEmpty())
     InstrumentPanel(category.container) {
@@ -281,17 +302,17 @@ private fun LevelPanel(level: Float?, clipping: Boolean, userOffsetDb: Float) {
                 modifier = Modifier.weight(1f).graphicsLayer { alpha = referenceSwap.alpha() },
             )
         }
-        val levelText = formatDb(level) ?: stringResource(R.string.value_missing)
-        val description = stringResource(
-            if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
-            levelText,
-        )
         HeroReading(
-            value = levelText,
+            value = { formatDb(state.value.measurement?.levelDb) },
             unit = stringResource(R.string.sound_unit_dba),
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier.spoken(clear = false) {
+                resources.getString(
+                    if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
+                    formatDb(state.value.measurement?.levelDb) ?: missing,
+                )
+            },
         )
-        LevelBar(level)
+        LevelBar(state)
     }
 }
 
@@ -332,21 +353,19 @@ private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl
     else -> R.string.sound_ref_5
 }
 
-/**
- * 24 段电平条，如实跟随读数（读数过渡，不回弹）。电平在绘制阶段读取，读数变化只重绘。
- * 读数每 20 ms 来一个，130 ms 的过渡每次从当前位置重新起步，效果是平滑地追着读数走。
- */
+/** 24 段电平条，平滑地追着读数走（[glide]），不回弹。读数变化不重组，亮着的段数变了才重画这一条。 */
 @Composable
-private fun LevelBar(levelDb: Float?) {
+private fun LevelBar(state: State<SoundLevelUiState>) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val spec = remember(motion) { motion.readingSettle<Float>() }
-    val level = remember { Animatable(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB) }
-    LaunchedEffect(levelDb) {
-        // 没有信号时电平条回到全灭
-        level.animateTo(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB, spec)
+    val instant = ToolboxTheme.motion.reduced
+    // 没有信号时电平条回到全灭
+    val target = remember(state) { { state.value.measurement?.levelDb ?: SoundMath.LEVEL_BAR_LOW_DB } }
+    val level = remember(target) { LevelMotion(Snapshot.withoutReadObservation(target)) }
+    val lit = remember(level) { mutableIntStateOf(level.lit) }
+    LaunchedEffect(level, instant) {
+        glide(target, instant) { db, share -> level.approach(db, share).also { lit.intValue = level.lit } }
     }
-    Canvas(
+    LiveCanvas(
         Modifier
             .fillMaxWidth()
             .height(28.dp),
@@ -355,10 +374,10 @@ private fun LevelBar(levelDb: Float?) {
         val gap = 4.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val radius = CornerRadius(5.dp.toPx())
-        val lit = SoundMath.litSegments(level.value)
+        val on = lit.intValue
         for (i in 0 until n) {
             drawRoundRect(
-                color = if (i < lit) colors.ink else colors.meterOff,
+                color = if (i < on) colors.ink else colors.meterOff,
                 topLeft = Offset(i * (w + gap), 0f),
                 size = Size(w, size.height),
                 cornerRadius = radius,
@@ -370,16 +389,30 @@ private fun LevelBar(levelDb: Float?) {
 /** 频谱卡片：28 根柱子，峰值那根用深色，右上角写峰值频率。原始信号的频谱，不做 A 计权，每帧更新。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SpectrumCard(spectrum: SpectrumBars?) {
+private fun SpectrumCard(state: State<SoundLevelUiState>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val peakText = formatHz(spectrum?.peakHz)
-    val peakSwap = rememberReadingSwap(spectrum?.peakHz == null, stringResource(R.string.sound_peak, peakText), "")
+    val resources = LocalResources.current
+    val missing = stringResource(R.string.value_missing)
+    val noPeak = stringResource(R.string.sound_peak, missing)
+    val peakWords = rememberPhrase(R.string.sound_peak)
+    val hz = rememberPhrase(R.string.sound_hz)
+    val khz = rememberPhrase(R.string.sound_khz)
+    val peak = rememberLiveReading(null) {
+        state.value.measurement?.spectrum?.peakHz?.let { peakWords(formatHz(it, hz, khz)) }
+    }
+    val absent = peak.absent
+    val peakSwap = rememberReadingSwap(absent, if (absent) ({ noPeak }) else peak.text, ShownReading.Blank.text)
+    // 峰值的位数一秒能变好几次（「98 Hz」「125 Hz」「1.2 kHz」来回跳）。按最长的写法留好宽度、靠右写，
+    // 位数变了只重写这几个字；宽度跟着位数走的话，每变一次整个页面都要重新布局
+    val measurer = rememberTextMeasurer()
+    val longest = stringResource(R.string.sound_peak, stringResource(R.string.sound_khz, "00.0"))
+    val peakStyle = typography.numericCaption
+    val peakWidth = remember(measurer, longest, peakStyle) { measurer.measure(longest, peakStyle).size.width }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -391,18 +424,23 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
             Text(stringResource(R.string.sound_spectrum), style = typography.cardTitle, color = colors.ink)
             NumericText(
                 text = peakSwap.shown,
-                style = typography.numericCaption,
+                style = peakStyle,
                 color = colors.inkSecondary,
-                modifier = Modifier.graphicsLayer { alpha = peakSwap.alpha() },
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .widthIn(min = with(LocalDensity.current) { peakWidth.toDp() })
+                    .graphicsLayer { alpha = peakSwap.alpha() },
             )
         }
-        val description = stringResource(R.string.sound_spectrum_description, peakText)
         SpectrumBarsCanvas(
-            spectrum = spectrum,
+            state = state,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .semantics { contentDescription = description },
+                .spoken {
+                    val at = state.value.measurement?.spectrum?.peakHz
+                    resources.getString(R.string.sound_spectrum_description, if (at == null) missing else formatHz(at, hz, khz))
+                },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(R.string.sound_axis_20, R.string.sound_axis_200, R.string.sound_axis_2k, R.string.sound_axis_20k).forEach {
@@ -412,70 +450,50 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
     }
 }
 
-/**
- * 柱子从上一组高度过渡到新的一组（读数过渡 130 ms，不回弹）。过渡进度在绘制阶段读取。
- * 每帧（20 ms）来一组新高度，过渡从当前位置接着走，柱子不会逐帧跳。
- */
+/** 柱子平滑地追着新的一组高度走（[glide]），不逐帧跳。每 20 ms 来一组，不重组，有柱子动了才重画这一块。 */
 @Composable
-private fun SpectrumBarsCanvas(spectrum: SpectrumBars?, modifier: Modifier) {
+private fun SpectrumBarsCanvas(state: State<SoundLevelUiState>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val accent = Category.SOUND.color.container
-    val motion = ToolboxTheme.motion
-    val spec = remember(motion) { motion.readingSettle<Float>() }
+    val instant = ToolboxTheme.motion.reduced
     val bands = SoundMath.SPECTRUM_BANDS
-    val from = remember { FloatArray(bands) }
-    val to = remember { FloatArray(bands) }
-    val progress = remember { Animatable(1f) }
-    val path = remember { Path() }
-    LaunchedEffect(spectrum) {
-        val p = progress.value
-        for (i in 0 until bands) {
-            from[i] = from[i] + (to[i] - from[i]) * p
-            to[i] = spectrum?.heights?.getOrNull(i) ?: 0f
+    val bars = remember { BarMotion(bands) }
+    // 柱子的高度不是状态：有哪根动了它就变，画的时候读它
+    val moves = remember { mutableIntStateOf(0) }
+    val brush = remember { BarBrush() }
+    LaunchedEffect(state, instant) {
+        glide({ state.value.measurement?.spectrum }, instant) { spectrum, share ->
+            bars.approach(spectrum?.heights, share).also { moves.intValue = bars.moves }
         }
-        progress.snapTo(0f)
-        progress.animateTo(1f, spec)
     }
-    val peak = spectrum?.peakIndex ?: -1
-    val peakPresence = rememberPresence(peak >= 0)
+    // 峰值在哪根，画的时候才读；组合里只看有没有
+    val peak = rememberStructure(state) { state.value.measurement?.spectrum?.peakIndex ?: -1 }
+    val hasPeak by rememberStructure(state) { (state.value.measurement?.spectrum?.peakIndex ?: -1) >= 0 }
+    val peakPresence = rememberPresence(hasPeak)
     // 最后的峰值柱，深色淡出时还画在那里；只在绘制阶段读写，不是状态
     val lastPeak = remember { intArrayOf(-1) }
-    Canvas(modifier) {
-        if (peak >= 0) lastPeak[0] = peak
+    LiveCanvas(modifier) {
+        moves.intValue
+        if (peak.value >= 0) lastPeak[0] = peak.value
         val peakColor = lerp(accent, colors.ink, peakPresence.value)
         val gap = 4.dp.toPx()
         val w = (size.width - gap * (bands - 1)) / bands
         val minH = 4.dp.toPx()
-        val top = CornerRadius(4.dp.toPx())
-        val bottom = CornerRadius(2.dp.toPx())
-        val p = progress.value
+        brush.corners(top = 4.dp.toPx(), bottom = 2.dp.toPx())
         for (i in 0 until bands) {
-            val v = from[i] + (to[i] - from[i]) * p
-            val h = (v * size.height).coerceIn(minH, size.height)
+            val h = (bars[i] * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
-            path.reset()
-            path.addRoundRect(
-                RoundRect(
-                    left = x, top = size.height - h, right = x + w, bottom = size.height,
-                    topLeftCornerRadius = top, topRightCornerRadius = top,
-                    bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
-                ),
-            )
-            drawPath(path, if (i == lastPeak[0]) peakColor else accent)
+            brush.draw(this, x, size.height - h, x + w, size.height, if (i == lastPeak[0]) peakColor else accent)
         }
     }
 }
 
 /** 分贝读数，一位小数，负号用 U+2212；没有读数时为 null。 */
 internal fun formatDb(value: Float?): String? =
-    if (value == null || value.isNaN()) null else String.format(Locale.ROOT, "%.1f", value).replace('-', '−')
+    if (value == null || value.isNaN()) null else fixed(value, 1).replace('-', '−')
 
-@Composable
-private fun formatHz(hz: Float?): String = when {
-    hz == null -> stringResource(R.string.value_missing)
-    hz >= 1000f -> stringResource(R.string.sound_khz, String.format(Locale.ROOT, "%.1f", hz / 1000f))
-    else -> stringResource(R.string.sound_hz, hz.roundToInt().toString())
-}
+private fun formatHz(value: Float, hz: Phrase, khz: Phrase): String =
+    if (value >= 1000f) khz(fixed(value / 1000f, 1)) else hz(value.roundToInt().toString())
 
 // ---- 预览 ----
 
@@ -508,7 +526,7 @@ private fun SoundPreview(
     recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SoundLevelScreen(state, permission, {}, {}, {}, {}, {}, recording = recording)
+        SoundLevelScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 

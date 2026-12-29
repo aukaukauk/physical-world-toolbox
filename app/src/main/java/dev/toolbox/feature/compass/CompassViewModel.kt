@@ -4,7 +4,6 @@ import android.hardware.GeomagneticField
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.HeadingMath
@@ -16,25 +15,23 @@ import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.flag
 import dev.toolbox.core.settings.put
+import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.Dispatchers
+import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -77,6 +74,12 @@ data class CompassUiState(
             upright -> DialCenter.UPRIGHT
             else -> DialCenter.EMPTY
         }
+
+    /**
+     * 决定版式的部分：方向角和磁场只留下有没有（有就写成 0），数字怎么跳都不算变。页面按它重组，数字由写它们的地方自己读。
+     */
+    internal val frame: CompassUiState
+        get() = copy(heading = heading?.let { 0f }, fieldMicroTesla = fieldMicroTesla?.let { 0f })
 }
 
 /** 表盘中间写什么。[EMPTY]：还没有读数，空着。 */
@@ -137,15 +140,14 @@ class CompassViewModel(
     }
 
     // 方向角（360° 周期）和磁场强度各过一个 One Euro（Smoothing.HEADING / MAGNETIC_FIELD）。每条读数都进滤波器
-    // （在 Default 上），之后每秒最多发 60 次；「变了才报」或读数停下来时也接着发，直到停稳，表盘和文字不会停在半路。
+    // （在传感器线程上），之后每秒最多发 60 次；「变了才报」或读数停下来时也接着发，直到停稳，表盘和文字不会停在半路。
+    // 锁定期间照样读着：旋转向量在有的手机上重新打开要等约四分之一秒，留着它，点「继续」马上就是现在的方向。
     private val samples = if (headingSource == HeadingSource.NONE || magnetometer == null) {
         emptyFlow()
     } else {
         val fromVectors = headingSource == HeadingSource.ACCEL_MAGNETOMETER
-        inputs()
-            .smoothPerFrame({ CompassSmoother(fromVectors) })
-            .flowOn(Dispatchers.Default)
-    }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+        inputs().smoothPerFrame({ CompassSmoother(fromVectors) })
+    }.shareInScreen(viewModelScope)
 
     /** 文字最后一位的回差（方向角 1°、磁场 0.1 µT）。只在文字那一路（单个收集者）里用。 */
     private val steadyHeading = DisplayHysteresis(step = 1f, period = 360f)
@@ -156,12 +158,12 @@ class CompassViewModel(
 
     /**
      * 表盘角度的轨迹：平滑后的磁北方向角。真北要加的磁偏角由界面加（[CompassUiState.declination]），切换时好过渡。
-     * 每秒最多换 60 次，界面在每个显示帧上求值、在绘制阶段读。
+     * 每秒最多换 60 次，界面在每个显示帧上求值、在绘制阶段读。放着不动时不再发（[visibleMotion]），界面也就不重画。
      */
     val dialHeading: StateFlow<Trajectory<Float?>> =
-        combine(samples, controls) { s, c ->
-            c.heldDial ?: s.state.map { v -> v.heading }
-        }.stateInScreen(viewModelScope, Trajectory.constant(null))
+        combine(samples, controls) { s, c -> SmoothedFrame(c.heldDial ?: s.state.map { v -> v.heading }, s.nanos) }
+            .visibleMotion(CompassMath::pixelsBetween)
+            .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(null))
 
     /** 文字状态：和表盘同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<CompassUiState> =
@@ -170,7 +172,7 @@ class CompassViewModel(
             controls,
         ) { s, c ->
             c.heldState?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)
-        }.stateInScreen(viewModelScope, baseState)
+        }.stateInScreenWhenChanged(viewModelScope, baseState)
 
     private var locateJob: Job? = null
     private var noticeJob: Job? = null

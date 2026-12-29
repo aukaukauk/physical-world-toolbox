@@ -1,14 +1,13 @@
 package dev.toolbox.feature.nfc
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -32,7 +32,9 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.WordFit
+import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -118,21 +120,28 @@ internal fun RingStage(target: RingContent, waiting: Boolean, idleSpoken: String
     ) {
         // 停下来时起伏的幅度收回去，不从半路跳回原位
         val strength = rememberPresence(waiting)
-        val moving by remember { derivedStateOf { strength.value > 0f } }
+        val moving by rememberStructure(strength) { strength.value > 0f }
         val progress = if (waiting || moving) rememberLoopProgress(periodMillis = 1600) else null
-        Canvas(
+        // 等卡时一直在起伏：每帧只重画圆环这一块，不带着整个页面重画
+        Spacer(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    val s = 1f + RING_SWELL * strength.value * (progress?.let { pingPong(it.value) } ?: 0f)
-                    scaleX = s
-                    scaleY = s
+                .liveDrawWithCache {
+                    val radius = minOf(RingRadius.toPx(), size.minDimension / 2 / (1f + RING_SWELL) - RingStroke.toPx())
+                    val stroke = Stroke(RingStroke.toPx())
+                    val dotRadius = DotRadius.toPx()
+                    onDrawBehind {
+                        val swell = strength.value
+                        // 不起伏时不读进度，画一次就停
+                        val s = if (swell > 0f && progress != null) 1f + RING_SWELL * swell * pingPong(progress.value) else 1f
+                        // 线宽也跟着变粗
+                        scale(s) {
+                            drawCircle(colors.ink, radius, style = stroke)
+                            if (swap.shown == RingContent.Dot) drawCircle(colors.ink, dotRadius, alpha = swap.alpha())
+                        }
+                    }
                 },
-        ) {
-            val radius = minOf(RingRadius.toPx(), size.minDimension / 2 / (1f + RING_SWELL) - RingStroke.toPx())
-            drawCircle(colors.ink, radius, style = Stroke(RingStroke.toPx()))
-            if (swap.shown == RingContent.Dot) drawCircle(colors.ink, DotRadius.toPx(), alpha = swap.alpha())
-        }
+        )
         Column(
             Modifier
                 .widthIn(max = RingTextWidth)

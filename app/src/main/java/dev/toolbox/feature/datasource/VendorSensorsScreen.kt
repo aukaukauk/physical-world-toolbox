@@ -9,13 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,12 +41,12 @@ internal fun VendorSensorsRoute(nav: AppNavigator) {
  * 厂商私有传感器的清单：一张白卡片，一行一个，左边名字，右边现在的读数（原始数组的第一个数）。
  * 点开是通用的传感器数据源页。只有一个也照样列出来，不直接跳过去。
  *
- * @param live 各行的读数。传函数：读数来了只重组变了的那几行数字。
+ * @param live 各行读数的字。传函数：由写数字的控件自己读，读数来了页面不重组。
  */
 @Composable
 fun VendorSensorsScreen(
     rows: List<VendorSensorRow>,
-    live: () -> Map<SourceKey, Float>,
+    live: () -> Map<SourceKey, String>,
     onBack: () -> Unit,
     onSensor: (SourceKey) -> Unit,
 ) {
@@ -72,8 +67,7 @@ fun VendorSensorsScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.tile)
-                    .background(ToolboxTheme.colors.card)
+                    .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
                     .padding(vertical = 8.dp),
             ) {
                 rows.forEach { row -> VendorSensorItem(row, live, onClick = { onSensor(row.key) }) }
@@ -83,7 +77,7 @@ fun VendorSensorsScreen(
 }
 
 @Composable
-private fun VendorSensorItem(row: VendorSensorRow, live: () -> Map<SourceKey, Float>, onClick: () -> Unit) {
+private fun VendorSensorItem(row: VendorSensorRow, live: () -> Map<SourceKey, String>, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -107,10 +101,9 @@ private fun VendorSensorItem(row: VendorSensorRow, live: () -> Map<SourceKey, Fl
 }
 
 @Composable
-private fun VendorReading(key: SourceKey, live: () -> Map<SourceKey, Float>) {
-    val current by rememberUpdatedState(live)
-    val text by remember(key) { derivedStateOf { current()[key]?.let(DetailFormat::smart) } }
-    NumericText(text ?: stringResource(R.string.value_missing), style = ToolboxTheme.typography.readingRow, color = ToolboxTheme.colors.ink)
+private fun VendorReading(key: SourceKey, live: () -> Map<SourceKey, String>) {
+    val missing = stringResource(R.string.value_missing)
+    NumericText({ live()[key] ?: missing }, style = ToolboxTheme.typography.readingRow, color = ToolboxTheme.colors.ink)
 }
 
 // ── 预览 ──
@@ -118,7 +111,8 @@ private fun VendorReading(key: SourceKey, live: () -> Map<SourceKey, Float>) {
 private val previewRows = listOf("amd_lite", "ambientlight.raw", "back_lux", "pocket_detect", "tof", "a_very_long_vendor_sensor_name_that_never_ends", "free_fall")
     .mapIndexed { i, name -> VendorSensorRow(SourceKey.Sensor(65_571 + i, name, "Vendor", false), name, readable = name != "free_fall") }
 
-private val previewLive = previewRows.filter { it.readable }.mapIndexed { i, row -> row.key to listOf(0f, 512f, 286f, 1f, 1.24f, -0.4182f)[i] }.toMap()
+private val previewLive = previewRows.filter { it.readable }
+    .mapIndexed { i, row -> row.key to DetailFormat.smart(listOf(0f, 512f, 286f, 1f, 1.24f, -0.4182f)[i]).orEmpty() }.toMap()
 
 @Preview(name = "数据源 · 厂商私有传感器", widthDp = 390, heightDp = 844)
 @Composable

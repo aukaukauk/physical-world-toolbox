@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,15 +16,16 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -33,8 +33,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +50,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentStage
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -62,6 +61,8 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -74,8 +75,9 @@ import kotlin.math.sin
 @Composable
 fun LevelRoute(nav: AppNavigator) {
     val vm = appViewModel { LevelViewModel(it.sources) }
-    // 页面展开完才订阅重力传感器：转场里是完整的版式（读数「—」、没有气泡），不在容器变换中间逐帧重组
-    val state by vm.state.collectAsStateWhenSettled()
+    // 页面展开完才订阅重力传感器：转场里是完整的版式（读数「—」、没有气泡），不在容器变换中间逐帧重组。
+    // 度数每秒变几十次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     // 气泡的轨迹每秒换 60 次，位置每个显示帧都变（带一点惯性）：只把 State 传下去，在绘制阶段读，不在这里读 value
     val trajectory = vm.bubble.collectAsStateWhenSettled()
     val bubble = rememberBubblePose { trajectory.value }
@@ -88,14 +90,39 @@ fun LevelRoute(nav: AppNavigator) {
     )
 }
 
+/** [LevelUiState] 里决定版式、颜色、触感的部分，变了才重组；度数由写它们的地方自己读。 */
+private data class LevelFrame(
+    val sensor: LevelSensor,
+    val mode: LevelMode,
+    val held: Boolean,
+    val zeroed: Boolean,
+    val canZero: Boolean,
+    val isLevel: Boolean,
+    val farFromLevel: Boolean,
+    /** 还没有读数。 */
+    val waiting: Boolean,
+    /** 气泡有地方画：有读数，屏幕也没朝下。 */
+    val present: Boolean,
+    /** 立着时哪条边在上面；还没有读数时为 null。 */
+    val edge: Int?,
+) {
+    constructor(s: LevelUiState) : this(
+        s.sensor, s.mode, s.held, s.zeroed, s.canZero, s.isLevel, s.farFromLevel,
+        waiting = s.tilt == null,
+        present = s.off != null,
+        edge = s.upright?.edge,
+    )
+}
+
 /**
  * 水平仪页面，只收状态。
  *
+ * @param state 度数在写数字的地方才读，页面本身只看 [LevelFrame] 里的那些。
  * @param bubble 气泡位置，每个显示帧都可能不同；只在绘制阶段调用。
  */
 @Composable
 internal fun LevelScreen(
-    state: LevelUiState,
+    state: State<LevelUiState>,
     bubble: () -> BubblePose,
     onBack: () -> Unit,
     onToggleHold: () -> Unit,
@@ -105,10 +132,11 @@ internal fun LevelScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
-    val available = state.sensor != LevelSensor.NONE
+    val frame by rememberStructure(state) { LevelFrame(state.value) }
+    val available = frame.sensor != LevelSensor.NONE
     // 调平的那一刻轻轻一下，和仪表区变深色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
     val levelDetector = remember { ArrivalDetector() }
-    ArrivalHaptic(levelDetector, inside = state.isLevel, beyondExit = state.farFromLevel, origin = "level.arrive")
+    ArrivalHaptic(levelDetector, inside = frame.isLevel, beyondExit = frame.farFromLevel, origin = "level.arrive")
     ToolScaffold(
         title = stringResource(R.string.tool_level),
         onBack = onBack,
@@ -120,9 +148,9 @@ internal fun LevelScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.held) R.string.level_held else R.string.level_hold),
+                        text = stringResource(if (frame.held) R.string.level_held else R.string.level_hold),
                         onClick = onToggleHold,
-                        active = state.held,
+                        active = frame.held,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
                         enabled = available,
@@ -130,9 +158,9 @@ internal fun LevelScreen(
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(if (state.zeroed) R.string.level_zero_again else R.string.level_zero),
+                        text = stringResource(if (frame.zeroed) R.string.level_zero_again else R.string.level_zero),
                         onClick = onZero,
-                        enabled = state.canZero,
+                        enabled = frame.canZero,
                     )
                 },
             )
@@ -144,7 +172,7 @@ internal fun LevelScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.level_info_title),
                 closeContentDescription = stringResource(R.string.level_close_info),
-                rows = levelInfoRows(state.sensor),
+                rows = levelInfoRows(frame.sensor),
             )
         },
     ) {
@@ -152,47 +180,49 @@ internal fun LevelScreen(
             NoteCard(label = null, text = stringResource(R.string.level_no_sensor))
             return@ToolScaffold
         }
-        LevelStage(state = state, bubble = bubble)
-        PanelSwap(state.mode != LevelMode.FLAT, key = { it }, label = "level-cards") { standing ->
-            if (standing) UprightCards(state.upright.takeIf { state.mode != LevelMode.FACE_DOWN }) else FlatCards(state.tilt)
+        LevelStage(frame, state, bubble)
+        PanelSwap(frame.mode != LevelMode.FLAT, key = { it }, label = "level-cards") { standing ->
+            if (standing) UprightCards(state) else FlatCards(state)
         }
     }
 }
 
 @Composable
-private fun FlatCards(tilt: Tilt?) {
+private fun FlatCards(state: State<LevelUiState>) {
     val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.level_tilt),
-            value = tilt?.let { LevelMath.formatMagnitude(it.total) } ?: missing,
+            value = { state.value.tilt?.let { LevelMath.formatMagnitude(it.total) } ?: missing },
             size = ReadingCardSize.Large,
         )
         ReadingCard(
             label = stringResource(R.string.level_x),
-            value = tilt?.let { LevelMath.formatSigned(it.x) } ?: missing,
+            value = { state.value.tilt?.let { LevelMath.formatSigned(it.x) } ?: missing },
             size = ReadingCardSize.Large,
         )
         ReadingCard(
             label = stringResource(R.string.level_y),
-            value = tilt?.let { LevelMath.formatSigned(it.y) } ?: missing,
+            value = { state.value.tilt?.let { LevelMath.formatSigned(it.y) } ?: missing },
             size = ReadingCardSize.Large,
         )
     }
 }
 
 @Composable
-private fun UprightCards(upright: UprightTilt?) {
+private fun UprightCards(state: State<LevelUiState>) {
     val missing = stringResource(R.string.value_missing)
+    // 屏幕朝下时不测，写「—」
+    val measured = { state.value.run { upright.takeIf { mode != LevelMode.FACE_DOWN } } }
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.level_rise),
-            value = upright?.let { UprightMath.formatRise(it.roll) } ?: missing,
+            value = { measured()?.let { UprightMath.formatRise(it.roll) } ?: missing },
             size = ReadingCardSize.Large,
         )
         ReadingCard(
             label = stringResource(R.string.level_lean),
-            value = upright?.let { LevelMath.formatSigned(it.lean) } ?: missing,
+            value = { measured()?.let { LevelMath.formatSigned(it.lean) } ?: missing },
             size = ReadingCardSize.Large,
         )
     }
@@ -208,59 +238,66 @@ private fun UprightCards(upright: UprightTilt?) {
  * 都在绘制阶段读取，不引起重组。
  */
 @Composable
-private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
+private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: () -> BubblePose) {
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    val level = state.isLevel
+    val level = frame.isLevel
     val pour = animateFloatAsState(if (level) 1f else 0f, motion.statePour(), label = "level-pour")
     val ringScale = animateFloatAsState(if (level) 1.1f else 1f, motion.control(), label = "level-ring")
 
-    val standing = state.mode != LevelMode.FLAT
+    val standing = frame.mode != LevelMode.FLAT
     // 0 平放，1 立着
     val stand = animateFloatAsState(if (standing) 1f else 0f, motion.layoutChange(), label = "level-stand")
-    val turn = rememberEdgeTurn(state.upright?.edge.takeIf { standing })
+    val turn = rememberEdgeTurn(frame.edge.takeIf { standing })
 
-    val presence = rememberPresence(state.off != null)
+    val presence = rememberPresence(frame.present)
     // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
     val lastBubble = remember { arrayOf(BubblePose.Hidden) }
     val spread = remember { Path() }
+    val stage = ToolboxTheme.shapes.stage
 
     // 状态不另外贴标签：调平了整块变深色，屏幕朝下时中间有字。读屏听不到颜色，把状态接在说明后面
     val status = stringResource(
         when {
-            state.mode == LevelMode.FACE_DOWN -> R.string.level_status_out_of_range
-            state.tilt == null -> R.string.level_status_waiting
+            frame.mode == LevelMode.FACE_DOWN -> R.string.level_status_out_of_range
+            frame.waiting -> R.string.level_status_waiting
             level -> R.string.level_status_level
             else -> R.string.level_status_not_level
         },
     )
-    val number = state.upright?.let { LevelMath.formatMagnitude(it.roll) }
-    val spoken = if (state.mode == LevelMode.UPRIGHT && number != null) "$status，$number" else status
-    val description = stringResource(R.string.level_stage_description) + "，" + spoken
+    val number = { state.value.upright?.let { LevelMath.formatMagnitude(it.roll) }.orEmpty() }
+    val hasNumber = frame.edge != null
+    val withNumber = hasNumber && frame.mode == LevelMode.UPRIGHT
+    val stageText = stringResource(R.string.level_stage_description)
 
     InstrumentStage(containerColor = category.container) {
-        Canvas(
+        LiveCanvas(
             Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = description },
+                .spoken(clear = false) { stageText + "，" + if (withNumber) "$status，${number()}" else status },
+            // 气泡贴边冲过头时比仪表区大一点点，在边上切平
+            bleed = 0.dp,
         ) {
             val pose = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
             val filled = pour.value
             val dial = DialPose(pose, presence.value, ringScale.value, stand.value, turn.value)
             if (filled < 1f) drawDial(colors.ink, category.container, dial)
-            if (filled > 0f) {
-                // 铺开的深色圆里是反过来的颜色，圆外还是原来的
-                val radius = size.maxDimension * POUR_REACH * filled
+            if (filled >= 1f) {
+                // 铺满了：深色就是整块仪表区的形状，表盘碰不到四个角，不用裁
+                drawOutline(stage.createOutline(size, layoutDirection, this), colors.inkFill)
+                drawDial(category.container, colors.inkFill, dial)
+            } else if (filled > 0f) {
+                // 铺开的深色圆里是反过来的颜色，圆外还是原来的；圆伸到四个角以外的部分按仪表区的形状去掉
                 spread.reset()
-                spread.addOval(Rect(center, radius))
+                spread.addOval(Rect(center, size.maxDimension * POUR_REACH * filled))
                 clipPath(spread) {
-                    drawRect(colors.inkFill)
+                    drawOutline(stage.createOutline(size, layoutDirection, this), colors.inkFill)
                     drawDial(category.container, colors.inkFill, dial)
                 }
             }
         }
-        if (number != null) {
+        if (hasNumber) {
             // 深色从中心铺开，先盖到数字：两种颜色各写一份，按铺开的程度交替，都在绘制阶段读
             listOf(colors.ink to false, category.container to true).forEach { (color, poured) ->
                 NumericText(
@@ -281,7 +318,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
         }
         // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（UprightMath.mode），在分界附近抖动时不会一直开合
         AnimatedVisibility(
-            visible = state.mode == LevelMode.FACE_DOWN,
+            visible = frame.mode == LevelMode.FACE_DOWN,
             enter = fadeIn(motion.itemFade()),
             exit = fadeOut(motion.itemFade()),
         ) {
@@ -292,8 +329,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> BubblePose) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(horizontal = 40.dp)
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(category.container)
+                    .background(category.container, ToolboxTheme.shapes.card)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
@@ -393,8 +429,7 @@ private fun NoteCard(label: String?, text: String) {
         color = colors.inkSecondary,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }
@@ -416,7 +451,7 @@ private fun levelInfoRows(sensor: LevelSensor) = listOf(
 @Composable
 private fun LevelPreviewFrame(state: LevelUiState, bubble: LevelBubble) {
     ToolboxTheme(reducedMotion = true) {
-        LevelScreen(state, bubble = { BubblePose.at(bubble) }, onBack = {}, onToggleHold = {}, onZero = {})
+        LevelScreen(rememberUpdatedState(state), bubble = { BubblePose.at(bubble) }, onBack = {}, onToggleHold = {}, onZero = {})
     }
 }
 

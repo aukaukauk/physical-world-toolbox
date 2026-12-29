@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -20,6 +23,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -45,10 +49,10 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
@@ -65,14 +69,15 @@ fun SkyViewRoute(nav: AppNavigator) {
         )
     }
     // 页面展开完才订阅卫星状态：转场里是完整的版式（空天空图、「—」），不在容器变换中间重组
-    val state by vm.state.collectAsStateWhenSettled()
-    val integrity by vm.integrity.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
+    val integrity = vm.integrity.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_sky_view)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     SkyViewScreen(
         state = state,
+        integrity = integrity,
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
@@ -81,7 +86,6 @@ fun SkyViewRoute(nav: AppNavigator) {
         recording = recording,
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
-        integrity = integrity,
         onResetIntegrity = vm::resetIntegrity,
         initialPerspective = vm.initialPerspective,
         onPerspective = vm::savePerspective,
@@ -100,7 +104,8 @@ fun SkyViewRoute(nav: AppNavigator) {
  */
 @Composable
 fun SkyViewScreen(
-    state: SkyViewUiState,
+    state: State<SkyViewUiState>,
+    integrity: State<IntegrityUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -109,7 +114,6 @@ fun SkyViewScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
-    integrity: IntegrityUiState = IntegrityUiState(),
     onResetIntegrity: () -> Unit = {},
     initialPerspective: SkyPerspective = SkyPerspective.SKY,
     onPerspective: (SkyPerspective) -> Unit = {},
@@ -120,6 +124,7 @@ fun SkyViewScreen(
     var perspective by rememberSaveable { mutableStateOf(initialPerspective) }
     var only by rememberSaveable { mutableStateOf(initialFilter) }
     val category = Category.POSITION.color
+    val gnssPresent by rememberStructure(state) { state.value.gnssPresent }
     ToolScaffold(
         title = stringResource(R.string.tool_sky_view),
         onBack = onBack,
@@ -132,7 +137,7 @@ fun SkyViewScreen(
                 onToggle = onRecord,
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
-                enabled = state.gnssPresent && permission.isReady,
+                enabled = gnssPresent && permission.isReady,
                 // 打开「GNSS 原始观测量」数据源页
                 secondary = { SecondaryActionButton(stringResource(R.string.sky_raw), onClick = onRawMeasurements) },
             )
@@ -163,7 +168,7 @@ fun SkyViewScreen(
     ) {
         // 没有硬件 / 权限提示 / 天空图之间换：旧的淡出、新的淡入，高度平滑过渡；只按种类换，每秒的读数不触发
         val panel = when {
-            !state.gnssPresent -> SkyPanel.NoGnss
+            !gnssPresent -> SkyPanel.NoGnss
             !permission.isReady -> SkyPanel.Prompt(permission)
             else -> SkyPanel.Sky
         }
@@ -207,14 +212,15 @@ private sealed interface SkyPanel {
  */
 @Composable
 private fun SkyContent(
-    state: SkyViewUiState,
-    integrity: IntegrityUiState,
+    state: State<SkyViewUiState>,
+    integrity: State<IntegrityUiState>,
     onIntegrity: () -> Unit,
     perspective: SkyPerspective,
     onPerspective: (SkyPerspective) -> Unit,
     only: Constellation?,
     onFilter: (Constellation?) -> Unit,
 ) {
+    val resources = LocalResources.current
     Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
         SkyStage(state, perspective, only)
         SegmentedToggle(
@@ -224,20 +230,22 @@ private fun SkyContent(
         )
         // 紧跟着切换：刚打开时不被底部的按钮挡住
         SignalTile(state, only, onFilter)
-        val shown = state.shown(only)
+        val shown by rememberStructure(state, only) { state.value.shown(only).size }
         ReadingCardRow {
             ReadingTile(
                 label = stringResource(R.string.sky_used),
-                value = if (state.received) SkyMath.usedCount(shown).toString() else null,
-                unit = stringResource(R.string.sky_used_of, shown.size),
+                value = { state.value.run { if (received) SkyMath.usedCount(shown(only)).toString() else null } },
+                unit = stringResource(R.string.sky_used_of, shown),
             )
             ReadingTile(
                 label = stringResource(R.string.sky_accuracy),
-                value = state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) },
+                value = { state.value.accuracyMeters?.let { resources.getString(R.string.sky_accuracy_value, formatAccuracy(it)) } },
                 unit = stringResource(R.string.sky_accuracy_unit),
             )
         }
-        SignalIntegrityRow(integrity, onClick = onIntegrity)
+        // 这一行只写判定和原因，别的数每秒都变，不带过来
+        val judged by rememberStructure(integrity) { integrity.value.run { IntegrityUiState(level = level, reasons = reasons) } }
+        SignalIntegrityRow(judged, onClick = onIntegrity)
     }
 }
 
@@ -256,7 +264,7 @@ private fun NoGnssPanel() {
 
 /** 水平精度：10 m 以下一位小数，以上取整。 */
 internal fun formatAccuracy(meters: Float): String =
-    if (meters < 10f) String.format(Locale.ROOT, "%.1f", meters) else meters.roundToInt().toString()
+    if (meters < 10f) fixed(meters, 1) else meters.roundToInt().toString()
 
 // ---- 预览 ----
 
@@ -272,9 +280,10 @@ private fun SkyPreview(
 ) {
     ToolboxTheme(reducedMotion = true) {
         SkyViewScreen(
-            state, permission, {}, {}, {}, {},
+            rememberUpdatedState(state),
+            rememberUpdatedState(IntegrityUiState(level = IntegrityLevel.NORMAL, hasBaseline = true)),
+            permission, {}, {}, {}, {},
             recording = recording,
-            integrity = IntegrityUiState(level = IntegrityLevel.NORMAL, hasBaseline = true),
             initialPerspective = perspective,
             initialFilter = only,
         )

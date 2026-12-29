@@ -85,7 +85,7 @@ fun SoundGenRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     AudioPageEffects(playing = state.playing, onStop = vm::stop)
 
-    // 扫频的位置：每帧按扬声器此刻放到的帧号算一次。读数变了才重组那一行字，走了几成只在绘制里读
+    // 扫频的位置：每帧按扬声器此刻放到的帧号算一次。读数变了只更新那几个字，走了几成只在绘制里读
     var sweepNow by remember { mutableStateOf<SweepNow?>(null) }
     var sweepProgress by remember { mutableFloatStateOf(NOT_SWEEPING) }
     LaunchedEffect(vm, state.playing, state.mode) {

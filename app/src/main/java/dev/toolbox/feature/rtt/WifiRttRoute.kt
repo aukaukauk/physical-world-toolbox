@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -391,8 +390,7 @@ private fun AccessPointRow(row: RttApRow, separated: Boolean, onSelect: (String)
             .padding(top = 4.dp)
             .heightIn(min = 48.dp)
             .then(if (row.supported) Modifier.pressable(onClickLabel = selectLabel) { onSelect(row.bssid) } else Modifier)
-            .clip(ToolboxTheme.shapes.row)
-            .background(highlight)
+            .background(highlight, ToolboxTheme.shapes.row)
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .clearAndSetSemantics {
                 contentDescription = description

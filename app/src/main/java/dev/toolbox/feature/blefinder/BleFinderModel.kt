@@ -6,7 +6,7 @@ import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.blescan.recognizedName
+import dev.toolbox.feature.blescan.BleIdentities
 import dev.toolbox.feature.blescan.stableSignalOrder
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -40,11 +40,12 @@ fun defaultMode(canVibrate: Boolean, canSound: Boolean): FinderMode = availableM
  */
 data class FinderPickRow(val address: String, val name: String?, val tail: String, val recognized: String?, val rssiDbm: Int)
 
-fun finderPickRow(device: BleDevice): FinderPickRow = FinderPickRow(
+/** @param recognized [device] 认出来的名称（[BleIdentities]）。 */
+fun finderPickRow(device: BleDevice, recognized: String?): FinderPickRow = FinderPickRow(
     address = device.address,
     name = device.name,
     tail = macTail(device.address),
-    recognized = recognizedName(device),
+    recognized = recognized,
     rssiDbm = device.rssiDbm.roundToInt(),
 )
 
@@ -157,6 +158,7 @@ data class FinderTarget(val address: String, val tail: String, val name: String?
 class FinderModel(initialTarget: String? = null) {
     private var snapshot: BleScanSnapshot? = null
     private var pickOrder: List<String> = emptyList()
+    private val identities = BleIdentities()
     private var target: String? = initialTarget
     private var tracker = FinderTracker()
     private var reading = FinderReading()
@@ -169,6 +171,7 @@ class FinderModel(initialTarget: String? = null) {
         snapshot = s
         frozen = false
         pickOrder = stableSignalOrder(pickOrder, s.devices)
+        identities.retain(s.devices)
         target?.let { reading = tracker.onSnapshot(s, it) }
     }
 
@@ -186,6 +189,7 @@ class FinderModel(initialTarget: String? = null) {
     fun reset() {
         snapshot = null
         pickOrder = emptyList()
+        identities.clear()
         tracker = FinderTracker()
         reading = FinderReading()
     }
@@ -212,7 +216,7 @@ class FinderModel(initialTarget: String? = null) {
                 compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }.thenByDescending { it.rssiDbm }.thenBy { it.address },
             )
             return common.copy(
-                rows = sorted.take(FINDER_PICK_LIMIT).map(::finderPickRow),
+                rows = sorted.take(FINDER_PICK_LIMIT).map { finderPickRow(it, identities.of(it).name) },
                 rowsCapped = sorted.size > FINDER_PICK_LIMIT,
             )
         }
@@ -227,10 +231,10 @@ class FinderModel(initialTarget: String? = null) {
             target = FinderTarget(
                 address = address,
                 tail = macTail(address),
-                name = device?.name ?: device?.let(::recognizedName),
+                name = device?.name ?: device?.let { identities.of(it).name },
             ),
             reading = reading,
-            candidate = candidate?.let(::finderPickRow),
+            candidate = candidate?.let { finderPickRow(it, identities.of(it).name) },
         )
     }
 }

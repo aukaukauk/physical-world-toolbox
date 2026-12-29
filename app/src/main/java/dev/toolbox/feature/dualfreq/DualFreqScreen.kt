@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -74,6 +75,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -102,6 +104,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** 双频实验入口。签名固定，导航图直接调用。 */
@@ -361,7 +364,7 @@ private fun PanelHeadline(state: DualFreqUiState) {
             Text(shown.sentence, style = typography.unitLarge, color = colors.ink)
         } else {
             PlainHeroReading(
-                value = shown.value.orEmpty(),
+                value = { shown.value.orEmpty() },
                 unit = shown.unit,
                 modifier = Modifier,
                 style = typography.readingHero,
@@ -450,8 +453,9 @@ private fun failureText(failure: ShiftFailure): String = when (failure) {
 @Composable
 private fun SignalPicture(row: TecRow?) {
     val colors = ToolboxTheme.colors
+    // 仰角一秒报一次，每次差零点零几度：到半度才转，不为看不出的差别一直转
     val elevation = animateFloatAsState(
-        (rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat(),
+        ((rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat() * 2).roundToInt() / 2f,
         ToolboxTheme.motion.dialTurn(),
         label = "dualfreq-elevation",
     )
@@ -462,7 +466,7 @@ private fun SignalPicture(row: TecRow?) {
     val low = remember(measurer, style, lowText) { measurer.measure(lowText, style) }
     val high = remember(measurer, style, highText) { measurer.measure(highText, style) }
     val path = remember { Path() }
-    Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+    LiveCanvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val radius = 420.dp.toPx()
         val earth = Offset(size.width / 2, size.height - 34.dp.toPx() + radius)
         val side = 74.dp.toPx()
@@ -566,7 +570,8 @@ private fun ColumnScope.StepsPicture(shift: ShiftView) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Canvas(Modifier.fillMaxWidth().height(14.dp).clip(ToolboxTheme.shapes.pill)) {
+                // 每过一秒往前走一截，走的时候每帧重画：只画这一条，不带着整页
+                LiveCanvas(Modifier.fillMaxWidth().height(14.dp).clip(ToolboxTheme.shapes.pill), bleed = 0.dp) {
                     val done = ((elapsed.value - phase.startSecond) / phase.seconds).coerceIn(0f, 1f)
                     drawRect(colors.card, alpha = GLASS_ALPHA)
                     drawRect(colors.inkFill, size = Size(size.width * done, size.height))
@@ -710,7 +715,8 @@ private fun TecTile(iono: TecSnapshot) {
 @Composable
 private fun SatellitesCard(iono: TecSnapshot) {
     val description = stringResource(R.string.dualfreq_sats_description)
-    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
+    // 滑到一半的行伸到卡片外面的那截裁掉
+    Column(Modifier.whiteTile().clipToBounds().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
         val rowMotion = rememberRowMotion()
         // 按仰角排序，仰角慢慢变时偶尔两行换位：滑到新位置，不闪
         LookaheadScope {

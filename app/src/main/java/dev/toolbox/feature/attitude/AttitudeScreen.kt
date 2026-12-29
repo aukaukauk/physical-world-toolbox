@@ -1,27 +1,24 @@
 package dev.toolbox.feature.attitude
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,6 +32,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -43,6 +41,9 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -54,8 +55,9 @@ import kotlin.math.hypot
 @Composable
 fun AttitudeRoute(nav: AppNavigator) {
     val vm = appViewModel { AttitudeViewModel(it.sources) }
-    val state by vm.state.collectAsStateWhenSettled()
-    // 地平线每个显示帧都可能变：只把 State 传下去，在绘制阶段读
+    // 读数每秒变几十次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
+    // 地平线每个显示帧都可能变，在绘制阶段读
     val trajectory = vm.horizon.collectAsStateWhenSettled()
     val horizon = rememberTrajectoryValue { trajectory.value }
     AttitudeScreen(
@@ -70,11 +72,12 @@ fun AttitudeRoute(nav: AppNavigator) {
 /**
  * 姿态仪页面（无状态）。
  *
+ * @param state 读数在写数字的地方才读，页面本身只看有没有读数、锁没锁定。
  * @param horizon 地平线用的姿态，每个显示帧都可能不同；只在绘制阶段调用。没有读数时为 null。
  */
 @Composable
 fun AttitudeScreen(
-    state: AttitudeUiState,
+    state: State<AttitudeUiState>,
     horizon: () -> Attitude?,
     onBack: () -> Unit,
     onToggleHold: () -> Unit,
@@ -85,8 +88,10 @@ fun AttitudeScreen(
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val missing = stringResource(R.string.value_missing)
-    val held = state.held
-    val canHold = held || state.attitude != null
+    val held by rememberStructure(state) { state.value.held }
+    val available by rememberStructure(state) { state.value.available }
+    val present by rememberStructure(state) { state.value.attitude != null }
+    val canHold = held || present
     ToolScaffold(
         title = stringResource(R.string.tool_attitude),
         onBack = onBack,
@@ -128,44 +133,33 @@ fun AttitudeScreen(
             )
         },
     ) {
-        if (!state.available) {
+        if (!available) {
             InstrumentPanel(category.container) {
                 Text(stringResource(R.string.attitude_no_sensor), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
             }
             return@ToolScaffold
         }
-        val a = state.attitude
-        val vertical = state.nearVertical
+        // 接近竖直时横滚没有意义，写「—」
+        val pitch = { state.value.attitude?.let { AttitudeMath.formatAngle(it.pitch) } ?: missing }
+        val roll = { state.value.run { attitude?.takeUnless { nearVertical } }?.let { AttitudeMath.formatAngle(it.roll) } ?: missing }
+        val resources = LocalResources.current
         InstrumentPanel(category.container) {
             Horizon(
                 horizon = horizon,
-                live = a != null,
+                live = present,
                 // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」，原因写在说明卡里
-                description = if (a == null) {
-                    stringResource(R.string.attitude_horizon_description)
-                } else {
-                    stringResource(R.string.attitude_horizon_description) + " " + stringResource(
-                        R.string.attitude_horizon_reading,
-                        AttitudeMath.formatAngle(a.pitch),
-                        if (vertical) missing else AttitudeMath.formatAngle(a.roll),
-                    )
+                description = {
+                    val what = resources.getString(R.string.attitude_horizon_description)
+                    if (state.value.attitude == null) what else what + " " + resources.getString(R.string.attitude_horizon_reading, pitch(), roll())
                 },
             )
         }
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.attitude_pitch),
-                value = a?.let { AttitudeMath.formatAngle(it.pitch) } ?: missing,
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                label = stringResource(R.string.attitude_roll),
-                value = a?.takeUnless { vertical }?.let { AttitudeMath.formatAngle(it.roll) } ?: missing,
-                size = ReadingCardSize.Small,
-            )
+            ReadingCard(stringResource(R.string.attitude_pitch), pitch, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.attitude_roll), roll, size = ReadingCardSize.Small)
             ReadingCard(
                 label = stringResource(R.string.attitude_heading),
-                value = a?.heading?.let(AttitudeMath::formatHeading) ?: missing,
+                value = { state.value.attitude?.heading?.let(AttitudeMath::formatHeading) ?: missing },
                 size = ReadingCardSize.Small,
             )
         }
@@ -178,7 +172,7 @@ fun AttitudeScreen(
  * 姿态在绘制阶段读取，每帧只重画，不重组。还没有读数时整块是深色，[live] 变成 true 时天空淡入。尺寸：高 [HorizonHeight]、圆角 26，横条 140 × 6，圆点直径 18。
  */
 @Composable
-private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: String) {
+private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> String) {
     val presence = rememberPresence(live)
     // 最后的姿态，淡出时还画成那样；只在绘制阶段读写，不是状态
     val last = remember { arrayOfNulls<Attitude>(1) }
@@ -188,23 +182,22 @@ private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: String
     val labelStyle = ToolboxTheme.typography.numericAxis
     // 刻度上的数字只有三种，量一次
     val labels = remember(measurer, labelStyle) { LadderDegrees.map { measurer.measure(it.toString(), labelStyle) } }
-    Box(
+    // 天空和地面铺满到四个角，画完用面板的底色把角盖圆
+    val corners = remember { SmoothCornerCovers() }
+    val shape = ToolboxTheme.shapes.viewfinder
+    LiveCanvas(
         Modifier
             .fillMaxWidth()
             .height(HorizonHeight)
-            .clip(ToolboxTheme.shapes.viewfinder)
-            .background(colors.inkFill),
+            .spoken(clear = false, text = description),
     ) {
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = description },
-        ) {
+        clipRect {
             val c = center
+            drawRect(colors.inkFill)
             val a = horizon()?.also { last[0] = it } ?: last[0]
             val alpha = presence.value
             if (a != null) {
-                val perDegree = 4.dp.toPx()
+                val perDegree = AttitudeMath.HORIZON_DP_PER_DEGREE.dp.toPx()
                 val shift = a.pitch * perDegree
                 // 天空是地平线以上的一大块：边长取对角线加上平移量，转到任何角度都盖得住
                 val reach = hypot(size.width, size.height) + abs(shift)
@@ -235,6 +228,7 @@ private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: String
             )
             drawCircle(accent, radius = 9.dp.toPx(), center = c)
         }
+        corners.draw(this, shape, accent)
     }
 }
 
@@ -248,7 +242,7 @@ private val LadderDegrees = intArrayOf(10, 20, 30)
 @Composable
 private fun AttitudePreviewFrame(state: AttitudeUiState, horizon: Attitude?) {
     ToolboxTheme(reducedMotion = true) {
-        AttitudeScreen(state, horizon = { horizon }, onBack = {}, onToggleHold = {}, onRawData = {})
+        AttitudeScreen(rememberUpdatedState(state), horizon = { horizon }, onBack = {}, onToggleHold = {}, onRawData = {})
     }
 }
 

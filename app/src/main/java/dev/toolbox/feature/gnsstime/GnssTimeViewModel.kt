@@ -12,12 +12,12 @@ import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
-import dev.toolbox.core.audio.observeOutputRoute
+import dev.toolbox.core.audio.outputRouteOrLast
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -236,7 +235,7 @@ class GnssTimeViewModel(
     val state: StateFlow<GnssTimeUiState> = combine(
         readings,
         output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        outputRouteOrLast(context),
         autoStop,
     ) { reading, out, predicted, stopped ->
         GnssTimeUiState(
@@ -248,7 +247,7 @@ class GnssTimeViewModel(
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
             autoStop = stopped,
         )
-    }.stateInScreen(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker))
+    }.stateInScreenWhenChanged(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker), Dispatchers.Default)
 
     /** 开始 / 停止整秒嘀声。 */
     fun toggleTick() {

@@ -18,7 +18,7 @@ data class Roundness(val error: Float?, val missingSectors: Int)
 /** 摇杆漂移：采样的平均位置、平均位置离中心多远、各采样离平均位置最远多少、中途有没有被推动。 */
 data class RestResult(val meanX: Float, val meanY: Float, val offset: Float, val jitter: Float, val moved: Boolean)
 
-/** 轨迹的拷贝（从旧到新），交给界面画折线。 */
+/** 轨迹的拷贝（从旧到新），交给界面画折线。轨迹没变过时 [StickTracker.trail] 给的是同一个对象，变没变只比对象。 */
 class StickTrail(val xs: FloatArray, val ys: FloatArray) {
     val size: Int get() = xs.size
 
@@ -85,6 +85,9 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
     private var count = 0
     private val sectorMax = FloatArray(StickMath.SECTORS) { EMPTY_SECTOR }
 
+    /** 上次给出去的拷贝；之后又有新的点就作废。 */
+    private var copied: StickTrail? = null
+
     /** 最近的位置；还没收到过数据时是 (0, 0)。 */
     var x = 0f
         private set
@@ -101,6 +104,7 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
         this.x = x
         this.y = y
         hasData = true
+        copied = null
         val slot = (head + count) % capacity
         xs[slot] = x
         ys[slot] = y
@@ -127,9 +131,10 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
     /** 当前位置。 */
     fun point(): StickPoint = StickPoint(x, y)
 
-    /** 轨迹的拷贝，从旧到新。 */
+    /** 轨迹的拷贝，从旧到新。没有新的点时还是上一次那一份。 */
     fun trail(): StickTrail {
         if (count == 0) return StickTrail.EMPTY
+        copied?.let { return it }
         val outX = FloatArray(count)
         val outY = FloatArray(count)
         for (i in 0 until count) {
@@ -137,13 +142,14 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
             outX[i] = xs[j]
             outY[i] = ys[j]
         }
-        return StickTrail(outX, outY)
+        return StickTrail(outX, outY).also { copied = it }
     }
 
     /** 清掉轨迹和各段的统计；当前位置留着。 */
     fun clear() {
         head = 0
         count = 0
+        copied = null
         sectorMax.fill(EMPTY_SECTOR)
     }
 

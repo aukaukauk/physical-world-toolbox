@@ -157,6 +157,29 @@ class PressureTrendTest {
     }
 
     @Test
+    fun `the summary keeps what the screen reader says`() {
+        val times = longArrayOf(0L, 10_000L, 20_000L)
+        for (k in -150..150) {
+            val trend = TrendSnapshot(times, floatArrayOf(1000f, 1003f, 1000f + k * 0.013f))
+            val note = TrendNote.of(trend)
+            assertEquals(TrendWindow.MIN_1, note.window)
+            val change = PressureTrend.change(trend, note.window.millis)!!.first.toDouble()
+            assertEquals(BaroMath.formatSigned(change), BaroMath.formatSigned(note.changeHpa!!))
+        }
+    }
+
+    @Test
+    fun `the summary does not change with every snapshot`() {
+        val times = longArrayOf(0L, 10_000L, 20_000L)
+        fun noteAt(last: Float) = TrendNote.of(TrendSnapshot(times, floatArrayOf(1000f, 1003f, last)))
+        assertEquals(noteAt(1000.08f), noteAt(1000.12f))
+        // 降了一点点和升了一点点都念「0.0」
+        assertEquals(noteAt(999.97f), noteAt(1000.03f))
+        assertNull(TrendNote.of(TrendSnapshot(longArrayOf(0L), floatArrayOf(1000f))).changeHpa)
+        assertEquals(TrendNote(TrendWindow.MIN_1, null), TrendNote.of(TrendSnapshot.EMPTY))
+    }
+
+    @Test
     fun `known altitude input`() {
         assertEquals(-12.5, AltitudeLogic.parseAltitude("−12.5")!!, 0.0)
         assertEquals(1520.0, AltitudeLogic.parseAltitude(" 1520 ")!!, 0.0)

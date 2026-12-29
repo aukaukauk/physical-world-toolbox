@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,6 +56,19 @@ class BarcodeViewModelTest {
         assertTrue(state.result is CodeResult.Qr)
         assertTrue(state.valid)
         assertFalse(state.fullscreen)
+    }
+
+    @Test
+    fun `opening the page shows the first code once and keeps it`() = runTest(dispatcher) {
+        val vm = BarcodeViewModel(compute = dispatcher)
+        val seen = mutableListOf<BarcodeUiState>()
+        backgroundScope.launch(dispatcher) { vm.state.collect { seen += it } }
+        assertEquals(1, seen.size)
+        // 换走再换回来，内容没变，还是那一份
+        vm.selectKind(CodeKind.WIFI)
+        assertTrue(vm.state.value.result !== seen.first().result)
+        vm.selectKind(CodeKind.TEXT)
+        assertSame(seen.first().result, vm.state.value.result)
     }
 
     @Test

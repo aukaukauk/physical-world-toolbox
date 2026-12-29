@@ -10,7 +10,7 @@ import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
-import dev.toolbox.core.audio.observeOutputRoute
+import dev.toolbox.core.audio.outputRouteOrLast
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -84,7 +83,7 @@ class AudioCheckViewModel(
         hardware,
         recordSource,
         measure,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        outputRouteOrLast(context),
         output.state,
     ) { hw, source, m, predicted, out ->
         AudioCheckUiState(

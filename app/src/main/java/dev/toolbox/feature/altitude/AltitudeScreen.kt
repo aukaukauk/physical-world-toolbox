@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,22 +23,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +58,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
@@ -63,6 +67,8 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.AxisWindow
+import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
@@ -70,22 +76,27 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LineMesh
+import dev.toolbox.ui.components.LiveBleed
+import dev.toolbox.ui.components.PlotMapping
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.resolveRange
+import dev.toolbox.ui.components.settleAutoRange
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.flow.filter
@@ -108,8 +119,9 @@ fun AltitudeRoute(nav: AppNavigator) {
             appScope = it.appScope,
         )
     }
-    val state by vm.state.collectAsStateWhenSettled()
-    val trend by vm.trend.collectAsStateWhenSettled()
+    // 读数和曲线都不在这里取值：一秒来几十份，谁画谁去读
+    val state = vm.state.collectAsStateWhenSettled()
+    val trend = vm.trend.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_altitude_pressure)
 
@@ -144,9 +156,10 @@ fun AltitudeRoute(nav: AppNavigator) {
         onResetStandard = vm::resetToStandard,
         onCalibrateAltitude = vm::calibrateWithAltitude,
         onCalibrateGnss = {
+            val now = state.value
             when {
                 // 正在等（再点是取消）、已经有权限、或者本机根本用不了（让 ViewModel 给出原因）：直接交给 ViewModel
-                state.calibration == CalibrationStatus.WaitingForGnss || gate.state.isReady || !state.gnssCalibrationSupported ->
+                now.calibration == CalibrationStatus.WaitingForGnss || gate.state.isReady || !now.gnssCalibrationSupported ->
                     vm.calibrateWithGnss()
                 !awaitingPermission -> awaitingPermission = true
             }
@@ -203,8 +216,8 @@ private const val SETTINGS_RETURN_GRACE_MILLIS = 500L
  */
 @Composable
 fun AltitudeScreen(
-    state: AltitudeUiState,
-    trend: TrendSnapshot,
+    state: State<AltitudeUiState>,
+    trend: State<TrendSnapshot>,
     onBack: () -> Unit,
     onDecreaseReference: () -> Unit,
     onIncreaseReference: () -> Unit,
@@ -218,6 +231,8 @@ fun AltitudeScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showCalibration by rememberSaveable { mutableStateOf(false) }
+    val frame by rememberStructure(state) { state.value.withoutReadings() }
+    val hasReading by rememberStructure(state) { state.value.pressureHpa != null }
     val category = Category.POSITION.color
     ToolScaffold(
         title = stringResource(R.string.tool_altitude_pressure),
@@ -233,12 +248,12 @@ fun AltitudeScreen(
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
                 // 没有气压计、还没有读数时不能开始（在录时总能停）
-                enabled = state.barometerPresent && state.pressureHpa != null,
+                enabled = frame.barometerPresent && hasReading,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.altitude_calibration),
                         onClick = { showCalibration = true },
-                        enabled = state.barometerPresent,
+                        enabled = frame.barometerPresent,
                     )
                 },
             )
@@ -263,7 +278,7 @@ fun AltitudeScreen(
             CalibrationSheet(
                 visible = showCalibration,
                 onDismiss = { showCalibration = false },
-                state = state,
+                state = frame,
                 onDecrease = onDecreaseReference,
                 onIncrease = onIncreaseReference,
                 onResetStandard = onResetStandard,
@@ -272,7 +287,7 @@ fun AltitudeScreen(
             )
         },
     ) {
-        if (!state.barometerPresent) {
+        if (!frame.barometerPresent) {
             InstrumentPanel(containerColor = category.container) {
                 Text(
                     stringResource(R.string.altitude_no_barometer),
@@ -286,28 +301,31 @@ fun AltitudeScreen(
         ReadingCardRow {
             ReadingTile(
                 label = stringResource(R.string.altitude_boiling),
-                value = state.boilingCelsius?.let(BaroMath::formatBoilingPoint),
+                value = { state.value.boilingCelsius?.let(BaroMath::formatBoilingPoint) },
                 unit = stringResource(R.string.altitude_unit_celsius),
             )
             ReadingTile(
                 label = stringResource(R.string.altitude_oxygen),
-                value = state.oxygenPercent?.let(BaroMath::formatOxygen),
+                value = { state.value.oxygenPercent?.let(BaroMath::formatOxygen) },
                 unit = stringResource(R.string.altitude_unit_percent),
             )
         }
-        PressureTile(state, trend)
+        PressureTile(state, trend, frame)
     }
 }
 
+/** 不跟着读数跳的那些：页面的版式和校准卡按它组合，读数由写数字的控件自己从状态里读。 */
+private fun AltitudeUiState.withoutReadings() =
+    copy(pressureHpa = null, altitudeMeters = null, boilingCelsius = null, oxygenPercent = null)
+
 /** 主读数区：海拔的大字，下面是标着所在高度的山，贴着左右和底边。 */
 @Composable
-private fun AltitudePanel(state: AltitudeUiState) {
-    val number = state.altitudeMeters?.let(BaroMath::formatAltitude)
-    val description = stringResource(R.string.altitude_hero_description, number ?: stringResource(R.string.value_missing))
-    val padding = ToolboxDimens.PanelPadding
+private fun AltitudePanel(state: State<AltitudeUiState>) {
+    val resources = LocalResources.current
+    val missing = stringResource(R.string.value_missing)
+    val number = { state.value.altitudeMeters?.let(BaroMath::formatAltitude) }
     InstrumentPanel(
         containerColor = Category.POSITION.color.container,
-        contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         FadingReading(
@@ -315,23 +333,18 @@ private fun AltitudePanel(state: AltitudeUiState) {
             unit = stringResource(R.string.altitude_unit_m),
             style = ToolboxTheme.typography.readingHero,
             unitStyle = ToolboxTheme.typography.unitLarge,
-            modifier = Modifier
-                .padding(start = padding, top = padding, end = padding)
-                .semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier.spoken(clear = false) { resources.getString(R.string.altitude_hero_description, number() ?: missing) },
         )
-        AltitudePeak(state.altitudeMeters, Modifier.fillMaxWidth().height(172.dp))
+        AltitudePeak({ state.value.altitudeMeters }, height = 172.dp, edge = ToolboxDimens.PanelPadding)
     }
 }
 
 /** 整行的一块：上面是气压，下面是这段时间的曲线。 */
 @Composable
-private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
+private fun PressureTile(state: State<AltitudeUiState>, trend: State<TrendSnapshot>, frame: AltitudeUiState) {
     val typography = ToolboxTheme.typography
-    val window = stringResource(windowLabel(state.trendWindow))
-    val change = state.trendChangeHpa?.let(BaroMath::formatSigned)
-    // 和横轴长度在同一帧换，曲线的两头才始终贴着边
-    val buffer = remember { TimeSeriesBuffer(PressureTrend.DEFAULT_MAX_POINTS + 2).also { it.show(trend) } }
-    SideEffect { buffer.show(trend) }
+    val window = stringResource(windowLabel(frame.trendWindow))
+    val change = frame.trendChangeHpa?.let(BaroMath::formatSigned)
     Column(Modifier.whiteTile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -341,32 +354,95 @@ private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
                 modifier = Modifier.weight(1f).alignByBaseline(),
             )
             FadingReading(
-                value = state.pressureHpa?.let(BaroMath::formatPressure),
+                value = { state.value.pressureHpa?.let(BaroMath::formatPressure) },
                 unit = stringResource(R.string.altitude_unit_hpa),
                 style = typography.readingStat,
                 unitStyle = typography.bodyStrong,
                 modifier = Modifier.alignByBaseline(),
             )
         }
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = if (change != null) {
+        TrendChart(
+            trend = trend,
+            description = if (change != null) {
                 stringResource(R.string.altitude_trend_change_description, window, change)
             } else {
                 stringResource(R.string.altitude_trend_description, window)
             },
-            modifier = Modifier.fillMaxWidth(),
-            windowMillis = trend.windowMillis,
-            // 至少 1 hPa（约 8 m）：静止时不把 0.0x hPa 的噪声放大成满屏起伏
-            range = ChartRange.Auto(minSpan = 1f),
-            emptyText = null,
-            height = 72.dp,
         )
     }
 }
 
-private fun TimeSeriesBuffer.show(s: TrendSnapshot) = replaceAll(s.size, { s.times[it] }, { _, i -> s.values[i] })
+/**
+ * 这段时间的气压曲线。样子和 [dev.toolbox.ui.components.TimeSeriesChart] 一样，只是横轴的长度跟着数据一点点变长：
+ * 刚打开时一秒来二十几份快照，每份的长度都不一样。所以快照在画的时候才读，来一份只重画这一块，页面不重组。
+ */
+@Composable
+private fun TrendChart(trend: State<TrendSnapshot>, description: String) {
+    val line = ChartLines.primary
+    val smoothAxis = !ToolboxTheme.motion.reduced
+    val curve = remember { TrendCurve() }
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .clearAndSetSemantics { contentDescription = description }
+            .liveDraw { curve.draw(this, trend.value, line, smoothAxis) },
+    )
+}
+
+/** 画一份趋势快照；留着上一次的纵轴范围（见 [settleAutoRange]）和顶点数组。只在绘制时用。 */
+private class TrendCurve {
+    private val mesh = LineMesh()
+    private var axis: AxisWindow? = null
+
+    fun draw(scope: DrawScope, trend: TrendSnapshot, line: ChartLine, smoothAxis: Boolean) {
+        if (trend.isEmpty) return
+        var low = Float.POSITIVE_INFINITY
+        var high = Float.NEGATIVE_INFINITY
+        for (v in trend.values) {
+            if (!v.isFinite()) continue
+            if (v < low) low = v
+            if (v > high) high = v
+        }
+        val (needLow, needHigh) = resolveRange(TREND_RANGE, low, high) ?: return
+        val latest = trend.times.last()
+        val shown = settleAutoRange(axis, needLow, needHigh, latest, smoothAxis)
+        axis = shown
+        with(scope) {
+            // 上下留出半个线宽，左右圆头伸出去一点
+            val width = line.width.toPx()
+            val out = LiveBleed.toPx()
+            val plot = PlotMapping(
+                from = latest - trend.windowMillis,
+                windowMillis = trend.windowMillis,
+                left = 0f,
+                width = size.width,
+                lo = shown.lo,
+                hi = shown.hi,
+                top = width / 2f,
+                bottom = size.height - width / 2f,
+            )
+            mesh.draw(this, line.color, width, -out, size.width + out) {
+                var penDown = false
+                for (i in trend.values.indices) {
+                    val v = trend.values[i]
+                    // 两段记录之间断开
+                    if (!v.isFinite()) {
+                        penDown = false
+                        continue
+                    }
+                    if (penDown) lineTo(plot.x(trend.times[i]), plot.y(v)) else moveTo(plot.x(trend.times[i]), plot.y(v))
+                    penDown = true
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** 至少 1 hPa（约 8 m）：静止时不把 0.0x hPa 的噪声放大成满屏起伏。 */
+        val TREND_RANGE = ChartRange.Auto(minSpan = 1f)
+    }
+}
 
 private fun windowLabel(window: TrendWindow): Int = when (window) {
     TrendWindow.MIN_1 -> R.string.altitude_window_1m
@@ -477,8 +553,7 @@ private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
         Box(
             Modifier
                 .weight(1f)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.trackOnInk)
+                .background(colors.trackOnInk, ToolboxTheme.shapes.pill)
                 .heightIn(min = 52.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart,
@@ -527,7 +602,7 @@ private fun calibrationErrorText(failed: CalibrationStatus.Failed): String = whe
     CalibrationError.NO_PRESSURE -> stringResource(R.string.altitude_error_no_pressure)
     CalibrationError.INVALID_ALTITUDE -> stringResource(R.string.altitude_error_input)
     CalibrationError.OUT_OF_RANGE -> failed.qnhHpa?.takeIf { it.isFinite() }
-        ?.let { stringResource(R.string.altitude_error_out_of_range, String.format(Locale.ROOT, "%.1f", it)) }
+        ?.let { stringResource(R.string.altitude_error_out_of_range, fixed(it, 1)) }
         ?: stringResource(R.string.altitude_error_out_of_range_plain)
     CalibrationError.NO_PERMISSION -> stringResource(R.string.altitude_error_permission)
     CalibrationError.GNSS_TIMEOUT -> stringResource(R.string.altitude_error_timeout)
@@ -558,7 +633,8 @@ private fun previewTrend(seconds: Int): TrendSnapshot = TrendSnapshot(
 @Composable
 private fun AltitudePreview(state: AltitudeUiState, seconds: Int = 170, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
-        AltitudeScreen(state, previewTrend(seconds), {}, {}, {}, {}, {}, {}, {}, recording = recording)
+        val trend = remember(seconds) { previewTrend(seconds) }
+        AltitudeScreen(rememberUpdatedState(state), rememberUpdatedState(trend), {}, {}, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 

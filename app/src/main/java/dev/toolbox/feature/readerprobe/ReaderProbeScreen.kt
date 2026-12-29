@@ -60,6 +60,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -76,7 +77,12 @@ import dev.toolbox.ui.theme.rememberPageSettled
 @Composable
 fun ReaderProbeRoute(nav: AppNavigator) {
     val vm = appViewModel { ReaderProbeViewModel(it.hce) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val live = vm.state.collectAsStateWithLifecycle()
+    // 帧数每收一批都变，页面只看收没收到过：读数没变就不用跟着重排
+    val state by rememberStructure(live) {
+        val latest = live.value
+        latest.copy(summary = latest.summary.copy(total = latest.summary.total.coerceAtMost(1)))
+    }
     val context = LocalContext.current
     val activity = LocalActivity.current
     val hce = remember(activity) { activity?.let(::HceController) }

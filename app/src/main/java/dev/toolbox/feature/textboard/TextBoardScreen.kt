@@ -294,7 +294,8 @@ private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, 
     val category = Category.OTHER.color
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.textboard_field)
-    Box(modifier.fillMaxWidth().clip(ToolboxTheme.shapes.panel).background(category.container)) {
+    // 只垫底色、不裁切：里面的东西都离开圆角，光标一闪就要重画一次
+    Box(modifier.fillMaxWidth().background(category.container, ToolboxTheme.shapes.panel)) {
         BoxWithConstraints(
             Modifier.fillMaxSize().padding(ToolboxDimens.PanelPadding),
         ) {

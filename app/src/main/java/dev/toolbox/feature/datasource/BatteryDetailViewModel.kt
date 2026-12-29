@@ -1,7 +1,6 @@
 package dev.toolbox.feature.datasource
 
 import android.content.Context
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
@@ -17,7 +16,6 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
-import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -103,6 +102,8 @@ class BatteryDetailViewModel(
     } else {
         battery.readings
             .onEach(::take)
+            // 页面上不写读数的时间，只有时间不一样的不用再画
+            .distinctUntilChanged { old, new -> old == new.copy(timestampNanos = old.timestampNanos) }
             .onStart<BatteryReading?> { emit(null) }
             .map { r -> base.copy(reading = r) }
     }
@@ -122,7 +123,7 @@ class BatteryDetailViewModel(
     private val spans = SpanHistory(axes = 1)
 
     /**
-     * 电流（mA）的历史。读数每 250 ms 一条，两条之间每帧补一个同样的点（[holdLast]），曲线平滑地往左滚，
+     * 电流（mA）的历史。读数每 250 ms 一条，两条之间每帧补一个同样的点（[recordHeld]），曲线平滑地往左滚，
      * 不是每 250 ms 跳一下。本机不上报电流时没有点。
      */
     val history: StateFlow<HistorySnapshot> = if (battery == null) {
@@ -132,9 +133,7 @@ class BatteryDetailViewModel(
             .mapNotNull { r ->
                 r.currentMilliAmps?.let { SensorReading(floatArrayOf(it), r.timestampNanos, SensorAccuracy.HIGH, null) }
             }
-            .holdLast(now = SystemClock::elapsedRealtimeNanos)
-            .recordInto(spans, chartSpan)
-            .flowOn(Dispatchers.Default)
+            .recordHeld(spans, chartSpan)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
 }

@@ -8,11 +8,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * 频谱图：最近 [SpectrumMath.SPECTROGRAM_ROWS] 行，**最新的在前**。每行 [SpectrumMath.BANDS] 个频段的电平（dB），
+ * 频谱图：最近 [SpectrumMath.SPECTROGRAM_ROWS] 行，**最新的在前**。每行 [SpectrumMath.BANDS] 个频段（按 [axis] 划分）的电平（dB），
  * 那 0.2 秒里没有声音信号的行全是 NaN。
  */
 @Immutable
-class Spectrogram(val rows: List<FloatArray>)
+class Spectrogram(val axis: FrequencyAxis, val rows: List<FloatArray>)
 
 /**
  * 一帧（20 ms）的结果。
@@ -318,9 +318,9 @@ class SpectrumAnalyzer {
         val history = if (axis == FrequencyAxis.LOG) historyLog else historyLinear
         if (history.isEmpty()) return null
         return if (axis == FrequencyAxis.LOG) {
-            snapshotLog ?: Spectrogram(history.toList()).also { snapshotLog = it }
+            snapshotLog ?: Spectrogram(axis, history.toList()).also { snapshotLog = it }
         } else {
-            snapshotLinear ?: Spectrogram(history.toList()).also { snapshotLinear = it }
+            snapshotLinear ?: Spectrogram(axis, history.toList()).also { snapshotLinear = it }
         }
     }
 

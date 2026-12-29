@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
@@ -202,13 +201,8 @@ private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
             }
         }
     }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(PanelHeight)
-            .clip(ToolboxTheme.shapes.panel)
-            .background(category.container),
-    ) {
+    // 底色和圆角由盘自己画
+    Box(Modifier.fillMaxWidth().height(PanelHeight)) {
         DiceTray(
             state = state,
             topInset = ReadingHeight,
@@ -293,8 +287,7 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
         Modifier
             .fillMaxWidth()
             .height(DockHeight)
-            .clip(ToolboxTheme.shapes.card)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 6.dp),
     ) {
         DieKind.entries.forEach { kind ->

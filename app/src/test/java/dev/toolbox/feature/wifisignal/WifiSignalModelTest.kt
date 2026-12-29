@@ -11,7 +11,9 @@ import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -132,26 +134,51 @@ class WifiSignalModelTest {
     }
 
     @Test
-    fun `state puts the current connection first and reports result age and next scan`() {
+    fun `state puts the current connection first`() {
         val aps = arrayOf(
             neighbor.copy(lastSeenNanos = 90 * sec),
             home.copy(lastSeenNanos = 95 * sec),
             cafe.copy(lastSeenNanos = 92 * sec),
         )
-        val scan = WifiScanSnapshot(
-            WifiScanState.READY, aps.toList(), 95 * sec, WifiScanStatus(nextRequestMillis = 100_000L + 12_300L, throttleEnabled = true),
-            100 * sec,
-        )
+        val scan = WifiScanSnapshot(WifiScanState.READY, aps.toList(), 95 * sec, WifiScanStatus(throttleEnabled = true), 100 * sec)
         val state = buildWifiState(true, connected, scan, continuous = true, bandChoice = null)
         assertEquals(listOf("家里", "咖啡店", "邻居"), state.accessPoints.map { it.ssid })
         assertTrue(state.accessPoints.first().current)
         assertEquals(WifiBand.GHZ_5, state.band)
-        assertEquals(5L, state.resultAgeSeconds)
-        assertEquals(13L, state.nextScanSeconds)
         assertEquals(WifiChannelWidth.MHZ_80, state.width)
         assertEquals(WifiQuality.STRONG, state.quality)
         assertTrue(state.throttled)
         assertTrue(state.continuous)
+        assertFalse(buildWifiState(true, connected, scan.copy(status = WifiScanStatus(throttleEnabled = false)), true, null).throttled)
+        // 问不到限制开没开的系统按开着算
+        assertTrue(buildWifiState(true, connected, scan.copy(status = WifiScanStatus()), true, null).throttled)
+    }
+
+    @Test
+    fun `time passing alone does not change the state`() {
+        val before = buildWifiState(true, connected, snapshot(home, neighbor), false, null)
+        val after = buildWifiState(true, connected.copy(timestampNanos = 103 * sec), snapshot(home, neighbor, now = 103 * sec), false, null)
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun `parts that did not change keep their objects`() {
+        val before = buildWifiState(true, connected, snapshot(home, neighbor), false, null)
+        // 只有当前连接的信号变了
+        val stronger = buildWifiState(true, connected.copy(rssiDbm = -45), snapshot(home, neighbor), false, null)
+        val after = stronger.keeping(before)
+        assertEquals(stronger, after)
+        assertEquals(-45, after.rssiDbm)
+        assertSame(before.accessPoints, after.accessPoints)
+        assertSame(before.bands, after.bands)
+        assertSame(before.chart, after.chart)
+        assertSame(before.ticks, after.ticks)
+        // 扫到了新的热点
+        val more = buildWifiState(true, connected, snapshot(home, neighbor, cafe), false, WifiBand.GHZ_2_4)
+        val next = more.keeping(before)
+        assertEquals(more, next)
+        assertNotSame(before.accessPoints, next.accessPoints)
+        assertSame(more, more.keeping(null))
     }
 
     @Test
@@ -159,8 +186,6 @@ class WifiSignalModelTest {
         val state = buildWifiState(true, connected, snapshot(neighbor, state = WifiScanState.LOCATION_OFF), false, null)
         assertTrue(state.accessPoints.isEmpty())
         assertEquals(WifiScanState.LOCATION_OFF, state.scanState)
-        assertNull(state.resultAgeSeconds)
-        assertNull(state.nextScanSeconds)
         assertEquals(-48, state.rssiDbm)
         // 扫描被拦住时「扫描周围」不可点，但正在连续扫描时要能停
         assertFalse(state.canToggleScan)
@@ -186,11 +211,7 @@ class WifiSignalModelTest {
     }
 
     @Test
-    fun `seconds round up and signs use the minus sign`() {
-        assertEquals(0L, ceilSeconds(-5))
-        assertEquals(0L, ceilSeconds(0))
-        assertEquals(1L, ceilSeconds(1))
-        assertEquals(2L, ceilSeconds(1001))
+    fun `negative readings use the minus sign`() {
         assertEquals("−48", signed(-48))
         assertEquals("5", signed(5))
     }

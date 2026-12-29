@@ -1,12 +1,12 @@
 package dev.toolbox.feature.blefinder
 
+import dev.toolbox.core.fixed
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.feature.blescan.translate.TEST_ADVERT_TITLE
 import dev.toolbox.feature.blescan.translate.translate
-import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -296,5 +296,5 @@ internal object FinderFormat {
     }
 
     /** 提示间隔按秒、一位小数：438 → 「0.4」。 */
-    fun seconds(millis: Int): String = String.format(Locale.ROOT, "%.1f", millis / 1000.0)
+    fun seconds(millis: Int): String = fixed(millis / 1000.0, 1)
 }

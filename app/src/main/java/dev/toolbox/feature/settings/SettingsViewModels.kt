@@ -9,12 +9,11 @@ import dev.toolbox.core.settings.ToolOptionStore
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.home.HomeTiles
 import dev.toolbox.feature.home.LiveReadings
 import dev.toolbox.feature.home.LiveTile
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** 设置页。选项改了立即生效、立即存。 */
@@ -73,8 +72,7 @@ class HomeTilesViewModel(
         .stateInScreen(viewModelScope, HomeTiles.resolve(settings.preferences.value.homeTiles, available))
 
     val live: StateFlow<Map<LiveTile, Float>> = LiveReadings.of(available, sources, present)
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, emptyMap())
+        .stateInScreenWhenChanged(viewModelScope, emptyMap())
 
     fun choose(slot: Int, tile: LiveTile) = settings.update { prefs ->
         prefs.copy(homeTiles = HomeTiles.put(HomeTiles.resolve(prefs.homeTiles, available), slot, tile).map { it.name })

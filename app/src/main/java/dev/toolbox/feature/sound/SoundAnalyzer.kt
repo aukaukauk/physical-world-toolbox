@@ -54,7 +54,7 @@ data class SoundMeasurement(
  *   最小 / 最大取 LAF，平均是 LAeq。直流偏移、次声和低频轰鸣被 A 计权滤掉或大幅削弱，不会把读数抬高。
  * - 原始信号（不计权）上做：削波检测、数字静音检测、频谱（最近 4096 个有效采样的 FFT，每帧一次）。
  *
- * 有状态、不是线程安全的：同一时间只能在一个线程里调用 [process]（ViewModel 里在 Default 线程上串行调用）。
+ * 有状态、不是线程安全的：同一时间只能在一个线程里调用 [process]（ViewModel 里在收麦克风帧的那一条上，一帧接一帧地调）。
  * 统计（最小 / 平均 / 最大）从创建开始一直累计，对应「这次打开页面」。每帧只分配发布出去的那份结果
  * （结果对象和 28 个柱高），FFT 和滤波都复用缓冲。
  */
@@ -66,6 +66,14 @@ class SoundAnalyzer {
      */
     @Volatile
     var userCalibrationDb: Float = 0f
+
+    /**
+     * 要不要算频谱。频谱只给画面看，画面看不见的时候（锁屏、切到别的应用后接着录制）关掉，每帧少一次 FFT。
+     * 读数、统计和削波照算，采样也照收；关着的时候 [SoundMeasurement.spectrum] 给最后算出来的那一份，
+     * 再打开时下一帧就是新的。
+     */
+    @Volatile
+    var spectrumWanted: Boolean = true
 
     /**
      * 最近一次 [process] 那一帧的 A 计权采样平方和；数字静音的帧为 0。
@@ -111,6 +119,7 @@ class SoundAnalyzer {
     private var ringPos = 0
     private var ringFilled = 0
     private val fftInput = FloatArray(SoundMath.FFT_SIZE)
+    private var lastSpectrum = SpectrumBars.EMPTY
 
     /**
      * 加入一帧采样，返回这一帧之后的结果。帧长不限（麦克风每帧 20 ms）。
@@ -171,6 +180,7 @@ class SoundAnalyzer {
             // 数字静音：不给读数、不计入统计、频谱为空；声音回来时滤波和时间计权从头起步
             silentSamples = min(silentSamples + n, noSignalHoldSamples)
             restartWeighting()
+            lastSpectrum = SpectrumBars.EMPTY
             return measurement(
                 levelMeanSquare = Double.NaN,
                 clipping = clipping,
@@ -226,7 +236,8 @@ class SoundAnalyzer {
         lastFrameSumOfSquares = weightedSum
         lastFrameSamples = n
         pushToRing(samples)
-        return measurement(levelMeanSquare = e, clipping = clipping, spectrum = computeSpectrum(), noSignal = false)
+        if (spectrumWanted) lastSpectrum = computeSpectrum()
+        return measurement(levelMeanSquare = e, clipping = clipping, spectrum = lastSpectrum, noSignal = false)
     }
 
     /** 组装结果。[levelMeanSquare] 为 NaN 表示这一帧没有读数。 */
@@ -293,6 +304,7 @@ class SoundAnalyzer {
         restartWeighting()
         ringPos = 0
         ringFilled = 0
+        lastSpectrum = SpectrumBars.EMPTY
         samplesSinceClip = clipHoldSamples
         silentSamples = 0L
     }

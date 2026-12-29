@@ -274,6 +274,9 @@ data class CellSignalUiState(
 
     /** 页面现在画的那张卡。 */
     val shown: SimView get() = simView(this)
+
+    /** 去掉曲线的点和读数的时间。这两样每秒都变，剩下的几秒才变一次：页面的版式、数字、小区列表只看剩下的。 */
+    fun withoutCurve(): CellSignalUiState = copy(history = emptyList(), reading = reading?.copy(timestampNanos = 0L))
 }
 
 /** 数据实际走的网络：数据卡按信号本身判断的制式；另一张卡只有服务小区的制式。 */

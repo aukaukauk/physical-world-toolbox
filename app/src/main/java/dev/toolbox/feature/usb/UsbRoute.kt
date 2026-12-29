@@ -40,7 +40,7 @@ fun UsbRoute(nav: AppNavigator) {
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val terminal by vm.terminal.collectAsStateWhenSettled()
+    val terminal = vm.terminal.collectAsStateWhenSettled()
     val cameraGate = rememberPermissionGate(AppPermission.CAMERA)
     val session = rememberExternalCameraSession()
     val previewStatus by session.status.collectAsStateWithLifecycle()

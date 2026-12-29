@@ -3,7 +3,6 @@ package dev.toolbox.feature.gmeter
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.DisplayHysteresis
@@ -15,22 +14,21 @@ import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 
 /**
@@ -69,7 +67,7 @@ class GMeterViewModel(
         clock = SystemClock::elapsedRealtimeNanos,
     )
 
-    // 读数线程（Default）上串行复用，录制器会复制
+    // 传感器线程上串行复用，录制器会复制
     private val row = DoubleArray(GMeterRecording.COLUMNS.size)
 
     init {
@@ -91,17 +89,20 @@ class GMeterViewModel(
     private val samples = (source?.readings ?: emptyFlow())
         .onEach(::recordRow)
         .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.ACCELERATION, maxSize = 3) { it.values })
-        .flowOn(Dispatchers.Default)
-        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+        .shareInScreen(viewModelScope)
 
-    /** 小球的轨迹（g，x 右、y 上）：界面每个显示帧求值，在绘制阶段读。没有读数时为 null。 */
+    /**
+     * 小球的轨迹（g，x 右、y 上）：界面每个显示帧求值，在绘制阶段读。没有读数时为 null。
+     * 放着不动时不再发（[visibleMotion]），界面也就不重画。
+     */
     val ball: StateFlow<Trajectory<Pair<Float, Float>?>> =
-        samples.map { s -> s.state.map<FloatArray, Pair<Float, Float>?> { v -> ballOf(v) } }
-            .stateInScreen(viewModelScope, Trajectory.constant(null))
+        samples.map { s -> SmoothedFrame(s.state.map<FloatArray, Pair<Float, Float>?> { v -> ballOf(v) }, s.nanos) }
+            .visibleMotion(GMeterMath::pixelsBetween)
+            .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(null))
 
     val state: StateFlow<GMeterUiState> =
         samples.map { textOf(it.state.at(it.nanos)) }
-            .stateInScreen(viewModelScope, GMeterUiState(available = source != null, rangeG = rangeG))
+            .stateInScreenWhenChanged(viewModelScope, GMeterUiState(available = source != null, rangeG = rangeG))
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {

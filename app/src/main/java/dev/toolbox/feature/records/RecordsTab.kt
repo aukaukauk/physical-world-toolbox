@@ -25,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -203,8 +202,7 @@ private fun NewButton(onClick: () -> Unit) {
     ) {
         Row(
             Modifier
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.card)
+                .background(colors.card, ToolboxTheme.shapes.pill)
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -220,8 +218,7 @@ private fun NewButton(onClick: () -> Unit) {
 private fun RedDot(size: Dp) = Box(
     Modifier
         .size(size)
-        .clip(ToolboxTheme.shapes.pill)
-        .background(ToolboxTheme.colors.alert),
+        .background(ToolboxTheme.colors.alert, ToolboxTheme.shapes.pill),
 )
 
 /**
@@ -256,9 +253,9 @@ internal fun RecordListRow(
                 onLongClick = onLongClick.takeIf { item.selectable },
                 onClick = onClick,
             )
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
-            .border(2.5.dp, outline, ToolboxTheme.shapes.card)
+            .background(colors.card, ToolboxTheme.shapes.card)
+            // 没选中时描边是全透明的，干脆不挂：挂着的话每一行都要先画一张和行一样大的蒙版，打开、滑动列表时一行行现画
+            .then(if (outline.alpha > 0f) Modifier.border(2.5.dp, outline, ToolboxTheme.shapes.card) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { if (picked != null) selected = picked },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -364,8 +361,7 @@ internal fun ToolSwatch(category: Category?, size: Dp, icon: ImageVector = categ
     Box(
         Modifier
             .size(size)
-            .clip(ToolboxTheme.shapes.swatch)
-            .background(category?.color?.container ?: ToolboxTheme.colors.track),
+            .background(category?.color?.container ?: ToolboxTheme.colors.track, ToolboxTheme.shapes.swatch),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

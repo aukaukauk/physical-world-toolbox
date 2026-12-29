@@ -16,7 +16,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -76,8 +75,7 @@ fun KeyValueGrid(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
+            .background(colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -199,8 +197,7 @@ fun DataReadingPanel(
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.dataPanel)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.dataPanel)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -217,7 +214,7 @@ fun DataReadingPanel(
 @Composable
 private fun PanelValue(value: () -> String, unit: String?) {
     HeroReading(
-        value = value(),
+        value = value,
         unit = unit,
         style = ToolboxTheme.typography.readingLarge,
         unitStyle = ToolboxTheme.typography.unitMedium,
@@ -306,8 +303,7 @@ fun ChartCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

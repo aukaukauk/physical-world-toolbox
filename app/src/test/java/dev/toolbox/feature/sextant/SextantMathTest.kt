@@ -1,6 +1,7 @@
 package dev.toolbox.feature.sextant
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -186,5 +187,17 @@ class SextantMathTest {
         assertEquals("0.0", SextantMath.formatSigned(-0.04f))
         assertEquals("0.4", SextantMath.formatMagnitude(-0.4f))
         assertEquals("—", SextantMath.formatMagnitude(Float.NaN))
+    }
+
+    @Test
+    fun `the layout part of the state ignores the live altitude`() {
+        val a = SextantUiState(liveAltitude = 31.2f)
+        assertEquals(a.frame, a.copy(liveAltitude = -4.7f).frame)
+        assertTrue(a.frame.canRecord)
+        assertFalse(a.frame == a.copy(liveAltitude = null).frame)
+        // 记下的仰角算数：换了要重组
+        assertFalse(a.frame == a.copy(recorded = 31.2f).frame)
+        assertFalse(a.copy(recorded = 31.2f).frame == a.copy(recorded = 33f).frame)
+        assertFalse(a.frame == a.copy(target = SextantTarget.NOON_SUN).frame)
     }
 }

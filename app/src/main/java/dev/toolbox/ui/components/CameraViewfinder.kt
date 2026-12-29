@@ -16,21 +16,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.drawSmoothRoundRect
@@ -59,6 +62,8 @@ sealed interface ViewfinderOverlay {
  *   相机打开中）CameraPreview 自己盖着 [CameraViewfinderPlaceholder]，看起来是同一个取景框，不会闪。
  * - [overlay] 画在预览上面：十字或取样圈。
  * - [label] 左上角的小字，只写需要说明的状态（例如「已锁定」「预览已关闭」）；平常不写，画面本身就说明了。11 / 700，onViewfinder 色（4.6:1）。
+ * - [outside] 取景框外面的颜色，一般就是主读数区的底色，外面是一整块纯色时都要给：相机画面每秒换几十次，按平滑圆角裁
+ *   每次都要在 CPU 上重画一张蒙版；给了就改成画完用这个颜色把四个角盖圆（[SmoothCornerCovers]），看起来一样。不给时照旧裁。
  * - 读屏把整个取景框当一个元素，念 [contentDescription]（给 null 就念 [label]）。
  */
 @Composable
@@ -68,17 +73,30 @@ fun CameraViewfinder(
     label: String? = null,
     overlay: ViewfinderOverlay = ViewfinderOverlay.None,
     contentDescription: String? = null,
+    outside: Color = Color.Unspecified,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val colors = ToolboxTheme.colors
     val description = contentDescription ?: label
     val shape = ToolboxTheme.shapes.viewfinder
+    val covers = remember { SmoothCornerCovers() }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
-            .drawBehind { drawInsetBackdrop(shape, colors.viewfinder) }
+            .then(
+                if (outside.isSpecified) {
+                    Modifier
+                        .drawWithContent {
+                            drawContent()
+                            covers.draw(this, shape, outside)
+                        }
+                        .clipToBounds()
+                } else {
+                    Modifier.clip(shape)
+                },
+            )
+            .insetBackdrop(shape, colors.viewfinder)
             .clearAndSetSemantics { if (description != null) this.contentDescription = description },
     ) {
         content()
@@ -90,7 +108,7 @@ fun CameraViewfinder(
                 drawLine(colors.onInk, Offset(center.x - half, center.y), Offset(center.x + half, center.y), w, StrokeCap.Round)
                 drawLine(colors.onInk, Offset(center.x, center.y - half), Offset(center.x, center.y + half), w, StrokeCap.Round)
             }
-            is ViewfinderOverlay.SampleRing -> Canvas(Modifier.matchParentSize()) {
+            is ViewfinderOverlay.SampleRing -> LiveCanvas(Modifier.matchParentSize()) {
                 val r = 28.dp.toPx()
                 val border = 4.dp.toPx()
                 drawCircle(overlay.color(), radius = r - border, center = center)
@@ -135,10 +153,10 @@ fun BoxScope.ViewfinderBadge(text: String?) {
  * 相机画面再按同样的覆盖率盖上去，结果这些像素里留着一部分深色底，四个角上看着是一圈 1 px 的黑边。
  * 底色收进去以后弧线上没有它，只剩画面直接和外面混合。没有画面时占位图铺满整个框，角上照样是深色。
  */
-private fun DrawScope.drawInsetBackdrop(shape: Shape, color: Color) {
+private fun Modifier.insetBackdrop(shape: Shape, color: Color): Modifier = drawWithCache {
     val inset = 1f
     val outline = shape.createOutline(Size(size.width - 2 * inset, size.height - 2 * inset), layoutDirection, this)
-    translate(inset, inset) { drawOutline(outline, color) }
+    onDrawBehind { translate(inset, inset) { drawOutline(outline, color) } }
 }
 
 /**

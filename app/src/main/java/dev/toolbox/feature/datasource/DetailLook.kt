@@ -31,12 +31,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -72,10 +72,12 @@ import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.sideways
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.setFrom
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 /*
  * 数据源详情页的样子，所有数据源共用，从上到下：
@@ -115,7 +117,10 @@ internal class SourceChart(val buffer: TimeSeriesBuffer, val hold: ChartHold, wi
     }
 }
 
-/** 收集历史快照，前 [lineCount] 个分量各是一条线。页面不可见时停；手指按着图表时不写，画面停住。 */
+/**
+ * 收集历史快照，前 [lineCount] 个分量各是一条线。页面不可见时停；手指按着图表时不写，画面停住，松手后补上最新的一份
+ * （整屏都是同一个数时历史不再出新的，等不到下一份，见 [recordHeld]）。
+ */
 @Composable
 internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int): SourceChart {
     val wide = rememberSaveable { mutableStateOf(false) }
@@ -124,11 +129,16 @@ internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(history, chart, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            history.collect { snapshot ->
-                if (chart.hold.active) return@collect
+            var skipped: HistorySnapshot? = null
+            fun show(snapshot: HistorySnapshot) {
+                skipped = null
                 chart.shown = HistorySpan.entries.firstOrNull { it.windowNanos == snapshot.windowNanos } ?: HistorySpan.TEN_SECONDS
                 chart.buffer.setFrom(snapshot, axes)
             }
+            launch {
+                snapshotFlow { chart.hold.active }.collect { held -> if (!held) skipped?.let { show(it) } }
+            }
+            history.collect { snapshot -> if (chart.hold.active) skipped = snapshot else show(snapshot) }
         }
     }
     return chart
@@ -181,7 +191,7 @@ internal fun referenceRow(text: String) = InfoSheetRow(stringResource(R.string.u
 /**
  * 彩色主区：左边大读数和单位，右边半透明圆底上的小仪表。
  *
- * @param value 已格式化的读数，没有读数时是「—」。传函数：读数来了只重组这一块。
+ * @param value 已格式化的读数，没有读数时是「—」。读数来了只更新那几个字，这一块不重组。
  * @param gaugeValues 小仪表用的原始数组，在绘制阶段读。
  */
 @Composable
@@ -193,21 +203,25 @@ internal fun HeadPanel(
     unit: String?,
     gaugeValues: () -> FloatArray?,
 ) {
-    val text = value()
-    val spoken = if (unit == null) stringResource(R.string.datasource_head_plain, title, text) else stringResource(R.string.datasource_head, title, text, unit)
+    val resources = LocalResources.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 116.dp)
-            .clip(ToolboxTheme.shapes.panel)
-            .background(category.color.container)
+            .background(category.color.container, ToolboxTheme.shapes.panel)
             .padding(start = 26.dp, end = 22.dp, top = 20.dp, bottom = 20.dp)
-            .clearAndSetSemantics { contentDescription = spoken },
+            .spoken {
+                if (unit == null) {
+                    resources.getString(R.string.datasource_head_plain, title, value())
+                } else {
+                    resources.getString(R.string.datasource_head, title, value(), unit)
+                }
+            },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HeroReading(
-            value = text,
+            value = value,
             unit = unit,
             modifier = Modifier.weight(1f),
             style = ToolboxTheme.typography.readingLarge,
@@ -215,7 +229,7 @@ internal fun HeadPanel(
             // 主区有最小高度，数字缩小时不会变矮；缩小的数字仍在竖直正中
             keepHeight = false,
         )
-        LiveGauge(gauge, gaugeValues, disc = ToolboxTheme.colors.card.copy(alpha = 0.5f), modifier = Modifier.size(76.dp))
+        LiveGauge(gauge, gaugeValues, disc = ToolboxTheme.colors.card.copy(alpha = 0.5f), modifier = Modifier.size(HEAD_GAUGE_DP.dp))
     }
 }
 
@@ -231,8 +245,7 @@ internal fun PartCards(parts: List<PartValue>) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(ToolboxTheme.colors.card)
+                    .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
                     .padding(12.dp)
                     .semantics(mergeDescendants = true) { },
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -241,15 +254,11 @@ internal fun PartCards(parts: List<PartValue>) {
                     if (part.line != null) ChartLineSwatch(part.line)
                     Text(part.name, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary, maxLines = 1)
                 }
-                PartNumber(part.value)
+                NumericText(part.value, style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
             }
         }
     }
 }
-
-@Composable
-private fun PartNumber(value: () -> String) =
-    NumericText(value(), style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
 
 /** 图表卡片，下面分开放「10 秒 / 1 分钟 / 10 分钟」。点图表开横屏大图，按住看某一刻。 */
 @Composable
@@ -264,8 +273,7 @@ internal fun ChartSection(
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.panel)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.panel)
             .padding(start = 16.dp, end = 18.dp, top = 18.dp, bottom = 16.dp),
     ) {
         ReadingChart(
@@ -391,8 +399,7 @@ internal fun WideFrame(visible: Boolean, onClose: () -> Unit, title: String, con
                     Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(ToolboxTheme.shapes.panel)
-                        .background(colors.card)
+                        .background(colors.card, ToolboxTheme.shapes.panel)
                         .padding(start = 14.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
                 ) { chart() }
             }
@@ -407,8 +414,7 @@ internal fun FactCard(facts: List<Pair<String, String>>, modifier: Modifier = Mo
     Column(
         modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
             .padding(horizontal = 18.dp, vertical = 8.dp),
     ) {
         facts.forEach { (name, value) ->

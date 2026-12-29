@@ -110,9 +110,10 @@ enum class SensorKind(@StringRes val label: Int) {
 object SensorListing {
 
     private val WAKE_MARK = Regex("""[\s_\-(\[]*(non[\s_\-]?)?wake[\s_\-]?up[\s_\-)\]]*""", RegexOption.IGNORE_CASE)
+    private val SPACES = Regex("""\s+""")
 
     /** 去掉名称里的唤醒字样，用来判断两个实例是不是同一个传感器的两个版本。 */
-    fun baseName(name: String): String = name.replace(WAKE_MARK, " ").trim().replace(Regex("""\s+"""), " ")
+    fun baseName(name: String): String = name.replace(WAKE_MARK, " ").trim().replace(SPACES, " ")
 
     /**
      * 每个原始传感器自己的键（不合并），顺序和 [raw] 一致。

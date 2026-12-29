@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -389,8 +388,7 @@ private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActi
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(ToolboxTheme.colors.card)
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
             .padding(start = FieldPadding, end = 10.dp, top = 8.dp, bottom = 8.dp),
     ) {
         AnimatedVisibility(visible = wifi, enter = motion.expandEnter(), exit = motion.collapseExit()) {
@@ -457,8 +455,7 @@ private fun CodeField(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.card)
+                    .background(colors.card, ToolboxTheme.shapes.card)
                     .heightIn(min = 52.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {

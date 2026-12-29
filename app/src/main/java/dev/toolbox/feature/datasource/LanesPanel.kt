@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -29,20 +25,25 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.SeriesPainter
 import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.laneTrace
+import dev.toolbox.ui.components.drawLane
+import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
  * 一个分量一行（厂商私有的原始数组、方向、事件）：左边是第几个（知道含义的写含义），中间是最近 10 秒的走势、末端一个圆点，
  * 右边是现在的值。各行的纵轴各按自己的大小来，行与行之间不能比高低。
  *
- * @param values 最近一条读数；还没有时传空的，写一行「等待读数」。
+ * @param values 最近一条读数；还没有时传空的，写一行「等待读数」。各行的数字自己去读，读数来了只更新变了的那几个。
  */
 @Composable
 internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings: List<Int>, minSpan: Float, buffer: TimeSeriesBuffer, waitingText: String) {
-    val now = values()
+    val count by rememberStructure(values) { values().size }
+    val missing = stringResource(R.string.value_missing)
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val named = meanings.isNotEmpty()
@@ -50,18 +51,17 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
         Modifier
             .fillMaxWidth()
             .heightIn(min = 116.dp)
-            .clip(ToolboxTheme.shapes.panel)
-            .background(category.color.container)
+            .background(category.color.container, ToolboxTheme.shapes.panel)
             .padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        if (now.isEmpty()) {
+        if (count == 0) {
             Text(waitingText, Modifier.padding(vertical = 34.dp), style = typography.segment, color = category.color.onContainerSecondary)
         }
-        for (lane in 0 until minOf(now.size, SensorLayouts.MAX_LANES)) {
+        for (lane in 0 until minOf(count, SensorLayouts.MAX_LANES)) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = if (now.size > 6) 52.dp else 62.dp)
+                    .heightIn(min = if (count > 6) 52.dp else 62.dp)
                     .semantics(mergeDescendants = true) { },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -75,7 +75,7 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
                 )
                 LaneTrace(buffer, lane, minSpan, Modifier.weight(1f).height(44.dp), hole = category.color.container)
                 NumericText(
-                    DetailFormat.smart(now[lane]) ?: stringResource(R.string.value_missing),
+                    { values().getOrNull(lane)?.let(DetailFormat::smart) ?: missing },
                     Modifier
                         .width(96.dp)
                         .padding(start = 12.dp),
@@ -92,16 +92,16 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
 private fun LaneTrace(buffer: TimeSeriesBuffer, lane: Int, minSpan: Float, modifier: Modifier, hole: Color) {
     val ink = ToolboxTheme.colors.ink
     val white = ToolboxTheme.colors.card
-    val path = remember { Path() }
+    val series = remember { SeriesPainter() }
+    val line = ChartLine(ink, 2.4.dp)
     Spacer(
-        modifier.drawWithCache {
-            val stroke = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        modifier.liveDrawWithCache {
             val dot = 6.dp.toPx()
             val margin = dot + 2.dp.toPx()
             onDrawBehind {
-                val end = laneTrace(path, buffer, lane, WINDOW_MILLIS, right = size.width - margin, top = margin, bottom = size.height - margin, minSpan = minSpan)
-                    ?: return@onDrawBehind
-                drawPath(path, ink, style = stroke)
+                val end = drawLane(
+                    series, buffer, lane, line, WINDOW_MILLIS, right = size.width - margin, top = margin, bottom = size.height - margin, minSpan = minSpan,
+                ) ?: return@onDrawBehind
                 val at = Offset(size.width - margin, end)
                 drawCircle(hole, margin, at)
                 drawCircle(white, dot, at)

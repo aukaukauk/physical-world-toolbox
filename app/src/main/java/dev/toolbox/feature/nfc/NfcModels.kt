@@ -17,6 +17,7 @@ import dev.toolbox.core.nfc.SignatureCheck
 import dev.toolbox.core.nfc.TYPE2_PAGE_BYTES
 import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.ULTRALIGHT_C_KEY_PAGES
+import dev.toolbox.core.nfc.appendHexByte
 import dev.toolbox.core.nfc.pageRole
 import dev.toolbox.core.nfc.decode
 import dev.toolbox.core.nfc.encodeNdefMessage
@@ -372,9 +373,12 @@ private fun ByteArray.utf8OrNull(): String? = try {
 private fun String.clip(max: Int = TEXT_PREVIEW_CHARS): String = if (length <= max) this else take(max) + "…"
 
 /** 十六进制字节，空格分隔；超过 [max] 字节时截断并以「…」结尾。空数组返回空串。 */
-fun hexPreview(bytes: ByteArray, max: Int = HEX_PREVIEW_BYTES): String {
-    val shown = bytes.take(max).joinToString(" ") { "%02X".format(Locale.ROOT, it.toInt() and 0xff) }
-    return if (bytes.size > max) "$shown …" else shown
+fun hexPreview(bytes: ByteArray, max: Int = HEX_PREVIEW_BYTES): String = buildString {
+    for (i in 0 until minOf(max, bytes.size)) {
+        if (i > 0) append(' ')
+        appendHexByte(bytes[i])
+    }
+    if (bytes.size > max) append(" …")
 }
 
 private val SCHEME_ONLY = listOf("tel:", "mailto:", "sms:", "smsto:", "geo:", "market:", "urn:", "sip:", "sips:")
@@ -732,7 +736,7 @@ fun dumpRestIndentEm(rolePrefix: Float, pagePrefix: Float, fontSize: Float, widt
 }
 
 /** 页号写成两位十六进制。 */
-fun pageHex(page: Int): String = "%02X".format(Locale.ROOT, page)
+fun pageHex(page: Int): String = Integer.toHexString(page).uppercase(Locale.ROOT).padStart(2, '0')
 
 private fun asciiOf(bytes: ByteArray): String = buildString {
     for (b in bytes) {

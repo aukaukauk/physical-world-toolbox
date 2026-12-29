@@ -1,6 +1,6 @@
 package dev.toolbox.ui.components
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -55,7 +55,7 @@ internal fun tickText(value: Float, step: Float): String {
         scaled *= 10
         decimals++
     }
-    val digits = String.format(Locale.ROOT, "%.${decimals}f", abs(v))
+    val digits = fixed(abs(v), decimals)
     val zero = digits.all { it == '0' || it == '.' }
     return (if (v < 0 && !zero) "\u2212" else "") + digits + if (thousands && !zero) "k" else ""
 }

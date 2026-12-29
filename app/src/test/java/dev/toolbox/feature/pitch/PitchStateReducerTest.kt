@@ -68,6 +68,29 @@ class PitchStateReducerTest {
         assertFalse(s.hasData)
     }
 
+    /** 安静时每 20 ms 也有一份新的分析结果；拼出来的状态得一样，页面才不用跟着醒。 */
+    @Test
+    fun `quiet frames give equal states`() {
+        val history = PitchHistory()
+        val tracker = PitchTracker()
+        val r = PitchStateReducer()
+        val quiet = PitchFrame(PitchFrameStatus.QUIET, null, null, 0.02)
+        val states = List(100) { r.on(tracker.update(quiet), history = history.update(quiet)) }
+        assertEquals(1, states.distinct().size)
+        assertEquals(PitchStatus.QUIET, states.first().status)
+        assertFalse(states.first().hasData)
+    }
+
+    @Test
+    fun `a curve can be cleared before there are stats`() {
+        val history = PitchHistory()
+        val frame = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.95f, 0.02)
+        val s = PitchStateReducer().on(null, history = history.update(frame))
+        assertNull(s.stats)
+        assertTrue(s.traced)
+        assertTrue(s.hasData)
+    }
+
     @Test
     fun `a held reading alone can be cleared, a live one cannot`() {
         assertTrue(PitchUiState(reading = reading, paused = true).hasData)

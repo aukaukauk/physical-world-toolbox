@@ -3,7 +3,6 @@ package dev.toolbox.feature.soundgen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -22,11 +21,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -47,8 +44,13 @@ import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LineMesh
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
+import dev.toolbox.ui.components.ShownReading
+import dev.toolbox.ui.components.rememberLiveReading
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberLoopProgress
@@ -118,20 +120,26 @@ internal fun SoundPanel(
 private val PanelHeight = 202.dp
 private const val HZ_FIELD = "hz"
 
-/** 扫频的读数：没在放时写起点 20 Hz；开始、停下时淡出淡入，扫的时候直接换。 */
+/**
+ * 扫频的读数：没在放时写起点 20 Hz；开始、停下时淡出淡入，扫的时候直接换。
+ *
+ * 数字每秒变几十次，由写数字的控件自己读；这里只有开始、停下和换单位时才重组。
+ * 单位要等重组才换，在那之前不收新单位的数字，免得有一帧写成「1.0 Hz」。
+ */
 @Composable
 private fun SweepReading(sweepNow: () -> SweepNow?) {
-    val now = sweepNow()
-    val swap = rememberValueSwap(now != null, now ?: SweepStart)
+    val unit = rememberStructure(sweepNow) { sweepNow()?.unit }.value
+    val number = rememberLiveReading(null) { sweepNow()?.takeIf { it.unit == unit }?.value }
+    val swap = rememberValueSwap(unit != null, if (unit != null) ShownReading(number.text, unit) else SweepStart)
     HeroReading(
-        value = swap.shown.value,
+        value = swap.shown.text,
         unit = swap.shown.unit,
         style = ToolboxTheme.typography.readingPanelCompact,
         modifier = Modifier.graphicsLayer { alpha = swap.alpha() },
     )
 }
 
-private val SweepStart = SweepMath.reading(SweepMath.SWEEP_LOW_HZ).let { SweepNow(it.first, it.second) }
+private val SweepStart = SweepMath.reading(SweepMath.SWEEP_LOW_HZ).let { (value, unit) -> ShownReading({ value }, unit) }
 
 /**
  * 波形示意（[SoundPicture]），ink 色 3 dp 线，读屏跳过。
@@ -140,7 +148,7 @@ private val SweepStart = SweepMath.reading(SweepMath.SWEEP_LOW_HZ).let { SweepNo
  * - 扫频在放的时候，扫过的一段是深的，没扫到的是淡的；停下时整条变回深的。
  * - 换波形、换档时从旧的形状变到新的；换到噪声时顶边往上长，占满整块。
  *
- * 位移、扫频的位置只在绘制阶段读。
+ * 位移、扫频的位置只在绘制阶段读，变了只重画这一块。
  */
 @Composable
 private fun WavePicture(state: SoundGenUiState, sweepProgress: () -> Float, modifier: Modifier) {
@@ -160,42 +168,55 @@ private fun WavePicture(state: SoundGenUiState, sweepProgress: () -> Float, modi
         if (state.playing && state.mode == SoundMode.SWEEP) 1f else 0f, motion.stateChange(), label = "soundgen-sweeping",
     )
     val lastSweep = remember { FloatArray(1) }
-    val path = remember { Path() }
-    // 线型每帧都一样，按像素宽记住，不在绘制里每帧新建
+    // 每个点的高低，每次画的时候重填
+    val levels = remember { FloatArray(STEPS + 1) }
+    val mesh = remember { LineMesh() }
     val strokePx = with(LocalDensity.current) { 3.dp.toPx() }
-    val line = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     // 读数占的高度：数字一行（行高 1）加间距
     val readingHeight = with(LocalDensity.current) { ToolboxTheme.typography.readingPanelCompact.fontSize.toPx() + 14.dp.toPx() }
-    Canvas(modifier.clearAndSetSemantics { }) {
-        val top = readingHeight * (1 - full) + line.width
-        val amplitude = (size.height - line.width - top) / 2
-        if (amplitude <= 0f) return@Canvas
+    LiveCanvas(modifier.clearAndSetSemantics { }) {
+        val top = readingHeight * (1 - full) + strokePx
+        val amplitude = (size.height - strokePx - top) / 2
+        if (amplitude <= 0f) return@LiveCanvas
         val mid = top + amplitude
         val shift = (startShift + (progress?.value ?: 0f) * SoundPicture.SHIFT_CYCLE) % SoundPicture.SHIFT_CYCLE
         lastShift[0] = shift
-        path.reset()
-        for (i in 0..STEPS) {
-            val x = i.toDouble() / STEPS
-            var level = 0f
-            for (k in weights.indices) {
-                val weight = weights[k].value
-                if (weight != 0f) level += weight * SoundPicture.entries[k].level(x, shift).toFloat()
-            }
-            val px = size.width * x.toFloat()
-            val y = mid - amplitude * level
-            if (i == 0) path.moveTo(px, y) else path.lineTo(px, y)
+        levels.fill(0f)
+        for (k in weights.indices) {
+            val weight = weights[k].value
+            if (weight == 0f) continue
+            val shape = SoundPicture.entries[k]
+            for (i in 0..STEPS) levels[i] += weight * shape.level(i.toDouble() / STEPS, shift).toFloat()
         }
+        // 左右往外多留一个线宽，两头的圆头不被切掉
+        val end = size.width + strokePx
         if (sweeping == 0f) {
-            drawPath(path, ink, style = line)
+            drawWave(mesh, levels, mid, amplitude, ink, strokePx, -strokePx, end)
         } else {
             sweepProgress().let { if (it >= 0f) lastSweep[0] = it }
-            // 裁切往外多留一个线宽，两头的圆头不被切掉
-            val cut = if (lastSweep[0] >= 1f) size.width + line.width else size.width * lastSweep[0]
-            clipRect(left = cut, top = 0f, right = size.width + line.width, bottom = size.height) {
-                drawPath(path, ink, alpha = 1f - (1f - AHEAD_ALPHA) * sweeping, style = line)
-            }
-            clipRect(left = -line.width, top = 0f, right = cut, bottom = size.height) { drawPath(path, ink, style = line) }
+            val cut = if (lastSweep[0] >= 1f) end else size.width * lastSweep[0]
+            val ahead = ink.copy(alpha = ink.alpha * (1f - (1f - AHEAD_ALPHA) * sweeping))
+            drawWave(mesh, levels, mid, amplitude, ahead, strokePx, cut, end)
+            drawWave(mesh, levels, mid, amplitude, ink, strokePx, -strokePx, cut)
         }
+    }
+}
+
+/** 按 [levels]（[STEPS] 等分，−1..1）画波形，只画横坐标在 [left]..[right] 之间的一段。 */
+private fun DrawScope.drawWave(
+    mesh: LineMesh,
+    levels: FloatArray,
+    mid: Float,
+    amplitude: Float,
+    color: Color,
+    width: Float,
+    left: Float,
+    right: Float,
+) = mesh.draw(this, color, width, left, right) {
+    for (i in levels.indices) {
+        val px = size.width * (i.toDouble() / STEPS).toFloat()
+        val py = mid - amplitude * levels[i]
+        if (i == 0) moveTo(px, py) else lineTo(px, py)
     }
 }
 
@@ -207,7 +228,7 @@ private const val AHEAD_ALPHA = 0.26f
 
 /**
  * 音名刻度：一格一个半音，左右拖或甩，中间的针指着现在的频率，松手停在整半音上。长线是没有升降号的音，下面写着音名。
- * 直接输入的频率不在整半音上时，针就停在两格之间。位置只在绘制阶段读，拖的时候不重组。
+ * 直接输入的频率不在整半音上时，针就停在两格之间。位置只在绘制阶段读，拖的时候不重组，只重画刻度这一条。
  */
 @Composable
 internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = Modifier) {
@@ -236,7 +257,7 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
     }
     val description = stringResource(R.string.soundgen_ruler)
     val note = ToneMath.nearestNote(hz)?.label.orEmpty()
-    Canvas(
+    LiveCanvas(
         modifier
             .fillMaxWidth()
             .height(RulerHeight)
@@ -250,6 +271,8 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
                     true
                 }
             },
+        // 两头的音名有一半在外面
+        bleed = 24.dp,
     ) {
         val half = size.width / 2 / gapPx
         val first = ceil(maxOf(position - half, LOWEST)).toInt()

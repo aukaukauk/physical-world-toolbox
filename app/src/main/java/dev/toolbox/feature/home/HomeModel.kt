@@ -7,12 +7,12 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.datasource.SourceFormat
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -142,7 +142,7 @@ data class HomeUiState(
 )
 
 /**
- * 首页的实时读数，每帧最多更新一次。和 [HomeUiState] 分开，读数变化时只有用到它的几小块重组。
+ * 首页的实时读数，每秒最多更新 10 次。和 [HomeUiState] 分开，读数变化时只有写数字、画仪表的那几处跟着动。
  *
  * @property tiles 「工具」页签三格常用读数，还没有读数的不在里面。
  * @property sources 「数据源」页签各格的原始数组（麦克风是 dBFS，Wi-Fi、蜂窝是 dBm），还没有读数的不在里面。
@@ -152,7 +152,7 @@ data class HomeLive(
     val sources: Map<SourceKey, FloatArray> = emptyMap(),
 )
 
-/** 首页读数的文字格式。纯函数，单元测试覆盖。分类页的深色实时卡也用它，两处显示同样的数字。 */
+/** 首页读数的文字格式。纯函数，单元测试覆盖。设置里挑读数的那一页也用它，两处显示同样的数字。 */
 object HomeFormat {
 
     /** 照度：原型照度计的写法，1 万以上写成「12.3k」，以下取整。 */
@@ -164,7 +164,7 @@ object HomeFormat {
      * 同一个倾角在首页和水平仪上显示同样的数字。
      */
     fun tilt(degrees: Float): String =
-        String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
+        "${fixed(abs((degrees * 10f).roundToInt()) / 10f, 1)}°"
 
     /** 方向角：取整，360° 写成 0°。和指南针页的写法一致。 */
     fun heading(degrees: Float): String = "${AngleMath.normalize(degrees).roundToInt() % 360}°"
@@ -193,6 +193,10 @@ object HomeFormat {
         LiveTile.BATTERY_LEVEL -> R.string.unit_percent
         LiveTile.BATTERY_TEMPERATURE -> R.string.unit_celsius
     }
+
+    /** 两个读数写出来是不是一个样：数字和下面那一行都不变。 */
+    fun looksSame(tile: LiveTile, a: Float, b: Float): Boolean =
+        liveNumber(tile, a) == liveNumber(tile, b) && liveCaption(tile, a) == liveCaption(tile, b)
 
     /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。和指南针页共用 [HeadingMath.octant]。 */
     @StringRes

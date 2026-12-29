@@ -11,9 +11,11 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,6 +57,7 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -63,7 +67,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 @Composable
 fun GpsRoute(nav: AppNavigator) {
     val vm = appViewModel { GpsViewModel(it.sources.gnssStatus, it.sources.location, options = it.options.of(ToolId.GPS)) }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val context = LocalContext.current
@@ -83,6 +87,35 @@ fun GpsRoute(nav: AppNavigator) {
     )
 }
 
+/** [GpsUiState] 里决定版式的部分。每次定位都变的读数不在里面，由写数字的控件自己读。 */
+private data class GpsFrame(
+    val gnssPresent: Boolean,
+    val format: CoordinateFormat,
+    val held: Boolean,
+    val copied: Boolean,
+    val located: Boolean,
+    /** 坐标换算得出来，可以复制。UTM 覆盖不到南北极。 */
+    val copyable: Boolean,
+    /** Android 14 以前系统换算不出海平面高，只有椭球高。 */
+    val onlyEllipsoid: Boolean,
+    val lost: Boolean,
+) {
+    companion object {
+        fun of(state: GpsUiState) = GpsFrame(
+            gnssPresent = state.gnssPresent,
+            format = state.format,
+            held = state.held,
+            copied = state.copied,
+            located = state.fix != null,
+            copyable = state.clipboardText() != null,
+            onlyEllipsoid = state.fix != null && state.fix.mslAltitudeMeters == null && state.fix.altitudeMeters != null,
+            lost = state.lost && !state.held,
+        )
+    }
+}
+
+private fun GpsUiState.clipboardText(): String? = fix?.let { CoordinateMath.clipboardText(it.latitude, it.longitude, format) }
+
 /**
  * GPS 页面（无状态）。
  *
@@ -90,7 +123,7 @@ fun GpsRoute(nav: AppNavigator) {
  */
 @Composable
 fun GpsScreen(
-    state: GpsUiState,
+    state: State<GpsUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -102,7 +135,8 @@ fun GpsScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
-    val ready = state.gnssPresent && permission.isReady
+    val frame by rememberStructure(state) { GpsFrame.of(state.value) }
+    val ready = frame.gnssPresent && permission.isReady
     ToolScaffold(
         title = stringResource(R.string.tool_gps),
         onBack = onBack,
@@ -111,22 +145,21 @@ fun GpsScreen(
         infoContentDescription = stringResource(R.string.gps_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            val copyText = state.fix?.takeIf { ready }?.let { CoordinateMath.clipboardText(it.latitude, it.longitude, state.format) }
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.copied) R.string.gps_copied else R.string.gps_copy),
-                        onClick = { copyText?.let(onCopy) },
+                        text = stringResource(if (frame.copied) R.string.gps_copied else R.string.gps_copy),
+                        onClick = { state.value.clipboardText()?.let(onCopy) },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = copyText != null,
-                        textKey = state.copied,
+                        enabled = ready && frame.copyable,
+                        textKey = frame.copied,
                     )
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(if (state.held) R.string.gps_unlock else R.string.gps_lock),
+                        text = stringResource(if (frame.held) R.string.gps_unlock else R.string.gps_lock),
                         onClick = onToggleHold,
-                        enabled = ready && (state.held || state.fix != null),
+                        enabled = ready && (frame.held || frame.located),
                     )
                 },
             )
@@ -151,7 +184,7 @@ fun GpsScreen(
         // 没有硬件 / 权限提示 / 坐标之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的定位不触发。
         // 权限提示带着当时的权限状态，退场的那一份照旧画退场前的样子
         val panel = when {
-            !state.gnssPresent -> GpsPanel.NO_GNSS
+            !frame.gnssPresent -> GpsPanel.NO_GNSS
             !permission.isReady -> GpsPanel.PROMPT
             else -> GpsPanel.COORDINATES
         }
@@ -179,10 +212,10 @@ fun GpsScreen(
                             stringResource(R.string.gps_format_dms),
                             stringResource(R.string.gps_format_utm),
                         ),
-                        selectedIndex = state.format.ordinal,
+                        selectedIndex = frame.format.ordinal,
                         onSelect = { onSelectFormat(CoordinateFormat.entries[it]) },
                     )
-                    GpsReadings(state, ready, onSkyView)
+                    GpsReadings(state, frame, ready, onSkyView)
                 }
             }
         }
@@ -193,70 +226,83 @@ fun GpsScreen(
  * 坐标以外的读数，两格一排，常看的在前。还没定位时先空着，等久了写「—」，定位成功后一起出现。
  */
 @Composable
-private fun GpsReadings(state: GpsUiState, ready: Boolean, onSkyView: () -> Unit) {
-    val fix = state.fix.takeIf { ready }
+private fun GpsReadings(state: State<GpsUiState>, frame: GpsFrame, ready: Boolean, onSkyView: () -> Unit) {
+    val resources = LocalResources.current
     val meters = stringResource(R.string.gps_unit_meters)
     val speedUnit = stringResource(R.string.gps_unit_kmh)
-    val plusMinus: @Composable (String?) -> String? = { it?.let { v -> stringResource(R.string.gps_plus_minus, v) } }
-    // Android 14 以前系统换算不出海平面高，只有椭球高：照实写椭球高，下面不再重复
-    val onlyEllipsoid = fix != null && fix.mslAltitudeMeters == null && fix.altitudeMeters != null
-    val lost = fix != null && state.lost && !state.held
-    val moving = fix != null && (fix.speedMetersPerSecond ?: 0f) >= GpsFormat.MOVING_METERS_PER_SECOND
-    // 定位以后写参与定位的颗数；报告 0 颗参与（模拟器、部分芯片不标记）或还没定位时写看得见的颗数
-    val satellites = (state.usedSatellites?.takeIf { fix != null && it > 0 } ?: state.visibleSatellites)?.takeIf { ready }
+    // 只有椭球高时照实写椭球高，下面不再重复
+    val onlyEllipsoid = frame.onlyEllipsoid && ready
     val tiles = buildList<@Composable () -> Unit> {
         add {
             ReadingTile(
                 label = stringResource(R.string.gps_accuracy),
-                value = plusMinus(fix?.accuracyMeters?.let(GpsFormat::accuracy)),
+                value = { state.fix(ready)?.accuracyMeters?.let(GpsFormat::accuracy)?.let { resources.getString(R.string.gps_plus_minus, it) } },
                 unit = meters,
-                sentence = if (lost) stringResource(R.string.gps_lost) else null,
+                sentence = if (ready && frame.lost) stringResource(R.string.gps_lost) else null,
             )
         }
         add {
             ReadingTile(
                 label = stringResource(if (onlyEllipsoid) R.string.gps_altitude_ellipsoid else R.string.gps_altitude),
-                value = (fix?.mslAltitudeMeters ?: fix?.altitudeMeters)?.let(GpsFormat::altitude),
+                value = { state.fix(ready)?.let { it.mslAltitudeMeters ?: it.altitudeMeters }?.let(GpsFormat::altitude) },
                 unit = meters,
             )
         }
-        add { ReadingTile(stringResource(R.string.gps_speed), fix?.speedMetersPerSecond?.let(GpsFormat::kmh), speedUnit) }
+        add { ReadingTile(stringResource(R.string.gps_speed), { state.fix(ready)?.speedMetersPerSecond?.let(GpsFormat::kmh) }, speedUnit) }
         add {
             ReadingTile(
                 label = stringResource(R.string.gps_satellites),
-                value = satellites?.toString(),
+                // 定位以后写参与定位的颗数；报告 0 颗参与（模拟器、部分芯片不标记）或还没定位时写看得见的颗数
+                value = {
+                    val s = state.value
+                    (s.usedSatellites?.takeIf { s.fix != null && it > 0 } ?: s.visibleSatellites)?.takeIf { ready }?.toString()
+                },
                 unit = null,
                 onClick = onSkyView,
             )
         }
         add {
+            // 慢到分不清是走动还是误差时，方向没有意义，不写朝哪边
+            val octant by rememberStructure(state, ready) {
+                state.fix(ready)?.takeIf { (it.speedMetersPerSecond ?: 0f) >= GpsFormat.MOVING_METERS_PER_SECOND }
+                    ?.bearingDegrees?.let(GpsFormat::octant)
+            }
             ReadingTile(
                 label = stringResource(R.string.gps_bearing),
                 // 方向是运动方向，速度恰为 0 时有的接收机仍给一个 0°，不显示
-                value = fix?.bearingDegrees?.takeIf { fix.speedMetersPerSecond != 0f }?.let(GpsFormat::bearing),
-                // 慢到分不清是走动还是误差时，方向没有意义，不写朝哪边
-                unit = fix?.bearingDegrees?.takeIf { moving }?.let(GpsFormat::octant)?.let { stringArrayResource(R.array.gps_headings)[it] },
+                value = { state.fix(ready)?.takeIf { it.speedMetersPerSecond != 0f }?.bearingDegrees?.let(GpsFormat::bearing) },
+                unit = octant?.let { stringArrayResource(R.array.gps_headings)[it] },
             )
         }
         if (!onlyEllipsoid) {
-            add { ReadingTile(stringResource(R.string.gps_altitude_ellipsoid), fix?.altitudeMeters?.let(GpsFormat::altitude), meters) }
-        }
-        add {
-            val vertical = fix?.mslAltitudeAccuracyMeters?.takeIf { fix.mslAltitudeMeters != null } ?: fix?.verticalAccuracyMeters
-            ReadingTile(stringResource(R.string.gps_altitude_accuracy), plusMinus(vertical?.let(GpsFormat::accuracy)), meters)
+            add { ReadingTile(stringResource(R.string.gps_altitude_ellipsoid), { state.fix(ready)?.altitudeMeters?.let(GpsFormat::altitude) }, meters) }
         }
         add {
             ReadingTile(
-                stringResource(R.string.gps_speed_accuracy),
-                plusMinus(fix?.speedAccuracyMetersPerSecond?.let(GpsFormat::kmh)),
-                speedUnit,
+                label = stringResource(R.string.gps_altitude_accuracy),
+                value = {
+                    state.fix(ready)
+                        ?.let { fix -> fix.mslAltitudeAccuracyMeters?.takeIf { fix.mslAltitudeMeters != null } ?: fix.verticalAccuracyMeters }
+                        ?.let(GpsFormat::accuracy)
+                        ?.let { resources.getString(R.string.gps_plus_minus, it) }
+                },
+                unit = meters,
             )
         }
-        add { ReadingTile(stringResource(R.string.gps_time_utc), fix?.timeMillis?.let(GpsFormat::utcTime), unit = null) }
+        add {
+            ReadingTile(
+                label = stringResource(R.string.gps_speed_accuracy),
+                value = {
+                    state.fix(ready)?.speedAccuracyMetersPerSecond?.let(GpsFormat::kmh)?.let { resources.getString(R.string.gps_plus_minus, it) }
+                },
+                unit = speedUnit,
+            )
+        }
+        add { ReadingTile(stringResource(R.string.gps_time_utc), { state.fix(ready)?.timeMillis?.let(GpsFormat::utcTime) }, unit = null) }
         add {
             ReadingTile(
                 stringResource(R.string.gps_ttff),
-                state.firstFixNanos?.takeIf { fix != null }?.let(GpsFormat::seconds),
+                { state.fix(ready)?.let { state.value.firstFixNanos }?.let(GpsFormat::seconds) },
                 stringResource(R.string.gps_unit_seconds),
             )
         }
@@ -266,63 +312,78 @@ private fun GpsReadings(state: GpsUiState, ready: Boolean, onSkyView: () -> Unit
     }
 }
 
+/** 能定位时最近一次的定位。 */
+private fun State<GpsUiState>.fix(ready: Boolean): GnssLocation? = value.fix?.takeIf { ready }
+
 /** 主读数区放什么。 */
 private enum class GpsPanel { NO_GNSS, PROMPT, COORDINATES }
 
 /**
- * 主读数区：地球，下面两行坐标。还没定位时坐标的位置写找到几颗卫星，高度不变；UTM 覆盖不到时是「—」。
+ * 主读数区：地球，下面两行坐标。
  */
 @Composable
-private fun GlobePanel(state: GpsUiState) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val fix = state.fix
-    val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = Category.POSITION.color.container) {
+private fun GlobePanel(state: State<GpsUiState>) {
+    val container = Category.POSITION.color.container
+    InstrumentPanel(containerColor = container) {
         PositionGlobe(
-            place = remember(fix?.latitude, fix?.longitude) { fix?.let { GlobePlace(it.latitude, it.longitude) } },
+            place = { state.value.fix?.let { GlobePlace(it.latitude, it.longitude) } },
+            backdrop = container,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(GlobeHeight),
         )
-        val visible = state.visibleSatellites ?: 0
-        val searching = when {
-            visible > 0 -> stringResource(R.string.gps_found, visible.toString())
-            rememberLongWait(fix == null) -> stringResource(R.string.gps_searching)
-            else -> ""
-        }
-        val lines = fix?.let { CoordinateMath.lines(it.latitude, it.longitude, state.format) }
-        val text = when {
-            fix == null -> searching
-            lines == null -> missing
-            else -> lines.first + "\n" + lines.second
-        }
-        val swap = rememberValueSwap(if (fix == null) searching.isEmpty() else state.format, (fix != null) to text, waiting = text.isEmpty())
-        val (located, shown) = swap.shown
-        val style = typography.readingStepper.copy(fontSize = CoordinateSize)
-        val spoken = if (lines != null) stringResource(R.string.gps_coordinates_description, lines.first, lines.second) else text
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(with(LocalDensity.current) { (CoordinateSize * COORDINATE_LINES).toDp() })
-                .clearAndSetSemantics { contentDescription = spoken }
-                .graphicsLayer { alpha = swap.alpha() },
-        ) {
-            if (located) {
-                // 两行一起缩放，字号总是一样
-                Text(
-                    shown,
-                    style = style,
-                    color = colors.ink,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    softWrap = false,
-                    autoSize = remember { TextAutoSize.StepBased(CoordinateMinSize, CoordinateSize, 1.sp) },
-                )
-            } else {
-                Text(shown, style = typography.cardTitle, color = colors.ink, textAlign = TextAlign.Center)
-            }
+        Coordinates(state)
+    }
+}
+
+/** [Coordinates] 要写的内容。 */
+private data class CoordinateText(val located: Boolean, val lines: CoordinateLines?, val format: CoordinateFormat, val visibleSatellites: Int)
+
+/** 两行坐标。还没定位时这个位置写找到几颗卫星，高度不变；UTM 覆盖不到时是「—」。 */
+@Composable
+private fun Coordinates(state: State<GpsUiState>) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val (fixed, lines, format, visible) = rememberStructure(state) {
+        val s = state.value
+        CoordinateText(s.fix != null, s.fix?.let { CoordinateMath.lines(it.latitude, it.longitude, s.format) }, s.format, s.visibleSatellites ?: 0)
+    }.value
+    val missing = stringResource(R.string.value_missing)
+    val searching = when {
+        visible > 0 -> stringResource(R.string.gps_found, visible.toString())
+        rememberLongWait(!fixed) -> stringResource(R.string.gps_searching)
+        else -> ""
+    }
+    val text = when {
+        !fixed -> searching
+        lines == null -> missing
+        else -> lines.first + "\n" + lines.second
+    }
+    val swap = rememberValueSwap(if (fixed) format else searching.isEmpty(), fixed to text, waiting = text.isEmpty())
+    val (located, shown) = swap.shown
+    val style = typography.readingStepper.copy(fontSize = CoordinateSize)
+    val spoken = if (lines != null) stringResource(R.string.gps_coordinates_description, lines.first, lines.second) else text
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(with(LocalDensity.current) { (CoordinateSize * COORDINATE_LINES).toDp() })
+            .clearAndSetSemantics { contentDescription = spoken }
+            .graphicsLayer { alpha = swap.alpha() },
+    ) {
+        if (located) {
+            // 两行一起缩放，字号总是一样
+            Text(
+                shown,
+                style = style,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                softWrap = false,
+                autoSize = remember { TextAutoSize.StepBased(CoordinateMinSize, CoordinateSize, 1.sp) },
+            )
+        } else {
+            Text(shown, style = typography.cardTitle, color = colors.ink, textAlign = TextAlign.Center)
         }
     }
 }
@@ -348,7 +409,7 @@ private val granted = PermissionUiState(AppPermission.LOCATION_PRECISE, Permissi
 @Composable
 private fun GpsPreview(state: GpsUiState, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
-        GpsScreen(state, permission, {}, {}, {}, {}, {}, {})
+        GpsScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, {})
     }
 }
 

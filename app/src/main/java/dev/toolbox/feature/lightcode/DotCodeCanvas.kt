@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.core.graphics.createBitmap
+import dev.toolbox.ui.components.liveDrawWithCache
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -26,22 +26,22 @@ import kotlin.math.floor
  * 一帧有五千多个点，每秒最多换三十次。圆点不能一个个画：硬件画布会把每个圆都当成一条轮廓，在 CPU 上算，
  * 有的手机一帧要三百多毫秒。所以换帧时只做一张每格一个像素的小图，放大成色块，再用事先画好的圆孔遮罩裁成圆点。
  *
- * @param colors 每个格子的颜色，[DotCodeCodec.encode] 的结果。
+ * @param colors 每个格子的颜色，[DotCodeCodec.encode] 的结果；在画的时候读，换一帧只重画这一块。返回 null 时接着画上一帧。
  * @param margin 四周已经有多宽的纯底色。不够 [DotCodeLayout.QUIET] 时码往里缩，读码要靠这圈底色找边。
  */
 @Composable
-internal fun DotCodeCanvas(colors: ByteArray, margin: Dp, contentDescription: String, modifier: Modifier = Modifier) {
+internal fun DotCodeCanvas(colors: () -> ByteArray?, margin: Dp, contentDescription: String, modifier: Modifier = Modifier) {
     val dots = remember { DotPainter() }
     Spacer(
         modifier
             .semantics { this.contentDescription = contentDescription }
-            .drawWithCache {
+            .liveDrawWithCache {
                 val side = size.minDimension
                 val code = 2 * DotCodeLayout.HALF
                 val pitch = minOf(side / code, (side + 2 * margin.toPx()) / (code + 2 * QUIET_DRAWN))
                 dots.place(pitch, size.width / 2, size.height / 2)
-                val blocks = dots.blocks(colors)
-                onDrawBehind { drawIntoCanvas { dots.draw(it.nativeCanvas, blocks) } }
+                colors()?.let(dots::show)
+                onDrawBehind { drawIntoCanvas { dots.draw(it.nativeCanvas) } }
             },
     )
 }
@@ -61,6 +61,7 @@ private class DotPainter {
     private val grid = RectF()
     private var holes: Bitmap? = null
     private var border: Bitmap? = null
+    private var blocks: Bitmap? = null
 
     // 不插值：放大后每格是一块纯色，格子的交界正好在两个圆点之间，被遮罩盖住
     private val blockPaint = Paint().apply { isFilterBitmap = false }
@@ -93,16 +94,17 @@ private class DotPainter {
         }
     }
 
-    /** 每格一个像素的小图；没有格子的地方透明。每帧新建一张：上一张可能还在渲染线程上用。 */
-    fun blocks(colors: ByteArray): Bitmap {
+    /** 换成这一帧：每格一个像素的小图，没有格子的地方透明。每帧新建一张：上一张可能还在渲染线程上用。 */
+    fun show(colors: ByteArray) {
         val pixels = IntArray(DotCodeLayout.GRID * DotCodeLayout.GRID)
         for (cell in colors.indices) {
             pixels[layout.cellY[cell] * DotCodeLayout.GRID + layout.cellX[cell]] = OPAQUE or DotCodeLayout.palette[colors[cell].toInt()]
         }
-        return Bitmap.createBitmap(pixels, DotCodeLayout.GRID, DotCodeLayout.GRID, Bitmap.Config.ARGB_8888)
+        blocks = Bitmap.createBitmap(pixels, DotCodeLayout.GRID, DotCodeLayout.GRID, Bitmap.Config.ARGB_8888)
     }
 
-    fun draw(canvas: Canvas, blocks: Bitmap) {
+    fun draw(canvas: Canvas) {
+        val blocks = blocks ?: return
         val holes = holes ?: return
         val border = border ?: return
         val layer = canvas.saveLayer(bounds, null)

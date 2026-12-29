@@ -48,6 +48,16 @@ data class VisibleToolsUiState(
     val unsupported: Int,
     val groups: List<ToolGroupUi>,
 ) {
+    /** 从头数 [rows] 个工具，后面的先不要。 */
+    fun firstGroups(rows: Int): List<ToolGroupUi> {
+        var left = rows
+        return groups.mapNotNull { group ->
+            val tools = group.tools.take(left)
+            left -= tools.size
+            if (tools.isEmpty()) null else group.copy(tools = tools)
+        }
+    }
+
     companion object {
         /**
          * 顺序和分类页一致。缺硬件的工具没打开时不列在下面：开着的开关对不上看不见的工具，只会让人糊涂。
@@ -83,4 +93,14 @@ object LicenseLayout {
         .split(Regex("\n{2,}"))
         .map { it.replace('\n', ' ').trim() }
         .filter { it.isNotEmpty() }
+
+    /** 从头数到够 [characters] 个字的那一段，后面的先不要；没这么多时是全部。 */
+    fun first(paragraphs: List<String>, characters: Int): List<String> {
+        var count = 0
+        for ((i, text) in paragraphs.withIndex()) {
+            count += text.length
+            if (count >= characters) return paragraphs.subList(0, i + 1)
+        }
+        return paragraphs
+    }
 }
