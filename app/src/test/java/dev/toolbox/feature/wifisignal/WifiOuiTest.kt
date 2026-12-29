@@ -65,6 +65,9 @@ class WifiOuiTest {
         val known = prefixes.toHashSet()
         for (oui in 0..0xFFFFFF step 97) if (oui !in known) assertNull(index.vendor(oui))
         assertTrue(lines.none { it.substring(7).equals("Private", ignoreCase = true) })
+        // 登记表里有几家的 & 写成了 &amp;，转的时候要还原
+        assertEquals(emptyList<String>(), lines.filter { Regex("&#?\\w+;").containsMatchIn(it) })
+        assertEquals("R&M AG", index.vendor(0x344F5C))
         assertEquals("Broadcom", index.vendor(0x001018))
     }
 

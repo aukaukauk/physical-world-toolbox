@@ -130,7 +130,13 @@ fun detailFor(
     val ap = aps.firstOrNull { it.bssid.equals(selectedBssid, ignoreCase = true) }
     if (ap != null) return apDetail(ap, aps, connectedBssid, oui, sdkInt, liveRssiDbm, nowNanos)
     return last?.takeIf { it.ap.bssid.equals(selectedBssid, ignoreCase = true) }?.let {
-        it.copy(status = ApDetailStatus.GONE, liveRssiDbm = null, ageSeconds = scanAgeSeconds(it.ap, nowNanos))
+        it.copy(
+            status = ApDetailStatus.GONE,
+            // 它消失的时候，厂商表可能还没读好
+            vendor = it.vendor ?: oui?.let { table -> vendorOf(it.ap.bssid, table) },
+            liveRssiDbm = null,
+            ageSeconds = scanAgeSeconds(it.ap, nowNanos),
+        )
     }
 }
 

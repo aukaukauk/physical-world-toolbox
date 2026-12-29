@@ -7,6 +7,7 @@
 没公开名字的（Private），和 IEEE 自己留着、再分成小段给别家的（只看前三个字节分不出是哪家）。
 """
 import csv
+import html
 import re
 import sys
 import unicodedata
@@ -15,7 +16,9 @@ SKIP = {"private", "ieee registration authority"}
 
 
 def clean(name):
-    """去掉零宽、控制文字方向这类看不见的字符，连着的空白并成一个空格。"""
+    """有几家的 & 登记成了 &amp;，还原；去掉零宽、控制文字方向这类看不见的字符，连着的空白并成一个空格。"""
+    # 只认带分号的：不带的会把 Smith&LTD 认成 Smith<D
+    name = re.sub(r"&#?\w+;", lambda m: html.unescape(m[0]), name)
     visible = "".join(c for c in name if unicodedata.category(c) != "Cf")
     return " ".join(visible.split())
 

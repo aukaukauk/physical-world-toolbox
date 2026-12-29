@@ -108,6 +108,16 @@ class WifiApDetailTest {
     }
 
     @Test
+    fun `a network that vanished before the vendor table was read still gets its vendor`() {
+        val first = detailFor(home5.bssid, all, home5.bssid, oui = null, 34, last = null)
+        val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, oui = null, 34, last = first)
+        assertNull(gone!!.vendor)
+        val later = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, 34, last = gone)
+        assertEquals(ApDetailStatus.GONE, later!!.status)
+        assertEquals("TP-Link", later.vendor?.name)
+    }
+
+    @Test
     fun `a vanished network keeps its last data marked gone`() {
         val first = detailFor(home5.bssid, all, home5.bssid, table, 34, last = null)
         val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, 34, last = first)
