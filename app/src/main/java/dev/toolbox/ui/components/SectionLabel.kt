@@ -74,10 +74,14 @@ fun SectionTitle(
     }
 }
 
-/** 8 dp 的警示红圆点，透明度在 0.25 和 1 之间往返，周期 1.4 s。 */
+/**
+ * 8 dp 的警示红圆点，透明度在 0.25 和 1 之间往返，周期 1.4 s。
+ *
+ * @param blinking 被别的东西整个盖住、看不见时传 false：停在那一刻，不为它重画；露出来以后接着闪。
+ */
 @Composable
-fun LiveDot(modifier: Modifier = Modifier, color: Color = ToolboxTheme.colors.alert) {
-    val progress = rememberCoarseLoopProgress(1400)
+fun LiveDot(modifier: Modifier = Modifier, color: Color = ToolboxTheme.colors.alert, blinking: Boolean = true) {
+    val progress = rememberCoarseLoopProgress(1400, running = blinking)
     LiveCanvas(modifier.size(8.dp)) {
         val alpha = progress?.let { 0.25f + 0.75f * pingPong(it.value) } ?: 1f
         drawCircle(color, alpha = alpha)

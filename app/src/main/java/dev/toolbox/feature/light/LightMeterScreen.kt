@@ -208,6 +208,8 @@ fun LightMeterScreen(
                 onDismiss = onDismissRecording,
                 // 没有光线传感器时不能开始（在录时总能停）
                 enabled = frame.available,
+                // 压暗以后被整屏的黑盖住了
+                covered = frame.dimmed,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.light_dim),

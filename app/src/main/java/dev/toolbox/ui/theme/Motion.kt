@@ -411,13 +411,16 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
 /**
  * 同 [rememberLoopProgress]，给一个小点明暗这类一帧只差一点点的循环用：和曲线、读数同一个拍子，一秒最多 60 次，
  * 不为小点在它们中间多画一帧。
+ *
+ * @param running false 时停在现在的进度上，再变成 true 从那里接着走。
  */
 @Composable
-fun rememberCoarseLoopProgress(periodMillis: Int): State<Float>? {
+fun rememberCoarseLoopProgress(periodMillis: Int, running: Boolean = true): State<Float>? {
     if (ToolboxTheme.motion.reduced) return null
     val progress = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(periodMillis) {
-        val start = withInfiniteAnimationFrameNanos { it }
+    LaunchedEffect(periodMillis, running) {
+        if (!running) return@LaunchedEffect
+        val start = withInfiniteAnimationFrameNanos { it } - (progress.floatValue * periodMillis).toLong() * 1_000_000L
         var frame = NO_FRAME
         while (true) {
             frame = DisplayFrameClock.follow(frame, MIN_FRAME_INTERVAL_NANOS)
