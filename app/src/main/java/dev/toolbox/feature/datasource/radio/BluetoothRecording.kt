@@ -18,6 +18,7 @@ import dev.toolbox.core.source.bluetooth.iBeaconOf
  * - 扫描中：各列照常；一台也没有时台数是 0，RSSI 两格留空。
  * - 蓝牙关着、等系统的扫描次数限制、系统拒绝扫描：这几种会自己恢复（打开蓝牙、等够时间就重新开始），
  *   录制不停，[COLUMNS] 第一列写明状态，台数和 RSSI 都留空（没在扫不等于周围没有设备）。
+ * - 熄屏后系统停掉扫描（[BleScanSnapshot.paused]），亮屏自己恢复：也一样写明状态、其余留空。
  * - 没有权限、（Android 11 及以下）系统定位关着：要用户去设置里改，录制停止（数据源中断）。见 [stopsRecording]。
  */
 internal object BluetoothRecording {
@@ -28,9 +29,10 @@ internal object BluetoothRecording {
     const val STATE_BLUETOOTH_OFF = 1.0
     const val STATE_WAITING = 2.0
     const val STATE_FAILED = 3.0
+    const val STATE_PAUSED = 4.0
 
     val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("scan_state", "扫描状态（0 扫描中 / 1 蓝牙关着 / 2 等系统的扫描次数限制 / 3 系统拒绝扫描，稍后重试）", null),
+        RecordColumn("scan_state", "扫描状态（0 扫描中 / 1 蓝牙已关闭 / 2 已达系统扫描次数限制 / 3 系统拒绝扫描，稍后重试 / 4 熄屏，系统暂停扫描）", null),
         RecordColumn("devices", "附近 BLE 设备数（最近 10 秒内收到过广播的）", "台"),
         RecordColumn("connectable", "其中发过可连接广播的设备数", "台"),
         RecordColumn("named", "其中广播了设备名称的设备数", "台"),
@@ -52,13 +54,13 @@ internal object BluetoothRecording {
     fun fill(snapshot: BleScanSnapshot, out: DoubleArray) {
         out.fill(Double.NaN)
         out[0] = when (snapshot.state) {
-            BleScanState.SCANNING -> STATE_SCANNING
+            BleScanState.SCANNING -> if (snapshot.paused) STATE_PAUSED else STATE_SCANNING
             BleScanState.BLUETOOTH_OFF -> STATE_BLUETOOTH_OFF
             BleScanState.WAITING -> STATE_WAITING
             BleScanState.FAILED -> STATE_FAILED
             BleScanState.NO_PERMISSION, BleScanState.LOCATION_OFF -> Double.NaN
         }
-        if (snapshot.state != BleScanState.SCANNING) return
+        if (snapshot.state != BleScanState.SCANNING || snapshot.paused) return
         val devices = snapshot.devices
         out[1] = devices.size.toDouble()
         out[2] = devices.count { it.connectable }.toDouble()

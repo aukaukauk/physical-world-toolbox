@@ -39,6 +39,7 @@ import dev.toolbox.ui.components.TickMark
 import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -128,6 +129,8 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
     val missing = stringResource(R.string.value_missing)
     // 单位不会变；指南针写的是方位，转到另一个方位才变
     val caption by rememberStructure(tile, live) { HomeFormat.liveCaption(tile, live()[tile]) }
+    // 方位当时就换，度数和它一起换，写法和首页一样
+    val number = remember(live, tile, caption, missing) { { live()[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing } }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -139,7 +142,7 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
     ) {
         Text(stringResource(tile.label), style = typography.label.headingLineBreak(), color = secondary)
         NumericText(
-            text = { live()[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing },
+            text = rememberPacedText(source = number),
             style = typography.readingCard,
             color = primary,
             modifier = Modifier.fillMaxWidth(),
@@ -189,7 +192,7 @@ private fun CandidateValue(tile: LiveTile, live: () -> Map<LiveTile, Float>) {
     // 角度的数字自己带着「°」，别的把单位接在后面；单位不跟着读数变
     val unit = if (tile == LiveTile.LEVEL || tile == LiveTile.COMPASS) "" else "\u00A0" + stringResource(HomeFormat.liveCaption(tile, null))
     NumericText(
-        text = { live()[tile]?.let { HomeFormat.liveNumber(tile, it) + unit } ?: missing },
+        text = rememberPacedText { live()[tile]?.let { HomeFormat.liveNumber(tile, it) + unit } ?: missing },
         style = ToolboxTheme.typography.readingInline,
         color = ToolboxTheme.colors.inkSecondary,
         autoShrink = false,

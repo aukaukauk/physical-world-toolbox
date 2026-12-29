@@ -2,6 +2,8 @@ package dev.toolbox.feature.blescan.classic
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +59,7 @@ import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
 
 /** 「可配对」这一档里的操作。 */
 class BtClassicActions(
@@ -70,33 +74,60 @@ class BtClassicActions(
 
 // ── 列表模式 ──
 
-/** 每台设备一个剪影，四个一行、两行；空着的位置是一个浅色圆点。新见到的淡入，换位置的滑过去；离开附近的变浅。 */
+/**
+ * 每台设备一个剪影，四个一行、两行；空着的位置是一个浅色圆点。新见到的淡入，换位置的滑过去；离开附近的变浅。
+ *
+ * 滑到哪儿了只在每个剪影自己的图层里读：滑动的每一帧只挪这一层，整页不用重新布局。
+ */
 @Composable
 internal fun DeviceIcons(icons: List<BtIcon>) {
-    val rowMotion = rememberRowMotion()
+    val slides = rememberRowMotion()
+    val slide = ToolboxTheme.motion.layoutChange(SlotThreshold)
     val empty = ToolboxTheme.colors.card
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        Layout(
-            content = { icons.forEach { icon -> key(icon.key) { MotionRow(lookahead) { DeviceIcon(icon) } } } },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(CountGraphicHeight)
-                .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding)
-                .drawBehind {
-                    val cell = GlyphSize.toPx()
-                    for (i in icons.size until BT_ICONS) {
-                        val x = cell / 2 + i % ICON_COLUMNS * (size.width - cell) / (ICON_COLUMNS - 1)
-                        val y = cell / 2 + i / ICON_COLUMNS * (size.height - cell)
-                        drawCircle(empty, 9.dp.toPx(), Offset(x, y), alpha = 0.34f)
+    Layout(
+        content = {
+            icons.forEachIndexed { i, icon ->
+                key(icon.key) {
+                    // 看上去在第几列、第几行。不能滑的时候也跟着换，不然等能滑了会从旧的格子滑过来
+                    val slot = animateOffsetAsState(
+                        Offset((i % ICON_COLUMNS).toFloat(), (i / ICON_COLUMNS).toFloat()),
+                        if (slides) slide else snap(),
+                        label = "bt-icon-slot",
+                    )
+                    MotionRow(null, if (slides) Modifier.layoutId(slot) else Modifier) { DeviceIcon(icon) }
+                }
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(CountGraphicHeight)
+            .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding)
+            .drawBehind {
+                val cell = GlyphSize.toPx()
+                for (i in icons.size until BT_ICONS) {
+                    val x = cell / 2 + i % ICON_COLUMNS * (size.width - cell) / (ICON_COLUMNS - 1)
+                    val y = cell / 2 + i / ICON_COLUMNS * (size.height - cell)
+                    drawCircle(empty, 9.dp.toPx(), Offset(x, y), alpha = 0.34f)
+                }
+            },
+    ) { measurables, constraints ->
+        val cell = GlyphSize.roundToPx()
+        val stepX = cell + (constraints.maxWidth - ICON_COLUMNS * cell) / (ICON_COLUMNS - 1)
+        val stepY = constraints.maxHeight - cell
+        val placeables = measurables.map { it.measure(Constraints.fixed(cell, cell)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { i, p ->
+                val slot = measurables[i].layoutId as? State<*>
+                if (slot == null) {
+                    // 不能滑：直接到位，滑到一半的也是
+                    p.place(i % ICON_COLUMNS * stepX, i / ICON_COLUMNS * stepY)
+                } else {
+                    p.placeWithLayer(0, 0) {
+                        val at = slot.value as Offset
+                        translationX = (at.x * stepX).roundToInt().toFloat()
+                        translationY = (at.y * stepY).roundToInt().toFloat()
                     }
-                },
-        ) { measurables, constraints ->
-            val cell = GlyphSize.roundToPx()
-            val gap = (constraints.maxWidth - ICON_COLUMNS * cell) / (ICON_COLUMNS - 1)
-            val placeables = measurables.map { it.measure(Constraints.fixed(cell, cell)) }
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                placeables.forEachIndexed { i, p -> p.place(i % ICON_COLUMNS * (cell + gap), i / ICON_COLUMNS * (constraints.maxHeight - cell)) }
+                }
             }
         }
     }
@@ -104,6 +135,9 @@ internal fun DeviceIcons(icons: List<BtIcon>) {
 
 private const val ICON_COLUMNS = 4
 private val GlyphSize = 62.dp
+
+/** 离终点差不到这么多格就算滑到了：一格约 250 像素，差的是一个像素左右。 */
+private val SlotThreshold = Offset(0.004f, 0.004f)
 
 @Composable
 private fun DeviceIcon(icon: BtIcon) {

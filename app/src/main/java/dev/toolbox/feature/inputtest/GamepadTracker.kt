@@ -7,6 +7,7 @@ import kotlin.math.min
 /**
  * 一个扳机：当前值（还没收到过数据时是 NaN）、系统声明的轴，和见过的最小、最大值（还没收到过数据时为 null）。
  * [released] 是按过一半以后，最近一次松开回到底部并停稳时的最低值；还没有按下再松开过时为 null。
+ * [pressed] 是按过一半、又松开过没有。
  */
 data class TriggerView(
     val value: Float,
@@ -14,6 +15,7 @@ data class TriggerView(
     val seenMin: Float?,
     val seenMax: Float?,
     val released: Float?,
+    val pressed: Boolean,
 ) {
     /** 当前值在声明范围里的位置，0..1，画横条用。 */
     val fraction: Float
@@ -23,9 +25,13 @@ data class TriggerView(
             return ((value - axis.min) / span).coerceIn(0f, 1f)
         }
 
-    /** 见过的最大值不到头（在范围的 50%–98% 之间）时给出这个值，页面写「按到底应当接近满量程」。 */
+    /**
+     * 见过的最大值不到头（在范围的 50%–98% 之间）时给出这个值，页面写「按到底应当接近满量程」。
+     * 第一次按下去、还没松开时不给：按到底的路上总要经过这一段，写出来只是一闪。
+     */
     val shortOfFull: Float?
         get() {
+            if (!pressed) return null
             val top = seenMax ?: return null
             val span = axis.max - axis.min
             if (span <= 0f) return null
@@ -76,6 +82,7 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
     // 松开后回到哪里：按过一半算按下，回到底部那一段（[REST_FRACTION]）才算松开；松开后的最低值和它出现的时间；
     // 上一次已经停稳的结果（按着、正在回落时照旧显示它）
     private val triggerHeld = booleanArrayOf(false, false)
+    private val triggerPressed = booleanArrayOf(false, false)
     private val releaseMin = floatArrayOf(Float.NaN, Float.NaN)
     private val releaseMillis = longArrayOf(0L, 0L)
     private val settledRelease = floatArrayOf(Float.NaN, Float.NaN)
@@ -137,6 +144,7 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
             triggerMin[i].takeIf { !it.isNaN() },
             triggerMax[i].takeIf { !it.isNaN() },
             released.takeIf { !it.isNaN() },
+            triggerPressed[i],
         )
     }
 
@@ -170,6 +178,7 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
             // 按着：退到一半以下、手指还搭着不算松开，要回到底部那一段
             triggerHeld[i] -> if (f <= REST_FRACTION) {
                 triggerHeld[i] = false
+                triggerPressed[i] = true
                 releaseMin[i] = v
                 releaseMillis[i] = timeMillis
             }

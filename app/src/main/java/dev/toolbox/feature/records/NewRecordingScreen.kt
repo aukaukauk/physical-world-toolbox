@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -45,25 +48,32 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.BackgroundStart
+import dev.toolbox.core.record.RecorderError
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.RecordingStatus
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.launch
 
-/** 「新录制」：选几个数据源，切走、锁屏后也接着录。开始后回到记录列表，正在录的在第一行。 */
+/** 「新录制」：选几个数据源，切走、锁屏后也接着录。开始后回到记录列表，正在录的在第一行；没能开始时留在这里说明。 */
 @Composable
 fun NewRecordingRoute(nav: AppNavigator) {
     val vm = appViewModel { NewRecordingViewModel(it.sources, it.background) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mic = rememberPermissionGate(AppPermission.MICROPHONE)
     val notifications = rememberPermissionGate(AppPermission.NOTIFICATIONS)
     var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -71,6 +81,10 @@ fun NewRecordingRoute(nav: AppNavigator) {
     var length by rememberSaveable { mutableStateOf(RecordLength.ENDLESS) }
     // 点过麦克风、没拿到权限：在下面说明，永久拒绝的只能去设置里开
     var micWanted by rememberSaveable { mutableStateOf(false) }
+    // 正在开始（等通知权限、等文件建好）、开始了正在返回时，再点不算
+    var starting by remember { mutableStateOf(false) }
+    var failed by rememberSaveable { mutableStateOf(false) }
+    TransitionHaptic(failed, origin = "records.start") { _, now -> if (now) HapticKind.REJECT else null }
     val micKey = DataSourceId.MICROPHONE.key.encode()
     val usable = selected.filter { it != micKey || mic.state.isReady }
 
@@ -83,6 +97,7 @@ fun NewRecordingRoute(nav: AppNavigator) {
         interval = interval,
         length = length,
         microphone = mic.state.takeIf { micWanted && !it.isReady },
+        failed = failed,
         onToggle = { key ->
             if (key != micKey || mic.state.isReady) {
                 toggle(key)
@@ -98,19 +113,28 @@ fun NewRecordingRoute(nav: AppNavigator) {
         onLength = { length = it },
         onPermissionAction = mic::performNextAction,
         onStart = {
-            scope.launch {
-                // 通知里有时长和「停止」；不给也照样录
-                if (notifications.state.nextAction == PermissionAction.REQUEST) notifications.requestAndAwait()
-                val keys = vm.choices.map { it.key }.filterTo(HashSet()) { it.encode() in usable }
-                vm.start(keys, interval, length, context::getString)
-                nav.back()
+            if (!starting) {
+                starting = true
+                failed = false
+                scope.launch {
+                    // 通知里有时长和「停止」；不给也照样录
+                    if (notifications.state.nextAction == PermissionAction.REQUEST) notifications.requestAndAwait()
+                    val keys = vm.choices.map { it.key }.filterTo(HashSet()) { it.encode() in usable }
+                    failed = vm.start(keys, interval, length, context::getString) == BackgroundStart.FAILED
+                    // 刚点完就锁屏、切走的，等回到前台再退
+                    if (failed) starting = false else lifecycle.withResumed { nav.back() }
+                }
             }
         },
+        onDismissFailure = { failed = false },
         onBack = nav::back,
     )
 }
 
-/** @param microphone 想录麦克风但没有权限时的状态；不用提示时为 null。 */
+/**
+ * @param microphone 想录麦克风但没有权限时的状态；不用提示时为 null。
+ * @param failed 刚才没能开始（建不了文件）：按钮上面写明，点关闭或再开始一次时收起。
+ */
 @Composable
 fun NewRecordingScreen(
     sources: List<RecordableSource>,
@@ -118,11 +142,13 @@ fun NewRecordingScreen(
     interval: RecordInterval,
     length: RecordLength,
     microphone: PermissionUiState?,
+    failed: Boolean,
     onToggle: (String) -> Unit,
     onInterval: (RecordInterval) -> Unit,
     onLength: (RecordLength) -> Unit,
     onPermissionAction: () -> Unit,
     onStart: () -> Unit,
+    onDismissFailure: () -> Unit,
     onBack: () -> Unit,
 ) {
     val motion = ToolboxTheme.motion
@@ -131,13 +157,21 @@ fun NewRecordingScreen(
         onBack = onBack,
         backContentDescription = stringResource(R.string.records_back),
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        stringResource(R.string.recording_start), onStart, Modifier.fillMaxWidth(), recordDot = true, enabled = selected.isNotEmpty(),
-                    )
-                },
-            )
+            Column(Modifier.fillMaxWidth()) {
+                RecordingStatus(
+                    if (failed) RecorderState.Failed(null, RecorderError.START_FAILED) else RecorderState.Idle,
+                    onOpenRecord = {},
+                    onDismiss = onDismissFailure,
+                    gap = 10.dp,
+                )
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            stringResource(R.string.recording_start), onStart, Modifier.fillMaxWidth(), recordDot = true, enabled = selected.isNotEmpty(),
+                        )
+                    },
+                )
+            }
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
@@ -225,14 +259,14 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
 // ── 预览 ──
 
 @Composable
-private fun NewPreview(selected: Set<SourceKey>, microphone: PermissionUiState? = null) = ToolboxTheme(reducedMotion = true) {
+private fun NewPreview(selected: Set<SourceKey>, microphone: PermissionUiState? = null, failed: Boolean = false) = ToolboxTheme(reducedMotion = true) {
     val ids = listOf(
         DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.LIGHT,
         DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI,
     )
     NewRecordingScreen(
         ids.map { RecordableSource(it.key, it.shortTitle, it) }, selected.map { it.encode() }.toSet(), RecordInterval.SECOND, RecordLength.ENDLESS,
-        microphone, {}, {}, {}, {}, {}, {},
+        microphone, failed, {}, {}, {}, {}, {}, {}, {},
     )
 }
 
@@ -243,6 +277,10 @@ private fun NewRecordingPreview() = NewPreview(setOf(DataSourceId.LIGHT.key, Dat
 @Preview(name = "新录制 · 没有麦克风权限", widthDp = 390, heightDp = 1000)
 @Composable
 private fun NewRecordingDeniedPreview() = NewPreview(emptySet(), PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.PermanentlyDenied))
+
+@Preview(name = "新录制 · 没能开始", widthDp = 390, heightDp = 844)
+@Composable
+private fun NewRecordingFailedPreview() = NewPreview(setOf(DataSourceId.LIGHT.key, DataSourceId.PRESSURE.key), failed = true)
 
 @Preview(name = "新录制 · 窄屏大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable

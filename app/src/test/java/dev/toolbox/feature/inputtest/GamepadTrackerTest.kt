@@ -62,6 +62,22 @@ class GamepadTrackerTest {
     }
 
     @Test
+    fun `a first press says nothing about the maximum until it is let go`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        fun short(millis: Long, lt: Float): Float? {
+            pad.onSample(millis, sample(lt = lt))
+            return pad.trigger(left = true, nowMillis = millis)!!.shortOfFull
+        }
+        // 慢慢按到 0.9 再往回放，一路上都不说；松开以后才说
+        listOf(0f, 0.3f, 0.55f, 0.8f, 0.9f, 0.6f, 0.3f).forEachIndexed { i, v -> assertNull("$v", short(i * 8L, v)) }
+        assertEquals(0.9f, short(56, 0f)!!, 0f)
+        // 再按：没到头时跟着见过的最大值走，到了头当时就不说
+        assertEquals(0.95f, short(64, 0.95f)!!, 0f)
+        assertNull(short(72, 1f))
+        assertNull(short(80, 0f))
+    }
+
+    @Test
     fun `a trigger that stays up after a press is reported even if it read zero earlier`() {
         val pad = GamepadTracker(axes, KeyTracker())
         // 先推摇杆，那时扳机读数是 0；之后扳机按到底、松开，停在 0.06

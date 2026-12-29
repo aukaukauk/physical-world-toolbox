@@ -126,7 +126,7 @@ fun HeroReading(
     pace: DigitPace = DigitPace.MAIN,
 ) {
     val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, pace, value)
+    val reading = rememberLiveReading(missing, pace, unit, value)
     val absent = reading.absent
     val swap = rememberReadingSwap(absent, if (absent) ShownReading({ missing }, null) else ShownReading(reading.text, unit), ShownReading.Blank)
     val (shown, shownUnit) = swap.shown

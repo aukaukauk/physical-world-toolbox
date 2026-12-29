@@ -130,6 +130,51 @@ class BleDevicesTest {
         assertEquals(1_000L, budget.waitMillis(31_000L))
     }
 
+    // ── 开久了重开 ──
+
+    @Test
+    fun `a scan is renewed after three minutes, counted from its own start`() {
+        val budget = ScanStartBudget()
+        val renew = ScanStartBudget.SCAN_RENEW_MILLIS
+        budget.record(7_000L)
+        assertFalse(budget.shouldRenew(7_000L, 7_000L))
+        assertFalse(budget.shouldRenew(7_000L, 7_000L + renew - 1))
+        assertTrue(budget.shouldRenew(7_000L, 7_000L + renew))
+        // 重开以后从头算
+        assertFalse(budget.shouldRenew(7_000L + renew, 7_000L + renew + 1_000L))
+    }
+
+    @Test
+    fun `renewal waits while the start limit is used up`() {
+        val budget = ScanStartBudget(maxStarts = 2, windowMillis = 31_000L)
+        val renew = ScanStartBudget.SCAN_RENEW_MILLIS
+        budget.record(renew - 2_000L)
+        budget.record(renew - 1_000L)
+        // 现在停掉就开不起来：接着扫，等最早的那次出了窗口
+        assertFalse(budget.shouldRenew(0L, renew))
+        assertFalse(budget.shouldRenew(0L, renew + 28_999L))
+        assertTrue(budget.shouldRenew(0L, renew + 29_000L))
+    }
+
+    @Test
+    fun `scanning for hours never nears the system time limit or the start limit`() {
+        val budget = ScanStartBudget()
+        var started = 0L
+        var longest = 0L
+        budget.record(started)
+        // 和扫描时一样每秒看一次，连着扫三小时
+        for (now in 1_000L..3 * 3_600_000L step 1_000L) {
+            longest = maxOf(longest, now - started)
+            if (!budget.shouldRenew(started, now)) continue
+            assertEquals(0L, budget.waitMillis(now))
+            budget.record(now)
+            started = now
+        }
+        // 系统的时限见过最短的是 5 分钟，每次都离它一分钟以上（重开的次数用完时最多再等半分钟）
+        assertTrue("$longest", longest + ScanStartBudget.SCAN_START_WINDOW_MILLIS <= 4 * 60_000L)
+        assertEquals(3 * 3_600_000L, started)
+    }
+
     // ── 扩展广播、周期广播 ──
 
     @Test
@@ -161,6 +206,26 @@ class BleDevicesTest {
         // 只发旧式广播的设备
         table.add(advert("Y", -70, 20 * second))
         assertFalse(table.snapshot(20 * second).first { it.address == "Y" }.extended)
+    }
+
+    @Test
+    fun `a scan the system stopped with the screen off is paused until it has had time to resume`() {
+        val pause = ScreenOffPause()
+        fun at(second: Double, heard: Boolean, dark: Boolean) = pause.paused((second * 1e9).toLong(), heard) { dark }
+        // 亮着屏，附近没有设备：是真的没有
+        assertFalse(at(0.0, heard = false, dark = false))
+        // 熄屏了还收得到：没停
+        assertFalse(at(1.0, heard = true, dark = true))
+        // 收不到了
+        assertTrue(at(2.0, heard = false, dark = true))
+        assertTrue(at(600.0, heard = false, dark = true))
+        // 刚亮屏，还没收到第一条
+        assertTrue(at(601.0, heard = false, dark = false))
+        assertTrue(at(602.0, heard = false, dark = false))
+        assertFalse(at(603.0, heard = false, dark = false))
+        // 一收到就算恢复了
+        assertTrue(at(700.0, heard = false, dark = true))
+        assertFalse(at(701.0, heard = true, dark = false))
     }
 }
 

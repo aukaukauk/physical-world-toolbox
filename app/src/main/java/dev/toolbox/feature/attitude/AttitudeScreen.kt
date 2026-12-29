@@ -101,6 +101,7 @@ fun AttitudeScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.attitude_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = held,
         bottomBar = {
             ToolActionRow(
                 primary = {

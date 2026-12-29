@@ -100,7 +100,7 @@ fun IrShutterRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    // 退到后台、锁屏、离开页面：停掉间隔拍摄和正在发的。配置变化重建（深色模式、接上键盘、折叠屏展开）
+    // 退到后台、锁屏、离开页面：停掉间隔拍摄和正在发的。配置变化重建（深色模式、折叠屏展开）
     // 不算离开：ViewModel 留着，拍摄接着走
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalActivity.current

@@ -30,7 +30,7 @@ enum class ApVendorKind {
     /** 本地管理地址，去掉那一位也查不到。 */
     LOCAL,
 
-    /** 登记过的前缀，但厂商表里没有（没带厂商表时多半是这样）。 */
+    /** 不是本地管理地址，厂商表里却没有：没公开名字的，或者表做好以后才登记的。 */
     NOT_IN_TABLE,
 }
 
@@ -46,7 +46,7 @@ data class ApVendor(val kind: ApVendorKind, val name: String?, val oui: String)
  * 一个热点的详情。
  *
  * @property ap 这个热点（[ApDetailStatus.GONE] 时是最后一次扫到的样子）。
- * @property vendor 厂商；地址格式不对为 null。
+ * @property vendor 厂商；地址格式不对、厂商表还没读好为 null。
  * @property chipset 按厂商自定义元素猜的芯片方案。
  * @property osTooOld 系统太旧（Android 10）读不到信息元素，只能按地址查厂商。
  * @property siblings 同一台路由器的其他网络（按地址相近猜的），按频段、信号排。
@@ -82,7 +82,7 @@ fun apDetail(
     ap: WifiAccessPoint,
     all: List<WifiAccessPoint>,
     connectedBssid: String?,
-    oui: OuiIndex,
+    oui: OuiIndex?,
     sdkInt: Int,
     liveRssiDbm: Int? = null,
     nowNanos: Long? = null,
@@ -91,7 +91,7 @@ fun apDetail(
     return ApDetail(
         ap = ap,
         status = if (connected) ApDetailStatus.CONNECTED else ApDetailStatus.NEARBY,
-        vendor = vendorOf(ap.bssid, oui),
+        vendor = oui?.let { vendorOf(ap.bssid, it) },
         chipset = ap.beacon?.vendorOuis?.firstNotNullOfOrNull(ChipMarks::name),
         osTooOld = ap.beacon == null && sdkInt < API_INFORMATION_ELEMENTS,
         siblings = all
@@ -120,7 +120,7 @@ fun detailFor(
     selectedBssid: String?,
     aps: List<WifiAccessPoint>,
     connectedBssid: String?,
-    oui: OuiIndex,
+    oui: OuiIndex?,
     sdkInt: Int,
     last: ApDetail?,
     liveRssiDbm: Int? = null,
@@ -130,7 +130,13 @@ fun detailFor(
     val ap = aps.firstOrNull { it.bssid.equals(selectedBssid, ignoreCase = true) }
     if (ap != null) return apDetail(ap, aps, connectedBssid, oui, sdkInt, liveRssiDbm, nowNanos)
     return last?.takeIf { it.ap.bssid.equals(selectedBssid, ignoreCase = true) }?.let {
-        it.copy(status = ApDetailStatus.GONE, liveRssiDbm = null, ageSeconds = scanAgeSeconds(it.ap, nowNanos))
+        it.copy(
+            status = ApDetailStatus.GONE,
+            // 它消失的时候，厂商表可能还没读好
+            vendor = it.vendor ?: oui?.let { table -> vendorOf(it.ap.bssid, table) },
+            liveRssiDbm = null,
+            ageSeconds = scanAgeSeconds(it.ap, nowNanos),
+        )
     }
 }
 

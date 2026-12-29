@@ -153,7 +153,7 @@ class RecordStoreTest {
         assertEquals(recovered, RecordStore(root).records.value.single())
     }
 
-    /** 收拾一条中断的录制要把整个文件读一遍（最大 200 MB）；收拾过、文件没再变的，下次启动不再读。 */
+    /** 收拾一条中断的录制要把整个文件读一遍（最大 2 GB）；收拾过、文件没再变的，下次启动不再读。 */
     @Test fun recoveredRecordingIsReadAgainOnlyWhenItsFileChanged() = runBlocking {
         val root = temp.newFolder()
         val store = RecordStore(root) { time }
@@ -217,6 +217,88 @@ class RecordStoreTest {
             assertArrayEquals(bad.toByteArray(), file.readBytes())
             assertArrayEquals(initial, sidecar(root, id).readBytes())
         }
+    }
+
+    /** 存储满着的时候重开应用：没录完的那条旁文件写不进去，也照样列出来、删得掉，别的记录不受影响；能写了下次启动再写。 */
+    @Test fun aSidecarThatCannotBeWrittenHidesNothing() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val other = store.begin("以前的").stop()
+        val rec = store.begin("写满的")
+        val id = rec.meta.value.id
+        val initial = sidecar(root, id).readBytes()
+        rec.append(0, doubleArrayOf(1.0))
+        rec.append(1_000_000, doubleArrayOf(2.0))
+        rec.stop()
+        sidecar(root, id).writeBytes(initial)
+        // 旁文件先写到临时文件再换过去：把那个名字占住，就怎么也写不成
+        val blocker = File(root, "$id.properties.tmp")
+        assertTrue(blocker.mkdir())
+        File(blocker, "x").writeText("x")
+        val full = RecordStore(root)
+        assertEquals(setOf(other.id, id), full.records.value.map { it.id }.toSet())
+        val recovered = full.records.value.single { it.id == id }
+        assertEquals(2L, recovered.rowCount)
+        assertEquals(RecordStopReason.INTERRUPTED, recovered.stopReason)
+        assertArrayEquals(initial, sidecar(root, id).readBytes())
+        // 能写了
+        assertTrue(blocker.deleteRecursively())
+        assertEquals(recovered, RecordStore(root).records.value.single { it.id == id })
+        assertFalse(initial.contentEquals(sidecar(root, id).readBytes()))
+        // 还满着就删掉它
+        sidecar(root, id).writeBytes(initial)
+        assertTrue(blocker.mkdir())
+        File(blocker, "x").writeText("x")
+        RecordStore(root).run {
+            delete(id)
+            assertEquals(listOf(other), records.value)
+        }
+        assertFalse(store.csvFile(id).exists())
+    }
+
+    /** 数据文件打不开的（这里是同名的文件夹）：没录完的照样列出来，不拦着别的记录。 */
+    @Test fun aFileThatCannotBeReadHidesNothing() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val other = store.begin("以前的").stop()
+        val rec = store.begin("坏的")
+        val id = rec.meta.value.id
+        val initial = sidecar(root, id).readBytes()
+        rec.stop()
+        val csv = store.csvFile(id)
+        assertTrue(csv.delete() && csv.mkdir())
+        sidecar(root, id).writeBytes(initial)
+        val restarted = RecordStore(root)
+        assertEquals(setOf(other.id, id), restarted.records.value.map { it.id }.toSet())
+        assertEquals(RecordStopReason.INTERRUPTED, restarted.records.value.single { it.id == id }.stopReason)
+    }
+
+    /** 写入出错时从上次登记的地方往后看，前面的不重读；登记的对不上文件就从头数。 */
+    @Test fun aFailedWriteOnlyLooksPastWhatWasAlreadyWritten() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        rec.append(0, doubleArrayOf(1.0))
+        rec.append(1_000_000, doubleArrayOf(2.0))
+        val done = rec.stop()
+        val file = store.csvFile(done.id)
+        file.appendText("0.002000,3\r\n0.003000,4")
+        val whole = file.readBytes()
+        val after = recoverCsv(file, done, written = true)
+        assertEquals(3L, after.rowCount)
+        assertEquals(done.fileBytes + "0.002000,3\r\n".length, after.fileBytes)
+        assertEquals(after.fileBytes, file.length())
+        // 前面的换行没了：不看前面的就不知道，还是三行；从头数只有两行
+        val changed = whole.copyOf().also { it[done.fileBytes.toInt() - 2] = '1'.code.toByte() }
+        file.writeBytes(changed)
+        assertEquals(3L, recoverCsv(file, done, written = true).rowCount)
+        file.writeBytes(changed)
+        assertEquals(2L, recoverCsv(file, done).rowCount)
+        // 文件比登记的短、登记的还不到表头：从头数
+        file.writeBytes(whole)
+        assertEquals(3L, recoverCsv(file, done.copy(fileBytes = whole.size + 9L, rowCount = 50), written = true).rowCount)
+        file.writeBytes(whole)
+        assertEquals(3L, recoverCsv(file, done.copy(fileBytes = 1, rowCount = 50), written = true).rowCount)
     }
 
     @Test fun immediateDeletionFromEitherCompletionFlowDoesNotResurrectRecord() = runBlocking {

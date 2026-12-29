@@ -162,6 +162,7 @@ fun ScopeScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.scope_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frozen,
         bottomBar = {
             ToolActionRow(
                 primary = {

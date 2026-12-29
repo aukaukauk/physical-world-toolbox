@@ -79,8 +79,14 @@ class GattHostModelTest {
 
     @Test
     fun `devices connected before opening count only when they ask for something`() {
-        val t = GattHostTable(services, known = setOf("W"))
-        t.connected("W")
+        val g = HostGuests<String>(known = setOf("W"))
+        // 手表：问系统就知道连着。键盘：问不到，server 一开才报上来
+        assertTrue(g.wasHere("W"))
+        assertTrue(g.wasHere("K"))
+        g.opened()
+        assertTrue(g.wasHere("K"))
+        assertFalse(g.wasHere("A"))
+        val t = GattHostTable(services)
         assertEquals(0, t.stats.devices)
         t.connected("A")
         assertEquals(1, t.stats.devices)
@@ -108,5 +114,132 @@ class GattHostModelTest {
         assertEquals(item(6), q.offer(item(6), 2_100))
         q.drop("A")
         assertNull(q.sent("A", 2_200))
+    }
+
+    // ── 停的时候断开谁 ──
+
+    /** server 已经开好的一轮。 */
+    private fun guests(known: Set<String> = emptySet()) = HostGuests<String>(known).apply { opened() }
+
+    @Test
+    fun `devices connected before opening are never cut, even after they read a value`() {
+        val t = GattHostTable(services)
+        val g = guests(known = setOf("W"))
+        // 手表：开之前就连着，来读过值，中途断开又连上
+        assertFalse(g.arrived("W", "watch"))
+        t.read("W", key, 0)
+        assertEquals(1, t.stats.devices)
+        assertFalse(g.left("W"))
+        assertFalse(g.arrived("W", "watch"))
+        assertTrue(g.arrived("A", "phone"))
+        // 同一台再报一次，不用再占
+        assertFalse(g.arrived("A", "phone"))
+        assertEquals(listOf("phone"), g.leave())
+    }
+
+    @Test
+    fun `devices reported while the server is still opening were there before`() {
+        val g = HostGuests<String>()
+        // 键盘：开之前问系统问不到，server 一开就报连着
+        assertFalse(g.arrived("K", "keyboard"))
+        g.opened()
+        assertTrue(g.arrived("A", "phone"))
+        // 断开又连上也还是它
+        assertFalse(g.left("K"))
+        assertFalse(g.arrived("K", "keyboard"))
+        assertEquals(listOf("phone"), g.leave())
+    }
+
+    @Test
+    fun `the server may close only after every guest has left`() {
+        val g = guests()
+        g.arrived("A", "a")
+        g.arrived("B", "b")
+        g.arrived("C", "c")
+        assertTrue(g.left("C"))
+        assertEquals(listOf("a", "b"), g.leave())
+        assertFalse(g.gone)
+        assertTrue(g.left("A"))
+        // 别的设备断开不算
+        assertFalse(g.left("W"))
+        assertFalse(g.gone)
+        assertTrue(g.left("B"))
+        assertTrue(g.gone)
+        // 同一次断开系统可能再报一遍
+        assertFalse(g.left("B"))
+    }
+
+    @Test
+    fun `without guests the server closes at once, but not while it is still open`() {
+        val g = guests()
+        g.arrived("A", "a")
+        g.left("A")
+        assertFalse(g.gone)
+        assertTrue(g.leave().isEmpty())
+        assertTrue(g.gone)
+    }
+
+    @Test
+    fun `a device that slips in while leaving is waited for as well`() {
+        val g = guests()
+        g.arrived("A", "a")
+        g.leave()
+        assertTrue(g.arrived("B", "b"))
+        g.left("A")
+        assertFalse(g.gone)
+        g.left("B")
+        assertTrue(g.gone)
+    }
+}
+
+class HostTurnsTest {
+    private val turns = HostTurns()
+    private val started = mutableListOf<String>()
+
+    private fun open(owner: String, run: String) = turns.open(owner) { started += run }
+
+    @Test
+    fun `a new run waits until the last one is closed`() {
+        open("page", "1")
+        assertEquals(listOf("1"), started)
+        turns.closing("1")
+        open("page", "2")
+        assertEquals(listOf("1"), started)
+        turns.closed("1")
+        assertEquals(listOf("1", "2"), started)
+        // 等够了先关，迟到的断开消息又收一次尾：不会再开一遍
+        turns.closed("1")
+        assertEquals(listOf("1", "2"), started)
+    }
+
+    @Test
+    fun `stopping while waiting drops the start`() {
+        turns.closing("1")
+        open("page", "2")
+        turns.cancel("page")
+        turns.closed("1")
+        assertTrue(started.isEmpty())
+    }
+
+    @Test
+    fun `only the newest start counts and an old page cannot drop it`() {
+        turns.closing("1")
+        open("new page", "2")
+        open("new page", "3")
+        // 旧页面清掉时又关一次
+        turns.cancel("old page")
+        turns.closed("1")
+        assertEquals(listOf("3"), started)
+    }
+
+    @Test
+    fun `waits for every run that is still closing`() {
+        turns.closing("1")
+        turns.closing("2")
+        open("page", "3")
+        turns.closed("2")
+        assertTrue(started.isEmpty())
+        turns.closed("1")
+        assertEquals(listOf("3"), started)
     }
 }

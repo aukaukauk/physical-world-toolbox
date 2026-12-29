@@ -190,6 +190,12 @@ class PageTransitions {
     /** [pageId] 这一页里键是 [key] 的卡片。两页上可以有同键的卡片（首页的读数和分类页的磁贴），所以要带上是哪一页。 */
     internal fun card(pageId: String, key: String): PageCard? = cards[pageId]?.get(key)?.lastOrNull()
 
+    /**
+     * 一页里有两张卡片打开同一个 [route] 时用（首页的电量和电池温度）：键不能重复，后一张用自己的 [cardKey] 登记，
+     * 点它时先调这个，页面就从它展开、也收回到它那里。
+     */
+    fun openFrom(route: String, cardKey: String) = layers.pick(route, cardKey)
+
     internal fun addCard(pageId: String, key: String, card: PageCard) {
         cards.getOrPut(pageId) { HashMap() }.getOrPut(key) { ArrayList(1) } += card
     }

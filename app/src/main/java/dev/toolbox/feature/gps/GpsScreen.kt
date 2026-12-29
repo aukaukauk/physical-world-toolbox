@@ -144,6 +144,7 @@ fun GpsScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.gps_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.held,
         bottomBar = {
             ToolActionRow(
                 primary = {

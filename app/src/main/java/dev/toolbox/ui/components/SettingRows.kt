@@ -168,8 +168,11 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
     val motion = ToolboxTheme.motion
     val scope = rememberCoroutineScope()
     val state = remember { SwitchKnob(checked, scope) }
+    val end = remember { DragEnd() }
     val onChange by rememberUpdatedState(onCheckedChange)
-    val travel = with(LocalDensity.current) { (SwitchWidth - SwitchHeight).toPx() }
+    val density = LocalDensity.current
+    val heading = remember(density) { DragHeading(density) }
+    val travel = with(density) { (SwitchWidth - SwitchHeight).toPx() }
     SideEffect {
         state.motion = motion
         state.update(checked)
@@ -186,12 +189,24 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
         Modifier
             .size(SwitchWidth, SwitchHeight)
             .draggable(
-                state = rememberDraggableState { state.dragBy(it / travel) },
+                state = rememberDraggableState {
+                    heading.move(Offset(it, 0f))
+                    state.dragBy(it / travel)
+                },
                 orientation = Orientation.Horizontal,
-                onDragStarted = { state.startDrag() },
+                interactionSource = end,
+                onDragStarted = {
+                    heading.start()
+                    state.startDrag()
+                },
                 onDragStopped = { velocity ->
-                    val target = state.release(velocity / travel)
-                    if (target != state.checked) onChange(target)
+                    if (end.cancelled) {
+                        state.cancel()
+                    } else {
+                        // 急停时测出来的速度可能是反的，照它走会弹回原来那头
+                        val target = state.release(if (heading.agrees(Offset(velocity, 0f))) velocity / travel else 0f)
+                        if (target != state.checked) onChange(target)
+                    }
                 },
             ),
     ) {
@@ -253,6 +268,16 @@ private class SwitchKnob(initial: Boolean, private val scope: CoroutineScope) {
         }
         hold(false)
         return target
+    }
+
+    /** 拖动被系统取消：滑回 [checked]，不切换。 */
+    fun cancel() {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            place.snapTo(dragged)
+            dragging = false
+            place.animateTo(at(checked), motion.control())
+        }
+        hold(false)
     }
 
     private fun at(on: Boolean) = if (on) 1f else 0f

@@ -108,8 +108,12 @@
         <!-- 锁定竖屏是 v0.0.1 的既定决定（任务书「设计语言落地 · 方向」），横屏不在这一版范围内，所以压掉 lint 的方向提示 -->
         <!-- 键盘：窗口不平移，只把键盘高度交给 Compose（WindowInsets.ime），由 ToolScaffold 把内容和操作行托到键盘上方。
              不写时系统可能先把整个窗口往上推，再叠上 ime 留白，键盘和页面之间会空出一截 -->
+        <!-- 接上、拔掉键盘或带方向键的手柄时不重建页面，不然正在响的声音会停。接一次常常几项一起变：有没有字母键（keyboard）、
+             键盘和方向键现在能不能用（keyboardHidden）、有没有方向键（navigation）。没有按它们区分的资源，界面跟着新配置走就行。
+             Android 17 起系统默认就不为它们重建 -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize"

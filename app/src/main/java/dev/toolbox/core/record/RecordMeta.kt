@@ -16,9 +16,42 @@ data class RecordColumn(val key: String, val label: String, val unit: String?) {
 /**
  * [ATTACHMENT_LIMIT]：附件达到大小上限（[RecordingLimits.attachmentBytes]），自动停止。
  * 附件写盘出错时整条记录按 [WRITE_ERROR] 收尾。
+ * [SOURCE_LOST]：数据源断了（麦克风被占用、传感器打不开），自动停止；断之前的都写下了。
  */
 enum class RecordStopReason {
-    USER, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, INTERRUPTED, WRITE_ERROR, ATTACHMENT_LIMIT
+    USER, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, INTERRUPTED, WRITE_ERROR, ATTACHMENT_LIMIT, SOURCE_LOST
+}
+
+/**
+ * 录制还在继续、其中一个数据源断开的一段，从开始录制算起。
+ *
+ * @property source 第几个数据源，从 0 数，顺序同 [RecordMeta.sourceKey]。
+ * @property toMillis 什么时候好的；到录制结束都没好的为 null。
+ */
+data class RecordGap(val source: Int, val fromMillis: Long, val toMillis: Long? = null)
+
+/** 一条记录里断开过的几段怎么记。纯计算，单元测试覆盖。 */
+object RecordGaps {
+    /** 最多记这么多段：断断续续一整夜也不会把元数据撑大，再多的不记。 */
+    const val MAX = 200
+
+    private val GAP = Regex("(\\d{1,4}):(\\d{1,15})-(\\d{0,15})")
+
+    /** 第 [source] 个数据源从 [atMillis] 起断了。已经断着的不重复记。 */
+    fun lost(gaps: List<RecordGap>, source: Int, atMillis: Long): List<RecordGap> =
+        if (gaps.size >= MAX || gaps.any { it.source == source && it.toMillis == null }) gaps else gaps + RecordGap(source, atMillis)
+
+    /** 第 [source] 个数据源在 [atMillis] 好了。 */
+    fun back(gaps: List<RecordGap>, source: Int, atMillis: Long): List<RecordGap> =
+        gaps.map { if (it.source == source && it.toMillis == null) it.copy(toMillis = maxOf(atMillis, it.fromMillis)) else it }
+
+    /** 「0:1200-5300,1:90-」：第几个数据源、从哪到哪（毫秒），没好的后面空着。 */
+    fun encode(gaps: List<RecordGap>): String = gaps.joinToString(",") { "${it.source}:${it.fromMillis}-${it.toMillis ?: ""}" }
+
+    /** 解析不了的略过。 */
+    fun decode(text: String?): List<RecordGap> = text.orEmpty().split(',').mapNotNull { part ->
+        GAP.matchEntire(part)?.destructured?.let { (source, from, to) -> RecordGap(source.toInt(), from.toLong(), to.toLongOrNull()) }
+    }
 }
 
 /**
@@ -70,6 +103,8 @@ data class RecordMeta(
     val stopReason: RecordStopReason? = null,
     /** 附件；没有附件（以前的记录都没有）为 null。 */
     val attachment: RecordAttachment? = null,
+    /** 录制中哪个数据源断开过、什么时候。 */
+    val gaps: List<RecordGap> = emptyList(),
 )
 
 /** 这条记录一共占多少空间：CSV 加附件。 */

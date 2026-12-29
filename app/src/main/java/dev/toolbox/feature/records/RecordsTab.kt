@@ -226,7 +226,7 @@ private fun RedDot(size: Dp) = Box(
 /**
  * 记录列表的一行（设计稿 HomeD 记录页）：白底、圆角 22、内边距 12 / 14；左边 44 dp 分类色方块（里面是图标），
  * 中间名字和「开始时间 · 大小」，右边时长。正在录制的第二行是红点和「录制中」，在后台录的右边多一个停止按钮；
- * 没正常结束、写入出错、到了上限的有浅灰小标签。
+ * 没正常结束、写入出错、到了上限、数据源断了的有浅灰小标签。
  *
  * @param picked 多选时选没选中；不在多选为 null。
  */
@@ -321,6 +321,7 @@ private fun StatusTags(status: RecordStatus, attachmentKind: String?, modifier: 
         RecordStatus.INTERRUPTED -> R.string.records_status_interrupted
         RecordStatus.WRITE_FAILED -> R.string.records_status_failed
         RecordStatus.LIMITED -> R.string.records_status_limited
+        RecordStatus.SOURCE_LOST -> R.string.records_status_source_lost
         RecordStatus.RECORDING, RecordStatus.COMPLETE -> null
     }
     if (ended == null && attachmentKind == null) return

@@ -81,6 +81,7 @@ import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberLiveReading
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -414,7 +415,7 @@ private fun DimOverlay(visible: Boolean, state: State<LightMeterUiState>, onExit
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NumericText(
-                    text = { state.value.lux?.let(LightMath::formatLux) ?: missing },
+                    text = rememberPacedText(DigitPace.MAIN) { state.value.lux?.let(LightMath::formatLux) ?: missing },
                     style = typography.readingDim,
                     color = colors.dimReading,
                 )

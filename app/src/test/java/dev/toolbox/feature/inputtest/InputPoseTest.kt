@@ -14,7 +14,7 @@ class InputPoseTest {
         StickView(x, y, hasData, StickTrail.EMPTY, flat, Roundness(null, 36))
 
     private fun trigger(value: Float) =
-        TriggerView(value, AxisInfo(MotionEvent.AXIS_LTRIGGER, "LTRIGGER", 0f, 1f, 0f), null, null, null)
+        TriggerView(value, AxisInfo(MotionEvent.AXIS_LTRIGGER, "LTRIGGER", 0f, 1f, 0f), null, null, null, pressed = false)
 
     private fun pad(left: StickView? = null, leftTrigger: TriggerView? = null, dpad: Set<Int> = emptySet()) = PadView(
         layout = GamepadLayout.from(emptySet()), left = left, right = null, leftTrigger = leftTrigger, rightTrigger = null,

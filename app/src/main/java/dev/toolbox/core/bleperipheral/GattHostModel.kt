@@ -5,8 +5,8 @@ import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
 
 /*
- * 手机当 GATT server 的纯逻辑：有哪些服务和特征、对方的请求怎么回、通知该发给谁。不碰 Android 的类，单元测试覆盖；
- * BleGattHost 只把系统回调转进来、把这里给的答复交回系统。
+ * 手机当 GATT server 的纯逻辑：有哪些服务和特征、对方的请求怎么回、通知该发给谁、停的时候断开谁。
+ * 不碰 Android 的类，单元测试覆盖；BleGattHost 只把系统回调转进来、把这里给的答复交回系统。
  */
 
 /** 模拟的一个特征：能不能读、写、订阅，和现在的值。 */
@@ -27,7 +27,7 @@ data class HostKey(val service: Int, val characteristic: Int)
 sealed interface HostState {
     data object Closed : HostState
 
-    /** 服务正在一个一个交给系统。 */
+    /** 在等上一轮关好，或者服务正在一个一个交给系统。 */
     data object Opening : HostState
 
     /** 开好了。 */
@@ -55,13 +55,13 @@ data class HostStats(
 interface GattHost {
     val state: StateFlow<HostState>
 
-    /** 开 server、加上这些服务。已开着时先关掉旧的。 */
+    /** 开 server、加上这些服务。已开着时先关掉旧的，旧的关好了才开新的。 */
     fun open(services: List<HostService>)
 
     /** 换一个特征的值；[notify] 为真时发给订阅了它的设备。没开着时什么也不做。 */
     fun publish(key: HostKey, value: BleBytes, notify: Boolean = true)
 
-    /** 关掉，连着的设备会断开。可以重复调用。 */
+    /** 关掉。[state] 马上变，连上来的设备随后一两秒内断开；开之前就连着的不动。可以重复调用。 */
     fun close()
 }
 
@@ -87,10 +87,10 @@ const val ATT_MAX_VALUE_BYTES = 512
 /**
  * server 的全部状态。只在一个线程上用（系统回调都转到主线程再交进来）。
  *
- * 系统对本机所有 BLE 连接（手表、耳机）都会报连接状态，[known] 是开 server 之前就连着的那些，不算进 [HostStats.devices]，
- * 除非它真的来读、写过。
+ * 系统对本机所有 BLE 连接（手表、耳机、键盘）都会报连接状态。开 server 之前就连着的（[HostGuests.wasHere]）
+ * 不交给 [connected]，不算进 [HostStats.devices]，除非它真的来读、写过。
  */
-class GattHostTable(private val services: List<HostService>, private val known: Set<String> = emptySet()) {
+class GattHostTable(private val services: List<HostService>) {
     private val values = HashMap<HostKey, BleBytes>()
     private val subscriptions = LinkedHashMap<String, MutableSet<HostKey>>()
     private val devices = LinkedHashSet<String>()
@@ -125,7 +125,7 @@ class GattHostTable(private val services: List<HostService>, private val known: 
     }
 
     fun connected(address: String) {
-        if (address !in known) devices += address
+        devices += address
     }
 
     fun disconnected(address: String) {
@@ -214,6 +214,91 @@ class GattHostTable(private val services: List<HostService>, private val known: 
     }
 
     fun isSubscribed(address: String, key: HostKey): Boolean = subscriptions[address]?.contains(key) == true
+}
+
+/**
+ * 这一轮里连上来的设备，也就是停的时候要断开的那些。只在主线程用。
+ *
+ * 和 [HostStats.devices] 分开记：原来就连着的来读过值也会算进「已连接」，但绝不能去断，断开又连上的也不算。
+ * 原来就连着的不只有问系统问得到的那些（手表、耳机）；键盘、鼠标问不到，server 一开系统才报上来。
+ * 那时还没开始广播，不会有谁是冲着模拟来的，所以 [opened] 之前报上来的都算原来就连着的。
+ *
+ * @param D 系统的设备对象。
+ * @param known 开 server 之前问系统问到的地址。
+ */
+class HostGuests<D : Any>(known: Set<String> = emptySet()) {
+    private val before = known.toMutableSet()
+    private val guests = LinkedHashMap<String, D>()
+    private var open = false
+
+    /** 停了，在等还没走的断开。 */
+    var leaving = false
+        private set
+
+    /** 停了，而且都断开了：server 可以关了。 */
+    val gone: Boolean get() = leaving && guests.isEmpty()
+
+    /** 服务都加好了，接着就要开始广播。 */
+    fun opened() {
+        open = true
+    }
+
+    /** 报上来连着的这一台，是不是原来就连着的。 */
+    fun wasHere(address: String): Boolean {
+        if (!open) before += address
+        return address in before
+    }
+
+    /** 有设备连上来。返回它是不是新来的，是就要占住它的链路。 */
+    fun arrived(address: String, device: D): Boolean {
+        if (wasHere(address) || address in guests) return false
+        guests[address] = device
+        return true
+    }
+
+    /** 有设备断开了。返回它是不是这里记着的。 */
+    fun left(address: String): Boolean = guests.remove(address) != null
+
+    /** 停。返回要断开的设备。 */
+    fun leave(): List<D> {
+        leaving = true
+        return guests.values.toList()
+    }
+}
+
+/**
+ * 一轮一轮地开 server：前一轮还在等设备断开，后一轮先等着。不等的话，正要断开的设备会被后一轮当成原来就连着的，
+ * 既不算「已连接」，停的时候也不会去断。
+ *
+ * 全应用共用一份：离开页面再进来用的是另一个 [GattHost]，也得等前一个关好。只在主线程用。
+ */
+class HostTurns {
+    private val unfinished = HashSet<Any>()
+    private val waiting = LinkedHashMap<Any, () -> Unit>()
+
+    /** 前面的都关好了就马上 [start]，否则等着。同一个 [owner] 只留最后一次。 */
+    fun open(owner: Any, start: () -> Unit) {
+        if (unfinished.isEmpty()) start() else waiting[owner] = start
+    }
+
+    /** [owner] 不等了。 */
+    fun cancel(owner: Any) {
+        waiting.remove(owner)
+    }
+
+    /** [round] 停了，还没关好。 */
+    fun closing(round: Any) {
+        unfinished.add(round)
+    }
+
+    /** [round] 关好了。前面都关好了，就让等着的开始。 */
+    fun closed(round: Any) {
+        unfinished.remove(round)
+        if (unfinished.isNotEmpty()) return
+        val starts = waiting.values.toList()
+        waiting.clear()
+        for (start in starts) start()
+    }
 }
 
 /**

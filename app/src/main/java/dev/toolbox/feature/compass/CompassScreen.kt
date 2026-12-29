@@ -206,6 +206,7 @@ fun CompassScreen(
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.compass_show_info),
+        held = frame.held,
         bottomBar = {
             ToolActionRow(
                 primary = {

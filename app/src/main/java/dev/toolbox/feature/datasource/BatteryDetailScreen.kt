@@ -103,6 +103,7 @@ fun BatteryDetailScreen(
             null
         },
         wide = if (charted) ({ WideChart(chart, look, span, onSpan, title) }) else null,
+        chart = chart,
     ) {
         when {
             !state.present -> StatusPanel(

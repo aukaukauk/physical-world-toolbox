@@ -1,5 +1,6 @@
 package dev.toolbox.feature.wifisignal
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,7 +40,7 @@ class WifiOuiTest {
 
     @Test
     fun `index finds hits misses and both ends`() {
-        val index = parseOuiTable(sequenceOf("001018\tBroadcom", "A42BB0\tTP-Link", "FCFFFF\tLast"))
+        val index = OuiIndex("001018\tBroadcom\nA42BB0\tTP-Link\nFCFFFF\tLast\n".toByteArray())
         assertEquals("Broadcom", index.vendor(0x001018))
         assertEquals("TP-Link", index.vendor(0xA42BB0))
         assertEquals("Last", index.vendor(0xFCFFFF))
@@ -48,31 +49,32 @@ class WifiOuiTest {
         assertNull(index.vendor(0xFFFFFF))
     }
 
+    /** 随应用带着的那份：格式对，前缀从小到大、不重复，每一家都查得到，没有「Private」这种没名字的。 */
     @Test
-    fun `table parsing sorts and skips bad lines`() {
-        val index = parseOuiTable(
-            sequenceOf(
-                "FCFFFF\tLast",
-                "not a line",
-                "12345\tShort",
-                "GGGGGG\tNot hex",
-                "001018\t   ",
-                " a42bb0 \t TP-Link ",
-                "001018\tBroadcom",
-                "001018\tDuplicate",
-                "",
-            ),
-        )
-        assertEquals(3, index.size)
-        assertEquals("TP-Link", index.vendor(0xA42BB0))
+    fun `the bundled table is complete and in order`() {
+        val bytes = File("src/main/assets/$OUI_ASSET").readBytes()
+        val index = OuiIndex(bytes)
+        val lines = String(bytes).removeSuffix("\n").split('\n')
+        assertTrue(lines.size > 30_000)
+        assertEquals('\n'.code.toByte(), bytes.last())
+        val line = Regex("[0-9A-F]{6}\t\\S[^\t\r]*")
+        assertEquals(emptyList<String>(), lines.filterNot(line::matches))
+        val prefixes = lines.map { it.substring(0, 6).toInt(16) }
+        assertEquals(prefixes.toSortedSet().toList(), prefixes)
+        lines.forEachIndexed { i, text -> assertEquals(text.substring(7), index.vendor(prefixes[i])) }
+        val known = prefixes.toHashSet()
+        for (oui in 0..0xFFFFFF step 97) if (oui !in known) assertNull(index.vendor(oui))
+        assertTrue(lines.none { it.substring(7).equals("Private", ignoreCase = true) })
+        // 登记表里有几家的 & 写成了 &amp;，转的时候要还原
+        assertEquals(emptyList<String>(), lines.filter { Regex("&#?\\w+;").containsMatchIn(it) })
+        assertEquals("R&M AG", index.vendor(0x344F5C))
         assertEquals("Broadcom", index.vendor(0x001018))
-        assertEquals("Last", index.vendor(0xFCFFFF))
     }
 
     @Test
-    fun `empty index finds nothing`() {
-        assertEquals(0, OuiIndex.EMPTY.size)
-        assertNull(OuiIndex.EMPTY.vendor(0x001018))
-        assertNull(OuiIndex.EMPTY.vendor(0))
+    fun `an empty table finds nothing`() {
+        val empty = OuiIndex(ByteArray(0))
+        assertNull(empty.vendor(0x001018))
+        assertNull(empty.vendor(0))
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -86,7 +87,8 @@ internal class PageCanvases {
 internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer): Modifier {
     val layers = transitions.layers
     val canvases = transitions.canvases
-    val canvas = remember(canvases, layer) { canvases[layer.id] }
+    // 按页的 id 记，不按 layer 这个对象：展开刚走完就返回时，下面那页会换一个新的对象，图和坐标要接着用
+    val canvas = remember(canvases, layer.id) { canvases[layer.id] }
     val context = LocalGraphicsContext.current
     val moving = layer.moving
     // 整页的图有两三百万像素，只在动的时候有，停下就还掉
@@ -95,7 +97,7 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
     }
     canvas.picture = picture
     DisposableEffect(picture) { onDispose { picture?.let(context::releaseGraphicsLayer) } }
-    DisposableEffect(canvases, layer) { onDispose { canvases.drop(layer.id) } }
+    DisposableEffect(canvases, layer.id) { onDispose { canvases.drop(layer.id) } }
     return this
         .pointerInput(layers, layer) {
             awaitPointerEventScope {
@@ -123,14 +125,8 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
 /** 画一页的内容，按上面盖着的页打开的程度错开（横滑）、压暗。 */
 private inline fun DrawScope.covered(layers: PageLayers, pageId: String, content: DrawScope.() -> Unit) {
     var dim = 0f
-    var shift = 0f
-    layers.forEachMovingOn(pageId) {
-        val open = it.openness(layers.root)
-        dim = maxOf(dim, open)
-        if (it.move == PageMove.SLIDE) shift = maxOf(shift, open)
-    }
-    val aside = shift * PageMotion.Parallax * size.width
-    translate(left = if (layers.mirrored) aside else -aside) { content() }
+    layers.forEachMovingOn(pageId) { dim = maxOf(dim, it.openness(layers.root)) }
+    translate(left = layers.aside(pageId)) { content() }
     if (dim > 0f) drawRect(PageMotion.Veil, alpha = dim)
 }
 
@@ -162,7 +158,9 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
     val cover = layer.cover(layers.root)
     val opacity = layer.opacity(layers.root)
     val card = layer.key?.let { key -> layer.parentId?.let { transitions.card(it, key) } }
-    translate(frame.left, frame.top) {
+    // 从卡片来的页贴着那张卡片：又有一页横滑进来、把下面那页带着错开时，它跟着一起走
+    val aside = layer.parentId?.let(layers::aside) ?: 0f
+    translate(frame.left + aside, frame.top) {
         rounded(transitions.canvases[layer.id].outline, layers.root, layer, frame) {
             // 底色全盖着时才可能透出下面的卡片：先画放大到框那么宽的卡片，下面铺满它的底色，不会透出别的卡片。
             // 卡片已经不在了（在页面里删掉了那条记录）就没有可露的，底色直接淡掉
@@ -178,8 +176,13 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
             // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上
             if (layer.underBar) {
-                translate(-frame.left, -frame.top) { layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this) }
+                translate(-frame.left, -frame.top) {
+                    layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this, layers.barAlpha(layer))
+                }
             }
+            // 卡片不在了、底色淡掉时，透出来的那一页自己已经压暗了，不再压一遍
+            val dim = layers.dimBeside(layer) * if (card == null) opacity else 1f
+            if (dim > 0f) drawRect(PageMotion.Veil, size = frame.size, alpha = dim)
         }
     }
 }
@@ -337,8 +340,8 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
     }
 }
 
-/** 一页底部的浮动栏：占的地方（页面坐标，连同阴影），和转场里叠在页上面的那份的画法。 */
-internal class PageBar(val bounds: () -> Rect?, val draw: DrawScope.() -> Unit)
+/** 一页底部的浮动栏：占的地方（页面坐标，连同阴影），和转场里叠在页上面的那份的画法（按给的不透明度）。 */
+internal class PageBar(val bounds: () -> Rect?, val draw: DrawScope.(alpha: Float) -> Unit)
 
 /** 浮动栏的阴影在边界外面占的地方：压着的卡片按它算，录成图时也留出来，不会被裁掉。 */
 private val BarHaloRoom = 32.dp
@@ -366,7 +369,8 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
     private var pageId: String? = null
     private var coordinates: LayoutCoordinates? = null
     private var picture: GraphicsLayer? = null
-    private val bar = PageBar(::bounds) { drawAbove() }
+    private val fade = Paint()
+    private val bar = PageBar(::bounds) { drawAbove(it) }
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
         this.coordinates = coordinates
@@ -400,11 +404,11 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        if (pageId?.let { transitions?.layers?.hasUnderBar(it) } != true) {
+        if ((pageId?.let { transitions?.layers?.countUnderBar(it) } ?: 0) == 0) {
             release()
             return
         }
-        // 叠的那份录成一张图，每帧只改它的不透明度：阴影是模糊画出来的，不能每帧重画
+        // 叠的那份录成一张图，每帧只改画它时的不透明度：阴影是模糊画出来的，不能每帧重画
         val target = picture ?: requireGraphicsContext().createGraphicsLayer().also {
             it.compositingStrategy = CompositingStrategy.Offscreen
             picture = it
@@ -415,12 +419,22 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
         }
     }
 
-    private fun DrawScope.drawAbove() {
-        val alpha = transitions?.layers?.barAlpha(pageId ?: return) ?: return
+    private fun DrawScope.drawAbove(alpha: Float) {
         val target = picture ?: return
         val place = bounds() ?: return
         if (alpha <= 0f) return
-        target.alpha = alpha
-        translate(place.left, place.top) { drawLayer(target) }
+        // 一张图一帧里只有一个不透明度。平时只有一页叠它，直接改；一收一开两页同时叠、各有各的浓度时，才各包一层
+        val several = (pageId?.let { transitions?.layers?.countUnderBar(it) } ?: 0) > 1
+        target.alpha = if (several) 1f else alpha
+        translate(place.left, place.top) {
+            if (!several || alpha >= 1f) {
+                drawLayer(target)
+            } else {
+                val canvas = drawContext.canvas
+                canvas.saveLayer(Rect(0f, 0f, target.size.width.toFloat(), target.size.height.toFloat()), fade.also { it.alpha = alpha })
+                drawLayer(target)
+                canvas.restore()
+            }
+        }
     }
 }

@@ -75,10 +75,10 @@ Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放
 
 - **会动的图形**用 `LiveCanvas` / `Modifier.liveDraw` / `liveDrawWithCache`（`ui/components/LiveDraw.kt`），不用 `Canvas` / `drawBehind` / `drawWithCache`：图形录在自己的一块里，变了只重画它。里面不动的部分（刻度、网格、文字）用 `StillPicture` 录一次反复贴，凡是会改变样子的输入都要写进 key。
 - **每帧变的值**只在绘制或 `graphicsLayer { }` 里读，不在组合里、也不在 `Modifier.layout` / `offset { }` 里读。组合里只关心「有没有读数、是哪一种状态」时用 `rememberStructure`，不用 `derivedStateOf`。
-- **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`；带参数的文案每帧都在变时用 `rememberPhrase`，`stringResource(id, 参数)` 里面也是 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。
+- **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`；带参数的文案每帧都在变时用 `rememberPhrase`，`stringResource(id, 参数)` 里面也是 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。换得多快由 `HeroReading` / `ReadingCard` / `ReadingTile` 按 `DigitPace` 管，页面只管给最新的；`NumericText` 和直接写的 `Text` 自己不管，外面套 `rememberPacedText`；能锁定的页面把 `held` 传给 `ToolScaffold`，单位会变的把 `unit` 传给同一个控件，不然按下锁定、换单位以后，数字要过一会儿才跟上。
 - **来得快的目标**（电平、频谱柱）用 `glide` 每帧靠近一点，不要来一个目标就重开一次动画：动画的第一帧总停在起点，一秒来 50 个目标时大半时间都在原地。上下圆角不一样的柱子用 `BarBrush` 画，不拼路径。
 - **圆角**：面板里的图形离边够远就不裁（`clipContent = false`）。每帧变的内容不要套 `clip(平滑圆角)`，那要在 CPU 上每帧画一张蒙版；纯色底用 `background(颜色, 形状)`，画面用 `SmoothCornerCovers` 盖角。里面的行会滑动、内容会换高矮的卡片加 `clipToBounds()` 按矩形裁，不然动到一半会露在卡片外面。
-- **几样东西同一帧一起变**：一页里的数字、曲线、小仪表各刷各的，屏幕就要多画几倍的帧。`perFrame()` 会自己对齐，同一路读数的数字和曲线两边都用它，不要一边换成别的节拍。`onBeat()` 只给跟着 `glide` 逐拍走的图形用的数字（声级计：柱子每拍走一步，数字等在同一拍）。
+- **几样东西同一帧一起变**：一页里的数字、曲线、小仪表各刷各的，屏幕就要多画几倍的帧。`perFrame()` 会自己对齐，同一路读数的数字和曲线两边都用它，不要一边换成别的节拍。`onBeat()` 只给跟着 `glide` 逐拍走的图形用的数字（声级计、频谱仪：柱子每拍走一步，数字等在同一拍）。
 - **停得下来**：弹簧、惯性这类自己往前走的动画，要有「和目标差得看不出来就停」的判断，否则传感器的一点噪声会让它一直空走。挪得很慢的小图形（数据源列表里的小仪表）隔一帧画一次，看不出差别。
 - **看不出变化就不发**：给界面的读数用 `stateInScreenWhenChanged`；慢的刷新用定时节拍，不等屏幕的帧。录制、统计照旧吃每一条原始读数，不受影响。
 - 相机、视频这类普通 View 放进页面时，外面包一层 `LiveViewHost`。
@@ -89,3 +89,4 @@ Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放
 
 - **要等的留着**：相机、定位、旋转向量（有的手机约四分之一秒），点「继续」马上就是现在的读数。陀螺仪也留着，关了角度接不上。
 - **不用等的关掉**（0.1 秒以内，感觉不到）：重力、激光测距、麦克风。继续以后，头一条新读数来之前接着显示锁定时的，不闪成「—」。
+- 取色仪「贴屏」停在结果上时，光线和距离传感器都关掉：再测一个本来就要先等屏幕亮起来。

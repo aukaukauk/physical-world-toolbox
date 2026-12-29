@@ -219,6 +219,7 @@ internal object TitleFit {
  * - [depth]：页面里换内容时现在在第几层，列表 0，点开一项的详情 1。每一层各有自己的滚动位置：
  *   进详情从最上面开始，回列表还在原来的地方。详情和列表共用一个滚动位置的话，滚下去再点开，短的详情会停在最底下。
  *   两层的内容各放在一个 [SwapPane] 里，过渡用 [dev.toolbox.ui.theme.ToolboxMotion.pageSwap]。
+ * - [held]：按了「锁定」，读数停住了。里面的读数当时就写成停住的那个数，不再等换数字的节奏（[LocalReadingsHeld]）。
  *
  * 例：
  * ```
@@ -249,6 +250,7 @@ fun ToolScaffold(
     titleColor: Color = ToolboxTheme.colors.ink,
     edgeBlur: Boolean = true,
     depth: Int = 0,
+    held: Boolean = false,
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -262,6 +264,7 @@ fun ToolScaffold(
             bottomBar = bottomBar,
             edgeBlur = edgeBlur,
             depth = depth,
+            held = held,
             topBar = {
                 ToolTopBar(
                     title = title,
@@ -313,6 +316,7 @@ private fun ScrollingBody(
     bottomBar: (@Composable () -> Unit)?,
     edgeBlur: Boolean,
     depth: Int,
+    held: Boolean,
     topBar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
@@ -364,6 +368,7 @@ private fun ScrollingBody(
                     LocalBringIntoViewSpec provides parentSpec,
                     LocalBarSpace provides space,
                     LocalPageScroll provides scroll,
+                    LocalReadingsHeld provides held,
                 ) { content() }
             }
         }

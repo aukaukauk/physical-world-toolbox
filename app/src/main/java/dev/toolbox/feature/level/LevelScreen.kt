@@ -147,6 +147,7 @@ internal fun LevelScreen(
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.level_show_info),
+        held = frame.held,
         bottomBar = {
             ToolActionRow(
                 primary = {

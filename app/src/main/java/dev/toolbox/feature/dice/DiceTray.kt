@@ -18,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.components.DragHeading
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -99,15 +101,24 @@ internal fun DiceTray(
             }
             .pointerInput(tray) {
                 val tracker = VelocityTracker()
+                val heading = DragHeading(this)
                 detectDragGestures(
-                    onDragStart = { tracker.resetTracking() },
-                    onDragEnd = {
+                    orientationLock = null,
+                    onDragStart = { down, start, _ ->
+                        tracker.resetTracking()
+                        heading.start(start.position - down.position)
+                    },
+                    onDragEnd = { up ->
+                        // 抬手也算进去：停住了再松手就不投
+                        tracker.addPointerInputChange(up)
                         val v = tracker.calculateVelocity()
                         val speed = hypot(v.x, v.y) / density.density
-                        if (speed > FLING_DP) fling(atan2(v.y, v.x), speed / FLING_DP_AT_ONE)
+                        // 急停时测出来的速度可能是反的，不往反方向投
+                        if (speed > FLING_DP && heading.agrees(Offset(v.x, v.y))) fling(atan2(v.y, v.x), speed / FLING_DP_AT_ONE)
                     },
                     onDrag = { change, _ ->
                         tracker.addPointerInputChange(change)
+                        heading.move(change.positionChangeIgnoreConsumed())
                         change.consume()
                     },
                 )

@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -18,7 +19,7 @@ import java.util.Locale
  * 或者复制到用户用「保存到…」（`ACTION_CREATE_DOCUMENT`）选的位置。
  *
  * 和录制记录的 CSV 共用一个 FileProvider（清单里的 `<包名>.records`，路径在 `res/xml/record_paths.xml`）。
- * 录制记录本身的分享、另存在 `core/record/RecordExport.kt`，不走这里。
+ * 录制记录本身的分享在 `core/record/RecordExport.kt`，不走这里；另存用的也是 [copyTo]。
  *
  * 都是磁盘操作，在 IO 线程上调用。
  */
@@ -52,11 +53,19 @@ object Exports {
         }
     }
 
-    /** 把 [file] 复制到 `ACTION_CREATE_DOCUMENT` 选中的位置。 */
+    /**
+     * 把 [file] 复制到 `ACTION_CREATE_DOCUMENT` 选中的位置。中途写不下去（多半是空间不够）时删掉写了一半的：
+     * 名字看着正常，内容不全，还占着地方。
+     */
     fun copyTo(resolver: ContentResolver, file: File, target: Uri) {
         file.inputStream().use { input ->
             val output = resolver.openOutputStream(target, "wt") ?: throw IOException("无法打开目标文件")
-            output.use { input.copyTo(it) }
+            try {
+                output.use { input.copyTo(it) }
+            } catch (error: Exception) {
+                runCatching { DocumentsContract.deleteDocument(resolver, target) }
+                throw error
+            }
         }
     }
 

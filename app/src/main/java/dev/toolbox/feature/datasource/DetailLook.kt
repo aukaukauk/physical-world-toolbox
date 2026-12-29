@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.source.HISTORY_CAPACITY
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
@@ -71,6 +72,8 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.rememberPacedText
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.sideways
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.setFrom
@@ -149,6 +152,7 @@ internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int)
  *
  * @param info 说明卡的几行；空的时候没有右上角的按钮。
  * @param wide 横屏大图的内容（[WideChart]）；没有图表的页面为 null。
+ * @param chart 页面上的图表：手指按着它看某一刻时，读数当时就换成那一刻的，不按平常换数字的节奏等。
  */
 @Composable
 internal fun SourcePage(
@@ -158,9 +162,11 @@ internal fun SourcePage(
     info: List<InfoSheetRow>,
     bottomBar: (@Composable () -> Unit)?,
     wide: (@Composable () -> Unit)? = null,
+    chart: SourceChart? = null,
     content: @Composable () -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    val held by rememberStructure(chart) { chart?.hold?.active == true }
     ToolScaffold(
         title = title,
         onBack = onBack,
@@ -169,6 +175,7 @@ internal fun SourcePage(
         infoContentDescription = stringResource(R.string.datasource_show_info),
         bottomBar = bottomBar,
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = held,
         overlay = {
             InfoSheet(
                 visible = showInfo,
@@ -254,7 +261,7 @@ internal fun PartCards(parts: List<PartValue>) {
                     if (part.line != null) ChartLineSwatch(part.line)
                     Text(part.name, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary, maxLines = 1)
                 }
-                NumericText(part.value, style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
+                NumericText(rememberPacedText(source = part.value), style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
             }
         }
     }
@@ -340,6 +347,13 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
     WideFrame(chart.wide, { chart.wide = false }, title, controls = { SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp)) }) {
         val missing = stringResource(R.string.value_missing)
         val number by rememberUpdatedState(look.number)
+        // 线每帧跟着读数走，末端的数和竖着时的小卡一样放慢；按住看某一刻时当场就换
+        val held by rememberStructure(chart) { chart.hold.active }
+        val values = look.names.indices.map { line ->
+            rememberPacedText(if (held) DigitPace.DIRECT else DigitPace.CALM) {
+                (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing
+            }
+        }
         ReadingChart(
             data = chart.buffer,
             lines = look.lines,
@@ -351,9 +365,7 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
                 .fillMaxHeight(),
             unit = look.unit,
             hold = chart.hold,
-            ends = remember(look.names, chart, missing) {
-                ChartEnds(look.names) { line -> (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing }
-            },
+            ends = remember(look.names, values) { ChartEnds(look.names) { line -> values[line]() } },
         )
     }
 }

@@ -35,6 +35,7 @@
     <string name="settings_license_mono">JetBrains Mono</string>
     <string name="settings_license_pinyin">Unihan</string>
     <string name="settings_license_map">Natural Earth</string>
+    <string name="settings_license_vendors">IEEE MA-L</string>
     <string name="settings_license_androidx_note">界面、导航和相机</string>
     <string name="settings_license_kotlin_note">语言和协程</string>
     <string name="settings_license_zxing_note">条码与纠错</string>
@@ -42,8 +43,10 @@
     <string name="settings_license_mono_note">等宽字体</string>
     <string name="settings_license_pinyin_note">拼音搜索</string>
     <string name="settings_license_map_note">陆地轮廓</string>
+    <string name="settings_license_vendors_note">路由器厂商</string>
     <string name="settings_license_apache">Apache 2.0</string>
     <string name="settings_license_ofl">OFL 1.1</string>
     <string name="settings_license_unicode">Unicode 3.0</string>
     <string name="settings_license_public_domain">公有领域</string>
+    <string name="settings_license_public_registry">公开登记表</string>
 </resources>

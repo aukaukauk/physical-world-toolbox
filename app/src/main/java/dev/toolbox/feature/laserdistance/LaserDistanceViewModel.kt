@@ -3,7 +3,6 @@ package dev.toolbox.feature.laserdistance
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.TofValues
-import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroFilter
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
@@ -78,9 +77,8 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
     private val tracker = LaserTracker()
     private val hold = MutableStateFlow<Hold?>(null)
 
-    // 文字最后一位的回差，只在拼状态那一路里用
-    private val steadyMillimeters = DisplayHysteresis(1f)
-    private val steadyCentimeters = DisplayHysteresis(10f)
+    // 写数字用的回差，只在拼状态那一路里用
+    private val steady = SteadyDistance()
 
     /** 每条读数都进 [LaserSmoother]，每秒最多发 60 次。锁定期间画面停着，用不到读数，传感器先关掉，解除时再打开。 */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -124,7 +122,7 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
         }
         val signal = tracker.signal(now)
         val mm = smoothed.at(now)?.takeIf { signal == LaserSignal.OK }
-        return shown(signal, mm?.let { (if (TofMath.usesCentimeters(it)) steadyMillimeters else steadyCentimeters).apply(it) }, heldMm = null)
+        return shown(signal, mm?.let(steady::apply), heldMm = null)
     }
 
     private fun shown(signal: LaserSignal, liveMm: Float?, heldMm: Float?) = LaserDistanceUiState(

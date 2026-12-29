@@ -96,6 +96,14 @@ class BluetoothRecordingTest {
         }
     }
 
+    /** 熄屏后系统停了扫描：不能记成「0 台」。 */
+    @Test
+    fun aScanPausedByTheSystemIsNotAnEmptyRoom() {
+        val r = row(BleScanSnapshot(BleScanState.SCANNING, listOf(device("AA:00", rssi = -50f)), 0L, paused = true))
+        assertEquals(BluetoothRecording.STATE_PAUSED, r.getValue("scan_state"), 0.0)
+        r.filterKeys { it != "scan_state" }.values.forEach { assertTrue(it.isNaN()) }
+    }
+
     @Test
     fun permissionAndLocationLossStopTheRecording() {
         assertTrue(BluetoothRecording.stopsRecording(BleScanState.NO_PERMISSION))

@@ -14,8 +14,18 @@ class LampEngineTest {
 
     private class Thing(val r: Float, val g: Float, val b: Float, val shade: Float = 0.02f)
 
-    /** [nearCamera]：传感器在摄像头附近，只变一圈就看得到。[warm]：房间的光偏暖，四路不一样多。 */
-    private class Phone(calibration: LampCalibration?, var room: Float = 300f, var power: Float = 1f, val nearCamera: Boolean = true, val warm: Boolean = false) {
+    /**
+     * [nearCamera]：传感器在摄像头附近，只变一圈就看得到。[warm]：房间的光偏暖，四路不一样多。
+     * [closes]：看结果时把两颗传感器都关掉，再测时才打开。
+     */
+    private class Phone(
+        calibration: LampCalibration?,
+        var room: Float = 300f,
+        var power: Float = 1f,
+        val nearCamera: Boolean = true,
+        val warm: Boolean = false,
+        val closes: Boolean = false,
+    ) {
         val engine = LampEngine(calibration)
         var now = 10_000L
         var thing: Thing? = null
@@ -24,6 +34,16 @@ class LampEngineTest {
 
         /** 屏幕暗了以后偏蓝的那一路少多少。 */
         var tint = 0f
+
+        /** 距离传感器现在看到的，变了才报，刚打开时也报一次；null 是不报（没有，或者坏了）。 */
+        var near: Boolean? = null
+        private var told: Boolean? = null
+
+        /** 打开以后过多久才有第一条：光线、距离。 */
+        var lightDelay = 0L
+        var nearDelay = 0L
+        private var closed = closes
+        private var openedAt = 0L
         private var lastLamp = Lamp.WHITE
         private val light = FloatArray(3) { 0f }
         private val pending = mutableListOf<LightSample>()
@@ -33,6 +53,7 @@ class LampEngineTest {
             val end = now + millis
             while (now < end) {
                 now += 5
+                if (closes) openOrClose()
                 val target = when (if (nearCamera || engine.wide) engine.lamp else Lamp.WHITE) {
                     Lamp.WHITE -> floatArrayOf(1f, 1f, 1f)
                     Lamp.BLACK -> floatArrayOf(0f, 0f, 0f)
@@ -42,12 +63,16 @@ class LampEngineTest {
                 }
                 // 时间常数 45 毫秒：340 毫秒后剩不到千分之一
                 for (l in 0..2) light[l] += (target[l] * power - light[l]) * (1 - exp(-5f / 45f))
-                if (now % 75 == 0L) pending += LightSample(now, read())
+                if (now % 75 == 0L && reports(lightDelay)) pending += LightSample(now, read())
                 if (now % 300 == 0L) {
                     pending.forEach { engine.onSample(it, now) }
                     pending.clear()
                 }
-                if (now % 100 == 0L) engine.onTime(now)
+                near?.takeIf { it != told && reports(nearDelay) }?.let {
+                    told = it
+                    engine.onNear(it, now)
+                }
+                if (now % 100 == 0L && !closed) engine.onTime(now)
                 if (engine.lamp != lastLamp) {
                     if (engine.lamp == Lamp.BLACK) blinks++
                     lastLamp = engine.lamp
@@ -61,6 +86,19 @@ class LampEngineTest {
             while (engine.step != step && now - start < limit) run(5)
             assertEquals(steps.toString(), step, engine.step)
             return now - start
+        }
+
+        private fun reports(delay: Long) = !closed && now - openedAt >= delay
+
+        private fun openOrClose() {
+            val resting = engine.step == LampStep.REST
+            if (closed && !resting) {
+                engine.reopened(now)
+                openedAt = now
+                told = null
+            }
+            if (resting) pending.clear()
+            closed = resting
         }
 
         private fun read(): FloatArray {
@@ -377,6 +415,138 @@ class LampEngineTest {
         phone.thing = BROWN
         phone.until(LampStep.SHOW)
         phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+    }
+
+    @Test
+    fun `closing the sensors on the result changes neither the next measurement nor its timing`() {
+        // 看结果时东西拿开了、没拿开、换成了白纸（四路多得差不多，最像屏幕变亮），屏幕也可能变了
+        for (room in listOf(0f, 300f, 3_000f)) for (left in listOf(null, BROWN, PAPER)) for (power in listOf(1f, 0.86f)) {
+            val (open, closed) = listOf(false, true).map { closes ->
+                val phone = Phone(calibrated(), room = room, warm = true, closes = closes)
+                phone.near = false
+                phone.engine.resume(phone.now)
+                phone.until(LampStep.READY)
+                phone.thing = BROWN
+                phone.near = true
+                phone.until(LampStep.REST)
+                phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+                phone.lightDelay = 250
+                phone.nearDelay = 400
+                phone.run(5_000)
+                phone.thing = left
+                phone.near = left != null
+                phone.power = power
+                phone.run(5_000)
+                assertEquals(LampStep.REST, phone.engine.step)
+                phone.engine.again(phone.now)
+                val took = mutableListOf<Long>()
+                if (left != null) {
+                    // 还盖着东西：要先拿开
+                    took += phone.until(LampStep.CLEAR)
+                    phone.run(2_000)
+                    assertEquals(LampStep.CLEAR, phone.engine.step)
+                    phone.thing = null
+                    phone.near = false
+                }
+                took += phone.until(LampStep.READY)
+                phone.thing = GREEN
+                phone.near = true
+                took += phone.until(LampStep.SHOW)
+                phone.assertResult(GREEN.r, GREEN.g, GREEN.b)
+                took
+            }
+            assertEquals("$room $power", open, closed)
+        }
+    }
+
+    @Test
+    fun `gauging waits for the proximity sensor to report again after it was closed`() {
+        for (delay in listOf(100L, 1_200L, 1_800L)) {
+            // 屏幕暗、颜色偏一点：知道上面没有东西才敢认，不然会叫人把不存在的东西拿开
+            val phone = Phone(calibrated(), power = 0.25f, closes = true)
+            phone.tint = 0.09f
+            phone.near = false
+            phone.engine.resume(phone.now)
+            phone.until(LampStep.READY)
+            phone.thing = BROWN
+            phone.near = true
+            phone.until(LampStep.REST)
+            phone.nearDelay = delay
+            phone.thing = null
+            phone.near = false
+            phone.run(1_000)
+            phone.steps.clear()
+            // 刚点「再测一个」又退回结果，还没等到就又关了：不管在结果上停多久，下次照样要等
+            for (pause in listOf(1_600L, 2_500L, 30_000L)) {
+                phone.engine.again(phone.now)
+                phone.run(50)
+                phone.engine.rest(phone.now)
+                phone.run(pause)
+                phone.engine.again(phone.now)
+                phone.until(LampStep.READY)
+                assertFalse("$delay $pause", LampStep.CLEAR in phone.steps)
+                phone.engine.rest(phone.now)
+                phone.run(1_000)
+            }
+
+            // 看结果时换上了白纸：不能照关掉之前的「没有东西」，把它当成屏幕变亮
+            val swapped = Phone(calibrated(), closes = true)
+            swapped.near = false
+            swapped.engine.resume(swapped.now)
+            swapped.until(LampStep.READY)
+            swapped.thing = BROWN
+            swapped.until(LampStep.REST)
+            swapped.nearDelay = delay
+            swapped.thing = PAPER
+            swapped.near = true
+            swapped.run(1_000)
+            swapped.engine.again(swapped.now)
+            swapped.until(LampStep.CLEAR)
+            assertFalse("$delay", swapped.engine.dim)
+        }
+    }
+
+    @Test
+    fun `a proximity sensor that goes silent after closing holds the gauge only once`() {
+        val phone = Phone(calibrated(), closes = true)
+        phone.near = false
+        phone.engine.resume(phone.now)
+        phone.until(LampStep.READY)
+        phone.thing = BROWN
+        phone.until(LampStep.REST)
+        phone.thing = null
+        phone.near = null
+        phone.run(1_000)
+        phone.engine.again(phone.now)
+        assertTrue(phone.until(LampStep.READY) in 2_000L..2_400L)
+        phone.thing = GREEN
+        phone.until(LampStep.REST)
+        phone.assertResult(GREEN.r, GREEN.g, GREEN.b)
+        phone.thing = null
+        phone.run(1_000)
+        phone.engine.again(phone.now)
+        assertTrue(phone.until(LampStep.READY) <= 1_500)
+    }
+
+    @Test
+    fun `what the proximity sensor said before closing is forgotten`() {
+        // 黑屋子里从读数看不出盖没盖住，只能靠它
+        val phone = Phone(calibrated(), room = 0f, closes = true)
+        phone.near = false
+        phone.engine.resume(phone.now)
+        phone.until(LampStep.READY)
+        phone.thing = BROWN
+        phone.near = true
+        phone.until(LampStep.REST)
+        // 看结果时拿开了，它重新打开以后却一直不报
+        phone.thing = null
+        phone.near = null
+        phone.run(1_000)
+        phone.engine.again(phone.now)
+        phone.until(LampStep.READY)
+        val shots = phone.engine.shots
+        phone.run(6_000)
+        assertEquals(shots, phone.engine.shots)
     }
 
     @Test

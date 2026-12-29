@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import dev.toolbox.core.export.Exports
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
@@ -48,11 +49,7 @@ fun RecordStore.attachmentShareIntent(context: Context, id: String): Intent {
 
 /** 把附件复制到 ACTION_CREATE_DOCUMENT 选中的位置。调用方在 IO 线程执行。 */
 fun RecordStore.copyAttachmentTo(contentResolver: ContentResolver, id: String, target: Uri) {
-    val file = attachmentFile(id) ?: throw IOException("这条记录没有附件")
-    file.inputStream().use { input ->
-        val output = contentResolver.openOutputStream(target, "wt") ?: throw IOException("无法打开目标文件")
-        output.use { input.copyTo(it) }
-    }
+    Exports.copyTo(contentResolver, attachmentFile(id) ?: throw IOException("这条记录没有附件"), target)
 }
 
 /** 使用临时只读授权分享选中的 CSV。接收应用看到的文件名来自 [suggestedFileName]。 */
@@ -92,9 +89,4 @@ fun RecordStore.shareIntent(context: Context, ids: List<String>): Intent {
 }
 
 /** 复制到 ACTION_CREATE_DOCUMENT 选中的位置。调用方在 IO 线程执行。 */
-fun RecordStore.copyTo(contentResolver: ContentResolver, id: String, target: Uri) {
-    csvFile(id).inputStream().use { input ->
-        val output = contentResolver.openOutputStream(target, "wt") ?: throw IOException("无法打开目标文件")
-        output.use { input.copyTo(it) }
-    }
-}
+fun RecordStore.copyTo(contentResolver: ContentResolver, id: String, target: Uri) = Exports.copyTo(contentResolver, csvFile(id), target)

@@ -1,5 +1,6 @@
 package dev.toolbox.core.record
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -13,6 +14,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
+import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -108,7 +110,7 @@ class PageRecordings(
                 name = label.name,
                 startedAtEpochMillis = label.startedAtEpochMillis,
                 usesMicrophone = DataSourceId.MICROPHONE.key in keys,
-                usesLocation = LOCATED.any { it.key in keys },
+                usesLocation = usesLocation(keys, Build.VERSION.SDK_INT),
                 onStop = { page.recorder.stop() },
             )
             live.add(recording, keys)
@@ -126,9 +128,16 @@ class PageRecordings(
         }
     }
 
-    private companion object {
+    internal companion object {
         /** 系统当作定位的数据源。 */
-        val LOCATED = listOf(DataSourceId.GNSS, DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR)
+        private val LOCATED = listOf(DataSourceId.GNSS, DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR)
+
+        /**
+         * 录这几个数据源，前台服务要不要报「用到定位」。Android 11 及更早扫描蓝牙也算定位：不报的话，
+         * 切到后台以后重新开始的扫描一条广播都收不到，系统也不说。
+         */
+        fun usesLocation(keys: Set<SourceKey>, sdkInt: Int): Boolean =
+            LOCATED.any { it.key in keys } || (DataSourceId.BLUETOOTH.key in keys && nearbyDevicesNeedLocation(sdkInt))
     }
 }
 

@@ -244,6 +244,9 @@ internal class PageLayers(
     /** 返回栈里每一页最近一次的样子，只为记得它从哪里来。 */
     private val origins = HashMap<String, PageLayer>()
 
+    /** 刚点的是哪张卡片：要打开的页的键 → 那张卡片登记用的键，见 [PageTransitions.openFrom]。 */
+    private var picked: Pair<String, String>? = null
+
     /** 最上面的一页；只有它能点。 */
     var topId: String? by mutableStateOf(null)
         private set
@@ -259,6 +262,10 @@ internal class PageLayers(
 
     fun find(id: String?): PageLayer? = _all.firstOrNull { it.id == id }
 
+    fun pick(pageKey: String, cardKey: String) {
+        picked = pageKey to cardKey
+    }
+
     /** 正从这张卡片展开、或往它收回的那一页。 */
     fun movingFrom(pageId: String, key: String): PageLayer? =
         _all.firstOrNull { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.key == key }
@@ -268,16 +275,32 @@ internal class PageLayers(
         for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
     }
 
-    /** 正有页从被 [pageId] 这一页的浮动栏压着的卡片展开、或往那里收回，见 [PageBarFade]。 */
-    fun hasUnderBar(pageId: String): Boolean =
-        _all.any { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.underBar }
-
-    /** 叠在这样的页上的那份栏的不透明度，按打开得最多的那页算（几页共用一张图）。 */
-    fun barAlpha(pageId: String): Float {
-        var open = 0f
-        forEachMovingOn(pageId) { if (it.move == PageMove.CARD && it.underBar) open = maxOf(open, it.openness(root)) }
-        return PageBarFade.alpha(open)
+    /** 有几页正从被 [pageId] 这一页的浮动栏压着的卡片展开、或往那里收回，见 [PageBarFade]。 */
+    fun countUnderBar(pageId: String): Int {
+        var count = 0
+        forEachMovingOn(pageId) { if (it.move == PageMove.CARD && it.underBar) count++ }
+        return count
     }
+
+    /** 上面有页横滑进来或滑出去时，[pageId] 这一页跟着横着错开多少（px）。 */
+    fun aside(pageId: String): Float {
+        var open = 0f
+        forEachMovingOn(pageId) { if (it.move == PageMove.SLIDE) open = maxOf(open, it.openness(root)) }
+        val shift = open * PageMotion.Parallax * root.width
+        return if (mirrored) shift else -shift
+    }
+
+    /** [layer] 还在收回时，又从同一页打开了别的，那一页被压暗了多少。[layer] 的框跟着一样暗，落回卡片时亮度才接得上。 */
+    fun dimBeside(layer: PageLayer): Float {
+        var open = 0f
+        for (i in _all.indexOf(layer) + 1 until _all.size) {
+            _all[i].let { if (it.moving && it.parentId == layer.parentId) open = maxOf(open, it.openness(root)) }
+        }
+        return open
+    }
+
+    /** 叠在 [layer] 这一页框里的那份栏的不透明度。几页一起动时各算各的。 */
+    fun barAlpha(layer: PageLayer): Float = PageBarFade.alpha(layer.openness(root))
 
     /** 不画在别的页里面、直接画在屏幕上的：从停着的页上打开的，或者原来那页已经不在了。 */
     fun isRoot(layer: PageLayer): Boolean = find(layer.parentId)?.moving != true
@@ -293,13 +316,28 @@ internal class PageLayers(
             _all += restored(id, key, EnterExitState.Visible)
             return
         }
-        Snapshot.withoutReadObservation { if (inStack(from.id)) open(id, key, from) else close(from, id, key) }
+        Snapshot.withoutReadObservation {
+            if (inStack(from.id)) {
+                open(id, key, from)
+                return
+            }
+            // 一帧里退了好几层：和一层一层分开退一样，还在屏幕上的各自收回自己的来处。中间那几页不收，就一直占着画面
+            var leaving: PageLayer = from
+            while (true) {
+                val below = leaving.parentId?.takeIf { it != id && !inStack(it) }?.let(::find) ?: break
+                close(leaving, below.id, below.key)
+                leaving = below
+            }
+            close(leaving, id, key)
+        }
     }
 
     private fun restored(id: String, key: String?, current: EnterExitState): PageLayer =
-        PageLayer(id, key, current).also { layer -> origins[id]?.let(layer::comeFrom) }
+        PageLayer(id, origins[id]?.key ?: key, current).also { layer -> origins[id]?.let(layer::comeFrom) }
 
-    private fun open(id: String, key: String?, from: PageLayer) {
+    private fun open(id: String, pageKey: String?, from: PageLayer) {
+        val key = picked?.takeIf { it.first == pageKey && findCard(from.id, it.second) != null }?.second ?: pageKey
+        picked = null
         val layer = PageLayer(id, key, EnterExitState.PreEnter)
         layer.parentId = from.id
         layer.openMillis = 0f
@@ -314,6 +352,10 @@ internal class PageLayers(
             layer.frame.takeOver(twin.frame)
             layer.openedAt = PageOpening.millisAt(twin.cover(root), twin.opacity(root))
             layer.openMillis = layer.openedAt
+            // 底色已经退掉一部分的话，页面第一帧就要画，不然会透出下面的列表
+            layer.ready = layer.cover(root) < 1f
+            // 画在它里面、还没收完的页接着在新的一页里收
+            _all.forEach { if (it.parentId == twin.id) it.parentId = id }
             _all -= twin
         } else {
             layer.frame.takeOver(RectMotion(if (layer.move == PageMove.CARD) layer.cardRect else aside))

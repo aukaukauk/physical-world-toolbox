@@ -18,15 +18,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
+ * 一条记录最多录多少：「新录制」里的数据源全选上、每条读数都记（每秒最多 100 行，一行两百多字节），录一整夜也装得下。
+ *
+ * @property bytes CSV 的大小上限。小于 2 的 31 次方：有的应用用 32 位整数记文件大小，再大的收不了。
  * @property attachmentBytes 附件的大小上限（和 CSV 分开算）。
  * @property attachmentQueue 附件排队的代码块最多几个（一个 RINEX 历元一个，约每秒一个）。
  */
 internal data class RecordingLimits(
-    val rows: Long = 20_000_000,
-    val bytes: Long = 200_000_000,
+    val rows: Long = 100_000_000,
+    val bytes: Long = 2_000_000_000,
     val queueRows: Int = 1024,
     val flushMillis: Long = 1000,
-    val attachmentBytes: Long = 200_000_000,
+    val attachmentBytes: Long = 2_000_000_000,
     val attachmentQueue: Int = 256,
 )
 
@@ -156,25 +159,12 @@ class RecordStore internal constructor(
             val id = file.nameWithoutExtension
             if (id in active) continue
             when (file.extension) {
-                "deleting" -> finishDeletion(id)
-                "properties" -> {
-                    val meta = try {
-                        loadMeta(file)
-                    } catch (_: IllegalArgumentException) {
-                        // 保留无法识别的旁文件，其他记录仍应可见。
-                        continue
-                    }
-                    if (meta.complete && !csv(id).isFile) continue
-                    val actual = try {
-                        val rows = if (meta.complete || isRecovered(csv(id), meta)) meta else recoverCsv(csv(id), meta)
-                        rows.attachment?.let { recoverAttachment(attachment(id, it.extension), rows) } ?: rows
-                    } catch (_: IllegalArgumentException) {
-                        // 表头格式不匹配时保留原件，继续恢复其他记录。
-                        continue
-                    }
-                    if (actual != meta) saveMeta(file, actual)
-                    restored[id] = actual
+                "deleting" -> try {
+                    finishDeletion(id)
+                } catch (_: IOException) {
+                    // 没删干净：下次启动再删
                 }
+                "properties" -> restore(id, file)?.let { restored[id] = it }
             }
         }
         byId.keys.retainAll(active.keys)
@@ -182,8 +172,39 @@ class RecordStore internal constructor(
         publish()
     }
 
+    /** 收拾一条记录；认不出来的返回 null，原件留着。哪一条出了问题都不耽误别的。 */
+    private fun restore(id: String, file: File): RecordMeta? {
+        val meta = try {
+            loadMeta(file)
+        } catch (_: IllegalArgumentException) {
+            return null
+        } catch (_: IOException) {
+            return null
+        }
+        if (meta.complete && !csv(id).isFile) return null
+        val actual = try {
+            val rows = if (meta.complete || isRecovered(csv(id), meta)) meta else recoverCsv(csv(id), meta)
+            rows.attachment?.let { recoverAttachment(attachment(id, it.extension), rows) } ?: rows
+        } catch (_: IllegalArgumentException) {
+            // 表头和登记的对不上
+            return null
+        } catch (_: IOException) {
+            // 读写不了，例如存储满了：没录完的照样列出来，好让人删掉它腾地方
+            if (meta.complete) return meta
+            return meta.copy(fileBytes = csv(id).length(), stopReason = meta.stopReason ?: RecordStopReason.INTERRUPTED)
+        }
+        if (actual != meta) {
+            try {
+                saveMeta(file, actual)
+            } catch (_: IOException) {
+                // 存储还满着，旁文件写不进去：先照收拾好的列出来，下次启动再写
+            }
+        }
+        return actual
+    }
+
     /**
-     * 没正常结束的这一条，上次启动时已经收拾过了：文件和登记的一样长。收拾要把整个文件读一遍（最大 200 MB），
+     * 没正常结束的这一条，上次启动时已经收拾过了：文件和登记的一样长。收拾要把整个文件读一遍（最大 2 GB），
      * 收拾完它仍然标着「未正常结束」，不认出来就每次启动都要重读。
      * 刚被中断、还没收拾的不会被错当成收拾过：旁文件里登记的长度只有表头，写进去过一行就对不上。
      */
@@ -193,6 +214,15 @@ class RecordStore internal constructor(
     @Synchronized
     internal fun progress(id: String, rows: Long, bytes: Long) {
         update(get(id).copy(rowCount = rows, fileBytes = bytes))
+    }
+
+    /** 数据源断了、又好了：记进元数据。马上写旁文件，进程突然没了也还在。 */
+    @Synchronized
+    internal fun setGaps(id: String, gaps: List<RecordGap>) {
+        if (id !in active) return
+        val updated = get(id).copy(gaps = gaps)
+        update(updated)
+        saveMeta(sidecar(id), updated)
     }
 
     /** 附件写完一个单元：更新长度；[persist] 时同时写旁文件（崩溃恢复以它为准，见 [recoverAttachment]）。 */
@@ -222,13 +252,16 @@ class RecordStore internal constructor(
         return meta
     }
 
-    /** 写入失败时以文件内容为准。即使元数据也无法写回，下次启动仍可使用最早的旁文件恢复。 */
+    /**
+     * 写入失败时以文件内容为准。上次登记的（[progress]）都已经写进去了，从那里往后看：拿着锁，不能把整个文件重读一遍。
+     * 即使元数据也无法写回，下次启动仍可使用最早的旁文件恢复。
+     */
     @Synchronized
     internal fun writeFailed(id: String) {
         val incomplete = get(id).copy(endedAtEpochMillis = null, complete = false, stopReason = RecordStopReason.WRITE_ERROR)
         try {
             update(incomplete)
-            val actual = recoverCsv(csv(id), incomplete)
+            val actual = recoverCsv(csv(id), incomplete, written = true)
             update(actual)
             saveMeta(sidecar(id), actual)
         } finally {

@@ -112,6 +112,7 @@ fun WifiDetailScreen(
             null
         },
         wide = if (state.readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
+        chart = chart,
     ) {
         StatusSwap(state.status.takeUnless { it == WifiStatus.WAITING } ?: WifiStatus.CONNECTED) { status ->
             when (status) {

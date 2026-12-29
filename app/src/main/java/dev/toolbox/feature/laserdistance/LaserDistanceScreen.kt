@@ -121,6 +121,7 @@ fun LaserDistanceScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.laserdistance_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.held,
         bottomBar = {
             ToolActionRow(
                 primary = {

@@ -49,6 +49,7 @@ import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
@@ -72,6 +73,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -174,6 +176,7 @@ fun SextantScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.sextant_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.recorded != null,
         bottomBar = {
             ToolActionRow(
                 primary = {
@@ -410,14 +413,13 @@ private fun ReferenceCards(frame: SextantUiState, state: State<SextantUiState>) 
     }
 }
 
-/** 差多少。千米数写在说明的位置，仰角变了跟着变，单独一块，变的时候只重组这一张。 */
+/** 差多少。千米数写在说明的位置，从写着的度数算，两个数一起换；单独一块，变的时候只重组这一张。 */
 @Composable
 private fun DifferenceCard(state: State<SextantUiState>) {
     val missing = stringResource(R.string.value_missing)
     val degrees = rememberPhrase(R.string.sextant_degrees)
-    val kilometers by rememberStructure(state) {
-        state.value.difference?.let { SextantMath.formatKilometers(SextantMath.kilometers(it)) }
-    }
+    val written = rememberLiveReading(missing = null, DigitPace.CALM) { state.value.difference?.let(SextantMath::formatMagnitude) }
+    val kilometers = if (written.absent) null else written.text().toFloatOrNull()?.let { SextantMath.formatKilometers(SextantMath.kilometers(it)) }
     ReadingCard(
         label = stringResource(R.string.sextant_difference),
         value = { state.value.difference?.let { degrees(SextantMath.formatMagnitude(it)) } ?: missing },

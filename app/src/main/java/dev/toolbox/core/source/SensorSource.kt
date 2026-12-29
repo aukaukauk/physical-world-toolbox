@@ -160,7 +160,7 @@ sealed interface SensorStatus {
     /** 已注册，正在等读数（「变化时」的传感器读数不变时可能一直没有新读数）。 */
     data object Listening : SensorStatus
 
-    /** 读不到数，不会自己恢复（权限变化后要重新订阅）。 */
+    /** 读不到数，不会自己恢复：权限变化后要重新订阅，或者调 [SensorSource.retry]。 */
     data class Unavailable(val reason: SensorUnavailable) : SensorStatus
 }
 
@@ -182,6 +182,9 @@ enum class SensorUnavailable(@StringRes val label: Int) {
  * （默认 [SENSOR_PERIOD_MICROS]，60 Hz）；一屏很多读数的页面用 `readings(LIST_SENSOR_PERIOD_MICROS)`（约 15 Hz）。
  * 只有列表页在看时按 15 Hz 注册，工具页或详情页一打开就换成 60 Hz。传感器最快间隔比请求的慢的按自己的最快间隔。
  * 每条读数都原样发给订阅者；界面不要逐条重算，先用 [perFrame] 合并到每帧一次。
+ *
+ * 换间隔时读数不断：同一个监听器重复注册同一个传感器会被系统拒绝，不能原地换快慢，所以另用一个监听器按新间隔注册，
+ * 收到第一条再注销旧的。光是注册成功还不行，系统要过一会儿才开始把读数发给新的监听器。
  *
  * 读不到数的情况都不抛异常：一次性触发的不注册；需要权限而没有的不注册；系统拒绝注册的停在
  * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
@@ -223,6 +226,7 @@ class SensorSource internal constructor(
     private val shared = RateSharedFlow(
         foreground = foreground,
         scope = scope,
+        isNewer = { reading, than -> isNewerReading(reading, than, clockMayRestart = info.isVendorPrivate) },
         // 换间隔时不经过这里，状态一直是「已注册」；真正停下来才回到 Idle（读不到数的状态留着）
         onStop = { _status.update { if (it == SensorStatus.Listening) SensorStatus.Idle else it } },
         open = ::register,
@@ -237,7 +241,12 @@ class SensorSource internal constructor(
      */
     fun readings(periodMicros: Int): Flow<SensorReading> = shared.at(periodMicros)
 
-    /** 按 [periodMicros] 注册的冷流：订阅时注册，取消时注销。 */
+    /** 正在收、却没注册上（[SensorStatus.Unavailable]）时再注册一次，不用重新订阅；注册着的时候什么也不做。 */
+    fun retry() {
+        if (_status.value is SensorStatus.Unavailable) shared.retry()
+    }
+
+    /** 按 [periodMicros] 注册的冷流：订阅时注册，取消时注销。每次订阅各用一个监听器，换间隔时新旧两个会同时注册着。 */
     private fun register(periodMicros: Int): Flow<SensorReading> = callbackFlow {
         val unavailable = when {
             info.reportingMode == ReportingMode.ONE_SHOT -> SensorUnavailable.TRIGGER_ONLY
@@ -314,6 +323,23 @@ class SensorSource internal constructor(
         const val TAG = "SensorSource"
     }
 }
+
+/**
+ * [reading] 是不是比 [than] 新：换间隔时新旧两个监听器会收到同样的读数，靠时间戳认出已经发过的（[RateSharedFlow]）。
+ *
+ * 厂商私有的传感器时间戳不一定可靠，只看先后的话可能从此一条都发不出去，所以有两种也算新的：
+ * 时间一样但数变了（时间戳不走）；早了 [MAX_OVERLAP_NANOS] 以上（换快慢时时钟从头来过）。
+ * 后一种只有 [clockMayRestart] 时才算：标准传感器里「变了才报」的（光线、计步、接近），新的监听器一注册，系统就补发
+ * 最近一条，时间戳还是原来的，早多久都可能；这时旧的监听器要是刚发过更新的，补发的那条就是旧的。
+ */
+internal fun isNewerReading(reading: SensorReading, than: SensorReading, clockMayRestart: Boolean): Boolean {
+    val ahead = reading.timestampNanos - than.timestampNanos
+    return ahead > 0 || (clockMayRestart && ahead < -MAX_OVERLAP_NANOS) ||
+        (ahead == 0L && !reading.values.contentEquals(than.values))
+}
+
+/** 新旧两个监听器同时注册着的时间，往多了算：重复的读数最多早这么久。 */
+private const val MAX_OVERLAP_NANOS = 10_000_000_000L
 
 /**
  * 这个传感器实际用到的分量个数：三轴传感器用前三个；旋转向量还用第四个（w，有的话）；

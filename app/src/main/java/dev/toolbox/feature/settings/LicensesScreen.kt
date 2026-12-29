@@ -42,6 +42,7 @@ private enum class Component(@StringRes val title: Int, @StringRes val note: Int
     MONO(R.string.settings_license_mono, R.string.settings_license_mono_note, LicenseText.OFL, R.string.settings_license_ofl),
     PINYIN(R.string.settings_license_pinyin, R.string.settings_license_pinyin_note, LicenseText.UNICODE, R.string.settings_license_unicode),
     MAP(R.string.settings_license_map, R.string.settings_license_map_note, null, R.string.settings_license_public_domain),
+    VENDORS(R.string.settings_license_vendors, R.string.settings_license_vendors_note, null, R.string.settings_license_public_registry),
 }
 
 /** 「关于」里的「开源许可」。 */

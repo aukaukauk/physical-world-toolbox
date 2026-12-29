@@ -6,7 +6,8 @@ import java.io.IOException
 import java.util.Locale
 
 /*
- * 按 MAC 地址前三个字节（OUI）查厂商。厂商表是安装包里可选的一个文本文件，没有时功能照常，只是查不到。
+ * 按 MAC 地址前三个字节（OUI）查厂商。厂商表是安装包里的一个文本文件（[OUI_ASSET]），由 tools/build_wifi_oui.py
+ * 从 IEEE 公开的登记表转来；要更新就重新转一份。
  * 除了 [loadOuiTable] 都是纯计算，单元测试覆盖。
  */
 
@@ -42,50 +43,44 @@ object OuiMath {
 }
 
 /**
- * 厂商表：OUI 升序排好的键和对应的厂商名，二分查找。几万条时比哈希表省内存（不用给每个键装箱）。
- * 用 [parseOuiTable] 构造，保证键升序且不重复。
+ * 厂商表。[text] 就是那个文件的内容，每行「6 位十六进制前缀 + 制表符 + 厂商名」，前缀从小到大、不重复，每行都有换行。
+ *
+ * 查的时候直接在字节里二分查找：几万行全拆成字符串，第一次点开详情要等一两百毫秒。
  */
-class OuiIndex internal constructor(private val keys: IntArray, private val names: Array<String>) {
-
-    val size: Int get() = keys.size
+class OuiIndex(private val text: ByteArray) {
 
     fun vendor(oui: Int): String? {
-        val i = keys.binarySearch(oui)
-        return if (i >= 0) names[i] else null
+        var from = 0
+        var to = text.size
+        while (from < to) {
+            // 正中间落在哪一行：[start] 是行首，[end] 是行尾的换行
+            var start = (from + to) ushr 1
+            while (start > from && text[start - 1] != NEW_LINE) start--
+            var end = start
+            while (text[end] != NEW_LINE) end++
+            val prefix = String(text, start, PREFIX_LENGTH, Charsets.US_ASCII).toInt(16)
+            when {
+                prefix < oui -> from = end + 1
+                prefix > oui -> to = start
+                else -> return String(text, start + PREFIX_LENGTH + 1, end - start - PREFIX_LENGTH - 1, Charsets.UTF_8)
+            }
+        }
+        return null
     }
 
-    companion object {
-        val EMPTY = OuiIndex(IntArray(0), emptyArray())
+    private companion object {
+        const val NEW_LINE = '\n'.code.toByte()
+        const val PREFIX_LENGTH = 6
     }
-}
-
-/**
- * 厂商表文本 → [OuiIndex]。每行「6 位十六进制 + 制表符 + 厂商名」，前后空白忽略；坏行跳过；同一个前缀出现多次时留第一条。
- */
-fun parseOuiTable(lines: Sequence<String>): OuiIndex {
-    val map = HashMap<Int, String>()
-    for (line in lines) {
-        val tab = line.indexOf('\t')
-        if (tab < 0) continue
-        val key = line.substring(0, tab).trim()
-        val name = line.substring(tab + 1).trim()
-        if (key.length != 6 || name.isEmpty()) continue
-        val oui = key.toIntOrNull(16) ?: continue
-        if (oui !in map) map[oui] = name
-    }
-    val keys = map.keys.toIntArray().also { it.sort() }
-    return OuiIndex(keys, Array(keys.size) { map.getValue(keys[it]) })
 }
 
 /** 安装包里厂商表的文件名（`assets/` 下）。 */
 const val OUI_ASSET = "wifi_oui.tsv"
 
-/**
- * 读安装包里的厂商表。会读盘，调用方放到 IO 线程。文件不存在或读失败返回 [OuiIndex.EMPTY]，不崩。
- */
-fun loadOuiTable(context: Context): OuiIndex = try {
-    context.assets.open(OUI_ASSET).bufferedReader().useLines(::parseOuiTable)
+/** 读安装包里的厂商表。会读盘，调用方放到 IO 线程。读失败为 null，不崩。 */
+fun loadOuiTable(context: Context): OuiIndex? = try {
+    OuiIndex(context.assets.open(OUI_ASSET).use { it.readBytes() })
 } catch (e: IOException) {
-    Log.i("WifiOui", "没有厂商表或读失败：${e.javaClass.simpleName}")
-    OuiIndex.EMPTY
+    Log.w("WifiOui", "厂商表读失败", e)
+    null
 }

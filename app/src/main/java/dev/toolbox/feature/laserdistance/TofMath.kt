@@ -1,6 +1,7 @@
 package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
 import kotlin.math.tan
@@ -33,5 +34,26 @@ object TofMath {
     fun format(mm: Float): String {
         val v = mm.coerceAtLeast(0f)
         return if (usesCentimeters(v)) fixed(v / 10, 1) else fixed(v / 1000, 2)
+    }
+}
+
+/**
+ * 写成数字的距离：最后一位和单位都带回差，手机不动时数字不来回跳。
+ *
+ * 单位跟着写出来的值走：写着「1.00 m」时，要近到约 99.2 cm 才换回厘米。不然停在 1 m 附近，
+ * 差一两毫米就在「99.9 cm」和「1.00 m」之间来回换。
+ */
+internal class SteadyDistance {
+    private val millimeters = DisplayHysteresis(1f)
+    private val centimeters = DisplayHysteresis(10f)
+    private var inMeters = false
+
+    fun apply(mm: Float): Float {
+        if (inMeters || !TofMath.usesCentimeters(mm)) {
+            val shown = centimeters.apply(mm)
+            inMeters = !TofMath.usesCentimeters(shown)
+            if (inMeters) return shown
+        }
+        return millimeters.apply(mm)
     }
 }

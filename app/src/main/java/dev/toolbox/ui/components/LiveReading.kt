@@ -3,10 +3,12 @@ package dev.toolbox.ui.components
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.animation.AnimationUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +68,30 @@ private interface Watched {
 private object StructureWatcher {
     private val main = Handler(Looper.getMainLooper())
     private val observer = SnapshotStateObserver { changed ->
-        if (Looper.myLooper() === main.looper) changed() else main.post(changed)
+        if (Looper.myLooper() === main.looper) round(changed) else main.post { round(changed) }
     }.apply { start() }
     private val refresh: (Watched) -> Unit = { it.refresh() }
+
+    /** 这一轮通知是几点，0 是不在一轮里。 */
+    private var roundAt = 0L
+
+    /**
+     * 现在几点。同一轮通知、同一帧里问到的都一样。
+     *
+     * 一处读数可能有两份（[ReadingCardRow] 里一份用来量字号，一份画出来），各按各的节奏换字。钟只要差一毫秒，两份就会
+     * 慢慢错开，一份换了、另一份还没换：数字没变，字号却在跳。
+     */
+    fun now(): Long = if (roundAt != 0L) roundAt else AnimationUtils.currentAnimationTimeMillis()
+
+    private fun round(notify: () -> Unit) {
+        val outer = roundAt
+        if (outer == 0L) roundAt = SystemClock.uptimeMillis()
+        try {
+            notify()
+        } finally {
+            roundAt = outer
+        }
+    }
 
     fun <R> read(of: Watched, calculation: () -> R): R {
         var result: R? = null
@@ -79,7 +102,7 @@ private object StructureWatcher {
 
     fun forget(of: Watched) = observer.clear(of)
 
-    fun later(millis: Long, action: Runnable) = main.postDelayed(action, millis)
+    fun at(millis: Long, action: Runnable) = main.postAtTime(action, millis)
 
     fun cancel(action: Runnable) = main.removeCallbacks(action)
 }
@@ -122,27 +145,33 @@ private class PacedDigits(private val source: () -> String?, private val last: L
     private val written = mutableStateOf(last.value)
     private var due = NOT_WAITING
     private val retry = Runnable {
+        // 按约好的时刻算，不按醒来的时刻：一起约的两份算出来才一样
+        val millis = due
         due = NOT_WAITING
-        refresh()
+        offer(StructureWatcher.read(this, source), millis)
     }
 
     init {
-        offer(Snapshot.withoutReadObservation(source))
+        offer(Snapshot.withoutReadObservation(source), StructureWatcher.now())
     }
 
     override val value: String get() = written.value
 
-    override fun refresh() = offer(StructureWatcher.read(this, source))
+    override fun refresh() = offer(StructureWatcher.read(this, source), StructureWatcher.now())
 
-    private fun offer(text: String?) {
-        val millis = SystemClock.uptimeMillis()
-        val wait = pacer.offer(text, millis)
+    private fun offer(text: String?, millis: Long) {
+        var wait = pacer.offer(text, millis)
+        // 只差几毫秒就算到了，不然又要等下一个读数
+        if (wait in 1..NEAR_MILLIS) wait = pacer.offer(text, millis + wait)
         if (wait > 0L) {
+            // 读数还在来的话，到点以后来的头一个就换上了，和图形画在同一帧。这里晚一点，只管不再来的时候补上最后一个：
+            // 准点去换多半落在曲线不画的那一帧，一秒要多画好几帧
+            val at = millis + wait + SPARE_MILLIS
             // 已经约好更早的就不再约
-            if (millis + wait < due) {
+            if (at < due) {
                 StructureWatcher.cancel(retry)
-                due = millis + wait
-                StructureWatcher.later(wait, retry)
+                due = at
+                StructureWatcher.at(at, retry)
             }
             return
         }
@@ -166,23 +195,44 @@ private class PacedDigits(private val source: () -> String?, private val last: L
 
     private companion object {
         const val NOT_WAITING = Long.MAX_VALUE
+
+        /** 不到 60 Hz 的半帧。 */
+        const val NEAR_MILLIS = 8L
+
+        /** 比 20 Hz 的一拍长；一秒来 10 个的（数据源列表）也等得到下一个。 */
+        const val SPARE_MILLIS = 60L
     }
 }
 
 /** 最后一次的读数，不是状态。 */
 internal class LastText(var value: String = "")
 
-/** 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。[pace] 是数字换多快。 */
+/** 页面锁定着，读数停住了；由 [ToolScaffold] 的 `held` 提供。 */
+internal val LocalReadingsHeld = compositionLocalOf { false }
+
+/**
+ * 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。[pace] 是数字换多快。
+ *
+ * 有两种时候不等节奏，当时就写最新的：
+ * - 按下锁定（[LocalReadingsHeld]）：不然最后那一下等到按下以后才换，看着像没锁住；
+ * - 单位 [unit] 换了：不然新的单位配着旧的数（「1.00 cm」）。
+ */
 @Composable
-internal fun rememberLiveReading(missing: String?, pace: DigitPace = DigitPace.MAIN, source: () -> String?): LiveReading {
+internal fun rememberLiveReading(
+    missing: String?,
+    pace: DigitPace = DigitPace.MAIN,
+    unit: String? = null,
+    source: () -> String?,
+): LiveReading {
     val last = remember { LastText() }
-    return remember(source, missing, pace) { LiveReading(source, missing, last, pace) }
+    val now = if (LocalReadingsHeld.current) DigitPace.DIRECT else pace
+    return remember(source, missing, now, unit) { LiveReading(source, missing, last, now) }
 }
 
 /** 直接写数字、不管有没有读数的地方：把 [source] 放慢到 [pace]。 */
 @Composable
 internal fun rememberPacedText(pace: DigitPace = DigitPace.CALM, source: () -> String): () -> String =
-    rememberLiveReading(missing = null, pace, source).text
+    rememberLiveReading(missing = null, pace, source = source).text
 
 /** 读数控件过渡时画着的内容：写什么、单位是什么。 */
 internal data class ShownReading(val text: () -> String, val unit: String?) {

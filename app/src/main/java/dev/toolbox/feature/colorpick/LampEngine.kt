@@ -34,7 +34,7 @@ internal enum class LampStep {
     /** 东西拿开了，颜色先不收：摄像头周围亮一下白光，看亮度和量的时候还一不一样。 */
     CHECK,
 
-    /** 看结果，灯不用亮。 */
+    /** 看结果，灯不用亮，传感器也关着。 */
     REST,
 }
 
@@ -117,8 +117,12 @@ internal class LampEngine(calibration: LampCalibration?) {
     /** 这一次测之前的结果；这一次作废时退回去。 */
     private var kept: FloatArray? = null
 
-    /** 有距离传感器：这时 [near] 是 false 才真的说明没有东西。 */
+    /** 有距离传感器，这次打开以后也报过了：这时 [near] 是 false 才真的说明没有东西。 */
     private var seesNear = false
+
+    /** 距离传感器重新打开了、还没报过（[reopened]），最晚等到 [nearDue]。 */
+    private var awaitsNear = false
+    private var nearDue = 0L
     private var nearSince = 0L
     private val clear get() = seesNear && !near
     private var manual = false
@@ -175,9 +179,24 @@ internal class LampEngine(calibration: LampCalibration?) {
         }
     }
 
+    /**
+     * 传感器刚打开：看结果时、页面不在前台时都关着。关着的时候东西可能拿开了，也可能又放上来了，之前报的远近不算数。
+     * 距离传感器一打开就会报一次现在的，没报之前不能当成没有东西。
+     */
+    fun reopened(now: Long) {
+        // 从来没报过的当作没有这个传感器，不等；上次还没等到就又关掉的重新等
+        if (seesNear || awaitsNear) {
+            awaitsNear = true
+            nearDue = now + NEAR_WAIT
+        }
+        seesNear = false
+        near = false
+    }
+
     /** 距离传感器：有没有东西挨着屏幕上沿。没有这个传感器就不调。 */
     fun onNear(value: Boolean, now: Long) {
         seesNear = true
+        awaitsNear = false
         if (near == value) return
         near = value
         nearSince = now
@@ -202,7 +221,11 @@ internal class LampEngine(calibration: LampCalibration?) {
         while (window.size > WINDOW) window.removeFirst()
         when (step) {
             LampStep.WARMUP -> onWarmUp(now)
-            LampStep.GAUGE -> blackLevel()?.let { onGauged(it, now) }
+            LampStep.GAUGE -> {
+                // 打开以后第一个要知道有没有东西盖着的就是这一步：距离传感器还没报就先黑着等，等够了当作没有它
+                if (now >= nearDue) awaitsNear = false
+                if (!awaitsNear) blackLevel()?.let { onGauged(it, now) }
+            }
             LampStep.FLASH -> onFlashing(now)
             LampStep.CALIBRATE_BARE, LampStep.CALIBRATE_PAPER -> onCalibrating(now)
             LampStep.CLEAR, LampStep.WAIT_PAPER, LampStep.READY -> onWatching(now)
@@ -517,6 +540,9 @@ internal class LampEngine(calibration: LampCalibration?) {
 
         /** 只有距离传感器说有东西、光线没变时，等这么久再测。 */
         const val NEAR_ALONE = 900L
+
+        /** 距离传感器打开以后零点几秒就会报，最多等这么久；再不报就当作没有它。 */
+        const val NEAR_WAIT = 2_000L
 
         /** 测一次最多花多久。 */
         const val FLASH_MAX = 3_000L

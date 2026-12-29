@@ -10,10 +10,12 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.catalog.DataSourceId
@@ -58,6 +60,7 @@ enum class BleScanState {
  *
  * @property extendedScan 状态是 [BleScanState.SCANNING] 时：这次扫描收不收扩展广播（本机支持、系统没拒绝过才收）；
  *   应用自己关掉了扩展扫描时、以及其余状态都为 null。
+ * @property paused 状态是 [BleScanState.SCANNING]，但是熄着屏，系统把扫描停了（亮屏自己恢复）：一台也没有不等于周围没有设备。
  */
 data class BleScanSnapshot(
     val state: BleScanState,
@@ -65,6 +68,7 @@ data class BleScanSnapshot(
     override val timestampNanos: Long,
     val failureCode: Int? = null,
     val extendedScan: Boolean? = null,
+    val paused: Boolean = false,
 ) : Reading
 
 /** 蓝牙的硬件信息。适配器名称要 `BLUETOOTH_CONNECT` 才能读，这里不读。 */
@@ -79,6 +83,7 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  *   完整地址只在内部当键用，界面只显示末两段。
  * - 订阅时开始扫描，没有订阅者或 app 不在前台时立即停止（[shareWhileForeground]）。
  * - 开始扫描前先看 [ScanStartBudget]：30 秒内最多开始 5 次，到上限时状态是 [BleScanState.WAITING]，等够了再开。
+ * - 连着扫够 3 分钟就停一下再开（[ScanStartBudget.shouldRenew]），赶在系统悄悄把它降级之前。设备表留着，看不出停过。
  * - 每秒检查一次：蓝牙开关、权限、（Android 11 及以下）定位开关。蓝牙关掉时停扫描、清空设备表；打开后自动重新开始。
  * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
  * - 每条广播的原始内容（`ScanRecord.getBytes()`）拆开（[BleAdContents]），设备表里合并保存，
@@ -103,6 +108,7 @@ class BluetoothScanSource(
     // 用到再取：数据源在应用启动时建，取适配器要和系统的蓝牙服务打一次交道
     private val adapter: BluetoothAdapter? by lazy { appContext.getSystemService(BluetoothManager::class.java)?.adapter }
     private val locationManager: LocationManager? by lazy { appContext.getSystemService(LocationManager::class.java) }
+    private val screens: DisplayManager? by lazy { appContext.getSystemService(DisplayManager::class.java) }
 
     /** 整个 app 共用一份：页面进出多少次，系统的「30 秒 5 次」都算在一起。 */
     private val budget = ScanStartBudget()
@@ -144,11 +150,15 @@ class BluetoothScanSource(
         private var inbox = ArrayList<ScanResult>()
         private val failure = AtomicInteger(NO_FAILURE)
         private var scanner: BluetoothLeScanner? = null
+
+        /** 正在进行的扫描是什么时候开始的。 */
+        private var startedAtMillis = 0L
         private var lastFailure: Int? = null
         private var failedAtMillis = 0L
 
         /** 正在进行的扫描收不收扩展广播。 */
         private var wide = false
+        private val screenOff = ScreenOffPause()
 
         private val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) = record(result)
@@ -221,6 +231,9 @@ class BluetoothScanSource(
                     failedAtMillis = nowMillis
                 }
             }
+            // 次数到了上限就先接着扫，下一拍再看
+            val renew = scanner != null && budget.shouldRenew(startedAtMillis, nowMillis)
+            if (renew) stop()
             if (scanner == null) {
                 val failed = lastFailure
                 if (failed != null && nowMillis - failedAtMillis < FAILURE_RETRY_MILLIS) {
@@ -229,14 +242,16 @@ class BluetoothScanSource(
                 if (budget.waitMillis(nowMillis) > 0L) {
                     return BleScanSnapshot(BleScanState.WAITING, emptyList(), nowNanos)
                 }
-                start(nowMillis)?.let { return BleScanSnapshot(it, emptyList(), nowNanos, lastFailure) }
+                start(nowMillis, keepDevices = renew)?.let { return BleScanSnapshot(it, emptyList(), nowNanos, lastFailure) }
             }
             val devices = synchronized(lock) {
                 drain()
                 table.prune(nowNanos)
                 table.snapshot(nowNanos)
             }
-            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos, extendedScan = extendedChoice.report(wide))
+            // 录着的时候熄屏也接着收
+            val paused = screenOff.paused(nowNanos, heard = devices.any { nowNanos - it.lastSeenNanos < SILENT_NANOS }) { noScreenOn() }
+            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos, extendedScan = extendedChoice.report(wide), paused = paused)
         }
 
         /**
@@ -245,9 +260,11 @@ class BluetoothScanSource(
          * 系统默认只收旧式广播（`legacy = true`），扩展广播一条也不给，所以本机支持时关掉 legacy。
          * 只开 1M 主信道：Android 14 起系统会按设置的 PHY 真的分时去扫长距离（Coded PHY），写「全部」会分走扫描时间、
          * 普通设备发现变慢；1M 上收得到普通广播和绝大多数扩展广播。
+         *
+         * @param keepDevices 接着上一次扫：已有的设备表留着。
          */
         @SuppressLint("MissingPermission") // step() 里已经查过权限，SecurityException 另外接住
-        private fun start(nowMillis: Long): BleScanState? {
+        private fun start(nowMillis: Long, keepDevices: Boolean): BleScanState? {
             val bt = adapter
             // 蓝牙正在关的那一刻可能拿不到扫描器
             val le = bt?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
@@ -259,9 +276,10 @@ class BluetoothScanSource(
                 budget.record(nowMillis)
                 le.startScan(null, settings, callback)
                 scanner = le
+                startedAtMillis = nowMillis
                 wide = extended
                 lastFailure = null
-                clear()
+                if (!keepDevices) clear()
                 Log.i(TAG, "startScan lowLatency extended=$extended")
                 null
             } catch (e: SecurityException) {
@@ -314,6 +332,11 @@ class BluetoothScanSource(
         ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
     }
 
+    /**
+     * 没有一块屏亮着：系统就是这么看的。不用 `PowerManager.isInteractive`，打电话贴着耳朵时屏是灭的，它还说可以操作。
+     */
+    private fun noScreenOn(): Boolean = screens?.displays?.none { it.state == Display.STATE_ON } == true
+
     private fun locationOn(): Boolean = locationManager?.let { LocationManagerCompat.isLocationEnabled(it) } == true
 
     private companion object {
@@ -321,6 +344,9 @@ class BluetoothScanSource(
 
         /** 每秒一份快照，同时检查一遍开关。 */
         const val TICK_MILLIS = 1_000L
+
+        /** 这么久一条广播都没有，就算收不到了（[ScreenOffPause]）。 */
+        const val SILENT_NANOS = 2_000_000_000L
 
         /** 系统拒绝开始扫描后，隔这么久再试（还要过 [ScanStartBudget]）。 */
         const val FAILURE_RETRY_MILLIS = 10_000L

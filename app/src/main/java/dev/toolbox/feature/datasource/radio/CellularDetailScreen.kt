@@ -133,6 +133,7 @@ fun CellularDetailScreen(
             null
         },
         wide = if (live) ({ WideChart(chart, look, span, onSpan, title) }) else null,
+        chart = chart,
     ) {
         StatusSwap(state.status) { status ->
             when (status) {

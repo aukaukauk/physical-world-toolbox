@@ -9,7 +9,7 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.BackgroundPlan
 import dev.toolbox.core.record.BackgroundRecorder
-import dev.toolbox.core.record.LatestWindow
+import dev.toolbox.core.record.BackgroundStart
 import dev.toolbox.core.record.RecordedSource
 import dev.toolbox.core.record.RowWindow
 import dev.toolbox.core.record.SourceRow
@@ -17,6 +17,7 @@ import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.feature.datasource.MicRecording
 import dev.toolbox.feature.datasource.SensorLayouts
@@ -25,8 +26,8 @@ import dev.toolbox.feature.datasource.radio.CellularDetailRecording
 import dev.toolbox.feature.datasource.radio.WifiDetailRecording
 import kotlin.math.log10
 import kotlin.math.pow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 
 /** 多久记一次。 */
 enum class RecordInterval(val millis: Long, @StringRes val label: Int) {
@@ -111,14 +112,13 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
     val choices: List<RecordableSource> = NewRecording.sources(sources.hardware)
 
     /**
-     * 开始录。
+     * 开始录，等文件建好（或者建不了）才返回。选中的一个都录不了时也算没能开始。
      *
      * @param text 取字符串资源（数据源名、分量含义、单位）。
-     * @return 没开始（什么都没选、已经在录）时为 false。
      */
-    fun start(selected: Set<SourceKey>, interval: RecordInterval, length: RecordLength, text: (Int) -> String): Boolean {
+    suspend fun start(selected: Set<SourceKey>, interval: RecordInterval, length: RecordLength, text: (Int) -> String): BackgroundStart {
         val picked = choices.filter { it.key in selected }.mapNotNull { choice -> recorded(choice, interval, text)?.let { choice to it } }
-        if (picked.isEmpty()) return false
+        if (picked.isEmpty()) return BackgroundStart.FAILED
         val columns = picked.flatMapIndexed { i, (_, source) ->
             if (picked.size == 1) source.columns else source.columns.map { RecordChart.prefixed(i, it) }
         }
@@ -142,8 +142,16 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
                     mic.readings.map { frame ->
                         SourceRow(frame.timestampNanos, DoubleArray(MicRecording.COLUMNS.size).also { MicRecording.fill(frame.samples, frame.audioSource, it) })
                     },
+                    steady = true,
                     window = MicWindow(),
-                    lost = mic.status.filterIsInstance<MicStatus.Failed>().map { },
+                    lost = mic.status.mapNotNull {
+                        when (it) {
+                            is MicStatus.Failed -> true
+                            is MicStatus.Running -> false
+                            else -> null
+                        }
+                    },
+                    reopen = mic::retry,
                 )
             }
             DataSourceId.WIFI.key -> sources.wifi?.let { wifi ->
@@ -177,6 +185,16 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
             SensorRecording.columns(spec, type, text(choice.title), text),
             readings.map { r -> SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) }) },
             onChange = source.info.reportingMode == ReportingMode.ON_CHANGE,
+            // 厂商私有的不敢说：登记成一直报的，也有变了才报的
+            steady = source.info.reportingMode == ReportingMode.CONTINUOUS && !SensorTypes.isVendorType(source.info.type),
+            lost = source.status.mapNotNull {
+                when (it) {
+                    is SensorStatus.Unavailable -> true
+                    SensorStatus.Listening -> false
+                    SensorStatus.Idle -> null
+                }
+            },
+            reopen = source::retry,
         )
     }
 }

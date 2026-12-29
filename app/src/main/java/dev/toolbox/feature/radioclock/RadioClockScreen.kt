@@ -66,6 +66,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -113,6 +114,9 @@ fun RadioClockRoute(nav: AppNavigator) {
     val state = vm.state.collectAsStateWhenSettled()
     val sending by rememberStructure(state) { state.value.sending }
     AudioPageEffects(playing = sending, onStop = vm::stop)
+    // 等卫星最多 90 秒，中间不用碰屏幕：自己熄了等于退到后台，校时就被取消
+    val waiting by rememberStructure(state) { state.value.satelliteWaiting }
+    KeepScreenOn(waiting)
 
     // 精确位置权限只在点「用卫星校时」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)

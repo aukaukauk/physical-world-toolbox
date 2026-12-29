@@ -93,7 +93,7 @@ fun FadingReading(
     sentenceScale: Float = SENTENCE_SCALE,
     pace: DigitPace = DigitPace.MAIN,
 ) {
-    val reading = rememberLiveReading(null, pace, value)
+    val reading = rememberLiveReading(null, pace, unit, value)
     val absent = reading.absent
     val long = rememberLongWait(absent)
     val missing = stringResource(R.string.value_missing)

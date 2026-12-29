@@ -41,6 +41,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -155,6 +156,7 @@ fun PitchScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.pitch_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = paused,
         bottomBar = {
             ToolActionRow(
                 primary = {
@@ -231,13 +233,16 @@ fun PitchScreen(
 @Composable
 private fun StatTiles(state: State<PitchUiState>, view: PitchView) {
     val motion = ToolboxTheme.motion
+    val midi by rememberStructure(state) { state.value.reading?.midi }
+    // 音名当时就换，偏差是相对它说的，也得当时换（换一个 lambda 就不等节奏）；还是同一个音时照旧放慢
+    val cents = remember(state, midi) { { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } } }
     AnimatedContent(targetState = view, transitionSpec = { motion.contentSwap() }, label = "pitch-tiles") { shown ->
         ReadingCardRow {
             when (shown) {
                 PitchView.DEVIATION -> {
                     ReadingTile(
                         label = stringResource(R.string.pitch_deviation),
-                        value = { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } },
+                        value = cents,
                         unit = stringResource(R.string.pitch_cents_axis_label),
                     )
                     ReadingTile(
@@ -319,7 +324,8 @@ private fun NoteReading(state: State<PitchUiState>) {
     val colors = ToolboxTheme.colors
     val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
-    val note = rememberLiveReading(missing = null) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
+    // 音名里的数是八度，不是读数：换了音就要当时换
+    val note = rememberLiveReading(missing = null, pace = DigitPace.DIRECT) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
     val hertz = rememberPhrase(R.string.pitch_hz)
     val hz = rememberLiveReading(missing = null) { state.value.reading?.let { hertz(PitchMath.formatHz(it.frequencyHz)) } }
     val heard = !note.absent
