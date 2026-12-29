@@ -73,6 +73,40 @@ class TofMathTest {
         assertEquals("2.33", TofMath.format(2327f))
     }
 
+    /** 停在 1 m 上前后晃几毫米，单位只在第一次换一下。 */
+    @Test
+    fun `resting at one metre keeps one unit`() {
+        val steady = SteadyDistance()
+        val units = listOf(985f, 998f, 1001f, 998f, 1002f, 996f, 1000f, 993f, 999f)
+            .map { TofMath.usesCentimeters(steady.apply(it)) }
+        assertEquals(listOf(true, true, false, false, false, false, false, false, false), units)
+    }
+
+    @Test
+    fun `moving away from one metre switches the unit once each way`() {
+        val steady = SteadyDistance()
+        assertEquals("99.6", TofMath.format(steady.apply(996f)))
+        assertEquals("1.02", TofMath.format(steady.apply(1020f)))
+        assertEquals("99.0", TofMath.format(steady.apply(990f)))
+        assertEquals("99.8", TofMath.format(steady.apply(998f)))
+        // 隔很远再回来，接着的还是当下的数
+        assertEquals("2.33", TofMath.format(steady.apply(2327f)))
+        assertEquals("30.0", TofMath.format(steady.apply(300f)))
+        assertEquals("1.00", TofMath.format(steady.apply(1001f)))
+    }
+
+    /** 从近到远、从远到近各走一遍：写出来的数离真值不超过那一档的回差。 */
+    @Test
+    fun `the steady distance stays close to the real one`() {
+        val steady = SteadyDistance()
+        val walk = (0..30_000).map { it / 10f }
+        for (mm in walk + walk.asReversed()) {
+            val shown = steady.apply(mm)
+            val allowed = if (TofMath.usesCentimeters(shown)) 0.76f else 7.6f
+            assertEquals("真值 $mm", mm, shown, allowed)
+        }
+    }
+
     @Test
     fun spotGrowsWithDistance() {
         assertEquals(443f, TofMath.spotDiameterMm(1000f), 1f)

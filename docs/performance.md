@@ -75,7 +75,7 @@ Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放
 
 - **会动的图形**用 `LiveCanvas` / `Modifier.liveDraw` / `liveDrawWithCache`（`ui/components/LiveDraw.kt`），不用 `Canvas` / `drawBehind` / `drawWithCache`：图形录在自己的一块里，变了只重画它。里面不动的部分（刻度、网格、文字）用 `StillPicture` 录一次反复贴，凡是会改变样子的输入都要写进 key。
 - **每帧变的值**只在绘制或 `graphicsLayer { }` 里读，不在组合里、也不在 `Modifier.layout` / `offset { }` 里读。组合里只关心「有没有读数、是哪一种状态」时用 `rememberStructure`，不用 `derivedStateOf`。
-- **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`；带参数的文案每帧都在变时用 `rememberPhrase`，`stringResource(id, 参数)` 里面也是 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。
+- **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`；带参数的文案每帧都在变时用 `rememberPhrase`，`stringResource(id, 参数)` 里面也是 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。换得多快由这些控件按 `DigitPace` 管，页面只管给最新的；能锁定的页面把 `held` 传给 `ToolScaffold`，单位会变的把 `unit` 传给同一个控件，不然按下锁定、换单位以后，数字要过一会儿才跟上。
 - **来得快的目标**（电平、频谱柱）用 `glide` 每帧靠近一点，不要来一个目标就重开一次动画：动画的第一帧总停在起点，一秒来 50 个目标时大半时间都在原地。上下圆角不一样的柱子用 `BarBrush` 画，不拼路径。
 - **圆角**：面板里的图形离边够远就不裁（`clipContent = false`）。每帧变的内容不要套 `clip(平滑圆角)`，那要在 CPU 上每帧画一张蒙版；纯色底用 `background(颜色, 形状)`，画面用 `SmoothCornerCovers` 盖角。里面的行会滑动、内容会换高矮的卡片加 `clipToBounds()` 按矩形裁，不然动到一半会露在卡片外面。
 - **几样东西同一帧一起变**：一页里的数字、曲线、小仪表各刷各的，屏幕就要多画几倍的帧。`perFrame()` 会自己对齐，同一路读数的数字和曲线两边都用它，不要一边换成别的节拍。`onBeat()` 只给跟着 `glide` 逐拍走的图形用的数字（声级计：柱子每拍走一步，数字等在同一拍）。

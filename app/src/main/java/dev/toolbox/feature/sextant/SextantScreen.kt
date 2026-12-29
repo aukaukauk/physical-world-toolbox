@@ -174,6 +174,7 @@ fun SextantScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.sextant_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.recorded != null,
         bottomBar = {
             ToolActionRow(
                 primary = {
