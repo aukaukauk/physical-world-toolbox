@@ -34,6 +34,7 @@ import dev.toolbox.feature.blescan.SheetField
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolSheet
@@ -108,15 +109,16 @@ private fun MorePage(source: State<LinkUiState>, actions: LinkActions, onPage: (
                         },
                     ),
                 )
-                if (state.phyOptions.size < 2) FactRow(stringResource(R.string.blelink_phy), state.phy?.let { phyText(it) } ?: missing)
-            }
-            if (state.phyOptions.size >= 2) {
-                ControlCard(title = stringResource(R.string.blelink_phy)) {
-                    OptionGroup(
+                // 能选时和上面几行在同一张卡片里：弹层是深色底，单独放出来标题看不清
+                if (state.phyOptions.size < 2) {
+                    FactRow(stringResource(R.string.blelink_phy), state.phy?.let { phyText(it) } ?: missing)
+                } else {
+                    OptionLine(
+                        label = stringResource(R.string.blelink_phy),
                         labels = state.phyOptions.map { phyText(it) },
                         selectedIndex = state.phyOptions.indexOf(state.phy),
                         onSelect = { actions.onPhy(state.phyOptions[it]) },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.padding(start = 20.dp, end = 10.dp, bottom = 10.dp),
                     )
                 }
             }

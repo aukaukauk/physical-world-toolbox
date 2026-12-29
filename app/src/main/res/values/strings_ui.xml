@@ -2,6 +2,8 @@
     <!-- 设计系统组件自带的文案（主要是读屏用的），资源名以 ui_ 开头。页面文案不要放这里。 -->
 
     <!-- 步进器 -->
+    <string name="ui_pick">选择</string>
+    <string name="ui_close">关闭</string>
     <string name="ui_decrease">减小</string>
     <string name="ui_increase">增大</string>
 

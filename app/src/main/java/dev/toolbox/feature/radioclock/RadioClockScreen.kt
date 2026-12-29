@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -277,25 +278,24 @@ fun RadioClockScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(description = stringResource(R.string.radioclock_station_title)) {
-            StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
-        }
+        StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
         val locked = if (frame.controlsLocked) setOf(0, 1) else emptySet()
-        ControlCard(description = stringResource(R.string.radioclock_tone_label)) {
+        val toneTitle = stringResource(R.string.radioclock_tone_label)
+        val waveTitle = stringResource(R.string.radioclock_wave_label)
+        // 两条一样的开关并成一排，不上下叠着
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
             OptionGroup(
                 labels = listOf(RadioClockFormat.khz(station.audioHz(false)), RadioClockFormat.khz(station.audioHz(true))),
                 selectedIndex = if (frame.settings.alternateTone) 1 else 0,
                 onSelect = { onSelectTone(it == 1) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).semantics { contentDescription = toneTitle },
                 disabledIndices = locked,
             )
-        }
-        ControlCard(description = stringResource(R.string.radioclock_wave_label)) {
             OptionGroup(
                 labels = stringArrayResource(R.array.radioclock_waves).toList(),
                 selectedIndex = if (frame.settings.square) 1 else 0,
                 onSelect = { onSelectSquare(it == 1) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f).semantics { contentDescription = waveTitle },
                 disabledIndices = locked,
             )
         }
@@ -340,12 +340,14 @@ private fun StationGrid(selected: TimeStation, codes: Array<String>, onSelect: (
     val motion = ToolboxTheme.motion
     val places = stringArrayResource(R.array.radioclock_station_places)
     val selectionHaptic = rememberSelectionHaptic(selected.ordinal, "radioclock-station")
+    val title = stringResource(R.string.radioclock_station_title)
     val codeStyle = typography.segment.copy(fontSize = typography.bodyStrong.fontSize)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.track, ToolboxTheme.shapes.card)
             .padding(StationTroughPadding)
+            .semantics { contentDescription = title }
             .selectableGroup(),
     ) {
         TimeStation.entries.chunked(STATION_COLUMNS).forEach { row ->

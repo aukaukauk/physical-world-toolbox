@@ -14,7 +14,6 @@
     <string name="sensorlist_search_description">搜索传感器</string>
     <string name="sensorlist_search_clear">清除</string>
 
-    <string name="sensorlist_arrange_title">分组与排序</string>
     <string name="sensorlist_group_label">分组</string>
     <string name="sensorlist_group_kind">来历</string>
     <string name="sensorlist_group_vendor">厂商</string>

@@ -225,21 +225,19 @@ class IrShutterViewModel(
         saveOptions()
     }
 
-    /** 间隔往长（[up]）或往短走一档，到头不动。 */
-    fun stepInterval(up: Boolean) {
-        val next = _state.value.intervalIndex + if (up) 1 else -1
-        if (next !in INTERVAL_LADDER_SECONDS.indices) return
+    /** 间隔换到第 [index] 档；没变时不动，拍摄中换了就先停下。 */
+    fun setInterval(index: Int) {
+        if (index == _state.value.intervalIndex || index !in INTERVAL_LADDER_SECONDS.indices) return
         stopForSettings()
-        _state.update { it.copy(intervalIndex = next) }
+        _state.update { it.copy(intervalIndex = index) }
         saveOptions()
     }
 
-    /** 张数往多（[up]）或往少走一档，到头不动。 */
-    fun stepShots(up: Boolean) {
-        val next = _state.value.shotsIndex + if (up) 1 else -1
-        if (next !in SHOTS_LADDER.indices) return
+    /** 张数换到第 [index] 档，最后一档是不限；其余同 [setInterval]。 */
+    fun setShots(index: Int) {
+        if (index == _state.value.shotsIndex || index !in SHOTS_LADDER.indices) return
         stopForSettings()
-        _state.update { it.copy(shotsIndex = next) }
+        _state.update { it.copy(shotsIndex = index) }
         saveOptions()
     }
 

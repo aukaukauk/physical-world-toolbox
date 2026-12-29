@@ -19,7 +19,6 @@
     <string name="irshutter_stopped_background">已转入后台，拍摄停止。</string>
 
     <!-- 相机 -->
-    <string name="irshutter_command_label">指令</string>
     <string-array name="irshutter_brands">
         <item>索尼</item>
         <item>佳能</item>
@@ -35,11 +34,7 @@
     <!-- 间隔拍摄 -->
     <string name="irshutter_interval_label">间隔</string>
     <string name="irshutter_shots_label">张数</string>
-    <string name="irshutter_interval_shorter">间隔缩短</string>
-    <string name="irshutter_interval_longer">间隔加长</string>
     <string name="irshutter_shots_unlimited">不限</string>
-    <string name="irshutter_shots_fewer">减少张数</string>
-    <string name="irshutter_shots_more">增加张数</string>
 
     <!-- 能不能发 -->
     <string name="irshutter_block_no_emitter">本机缺少红外发射头。</string>

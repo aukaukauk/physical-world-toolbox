@@ -46,6 +46,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +69,6 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -213,6 +214,13 @@ fun ScopeScreen(
                 PanelSlot.Reading -> ScopePanel(state, covered = { cover.isIdle && cover.currentState }, onFullscreen = { onFullscreen(true) })
             }
         }
+        val timebaseTitle = stringResource(R.string.scope_timebase_title)
+        OptionGroup(
+            labels = Timebase.entries.map { stringResource(R.string.scope_timebase_option, it.millisPerDivision) },
+            selectedIndex = look.timebase.ordinal,
+            onSelect = onSelectTimebase,
+            modifier = Modifier.semantics { contentDescription = timebaseTitle },
+        )
         val missing = stringResource(R.string.value_missing)
         val resources = LocalResources.current
         // 约 0.2 秒汇总一次，中间那几帧只换了波形，三张卡不用动
@@ -232,13 +240,6 @@ fun ScopeScreen(
                 label = stringResource(R.string.scope_rms),
                 value = { measured.value?.let { ScopeMath.formatDb(it.rmsDbfs) } ?: missing },
                 size = ReadingCardSize.Small,
-            )
-        }
-        ControlCard(title = stringResource(R.string.scope_timebase_title)) {
-            OptionGroup(
-                labels = Timebase.entries.map { stringResource(R.string.scope_timebase_option, it.millisPerDivision) },
-                selectedIndex = look.timebase.ordinal,
-                onSelect = onSelectTimebase,
             )
         }
     }

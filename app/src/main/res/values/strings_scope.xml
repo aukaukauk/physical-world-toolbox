@@ -29,7 +29,7 @@
     <string name="scope_khz">%1$s&#160;kHz</string>
 
     <string name="scope_timebase_title">时基</string>
-    <string name="scope_timebase_option">%1$d&#160;ms</string>
+    <string name="scope_timebase_option">%1$d&#160;ms/格</string>
 
 
     <string name="scope_fullscreen_action">全屏查看波形</string>

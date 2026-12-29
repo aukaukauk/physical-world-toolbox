@@ -206,14 +206,14 @@ fun HearingScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(description = stringResource(R.string.hearing_plan_title)) {
-            OptionGroup(
-                labels = stringArrayResource(R.array.hearing_plans).toList(),
-                selectedIndex = state.shownPlan.ordinal,
-                onSelect = { onSelectPlan(HearingPlan.entries[it]) },
-                disabledIndices = state.disabledPlans,
-            )
-        }
+        val planTitle = stringResource(R.string.hearing_plan_title)
+        OptionGroup(
+            labels = stringArrayResource(R.array.hearing_plans).toList(),
+            selectedIndex = state.shownPlan.ordinal,
+            onSelect = { onSelectPlan(HearingPlan.entries[it]) },
+            modifier = Modifier.semantics { contentDescription = planTitle },
+            disabledIndices = state.disabledPlans,
+        )
         ControlCard(description = stringResource(R.string.hearing_level_title)) {
             StepperRow(
                 value = AudioLevel.formatDb(state.levelDb),
