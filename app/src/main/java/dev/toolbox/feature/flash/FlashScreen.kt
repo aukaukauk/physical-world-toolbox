@@ -113,7 +113,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
 
-/** 「灯光信号」入口。签名固定，导航图直接调用。 */
+/** 「频闪灯」入口。签名固定，导航图直接调用。 */
 @Composable
 fun FlashRoute(nav: AppNavigator) {
     val context = LocalContext.current
@@ -168,7 +168,7 @@ private fun Display.highestRefreshRate(): Float {
 }
 
 /**
- * 「灯光信号」页面（无状态）。
+ * 「频闪灯」页面（无状态）。
  *
  * @param mark 正在发第几个点划，−1 是没在发；勤变，只传 State，由字母条自己读。
  * @param lit 屏幕发摩斯电码时此刻亮不亮；只在绘制阶段读。

@@ -38,7 +38,7 @@ sealed interface TorchResult {
 }
 
 /**
- * 手电筒模式（`CameraManager.setTorchMode`）：不打开相机、不需要相机权限。「灯光信号」用。
+ * 手电筒模式（`CameraManager.setTorchMode`）：不打开相机、不需要相机权限。「频闪灯」用。
  *
  * - 用第一个有闪光灯的摄像头，优先后置。
  * - [lit] 是系统回调报告的实际状态（不是我们以为的状态）；[available] 为 false 表示系统说现在点不了（相机被占用）。
