@@ -62,19 +62,6 @@ data class SendSession(
         return SendSession(note = reason?.let(SendNote::Output))
     }
 
-    /** 到 [nowElapsedNanos] 为止发了多久（毫秒）；不在发时为 null。 */
-    fun sentMillis(nowElapsedNanos: Long): Long? =
-        startedElapsedNanos?.takeIf { active }?.let { ((nowElapsedNanos - it) / 1_000_000L).coerceAtLeast(0L) }
-
-    /**
-     * 把 [nowElapsedNanos] 退到开始后的整秒，不在发时为 0。发了多久页面上只写到秒，
-     * 一秒里的各拍这样算出来一样，页面就不用每拍都动。
-     */
-    fun wholeSecond(nowElapsedNanos: Long): Long {
-        val started = startedElapsedNanos?.takeIf { active } ?: return 0L
-        return nowElapsedNanos - Math.floorMod(nowElapsedNanos - started, 1_000_000_000L)
-    }
-
     /** 发满了，该自动停了。 */
     fun due(nowElapsedNanos: Long): Boolean =
         active && startedElapsedNanos != null && nowElapsedNanos - startedElapsedNanos >= MAX_SEND_NANOS
@@ -186,11 +173,9 @@ enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPOR
  *
  * @property outputActive 声音输出正在打开或正在出声。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
- * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property reference 现在用的时间来源（发送中是这次发送用的）。
  * @property satelliteSupported 本机有卫星定位：没有时不出「校时」。
  * @property clock 台站此刻的时间；页面还没订阅时为 null。
- * @property nowElapsedNanos 算 [clock] 的那一刻（单调时钟），只到 [SendSession.wholeSecond]，给 [sentMillis] 用。
  * @property volume 媒体音量和它的最大值；读不到时为 null。
  */
 data class RadioClockUiState(
@@ -203,13 +188,8 @@ data class RadioClockUiState(
     val satellite: SatelliteStatus = SatelliteStatus.Idle,
     val satelliteSupported: Boolean = true,
     val clock: StationClock? = null,
-    val nowElapsedNanos: Long = 0L,
     val volume: Pair<Int, Int>? = null,
-    val routeKnown: Boolean = true,
 ) {
-    /** 页面上写的输出设备；还不知道时为 null。 */
-    val shownRoute: OutputRoute? get() = route.takeIf { routeKnown }
-
     /** 正在发（或正在打开声音）：亮屏、主按钮显示「停止」。 */
     val sending: Boolean get() = session.active || outputActive
 
@@ -231,23 +211,16 @@ data class RadioClockUiState(
             null -> null
         }
 
-    /** 发送中不能改台、声音频率、波形（换台的做法是先停下，见页面）。 */
-    val controlsLocked: Boolean get() = session.active
-
-    /** 这次发了多久（毫秒）；不在发时为 null。 */
-    val sentMillis: Long? get() = session.sentMillis(nowElapsedNanos)
-
     val bluetooth: Boolean get() = route == OutputRoute.BLUETOOTH
 
     val satelliteWaiting: Boolean get() = satellite == SatelliteStatus.Waiting
 
     companion object {
-        /** 刚打开页面、第一拍还没来时：时间来源 [reference] 已经知道，时间、音量、输出设备还不知道。 */
+        /** 刚打开页面、第一拍还没来时：时间来源 [reference] 已经知道，台站时间还不知道。 */
         fun opening(supported: Boolean, satelliteSupported: Boolean, reference: TimeKind) = RadioClockUiState(
             supported = supported,
             satelliteSupported = satelliteSupported,
             reference = reference,
-            routeKnown = false,
         )
     }
 }
@@ -261,12 +234,6 @@ object RadioClockFormat {
     /** 「68.5 kHz」这类载波：整千赫时不带小数。 */
     fun carrierKhz(hz: Int): String =
         if (hz % 1000 == 0) "${hz / 1000}\u00A0kHz" else "${fixed(hz / 1000.0, 1)}\u00A0kHz"
-
-    /** 已发送时长拆成分、秒。 */
-    fun minutesSeconds(millis: Long): Pair<Int, Int> {
-        val total = (millis / 1000).toInt().coerceAtLeast(0)
-        return total / 60 to total % 60
-    }
 
     /** 媒体音量的百分比（四舍五入）；最大值不是正数时为 null。 */
     fun volumePercent(volume: Int, max: Int): Int? =

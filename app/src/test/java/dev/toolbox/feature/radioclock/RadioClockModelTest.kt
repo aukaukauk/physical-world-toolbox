@@ -102,13 +102,6 @@ class RadioClockModelTest {
         assertFalse(stopped.due(Long.MAX_VALUE))
     }
 
-    @Test
-    fun `sent time counts from the start and only while sending`() {
-        assertEquals(128_000L, started.sentMillis(138 * second))
-        assertEquals(0L, started.sentMillis(5 * second))
-        assertNull(SendSession().sentMillis(138 * second))
-    }
-
     // ── 界面状态 ──
 
     @Test
@@ -135,9 +128,7 @@ class RadioClockModelTest {
     }
 
     @Test
-    fun `controls lock while sending and the page counts as playing while the output is still open`() {
-        assertFalse(RadioClockUiState().controlsLocked)
-        assertTrue(RadioClockUiState(session = started).controlsLocked)
+    fun `the page counts as playing while the output is still open`() {
         assertTrue(RadioClockUiState(session = started).sending)
         // 页面自己停了、输出还在淡出：按钮仍是「停止」，亮屏也还开着
         assertTrue(RadioClockUiState(outputActive = true).sending)
@@ -149,28 +140,6 @@ class RadioClockModelTest {
         assertTrue(RadioClockUiState(route = OutputRoute.BLUETOOTH).bluetooth)
         assertFalse(RadioClockUiState(route = OutputRoute.WIRED).bluetooth)
         assertFalse(RadioClockUiState().bluetooth)
-    }
-
-    @Test
-    fun `sent millis in the ui state uses the tick time`() {
-        val s = RadioClockUiState(session = started.aligned(), nowElapsedNanos = 70 * second)
-        assertEquals(60_000L, s.sentMillis)
-        assertNull(RadioClockUiState(nowElapsedNanos = 70 * second).sentMillis)
-    }
-
-    @Test
-    fun `whole seconds show the same sent time and hold still in between`() {
-        val begin = started.startedElapsedNanos!!
-        val ticks = (0L..300L).map { begin + 70_000_000L + it * 200_000_000L }
-        for (now in ticks) {
-            val shown = started.sentMillis(started.wholeSecond(now))!!
-            assertEquals(RadioClockFormat.minutesSeconds(started.sentMillis(now)!!), RadioClockFormat.minutesSeconds(shown))
-        }
-        // 每秒五拍，只有一个值
-        assertEquals(ticks.size / 5, ticks.map(started::wholeSecond).distinct().size - 1)
-        // 开始之前取的那一拍算 0 秒，不是负的
-        assertEquals(0L, started.sentMillis(started.wholeSecond(begin - 100_000_000L)))
-        assertEquals(0L, SendSession().wholeSecond(70 * second))
     }
 
     @Test
@@ -255,8 +224,6 @@ class RadioClockModelTest {
         assertEquals("9.8 kHz", RadioClockFormat.khz(68_500.0 / 7))
         assertEquals("68.5 kHz", RadioClockFormat.carrierKhz(68_500))
         assertEquals("40 kHz", RadioClockFormat.carrierKhz(40_000))
-        assertEquals(2 to 8, RadioClockFormat.minutesSeconds(128_900L))
-        assertEquals(0 to 0, RadioClockFormat.minutesSeconds(-5L))
         assertEquals(100, RadioClockFormat.volumePercent(15, 15))
         assertEquals(60, RadioClockFormat.volumePercent(9, 15))
         assertEquals(0, RadioClockFormat.volumePercent(0, 15))
@@ -266,16 +233,14 @@ class RadioClockModelTest {
     }
 
     @Test
-    fun `opening state knows the time source but not the output device yet`() {
+    fun `opening state knows the time source but not the station time yet`() {
         val opening = RadioClockUiState.opening(
             supported = true,
             satelliteSupported = false,
             reference = TimeKind.NETWORK,
         )
         assertEquals(TimeKind.NETWORK, opening.reference)
-        assertNull(opening.shownRoute)
         assertNull(opening.clock)
         assertFalse(opening.satelliteSupported)
-        assertEquals(OutputRoute.WIRED, opening.copy(route = OutputRoute.WIRED, routeKnown = true).shownRoute)
     }
 }

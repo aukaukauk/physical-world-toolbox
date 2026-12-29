@@ -2,14 +2,9 @@ package dev.toolbox.feature.soundgen
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,16 +19,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioLevel
@@ -43,8 +33,8 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChoiceTile
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.GlyphTiles
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
@@ -53,10 +43,10 @@ import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.curveGlyph
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
-import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -220,47 +210,6 @@ private fun KindTiles(settings: SoundSettings, actions: SoundGenActions) {
 
 /** 噪声小图里每根柱子比前一根矮多少（占图高）：白噪是平的，布朗噪降得最快。 */
 private val NoiseSlopes = floatArrayOf(0f, 0.1f, 0.17f)
-
-/** 一排带小图的方块。 */
-@Composable
-private fun GlyphTiles(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    glyph: DrawScope.(index: Int, color: Color) -> Unit,
-) {
-    val haptic = rememberSelectionHaptic(selectedIndex, "soundgen-tiles")
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-        labels.forEachIndexed { index, label ->
-            ChoiceTile(
-                selected = index == selectedIndex,
-                onClick = {
-                    haptic.noteTap(index, selectedIndex)
-                    onSelect(index)
-                },
-                height = 68.dp,
-                modifier = Modifier.weight(1f),
-            ) { color ->
-                Canvas(Modifier.size(28.dp)) { glyph(index, color) }
-                Text(label, style = ToolboxTheme.typography.label, color = color, maxLines = 1, softWrap = false)
-            }
-        }
-    }
-}
-
-/** 一条曲线：[f] 的横坐标 0..1，结果 −1..1。 */
-private fun DrawScope.curveGlyph(color: Color, f: (Double) -> Double) {
-    val stroke = 2.5.dp.toPx()
-    val path = Path()
-    val steps = 120
-    for (i in 0..steps) {
-        val t = i.toDouble() / steps
-        val x = stroke / 2 + (size.width - stroke) * t.toFloat()
-        val y = center.y - size.height * 0.3f * f(t).toFloat()
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
 
 /** 五根柱子，从左到右一根比一根矮 [slope]。 */
 private fun DrawScope.slopeGlyph(color: Color, slope: Float) {
