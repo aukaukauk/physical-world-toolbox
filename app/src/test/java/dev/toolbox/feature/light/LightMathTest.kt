@@ -152,7 +152,6 @@ class LightMathTest {
         assertFalse(a.looksLike(a.copy(min = 40f)))
         assertFalse(a.looksLike(a.copy(max = 1_205f)))
         assertFalse(a.looksLike(a.copy(lux = null)))
-        assertFalse(a.looksLike(a.copy(dimmed = true)))
         assertFalse(a.looksLike(a.copy(side = LightSide.BACK)))
         assertFalse(a.looksLike(a.copy(trouble = SensorUnavailable.REGISTER_FAILED)))
     }

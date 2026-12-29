@@ -89,8 +89,6 @@ class ToolboxTypography internal constructor(
     val unitMedium: TextStyle,
 
     // ---- 读数（Space Grotesk，等宽数字） ----
-    /** 120 / 700。压暗模式的读数。 */
-    val readingDim: TextStyle,
     /** 104 / 700。主读数（照度计、声级计）。 */
     val readingHero: TextStyle,
     /** 96 / 700。v2 新工具页最常见的主读数（色温计……）。 */
@@ -190,7 +188,6 @@ internal val DefaultTypography = ToolboxTypography(
     unitLarge = ui(24, FontWeight.ExtraBold),
     unitMedium = ui(18, FontWeight.ExtraBold),
 
-    readingDim = numeric(120, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -4f),
     readingHero = numeric(104, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
     readingPanel = numeric(96, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
     readingPanelCompact = numeric(80, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),

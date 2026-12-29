@@ -50,8 +50,6 @@ class ContrastTest {
         assertText("onInkSecondary / inkFill", c.onInkSecondary, c.inkFill)
         assertText("onAlert / alert", c.onAlert, c.alert)
         assertText("onViewfinder / viewfinder", c.onViewfinder, c.viewfinder)
-        assertText("dimReading / dimBackground", c.dimReading, c.dimBackground)
-        assertText("dimHint / dimBackground", c.dimHint, c.dimBackground)
     }
 
     @Test
@@ -66,8 +64,6 @@ class ContrastTest {
         assertText("onInkSecondary / inkFill", c.onInkSecondary, c.inkFill, 7.0)
         assertText("onAlert / alert", c.onAlert, c.alert, 7.0)
         assertText("onViewfinder / viewfinder", c.onViewfinder, c.viewfinder, 7.0)
-        assertText("dimReading / dimBackground", c.dimReading, c.dimBackground, 7.0)
-        assertText("dimHint / dimBackground", c.dimHint, c.dimBackground, 7.0)
         // 图形
         assertText("switchOff / card", c.switchOff, c.card, 3.0)
         assertText("barInactive / card", c.barInactive, c.card, 3.0)

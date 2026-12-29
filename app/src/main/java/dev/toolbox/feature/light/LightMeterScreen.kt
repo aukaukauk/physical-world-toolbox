@@ -1,29 +1,16 @@
 package dev.toolbox.feature.light
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.view.WindowManager
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,14 +24,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,13 +59,11 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberLiveReading
-import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -113,19 +95,12 @@ fun LightMeterRoute(nav: AppNavigator) {
     val cct = vm.cct?.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_light_meter)
-    val dimmed by rememberStructure(state) { state.value.dimmed }
-    // 压暗以后刻度条在整屏的黑下面：不给轨迹，游标停在最后的位置，不再每帧重画；退出时直接到现在的位置
-    val lux = rememberTrajectoryValue { if (dimmed) null else luxTrajectory.value }
-
-    ScreenBrightnessOverride(minimum = dimmed)
-    BackHandler(enabled = dimmed) { vm.setDimmed(false) }
+    val lux = rememberTrajectoryValue { luxTrajectory.value }
 
     LightMeterScreen(
         state = state,
         liveLux = { lux.value },
         onBack = nav::back,
-        onDim = { vm.setDimmed(true) },
-        onExitDim = { vm.setDimmed(false) },
         onRecord = { vm.toggleRecording(toolName) },
         recording = recording,
         onOpenRecord = nav::openRecord,
@@ -135,55 +110,27 @@ fun LightMeterRoute(nav: AppNavigator) {
     )
 }
 
-/**
- * 压暗模式期间把本窗口的亮度压到最低；退出、离开页面（含按返回键、页面被销毁）时恢复进入前的值。
- * 只改本窗口的属性，不改系统亮度设置，所以 app 退到后台后系统亮度不受影响。
- */
-@Composable
-private fun ScreenBrightnessOverride(minimum: Boolean) {
-    val activity = LocalContext.current.findActivity() ?: return
-    DisposableEffect(activity, minimum) {
-        if (!minimum) return@DisposableEffect onDispose { }
-        val window = activity.window
-        val previous = window.attributes.screenBrightness
-        window.attributes = window.attributes.apply {
-            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
-        }
-        onDispose {
-            window.attributes = window.attributes.apply { screenBrightness = previous }
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 /** [LightMeterUiState] 里决定版式的部分，变了才重组；数字由写它的地方自己读。 */
 private data class LightFrame(
     val available: Boolean,
     val present: Boolean,
     val maxRangeLux: Float?,
-    val dimmed: Boolean,
     val side: LightSide,
     val hasBack: Boolean,
     val trouble: SensorUnavailable?,
 ) {
-    constructor(s: LightMeterUiState) : this(s.available, s.lux != null, s.maxRangeLux, s.dimmed, s.side, s.hasBack, s.trouble)
+    constructor(s: LightMeterUiState) : this(s.available, s.lux != null, s.maxRangeLux, s.side, s.hasBack, s.trouble)
 }
 
 /**
  * 照度计页面，只收状态。
  *
- * 底部操作行：主按钮是录制（[RecordingActionRow]），「压暗屏幕」是旁边的次要按钮。
- * 压暗只影响显示，录制照常进行。
+ * 底部操作行只有录制（[RecordingActionRow]）。
  *
  * @param state 数字在写它的地方才读，页面本身只看 [LightFrame] 里的那些。
  * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
- * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的提示。
  * @param onSide 换一面的传感器；只有背面也有光线传感器的手机才出这个切换，录制中不能换。
  * @param cct 背面色温传感器的读数；本机没有时为 null，不出那一行。
  */
@@ -192,8 +139,6 @@ fun LightMeterScreen(
     state: State<LightMeterUiState>,
     liveLux: () -> Float?,
     onBack: () -> Unit,
-    onDim: () -> Unit,
-    onExitDim: () -> Unit,
     onRecord: () -> Unit,
     modifier: Modifier = Modifier,
     recording: RecorderState = RecorderState.Idle,
@@ -221,14 +166,6 @@ fun LightMeterScreen(
                 onDismiss = onDismissRecording,
                 // 没有光线传感器时不能开始（在录时总能停）
                 enabled = frame.available,
-                // 压暗以后被整屏的黑盖住了
-                secondary = {
-                    SecondaryActionButton(
-                        text = stringResource(R.string.light_dim),
-                        onClick = onDim,
-                        enabled = frame.available,
-                    )
-                },
             )
         },
         overlay = {
@@ -240,10 +177,9 @@ fun LightMeterScreen(
                 closeContentDescription = stringResource(R.string.light_close_info),
                 rows = lightInfoRows(frame.maxRangeLux, frame.hasBack, hasCct = cct != null),
             )
-            DimOverlay(visible = frame.dimmed, state = state, onExit = onExitDim)
         },
     ) {
-        // 「屏幕亮度会影响读数」不在这里标：说明卡「失效条件」写着，并指向压暗模式
+        // 「屏幕亮度会影响读数」不在这里标：说明卡「失效条件」写着
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!frame.available) {
                 Text(
@@ -383,55 +319,6 @@ private fun CctRow(state: State<ColorTempUiState>) {
     }
 }
 
-/**
- * 压暗模式：整屏纯黑，只留暗金色读数和退出提示。点任意处退出（返回键由页面入口处理）。
- * 铺满整屏，盖住页面上的一切；出现和消失用淡入淡出（减少动态效果时直接切换）。
- */
-@Composable
-private fun DimOverlay(visible: Boolean, state: State<LightMeterUiState>, onExit: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val motion = ToolboxTheme.motion
-    val exitLabel = stringResource(R.string.light_dim_exit)
-    val missing = stringResource(R.string.value_missing)
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.dimBackground)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = exitLabel,
-                    onClick = onExit,
-                )
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                NumericText(
-                    text = rememberPacedText(DigitPace.MAIN) { state.value.lux?.let(LightMath::formatLux) ?: missing },
-                    style = typography.readingDim,
-                    color = colors.dimReading,
-                )
-                Text(stringResource(R.string.light_unit), style = typography.pageTitle, color = colors.dimReading)
-                Text(
-                    text = stringResource(R.string.light_dim_hint),
-                    style = typography.sectionLabel,
-                    color = colors.dimHint,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 32.dp),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean, hasCct: Boolean): List<InfoSheetRow> {
     val range = if (maxRangeLux != null) {
@@ -454,7 +341,7 @@ private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean, hasCct: Boolean
 private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle, cct: ColorTempUiState? = null) {
     ToolboxTheme(reducedMotion = true) {
         LightMeterScreen(
-            rememberUpdatedState(state), liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {},
+            rememberUpdatedState(state), liveLux = { state.lux }, onBack = {}, onRecord = {},
             recording = recording,
             cct = cct?.let { rememberUpdatedState(it) },
         )
@@ -494,10 +381,6 @@ private fun LightSunPreview() = LightPreviewFrame(
     sample.copy(lux = 98_765f, max = 100_000f),
     recording = RecorderState.Recording("p", 83_000_000_000, 412, 9_876),
 )
-
-@Preview(name = "压暗模式", widthDp = 390, heightDp = 844)
-@Composable
-private fun LightDimPreview() = LightPreviewFrame(sample.copy(dimmed = true))
 
 @Preview(name = "后置读不到", widthDp = 390, heightDp = 847)
 @Composable

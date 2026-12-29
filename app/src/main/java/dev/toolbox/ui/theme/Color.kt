@@ -45,12 +45,6 @@ class ToolboxColors internal constructor(
     val scaleTrack: Color,
     /** 卡片上的未激活柱子，例如没参与定位的卫星。只用于图形。 */
     val barInactive: Color,
-    /** 照度计「压暗屏幕」的纯黑底。 */
-    val dimBackground: Color,
-    /** 压暗模式下的暗金色读数。黑底上 8.7:1。 */
-    val dimReading: Color,
-    /** 压暗模式下的提示文字。黑底上 6.5:1。 */
-    val dimHint: Color,
     /** 多轴曲线的 X 分量（橙红实线）。card 上 5.1:1。只画线和图例色条。 */
     val seriesX: Color,
     /** 多轴曲线的 Y 分量（蓝色实线）。card 上 4.8:1。 */
@@ -129,9 +123,6 @@ internal val DefaultColors = ToolboxColors(
     guide = Ink.copy(alpha = 0.22f),
     scaleTrack = Ink.copy(alpha = 0.18f),
     barInactive = Color(0xFFC1BDB5),
-    dimBackground = Color(0xFF000000),
-    dimReading = Color(0xFFC9A227),
-    dimHint = Color(0xFF8A8F98),
     seriesX = Color(0xFFC2410C),
     seriesY = Color(0xFF1D6FD6),
     seriesZ = Color(0xFF15803D),
@@ -162,9 +153,6 @@ internal val HighContrastColors = ToolboxColors(
     guide = Ink.copy(alpha = 0.62f),
     scaleTrack = Ink.copy(alpha = 0.62f),
     barInactive = Color(0xFF8A867D),
-    dimBackground = DefaultColors.dimBackground,
-    dimReading = Color(0xFFE0B83A),
-    dimHint = Color(0xFFB4B8C0),
     seriesX = Color(0xFFA8360A),
     seriesY = Color(0xFF1557AC),
     seriesZ = Color(0xFF0F6430),
