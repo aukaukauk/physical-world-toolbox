@@ -39,6 +39,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
@@ -48,6 +49,7 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingNumber
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -60,6 +62,7 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberGlidingValue
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -206,6 +209,8 @@ private fun TimerPanel(state: State<AcousticTimerUiState>) {
     InstrumentPanel(Category.SOUND.color.container) {
         HeroReading(
             value = value,
+            // 秒表：每一位都要走
+            pace = DigitPace.DIRECT,
             unit = stringResource(R.string.actimer_unit_seconds),
             style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.spoken(clear = false) { resources.getString(R.string.actimer_reading_description, value()) },
@@ -261,6 +266,8 @@ private fun LevelMeter(state: State<AcousticTimerUiState>, thresholdDb: Float, m
     val present by rememberStructure(state) { state.value.levelAboveAmbientDb != null }
     val presence = rememberPresence(present)
     val last = remember { LastLevel() }
+    // 没在监听时停在最后的长度淡出，不往回缩
+    val length = rememberGlidingValue(GlidePace.SOUND, rest = 0f) { state.value.levelAboveAmbientDb?.let { (it / METER_RANGE_DB).coerceIn(0f, 1f) } }
     val accent = Category.SOUND.color.container
     // 底轨和电平都是平滑胶囊；各用一条可复用的路径，电平变了只重写那一条，不每次新建
     val trackPath = remember { SmoothRoundRectPath() }
@@ -277,8 +284,8 @@ private fun LevelMeter(state: State<AcousticTimerUiState>, thresholdDb: Float, m
         val radius = size.height / 2f
         drawSmoothRoundRect(trackPath, colors.track, cornerRadius = radius)
         val live = presence.value
-        if (lastLevel != null && lastLevel > 0f) {
-            val w = size.width * (lastLevel / METER_RANGE_DB).coerceIn(0f, 1f)
+        val w = size.width * length.floatValue
+        if (lastLevel != null && w > 0f) {
             drawSmoothRoundRect(
                 path = levelPath,
                 color = if (lastLevel >= lastTrigger) colors.ink else accent,

@@ -49,6 +49,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -65,6 +66,7 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberGlidingValue
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPhrase
@@ -414,27 +416,17 @@ private sealed interface PanelSlot {
 
 /**
  * 偏差条：浅色底轨、正中一条竖线（音准），白色圆点在 −50..+50 音分之间移动，超出的贴边。
- * 圆点位置按读数过渡（不回弹）追着读数走，在绘制阶段读，读数变化只重画这一条。
+ * 圆点平滑地追着读数走（[rememberGlidingValue]），在绘制阶段读，读数变化只重画这一条。
  * 听到声音时圆点在当时的位置淡入，没声音了停在原处淡出。
  */
 @Composable
 private fun CentsBar(state: State<PitchUiState>) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val spec = remember(motion) { motion.readingFollow<Float>() }
     val heard by rememberStructure(state) { state.value.reading != null }
     val presence = rememberPresence(heard)
-    val position = remember {
-        val cents = Snapshot.withoutReadObservation { state.value.reading?.cents }
-        Animatable(cents?.let(PitchMath::centsPosition) ?: 0.5f)
-    }
-    LaunchedEffect(state, spec) {
-        snapshotFlow { state.value.reading?.cents }.collectLatest { cents ->
-            if (cents == null) return@collectLatest
-            val target = PitchMath.centsPosition(cents)
-            // 还看不见时直接放到位，不从上一次停的地方滑过来
-            if (presence.value == 0f) position.snapTo(target) else position.animateTo(target, spec)
-        }
+    // 还看不见时直接放到位，不从上一次停的地方滑过来
+    val position = rememberGlidingValue(GlidePace.EVEN, rest = 0.5f, jump = { presence.value == 0f }) {
+        state.value.reading?.cents?.let(PitchMath::centsPosition)
     }
     // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
     val borderPx = with(LocalDensity.current) { 4.dp.toPx() }
@@ -464,7 +456,7 @@ private fun CentsBar(state: State<PitchUiState>) {
         val alpha = presence.value
         if (alpha > 0f) {
             // 圆点的圆心在两端各留半个圆点，贴边时也是完整的
-            val x = inset + position.value * (size.width - 2f * inset)
+            val x = inset + position.floatValue * (size.width - 2f * inset)
             val center = Offset(x, size.height / 2f)
             drawCircle(colors.card, radius = dot / 2f, center = center, alpha = alpha)
             drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, alpha = alpha, style = ring)

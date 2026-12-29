@@ -26,6 +26,7 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
@@ -103,7 +104,7 @@ private fun VendorSensorItem(row: VendorSensorRow, live: () -> Map<SourceKey, St
 @Composable
 private fun VendorReading(key: SourceKey, live: () -> Map<SourceKey, String>) {
     val missing = stringResource(R.string.value_missing)
-    NumericText({ live()[key] ?: missing }, style = ToolboxTheme.typography.readingRow, color = ToolboxTheme.colors.ink)
+    NumericText(rememberPacedText { live()[key] ?: missing }, style = ToolboxTheme.typography.readingRow, color = ToolboxTheme.colors.ink)
 }
 
 // ── 预览 ──

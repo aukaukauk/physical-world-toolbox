@@ -89,13 +89,12 @@ object PageMotion {
     val SlideStiffness = 450f
 
     /**
-     * 卡片 ↔ 页面的容器变换：左右和上下各走一根弹簧。展开时宽先到、高跟上，像把卡片拉开；收回时高先收、宽跟上，
-     * 很快就变回卡片的比例。展开不回弹（到屏幕边就停），收回带约 1% 的回弹，落位更利落。
+     * 卡片展开成页面：左右和上下各走一根弹簧，宽先到、高跟上，像把卡片拉开；不回弹（到屏幕边就停）。
+     * 收回按比例缩，见 [ZoomSpring]。
      */
     const val ContainerFastStiffness = 600f
     const val ContainerSlowStiffness = 450f
     const val ContainerOpenDamping = 1f
-    const val ContainerCloseDamping = 0.86f
 
     /** 滑动时下面那页错开的比例。 */
     const val Parallax = 0.25f
@@ -113,10 +112,14 @@ object PageMotion {
         horizontal = FloatSpringSpec(ContainerOpenDamping, ContainerFastStiffness, BoundsThreshold),
         vertical = FloatSpringSpec(ContainerOpenDamping, ContainerSlowStiffness, BoundsThreshold),
     )
-    internal val ContainerClose = SidesSpring(
-        horizontal = FloatSpringSpec(ContainerCloseDamping, ContainerSlowStiffness, BoundsThreshold),
-        vertical = FloatSpringSpec(ContainerCloseDamping, ContainerFastStiffness, BoundsThreshold),
-    )
+    internal val ContainerClose: FiniteAnimationSpec<Rect> = ZoomSpring
+
+    /** 收回时的内容交接：框走到 [from] 时开始，走到 [to] 时结束。 */
+    internal fun <T> closing(from: Float, to: Float): FiniteAnimationSpec<T> =
+        tween(CloseCurve.DURATION_MILLIS, easing = CloseCurve.window(from, to))
+
+    /** 收回时下面那页跟着框一起变亮。 */
+    internal val Unveil: FiniteAnimationSpec<Color> = closing(0f, 1f)
 
     /** 相机画面这类晚到的内容的淡入淡出；「减少动态效果」时直接切换。 */
     fun <T> contentFade(reduced: Boolean): FiniteAnimationSpec<T> =
@@ -561,7 +564,7 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 if (targetState == EnterExitState.Visible) {
                     tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing)
                 } else {
-                    tween(CoverInMillis, delayMillis = CoverInDelayMillis, easing = LinearEasing)
+                    PageMotion.closing(CoverInFrom, CoverInTo)
                 }
             },
             label = "cardCover",
@@ -577,7 +580,7 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 animatedVisibilityScope = page,
                 enter = fadeIn(tween(PageFadeInMillis, easing = LinearEasing)),
                 // 关闭时先让页面缩回去，快到卡片时再淡出露出卡片
-                exit = fadeOut(tween(PageFadeOutMillis, delayMillis = PageFadeOutDelayMillis)),
+                exit = fadeOut(PageMotion.closing(PageFadeOutFrom, PageFadeOutTo)),
                 boundsTransform = transitions.boundsTransform,
                 // 缩放、圆角和底色都由后面两个修饰符做，这里只把每帧的尺寸交给它们
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
@@ -591,8 +594,11 @@ fun Modifier.sharedPage(key: String?): Modifier =
 private const val PageFadeInMillis = 50
 private const val CoverOutMillis = 130
 
-/** 关闭：底色先盖住页面，容器收到卡片大小时再一起淡出。 */
-private const val CoverInDelayMillis = 60
-private const val CoverInMillis = 120
-private const val PageFadeOutDelayMillis = 200
-private const val PageFadeOutMillis = 100
+/**
+ * 关闭：底色先盖住页面，盖满以后再淡出、露出卡片上的字，框停稳时正好换完。数字是框走完了几成。
+ * 底色没盖满时卡片不画（[PageTransitions.hidesCard]），所以淡出要在盖满之后才开始。
+ */
+private const val CoverInFrom = 0.15f
+private const val CoverInTo = 0.6f
+private const val PageFadeOutFrom = 0.62f
+private const val PageFadeOutTo = 0.88f

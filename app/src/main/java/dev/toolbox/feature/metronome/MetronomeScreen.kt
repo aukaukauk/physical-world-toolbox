@@ -3,6 +3,7 @@ package dev.toolbox.feature.metronome
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -12,15 +13,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +65,7 @@ import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 
 /** 节拍器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -263,10 +269,21 @@ private fun BeatDots(beat: () -> BeatIndicator?, meter: Meter) {
     }
 }
 
-/** [current] 是亮着第几拍，−1 是都不亮；只在绘制时读。 */
+/** [current] 是亮着第几拍，−1 是都不亮；只在绘制时读。到拍的那一盏立刻亮，和声音对得上；上一盏很快暗下去，不是一下灭掉。 */
 @Composable
 private fun BeatDots(meter: Meter, current: () -> Int) {
     val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val glow = remember { BeatGlow() }
+    LaunchedEffect(glow, current, motion) {
+        snapshotFlow(current).collectLatest { now ->
+            if (now == glow.lit) return@collectLatest
+            glow.fading = glow.lit
+            glow.lit = now
+            glow.left.snapTo(1f)
+            glow.left.animateTo(0f, motion.controlColor())
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -283,9 +300,26 @@ private fun BeatDots(meter: Meter, current: () -> Int) {
                 Accent.NORMAL -> 28.dp
             }
             val unlit = if (accent == Accent.STRONG) colors.ink else colors.meterOff
-            LiveCanvas(Modifier.size(size), bleed = 0.dp) { drawCircle(if (i == current()) colors.onInk else unlit) }
+            LiveCanvas(Modifier.size(size), bleed = 0.dp) { 
+                drawCircle(
+                    when (i) {
+                        // 协程还没跟上的那一帧，上一盏先照旧亮着，不然会灭一下再暗下去
+                        current(), glow.lit -> colors.onInk
+                        glow.fading -> lerp(unlit, colors.onInk, glow.left.value)
+                        else -> unlit
+                    },
+                )
+            }
         }
     }
+}
+
+/** 灯暗到哪了：[lit] 是亮着的，[fading] 是正在暗下去的，还剩 [left]。 */
+@Stable
+private class BeatGlow {
+    var lit by mutableIntStateOf(-1)
+    var fading by mutableIntStateOf(-1)
+    val left = Animatable(0f)
 }
 
 // ── 预览 ──

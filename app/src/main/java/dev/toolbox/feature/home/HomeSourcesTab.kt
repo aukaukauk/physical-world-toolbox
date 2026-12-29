@@ -37,6 +37,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -162,7 +163,7 @@ private fun CellReading(row: HomeSourceRow, live: () -> HomeLive) {
     val hugs = unit != null && DetailFormat.unitHugsNumber(unit)
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         NumericText(
-            { row.text(live().sources[row.key])?.let { if (hugs) it + unit else it } ?: missing },
+            rememberPacedText { row.text(live().sources[row.key])?.let { if (hugs) it + unit else it } ?: missing },
             Modifier
                 .alignByBaseline()
                 .weight(1f, fill = false),

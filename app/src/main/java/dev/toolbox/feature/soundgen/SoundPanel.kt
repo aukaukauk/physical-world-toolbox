@@ -252,7 +252,7 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
     // 松手以后，或者频率从别处改了（直接输入）：滑到现在的频率
     LaunchedEffect(target, drag.isScrollInProgress) {
         if (!drag.isScrollInProgress && position != target) {
-            animate(position, target, animationSpec = motion.sheetSettle()) { value, _ -> position = value }
+            animate(position, target, animationSpec = motion.layoutChange()) { value, _ -> position = value }
         }
     }
     val description = stringResource(R.string.soundgen_ruler)

@@ -374,8 +374,8 @@ private fun ScrollingBody(
             // 按钮顶边外面的阴影算进这一层的边界：升起、落下时淡入淡出，阴影不会被裁掉、停稳了才出现。
             // 左右和下面本来就有 20 的留白，不用再留
             modifier = Modifier.haloRoom(horizontal = 0.dp),
-            enter = motion.sheetEnter(),
-            exit = motion.sheetExit(),
+            enter = motion.barEnter(),
+            exit = motion.barExit(),
             label = "bottom-bar",
         ) {
             val shown = bottomBar ?: lastBar[0]

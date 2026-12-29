@@ -49,6 +49,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
@@ -231,6 +232,7 @@ private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () ->
 @Composable
 private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Modifier = Modifier) {
     val presence = rememberPresence(live)
+    val arrival = rememberArrival(live)
     // 小球最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
     val last = remember { arrayOf(0f to 0f) }
     val ink = ToolboxTheme.colors.ink
@@ -259,7 +261,8 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
         }
         // 圈和十字不动，只有小球单独重画
         LiveCanvas(Modifier.fillMaxSize()) {
-            val perG = radius.toPx()
+            // 从正中走到位
+            val perG = radius.toPx() * arrival.value
             val (x, y) = ball()?.also { last[0] = it } ?: last[0]
             drawCircle(ink, radius = DialBall.toPx(), center = Offset(center.x + x * perG, center.y - y * perG), alpha = presence.value)
         }

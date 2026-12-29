@@ -50,6 +50,7 @@ import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -65,6 +66,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
@@ -387,8 +389,13 @@ private fun BarsPlot(frames: StateFlow<SpectrumFrame?>, axis: FrequencyAxis, cur
     val presence = rememberPresence(rememberLastNonNull(filled.takeIf { current }) ?: false)
     val holdPresence = rememberPresence(rememberLastNonNull(holding.takeIf { current }) ?: false)
     val last = remember { LastBars() }
+    // 换走的那一张停在最后的样子淡出
+    val bars = rememberGlidingBars(SpectrumMath.BANDS, GlidePace.SOUND, { latest.value?.takeIf { it.axis == axis } ?: last.frame.takeIf { !current } }) { frame, b ->
+        frame.bandDb?.let { SpectrumMath.fraction(it[b]) } ?: 0f
+    }
     LiveCanvas(modifier) {
         latest.value?.let { if (it.axis == axis) last.keep(it) }
+        val heights = bars.read()
         val shown = last.frame
         val hold = last.hold
         val n = SpectrumMath.BANDS
@@ -396,13 +403,12 @@ private fun BarsPlot(frames: StateFlow<SpectrumFrame?>, axis: FrequencyAxis, cur
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
         val radius = CornerRadius(min(3.dp.toPx(), w / 2f))
-        val bands = shown?.bandDb
         val rise = presence.value
         val bar = lerp(colors.meterOff, colors.ink, rise)
         val peakBar = lerp(colors.meterOff, colors.card, rise)
         for (b in 0 until n) {
             val x = b * (w + gap)
-            val h = if (bands != null) max(minH, SpectrumMath.fraction(bands[b]) * size.height * rise) else minH
+            val h = max(minH, heights[b] * size.height)
             drawRoundRect(if (b == shown?.peakBand) peakBar else bar, Offset(x, size.height - h), Size(w, h), radius)
             if (hold != null) {
                 val markH = 3.dp.toPx()

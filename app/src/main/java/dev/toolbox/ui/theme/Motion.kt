@@ -58,12 +58,13 @@ import kotlinx.coroutines.flow.collectLatest
 /*
  * 动效分三类（PRD「设计语言 · 动效」）：
  *
- * - 控件：按钮按下、标签切换、说明卡弹出、录制按钮变形。用弹簧（[ToolboxSprings]），不用固定时长的补间：
- *   弹簧被打断时带着当前速度转向新目标，连点、按下又松开、拖到一半松手都不会顿一下再从零速度起步。
- *   位移和缩放带一点回弹；颜色不回弹，用 150 ms 的短补间。
- * - 读数：数字、频谱、电平条。不回弹，90–130 ms，如实跟随数据。气泡、表盘、游标按帧求平滑轨迹
- *   （[rememberTrajectoryValue]），不再加过渡。
- * - 环境：首页分类色块上的小图形。持续循环的慢动画。
+ * - 控件和版面：位置、大小、形状的变化都用弹簧，一共三种（[ToolboxSprings]）。弹簧被打断时带着当前速度转向新目标，
+ *   连点、按下又松开、拖到一半松手都不会顿一下再从零速度起步。颜色不回弹，用 150 ms 的短补间。
+ * - 读数：组件自己动，只能是因为数据变了、状态变了，或者在等人做动作。数字直接换，不滚动；曲线照原始数据画，不加过渡。
+ *   一秒来几次以内的读数，图形用不回弹的弹簧接上（[ToolboxMotion.readingSettle]）；一秒来几十次的逐帧靠近
+ *   （`ui/components` 的 glide）；气泡、表盘、游标按帧求平滑轨迹（[rememberTrajectoryValue]），不再加过渡。
+ *   第一次有读数时，图形从停着的样子走到位（[ToolboxMotion.arrive]），各页一样。
+ * - 等待：静止。只有等人把东西凑过来时（NFC 圆环）才轻轻起伏。没有一直闪、一直转的装饰。
  * - 页面转场（打开、关闭工具）在 Transitions.kt。
  *
  * 系统关闭动画（开发者选项或无障碍里的「移除动画」，表现为 animator duration scale = 0）时，
@@ -98,33 +99,23 @@ object ToolboxSprings {
     const val PressDamping = 1f
     const val PressStiffness = 1400f
 
-    /** 松开：带一点回弹地弹回原大小（约 1% 的过冲）。 */
+    /** 松开：带一点回弹地弹回原大小（约 1% 的过冲）。和 [PressDamping] 是一对，只给按下反馈用。 */
     const val ReleaseDamping = 0.55f
     const val ReleaseStiffness = 600f
 
-    /** 控件的位移和缩放：选中块滑动、说明卡升起。轻微回弹。 */
-    const val ControlDamping = 0.8f
-    const val ControlStiffness = 500f
+    /** 利落：小东西的位移和缩放，选中块滑动、开关、按钮变形。轻微回弹（走过头不到 2%）。 */
+    const val SnappyDamping = 0.8f
+    const val SnappyStiffness = 500f
 
-    /** 主操作按钮变形（圆角 30 → 20）：回弹比一般控件明显，原型的 cubic-bezier(.34, 1.56, .64, 1) 的弹簧版。 */
-    const val MorphDamping = 0.6f
-    const val MorphStiffness = 400f
+    /** 平顺：大块内容，卡片进出、展开收起、把别的内容顶开、列表补位。不回弹，整块内容来回晃很难看。 */
+    const val SmoothDamping = 1f
+    const val SmoothStiffness = 500f
 
-    /** 状态强调（水平仪调平时中心环放大）：明显回弹。 */
-    const val EmphasisDamping = 0.45f
-    const val EmphasisStiffness = 400f
+    /** 读数的图形接上新值：不回弹，约 0.25 秒走到。读数一秒来一次时看着是连着走的，不是走一下停一下。 */
+    const val ReadingStiffness = 300f
 
-    /** 说明卡升起：带一点回弹地停住。 */
-    const val SheetDamping = 0.75f
-    const val SheetStiffness = 420f
-
-    /** 说明卡收起、拖下去后关闭或弹回：不回弹，快一些。 */
-    const val SheetSettleDamping = 1f
-    const val SheetSettleStiffness = 600f
-
-    /** 版面尺寸变化（一块内容展开、收起，把别的内容顶开）：不回弹。整块内容跟着尺寸来回晃很难看，所以不带过冲。 */
-    const val LayoutDamping = 1f
-    const val LayoutStiffness = 500f
+    /** 第一次有读数，图形走到位：不回弹，约 0.35 秒停稳。 */
+    const val ArriveStiffness = 400f
 }
 
 /** 时长，单位毫秒。只剩颜色和读数用补间；控件的位移、缩放、形状见 [ToolboxSprings]。 */
@@ -135,20 +126,17 @@ object ToolboxDurations {
     /** 整块颜色的状态反馈，例如水平仪调平后仪表区反色。 */
     const val StateChange = 250
 
-    /** 说明卡收起时的淡出。 */
-    const val SheetFade = 150
-
-    /** 读数跟随：气泡、表盘。 */
-    const val ReadingFollow = 90
-
-    /** 读数过渡：频谱柱、电平条、刻度条游标。 */
-    const val ReadingSettle = 130
+    /** 底部操作行升起、落下时的淡入淡出。 */
+    const val BarFade = 150
 
     /** 同一位置换内容：旧内容淡出。 */
-    const val ContentFadeOut = 90
+    const val ContentFadeOut = 60
 
-    /** 同一位置换内容：新内容淡入，等旧内容淡出后开始。 */
-    const val ContentFadeIn = 180
+    /** 同一位置换内容：新内容淡入。 */
+    const val ContentFadeIn = 110
+
+    /** 同一位置换两块内容：旧的淡出到这时新的就开始淡入，中间不空一拍，全程 150 ms。 */
+    const val ContentFadeLag = 40
 
     /** 等着的读数到了：直接淡入，不等别的。只是免得硬跳出来，短到不觉得慢。 */
     const val ReadingIn = 100
@@ -156,14 +144,11 @@ object ToolboxDurations {
     /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
     const val ItemFade = 150
 
-    /** 仪表刚有读数：表盘从停着的角度转到实际角度。 */
-    const val DialTurn = 500
-
     /** 定位成功：地球从现在的朝向转到所在的位置。 */
-    const val GlobeTurn = 1_100
+    const val GlobeTurn = 800
 
     /** 同一批东西换一种看法（天空图 ↔ 地球）：每一颗都要让人跟得上。 */
-    const val ViewMorph = 700
+    const val ViewMorph = 450
 
     /** 贴屏取色：摄像头周围的一圈暗下去、亮回来。测量按它留了等待时间，改长了要一起改 `LampEngine.SETTLE`。 */
     const val LampSpot = 200
@@ -191,13 +176,9 @@ class ToolboxMotion(
     /** 系统关闭了动画。为 true 时所有规格都是瞬间完成，环境动画静止。 */
     val reduced: Boolean,
 ) {
-    /** 控件：选中块滑动、标签切换等位移 / 缩放，弹簧，轻微回弹。 */
+    /** 控件：选中块滑动、开关、按钮变形等小东西的位移 / 缩放，弹簧，轻微回弹。 */
     fun <T> control(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
-        spring(ToolboxSprings.ControlDamping, ToolboxSprings.ControlStiffness, visibilityThreshold)
-
-    /** 控件：主操作按钮的形状变化，弹簧，回弹明显一些。 */
-    fun <T> morph(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
-        spring(ToolboxSprings.MorphDamping, ToolboxSprings.MorphStiffness, visibilityThreshold)
+        spring(ToolboxSprings.SnappyDamping, ToolboxSprings.SnappyStiffness, visibilityThreshold)
 
     /** 按下缩放：硬弹簧、不回弹（[dev.toolbox.ui.components.PressScaleIndication]）。 */
     fun <T> pressDown(): FiniteAnimationSpec<T> = spring(ToolboxSprings.PressDamping, ToolboxSprings.PressStiffness)
@@ -210,14 +191,6 @@ class ToolboxMotion(
 
     /** 状态反馈：整块换色，250 ms。 */
     fun <T> stateChange(): FiniteAnimationSpec<T> = spec(ToolboxDurations.StateChange, ToolboxEasing.Ease)
-
-    /** 状态反馈：带强回弹的放大，例如水平仪调平时中心环放大。 */
-    fun <T> stateEmphasis(): FiniteAnimationSpec<T> =
-        spring(ToolboxSprings.EmphasisDamping, ToolboxSprings.EmphasisStiffness)
-
-    /** 说明卡拖下去后松手：关闭时滑出去、不够远时弹回原位。不回弹。 */
-    fun <T> sheetSettle(): FiniteAnimationSpec<T> =
-        spring(ToolboxSprings.SheetSettleDamping, ToolboxSprings.SheetSettleStiffness)
 
     /** 贴屏取色时摄像头周围的一圈放大、缩小、换颜色。 */
     fun <T> lampSpot(): FiniteAnimationSpec<T> = spec(ToolboxDurations.LampSpot, ToolboxEasing.EaseOut)
@@ -232,13 +205,15 @@ class ToolboxMotion(
     fun <T> colorFold(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ColorFold, ToolboxEasing.EaseInOut)
 
     /**
-     * 读数：匀速跟随，90 ms。传感器驱动的气泡、表盘、游标不用它：它们拿的是平滑后的轨迹，按帧求值
-     * （[rememberTrajectoryValue]），再加一层过渡只会让指针落后于手。留给不经过平滑、偶尔跳一下的值。
+     * 读数的图形接上新值：弹簧，不回弹，新值来时带着现在的速度接着走。给一秒来几次以内的读数用（速度、信号、步数）。
+     * 传感器驱动的气泡、表盘、游标不用它：它们拿的是平滑后的轨迹，按帧求值（[rememberTrajectoryValue]），
+     * 再加一层过渡只会让指针落后于手。
      */
-    fun <T> readingFollow(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingFollow, ToolboxEasing.Linear)
+    fun <T> readingSettle(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.SmoothDamping, ToolboxSprings.ReadingStiffness, visibilityThreshold)
 
-    /** 读数：短过渡，130 ms，不回弹。用于频谱柱高度、电平条、刻度条游标。 */
-    fun <T> readingSettle(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingSettle, ToolboxEasing.EaseOut)
+    /** 刚有读数：指针、表盘、柱子从停着的样子走到位，不回弹。之后直接跟着读数走，不再用它。 */
+    fun <T> arrive(): FiniteAnimationSpec<T> = spring(ToolboxSprings.SmoothDamping, ToolboxSprings.ArriveStiffness)
 
     /** 读数从有到没有、从一种内容换成另一种：旧的先淡出。平时数字跳动不用它，否则读数会慢半拍。 */
     fun <T> valueOut(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeOut, ToolboxEasing.Ease)
@@ -252,39 +227,47 @@ class ToolboxMotion(
     /** 演示一个计算过程：匀速走完 [durationMillis]，每一步自己在里面安排快慢。 */
     fun <T> walkthrough(durationMillis: Int): FiniteAnimationSpec<T> = spec(durationMillis, ToolboxEasing.Linear)
 
-    /** 仪表刚有读数时，表盘转到实际角度：开头快，越来越慢，不回弹。之后直接跟着读数走，不再用它。 */
-    fun <T> dialTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.DialTurn, ToolboxEasing.EaseOut)
-
     /** 地球转到所在的位置：慢慢起步、慢慢停下。 */
     fun <T> globeTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.GlobeTurn, ToolboxEasing.EaseInOut)
 
     /** 同一批东西换一种看法时，从旧位置移到新位置。 */
     fun <T> viewMorph(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ViewMorph, ToolboxEasing.EaseInOut)
 
-    /** 底部卡片升起：上移 40 dp 并淡入，弹簧，带一点回弹。 */
+    /**
+     * 底部卡片升起：整张从屏幕下沿外面滑上来，不淡入、不回弹。
+     *
+     * @param below 卡片下沿到屏幕下沿还有多远（像素），动画开始时问一次。
+     */
+    fun sheetEnter(below: () -> Int): EnterTransition =
+        if (reduced) EnterTransition.None else slideInVertically(layoutChange(IntOffset.VisibilityThreshold)) { it + below() }
+
+    /** 底部卡片收起：整张滑出屏幕下沿，和 [sheetEnter] 是一对。拖下去关掉时也走它，见 `ToolSheet`。 */
+    fun sheetExit(below: () -> Int): ExitTransition =
+        if (reduced) ExitTransition.None else slideOutVertically(layoutChange(IntOffset.VisibilityThreshold)) { it + below() }
+
+    /** 底部操作行出现：上移 40 dp 并淡入，不回弹。 */
     @Composable
-    fun sheetEnter(): EnterTransition {
+    fun barEnter(): EnterTransition {
         if (reduced) return EnterTransition.None
         val offset = with(LocalDensity.current) { 40.dp.roundToPx() }
-        return slideInVertically(
-            spring(ToolboxSprings.SheetDamping, ToolboxSprings.SheetStiffness, IntOffset.VisibilityThreshold),
-        ) { offset } + fadeIn(tween(ToolboxDurations.SheetFade, easing = ToolboxEasing.Ease))
+        return slideInVertically(layoutChange(IntOffset.VisibilityThreshold)) { offset } +
+            fadeIn(tween(ToolboxDurations.BarFade, easing = ToolboxEasing.Ease))
     }
 
-    /** 底部卡片收起：下移并淡出，不回弹。拖下去关闭时接着拖到的位置继续往下走。 */
+    /** 底部操作行收起：下移并淡出。 */
     @Composable
-    fun sheetExit(): ExitTransition {
+    fun barExit(): ExitTransition {
         if (reduced) return ExitTransition.None
         val offset = with(LocalDensity.current) { 40.dp.roundToPx() }
-        return slideOutVertically(sheetSettle()) { offset } +
-            fadeOut(tween(ToolboxDurations.SheetFade, easing = ToolboxEasing.Ease))
+        return slideOutVertically(layoutChange(IntOffset.VisibilityThreshold)) { offset } +
+            fadeOut(tween(ToolboxDurations.BarFade, easing = ToolboxEasing.Ease))
     }
 
     // ── 版面变化：内容出现、消失、换一种状态、列表项增删 ──
 
     /** 版面尺寸变化（展开、收起、被顶开）：弹簧，不回弹。给 `animateContentSize` 和下面几个过渡用。 */
     fun <T> layoutChange(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
-        spring(ToolboxSprings.LayoutDamping, ToolboxSprings.LayoutStiffness, visibilityThreshold)
+        spring(ToolboxSprings.SmoothDamping, ToolboxSprings.SmoothStiffness, visibilityThreshold)
 
     /**
      * 插进版面的一块内容出现（提示条、状态条、展开的详情）：从上往下展开高度并淡入，下面的内容被平滑地顶开。
@@ -315,7 +298,7 @@ class ToolboxMotion(
         }
 
     /**
-     * 同一个位置换内容（加载中 → 列表、权限提示 → 读数区、一种模式 → 另一种）：旧的先淡出，新的再淡入，
+     * 同一个位置换内容（加载中 → 列表、权限提示 → 读数区、一种模式 → 另一种）：旧的淡出一大半时新的开始淡入，
      * 容器尺寸用 [layoutChange] 过渡。给 `AnimatedContent(transitionSpec = { motion.contentSwap() })` 用。
      * `contentKey` 要按「状态的种类」取，不要让每秒变一次的读数、计时文字触发过渡。
      */
@@ -329,7 +312,7 @@ class ToolboxMotion(
         }
         return ContentTransform(
             targetContentEnter = fadeIn(
-                tween(ToolboxDurations.ContentFadeIn, delayMillis = ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.EaseOut),
+                tween(ToolboxDurations.ContentFadeIn, delayMillis = ToolboxDurations.ContentFadeLag, easing = ToolboxEasing.EaseOut),
             ),
             initialContentExit = fadeOut(tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease)),
             sizeTransform = SizeTransform(clip = false) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
@@ -351,7 +334,7 @@ class ToolboxMotion(
 
     /**
      * 同一个位置换两块**底色相同**的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
-     * 容器尺寸用 [layoutChange] 过渡、过渡中按当前尺寸裁切。[contentSwap] 是先淡出再淡入，两块同色的大色块之间会闪一下页面底色，
+     * 容器尺寸用 [layoutChange] 过渡、过渡中按当前尺寸裁切。[contentSwap] 换的中间两块都半透明，两块同色的大色块之间会闪一下页面底色，
      * 这种地方用这个。一般经 `PanelSwap`（ui/components）用。
      */
     fun swapOver(): ContentTransform {
@@ -363,8 +346,8 @@ class ToolboxMotion(
         )
     }
 
-    /** 列表项补位（别的项增删、重排后滑到新位置）：弹簧，轻微回弹。 */
-    fun itemPlacement(): FiniteAnimationSpec<IntOffset> = control(IntOffset.VisibilityThreshold)
+    /** 列表项补位（别的项增删、重排后滑到新位置）：弹簧，不回弹。 */
+    fun itemPlacement(): FiniteAnimationSpec<IntOffset> = layoutChange(IntOffset.VisibilityThreshold)
 
     /** 列表项出现、消失的淡入淡出。 */
     fun itemFade(): FiniteAnimationSpec<Float> = spec(ToolboxDurations.ItemFade, ToolboxEasing.Ease)
@@ -373,7 +356,7 @@ class ToolboxMotion(
      * 不是 Lazy 布局的一组东西重排、变大小时滑到新位置（`LookaheadScope` + `Modifier.animateBounds` 的 boundsTransform）：
      * 和列表项补位同一个弹簧。
      */
-    fun boundsChange(): BoundsTransform = BoundsTransform { _, _ -> control(Rect.VisibilityThreshold) }
+    fun boundsChange(): BoundsTransform = BoundsTransform { _, _ -> layoutChange(Rect.VisibilityThreshold) }
 
     /** 整页内容淡入，例如压暗模式出现。 */
     fun fadeEnter(durationMillis: Int = 300): EnterTransition =
@@ -406,28 +389,6 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
         animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Restart),
         label = "ambient-progress",
     )
-}
-
-/**
- * 同 [rememberLoopProgress]，给一个小点明暗这类一帧只差一点点的循环用：和曲线、读数同一个拍子，一秒最多 60 次，
- * 不为小点在它们中间多画一帧。
- *
- * @param running false 时停在现在的进度上，再变成 true 从那里接着走。
- */
-@Composable
-fun rememberCoarseLoopProgress(periodMillis: Int, running: Boolean = true): State<Float>? {
-    if (ToolboxTheme.motion.reduced) return null
-    val progress = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(periodMillis, running) {
-        if (!running) return@LaunchedEffect
-        val start = withInfiniteAnimationFrameNanos { it } - (progress.floatValue * periodMillis).toLong() * 1_000_000L
-        var frame = NO_FRAME
-        while (true) {
-            frame = DisplayFrameClock.follow(frame, MIN_FRAME_INTERVAL_NANOS)
-            progress.floatValue = ((frame - start).coerceAtLeast(0L) / 1_000_000L % periodMillis) / periodMillis.toFloat()
-        }
-    }
-    return progress
 }
 
 /**

@@ -129,7 +129,7 @@ fun GyroAngleScreen(
         // UNDISPATCHED：在新的角度画出来之前就回到起点
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             turn.snapTo(0f)
-            turn.animateTo(1f, motion.dialTurn())
+            turn.animateTo(1f, motion.arrive())
         }
         Unit
     }

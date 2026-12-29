@@ -27,7 +27,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import dev.toolbox.R
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
@@ -162,6 +164,25 @@ fun rememberPresence(present: Boolean): State<Float> {
 }
 
 /**
+ * 第一次有读数时，图形从停着的样子走到位，走了几成（0 到 1），各页同一个节奏。之后一直是 1，位置直接跟着读数。
+ * 读数没了以后图形停在原处淡出，淡完才回到 0，等下一次。打开页面时就有读数的不走这一趟。只在绘制阶段读。
+ */
+@Composable
+fun rememberArrival(present: Boolean): State<Float> {
+    val motion = ToolboxTheme.motion
+    val arrival = remember { Animatable(if (present) 1f else 0f) }
+    LaunchedEffect(present, motion) {
+        if (present) {
+            arrival.animateTo(1f, motion.arrive())
+        } else {
+            delay(ToolboxDurations.ContentFadeOut.toLong())
+            arrival.snapTo(0f)
+        }
+    }
+    return arrival.asState()
+}
+
+/**
  * 一个可能还没有的读数怎么写，所有读数控件共用（[HeroReading]、[ReadingCard]、[FadingNumber]）：没有时先画 [blank]，
  * 等久了才画 [value]（这时它是「—」）；有了立刻快速淡入，没了就淡出。[absent] 不变时 [value] 怎么跳都直接换。
  */
@@ -189,7 +210,7 @@ fun FadingNumber(
     textAlign: TextAlign = TextAlign.Unspecified,
 ) {
     val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, value)
+    val reading = rememberLiveReading(missing, DigitPace.CALM, value)
     val absent = reading.absent
     val swap = rememberReadingSwap(absent, if (absent) ({ missing }) else reading.text, ShownReading.Blank.text)
     NumericText(swap.shown, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, textAlign)

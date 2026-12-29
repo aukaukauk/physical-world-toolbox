@@ -140,7 +140,7 @@ fun SlidingSignalList(slides: Boolean, modifier: Modifier = Modifier, content: @
     val list = remember(scope) { SlidingListScope(scope) }
     SideEffect {
         list.slides = slides
-        list.slideSpec = motion.control(SLIDE_THRESHOLD_PX)
+        list.slideSpec = motion.layoutChange(SLIDE_THRESHOLD_PX)
         list.fadeSpec = motion.itemFade()
     }
     Layout(

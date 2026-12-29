@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,6 +83,10 @@ fun ToolSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val motion = ToolboxTheme.motion
+    val density = LocalDensity.current
+    // 含键盘：打字时卡片整个让到键盘上方
+    val insets = WindowInsets.safeDrawing
+    val below = remember(insets, density) { { insets.getBottom(density) + with(density) { SheetMargin.roundToPx() } } }
     Box(modifier.fillMaxSize()) {
         if (visible) {
             BackHandler(onBack = onDismiss)
@@ -95,21 +100,21 @@ fun ToolSheet(
         }
         AnimatedVisibility(
             visible = visible,
-            enter = motion.sheetEnter(),
-            exit = motion.sheetExit(),
+            enter = motion.sheetEnter(below),
+            exit = motion.sheetExit(below),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                // safeDrawing 含键盘：打字时卡片整个让到键盘上方
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(12.dp),
+                .windowInsetsPadding(insets)
+                .padding(SheetMargin),
         ) {
-            SheetCard(onDismiss, accentColor, title, closeContentDescription, contentGap, content)
+            SheetCard(visible, onDismiss, accentColor, title, closeContentDescription, contentGap, content)
         }
     }
 }
 
 @Composable
 private fun SheetCard(
+    visible: Boolean,
     onDismiss: () -> Unit,
     accentColor: Color,
     title: String,
@@ -127,6 +132,8 @@ private fun SheetCard(
     val drag = remember(scope, motion, dismissVelocity) {
         SheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
     }
+    // 往下甩走、还没滑完又打开的，把拖出去的那段收回来
+    LaunchedEffect(visible) { if (visible) drag.settleBack() }
     val scroll = rememberScrollState()
     Column(
         modifier = Modifier
@@ -149,7 +156,7 @@ private fun SheetCard(
             // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画
             .scrollEdgeFade(scroll, colors.inkFill)
             .verticalScroll(scroll)
-            .animateContentSize(motion.control())
+            .animateContentSize(motion.layoutChange())
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(contentGap),
     ) {
@@ -230,7 +237,7 @@ private class SheetDrag(
     var offset by mutableFloatStateOf(0f)
         private set
 
-    /** 卡片高度（px），用来算拖过多少算关掉、关掉时滑多远。 */
+    /** 卡片高度（px），用来算拖过多少算关掉。 */
     var height = 0
 
     private var settling: Job? = null
@@ -249,10 +256,19 @@ private class SheetDrag(
         if (offset <= 0f) return
         val dismiss = velocity > dismissVelocity || (velocity > -dismissVelocity && offset > height * DismissFraction)
         if (dismiss) onDismiss()
-        val target = if (dismiss) height.toFloat() else 0f
+        // 关掉时整张滑出去由收起的动画做，这里只把手指的速度加上去：两个弹簧一样，合起来正好是带着这个速度往下走
+        settle(if (dismiss) offset else 0f, velocity)
+    }
+
+    /** 回到原位。 */
+    fun settleBack() {
+        if (offset > 0f) settle(0f, 0f)
+    }
+
+    private fun settle(target: Float, velocity: Float) {
         settling?.cancel()
         settling = scope.launch {
-            animate(offset, target, initialVelocity = velocity, animationSpec = motion.sheetSettle()) { value, _ ->
+            animate(offset, target, initialVelocity = velocity, animationSpec = motion.layoutChange()) { value, _ ->
                 offset = value
             }
         }
@@ -270,6 +286,9 @@ private class SheetDrag(
         return available
     }
 }
+
+/** 卡片离屏幕边缘多远。 */
+private val SheetMargin = 12.dp
 
 /** 拖过卡片高度的这个比例，松手就关掉。 */
 private const val DismissFraction = 0.25f

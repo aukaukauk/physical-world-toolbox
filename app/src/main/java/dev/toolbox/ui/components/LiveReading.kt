@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
@@ -11,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
+import dev.toolbox.core.measure.DigitPace
+import dev.toolbox.core.measure.DigitPacer
 
 /*
  * 跟着传感器跳的读数怎么传。
@@ -21,6 +24,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateObserver
  *
  * 页面里的写法：Route 不用 `by` 取值，把 `State` 传给页面；页面里跟着读数变的都写成 `{ state.value… }`，
  * 决定版式的（有没有读数、出错没有、录没录）用 [rememberStructure] 取出来，变了才重组。
+ *
+ * 图形每帧跟着读数走，数字不用：换多快统一在这里按 [DigitPace] 控制，页面只管给最新的。
  */
 
 /**
@@ -35,13 +40,13 @@ import androidx.compose.runtime.snapshots.SnapshotStateObserver
 @Composable
 fun <R> rememberStructure(vararg keys: Any?, calculation: () -> R): State<R> = remember(*keys) { Structure(calculation) }
 
-private class Structure<R>(private val calculation: () -> R) : State<R>, RememberObserver {
+private class Structure<R>(private val calculation: () -> R) : State<R>, RememberObserver, Watched {
     private val kept = mutableStateOf(Snapshot.withoutReadObservation(calculation))
 
     override val value: R get() = kept.value
 
     /** 重新算一次，记下算的时候读了哪些状态，它们再变时又会来。 */
-    fun refresh() {
+    override fun refresh() {
         kept.value = StructureWatcher.read(this, calculation)
     }
 
@@ -52,22 +57,31 @@ private class Structure<R>(private val calculation: () -> R) : State<R>, Remembe
     override fun onAbandoned() = Unit
 }
 
-/** 盯着各个 [Structure] 用到的状态。整个应用一份，只在主线程上用。 */
+/** 用到的状态变了，要重新算一次的东西。 */
+private interface Watched {
+    fun refresh()
+}
+
+/** 盯着各个 [Watched] 用到的状态。整个应用一份，只在主线程上用。 */
 private object StructureWatcher {
     private val main = Handler(Looper.getMainLooper())
     private val observer = SnapshotStateObserver { changed ->
         if (Looper.myLooper() === main.looper) changed() else main.post(changed)
     }.apply { start() }
-    private val refresh: (Structure<*>) -> Unit = { it.refresh() }
+    private val refresh: (Watched) -> Unit = { it.refresh() }
 
-    fun <R> read(of: Structure<R>, calculation: () -> R): R {
+    fun <R> read(of: Watched, calculation: () -> R): R {
         var result: R? = null
         observer.observeReads(of, refresh) { result = calculation() }
         @Suppress("UNCHECKED_CAST")
         return result as R
     }
 
-    fun forget(of: Structure<*>) = observer.clear(of)
+    fun forget(of: Watched) = observer.clear(of)
+
+    fun later(millis: Long, action: Runnable) = main.postDelayed(action, millis)
+
+    fun cancel(action: Runnable) = main.removeCallbacks(action)
 }
 
 /**
@@ -78,36 +92,97 @@ private object StructureWatcher {
  * @param source 已格式化好的读数，还没有时是 null 或者 [missing]。
  */
 @Stable
-internal class LiveReading(source: () -> String?, missing: String?, last: LastText) : RememberObserver {
+internal class LiveReading(source: () -> String?, missing: String?, last: LastText, pace: DigitPace) : RememberObserver {
     // 有没有、写什么都要问，只格式化一次；格式化出来还是那几个字时也不往下通知
-    private val now = derivedStateOf(source)
-    private val gone = Structure { now.value.let { it == null || it == missing } }
+    private val now = derivedStateOf { source()?.takeIf { it != missing } }
+    private val gone = Structure { now.value == null }
+    private val digits = PacedDigits({ now.value }, last, pace)
 
     val absent: Boolean get() = gone.value
 
     /** 有读数时是读数；读数没了以后停在最后一次的，淡出时画的还是它。 */
-    val text: () -> String = {
-        val t = now.value
-        if (t != null && t != missing) last.value = t
-        last.value
+    val text: () -> String = { digits.value }
+
+    override fun onRemembered() {
+        gone.onRemembered()
+        digits.refresh()
     }
 
-    override fun onRemembered() = gone.onRemembered()
-
-    override fun onForgotten() = gone.onForgotten()
+    override fun onForgotten() {
+        gone.onForgotten()
+        digits.stop()
+    }
 
     override fun onAbandoned() = Unit
+}
+
+/** 按 [DigitPacer] 的节奏换的字，读数再快也只有真的换字时才通知写数字的控件。 */
+private class PacedDigits(private val source: () -> String?, private val last: LastText, pace: DigitPace) : State<String>, Watched {
+    private val pacer = DigitPacer(pace)
+    private val written = mutableStateOf(last.value)
+    private var due = NOT_WAITING
+    private val retry = Runnable {
+        due = NOT_WAITING
+        refresh()
+    }
+
+    init {
+        offer(Snapshot.withoutReadObservation(source))
+    }
+
+    override val value: String get() = written.value
+
+    override fun refresh() = offer(StructureWatcher.read(this, source))
+
+    private fun offer(text: String?) {
+        val millis = SystemClock.uptimeMillis()
+        val wait = pacer.offer(text, millis)
+        if (wait > 0L) {
+            // 已经约好更早的就不再约
+            if (millis + wait < due) {
+                StructureWatcher.cancel(retry)
+                due = millis + wait
+                StructureWatcher.later(wait, retry)
+            }
+            return
+        }
+        cancelRetry()
+        if (text != null) {
+            last.value = text
+            written.value = text
+        }
+    }
+
+    fun stop() {
+        cancelRetry()
+        StructureWatcher.forget(this)
+    }
+
+    private fun cancelRetry() {
+        if (due == NOT_WAITING) return
+        StructureWatcher.cancel(retry)
+        due = NOT_WAITING
+    }
+
+    private companion object {
+        const val NOT_WAITING = Long.MAX_VALUE
+    }
 }
 
 /** 最后一次的读数，不是状态。 */
 internal class LastText(var value: String = "")
 
-/** 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。 */
+/** 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。[pace] 是数字换多快。 */
 @Composable
-internal fun rememberLiveReading(missing: String?, source: () -> String?): LiveReading {
+internal fun rememberLiveReading(missing: String?, pace: DigitPace = DigitPace.MAIN, source: () -> String?): LiveReading {
     val last = remember { LastText() }
-    return remember(source, missing) { LiveReading(source, missing, last) }
+    return remember(source, missing, pace) { LiveReading(source, missing, last, pace) }
 }
+
+/** 直接写数字、不管有没有读数的地方：把 [source] 放慢到 [pace]。 */
+@Composable
+internal fun rememberPacedText(pace: DigitPace = DigitPace.CALM, source: () -> String): () -> String =
+    rememberLiveReading(missing = null, pace, source).text
 
 /** 读数控件过渡时画着的内容：写什么、单位是什么。 */
 internal data class ShownReading(val text: () -> String, val unit: String?) {

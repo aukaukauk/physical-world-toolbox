@@ -365,9 +365,9 @@ private fun CompassStage(frame: CompassUiState, state: State<CompassUiState>, di
         label = "compass-upright",
     )
     // 0 = 停在原来的角度，1 = 跟着方向角
-    val turn = animateFloatAsState(if (live) 1f else 0f, if (live) motion.dialTurn() else snap(), label = "compass-turn")
+    val turn = animateFloatAsState(if (live) 1f else 0f, if (live) motion.arrive() else snap(), label = "compass-turn")
     // 切换磁北、真北时表盘转过这几度，不跳
-    val declination = animateFloatAsState(frame.declination ?: 0f, motion.dialTurn(), label = "compass-north")
+    val declination = animateFloatAsState(frame.declination ?: 0f, motion.arrive(), label = "compass-north")
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography

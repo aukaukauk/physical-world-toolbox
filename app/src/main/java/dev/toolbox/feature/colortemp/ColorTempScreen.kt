@@ -72,6 +72,7 @@ import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -392,7 +393,7 @@ private fun ReadingPanel(state: State<ColorTempUiState>, frame: ColorTempFrame, 
         if (!frame.hasFrontLux) {
             val lux = rememberPhrase(R.string.colortemp_lux)
             NumericText(
-                text = { state.value.lux?.let { lux(LightMath.formatLux(it)) }.orEmpty() },
+                text = rememberPacedText { state.value.lux?.let { lux(LightMath.formatLux(it)) }.orEmpty() },
                 style = typography.sectionLabel,
                 color = category.onContainerSecondary,
                 modifier = if (frame.hasLux) {

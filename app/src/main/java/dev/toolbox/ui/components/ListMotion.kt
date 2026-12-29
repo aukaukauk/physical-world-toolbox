@@ -103,7 +103,7 @@ fun rememberRowMotion(): Boolean {
  * 大小变了（展开参数、换行、里面有一块在展开）时直接到位，让里面自己的展开动画来管高度，不和它抢。
  */
 fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform { initial, target ->
-    if (initial.size == target.size) motion.control(Rect.VisibilityThreshold) else snap()
+    if (initial.size == target.size) motion.layoutChange(Rect.VisibilityThreshold) else snap()
 }
 
 /**

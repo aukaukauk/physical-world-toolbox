@@ -40,6 +40,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -174,6 +175,7 @@ fun AttitudeScreen(
 @Composable
 private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> String) {
     val presence = rememberPresence(live)
+    val arrival = rememberArrival(live)
     // 最后的姿态，淡出时还画成那样；只在绘制阶段读写，不是状态
     val last = remember { arrayOfNulls<Attitude>(1) }
     val colors = ToolboxTheme.colors
@@ -194,7 +196,9 @@ private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> 
         clipRect {
             val c = center
             drawRect(colors.inkFill)
-            val a = horizon()?.also { last[0] = it } ?: last[0]
+            // 从放平的样子转到位
+            val part = arrival.value
+            val a = (horizon()?.also { last[0] = it } ?: last[0])?.let { if (part == 1f) it else it.copy(pitch = it.pitch * part, roll = it.roll * part) }
             val alpha = presence.value
             if (a != null) {
                 val perDegree = AttitudeMath.HORIZON_DP_PER_DEGREE.dp.toPx()

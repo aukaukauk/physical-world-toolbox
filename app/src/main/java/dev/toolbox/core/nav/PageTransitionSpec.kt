@@ -122,7 +122,7 @@ internal class PageTransitionSpec(
         begin(initialState.takeIf { card })
         when {
             reduced -> EnterTransition.None
-            card -> unveilIn(PageMotion.slide(), PageMotion.Veil)
+            card -> unveilIn(PageMotion.Unveil, PageMotion.Veil)
             else -> slideIntoContainer(SlideDirection.End, PageMotion.SlideOffset) { parallax(it) } +
                 unveilIn(PageMotion.slide(), PageMotion.Veil)
         }
