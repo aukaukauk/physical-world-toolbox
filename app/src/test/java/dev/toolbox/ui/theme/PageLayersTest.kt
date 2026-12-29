@@ -153,6 +153,24 @@ class PageLayersTest {
 
     /** 两下返回挤在一帧里：和分开退一样，两页各自收回自己的卡片，框不跳，也没有谁留下来占着画面。 */
     @Test
+    fun `a page closing beside a new one is as dark as the page it lands on`() {
+        push("home"); push("light"); play(700); pop()
+        play(200)
+        // 只有它自己在收回：不压暗
+        assertEquals(0f, layers.dimBeside(layers.find("light")!!), 0f)
+        push("sound")
+        var last = 0f
+        play(400) {
+            val light = layers.find("light") ?: return@play
+            val sound = layers.find("sound")!!
+            last = layers.dimBeside(light)
+            assertEquals(sound.openness(layers.root), last, 0f)
+            assertEquals(0f, layers.dimBeside(sound), 0f)
+        }
+        assertTrue("$last", last > 0.3f)
+    }
+
+    @Test
     fun `two backs in one frame leave nothing behind`() {
         for (openFor in listOf(40, 440, 480, 700)) {
             stack.clear()

@@ -92,9 +92,9 @@ internal fun PageHost(
     val saveable = rememberSaveableStateHolder()
     val backStack by navigator.backStack.collectAsState()
     val visible by navController.visibleEntries.collectAsState()
-    BackBetweenPages(navController)
     val top by remember { derivedStateOf { visible.lastOrNull() } }
     val entry = top ?: return
+    BackBetweenPages(navController, entry.id)
 
     val transitions = remember(navController) { PageTransitions() }
     val layers = transitions.layers
@@ -105,7 +105,8 @@ internal fun PageHost(
     layers.show(entry.id, pageKey(entry), ToolboxTheme.motion.reduced) { id -> backStack.any { it.id == id } }
 
     DisposableEffect(navigator) {
-        onDispose { visible.forEach(navigator::onTransitionComplete) }
+        // 直接问导航库：刚按的返回，组合里的 visible 可能还没跟上
+        onDispose { navController.visibleEntries.value.forEach(navigator::onTransitionComplete) }
     }
     CompositionLocalProvider(LocalPageTransitions provides transitions) {
         Box(modifier.onSizeChanged { layers.root = it.toSize() }) {
@@ -136,26 +137,46 @@ internal fun PageHost(
 /**
  * 换页的空当里接住系统返回：旧页的返回处理已经停了，新页的还没登记上，这时来的返回没人接就会直接退出应用。
  * 登记得最早，排在最后，平时轮不到它。开还是关跟着返回栈当场变，不等重组。
+ *
+ * 下面还有页就退一页。已经退到首页的先记着，等首页组合好再交给它：它可能还开着搜索，这一下是关搜索的，不是退出应用。
+ *
+ * @param shownId 组合着的最上面那页。
  */
 @Composable
-private fun BackBetweenPages(navController: NavHostController) {
+private fun BackBetweenPages(navController: NavHostController, shownId: String) {
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
-    DisposableEffect(navController, dispatcher) {
-        val callback = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() {
-                navController.popBackStack()
-            }
-        }
+    val gap = remember(navController, dispatcher) { BackGap(navController) }
+    DisposableEffect(gap) {
         // 登记时会拿现在的目的地先调一次
-        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
-            callback.isEnabled = controller.previousBackStackEntry != null
-        }
+        val listener = NavController.OnDestinationChangedListener { _, _, _ -> gap.refresh() }
         navController.addOnDestinationChangedListener(listener)
-        dispatcher.addCallback(callback)
+        dispatcher.addCallback(gap)
         onDispose {
             navController.removeOnDestinationChangedListener(listener)
-            callback.remove()
+            gap.remove()
         }
+    }
+    // 走到这里时，页面自己的返回处理已经登记好了
+    LaunchedEffect(gap, shownId) { if (gap.arrived(shownId)) dispatcher.onBackPressed() }
+}
+
+private class BackGap(private val navController: NavHostController) : OnBackPressedCallback(false) {
+    private var readyId: String? = null
+    private var held = false
+
+    fun refresh() {
+        isEnabled = navController.previousBackStackEntry != null || navController.currentBackStackEntry?.id != readyId
+    }
+
+    override fun handleOnBackPressed() {
+        if (navController.previousBackStackEntry != null) navController.popBackStack() else held = true
+    }
+
+    /** [id] 这一页组合好了。返回 true 是有一下返回等着它。 */
+    fun arrived(id: String): Boolean {
+        readyId = id
+        refresh()
+        return held.also { held = false }
     }
 }
 

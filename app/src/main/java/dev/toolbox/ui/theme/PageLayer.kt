@@ -180,6 +180,8 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
                     layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this, layers.barAlpha(layer))
                 }
             }
+            val dim = layers.dimBeside(layer)
+            if (dim > 0f) drawRect(PageMotion.Veil, size = frame.size, alpha = dim)
         }
     }
 }

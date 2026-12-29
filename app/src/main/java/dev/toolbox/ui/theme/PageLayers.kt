@@ -290,6 +290,15 @@ internal class PageLayers(
         return if (mirrored) shift else -shift
     }
 
+    /** [layer] 还在收回时，又从同一页打开了别的，那一页被压暗了多少。[layer] 的框跟着一样暗，落回卡片时亮度才接得上。 */
+    fun dimBeside(layer: PageLayer): Float {
+        var open = 0f
+        for (i in _all.indexOf(layer) + 1 until _all.size) {
+            _all[i].let { if (it.moving && it.parentId == layer.parentId) open = maxOf(open, it.openness(root)) }
+        }
+        return open
+    }
+
     /** 叠在 [layer] 这一页框里的那份栏的不透明度。几页一起动时各算各的。 */
     fun barAlpha(layer: PageLayer): Float = PageBarFade.alpha(layer.openness(root))
 
