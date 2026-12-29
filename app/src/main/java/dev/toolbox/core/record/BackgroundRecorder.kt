@@ -2,6 +2,7 @@ package dev.toolbox.core.record
 
 import android.os.SystemClock
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolId
 import java.util.concurrent.atomic.AtomicLongArray
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @property lost 现在读不读得到：断了是 true（麦克风被占用、传感器打不开），打开了是 false。断了以后怎么办见 [LossTiming]。
  * @property reopen 断了以后重开一次硬件，正在收的 [rows] 接着来。没断的时候调用应当什么也不做。
  *   不能靠退订、再订阅：别的页面也在收的话，共用的那份硬件不会重开，重新收到的第一条还是断开之前的。
+ * @property tool 录的是哪个工具的读数；直接录数据源的为 null。
+ * @property others [rows] 里还用到的数据源（速度表的气压计），一样要在后台留着。
  */
 class RecordedSource(
     val key: SourceKey,
@@ -45,6 +48,8 @@ class RecordedSource(
     val window: RowWindow = LatestWindow(keeps = onChange),
     val lost: Flow<Boolean> = emptyFlow(),
     val reopen: () -> Unit = {},
+    val tool: ToolId? = null,
+    val others: Set<SourceKey> = emptySet(),
 )
 
 /**
@@ -81,6 +86,7 @@ enum class BackgroundStart {
  * @property intervalMillis 多久记一次；0 是每条读数都记。
  * @property durationMillis 录多久自动停；null 不限。
  * @property usesMicrophone 用到麦克风：前台服务要声明这一种，不然退到后台就没有声音。
+ * @property usesLocation 用到定位：同上。
  */
 class BackgroundPlan(
     val name: String,
@@ -89,7 +95,11 @@ class BackgroundPlan(
     val intervalMillis: Long,
     val durationMillis: Long?,
     val usesMicrophone: Boolean,
+    val usesLocation: Boolean = false,
 ) {
+    /** 要在后台留着的硬件。 */
+    val keys: Set<SourceKey> get() = sources.flatMapTo(HashSet()) { it.others + it.key }
+
     init {
         require(sources.isNotEmpty()) { "没有数据源" }
     }
@@ -136,15 +146,16 @@ class BackgroundRecorder(
         if (!mutable.compareAndSet(null, state)) return BackgroundStart.BUSY
         stopping.value = null
         val result = CompletableDeferred<BackgroundStart>()
-        val recording = LiveRecording(plan.name, state.startedAtEpochMillis, plan.usesMicrophone, onStop = { stop() })
-        live.add(recording, plan.sources.mapTo(HashSet()) { it.key })
+        val recording = LiveRecording(plan.name, state.startedAtEpochMillis, plan.usesMicrophone, plan.usesLocation, onStop = { stop() })
+        live.add(recording, plan.keys)
         scope.launch {
             try {
                 recorder.start(
-                    tool = null,
+                    // 只录一个工具的，和在工具页上录的一样算
+                    tool = plan.sources.singleOrNull()?.tool,
                     toolName = plan.name,
                     columns = plan.columns,
-                    sourceKey = SourceKeys.encode(plan.sources.map { it.key }),
+                    sourceKey = SourceKeys.encode(plan.sources.map { it.key }, plan.sources.map { it.tool }),
                 )
                 val begun = recorder.state.first { it is RecorderState.Recording || !it.isActive }
                 if (begun is RecorderState.Recording) {
@@ -377,16 +388,25 @@ class BackgroundRecorder(
     }
 }
 
-/** 一条记录来自好几个数据源时，`RecordMeta.sourceKey` 里各个键用逗号隔开（[SourceKey.encode] 里没有逗号）。 */
+/**
+ * 一条记录来自好几个数据源时，`RecordMeta.sourceKey` 里各个键用逗号隔开；录的是工具的读数时，键后面跟着「@工具」
+ * （[SourceKey.encode] 里没有这两个符号）。
+ */
 object SourceKeys {
-    fun encode(keys: List<SourceKey>): String = keys.joinToString(",") { it.encode() }
+    fun encode(keys: List<SourceKey>, tools: List<ToolId?> = emptyList()): String =
+        keys.withIndex().joinToString(",") { (i, key) -> key.encode() + tools.getOrNull(i)?.let { "@${it.name}" }.orEmpty() }
 
     /** 解析不了的略过。 */
-    fun decode(text: String?): List<SourceKey> = text.orEmpty().split(',').mapNotNull {
+    fun decode(text: String?): List<SourceKey> = parse(text).map { it.first }
+
+    /** 和 [decode] 一一对应：各是哪个工具的读数，不是工具的为 null。 */
+    fun tools(text: String?): List<ToolId?> = parse(text).map { it.second }
+
+    private fun parse(text: String?): List<Pair<SourceKey, ToolId?>> = text.orEmpty().split(',').mapNotNull { part ->
         try {
-            SourceKey.decode(it)
+            SourceKey.decode(part.substringBefore('@'))
         } catch (_: IllegalArgumentException) {
             null // 编码对得上、内容不合法（负的类型编号等）
-        }
+        }?.let { key -> key to ToolId.entries.firstOrNull { it.name == part.substringAfter('@', "") } }
     }
 }

@@ -11,6 +11,7 @@ import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStopReason
+import dev.toolbox.core.record.SourceKeys
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.core.record.RecordTitles
 import dev.toolbox.core.record.durationMillis
@@ -54,6 +55,8 @@ data class AttachmentInfo(
  * @property gaps 录制中断开过的几段，曲线在这里断开。
  * @property broken 哪几个数据源中断过，标题卡上写一句。
  * @property lost 正在录、现在断着的那几个，隔一阵重开一次；写另外一句，不算在 [broken] 里。
+ * @property sources 读数来自哪几个数据源；工具录的也有。
+ * @property tools 和 [sources] 一一对应：录的是哪个工具的读数，直接录数据源的为 null。
  */
 data class RecordDetail(
     val id: String,
@@ -78,6 +81,8 @@ data class RecordDetail(
     val gaps: List<RecordGap> = emptyList(),
     val broken: List<ChoiceLabel> = emptyList(),
     val lost: List<ChoiceLabel> = emptyList(),
+    val sources: List<SourceKey> = emptyList(),
+    val tools: List<ToolId?> = emptyList(),
 ) {
     /** 标题卡上写的名字：开始时间在下一行，默认标题里的时间不重复写。 */
     val name: String get() = RecordTitles.withoutTime(title)
@@ -98,10 +103,11 @@ object RecordDetails {
     ): RecordDetail {
         val status = meta.status
         val origin = RecordOrigins.of(meta)
-        val sources = (origin as? RecordOrigin.Source)?.keys.orEmpty()
+        val sources = SourceKeys.decode(meta.sourceKey)
+        val tools = if (meta.tool != null) listOf(meta.tool) else SourceKeys.tools(meta.sourceKey)
         val lost = if (status == RecordStatus.RECORDING) meta.gaps.filter { it.toMillis == null }.map { it.source }.toSet() else emptySet()
         fun labels(which: Collection<Int>) = which.distinct().sorted().mapNotNull { i ->
-            sources.getOrNull(i)?.let { RecordChart.sourceLabel(i, it, meta.columns) }
+            sources.getOrNull(i)?.let { RecordChart.sourceLabel(i, it, meta.columns, tools.getOrNull(i)) }
         }
         return RecordDetail(
             id = meta.id,
@@ -131,6 +137,8 @@ object RecordDetails {
             gaps = meta.gaps,
             broken = labels(brokenSources(meta, alone = sources.size == 1) - lost),
             lost = labels(lost),
+            sources = sources,
+            tools = tools,
         )
     }
 

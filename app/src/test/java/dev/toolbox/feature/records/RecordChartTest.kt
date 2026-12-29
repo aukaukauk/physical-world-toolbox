@@ -2,6 +2,7 @@ package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordTitles
@@ -52,6 +53,10 @@ class RecordChartTest {
         assertEquals(ChoiceLabel.Source(DataSourceId.LIGHT.key), choices[1].label)
         assertEquals(ChoiceLabel.Text("后置照度"), choices[2].label)
         assertTrue(choices.all { it.bridges })
+        // 录的是工具的读数，写工具的名字
+        val named = RecordChart.choices(columns, listOf(DataSourceId.ACCELEROMETER.key, DataSourceId.LIGHT.key, vendor), tools = listOf(ToolId.G_METER, null, null))
+        assertEquals(ChoiceLabel.Tool(ToolId.G_METER), named[0].label)
+        assertEquals(ChoiceLabel.Source(DataSourceId.LIGHT.key), named[1].label)
         // 断开过的各归各的
         val gaps = listOf(RecordGap(1, 10, 20), RecordGap(0, 30), RecordGap(1, 40, 50))
         assertEquals(

@@ -68,7 +68,17 @@
     <string name="records_every_10min">10\u00A0分</string>
     <string name="records_length">录制时长</string>
     <string name="records_for_ever">不限</string>
+    <!-- 选得多时的名称：前两个名称，和一共几项 -->
+    <string name="records_many">%1$s等 %2$d 项</string>
+    <string name="records_sensors">传感器</string>
+    <string name="records_picked_all">全部</string>
+    <!-- 读屏：分类名，选中的几个 -->
+    <string name="records_group_description">%1$s，已选%2$s</string>
     <string name="records_microphone_rationale">需要麦克风权限，用于记录声级。只记录电平，不保存声\u2060音。</string>
+    <string name="records_location_rationale">需要精确位置权限，用于记录位置、速度和卫星状态。仅在录制时使\u2060用。</string>
+    <string name="records_activity_rationale">需要「身体活动」权限，用于记录步数。仅在录制时使\u2060用。</string>
+    <string name="records_nearby_rationale">需要「附近设备」权限，用于记录周围蓝牙设备的数量和信号强度。仅在录制时扫\u2060描。</string>
+    <string name="records_nearby_rationale_location">需要精确位置权限并开启定位，用于记录周围蓝牙设备的数量和信号强度。仅在录制时扫描，不记录位\u2060置。</string>
 
     <!-- 记录详情页 -->
     <string name="records_detail_title">记录</string>

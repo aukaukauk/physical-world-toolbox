@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.feature.datasource.WideFrame
 import dev.toolbox.ui.components.ChartEnds
 import dev.toolbox.ui.components.ChartHold
@@ -86,8 +87,9 @@ internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): R
     }
     val ready = (preview as? PreviewState.Ready)?.preview
     return remember(detail.columns, detail.origin, detail.onChange, detail.gaps, detail.durationMillis, ready, status) {
-        val sources = (detail.origin as? RecordOrigin.Source)?.keys.orEmpty()
-        val choices = RecordChart.choices(detail.columns, sources, detail.gaps, detail.onChange::contains) { ready != null && ready.range(it) == null }
+        val choices = RecordChart.choices(detail.columns, detail.sources, detail.gaps, detail.onChange::contains, detail.tools) {
+            ready != null && ready.range(it) == null
+        }
         RecordCurve(choices, detail.columns, ready, detail.durationMillis, status, selected, wide)
     }
 }
@@ -172,6 +174,7 @@ private fun ChoiceRow(curve: RecordCurve) {
 internal fun choiceText(label: ChoiceLabel): String = when (label) {
     ChoiceLabel.All -> stringResource(R.string.records_chart_all)
     is ChoiceLabel.Text -> label.text
+    is ChoiceLabel.Tool -> stringResource(ToolCatalog[label.id].name)
     is ChoiceLabel.Source -> label.key.builtinId?.let { stringResource(it.shortTitle) } ?: sourceNameText(label.key)
 }
 

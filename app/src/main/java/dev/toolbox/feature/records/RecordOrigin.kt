@@ -13,13 +13,16 @@ import dev.toolbox.core.source.HardwareInventory
 
 /**
  * 一条记录是从哪里录的。工具页录的带 `tool`；数据源详情页录的没有 `tool`，只有 `sourceKey`（`SourceKey.encode()`）。
- * 两个都有时（声级计也记了它读的麦克风）按工具算。
+ * 两个都有时（声级计也记了它读的麦克风）按工具算。「新录制」里几个工具、数据源可以录在一起，也没有 `tool`。
  */
 sealed interface RecordOrigin {
     data class Tool(val id: ToolId) : RecordOrigin
 
-    /** @property others 后台录制可以同时录几个数据源：第一个之外的。 */
-    data class Source(val key: SourceKey, val others: List<SourceKey> = emptyList()) : RecordOrigin {
+    /**
+     * @property others 后台录制可以同时录几个数据源：第一个之外的。
+     * @property tools 和 [keys] 一一对应：录的是哪个工具的读数，直接录数据源的为 null；一个工具都没有时是空的。
+     */
+    data class Source(val key: SourceKey, val others: List<SourceKey> = emptyList(), val tools: List<ToolId?> = emptyList()) : RecordOrigin {
         val keys: List<SourceKey> get() = listOf(key) + others
     }
 
@@ -43,13 +46,13 @@ object RecordOrigins {
     fun of(meta: RecordMeta): RecordOrigin {
         meta.tool?.let { return RecordOrigin.Tool(it) }
         val keys = SourceKeys.decode(meta.sourceKey)
-        return if (keys.isEmpty()) RecordOrigin.Unknown else RecordOrigin.Source(keys.first(), keys.drop(1))
+        return if (keys.isEmpty()) RecordOrigin.Unknown else RecordOrigin.Source(keys.first(), keys.drop(1), SourceKeys.tools(meta.sourceKey).takeIf { t -> t.any { it != null } }.orEmpty())
     }
 
     /** 分类色：工具按目录；数据源按它所属分类，不认识的传感器（含厂商私有）用设备本体，和全传感器列表一样。 */
     fun category(origin: RecordOrigin): Category? = when (origin) {
         is RecordOrigin.Tool -> ToolCatalog[origin.id].category
-        is RecordOrigin.Source -> when (val k = origin.key) {
+        is RecordOrigin.Source -> origin.tools.firstOrNull()?.let { ToolCatalog[it].category } ?: when (val k = origin.key) {
             is SourceKey.Builtin -> k.id.category
             is SourceKey.Sensor -> SensorTypes[k.type]?.category ?: Category.DEVICE
         }

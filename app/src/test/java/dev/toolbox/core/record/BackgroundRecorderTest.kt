@@ -1,6 +1,7 @@
 package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.source.SourceGate
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -108,6 +109,27 @@ class BackgroundRecorderTest {
         val row = lines(meta).single().split(',')
         assertEquals(5.0, row[1].toDouble(), 0.0)
         assertEquals("", row[2])
+    }
+
+    @Test fun toolsAreNamedAndEverythingTheyReadStaysOpen() = runBlocking {
+        val columns = listOf(RecordColumn("v", "速度", "m/s"))
+        val speed = RecordedSource(DataSourceId.GNSS.key, columns, steady(1.0), tool = ToolId.SPEEDOMETER, others = setOf(DataSourceId.PRESSURE.key))
+        val both = plan(speed, source(DataSourceId.LIGHT, steady(5.0)), duration = 100)
+        assertEquals(setOf(DataSourceId.GNSS.key, DataSourceId.PRESSURE.key, DataSourceId.LIGHT.key), both.keys)
+        start(both)
+        val meta = finished()
+        assertNull(meta.tool)
+        assertEquals("GNSS@SPEEDOMETER,LIGHT", meta.sourceKey)
+        assertEquals(listOf(DataSourceId.GNSS.key, DataSourceId.LIGHT.key), SourceKeys.decode(meta.sourceKey))
+        assertEquals(listOf(ToolId.SPEEDOMETER, null), SourceKeys.tools(meta.sourceKey))
+        // 以前的记录、认不出的工具名
+        assertEquals(listOf(null, null), SourceKeys.tools("LIGHT,GNSS@REMOVED_TOOL"))
+        assertEquals(2, SourceKeys.decode("LIGHT,GNSS@REMOVED_TOOL").size)
+    }
+
+    @Test fun oneToolAloneCountsAsRecordedByThatTool() = runBlocking {
+        start(plan(RecordedSource(DataSourceId.LIGHT.key, listOf(RecordColumn("v", "照度", "lx")), steady(5.0), tool = ToolId.LIGHT_METER), duration = 100))
+        assertEquals(ToolId.LIGHT_METER, finished().tool)
     }
 
     @Test fun intervalWritesARowPerTickAndKeepsUnchangedValues() = runBlocking {

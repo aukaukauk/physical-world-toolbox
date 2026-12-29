@@ -1,29 +1,29 @@
 package dev.toolbox.feature.records
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.BackgroundPlan
 import dev.toolbox.core.record.BackgroundRecorder
 import dev.toolbox.core.record.BackgroundStart
+import dev.toolbox.core.record.PageRecordings
 import dev.toolbox.core.record.RecordedSource
 import dev.toolbox.core.record.RowWindow
 import dev.toolbox.core.record.SourceRow
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
-import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorSource
-import dev.toolbox.core.source.SensorStatus
-import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.feature.datasource.MicRecording
 import dev.toolbox.feature.datasource.SensorLayouts
 import dev.toolbox.feature.datasource.SensorRecording
-import dev.toolbox.feature.datasource.radio.CellularDetailRecording
-import dev.toolbox.feature.datasource.radio.WifiDetailRecording
+import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlinx.coroutines.flow.map
@@ -43,27 +43,55 @@ enum class RecordInterval(val millis: Long, @StringRes val label: Int) {
     TEN_MINUTES(600_000, R.string.records_every_10min),
 }
 
-/** 能在后台录的一个数据源。 */
-data class RecordableSource(
-    val key: SourceKey,
+/**
+ * 「新录制」里能选的一项：一个工具，或者一个传感器的原始读数。
+ *
+ * @property id 选中了哪几项按它记，工具和数据源不会重。
+ * @property tool 录这个工具页面上的那些量；录原始读数的为 null，看 [source]。
+ */
+data class RecordChoice(
+    val id: String,
     @StringRes val title: Int,
-    val icon: DataSourceId,
-    val category: Category = icon.category,
-)
+    val tool: ToolId? = null,
+    val source: SourceKey? = null,
+    val permission: AppPermission? = null,
+) {
+    companion object {
+        fun of(tool: ToolId) = RecordChoice("tool:${tool.name}", ToolCatalog[tool].name, tool = tool, permission = RecordableTools.permission(tool))
+
+        fun of(source: SourceKey, @StringRes title: Int) = RecordChoice(
+            source.encode(), title, source = source, permission = AppPermission.MICROPHONE.takeIf { source == DataSourceId.MICROPHONE.key },
+        )
+    }
+}
+
+/** 页面上的一个方块：一个分类里能录的工具；[category] 为 null 的是传感器。 */
+data class RecordGroup(val category: Category?, val choices: List<RecordChoice>)
 
 /** 本机有哪些能录、选中的合起来是一张什么样的表。 */
 object NewRecording {
 
-    fun sources(hardware: HardwareInventory): List<RecordableSource> {
-        fun builtin(vararg ids: DataSourceId) = ids.filter(hardware::has).map { RecordableSource(it.key, it.shortTitle, it) }
-        val back = listOfNotNull(
-            hardware.backLight?.let { RecordableSource(it.key, R.string.source_back_light, DataSourceId.LIGHT) },
-            hardware.backCct?.let { RecordableSource(it.key, R.string.source_back_cct, DataSourceId.LIGHT) },
-            hardware.tof?.let { RecordableSource(it.key, R.string.source_tof, DataSourceId.PROXIMITY, Category.LIGHT_COLOR) },
-        )
-        return builtin(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.LIGHT) + back +
-            builtin(DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI)
+    fun groups(hardware: HardwareInventory): List<RecordGroup> {
+        val tools = RecordableTools.on(hardware).groupBy { ToolCatalog[it].category }
+        return Category.entries.mapNotNull { c -> tools[c]?.let { RecordGroup(c, it.map(RecordChoice::of)) } } +
+            listOfNotNull(RecordGroup(null, sensors(hardware)).takeIf { it.choices.isNotEmpty() })
     }
+
+    // 激光测距传感器给的是一串没有公开含义的数，能看懂的距离在「激光测距」那个工具里
+    private fun sensors(hardware: HardwareInventory): List<RecordChoice> {
+        fun builtin(vararg ids: DataSourceId) = ids.filter(hardware::has).map { RecordChoice.of(it.key, it.shortTitle) }
+        return builtin(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.LIGHT) +
+            listOfNotNull(
+                hardware.backLight?.let { RecordChoice.of(it.key, R.string.source_back_light) },
+                hardware.backCct?.let { RecordChoice.of(it.key, R.string.source_back_cct) },
+            ) + builtin(DataSourceId.MICROPHONE)
+    }
+
+    /** 记录的名称。最多写 [NAMES_SHOWN] 个，再多就写前三个和一共几项（[many]，`%1$s` 是名字，`%2$d` 是项数）。 */
+    fun name(names: List<String>, many: String): String =
+        if (names.size <= NAMES_SHOWN) names.joinToString("、") else String.format(Locale.ROOT, many, names.take(NAMES_SHOWN - 1).joinToString("、"), names.size)
+
+    private const val NAMES_SHOWN = 4
 
     /**
      * 传感器按多快注册（微秒）：隔一段才记一次时不用那么快，省电。比记的快五倍，记的就是刚到的读数，最慢一秒一次。
@@ -104,38 +132,49 @@ class MicWindow : RowWindow {
     }
 }
 
-/** 「新录制」：选数据源、多久记一次、录多久，交给 [BackgroundRecorder]。 */
-class NewRecordingViewModel(private val sources: DataSources, private val background: BackgroundRecorder) : ViewModel() {
+/** 「新录制」：选工具和传感器、多久记一次、录多久，交给 [BackgroundRecorder]。 */
+class NewRecordingViewModel(
+    private val sources: DataSources,
+    private val background: BackgroundRecorder,
+    private val tools: ToolRecordings,
+) : ViewModel() {
 
-    val choices: List<RecordableSource> = NewRecording.sources(sources.hardware)
+    val groups: List<RecordGroup> = NewRecording.groups(sources.hardware)
 
     /**
      * 开始录，等文件建好（或者建不了）才返回。选中的一个都录不了时也算没能开始。
      *
+     * @param selected 选中的 [RecordChoice.id]。
      * @param lengthSeconds 录多久自动停；null 不限。
-     * @param text 取字符串资源（数据源名、分量含义、单位）。
+     * @param text 取字符串资源（工具和数据源的名字、分量含义、单位）。
      */
-    suspend fun start(selected: Set<SourceKey>, interval: RecordInterval, lengthSeconds: Int?, text: (Int) -> String): BackgroundStart {
-        val picked = choices.filter { it.key in selected }.mapNotNull { choice -> recorded(choice, interval, text)?.let { choice to it } }
+    suspend fun start(selected: Set<String>, interval: RecordInterval, lengthSeconds: Int?, text: (Int) -> String): BackgroundStart {
+        val picked = groups.flatMap { it.choices }.filter { it.id in selected }.mapNotNull { choice ->
+            val recorded = if (choice.tool != null) tools.of(choice.tool, interval) else choice.source?.let { source(it, text(choice.title), interval, text) }
+            recorded?.let { choice to it }
+        }
         if (picked.isEmpty()) return BackgroundStart.FAILED
         val columns = picked.flatMapIndexed { i, (_, source) ->
             if (picked.size == 1) source.columns else source.columns.map { RecordChart.prefixed(i, it) }
         }
+        val recorded = picked.map { it.second }
+        val keys = recorded.flatMapTo(HashSet()) { it.others + it.key }
         return background.start(
             BackgroundPlan(
-                name = picked.joinToString("、") { text(it.first.title) },
-                sources = picked.map { it.second },
+                name = NewRecording.name(picked.map { text(it.first.title) }, text(R.string.records_many)),
+                sources = recorded,
                 columns = columns,
                 intervalMillis = interval.millis,
                 durationMillis = lengthSeconds?.let { it * 1_000L },
-                usesMicrophone = DataSourceId.MICROPHONE.key in selected,
+                usesMicrophone = DataSourceId.MICROPHONE.key in keys,
+                usesLocation = PageRecordings.usesLocation(keys, Build.VERSION.SDK_INT),
             ),
         )
     }
 
-    private fun recorded(choice: RecordableSource, interval: RecordInterval, text: (Int) -> String): RecordedSource? =
-        when (choice.key) {
-            DataSourceId.MICROPHONE.key -> sources.microphone?.let { mic ->
+    private fun source(key: SourceKey, name: String, interval: RecordInterval, text: (Int) -> String): RecordedSource? =
+        if (key == DataSourceId.MICROPHONE.key) {
+            sources.microphone?.let { mic ->
                 RecordedSource(
                     mic.key, MicRecording.COLUMNS,
                     mic.readings.map { frame ->
@@ -143,56 +182,25 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
                     },
                     steady = true,
                     window = MicWindow(),
-                    lost = mic.status.mapNotNull {
-                        when (it) {
-                            is MicStatus.Failed -> true
-                            is MicStatus.Running -> false
-                            else -> null
-                        }
-                    },
+                    lost = mic.lost,
                     reopen = mic::retry,
                 )
             }
-            DataSourceId.WIFI.key -> sources.wifi?.let { wifi ->
-                RecordedSource(
-                    wifi.key, WifiDetailRecording.COLUMNS,
-                    wifi.readings.map { r -> SourceRow(r.timestampNanos, DoubleArray(WifiDetailRecording.COLUMNS.size).also { WifiDetailRecording.fill(r, it) }) },
-                )
-            }
-            DataSourceId.CELLULAR.key -> sources.cellular?.let { cellular ->
-                // 后面几列是小区身份，要精确位置权限，这里不申请、也不录
-                val columns = CellularDetailRecording.COLUMNS.take(CellularDetailRecording.PCI)
-                RecordedSource(
-                    cellular.key, columns,
-                    cellular.readings.map { r ->
-                        val row = DoubleArray(CellularDetailRecording.COLUMNS.size).also { CellularDetailRecording.fill(r, null, it) }
-                        SourceRow(r.timestampNanos, row.copyOf(columns.size))
-                    },
-                    onChange = true,
-                )
-            }
-            else -> sources.sensor(choice.key)?.let { sensor(it, choice, interval, text) }
+        } else {
+            sources.sensor(key)?.let { sensor(it, name, interval, text) }
         }
 
-    private fun sensor(source: SensorSource, choice: RecordableSource, interval: RecordInterval, text: (Int) -> String): RecordedSource? {
+    private fun sensor(source: SensorSource, name: String, interval: RecordInterval, text: (Int) -> String): RecordedSource? {
         val type = source.typeInfo ?: return null
         val layout = SensorLayouts.of(source.key, source.info.type, type, source.info.maximumRange)
         val spec = SensorRecording.spec(layout, type.axes.size)
-        val readings = NewRecording.periodMicros(interval)?.let(source::readings) ?: source.readings
         return RecordedSource(
             source.key,
-            SensorRecording.columns(spec, type, text(choice.title), text),
-            readings.map { r -> SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) }) },
-            onChange = source.info.reportingMode == ReportingMode.ON_CHANGE,
-            // 厂商私有的不敢说：登记成一直报的，也有变了才报的
-            steady = source.info.reportingMode == ReportingMode.CONTINUOUS && !SensorTypes.isVendorType(source.info.type),
-            lost = source.status.mapNotNull {
-                when (it) {
-                    is SensorStatus.Unavailable -> true
-                    SensorStatus.Listening -> false
-                    SensorStatus.Idle -> null
-                }
-            },
+            SensorRecording.columns(spec, type, name, text),
+            source.at(interval).map { r -> SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) }) },
+            onChange = source.reportsOnChange,
+            steady = source.reportsSteadily,
+            lost = source.lost,
             reopen = source::retry,
         )
     }

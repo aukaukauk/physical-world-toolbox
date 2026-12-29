@@ -2,6 +2,7 @@ package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordGap
@@ -20,6 +21,9 @@ sealed interface ChoiceLabel {
 
     /** 几个数据源一起录的：写数据源的名字。 */
     data class Source(val key: SourceKey) : ChoiceLabel
+
+    /** 一个工具的名字。 */
+    data class Tool(val id: ToolId) : ChoiceLabel
 }
 
 /**
@@ -65,7 +69,8 @@ object RecordChart {
     /**
      * 第 [source] 个数据源叫什么。厂商私有的传感器从键里只看得出系统给的英文名，列名开头写着录的时候用的中文名。
      */
-    fun sourceLabel(source: Int, key: SourceKey, columns: List<RecordColumn>): ChoiceLabel {
+    fun sourceLabel(source: Int, key: SourceKey, columns: List<RecordColumn>, tool: ToolId? = null): ChoiceLabel {
+        if (tool != null) return ChoiceLabel.Tool(tool)
         val own = columns.firstOrNull { PREFIX.matchEntire(it.key)?.groupValues?.get(1)?.toIntOrNull() == source } ?: columns.firstOrNull()
         return if (key is SourceKey.Sensor && own != null) ChoiceLabel.Text(own.label.substringBefore(' ')) else ChoiceLabel.Source(key)
     }
@@ -75,6 +80,7 @@ object RecordChart {
      * 编码、开关一类没有单位的列，只有在全都没有单位时才列出来。
      *
      * @param sources 记录来自哪几个数据源（[RecordOrigin.Source.keys]）。
+     * @param tools 和 [sources] 一一对应，见 [RecordOrigin.Source.tools]。
      * @param gaps 录制中断开过的几段。
      * @param onChange 变了才报的数据源（[reportsOnChange]）。
      * @param empty 这一列从头到尾没有读数；还没读完文件时都当作有。
@@ -84,6 +90,7 @@ object RecordChart {
         sources: List<SourceKey> = emptyList(),
         gaps: List<RecordGap> = emptyList(),
         onChange: (SourceKey) -> Boolean = { reportsOnChange(it) },
+        tools: List<ToolId?> = emptyList(),
         empty: (Int) -> Boolean = { false },
     ): List<ChartChoice> {
         val parts = columns.map { PREFIX.matchEntire(it.key) }
@@ -94,7 +101,7 @@ object RecordChart {
                 val axes = AXES.mapNotNull { keys[it] }
                 val drawn = drawn(own, columns, { parts[it]!!.groupValues[2] }, empty)
                 ChartChoice(
-                    sourceLabel(source, key, columns), if (axes.size == 3) axes else drawn.take(1),
+                    sourceLabel(source, key, columns, tools.getOrNull(source)), if (axes.size == 3) axes else drawn.take(1),
                     bridges = true, holds = onChange(key), gaps = gaps.filter { it.source == source },
                 )
             }

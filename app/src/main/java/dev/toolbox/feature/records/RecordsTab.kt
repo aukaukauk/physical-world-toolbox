@@ -341,7 +341,10 @@ internal fun attachmentTag(kind: String): String = stringResource(
 @Composable
 internal fun originName(origin: RecordOrigin): String = when (origin) {
     is RecordOrigin.Tool -> stringResource(ToolCatalog[origin.id].name)
-    is RecordOrigin.Source -> origin.keys.map { sourceNameText(it) }.joinToString("、")
+    is RecordOrigin.Source -> {
+        val names = origin.keys.mapIndexed { i, key -> origin.tools.getOrNull(i)?.let { stringResource(ToolCatalog[it].name) } ?: sourceNameText(key) }
+        NewRecording.name(names, stringResource(R.string.records_many))
+    }
     RecordOrigin.Unknown -> stringResource(R.string.records_tool_unknown)
 }
 
@@ -355,7 +358,8 @@ internal fun sourceNameText(key: SourceKey): String = when (val name = RecordOri
 /** 方块里的图标：工具用分类图标；数据源用它自己的图标（首页数据源页签、搜索页同一套）；不知道来源用记录图标。 */
 internal fun originIcon(origin: RecordOrigin, category: Category?): ImageVector = when (origin) {
     is RecordOrigin.Tool -> category?.icon ?: ToolboxIcons.NavRecords
-    is RecordOrigin.Source -> RecordOrigins.iconSource(origin.key)?.icon ?: SourceIcons.Sensor
+    is RecordOrigin.Source ->
+        category?.icon?.takeIf { origin.tools.firstOrNull() != null } ?: RecordOrigins.iconSource(origin.key)?.icon ?: SourceIcons.Sensor
     RecordOrigin.Unknown -> ToolboxIcons.NavRecords
 }
 
