@@ -101,8 +101,8 @@ fun PrimaryActionButton(
         label = "primary-fg",
     )
     // 圆角 30 → 20：「进行中」的形状反馈
-    val radius = animateDpAsState(if (active) 20.dp else 30.dp, motion.morph(), label = "primary-radius")
-    val dotRadius = animateDpAsState(if (active) 3.dp else 7.dp, motion.morph(), label = "primary-dot")
+    val radius = animateDpAsState(if (active) 20.dp else 30.dp, motion.control(), label = "primary-radius")
+    val dotRadius = animateDpAsState(if (active) 3.dp else 7.dp, motion.control(), label = "primary-dot")
     Row(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)

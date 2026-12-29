@@ -42,6 +42,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -54,6 +55,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -321,40 +323,24 @@ private fun RateToggle(layout: VibrationLayout, onSelectMode: (SamplingMode) -> 
 }
 
 /**
- * 频谱柱：从上一组高度过渡到新的一组（读数过渡 130 ms，不回弹），过渡进度在绘制阶段读取。
+ * 频谱柱：平滑地走到新的一组高度（[rememberGlidingBars]），只重画这一块。
  * 深色柱，主频那根用白色；没有数据时全是最矮的一截。
  */
 @Composable
 private fun SpectrumBars(state: State<VibrationUiState>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val spec = remember(motion) { motion.readingSettle<Float>() }
     val bars = VibrationMath.BARS
-    val from = remember { FloatArray(bars) }
-    val to = remember { FloatArray(bars) }
-    val progress = remember { Animatable(1f) }
+    val gliding = rememberGlidingBars(bars, GlidePace.EVEN, { state.value.spectrum }) { data, i -> data.bars.getOrElse(i) { 0f } }
     val brush = remember { BarBrush() }
-    LaunchedEffect(state, spec) {
-        snapshotFlow { state.value.spectrum?.bars }.collectLatest { heights ->
-            val p = progress.value
-            for (i in 0 until bars) {
-                from[i] = from[i] + (to[i] - from[i]) * p
-                to[i] = heights?.getOrNull(i) ?: 0f
-            }
-            progress.snapTo(0f)
-            progress.animateTo(1f, spec)
-        }
-    }
     LiveCanvas(modifier) {
         val peak = state.value.spectrum?.peakBar ?: -1
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (bars - 1)) / bars
         val minH = 4.dp.toPx()
         brush.corners(top = 3.dp.toPx(), bottom = 2.dp.toPx())
-        val p = progress.value
+        val heights = gliding.read()
         for (i in 0 until bars) {
-            val v = from[i] + (to[i] - from[i]) * p
-            val h = (v * size.height).coerceIn(minH, size.height)
+            val h = (heights[i] * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
             brush.draw(this, x, size.height - h, x + w, size.height, if (i == peak) colors.card else colors.ink)
         }

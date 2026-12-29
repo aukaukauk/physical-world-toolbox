@@ -75,7 +75,7 @@ fun EditableHeroReading(
     val shown = entry?.display ?: value
     val visuals = rememberEntryVisuals(entry)
     val reveal = rememberEntryReveal(editing)
-    val gap by animateDpAsState(if (editing) HeroUnitGap + HeroMetrics.reach else HeroUnitGap, motion.stateChange(), label = "entry-gap")
+    val gap by animateDpAsState(if (editing) HeroUnitGap + HeroMetrics.reach else HeroUnitGap, motion.layoutChange(), label = "entry-gap")
     Row(
         modifier = modifier
             .fillMaxWidth()

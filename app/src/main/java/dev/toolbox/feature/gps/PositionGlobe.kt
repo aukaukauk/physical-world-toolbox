@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 data class GlobePlace(val latitude: Double, val longitude: Double)
 
 /**
- * 地球：陆地、经纬网，和标在上面的位置。还没定位（[place] 给 null）时慢慢自转；定位成功后转到所在的位置，再标出经线、纬线和圆点。
+ * 地球：陆地、经纬网，和标在上面的位置。还没定位（[place] 给 null）时慢慢自转一小会儿就停；定位成功后转到所在的位置，再标出经线、纬线和圆点。
  * 「减少动态效果」打开时不自转，直接转到位。
  *
  * 只是示意在地球的哪一块，坐标另有文字，所以不给读屏。
@@ -136,7 +136,7 @@ internal fun rememberGlobePainter(backdrop: Color, soon: Boolean = false): Globe
 }
 
 /**
- * 地球的朝向：[place] 给 null 时慢慢自转，有了以后转到 [lookAt] 说的方向，再把标记亮出来。
+ * 地球的朝向：[place] 给 null 时慢慢自转一小会儿（[GlobeState.spin]），有了以后转到 [lookAt] 说的方向，再把标记亮出来。
  *
  * @param awake 地球现在看得见。看不见时不自转。
  * @param lookAt 位置在这里时，正对着我们的应该是哪里。
@@ -199,15 +199,19 @@ internal class GlobeState(private val lookAt: (GlobePlace) -> GlobePlace) {
         turn.snapTo(0f)
     }
 
-    /** 一直自转，直到取消。 */
+    /** 自转 [SPIN_SECONDS] 秒，越转越慢，停下。等定位可能要好几分钟，不一直转着费电。 */
     suspend fun spin() {
         spinning = true
         try {
-            var last = withFrameNanos { it }
+            val start = withFrameNanos { it }
+            var last = start
             while (true) {
                 val now = withFrameNanos { it }
+                val left = SPIN_SECONDS - (now - start) / 1e9
+                if (left <= 0) break
+                val speed = SPIN_DEGREES_PER_SECOND * (left / SPIN_SLOWING_SECONDS).coerceAtMost(1.0)
                 // 地球自西向东转，正对着我们的经度越来越小
-                from = from.let { it.copy(longitude = it.longitude - (now - last) / 1e9 * SPIN_DEGREES_PER_SECOND) }
+                from = from.let { it.copy(longitude = it.longitude - (now - last) / 1e9 * speed) }
                 last = now
             }
         } finally {
@@ -317,6 +321,10 @@ private class TurningGlobe(mesh: LandMesh, graticule: List<GlobeLine>) {
 }
 
 private const val SPIN_DEGREES_PER_SECOND = 7.0
+
+/** 没有定位时转多久，最后这么久是慢慢停下来。 */
+private const val SPIN_SECONDS = 12.0
+private const val SPIN_SLOWING_SECONDS = 2.0
 private const val START_LATITUDE = 18.0
 private const val TILT = 0.6
 private const val ASIDE = 14.0

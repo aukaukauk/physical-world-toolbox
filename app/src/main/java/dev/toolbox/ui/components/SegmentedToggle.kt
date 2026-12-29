@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -255,7 +254,7 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
     private val anim = Animatable(initial.toFloat(), visibilityThreshold = PositionThreshold)
     private var dragging by mutableStateOf(false)
     private var dragPosition by mutableFloatStateOf(initial.toFloat())
-    private val pressScale = Animatable(1f)
+    private val hold = Animatable(0f)
     private var pressedIndex = -1
     private var pressJob: Job? = null
 
@@ -275,8 +274,8 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
     /** 选中项在范围里才画选中块。 */
     val visible: Boolean get() = selected in 0 until count.coerceAtLeast(0)
 
-    /** 按下选中块时的缩放（和别的按钮一样缩到 0.94 再弹回）。 */
-    val scale: Float get() = pressScale.value
+    /** 选中块被按住、拖着时的程度（0 到 1）：略微放大一圈，表示拿起来了、可以拖。 */
+    val held: Float get() = hold.value
 
     /** 选中块的轮廓路径（平滑胶囊）：滑动时每帧都画，尺寸不变就复用，变了也只是重写这一条，不每帧新建。只在绘制阶段用。 */
     val outlinePath = SmoothRoundRectPath()
@@ -309,11 +308,9 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
         dragPosition = anim.value
         dragging = true
         settlingTo = -1
-        pressJob?.cancel()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            anim.stop()
-            pressScale.snapTo(1f)
-        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { anim.stop() }
+        // 按下时已经放大了；从停不住的地方直接拖起来的，这时才放大
+        animateHold(true)
     }
 
     fun dragTo(position: Float) {
@@ -326,6 +323,8 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
     fun release(target: Int, velocity: Float) {
         val from = dragPosition
         settlingTo = target
+        pressedIndex = -1
+        animateHold(false)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             anim.snapTo(from)
             dragging = false
@@ -335,30 +334,28 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
         }
     }
 
-    /** 一格的按下 / 松开：按的是选中块所在的格，选中块跟着缩放。 */
+    /** 一格的按下 / 松开：按的是选中块所在的格，选中块略微放大。 */
     fun onInteraction(index: Int, interaction: Interaction) {
         when (interaction) {
             is PressInteraction.Press -> {
                 if (dragging || index != selected || position.roundToInt() != index) return
                 pressedIndex = index
-                animatePress(PressedScale, pressed = true)
+                animateHold(true)
             }
             is PressInteraction.Release, is PressInteraction.Cancel -> {
                 if (pressedIndex != index) return
                 pressedIndex = -1
-                animatePress(1f, pressed = false)
+                // 拖起来时这一格的点击会取消，手还按着
+                if (!dragging) animateHold(false)
             }
         }
     }
 
-    private fun animatePress(target: Float, pressed: Boolean) {
+    private fun animateHold(on: Boolean) {
+        val target = if (on) 1f else 0f
         pressJob?.cancel()
         pressJob = scope.launch {
-            if (motion.reduced) {
-                pressScale.snapTo(target)
-            } else {
-                pressScale.animateTo(target, if (pressed) motion.pressDown() else motion.pressRelease())
-            }
+            if (motion.reduced) hold.snapTo(target) else hold.animateTo(target, if (on) motion.pressDown() else motion.control())
         }
     }
 }
@@ -392,20 +389,14 @@ internal fun DrawScope.drawSegmentIndicator(state: SegmentIndicatorState, spans:
     spans.observe()
     if (!state.visible || spans.count == 0) return
     val p = state.position
-    val left = spans.startAt(p)
-    val top = spans.topAt(p)
-    val right = spans.endAt(p)
-    val bottom = spans.bottomAt(p)
+    // 按住时四周各大一圈，还在底槽里面
+    val grown = HeldGrowth.toPx() * state.held
+    val left = spans.startAt(p) - grown
+    val top = spans.topAt(p) - grown
+    val right = spans.endAt(p) + grown
+    val bottom = spans.bottomAt(p) + grown
     if (right <= left || bottom <= top) return
-    val size = Size(right - left, bottom - top)
-    val s = state.scale
-    translate(left, top) {
-        if (s == 1f) {
-            drawIndicatorShape(state, shape, size, color)
-        } else {
-            scale(s, pivot = Offset(size.width / 2f, size.height / 2f)) { drawIndicatorShape(state, shape, size, color) }
-        }
-    }
+    translate(left, top) { drawIndicatorShape(state, shape, Size(right - left, bottom - top), color) }
 }
 
 /**
@@ -421,7 +412,7 @@ private fun DrawScope.drawIndicatorShape(state: SegmentIndicatorState, shape: Sh
 }
 
 /**
- * 按住选中块横向拖（只给分段切换和选项组；底部页签和横向滚动的选项组不加）。
+ * 按住选中块横向拖（分段切换、选项组和底部导航栏；横向滚动的选项组不加，和滚动分不开）。
  *
  * - 起手要落在选中块上（左右各放宽 [HitSlop]），并且先走出触摸阈值、横向分量大于纵向，才接管；
  *   竖着划交给外面的纵向滚动，没走出阈值就松手算轻点，交给各格自己的点击。
@@ -505,6 +496,9 @@ internal fun Modifier.segmentDrag(
         }
     }
 }
+
+/** 按住选中块时四周各大多少。底槽的边最窄 4 dp。 */
+private val HeldGrowth = 2.dp
 
 /** 拖动起手时选中块左右各放宽多少还算按在它上面（相邻两格之间的缝和底槽内边距）。 */
 private val HitSlop = 4.dp

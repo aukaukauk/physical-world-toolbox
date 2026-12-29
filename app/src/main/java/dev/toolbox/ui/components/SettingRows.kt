@@ -1,10 +1,14 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -17,15 +21,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +47,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 一组设置：一张白卡片，里面一行一项（[SwitchRow]、[LinkRow]、[ValueRow]）。 */
 @Composable
@@ -76,7 +94,7 @@ fun SwitchRow(
             role = Role.Switch,
             onValueChange = onCheckedChange,
         ),
-    ) { SwitchMark(checked) }
+    ) { SwitchMark(checked, onCheckedChange, interaction) }
 }
 
 /** 点进另一页的一行，右边是现在的值 [value] 和箭头。[valueDescription] 是读屏念的值，不传就念 [value]。 */
@@ -140,21 +158,117 @@ internal fun SettingRow(title: String, note: String?, modifier: Modifier, traili
     }
 }
 
-/** 开关的图形：圆钮在左是关、在右是开。只画，不处理点击。 */
+/**
+ * 开关的图形：圆钮在左是关、在右是开。点击由整行处理；这里只管按住圆钮左右拖：圆钮和底色跟着手指走，松手才切换。
+ * [interaction] 是整行的，按下时圆钮略微放大。
+ */
 @Composable
-private fun SwitchMark(checked: Boolean) {
+private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, interaction: InteractionSource) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    val position = animateFloatAsState(if (checked) 1f else 0f, motion.control(), label = "switch-knob")
-    val track by animateColorAsState(if (checked) colors.inkFill else colors.switchOff, motion.controlColor(), label = "switch-track")
-    Canvas(Modifier.size(width = 56.dp, height = 34.dp)) {
+    val scope = rememberCoroutineScope()
+    val state = remember { SwitchKnob(checked, scope) }
+    val onChange by rememberUpdatedState(onCheckedChange)
+    val travel = with(LocalDensity.current) { (SwitchWidth - SwitchHeight).toPx() }
+    SideEffect {
+        state.motion = motion
+        state.update(checked)
+    }
+    LaunchedEffect(interaction) {
+        interaction.interactions.collect {
+            when (it) {
+                is PressInteraction.Press -> state.hold(true)
+                is PressInteraction.Release, is PressInteraction.Cancel -> if (!state.dragging) state.hold(false)
+            }
+        }
+    }
+    Canvas(
+        Modifier
+            .size(SwitchWidth, SwitchHeight)
+            .draggable(
+                state = rememberDraggableState { state.dragBy(it / travel) },
+                orientation = Orientation.Horizontal,
+                onDragStarted = { state.startDrag() },
+                onDragStopped = { velocity ->
+                    val target = state.release(velocity / travel)
+                    if (target != state.checked) onChange(target)
+                },
+            ),
+    ) {
         val radius = size.height / 2f
-        drawRoundRect(track, cornerRadius = CornerRadius(radius))
-        val knob = radius - 4.dp.toPx()
-        drawCircle(colors.card, knob, Offset(radius + position.value * (size.width - 2 * radius), radius))
+        val at = state.position
+        drawRoundRect(lerp(colors.switchOff, colors.inkFill, at.coerceIn(0f, 1f)), cornerRadius = CornerRadius(radius))
+        val knob = radius - 4.dp.toPx() + 1.5.dp.toPx() * state.held
+        drawCircle(colors.card, knob, Offset(radius + at * (size.width - 2 * radius), radius))
     }
 }
 
+/** 开关的圆钮：[position] 0 是关、1 是开，拖的时候跟手指，别的时候用弹簧走到 [checked] 那头。 */
+@Stable
+private class SwitchKnob(initial: Boolean, private val scope: CoroutineScope) {
+    private val place = Animatable(if (initial) 1f else 0f)
+    private val grip = Animatable(0f)
+    private var dragged by mutableFloatStateOf(0f)
+    private var gripJob: Job? = null
+
+    var dragging by mutableStateOf(false)
+        private set
+    var checked = initial
+        private set
+    var motion = ToolboxMotion(reduced = false)
+
+    val position: Float get() = if (dragging) dragged else place.value
+    val held: Float get() = grip.value
+
+    /** 每次组合后调：页面给的值变了才动。松手后正往那头走的，不重新起一段。 */
+    fun update(now: Boolean) {
+        if (now == checked) return
+        checked = now
+        if (!dragging && place.targetValue != at(now)) scope.launch { place.animateTo(at(now), motion.control()) }
+    }
+
+    fun hold(on: Boolean) {
+        gripJob?.cancel()
+        gripJob = scope.launch { grip.animateTo(at(on), if (on) motion.pressDown() else motion.control()) }
+    }
+
+    fun startDrag() {
+        dragged = place.value.coerceIn(0f, 1f)
+        dragging = true
+        hold(true)
+    }
+
+    fun dragBy(delta: Float) {
+        dragged = (dragged + delta).coerceIn(0f, 1f)
+    }
+
+    /** 松手，返回落在哪头。[velocity] 是每秒走几个来回。页面没接受的话，落位后滑回 [checked]。 */
+    fun release(velocity: Float): Boolean {
+        val target = SwitchSettle.target(dragged, velocity)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            place.snapTo(dragged)
+            dragging = false
+            place.animateTo(at(target), motion.control(), initialVelocity = velocity)
+            if (checked != target) place.animateTo(at(checked), motion.control())
+        }
+        hold(false)
+        return target
+    }
+
+    private fun at(on: Boolean) = if (on) 1f else 0f
+}
+
+/** 拖着的圆钮松手后落在哪头（纯函数，有单元测试）。 */
+internal object SwitchSettle {
+    /** 每秒走过这么多个行程就算甩了一下，按方向落。 */
+    private const val FLING = 5f
+
+    /** [position] 0 到 1，[velocity] 是每秒几个行程，往右为正。 */
+    fun target(position: Float, velocity: Float): Boolean = if (abs(velocity) >= FLING) velocity > 0f else position >= 0.5f
+}
+
+private val SwitchWidth = 56.dp
+private val SwitchHeight = 34.dp
 private val RowPadding = 20.dp
 private val RowMinHeight = 54.dp
 

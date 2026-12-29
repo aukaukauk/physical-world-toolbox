@@ -136,7 +136,7 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
     // 松手以后，或者频率从别处改了（直接输入、闪光灯跟不上降下来）：滑到现在的频率
     LaunchedEffect(hz, drag.isScrollInProgress) {
         if (!drag.isScrollInProgress && position != hz.toFloat()) {
-            animate(position, hz.toFloat(), animationSpec = motion.sheetSettle()) { value, _ -> position = value }
+            animate(position, hz.toFloat(), animationSpec = motion.layoutChange()) { value, _ -> position = value }
         }
     }
     val description = stringResource(R.string.flash_ruler)
@@ -235,7 +235,7 @@ internal fun MorsePanel(message: MorseMessage, mark: State<Int>, onEdit: () -> U
                 for (i in 0 until current) x += widths[i] + LetterGap
                 with(density) { (x + widths[current] / 2 - viewport / 2).toPx() }.roundToInt()
             }
-            scroll.animateScrollTo(target.coerceAtLeast(0), motion.stateChange())
+            scroll.animateScrollTo(target.coerceAtLeast(0), motion.layoutChange())
         }
         Row(
             modifier = Modifier

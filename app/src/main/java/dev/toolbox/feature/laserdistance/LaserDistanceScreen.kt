@@ -40,6 +40,7 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -213,6 +214,7 @@ private fun unitOf(mm: Float?): Int =
 private fun DistanceScale(positionMm: () -> Float?, present: Boolean) {
     val colors = ToolboxTheme.colors
     val presence = rememberPresence(present)
+    val arrival = rememberArrival(present)
     val measurer = rememberTextMeasurer()
     val axis = ToolboxTheme.typography.numericAxis.copy(color = colors.ink)
     val labels = remember(measurer, axis) { (0..SCALE_METERS).map { measurer.measure("$it", axis) } }
@@ -245,7 +247,7 @@ private fun DistanceScale(positionMm: () -> Float?, present: Boolean) {
             val width = size.width - 2 * left
             val railY = RailY.toPx()
             positionMm()?.let { last[0] = TofMath.scalePosition(it) }
-            val end = Offset(left + width * last[0], railY)
+            val end = Offset(left + width * last[0] * arrival.value, railY)
             val alpha = presence.value
             drawLine(colors.ink, Offset(left, railY), end, RailWidth.toPx(), StrokeCap.Round, alpha = alpha)
             drawCircle(colors.ink, CursorRadius.toPx(), end, alpha = alpha)

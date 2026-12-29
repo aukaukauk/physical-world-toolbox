@@ -381,7 +381,7 @@ private fun GalleryScreen(
                     contentColor = if (flat) colors.ink else cats.motion.container,
                     modifier = Modifier.align(Alignment.TopStart).padding(18.dp),
                 )
-                val ring by animateDpAsState(if (flat) 84.dp * 1.18f else 84.dp, ToolboxTheme.motion.stateEmphasis(), label = "ring")
+                val ring by animateDpAsState(if (flat) 84.dp * 1.18f else 84.dp, ToolboxTheme.motion.control(), label = "ring")
                 Box(Modifier.size(ring).clip(CircleShape).background(mark.copy(alpha = 0.22f)))
                 Text("点一下切换反色", style = type.label, color = mark, modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp))
             }
@@ -515,11 +515,11 @@ private fun MotionDemo() {
     var right by remember { mutableStateOf(false) }
     val motion = ToolboxTheme.motion
     val control by animateDpAsState(if (right) 1.dp else 0.dp, motion.control(), label = "c")
-    val follow by animateDpAsState(if (right) 1.dp else 0.dp, motion.readingFollow(), label = "f")
+    val smooth by animateDpAsState(if (right) 1.dp else 0.dp, motion.layoutChange(), label = "f")
     val settle by animateDpAsState(if (right) 1.dp else 0.dp, motion.readingSettle(), label = "s")
     val type = ToolboxTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf("control 280 ms 回弹" to control, "readingFollow 90 ms" to follow, "readingSettle 130 ms" to settle).forEach { (name, v) ->
+        listOf("control 轻微回弹" to control, "layoutChange 不回弹" to smooth, "readingSettle 读数" to settle).forEach { (name, v) ->
             Text(name, style = type.label, color = ToolboxTheme.colors.inkSecondary)
             Box(
                 Modifier

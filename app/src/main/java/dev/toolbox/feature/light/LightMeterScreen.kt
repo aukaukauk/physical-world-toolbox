@@ -56,6 +56,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
@@ -76,6 +77,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -210,7 +212,6 @@ fun LightMeterScreen(
                 // 没有光线传感器时不能开始（在录时总能停）
                 enabled = frame.available,
                 // 压暗以后被整屏的黑盖住了
-                covered = frame.dimmed,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.light_dim),
@@ -282,11 +283,12 @@ fun LightMeterScreen(
 
 /**
  * 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，每帧直接画最新读数，不加过渡动画
- * （读数已经按帧合并，再补 130 ms 的过渡只会让游标落后）。还没有读数时不画游标，[live] 变成 true 时淡入。
+ * （读数已经按帧合并，再补过渡只会让游标落后）。还没有读数时不画游标，[live] 变成 true 时淡入。
  */
 @Composable
 private fun LogScale(liveLux: () -> Float?, live: Boolean) {
     val cursor = rememberPresence(live)
+    val arrival = rememberArrival(live)
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
     // 最后画过的位置（0..1，NaN 表示还没有读数）；只在绘制阶段读写，不是状态
@@ -310,7 +312,7 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
             val position = liveLux()?.let { LightMath.scalePosition(it) }?.also { lastPosition[0] = it } ?: lastPosition[0]
             if (!position.isNaN()) {
                 // 游标中心按位置落在整条宽度上，两端收进半个游标，免得伸出色块
-                val x = (position * size.width).coerceIn(r, size.width - r)
+                val x = (position * arrival.value * size.width).coerceIn(r, size.width - r)
                 drawCircle(colors.ink, radius = r, center = Offset(x, size.height / 2), alpha = cursor.value)
             }
         }
@@ -340,10 +342,10 @@ private fun ExposureCard(state: State<LightMeterUiState>) {
     val missing = stringResource(R.string.value_missing)
     val noEv = stringResource(R.string.light_ev, missing)
     // 两个一起有、一起没有：照度暗到显示「0」或者没有读数时，没有曝光值
-    val ev = rememberLiveReading(null) {
+    val ev = rememberLiveReading(null, DigitPace.CALM) {
         state.value.lux?.let(LightMath::displayEv)?.let { resources.getString(R.string.light_ev, LightMath.formatEv(it)) }
     }
-    val shutter = rememberLiveReading(null) {
+    val shutter = rememberLiveReading(null, DigitPace.CALM) {
         state.value.lux?.let(LightMath::displayEv)?.let { shutterText(resources, it, missing) }
     }
     val absent = ev.absent

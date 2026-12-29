@@ -1,4 +1,4 @@
-package dev.toolbox.feature.sound
+package dev.toolbox.ui.components
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** 电平条和频谱柱走到哪了：每一拍靠近目标几成，没动就说没动。 */
+/** 一排柱子走到哪了：每一拍靠近目标几成，没动就说没动。 */
 class BarMotionTest {
 
     private fun BarMotion.heights() = List(size) { this[it] }
@@ -78,17 +78,31 @@ class BarMotionTest {
     }
 
     @Test
-    fun levelBarFollowsFromWhereItIs() {
-        val level = LevelMotion(SoundMath.LEVEL_BAR_LOW_DB)
-        assertEquals(0, level.lit)
-        assertTrue(level.approach(SoundMath.LEVEL_BAR_HIGH_DB, 0f))
-        assertEquals(0, level.lit)
-        assertTrue(level.approach(SoundMath.LEVEL_BAR_HIGH_DB, 0.5f))
-        assertEquals(SoundMath.LEVEL_SEGMENTS / 2, level.lit)
-        // 半路上没有信号了：从一半往回落，落到底全灭
-        assertTrue(level.approach(SoundMath.LEVEL_BAR_LOW_DB, 0.5f))
-        assertEquals(SoundMath.LEVEL_SEGMENTS / 4, level.lit)
-        assertFalse(level.approach(SoundMath.LEVEL_BAR_LOW_DB, 1f))
-        assertEquals(0, level.lit)
+    fun soundRisesFasterThanItFalls() {
+        val share = 0.17f
+        val up = GlidePace.SOUND.up(share)
+        val down = GlidePace.SOUND.down(share)
+        assertTrue(up > share && down < share)
+        val bars = BarMotion(2)
+        bars.approach(floatArrayOf(0f, 1f), 1f)
+        bars.approach(floatArrayOf(1f, 0f), up, down)
+        assertEquals(up, bars[0], 1e-6f)
+        assertEquals(1f - down, bars[1], 1e-6f)
+        // 一步到位（减少动态效果）和「只问要不要动」两头不变
+        for (pace in GlidePace.entries) {
+            assertEquals(1f, pace.up(1f), 0f)
+            assertEquals(1f, pace.down(1f), 0f)
+            assertEquals(0f, pace.up(0f), 0f)
+            assertEquals(0f, pace.down(0f), 0f)
+        }
+    }
+
+    /** 走得多快和一秒问几次无关。 */
+    @Test
+    fun paceDoesNotDependOnTheFrameRate() {
+        for (pace in GlidePace.entries) {
+            fun left(millis: Long) = generateSequence(1f) { it * (1f - pace.down(glideShare(millis * 1_000_000))) }.elementAt((240 / millis).toInt())
+            assertEquals(left(16), left(8), 1e-4f)
+        }
     }
 }

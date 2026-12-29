@@ -485,6 +485,7 @@ fun ScrollingOptionGroup(
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
+                val still = remember(indicator, index) { { indicator.selected == index } }
                 val fg = remember(indicator, index, colors.ink, colors.onInk) {
                     indicator.contentColor(index, { colors.ink }, colors.onInk)
                 }
@@ -511,7 +512,7 @@ fun ScrollingOptionGroup(
                             bottom = 4.dp,
                         )
                         .onPlaced { spans.record(index, it) }
-                        .pressScale(interaction)
+                        .pressScale(interaction, still)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
@@ -821,6 +822,7 @@ internal fun SegmentRow(
                 val selected = index == selectedIndex
                 val enabled = index !in disabledIndices
                 val interaction = remember { MutableInteractionSource() }
+                val still = remember(indicator, index) { { indicator.selected == index } }
                 LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
                 // 没被选中块盖住时的颜色；被盖住多少就往白字插值多少（选中块滑过、拖过时跟着变）
                 val base = animateColorAsState(
@@ -854,7 +856,7 @@ internal fun SegmentRow(
                         )
                         // 胶囊的矩形，选中块按它走
                         .onPlaced { spans.record(index, it) }
-                        .pressScale(interaction)
+                        .pressScale(interaction, still)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = SegmentFit.CapsulePadding, vertical = 6.dp),
                     contentAlignment = Alignment.Center,

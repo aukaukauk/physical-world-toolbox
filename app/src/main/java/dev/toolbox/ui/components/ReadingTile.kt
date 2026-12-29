@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
@@ -59,7 +60,7 @@ fun ReadingTile(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
-            FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle, sentence = sentence)
+            FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle, sentence = sentence, pace = DigitPace.CALM)
         }
         if (onClick != null) RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
     }
@@ -90,8 +91,9 @@ fun FadingReading(
     color: Color = ToolboxTheme.colors.ink,
     sentence: String? = null,
     sentenceScale: Float = SENTENCE_SCALE,
+    pace: DigitPace = DigitPace.MAIN,
 ) {
-    val reading = rememberLiveReading(null, value)
+    val reading = rememberLiveReading(null, pace, value)
     val absent = reading.absent
     val long = rememberLongWait(absent)
     val missing = stringResource(R.string.value_missing)

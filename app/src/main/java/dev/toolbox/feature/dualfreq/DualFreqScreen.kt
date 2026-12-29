@@ -456,7 +456,7 @@ private fun SignalPicture(row: TecRow?) {
     // 仰角一秒报一次，每次差零点零几度：到半度才转，不为看不出的差别一直转
     val elevation = animateFloatAsState(
         ((rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat() * 2).roundToInt() / 2f,
-        ToolboxTheme.motion.dialTurn(),
+        ToolboxTheme.motion.arrive(),
         label = "dualfreq-elevation",
     )
     val measurer = rememberTextMeasurer()

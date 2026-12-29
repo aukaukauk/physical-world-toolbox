@@ -273,7 +273,7 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
         label = "shutter-ring",
     )
     val strength = animateFloatAsState(if (state.plan.first == null) 0.35f else 1f, motion.controlColor(), label = "shutter-strength")
-    val open = animateFloatAsState(if (state.running || shots != null) IRIS_OPEN else IRIS_IDLE, motion.stateEmphasis(), label = "shutter-iris")
+    val open = animateFloatAsState(if (state.running || shots != null) IRIS_OPEN else IRIS_IDLE, motion.control(), label = "shutter-iris")
     val blade = category.onContainerSecondary.copy(alpha = 0.18f)
     InstrumentPanel(containerColor = category.container) {
         Box(

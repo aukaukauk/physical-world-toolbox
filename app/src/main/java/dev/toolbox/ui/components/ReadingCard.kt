@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.LocalReducedMotion
 import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -197,7 +198,7 @@ fun ReadingCard(
 @Composable
 private fun rememberCardSwap(value: () -> String, numeric: Boolean, valueKind: Any?): ValueSwap<Pair<() -> String, Boolean>> {
     val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, value)
+    val reading = rememberLiveReading(missing, DigitPace.CALM, value)
     val absent = reading.absent
     val shown = (if (absent) ({ missing }) else reading.text) to numeric
     return if (valueKind == null) {

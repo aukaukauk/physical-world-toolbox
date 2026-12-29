@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -105,12 +106,13 @@ fun InstrumentStage(
  * 和数字同一个字号写在一起（「12.3°」，和表盘上的「247°」一样），不留间距。「°C」「m/s²」「lux」照常带间距。
  *
  * 还没有读数（[value] 是「—」）时先空着，位置照占；来了读数连单位一起淡入，等久了还没有才写「—」（[rememberReadingSwap]）。
- * 有读数以后数字怎么跳都直接换。
+ * 有读数以后数字直接换，不滚动、不淡入；换多快见 [pace]。
  *
  * @param value 已格式化好的读数，例如「318」「46.2」。由写数字的控件自己读，变了只更新那几个字，见 [LiveReading]。
  * @param unit 单位，例如「lux」「dB」；为 null 时只显示数字。
  * @param style 数字的样式，默认 104 sp；指南针表盘用 [dev.toolbox.ui.theme.ToolboxTypography.readingDial]。
  * @param keepHeight 为 false 时读数缩小，这一行跟着变矮（[NumericText] 的 `keepLineHeight`）。
+ * @param pace 数字最快多久换一次。
  */
 @Composable
 fun HeroReading(
@@ -121,9 +123,10 @@ fun HeroReading(
     color: Color = Color.Unspecified,
     unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
     keepHeight: Boolean = true,
+    pace: DigitPace = DigitPace.MAIN,
 ) {
     val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, value)
+    val reading = rememberLiveReading(missing, pace, value)
     val absent = reading.absent
     val swap = rememberReadingSwap(absent, if (absent) ShownReading({ missing }, null) else ShownReading(reading.text, unit), ShownReading.Blank)
     val (shown, shownUnit) = swap.shown

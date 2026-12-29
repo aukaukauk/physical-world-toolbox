@@ -79,6 +79,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -460,19 +461,7 @@ private fun ReadingCards(state: RadioClockUiState, sentMillis: () -> Long?) {
 private fun FrameBars(bars: List<Int>?, current: () -> Int) {
     val ink = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.meterOff
-    val motion = ToolboxTheme.motion
-    val from = remember { FloatArray(BAR_COUNT) }
-    val to = remember { FloatArray(BAR_COUNT) { barFraction(bars, it) } }
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(bars) {
-        val p = progress.value
-        for (i in 0 until BAR_COUNT) {
-            from[i] += (to[i] - from[i]) * p
-            to[i] = barFraction(bars, i)
-        }
-        progress.snapTo(0f)
-        progress.animateTo(1f, motion.stateChange())
-    }
+    val gliding = rememberGlidingBars(remember(bars) { FloatArray(BAR_COUNT) { barFraction(bars, it) } })
     val presence = rememberPresence(bars != null)
     LiveCanvas(
         Modifier
@@ -490,11 +479,11 @@ private fun FrameBars(bars: List<Int>?, current: () -> Int) {
         }
         val radius = CornerRadius(1.dp.toPx())
         val minH = 4.dp.toPx()
-        val p = progress.value
+        val heights = gliding.read()
         val currentColor = lerp(off, ink, presence.value)
         val second = current()
         for (i in 0 until n) {
-            val h = ((from[i] + (to[i] - from[i]) * p) * size.height).coerceIn(minH, size.height)
+            val h = (heights[i] * size.height).coerceIn(minH, size.height)
             drawRoundRect(
                 color = if (i == second) currentColor else off,
                 topLeft = Offset(i * (w + gap), size.height - h),

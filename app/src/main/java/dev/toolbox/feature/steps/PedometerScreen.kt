@@ -53,6 +53,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -288,32 +289,22 @@ private fun distanceText(meters: Double): String =
 @Composable
 private fun MinuteBars(bars: List<Int?>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val spec = remember(motion) { motion.readingSettle<Float>() }
     val n = bars.size
-    val from = remember(n) { FloatArray(n) }
-    val to = remember(n) { FloatArray(n) }
-    val progress = remember { Animatable(1f) }
+    val gliding = rememberGlidingBars(
+        remember(bars) {
+            val scale = maxOf(FULL_BAR_STEPS, bars.maxOf { it ?: 0 }).toFloat()
+            FloatArray(n) { (bars[it] ?: 0) / scale }
+        },
+    )
     val brush = remember { BarBrush() }
-    LaunchedEffect(bars) {
-        val p = progress.value
-        val scale = maxOf(FULL_BAR_STEPS, bars.maxOf { it ?: 0 }).toFloat()
-        for (i in 0 until n) {
-            from[i] = from[i] + (to[i] - from[i]) * p
-            to[i] = (bars[i] ?: 0) / scale
-        }
-        progress.snapTo(0f)
-        progress.animateTo(1f, spec)
-    }
     LiveCanvas(modifier) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
         brush.corners(top = 3.dp.toPx(), bottom = 2.dp.toPx())
-        val p = progress.value
+        val heights = gliding.read()
         for (i in 0 until n) {
-            val v = from[i] + (to[i] - from[i]) * p
-            val h = (v * size.height).coerceIn(minH, size.height)
+            val h = (heights[i] * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
             val color = when {
                 i == n - 1 -> colors.card

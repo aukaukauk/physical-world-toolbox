@@ -46,6 +46,7 @@ import dev.toolbox.core.Phrase
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -59,6 +60,7 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -76,6 +78,7 @@ import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.glide
+import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
@@ -303,6 +306,7 @@ private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean) {
             )
         }
         HeroReading(
+            pace = DigitPace.NOISY,
             value = { formatDb(state.value.measurement?.levelDb) },
             unit = stringResource(R.string.sound_unit_dba),
             modifier = Modifier.spoken(clear = false) {
@@ -353,7 +357,7 @@ private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl
     else -> R.string.sound_ref_5
 }
 
-/** 24 段电平条，平滑地追着读数走（[glide]），不回弹。读数变化不重组，亮着的段数变了才重画这一条。 */
+/** 24 段电平条，升得快、落得慢地追着读数走（[GlidePace.SOUND]）。读数变化不重组，亮着的段数变了才重画这一条。 */
 @Composable
 private fun LevelBar(state: State<SoundLevelUiState>) {
     val colors = ToolboxTheme.colors
@@ -363,7 +367,9 @@ private fun LevelBar(state: State<SoundLevelUiState>) {
     val level = remember(target) { LevelMotion(Snapshot.withoutReadObservation(target)) }
     val lit = remember(level) { mutableIntStateOf(level.lit) }
     LaunchedEffect(level, instant) {
-        glide(target, instant) { db, share -> level.approach(db, share).also { lit.intValue = level.lit } }
+        glide(target, instant) { db, share ->
+            level.approach(db, GlidePace.SOUND.up(share), GlidePace.SOUND.down(share)).also { lit.intValue = level.lit }
+        }
     }
     LiveCanvas(
         Modifier
@@ -398,7 +404,7 @@ private fun SpectrumCard(state: State<SoundLevelUiState>) {
     val peakWords = rememberPhrase(R.string.sound_peak)
     val hz = rememberPhrase(R.string.sound_hz)
     val khz = rememberPhrase(R.string.sound_khz)
-    val peak = rememberLiveReading(null) {
+    val peak = rememberLiveReading(null, DigitPace.CALM) {
         state.value.measurement?.spectrum?.peakHz?.let { peakWords(formatHz(it, hz, khz)) }
     }
     val absent = peak.absent
@@ -450,22 +456,14 @@ private fun SpectrumCard(state: State<SoundLevelUiState>) {
     }
 }
 
-/** 柱子平滑地追着新的一组高度走（[glide]），不逐帧跳。每 20 ms 来一组，不重组，有柱子动了才重画这一块。 */
+/** 柱子升得快、落得慢地追着新的一组高度走（[GlidePace.SOUND]），不逐帧跳。每 20 ms 来一组，不重组，有柱子动了才重画这一块。 */
 @Composable
 private fun SpectrumBarsCanvas(state: State<SoundLevelUiState>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val accent = Category.SOUND.color.container
-    val instant = ToolboxTheme.motion.reduced
     val bands = SoundMath.SPECTRUM_BANDS
-    val bars = remember { BarMotion(bands) }
-    // 柱子的高度不是状态：有哪根动了它就变，画的时候读它
-    val moves = remember { mutableIntStateOf(0) }
+    val bars = rememberGlidingBars(bands, GlidePace.SOUND, { state.value.measurement?.spectrum }) { data, i -> data.heights[i] }
     val brush = remember { BarBrush() }
-    LaunchedEffect(state, instant) {
-        glide({ state.value.measurement?.spectrum }, instant) { spectrum, share ->
-            bars.approach(spectrum?.heights, share).also { moves.intValue = bars.moves }
-        }
-    }
     // 峰值在哪根，画的时候才读；组合里只看有没有
     val peak = rememberStructure(state) { state.value.measurement?.spectrum?.peakIndex ?: -1 }
     val hasPeak by rememberStructure(state) { (state.value.measurement?.spectrum?.peakIndex ?: -1) >= 0 }
@@ -473,7 +471,7 @@ private fun SpectrumBarsCanvas(state: State<SoundLevelUiState>, modifier: Modifi
     // 最后的峰值柱，深色淡出时还画在那里；只在绘制阶段读写，不是状态
     val lastPeak = remember { intArrayOf(-1) }
     LiveCanvas(modifier) {
-        moves.intValue
+        val heights = bars.read()
         if (peak.value >= 0) lastPeak[0] = peak.value
         val peakColor = lerp(accent, colors.ink, peakPresence.value)
         val gap = 4.dp.toPx()
@@ -481,7 +479,7 @@ private fun SpectrumBarsCanvas(state: State<SoundLevelUiState>, modifier: Modifi
         val minH = 4.dp.toPx()
         brush.corners(top = 4.dp.toPx(), bottom = 2.dp.toPx())
         for (i in 0 until bands) {
-            val h = (bars[i] * size.height).coerceIn(minH, size.height)
+            val h = (heights[i] * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
             brush.draw(this, x, size.height - h, x + w, size.height, if (i == lastPeak[0]) peakColor else accent)
         }

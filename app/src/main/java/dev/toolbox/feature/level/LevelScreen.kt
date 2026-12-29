@@ -44,6 +44,7 @@ import androidx.compose.ui.util.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
@@ -60,6 +61,8 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -252,6 +255,7 @@ private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: ()
     val turn = rememberEdgeTurn(frame.edge.takeIf { standing })
 
     val presence = rememberPresence(frame.present)
+    val arrival = rememberArrival(frame.present)
     // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
     val lastBubble = remember { arrayOf(BubblePose.Hidden) }
     val spread = remember { Path() }
@@ -266,7 +270,7 @@ private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: ()
             else -> R.string.level_status_not_level
         },
     )
-    val number = { state.value.upright?.let { LevelMath.formatMagnitude(it.roll) }.orEmpty() }
+    val number = rememberPacedText(DigitPace.MAIN) { state.value.upright?.let { LevelMath.formatMagnitude(it.roll) }.orEmpty() }
     val hasNumber = frame.edge != null
     val withNumber = hasNumber && frame.mode == LevelMode.UPRIGHT
     val stageText = stringResource(R.string.level_stage_description)
@@ -279,7 +283,9 @@ private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: ()
             // 气泡贴边冲过头时比仪表区大一点点，在边上切平
             bleed = 0.dp,
         ) {
-            val pose = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
+            // 从正中走到位
+            val part = arrival.value
+            val pose = (bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]).let { if (part == 1f) it else it.copy(x = it.x * part, y = it.y * part) }
             val filled = pour.value
             val dial = DialPose(pose, presence.value, ringScale.value, stand.value, turn.value)
             if (filled < 1f) drawDial(colors.ink, category.container, dial)

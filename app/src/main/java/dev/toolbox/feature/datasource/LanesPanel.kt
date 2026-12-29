@@ -31,6 +31,7 @@ import dev.toolbox.ui.components.SeriesPainter
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.drawLane
 import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -75,7 +76,7 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
                 )
                 LaneTrace(buffer, lane, minSpan, Modifier.weight(1f).height(44.dp), hole = category.color.container)
                 NumericText(
-                    { values().getOrNull(lane)?.let(DetailFormat::smart) ?: missing },
+                    rememberPacedText { values().getOrNull(lane)?.let(DetailFormat::smart) ?: missing },
                     Modifier
                         .width(96.dp)
                         .padding(start = 12.dp),

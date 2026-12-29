@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -74,7 +77,9 @@ data class BottomNavItem(val label: String, val icon: ImageVector)
  * - 大字体下每项随文字长高。只要有一项的文字放不下图标旁边，整条栏一起换成文字在图标下面（[IconLabel]、[NavLabelLayout]），
  *   不会出现中间一项竖排、两边横排。
  *
- * @param onSelect 点了某一项；点已选中的项也会回调（页面可以用来滚回顶部）。
+ * 选中的胶囊也能按住左右拖，松手才换页（[segmentDrag]）。
+ *
+ * @param onSelect 点了某一项，或者把胶囊拖到了另一项松手；点已选中的项也会回调（页面可以用来滚回顶部）。
  */
 @Composable
 fun BottomNavBar(
@@ -88,6 +93,8 @@ fun BottomNavBar(
     // 换了页签才振；点已选中的（页面用来滚回顶部）不振
     val selectionHaptic = rememberSelectionHaptic(selectedIndex, "BottomNavBar")
     val shape = ToolboxTheme.shapes.pill
+    val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     val indicator = rememberSegmentIndicator(selectedIndex, items.size)
     val spans = remember { SegmentSpans() }
     spans.ensureCount(items.size)
@@ -133,8 +140,20 @@ fun BottomNavBar(
                 val width = (placeable.width + spare).coerceIn(constraints.minWidth, constraints.maxWidth)
                 layout(width, placeable.height) { placeable.placeRelative(spare / 2, 0) }
             }
-            // 选中的深色胶囊在各项下面滑动（和分段切换同一套，只滑不拖），位置在绘制阶段读
+            // 选中的深色胶囊在各项下面滑动（和分段切换同一套），位置在绘制阶段读
             .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
+            .segmentDrag(
+                state = indicator,
+                spans = spans,
+                disabled = { emptySet() },
+                onHover = { haptics.perform(HapticKind.SELECTION, "BottomNavBar.drag") },
+                onSettle = { target, lastHover ->
+                    if (target != lastHover) haptics.perform(HapticKind.SELECTION, "BottomNavBar.drag")
+                    // 拖动已经振过了，换页时不再振一次
+                    selectionHaptic.forget()
+                    if (target != indicator.selected) currentOnSelect(target)
+                },
+            )
             .semantics { this.paneTitle = paneTitle }
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(NavItemGap),
@@ -176,6 +195,7 @@ private fun NavItem(
     // 图标和文字的颜色跟着选中块盖住这一项的比例变（滑过来时逐渐变白），在绘制阶段求值
     val fg = remember(indicator, index, colors.ink, colors.onInk) { indicator.contentColor(index, { colors.ink }, colors.onInk) }
     val painter = rememberVectorPainter(item.icon)
+    val still = remember(indicator, index) { { indicator.selected == index } }
     Box(
         modifier = modifier
             .heightIn(min = 56.dp)
@@ -186,7 +206,7 @@ private fun NavItem(
                 indication = null,
                 onClick = onClick,
             )
-            .pressScale(interaction)
+            .pressScale(interaction, still)
             // 整项的矩形，选中块按它走
             .onPlaced { spans.record(index, it) }
             .padding(horizontal = 6.dp, vertical = 6.dp),

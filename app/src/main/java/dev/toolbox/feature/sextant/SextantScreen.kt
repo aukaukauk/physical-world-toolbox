@@ -439,7 +439,7 @@ private fun SkyDiagram(state: State<SextantUiState>) {
     // 最后一次的仰角，没有读数以后虚线从它转回示意的角度；只在绘制阶段读写，不是状态
     val measured = remember { floatArrayOf(ILLUSTRATIVE_ANGLE) }
     // 第一条读数来时虚线从示意的角度转过去，之后直接跟着读数
-    val turn = animateFloatAsState(if (present) 1f else 0f, ToolboxTheme.motion.dialTurn(), label = "sextant-turn")
+    val turn = animateFloatAsState(if (present) 1f else 0f, ToolboxTheme.motion.arrive(), label = "sextant-turn")
     Spacer(
         Modifier
             .fillMaxWidth()

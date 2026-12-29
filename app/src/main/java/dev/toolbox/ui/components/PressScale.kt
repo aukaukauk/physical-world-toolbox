@@ -41,8 +41,14 @@ object PressScaleIndication : IndicationNodeFactory {
     override fun hashCode(): Int = System.identityHashCode(this)
 }
 
+/** 同 [PressScaleIndication]，但按下时 [still] 为 true 就不缩：能拖的选中块按住时是略微放大，上面的字不跟着缩。 */
+private data class PressScaleUnless(private val still: () -> Boolean) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = PressScaleNode(interactionSource, still)
+}
+
 private class PressScaleNode(
     private val interactionSource: InteractionSource,
+    private val still: () -> Boolean = { false },
 ) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
 
     private val scale = Animatable(1f)
@@ -52,7 +58,7 @@ private class PressScaleNode(
         coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
-                    is PressInteraction.Press -> animateTo(pressed = true)
+                    is PressInteraction.Press -> if (!still()) animateTo(pressed = true)
                     is PressInteraction.Release, is PressInteraction.Cancel -> animateTo(pressed = false)
                 }
             }
@@ -125,3 +131,7 @@ fun Modifier.pressable(
  */
 fun Modifier.pressScale(interactionSource: InteractionSource): Modifier =
     indication(interactionSource, PressScaleIndication)
+
+/** 同上，按下时 [still] 为 true 就不缩。[still] 要记住，不要每次组合新建。 */
+internal fun Modifier.pressScale(interactionSource: InteractionSource, still: () -> Boolean): Modifier =
+    indication(interactionSource, PressScaleUnless(still))
