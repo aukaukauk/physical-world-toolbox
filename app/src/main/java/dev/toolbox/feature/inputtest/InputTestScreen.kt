@@ -101,6 +101,7 @@ import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -549,8 +550,8 @@ private fun StickPlot(label: String, stick: () -> StickView?, modifier: Modifier
         )
         Text(label, style = typography.label, color = category.onContainerSecondary)
         // X、Y 各一行：一行写两个数时大字下半宽的栏放不下
-        NumericText({ xWords(x()) }, style = typography.numericLabel, color = colors.ink)
-        NumericText({ yWords(y()) }, style = typography.numericLabel, color = colors.ink)
+        NumericText(rememberPacedText { xWords(x()) }, style = typography.numericLabel, color = colors.ink)
+        NumericText(rememberPacedText { yWords(y()) }, style = typography.numericLabel, color = colors.ink)
     }
 }
 
@@ -914,7 +915,7 @@ private fun KeyChipView(chip: KeyChip) {
     )
 }
 
-/** 键值行：左边名字，右边数值右对齐（写法照 NFC 页的字段行）。[value] 变了只换右边的字。 */
+/** 键值行：左边名字，右边数值右对齐（写法照 NFC 页的字段行）。[value] 变了只换右边的字，一秒最多几次。 */
 @Composable
 private fun FieldRow(label: String, value: () -> String) {
     val colors = ToolboxTheme.colors
@@ -933,9 +934,9 @@ private fun FieldRow(label: String, value: () -> String) {
 
 @Composable
 private fun FieldValue(value: () -> String, modifier: Modifier) {
-    val text by rememberStructure(value) { value() }
+    val text = rememberPacedText(source = value)
     Text(
-        text,
+        text(),
         style = ToolboxTheme.typography.numericLabel,
         color = ToolboxTheme.colors.ink,
         textAlign = TextAlign.End,
