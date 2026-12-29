@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.map
  *   整屏从右侧滑入，下面那页错开四分之一，压暗的程度和上面一样。
  * - 每一页各走各的（`PageLayers.kt`）：展开到一半能返回，从当时的位置和速度掉头，走平常收回的曲线；
  *   上一页还在收回时能点开别的卡片，两边同时动。
- * - 首页底部的导航栏（[pageBar]）画在动着的页上面，打开时滑出屏幕，返回时升回来：被它压着的卡片收回时一直在它下面，不会最后一下才钻进去。
+ * - 首页底部的导航栏（[pageBar]）一直不动，页面从它上面盖过去。只有卡片被它压着时，页面的框里再叠一份，打开时淡掉、收回时淡出来：卡片收回时一直在它下面。
  * - 转场里每帧只改图层的位置、缩放、透明度和裁剪，不重新排版，不用模糊和阴影；停下以后没有任何开销。
  *   整页和卡片先各画成一张图再缩放（`PageLayer.kt`），被页面挡住的卡片不画。
  * - 返回只走系统的返回手势（和返回键）：系统显示它自己的返回提示，松手后才返回，页面照常收回卡片或横滑出去。
@@ -181,7 +181,7 @@ class PageTransitions {
     /** 登记过的卡片：页面 id → 键 → 卡片（后登记的在后面）。只在主线程读写。 */
     private val cards = HashMap<String, HashMap<String, ArrayList<PageCard>>>()
 
-    internal val layers = PageLayers(::card)
+    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, findCard = ::card)
     internal val canvases = PageCanvases()
 
     /** 各页底部的浮动栏：页面 id → 栏。由 [pageBar] 登记。 */

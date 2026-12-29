@@ -123,6 +123,9 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     internal var cardSmoothing = 0f
     internal var cardColor = Color.Transparent
 
+    /** 那张卡片被那一页的浮动栏压着，见 [PageBarFade]。 */
+    internal var underBar by mutableStateOf(false)
+
     /** 打开了多少毫秒，决定底色退到了哪里。不是正在打开的页（返回时重建的、恢复出来的）早就露出来了。 */
     internal var openMillis by mutableFloatStateOf(PageOpening.TOTAL_MILLIS.toFloat())
 
@@ -137,8 +140,9 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
 
     internal val moving: Boolean get() = goal != PageGoal.REST
 
-    internal fun wear(card: PageCard, rect: Rect) {
+    internal fun wear(card: PageCard, rect: Rect, bar: Rect?) {
         cardRect = rect
+        if (bar != null) underBar = bar.overlaps(rect)
         cardRadius = card.radius
         cardSmoothing = card.smoothing
         cardColor = card.color
@@ -152,6 +156,7 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
         cardRadius = other.cardRadius
         cardSmoothing = other.cardSmoothing
         cardColor = other.cardColor
+        underBar = other.underBar
     }
 
     /** 收回走了几成。 */
@@ -208,18 +213,16 @@ internal object PageOpening {
 }
 
 /**
- * 一页底部的浮动栏（首页的导航栏）在转场里收起多少。栏一直画在动着的页上面，跟着上面那页打开的程度走，不另外计时：
- * 打开时先往下滑出屏幕，返回时等页面缩小了再升回来，和页面同时到位。中途掉头、几页同时在动，都接得上。
+ * 一页底部的浮动栏（首页的导航栏）在转场里怎么让开。它一直在页里原样画着，动着的页从它上面盖过去；
+ * 只有从被它压住的卡片打开、往那里收回的页，最后要落到它下面：这时在那页的框里再叠一份栏，打开时淡掉，收回到末尾再淡出来。
+ * 栏本身不变透明，不然底下那排卡片会透上来闪一下。跟着那页打开的程度走，不另外计时，中途掉头也接得上。
  */
-internal object PageBarTuck {
-    /** 上面那页打开到这个程度时，栏刚好全部滑出屏幕。 */
-    const val GONE_AT = 0.5f
+internal object PageBarFade {
+    /** 那页打开到这个程度时，叠的那份刚好全部淡掉。 */
+    const val GONE_AT = 0.35f
 
-    /** 0 是在原位，1 是全部滑出去。越往外越慢，和页面一样不会突然起步、突然停下。 */
-    fun of(openness: Float): Float {
-        val left = 1f - (openness / GONE_AT).coerceIn(0f, 1f)
-        return 1f - left * left
-    }
+    /** 叠的那份的不透明度。 */
+    fun alpha(openness: Float): Float = 1f - (openness / GONE_AT).coerceIn(0f, 1f)
 }
 
 /**
@@ -230,7 +233,11 @@ internal object PageBarTuck {
  * - 离开的那页还没走完又打开别的：各走各的。又点了同一张卡片：新的一页接着离开的那页的位置和速度重新展开。
  */
 @Stable
-internal class PageLayers(private val findCard: (pageId: String, key: String) -> PageCard?) {
+internal class PageLayers(
+    /** 一页的浮动栏（连同阴影）占的地方，没有时为 null。 */
+    private val findBar: (pageId: String) -> Rect? = { null },
+    private val findCard: (pageId: String, key: String) -> PageCard?,
+) {
     private val _all = mutableStateListOf<PageLayer>()
     val all: List<PageLayer> get() = _all
 
@@ -261,13 +268,15 @@ internal class PageLayers(private val findCard: (pageId: String, key: String) ->
         for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
     }
 
-    fun hasMovingOn(pageId: String): Boolean = _all.any { it.moving && it.parentId == pageId }
+    /** 正有页从被 [pageId] 这一页的浮动栏压着的卡片展开、或往那里收回，见 [PageBarFade]。 */
+    fun hasUnderBar(pageId: String): Boolean =
+        _all.any { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.underBar }
 
-    /** [pageId] 这一页的浮动栏收起多少（[PageBarTuck]），按盖着它的页里打开得最多的算；没有页在它上面动时为 null，栏在原位照常画。 */
-    fun barTuck(pageId: String): Float? {
-        var open = -1f
-        forEachMovingOn(pageId) { open = maxOf(open, it.openness(root)) }
-        return if (open < 0f) null else PageBarTuck.of(open)
+    /** 叠在这样的页上的那份栏的不透明度，按打开得最多的那页算（几页共用一张图）。 */
+    fun barAlpha(pageId: String): Float {
+        var open = 0f
+        forEachMovingOn(pageId) { if (it.move == PageMove.CARD && it.underBar) open = maxOf(open, it.openness(root)) }
+        return PageBarFade.alpha(open)
     }
 
     /** 不画在别的页里面、直接画在屏幕上的：从停着的页上打开的，或者原来那页已经不在了。 */
@@ -299,7 +308,7 @@ internal class PageLayers(private val findCard: (pageId: String, key: String) ->
         val twin = key?.let { movingFrom(from.id, it) }
         if (card != null && rect != null) {
             layer.move = PageMove.CARD
-            layer.wear(card, rect)
+            layer.wear(card, rect, findBar(from.id))
         }
         if (twin != null && layer.move == PageMove.CARD) {
             layer.frame.takeOver(twin.frame)
@@ -345,9 +354,10 @@ internal class PageLayers(private val findCard: (pageId: String, key: String) ->
     /** 收回到哪里：卡片现在的位置；卡片不在了（滚走、被隐藏）就回打开时的位置。 */
     private fun restingPlace(layer: PageLayer): Rect {
         if (layer.move == PageMove.SLIDE) return aside
-        val card = layer.key?.let { key -> layer.parentId?.let { findCard(it, key) } }
+        val parent = layer.parentId ?: return layer.cardRect
+        val card = layer.key?.let { findCard(parent, it) }
         val rect = card?.bounds?.invoke()
-        if (card != null && rect != null) layer.wear(card, rect)
+        if (card != null && rect != null) layer.wear(card, rect, findBar(parent))
         return layer.cardRect
     }
 

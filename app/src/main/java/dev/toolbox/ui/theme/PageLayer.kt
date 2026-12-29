@@ -147,7 +147,6 @@ internal fun PageOverlay(transitions: PageTransitions) {
                     val layer = layers.all[i]
                     if (layer.moving && layers.isRoot(layer)) moving(transitions, layer)
                 }
-                for (bar in transitions.bars.values) bar.draw(this)
             },
     )
 }
@@ -177,6 +176,10 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
             if (cover < 1f) scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
             val veil = if (cover < 1f) cover else opacity
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
+            // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上
+            if (layer.underBar) {
+                translate(-frame.left, -frame.top) { layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this) }
+            }
         }
     }
 }
@@ -334,17 +337,17 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
     }
 }
 
-/** 一页底部的浮动栏，在转场里由 [PageOverlay] 最后画。 */
-internal class PageBar(val draw: DrawScope.() -> Unit)
+/** 一页底部的浮动栏：占的地方（页面坐标，连同阴影），和转场里叠在页上面的那份的画法。 */
+internal class PageBar(val bounds: () -> Rect?, val draw: DrawScope.() -> Unit)
 
-/** 浮动栏的阴影在边界外面占的地方，录成图时留出来，不会被裁掉。 */
+/** 浮动栏的阴影在边界外面占的地方：压着的卡片按它算，录成图时也留出来，不会被裁掉。 */
 private val BarHaloRoom = 32.dp
 
 /**
- * 贴着屏幕底边的浮动栏（首页的导航栏）用：有页面从这一页打开、往这一页收回时，栏画在那些页的上面，
- * 随它们打开的程度滑出屏幕、再升回来（[PageBarTuck]）。平时在原位照常画，没有开销；点击的位置一直不变。
+ * 贴着屏幕底边的浮动栏（首页的导航栏）用：从被它压着的卡片打开页面、往那里收回时，在那页的框里再叠一份栏，
+ * 淡出、淡入（[PageBarFade]），收回的最后一帧不会突然盖到卡片上。栏自己一直在原位照常画，别的时候没有开销。
  *
- * 放在修饰符链的最前面，外边距和手势条的留白也要包在里面：滑出去的距离按它的高度算。一页只能有一条。
+ * 放在修饰符链的最前面，外边距和手势条的留白也包在里面。一页只能有一条。
  */
 fun Modifier.pageBar(): Modifier = this then PageBarElement
 
@@ -363,7 +366,7 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
     private var pageId: String? = null
     private var coordinates: LayoutCoordinates? = null
     private var picture: GraphicsLayer? = null
-    private val bar = PageBar { drawTucked() }
+    private val bar = PageBar(::bounds) { drawAbove() }
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
         this.coordinates = coordinates
@@ -386,34 +389,38 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
         picture = null
     }
 
+    private fun bounds(): Rect? {
+        val page = transitions?.canvases?.get(pageId ?: return null)?.coordinates?.takeIf { it.isAttached } ?: return null
+        val own = coordinates?.takeIf { it.isAttached } ?: return null
+        val room = haloRoom()
+        return page.localBoundingBoxOf(own, clipBounds = false).let { Rect(it.left - room, it.top - room, it.right + room, it.bottom) }
+    }
+
+    private fun haloRoom(): Float = with(requireDensity()) { ceil(BarHaloRoom.toPx()) }
+
     override fun ContentDrawScope.draw() {
-        val lifted = pageId?.let { id -> transitions?.layers?.hasMovingOn(id) } == true
-        if (!lifted) {
+        drawContent()
+        if (pageId?.let { transitions?.layers?.hasUnderBar(it) } != true) {
             release()
-            drawContent()
             return
         }
-        // 录成一张图，每帧只挪这张图：阴影是模糊画出来的，不能每帧重画
+        // 叠的那份录成一张图，每帧只改它的不透明度：阴影是模糊画出来的，不能每帧重画
         val target = picture ?: requireGraphicsContext().createGraphicsLayer().also {
             it.compositingStrategy = CompositingStrategy.Offscreen
             picture = it
         }
-        val room = ceil(BarHaloRoom.toPx())
+        val room = haloRoom()
         target.record(IntSize(ceil(size.width + 2 * room).toInt(), ceil(size.height + room).toInt())) {
             translate(room, room) { this@draw.drawContent() }
         }
     }
 
-    private fun DrawScope.drawTucked() {
-        val page = pageId ?: return
-        val shared = transitions ?: return
-        val tuck = shared.layers.barTuck(page) ?: return
+    private fun DrawScope.drawAbove() {
+        val alpha = transitions?.layers?.barAlpha(pageId ?: return) ?: return
         val target = picture ?: return
-        val surface = shared.canvases[page].coordinates?.takeIf { it.isAttached } ?: return
-        val own = coordinates?.takeIf { it.isAttached } ?: return
-        if (tuck >= 1f) return
-        val place = surface.localBoundingBoxOf(own, clipBounds = false)
-        val room = ceil(BarHaloRoom.toPx())
-        translate(place.left - room, place.top - room + tuck * (place.height + room)) { drawLayer(target) }
+        val place = bounds() ?: return
+        if (alpha <= 0f) return
+        target.alpha = alpha
+        translate(place.left, place.top) { drawLayer(target) }
     }
 }
