@@ -11,13 +11,10 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -53,14 +50,9 @@ class AttitudeViewModel(sources: DataSources) : ViewModel() {
     private val steadyRoll = DisplayHysteresis(TENTH_DEGREE)
     private val steadyHeading = DisplayHysteresis(ONE_DEGREE, period = 360f)
 
-    // 一次订阅（60 Hz）、一个平滑器：地平线和文字共用同一份平滑结果。锁定期间两样都停着，用不到读数，传感器先关掉；
-    // 解锁后重新打开，头一条到之前写的还是锁定时的
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val samples = controls.map { it.heldState != null }
-        .distinctUntilChanged()
-        .flatMapLatest { held ->
-            if (held) emptyFlow() else (source?.readings ?: emptyFlow()).smoothPerFrame({ AttitudeSmoother() })
-        }
+    // 一次订阅（60 Hz）、一个平滑器：地平线和文字共用同一份平滑结果
+    private val samples = (source?.readings ?: emptyFlow())
+        .smoothPerFrame({ AttitudeSmoother() })
         .shareInScreen(viewModelScope)
 
     /** 地平线的轨迹：界面在每个显示帧上求值，在绘制阶段读。放着不动时不再发（[visibleMotion]），界面也就不重画。 */

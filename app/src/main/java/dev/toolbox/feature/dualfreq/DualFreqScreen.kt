@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -714,7 +715,8 @@ private fun TecTile(iono: TecSnapshot) {
 @Composable
 private fun SatellitesCard(iono: TecSnapshot) {
     val description = stringResource(R.string.dualfreq_sats_description)
-    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
+    // 滑到一半的行伸到卡片外面的那截裁掉
+    Column(Modifier.whiteTile().clipToBounds().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
         val rowMotion = rememberRowMotion()
         // 按仰角排序，仰角慢慢变时偶尔两行换位：滑到新位置，不闪
         LookaheadScope {

@@ -22,18 +22,13 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -122,14 +117,12 @@ class CompassViewModel(
         /** 已算出的磁偏角；本次打开期间一直有效。 */
         val declination: Float? = null,
         val notice: CompassNotice? = null,
-        val held: Held? = null,
+        val heldState: CompassUiState? = null,
+        val heldDial: Trajectory<Float?>? = null,
     ) {
         /** 真北已生效：选中了真北，且有磁偏角。 */
         val appliedDeclination: Float? get() = if (trueNorthSelected) declination else null
     }
-
-    /** 锁定那一刻的样子：文字、表盘，和当时的平滑结果（解锁后接着用，见 [smoothed]）。 */
-    private class Held(val state: CompassUiState, val dial: Trajectory<Float?>, val sample: CompassSmoothed?)
 
     private val controls = MutableStateFlow(Controls())
 
@@ -146,33 +139,13 @@ class CompassViewModel(
         }
     }
 
-    /**
-     * 平滑后的读数。锁定期间文字和表盘都停着，用不到读数，传感器先关掉，解锁时再打开。
-     * 重新打开以后磁场和方向谁先到不一定，还没到的接着写锁定时的（见 [CompassSmoother]），画面不闪空。
-     */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private fun smoothed(): Flow<SmoothedFrame<CompassSmoothed>> = flow {
-        val fromVectors = headingSource == HeadingSource.ACCEL_MAGNETOMETER
-        var before: CompassSmoothed? = null
-        emitAll(
-            controls.map { it.held }.distinctUntilChanged().flatMapLatest { held ->
-                if (held != null) {
-                    before = held.sample
-                    emptyFlow()
-                } else {
-                    val last = before
-                    inputs().smoothPerFrame({ CompassSmoother(fromVectors, last) })
-                }
-            },
-        )
-    }
-
     // 方向角（360° 周期）和磁场强度各过一个 One Euro（Smoothing.HEADING / MAGNETIC_FIELD）。每条读数都进滤波器
     // （在传感器线程上），之后每秒最多发 60 次；「变了才报」或读数停下来时也接着发，直到停稳，表盘和文字不会停在半路。
     private val samples = if (headingSource == HeadingSource.NONE || magnetometer == null) {
         emptyFlow()
     } else {
-        smoothed()
+        val fromVectors = headingSource == HeadingSource.ACCEL_MAGNETOMETER
+        inputs().smoothPerFrame({ CompassSmoother(fromVectors) })
     }.shareInScreen(viewModelScope)
 
     /** 文字最后一位的回差（方向角 1°、磁场 0.1 µT）。只在文字那一路（单个收集者）里用。 */
@@ -187,7 +160,7 @@ class CompassViewModel(
      * 每秒最多换 60 次，界面在每个显示帧上求值、在绘制阶段读。放着不动时不再发（[visibleMotion]），界面也就不重画。
      */
     val dialHeading: StateFlow<Trajectory<Float?>> =
-        combine(samples, controls) { s, c -> SmoothedFrame(c.held?.dial ?: s.state.map { v -> v.heading }, s.nanos) }
+        combine(samples, controls) { s, c -> SmoothedFrame(c.heldDial ?: s.state.map { v -> v.heading }, s.nanos) }
             .visibleMotion(CompassMath::pixelsBetween)
             .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(null))
 
@@ -197,7 +170,7 @@ class CompassViewModel(
             samples.map<SmoothedFrame<CompassSmoothed>, SmoothedFrame<CompassSmoothed>?> { it }.onStart { emit(null) },
             controls,
         ) { s, c ->
-            c.held?.state?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)
+            c.heldState?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)
         }.stateInScreenWhenChanged(viewModelScope, baseState)
 
     private var locateJob: Job? = null
@@ -205,12 +178,11 @@ class CompassViewModel(
 
     fun toggleHold() {
         controls.update { c ->
-            if (c.held != null) {
-                c.copy(held = null)
+            if (c.heldState != null) {
+                c.copy(heldState = null, heldDial = null)
             } else {
                 val frozen = Trajectory.constant(dialHeading.value.at(System.nanoTime()))
-                val sample = samples.replayCache.lastOrNull()?.let { it.state.frozenAt(it.nanos) }
-                c.copy(held = Held(state.value.copy(held = true), frozen, sample))
+                c.copy(heldState = state.value.copy(held = true), heldDial = frozen)
             }
         }
     }
@@ -227,7 +199,7 @@ class CompassViewModel(
         trueNorthPending = false
         options.put(OptionKey.TRUE_NORTH, false)
         locateJob?.cancel()
-        controls.update { it.copy(trueNorthSelected = false, notice = null, held = null) }
+        controls.update { it.copy(trueNorthSelected = false, notice = null, heldState = null, heldDial = null) }
     }
 
     /** 权限已到位：切到真北。第一次需要先拿一次大致位置算磁偏角。 */
@@ -236,11 +208,11 @@ class CompassViewModel(
         options.put(OptionKey.TRUE_NORTH, true)
         val c = controls.value
         if (c.declination != null) {
-            controls.update { it.copy(trueNorthSelected = true, notice = null, held = null) }
+            controls.update { it.copy(trueNorthSelected = true, notice = null, heldState = null, heldDial = null) }
             return
         }
         if (locateJob?.isActive == true) return
-        controls.update { it.copy(trueNorthSelected = true, notice = CompassNotice.LOCATING, held = null) }
+        controls.update { it.copy(trueNorthSelected = true, notice = CompassNotice.LOCATING, heldState = null, heldDial = null) }
         locateJob = viewModelScope.launch {
             // 退到后台时数据源立即注销这次请求，回到前台后重新定位（提示仍是「正在获取大致位置」）
             val fix = sources.location.currentApproximate()

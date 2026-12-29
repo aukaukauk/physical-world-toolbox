@@ -53,7 +53,6 @@ import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.MIN_FRAME_INTERVAL_NANOS
 import dev.toolbox.core.source.NO_FRAME
-import dev.toolbox.core.source.minFrameIntervalNanos
 import kotlinx.coroutines.flow.collectLatest
 
 /*
@@ -410,8 +409,8 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
 }
 
 /**
- * 同 [rememberLoopProgress]，给一个小点明暗这类一帧只差一点点的循环用。页面上有曲线在滚时和它同一拍，不为小点多画一帧；
- * 别的都没动时一秒约 [COARSE_LOOP_HZ] 次，不用为一个小点让整个屏幕每秒画 60 次。
+ * 同 [rememberLoopProgress]，给一个小点明暗这类一帧只差一点点的循环用：和曲线、读数同一个拍子，一秒最多 60 次，
+ * 不为小点在它们中间多画一帧。
  */
 @Composable
 fun rememberCoarseLoopProgress(periodMillis: Int): State<Float>? {
@@ -419,17 +418,14 @@ fun rememberCoarseLoopProgress(periodMillis: Int): State<Float>? {
     val progress = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(periodMillis) {
         val start = withInfiniteAnimationFrameNanos { it }
-        val alone = minFrameIntervalNanos(COARSE_LOOP_HZ)
         var frame = NO_FRAME
         while (true) {
-            frame = DisplayFrameClock.follow(frame, if (DisplayFrameClock.isDriven()) MIN_FRAME_INTERVAL_NANOS else alone)
+            frame = DisplayFrameClock.follow(frame, MIN_FRAME_INTERVAL_NANOS)
             progress.floatValue = ((frame - start).coerceAtLeast(0L) / 1_000_000L % periodMillis) / periodMillis.toFloat()
         }
     }
     return progress
 }
-
-private const val COARSE_LOOP_HZ = 30
 
 /**
  * 平滑读数的图形位置：在每个显示帧的帧时间上求 [trajectory] 的值（见 `core.measure.Trajectory`）。

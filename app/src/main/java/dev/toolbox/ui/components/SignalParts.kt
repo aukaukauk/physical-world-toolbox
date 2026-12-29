@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -144,7 +145,8 @@ fun SlidingSignalList(slides: Boolean, modifier: Modifier = Modifier, content: @
     }
     Layout(
         content = { list.content() },
-        modifier = modifier.whiteTile().padding(vertical = 8.dp).onPlaced { list.place.at = it },
+        // 滑到一半的行伸到卡片外面的那截裁掉。按矩形裁就够，不用描圆角
+        modifier = modifier.whiteTile().clipToBounds().padding(vertical = 8.dp).onPlaced { list.place.at = it },
         measurePolicy = SlidingListPolicy,
     )
 }

@@ -46,6 +46,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -123,6 +124,8 @@ fun ControlCard(
             .fillMaxWidth()
             .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
+            // 里面的行滑上来补位、换成矮一点的内容时，伸到卡片外面的那截裁掉。按矩形裁就够，不用描圆角
+            .clipToBounds()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

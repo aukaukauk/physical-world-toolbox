@@ -51,14 +51,6 @@ class LaserTracker {
         else -> LaserSignal.WAITING
     }
 
-    /**
-     * [since] 时重新打开了传感器，到 [nanos] 还在等第一条可信的读数。和 [signal] 一样最多等 [TofValues.HOLD_NANOS]，
-     * 再久就算测不到了。
-     */
-    @Synchronized
-    fun awaitingAfter(since: Long, nanos: Long): Boolean =
-        lastReliableNanos.let { it == null || it < since } && nanos - since <= TofValues.HOLD_NANOS
-
     @Synchronized
     fun resetShortest() {
         shortest = null

@@ -2,7 +2,6 @@ package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.catalog.TofSample
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,24 +85,6 @@ class LaserTrackerTest {
         now += 37_000_000L
         assertNull(tracker.accept(null, now))
         assertEquals(LaserSignal.LOST, tracker.signal(now))
-    }
-
-    @Test
-    fun reopenedSensorWaitsForAReliableReading() {
-        feed(500f)
-        val reopened = now + 10_000_000_000L
-        now = reopened
-        assertTrue("锁定前的读数不算", tracker.awaitingAfter(reopened, now))
-        feed(480f, sigma = 9f)
-        assertTrue("不可信的不算", tracker.awaitingAfter(reopened, now))
-        feed(500f)
-        assertFalse(tracker.awaitingAfter(reopened, now))
-    }
-
-    @Test
-    fun reopenedSensorIsNotWaitedForForever() {
-        assertTrue(tracker.awaitingAfter(now, now + 400_000_000L))
-        assertFalse(tracker.awaitingAfter(now, now + 600_000_000L))
     }
 
     @Test

@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -346,6 +347,8 @@ private fun HeaderCard(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.card, ToolboxTheme.shapes.panel)
+            // 小按钮和输入框互换时卡片还没变到位，伸到外面的那截裁掉
+            .clipToBounds()
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
