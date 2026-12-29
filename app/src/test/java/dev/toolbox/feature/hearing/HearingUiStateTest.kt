@@ -12,15 +12,25 @@ import org.junit.Test
 
 class HearingUiStateTest {
 
-    /** 一个能听到 [limitHz] 及以下的人把这只耳朵答完。 */
+    /** 一个能听到 [limitHz] 及以下的人把这只耳朵答完；听不见的题一错一对轮着来。 */
     private fun HearingSession.answerUntilNextEar(limitHz: Int): HearingSession {
         var s = this
         val ear = s.ear
-        while (s.testing && s.ear == ear) s = s.answer(s.probeHz!! <= limitHz)
+        var lucky = true
+        while (s.testing && s.ear == ear) {
+            val heard = s.probeHz!! <= limitHz
+            if (!heard) lucky = !lucky
+            s = s.answer(heard || lucky)
+        }
         return s
     }
 
-    private fun limit(low: Int, ceiling: Boolean = false) = HearingOutcome.Limit(low, low + 500, ceiling)
+    private fun limit(hz: Int) = HearingOutcome.Limit(hz)
+
+    private fun assertNear(expected: Int, outcome: HearingOutcome?) {
+        val hz = (outcome as HearingOutcome.Limit).hz
+        assertTrue("$hz 离 $expected 太远", kotlin.math.abs(hz - expected) <= 600)
+    }
 
     private fun done(
         left: HearingOutcome? = null,
@@ -54,23 +64,9 @@ class HearingUiStateTest {
             outputActive = true,
         )
         assertEquals(setOf(0, 1), s.disabledPlans)
-        assertFalse(s.canLevelDown)
-        assertFalse(s.canLevelUp)
-        assertEquals(HearingPrimary.HEARD, s.primary)
-        assertEquals(HearingSecondary.NOT_HEARD, s.secondary)
+        assertEquals(HearingPrimary.FIRST, s.primary)
+        assertEquals(HearingSecondary.SECOND, s.secondary)
         assertEquals("8.0", s.heroValue)
-    }
-
-    @Test
-    fun `level steps stay between minus 36 and minus 12 dB`() {
-        assertEquals(-21, HearingUiState.stepLevel(-24, up = true))
-        assertEquals(-12, HearingUiState.stepLevel(-12, up = true))
-        assertEquals(-12, HearingUiState.stepLevel(-15, up = true))
-        assertEquals(-36, HearingUiState.stepLevel(-36, up = false))
-        val top = HearingUiState(levelDb = -12)
-        assertFalse(top.canLevelUp)
-        assertTrue(top.canLevelDown)
-        assertFalse(HearingUiState(levelDb = -36).canLevelDown)
     }
 
     @Test
@@ -93,7 +89,7 @@ class HearingUiStateTest {
     fun `done shows the better ear`() {
         val s = HearingUiState(session = done(left = limit(16_000), right = limit(15_500)))
         assertEquals("16.0", s.heroValue)
-        assertEquals(HearingLine.Ears(limit(16_000), limit(15_500)), s.line)
+        assertEquals(Ear.LEFT, s.shownEar)
         assertFalse(s.spreadWarning)
     }
 
@@ -157,35 +153,24 @@ class HearingUiStateTest {
         assertEquals(HearingPlan.BOTH, testing.resultPlan)
     }
 
-    // ── 连点 ──
-
-    @Test
-    fun `answers within the tone switch are ignored`() {
-        // 收掉包络 + 中间静音 + 再升上来
-        assertEquals(250L, HearingSession.ANSWER_GUARD_MS)
-        assertFalse(HearingSession.tooSoon(null, 0L))
-        assertTrue(HearingSession.tooSoon(10_000L, 10_000L))
-        assertTrue(HearingSession.tooSoon(10_000L, 10_249L))
-        assertFalse(HearingSession.tooSoon(10_000L, 10_250L))
-    }
-
     @Test
     fun `nothing above 8 kHz`() {
         val both = HearingUiState(session = done(both = HearingOutcome.BelowFloor))
-        assertEquals(HearingLine.BelowFloor, both.line)
+        assertTrue(both.belowFloor)
         assertNull(both.heroValue)
         val ears = HearingUiState(session = done(left = HearingOutcome.BelowFloor, right = HearingOutcome.BelowFloor))
-        assertEquals(HearingLine.BelowFloor, ears.line)
+        assertTrue(ears.belowFloor)
         val oneEar = HearingUiState(session = done(left = HearingOutcome.BelowFloor, right = limit(12_000)))
         assertEquals("12.0", oneEar.heroValue)
-        assertEquals(HearingLine.Ears(HearingOutcome.BelowFloor, limit(12_000)), oneEar.line)
+        assertEquals(Ear.RIGHT, oneEar.shownEar)
+        assertFalse(oneEar.belowFloor)
     }
 
     @Test
     fun `reaching the ceiling adds the distortion note`() {
-        val s = HearingUiState(session = done(both = HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true)))
+        val s = HearingUiState(session = done(both = HearingOutcome.Limit(20_000, reachedCeiling = true)))
         assertTrue(s.ceilingNote)
-        assertEquals("≥ 19.75", s.heroValue)
+        assertEquals("≥ 20.0", s.heroValue)
         assertFalse(HearingUiState(session = done(both = limit(15_000))).ceilingNote)
     }
 
@@ -199,26 +184,38 @@ class HearingUiStateTest {
         s = s.answerUntilNextEar(15_600)
         assertEquals(Ear.RIGHT, s.ear)
         assertEquals(8_000, s.probeHz)
-        assertEquals(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false), s.left)
+        assertNear(15_600, s.left)
+        assertEquals(s.left, s.leftSearch?.outcome)
         assertTrue(s.testing)
         s = s.answerUntilNextEar(12_100)
         assertEquals(HearingPhase.DONE, s.phase)
         assertNull(s.ear)
         assertNull(s.probeHz)
-        val right = s.right as HearingOutcome.Limit
-        assertTrue("$right", right.lowHz <= 12_100 && 12_100 < right.highHz)
-        assertFalse(right.reachedCeiling)
+        assertNear(12_100, s.right)
+        // 图和主读数说的是同一只耳朵
+        val ui = HearingUiState(session = s)
+        assertEquals(Ear.LEFT, ui.shownEar)
+        assertSame(s.leftSearch, ui.shownSearch)
     }
 
     @Test
     fun `both ears test once`() {
         var s = HearingSession().start(HearingPlan.BOTH, null)
         assertEquals(Ear.BOTH, s.ear)
-        s = s.answer(false)
+        s = s.answerUntilNextEar(5_000)
         assertEquals(HearingPhase.DONE, s.phase)
         assertEquals(HearingOutcome.BelowFloor, s.both)
-        assertEquals(1, s.search?.asked)
+        val ui = HearingUiState(session = s)
+        assertNull(ui.shownEar)
+        assertSame(s.search, ui.shownSearch)
         assertSame(s, s.answer(true))
+    }
+
+    @Test
+    fun `a double tap on the last answer does not start over`() {
+        assertFalse(HearingSession.tooSoon(null, 0L))
+        assertTrue(HearingSession.tooSoon(10_000L, 10_000L + HearingSession.ANSWER_GUARD_MS - 1))
+        assertFalse(HearingSession.tooSoon(10_000L, 10_000L + HearingSession.ANSWER_GUARD_MS))
     }
 
     @Test
@@ -259,7 +256,7 @@ class HearingUiStateTest {
 
     @Test
     fun `separate ears turn into both ears once the sound turns out to come from the speaker`() {
-        // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳同时，从 8 kHz 重新问
+        // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳同时，从 8 kHz 重新出题
         val s = HearingSession().start(HearingPlan.SEPARATE, null).answer(true)
         for (route in listOf(OutputRoute.SPEAKER, OutputRoute.EARPIECE)) {
             val (next, stop) = s.onOutput(AudioOutputState.Playing(route))
@@ -274,7 +271,7 @@ class HearingUiStateTest {
             assertEquals(HearingPhase.DONE, finished.phase)
             assertNull(finished.left)
             assertNull(finished.right)
-            assertEquals(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false), finished.both)
+            assertNear(15_600, finished.both)
             val ui = HearingUiState(session = finished, plan = HearingPlan.SEPARATE, route = OutputRoute.BLUETOOTH)
             assertEquals(HearingPlan.BOTH, ui.resultPlan)
         }
@@ -282,7 +279,7 @@ class HearingUiStateTest {
         val (wired, _) = s.onOutput(AudioOutputState.Playing(OutputRoute.WIRED))
         assertEquals(HearingPlan.SEPARATE, wired.plan)
         assertEquals(Ear.LEFT, wired.ear)
-        assertEquals(1, wired.search?.asked)
+        assertEquals(1, wired.search?.answers?.size)
     }
 
     @Test
@@ -343,9 +340,4 @@ class HearingUiStateTest {
         assertNull(s.interruption)
     }
 
-    @Test
-    fun `output device stays blank until the system answers`() {
-        assertNull(HearingUiState(routeKnown = false).shownRoute)
-        assertEquals(OutputRoute.WIRED, HearingUiState(route = OutputRoute.WIRED).shownRoute)
-    }
 }

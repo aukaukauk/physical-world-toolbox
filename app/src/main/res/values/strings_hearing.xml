@@ -10,8 +10,12 @@
 
     <string name="hearing_unit">kHz</string>
     <string name="hearing_unit_ear">%1$s · %2$s</string>
-    <string name="hearing_hero_testing_description">正在放 %1$s 千赫</string>
+    <string name="hearing_hero_testing_description">正在测试 %1$s 千赫</string>
     <string name="hearing_hero_done_description">最高听到 %1$s 千赫</string>
+
+    <string name="hearing_axis">%1$d&#160;k</string>
+    <string name="hearing_chart_empty">答题记录，尚未开始</string>
+    <string name="hearing_chart_description">已答 %1$d 题，答对 %2$d 题</string>
 
     <string name="hearing_line_below">未听到 8&#160;kHz，请检查音量和耳机后重&#8288;测。</string>
     <string name="hearing_line_spread">两耳差异较大。如平时也有一侧听不清，建议进行专业听力检&#8288;查。</string>
@@ -20,7 +24,6 @@
 
     <string name="hearing_khz">%1$s&#160;kHz</string>
     <string name="hearing_below_floor">&lt;&#160;8.0&#160;kHz</string>
-    <string name="hearing_asked_count">%1$d&#160;次</string>
 
     <string name="hearing_plan_title">测试方法</string>
     <string-array name="hearing_plans">
@@ -29,23 +32,15 @@
     </string-array>
 
     <string name="hearing_level_title">音量</string>
-    <string name="hearing_level_lower">降低音量</string>
-    <string name="hearing_level_higher">提高音量</string>
-
-    <string name="hearing_card_left">左耳</string>
-    <string name="hearing_card_right">右耳</string>
-    <string name="hearing_card_both">双耳</string>
-    <string name="hearing_card_asked">测试次数</string>
-    <string name="hearing_card_output">输出</string>
 
     <string name="hearing_start">开始测试</string>
-    <string name="hearing_heard">听得见</string>
-    <string name="hearing_not_heard">听不见</string>
+    <string name="hearing_first">第一段</string>
+    <string name="hearing_second">第二段</string>
     <string name="hearing_retry">重新测试</string>
     <string name="hearing_preview">试听 1&#160;kHz</string>
     <string name="hearing_stop_preview">停止试听</string>
 
     <string name="hearing_info_what">测试在当前耳机和音量下能听到的最高频&#8288;率。</string>
-    <string name="hearing_info_principle">从 8&#160;kHz 起播放断续的纯音，根据回答逐步缩小范围，最高至 20&#160;kHz。听力上限通常随年龄增长而下降。结果受耳机影响，不能代替医学听力检&#8288;查。</string>
-    <string name="hearing_info_usage">佩戴有线耳机，将试听音调到刚好听清，测试中不要改变音量。听不见时不要调高音量，以免损伤听力。扬声器和蓝牙耳机的高频较弱，结果可能偏&#8288;低。</string>
+    <string name="hearing_info_principle">每题分两段，仅一段有高频音，频率在 8–20&#160;kHz 之间。根据各题对错推算听力上限，已计入猜对的可能。听力上限通常随年龄增长而下降。结果受耳机影响，不能代替医学听力检&#8288;查。</string>
+    <string name="hearing_info_usage">佩戴有线耳机，将试听音调到刚好听清。听完两段后，选择有声音的一段；听不出时任选一段，不要调高音量，以免损伤听力。每只耳朵约需一分钟，图中实心点为答对，空心点为答错。扬声器和蓝牙耳机的高频较弱，结果可能偏&#8288;低。</string>
 </resources>

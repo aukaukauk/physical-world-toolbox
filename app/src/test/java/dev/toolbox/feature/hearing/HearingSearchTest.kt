@@ -1,119 +1,117 @@
 package dev.toolbox.feature.hearing
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.random.Random
 
 class HearingSearchTest {
 
-    /** 一个能听到 [limitHz] 及以下的人从头答到尾；返回依次放过的频率和最后的状态。 */
-    private fun simulate(limitHz: Int): Pair<List<Int>, HearingSearch> {
+    /** 一个上限为 [limitHz] 的人答到结束：听得见基本答对，听不见一半靠蒙。 */
+    private fun simulate(limitHz: Int, random: Random): HearingSearch {
         var s = HearingSearch()
-        val probes = mutableListOf<Int>()
-        while (!s.finished) {
-            probes += s.probeHz
-            s = s.answer(s.probeHz <= limitHz)
-        }
-        return probes to s
+        while (!s.finished) s = s.answer(random.nextDouble() < HearingEstimate.chanceCorrect(s.probeHz, limitHz))
+        return s
     }
 
     @Test
-    fun `not hearing 8 kHz ends right away below the floor`() {
-        val s = HearingSearch().answer(false)
+    fun `starts at 8 kHz and climbs while the answers are right`() {
+        var s = HearingSearch()
+        assertEquals(8_000, s.probeHz)
+        repeat(4) {
+            val next = s.answer(true)
+            assertTrue("${next.probeHz}", next.probeHz > s.probeHz)
+            s = next
+        }
+    }
+
+    @Test
+    fun `a wrong answer lowers the next question`() {
+        var s = HearingSearch()
+        repeat(4) { s = s.answer(true) }
+        assertTrue(s.answer(false).probeHz < s.probeHz)
+    }
+
+    @Test
+    fun `always right ends at the ceiling`() {
+        var s = HearingSearch()
+        while (!s.finished) s = s.answer(true)
+        assertEquals(HearingOutcome.Limit(20_000, reachedCeiling = true), s.outcome)
+    }
+
+    @Test
+    fun `always wrong ends below the floor`() {
+        var s = HearingSearch()
+        while (!s.finished) s = s.answer(false)
         assertEquals(HearingOutcome.BelowFloor, s.outcome)
-        assertEquals(1, s.asked)
     }
 
     @Test
-    fun `hearing everything walks up to the ceiling`() {
-        val (probes, s) = simulate(Int.MAX_VALUE)
-        assertEquals(listOf(8_000, 14_000, 17_000, 18_500, 19_250, 19_750), probes)
-        assertEquals(HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true), s.outcome)
+    fun `questions stay on the grid and in range and the test ends in time`() {
+        val random = Random(1)
+        repeat(300) {
+            var s = HearingSearch()
+            while (!s.finished) {
+                assertTrue("${s.probeHz}", s.probeHz in 8_000..20_000 && s.probeHz % HearingEstimate.STEP_HZ == 0)
+                s = s.answer(random.nextBoolean())
+            }
+            assertTrue("${s.answers.size}", s.answers.size in HearingSearch.MIN_QUESTIONS..HearingSearch.MAX_QUESTIONS)
+        }
     }
 
     @Test
-    fun `a listener topping out at 15600 Hz`() {
-        val (probes, s) = simulate(15_600)
-        assertEquals(listOf(8_000, 14_000, 17_000, 15_500, 16_250, 16_000), probes)
-        assertEquals(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false), s.outcome)
-    }
-
-    @Test
-    fun `every answer sequence stays on the grid inside the bracket and ends within six questions`() {
-        var leaves = 0
-        fun walk(s: HearingSearch) {
-            if (s.finished) {
-                leaves++
-                assertTrue("问了 ${s.asked} 次", s.asked <= HearingSearch.MAX_QUESTIONS)
-                val outcome = s.outcome
-                if (outcome is HearingOutcome.Limit) {
-                    val span = outcome.highHz - outcome.lowHz
-                    assertTrue("结束时区间 $span", span == 250 || span == 500)
+    fun `guessing does not push the result far off`() {
+        val random = Random(7)
+        for (limit in listOf(9_000, 12_000, 15_300, 17_800, 19_000)) {
+            val errors = List(300) {
+                when (val o = simulate(limit, random).outcome!!) {
+                    HearingOutcome.BelowFloor -> limit - 7_500
+                    is HearingOutcome.Limit -> abs(o.hz - limit)
                 }
-                return
-            }
-            val low = s.lowHz
-            val high = s.highHz
-            assertEquals(0, s.probeHz % HearingSearch.GRID_HZ)
-            if (low == null || high == null) {
-                assertEquals(HearingSearch.FLOOR_HZ, s.probeHz)
-            } else {
-                assertTrue("${s.probeHz} 不在 $low..$high 之间", s.probeHz > low && s.probeHz < high)
-            }
-            walk(s.answer(true))
-            walk(s.answer(false))
+            }.sorted()
+            assertTrue("$limit 的中位误差 ${errors[150]}", errors[150] <= 300)
+            assertTrue("$limit 的九成误差 ${errors[270]}", errors[270] <= 1_000)
         }
-        walk(HearingSearch())
-        assertTrue("一共 $leaves 种", leaves in 20..100)
     }
 
     @Test
-    fun `simulated limits from 8 to 20 kHz land inside the reported bracket`() {
-        for (limit in 8_000..20_000 step 50) {
-            val (_, s) = simulate(limit)
-            val outcome = s.outcome as HearingOutcome.Limit
-            if (outcome.reachedCeiling) {
-                assertTrue("上限 $limit", limit >= outcome.lowHz)
-                continue
-            }
-            assertTrue("上限 $limit → $outcome", outcome.lowHz <= limit && limit < outcome.highHz)
-        }
+    fun `chance runs from almost sure down to a coin flip`() {
+        assertEquals(0.97, HearingEstimate.chanceCorrect(8_000, 15_000), 1e-3)
+        assertEquals(0.5, HearingEstimate.chanceCorrect(20_000, 15_000), 1e-3)
+    }
+
+    @Test
+    fun `quantiles of no answers spread over the whole range`() {
+        val e = HearingEstimate.of(emptyList())
+        assertEquals(14_000, e.quantile(0.5))
+        assertTrue(e.quantile(0.1) < e.quantile(0.9))
+        assertEquals(21_000, e.quantile(1.1))
     }
 
     @Test
     fun `answering after the end changes nothing`() {
-        val done = HearingSearch().answer(false)
-        assertEquals(done, done.answer(true))
+        var s = HearingSearch()
+        while (!s.finished) s = s.answer(false)
+        assertSame(s, s.answer(true))
     }
 
     @Test
     fun `formatting`() {
         assertEquals("15.5", HearingFormat.khz(15_500))
         assertEquals("16.0", HearingFormat.khz(16_000))
-        assertEquals("16.25", HearingFormat.khz(16_250))
-        assertEquals("15.5", HearingFormat.outcome(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false)))
-        assertEquals("16.25", HearingFormat.outcome(HearingOutcome.Limit(16_250, 16_500, reachedCeiling = false)))
-        assertEquals("≥ 19.75", HearingFormat.outcome(HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true)))
+        assertEquals("15.3", HearingFormat.outcome(HearingOutcome.Limit(15_300)))
+        assertEquals("≥ 20.0", HearingFormat.outcome(HearingOutcome.Limit(20_000, reachedCeiling = true)))
         assertNull(HearingFormat.outcome(HearingOutcome.BelowFloor))
         assertNull(HearingFormat.outcome(null))
     }
 
     @Test
     fun `every grid frequency is shown exactly`() {
-        // 格子是 250 Hz：x.25、x.75 kHz 不能四舍五入成 x.3、x.8，「≥」后面也不能比确认过的高
-        for (hz in HearingSearch.FLOOR_HZ..HearingSearch.CEIL_HZ step HearingSearch.GRID_HZ) {
-            val shown = HearingFormat.khz(hz)
-            assertEquals(shown, hz, Math.round(shown.toDouble() * 1000).toInt())
+        for (hz in HearingSearch.FLOOR_HZ..HearingSearch.CEIL_HZ step HearingEstimate.STEP_HZ) {
+            assertEquals(hz, Math.round(HearingFormat.khz(hz).toDouble() * 1000).toInt())
         }
-    }
-
-    @Test
-    fun `probe rounds half up and keeps one grid step from both ends`() {
-        assertEquals(19_750, HearingSearch.probeBetween(19_250, 20_000))
-        assertEquals(16_000, HearingSearch.probeBetween(15_500, 16_250))
-        assertEquals(8_250, HearingSearch.probeBetween(8_000, 8_500))
-        assertFalse(HearingSearch().finished)
     }
 }
