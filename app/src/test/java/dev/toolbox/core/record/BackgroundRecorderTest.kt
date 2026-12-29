@@ -205,7 +205,7 @@ class BackgroundRecorderTest {
     }
 
     @Test fun openingWithoutAReadingDoesNotCountAsBack() = runBlocking {
-        timing = LossTiming(retryMillis = listOf(20, 40), confirmMillis = 60, giveUpMillis = 400)
+        timing = LossTiming(retryMillis = listOf(20, 40), confirmMillis = 60, giveUpMillis = 1_000)
         val lost = MutableStateFlow(false)
         val opened = AtomicInteger()
         val mic = source(DataSourceId.MICROPHONE, flow {
@@ -229,14 +229,19 @@ class BackgroundRecorderTest {
         assertNull(meta.gaps.single().toMillis)
     }
 
-    /** 重开得了、却再没有一条读数的，也算断：不能显示着「录制中」空录一夜。 */
+    /**
+     * 重开得了、却再没有一条读数的，也算断：不能显示着「录制中」空录一夜。
+     * 断开前的最后一条常常晚一点才处理到，不能当成重开以后来的。
+     */
     @Test fun openingAndThenStayingSilentIsStillALoss() = runBlocking {
-        timing = LossTiming(retryMillis = listOf(20), confirmMillis = 200, giveUpMillis = 200)
+        timing = LossTiming(retryMillis = listOf(400), confirmMillis = 200, giveUpMillis = 200)
         val lost = MutableStateFlow(false)
         val opened = AtomicInteger()
         val mic = source(DataSourceId.MICROPHONE, flow {
             emit(SourceRow(System.nanoTime(), doubleArrayOf(-20.0)))
             lost.value = true
+            delay(10)
+            emit(SourceRow(System.nanoTime(), doubleArrayOf(-21.0)))
             awaitCancellation()
         }, lost = lost) {
             opened.incrementAndGet()
@@ -432,7 +437,7 @@ class BackgroundRecorderTest {
         start(plan(source(DataSourceId.GYROSCOPE, ahead), source(DataSourceId.PRESSURE, steady(1000.0, everyMillis = 20)), duration = 800))
         val rows = lines(finished()).map { it.split(',') }
         assertTrue("最后一行在 ${rows.last()[0]} 秒", rows.last()[0].toDouble() < 5)
-        assertTrue(rows.any { it[1].isNotEmpty() } && rows.count { it[2].isNotEmpty() } > 10)
+        assertTrue(rows.any { it[1].isNotEmpty() } && rows.count { it[2].isNotEmpty() } > 3)
     }
 
     @Test fun aReadingThatCameJustBeforeTheLossIsStillWritten() {

@@ -257,12 +257,11 @@ class BackgroundRecorder(
                 }
                 is Event.Tick -> mixer.tick(event.timestampNanos)
                 is Event.Settle -> mixer.settle(event.timestampNanos)
-                is Event.Lost -> if (event.source !in down) {
-                    // 算出这个时刻的时候，可能还有一条读数没轮到处理
-                    val at = maxOf(event.timestampNanos, heard.get(event.source))
-                    down[event.source] = at
+                // 刚说断了、又处理到一条更晚的读数：不算。真的断了，过一会儿还会再说
+                is Event.Lost -> if (event.source !in down && heard.get(event.source) <= event.timestampNanos) {
+                    down[event.source] = event.timestampNanos
                     mixer.lost(event.source)
-                    recorder.markGap(event.source, lost = true, at)
+                    recorder.markGap(event.source, lost = true, event.timestampNanos)
                     allDown.value = down.size == sources.size
                 }
                 is Event.Back -> back(event.source, event.timestampNanos)
@@ -285,7 +284,8 @@ class BackgroundRecorder(
      */
     private suspend fun watch(source: RecordedSource, lastHeard: () -> Long, tell: suspend (lost: Boolean, at: Long) -> Unit) {
         var tries = 0
-        var good = clock()
+        // 最近一次打开的时刻。打开以后来没来过读数和它比，不和断开的时刻比：断开前的最后一条，处理完往往已经在那之后了
+        var openedAt = clock()
         var lostAt: Long? = null
 
         /**
@@ -295,7 +295,7 @@ class BackgroundRecorder(
         suspend fun confirm(from: Long, opened: Boolean) {
             while (true) {
                 val heard = lastHeard()
-                if (opened && heard > from) return
+                if (opened && heard >= openedAt) return
                 val quiet = maxOf(from, heard)
                 val left = timing.confirmMillis - (clock() - quiet) / NANOS_PER_MILLI
                 if (left <= 0) tell(true, quiet)
@@ -305,13 +305,13 @@ class BackgroundRecorder(
         source.lost.distinctUntilChanged().collectLatest { isLost ->
             val now = clock()
             if (!isLost) {
-                good = now
+                openedAt = now
                 if (source.onChange) tell(false, now) else lostAt?.let { confirm(it, opened = true) }
                 return@collectLatest
             }
-            if (now - good > timing.steadyMillis * NANOS_PER_MILLI) tries = 0
+            if (now - openedAt > timing.steadyMillis * NANOS_PER_MILLI) tries = 0
             // 中间打开过、却一条读数都没来的，和上一次是同一次断开
-            val from = lostAt?.takeUnless { source.onChange || lastHeard() > it } ?: now
+            val from = lostAt?.takeUnless { source.onChange || lastHeard() >= openedAt } ?: now
             lostAt = from
             coroutineScope {
                 launch { confirm(from, opened = false) }
