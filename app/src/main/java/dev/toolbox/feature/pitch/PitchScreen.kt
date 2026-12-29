@@ -233,13 +233,16 @@ fun PitchScreen(
 @Composable
 private fun StatTiles(state: State<PitchUiState>, view: PitchView) {
     val motion = ToolboxTheme.motion
+    val midi by rememberStructure(state) { state.value.reading?.midi }
+    // 音名当时就换，偏差是相对它说的，也得当时换（换一个 lambda 就不等节奏）；还是同一个音时照旧放慢
+    val cents = remember(state, midi) { { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } } }
     AnimatedContent(targetState = view, transitionSpec = { motion.contentSwap() }, label = "pitch-tiles") { shown ->
         ReadingCardRow {
             when (shown) {
                 PitchView.DEVIATION -> {
                     ReadingTile(
                         label = stringResource(R.string.pitch_deviation),
-                        value = { state.value.reading?.let { PitchMath.formatCents(it.centsShown) } },
+                        value = cents,
                         unit = stringResource(R.string.pitch_cents_axis_label),
                     )
                     ReadingTile(
