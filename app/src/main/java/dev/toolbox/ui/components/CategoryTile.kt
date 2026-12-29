@@ -107,7 +107,7 @@ fun CategoryTile(
 
 /**
  * 分类页头部（v2 Cat*.dc.html）：分类色块、圆角 36、内边距 22 / 20，左边分类名（34 / 800）和
- * 「9 个工具 · 6 个测量，3 个发出」（13 / 600，次要文字色），右下角 52 dp 的分类图标。
+ * 「9 个工具 · 6 个测量，3 个发出」（13 / 600，次要文字色），右边 52 dp 的分类图标，上下居中。
  * 大字体下分类名和统计换行时各行长度平均（[headingLineBreak]）。
  */
 @Composable
@@ -124,7 +124,7 @@ fun CategoryBanner(
             .fillMaxWidth()
             .background(color.container, ToolboxTheme.shapes.panel)
             .padding(horizontal = 22.dp, vertical = 20.dp),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(

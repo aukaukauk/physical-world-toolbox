@@ -908,7 +908,7 @@ private fun rememberKeyboardUp(): Boolean {
     return remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }.value
 }
 
-private object TerminalIcons {
+internal object TerminalIcons {
     /** 两个角往外的箭头。 */
     val Expand: ImageVector by lazy {
         icon("TerminalExpand") {

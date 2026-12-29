@@ -42,7 +42,7 @@ object SourceIcons {
 
     /** 线性加速度：向右的箭头，后面拖两道速度线。 */
     val LinearAcceleration: ImageVector by lazy {
-        icon("SourceLinearAcceleration") {
+        icon("SourceLinearAcceleration", dx = 0.5f) {
             stroke(W) {
                 moveTo(8f, 12f); lineTo(20f, 12f)
                 moveTo(15f, 7f); lineTo(20f, 12f); lineTo(15f, 17f)
@@ -54,7 +54,7 @@ object SourceIcons {
 
     /** 重力：向下的箭头落到地面线上。 */
     val Gravity: ImageVector by lazy {
-        icon("SourceGravity") {
+        icon("SourceGravity", dy = 0.5f) {
             stroke(W) {
                 moveTo(12f, 3f); lineTo(12f, 15f)
                 moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
@@ -63,7 +63,7 @@ object SourceIcons {
         }
     }
 
-    /** 陀螺仪：带箭头的旋转弧，中心一个点。 */
+    /** 陀螺仪：带箭头的旋转弧，中心一个点。点和圆弧的圆心在画布正中，翘出去的箭头不算（按外框居中的话点会偏下）。 */
     val Gyroscope: ImageVector by lazy {
         icon("SourceGyroscope") {
             fill { circle(12f, 12f, 2.2f) }
@@ -88,7 +88,7 @@ object SourceIcons {
 
     /** 磁力计：马蹄形磁铁。 */
     val MagneticField: ImageVector by lazy {
-        icon("SourceMagneticField") {
+        icon("SourceMagneticField", dy = 1f) {
             stroke(W) {
                 moveTo(6f, 4f)
                 lineTo(6f, 12f)
@@ -116,7 +116,7 @@ object SourceIcons {
 
     /** 气压计：表盘弧加一根指针。 */
     val Pressure: ImageVector by lazy {
-        icon("SourcePressure") {
+        icon("SourcePressure", dy = -0.25f) {
             fill { circle(12f, 14f, 2f) }
             stroke(W) {
                 moveTo(4.5f, 18.5f)
@@ -165,7 +165,7 @@ object SourceIcons {
 
     /** 蜂窝：由低到高四根信号柱。 */
     val Cellular: ImageVector by lazy {
-        icon("SourceCellular") {
+        icon("SourceCellular", dx = -0.5f) {
             stroke(2.4f) {
                 moveTo(5f, 19f); lineTo(5f, 16f)
                 moveTo(10f, 19f); lineTo(10f, 12.5f)
@@ -177,7 +177,7 @@ object SourceIcons {
 
     /** Wi-Fi：三道弧加一个点。 */
     val Wifi: ImageVector by lazy {
-        icon("SourceWifi") {
+        icon("SourceWifi", dy = -0.3f) {
             fill { circle(12f, 19f, 1.8f) }
             stroke(W) {
                 moveTo(8.8f, 15.2f)
@@ -192,7 +192,7 @@ object SourceIcons {
 
     /** 蓝牙：符文形。 */
     val Bluetooth: ImageVector by lazy {
-        icon("SourceBluetooth") {
+        icon("SourceBluetooth", dx = 0.25f) {
             stroke(W) {
                 moveTo(6.5f, 7.5f)
                 lineTo(17f, 16.5f)
@@ -206,7 +206,7 @@ object SourceIcons {
 
     /** 计步器：两只脚印。 */
     val StepCounter: ImageVector by lazy {
-        icon("SourceStepCounter") {
+        icon("SourceStepCounter", dy = 0.5f) {
             fill {
                 oval(8.5f, 8f, 3f, 4.5f)
                 oval(15.5f, 15f, 3f, 4.5f)

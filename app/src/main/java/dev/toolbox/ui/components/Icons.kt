@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
@@ -22,7 +23,7 @@ import kotlin.math.sin
 object ToolboxIcons {
     /** 返回：`M15 5 l-7 7 7 7`，线宽 2.6。 */
     val Back: ImageVector by lazy {
-        icon("Back") {
+        icon("Back", dx = 0.5f) {
             stroke(2.6f) {
                 moveTo(15f, 5f)
                 lineTo(8f, 12f)
@@ -33,7 +34,7 @@ object ToolboxIcons {
 
     /** 搜索：半径 7 的圆加右下的柄，线宽 2.4。 */
     val Search: ImageVector by lazy {
-        icon("Search") {
+        icon("Search", dx = -0.5f, dy = -0.5f) {
             stroke(2.4f) {
                 circle(11f, 11f, 7f)
                 moveTo(16.5f, 16.5f)
@@ -150,7 +151,7 @@ object ToolboxIcons {
 
     /** 导出：向下的箭头落进托盘。原型的导出按钮只有文字，这个图标给空状态和以后的按钮用。 */
     val Export: ImageVector by lazy {
-        icon("Export") {
+        icon("Export", dy = 0.5f) {
             stroke(2.4f) {
                 moveTo(12f, 4f)
                 lineTo(12f, 14f)
@@ -189,7 +190,7 @@ object ToolboxIcons {
 
     /** 旋转：顺时针绕大半圈的圆弧，右上角收在一个箭头上。线宽 2.4。 */
     val Rotate: ImageVector by lazy {
-        icon("Rotate") {
+        icon("Rotate", dx = 0.26f, dy = 0.71f) {
             stroke(2.4f) {
                 // 圆心 (12, 12)、半径 8：从 4 点钟方向顺时针经下、左、上，到 1 点半方向
                 moveTo(19.5f, 14.7f)
@@ -220,7 +221,7 @@ object ToolboxIcons {
 
     /** 粘贴：剪贴板，空心的板子，上边一个实心夹子。 */
     val Paste: ImageVector by lazy {
-        icon("Paste") {
+        icon("Paste", dy = -0.25f) {
             stroke(2.2f) { roundRect(4.6f, 4.6f, 14.8f, 16.8f, 3.4f) }
             fill { roundRect(8f, 2f, 8f, 5.2f, 1.8f) }
         }
@@ -293,8 +294,13 @@ internal fun PathBuilder.oval(cx: Float, cy: Float, rx: Float, ry: Float) {
     close()
 }
 
-/** 新建一个 [viewport] × [viewport] 的图标，默认显示 24 dp。 */
-internal fun icon(name: String, viewport: Float = 24f, block: IconScope.() -> Unit): ImageVector {
+/**
+ * 新建一个 [viewport] × [viewport] 的图标，默认显示 24 dp。
+ *
+ * 图标处处按画布居中摆，所以画出来的部分要在画布正中：按原稿坐标画出来偏了的，用 [dx]、[dy]（画布单位）整个挪回来。
+ * `IconCenteringTest` 会检查。
+ */
+internal fun icon(name: String, viewport: Float = 24f, dx: Float = 0f, dy: Float = 0f, block: IconScope.() -> Unit): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
@@ -302,6 +308,6 @@ internal fun icon(name: String, viewport: Float = 24f, block: IconScope.() -> Un
         viewportWidth = viewport,
         viewportHeight = viewport,
     )
-    IconScope(builder).block()
+    builder.group(translationX = dx, translationY = dy) { IconScope(this).block() }
     return builder.build()
 }
