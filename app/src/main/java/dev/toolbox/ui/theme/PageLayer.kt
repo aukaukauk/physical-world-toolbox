@@ -25,37 +25,51 @@ import kotlin.math.ceil
  * 下面那页、横滑的页也用它们，那时尺寸不变，不缩放也不裁。
  */
 
+/** [pageFrame] 每帧都要用的东西，每页一份。 */
+internal class PageFrameState {
+    /** 圆角的轮廓。 */
+    val outline = SmoothRoundRectPath()
+
+    /** 已经画过至少一帧。 */
+    var drawn = false
+}
+
 /**
  * 把页面裁成容器的圆角，再盖上卡片的底色（[cover] 是盖住的程度，只在绘制阶段读，不重组；横滑时没有卡片，不盖）。
  *
  * 圆角只碰得到最上面和最下面两条窄带，中间那一大段按矩形裁。按路径裁切每帧都要在 CPU 上画一张和裁切范围一样大的蒙版，
  * 整页是两三百万像素，两条窄带合起来不到十分之一，画出来完全一样。
+ *
+ * 展开的第一帧只画底色，页面留到下一帧再画：第一帧还要组合和排版，本来就是最慢的一帧，再把整页画成一张图会更晚出来，
+ * 而这时底色正把页面全盖着，画了也看不见。[cover] 一变就会重画，不会漏掉。
  */
 internal fun Modifier.pageFrame(
     transitions: PageTransitions,
     key: String,
     rampPx: Float,
-    outline: SmoothRoundRectPath,
+    state: PageFrameState,
     cover: State<Float>,
 ): Modifier = drawWithContent {
     val veil = if (transitions.activeKey == key) cover.value else 0f
     val color = transitions.cardColor(key)
+    val hidden = !state.drawn && veil >= 1f && color.alpha == 1f
+    state.drawn = true
     val radius = transitions.morphRadius(key, size.width, size.height, rampPx)
     if (radius <= 0f) {
-        page(color, veil)
+        page(color, veil, hidden)
         return@drawWithContent
     }
     val page = this
     val smoothing = transitions.cardSmoothing(key)
-    val path = outline.update(0f, 0f, size.width, size.height, radius, smoothing)
+    val path = state.outline.update(0f, 0f, size.width, size.height, radius, smoothing)
     val band = ceil(radius * (1f + smoothing)).coerceAtMost(size.height / 2f)
-    clipRect(bottom = band) { clipPath(path) { page.page(color, veil) } }
-    clipRect(top = band, bottom = size.height - band) { page.page(color, veil) }
-    clipRect(top = size.height - band) { clipPath(path) { page.page(color, veil) } }
+    clipRect(bottom = band) { clipPath(path) { page.page(color, veil, hidden) } }
+    clipRect(top = band, bottom = size.height - band) { page.page(color, veil, hidden) }
+    clipRect(top = size.height - band) { clipPath(path) { page.page(color, veil, hidden) } }
 }
 
-private fun ContentDrawScope.page(color: Color, veil: Float) {
-    drawContent()
+private fun ContentDrawScope.page(color: Color, veil: Float, hidden: Boolean) {
+    if (!hidden) drawContent()
     if (veil > 0f) drawRect(color, alpha = veil)
 }
 

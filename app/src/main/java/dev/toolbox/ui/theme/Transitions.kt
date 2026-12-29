@@ -555,7 +555,7 @@ fun Modifier.sharedPage(key: String?): Modifier =
         val rampPx = with(LocalDensity.current) { CornerRamp.toPx() }
         val transition = page.transition
         val moving = remember(transition) { { transition.currentState != transition.targetState } }
-        val outline = remember { SmoothRoundRectPath() }
+        val frame = remember { PageFrameState() }
         val cover = transition.animateFloat(
             transitionSpec = {
                 if (targetState == EnterExitState.Visible) {
@@ -583,7 +583,7 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 1f,
                 clipInOverlayDuringTransition = NoClip,
-            ).pageFrame(transitions, key, rampPx, outline, cover).pagePicture(moving)
+            ).pageFrame(transitions, key, rampPx, frame, cover).pagePicture(moving)
         }
     }
 
