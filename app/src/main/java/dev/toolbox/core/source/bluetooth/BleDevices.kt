@@ -300,7 +300,7 @@ class ScanStartBudget(
      * 从 [startedMillis] 一直开到现在的扫描，该不该停一下再开：开够了 [SCAN_RENEW_MILLIS]，而且现在就能重新开始。
      *
      * 不带过滤条件的扫描连着开太久，系统会把它降级成只旁听别的应用扫到的，不通知应用：设备越来越少，看着却还在扫。
-     * 时限在 Android 14 起是 10 分钟，更早的是 30 分钟，机型可能改过；要停掉再开始，系统才重新计时。
+     * 时限早先是 30 分钟，后来是 10 分钟，Android 16 上有的只有 5 分钟，系统和机型都能改；要停掉再开始，系统才重新计时。
      */
     fun shouldRenew(startedMillis: Long, nowMillis: Long): Boolean =
         nowMillis - startedMillis >= SCAN_RENEW_MILLIS && waitMillis(nowMillis) == 0L
@@ -314,8 +314,8 @@ class ScanStartBudget(
         const val MAX_SCAN_STARTS = 5
         const val SCAN_START_WINDOW_MILLIS = 31_000L
 
-        /** 一次扫描最多连着开 5 分钟，离系统的时限留足余量。 */
-        const val SCAN_RENEW_MILLIS = 5 * 60_000L
+        /** 一次扫描最多连着开 3 分钟：见过的最短时限是 5 分钟，正好踩着它重开的话，系统会先一步降级，每次漏掉一秒左右。 */
+        const val SCAN_RENEW_MILLIS = 3 * 60_000L
     }
 }
 

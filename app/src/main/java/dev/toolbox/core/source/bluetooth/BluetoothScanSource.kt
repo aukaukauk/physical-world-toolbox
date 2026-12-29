@@ -83,7 +83,7 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  *   完整地址只在内部当键用，界面只显示末两段。
  * - 订阅时开始扫描，没有订阅者或 app 不在前台时立即停止（[shareWhileForeground]）。
  * - 开始扫描前先看 [ScanStartBudget]：30 秒内最多开始 5 次，到上限时状态是 [BleScanState.WAITING]，等够了再开。
- * - 连着扫够 5 分钟就停一下再开（[ScanStartBudget.shouldRenew]），赶在系统悄悄把它降级之前。设备表留着，看不出停过。
+ * - 连着扫够 3 分钟就停一下再开（[ScanStartBudget.shouldRenew]），赶在系统悄悄把它降级之前。设备表留着，看不出停过。
  * - 每秒检查一次：蓝牙开关、权限、（Android 11 及以下）定位开关。蓝牙关掉时停扫描、清空设备表；打开后自动重新开始。
  * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
  * - 每条广播的原始内容（`ScanRecord.getBytes()`）拆开（[BleAdContents]），设备表里合并保存，

@@ -133,7 +133,7 @@ class BleDevicesTest {
     // ── 开久了重开 ──
 
     @Test
-    fun `a scan is renewed after five minutes, counted from its own start`() {
+    fun `a scan is renewed after three minutes, counted from its own start`() {
         val budget = ScanStartBudget()
         val renew = ScanStartBudget.SCAN_RENEW_MILLIS
         budget.record(7_000L)
@@ -170,8 +170,8 @@ class BleDevicesTest {
             budget.record(now)
             started = now
         }
-        // 系统的时限最短 10 分钟，每次都离得远
-        assertTrue("$longest", longest <= 6 * 60_000L)
+        // 系统的时限见过最短的是 5 分钟，每次都离它一分钟以上（重开的次数用完时最多再等半分钟）
+        assertTrue("$longest", longest + ScanStartBudget.SCAN_START_WINDOW_MILLIS <= 4 * 60_000L)
         assertEquals(3 * 3_600_000L, started)
     }
 
