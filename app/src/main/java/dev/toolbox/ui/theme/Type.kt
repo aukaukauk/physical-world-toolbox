@@ -107,7 +107,7 @@ class ToolboxTypography internal constructor(
     val readingHex: TextStyle,
     /** 44 / 700，行高 1.05。白卡片里步进器的读数（光圈、亮度）。 */
     val readingStepper: TextStyle,
-    /** 30 / 700。读数卡（水平仪）、曝光换算的快门值。 */
+    /** 30 / 700。读数卡（水平仪）。 */
     val readingCardLarge: TextStyle,
     /** 28 / 700。读数卡（指南针、天空图）、首页常用读数。 */
     val readingCard: TextStyle,

@@ -30,7 +30,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
@@ -118,6 +120,28 @@ internal class CctSmoother : Smoother<CctInput, CctSmoothed> {
         return CctSmoothed(lux.state, kelvin.state.takeIf { usable }, front.state, dark)
     }
 }
+
+/**
+ * 只要色温的页面用这个（照度计下面那张卡）：订阅着就读 [sensor]，照色温计同样的规矩平滑、判断太暗，
+ * 看得出变化才发，每秒最多 60 次。照度不给。
+ */
+internal fun backCctState(sensor: SensorSource): Flow<ColorTempUiState> = combine(
+    flow {
+        val reader = CctSensorReader()
+        emitAll(sensor.readings.mapNotNull { r -> reader.read(r.values)?.let { CctInput(back = it) } })
+    }
+        .smoothPerFrame({ CctSmoother() })
+        .map<SmoothedFrame<CctSmoothed>, SmoothedFrame<CctSmoothed>?> { it }
+        .onStart { emit(null) },
+    sensor.status.map { (it as? SensorStatus.Unavailable)?.reason },
+) { frame, trouble ->
+    ColorTempUiState(
+        kelvin = frame?.let { it.state.at(it.nanos).kelvin }?.toDouble(),
+        method = CctMethod.SENSOR,
+        hint = if (frame?.state?.dark == true) ColorTempHint.DARK else null,
+        trouble = trouble,
+    )
+}.distinctUntilChanged(ColorTempUiState::looksLike)
 
 /**
  * 用后置色温传感器的色温计：不开摄像头，不要权限。没有这颗传感器的手机走 [ColorTempViewModel]。

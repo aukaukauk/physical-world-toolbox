@@ -3,7 +3,6 @@ package dev.toolbox.feature.light
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.res.Resources
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -13,10 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,7 +58,13 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.feature.colortemp.CctMethod
+import dev.toolbox.feature.colortemp.ColorTempHint
+import dev.toolbox.feature.colortemp.ColorTempMath
+import dev.toolbox.feature.colortemp.ColorTempUiState
+import dev.toolbox.feature.colortemp.backCctState
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -79,9 +81,11 @@ import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberLiveReading
+import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -96,6 +100,7 @@ fun LightMeterRoute(nav: AppNavigator) {
             records = { container.records },
             appScope = container.appScope,
             options = container.options.of(ToolId.LIGHT_METER),
+            cct = container.hardware.backCct?.let { container.sources.sensor(it.key) }?.let(::backCctState),
         )
     }
     // 转场走完再订阅：光线传感器不在页面展开的中途注册，读数也不在转场里逐帧重组页面。
@@ -104,6 +109,7 @@ fun LightMeterRoute(nav: AppNavigator) {
     val state = vm.state.collectAsStateWhenSettled()
     // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
     val luxTrajectory = vm.lux.collectAsStateWhenSettled()
+    val cct = vm.cct?.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_light_meter)
     val dimmed by rememberStructure(state) { state.value.dimmed }
@@ -124,6 +130,7 @@ fun LightMeterRoute(nav: AppNavigator) {
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
         onSide = vm::selectSide,
+        cct = cct,
     )
 }
 
@@ -177,6 +184,7 @@ private data class LightFrame(
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  * @param onSide 换一面的传感器；只有背面也有光线传感器的手机才出这个切换，录制中不能换。
+ * @param cct 背面色温传感器的读数；本机没有时为 null，不出那一行。
  */
 @Composable
 fun LightMeterScreen(
@@ -191,6 +199,7 @@ fun LightMeterScreen(
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
     onSide: (LightSide) -> Unit = {},
+    cct: State<ColorTempUiState>? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
@@ -228,7 +237,7 @@ fun LightMeterScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.light_info_title),
                 closeContentDescription = stringResource(R.string.light_close_info),
-                rows = lightInfoRows(frame.maxRangeLux, frame.hasBack),
+                rows = lightInfoRows(frame.maxRangeLux, frame.hasBack, hasCct = cct != null),
             )
             DimOverlay(visible = frame.dimmed, state = state, onExit = onExitDim)
         },
@@ -277,7 +286,8 @@ fun LightMeterScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        ExposureCard(state)
+        // 本机没有背面的色温传感器时不出这一行：摄像头也能估，但照度计不为它要相机权限
+        if (cct != null) CctRow(cct)
     }
 }
 
@@ -324,75 +334,53 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
     }
 }
 
-/** [ev] 对应的快门怎么写；长到没有意义时写 [missing]。 */
-private fun shutterText(resources: Resources, ev: Double, missing: String): String =
-    when (val d = LightMath.shutterDisplay(LightMath.shutterSeconds(ev))) {
-        is ShutterDisplay.Fraction -> resources.getString(R.string.light_shutter_fraction, d.denominator)
-        is ShutterDisplay.Seconds -> resources.getString(R.string.light_shutter_seconds, d.text)
-        null -> missing
-    }
-
-/** 曝光换算卡片：只显示，不可点。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 背面色温传感器的读数，只占一行，不抢上面照度的位置。太暗、读不到时在数字的位置写原因，高度不变。 */
 @Composable
-private fun ExposureCard(state: State<LightMeterUiState>) {
+private fun CctRow(state: State<ColorTempUiState>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val resources = LocalResources.current
+    val reason by rememberStructure(state) {
+        val s = state.value
+        s.trouble?.label ?: if (s.hint == ColorTempHint.DARK) R.string.colortemp_too_dark else null
+    }
     val missing = stringResource(R.string.value_missing)
-    val noEv = stringResource(R.string.light_ev, missing)
-    // 两个一起有、一起没有：照度暗到显示「0」或者没有读数时，没有曝光值
-    val ev = rememberLiveReading(null, DigitPace.CALM) {
-        state.value.lux?.let(LightMath::displayEv)?.let { resources.getString(R.string.light_ev, LightMath.formatEv(it)) }
-    }
-    val shutter = rememberLiveReading(null, DigitPace.CALM) {
-        state.value.lux?.let(LightMath::displayEv)?.let { shutterText(resources, it, missing) }
-    }
-    val absent = ev.absent
-    val ready = rememberReadingSwap(
-        absent = absent,
-        value = if (absent) ExposureTexts({ noEv }, { missing }) else ExposureTexts(ev.text, shutter.text),
-        blank = ExposureTexts(ShownReading.Blank.text, ShownReading.Blank.text),
-    )
-    val (evShown, shutterShown) = ready.shown
-    // 大字体时右边的数字换到下一行，不挤压左边的标题
-    FlowRow(
-        modifier = Modifier
+    val kelvinText = rememberPhrase(R.string.colortemp_source_kelvin)
+    val kelvin = rememberLiveReading(null, DigitPace.CALM) { state.value.shownKelvin?.let { kelvinText(ColorTempMath.formatKelvin(it)) } }
+    val absent = kelvin.absent
+    val swap = rememberReadingSwap(absent, if (absent) ({ missing }) else kelvin.text, ShownReading.Blank.text)
+    Row(
+        Modifier
             .fillMaxWidth()
             .background(colors.card, ToolboxTheme.shapes.tile)
-            .padding(18.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .spoken {
+                val shown = state.value.shownKelvin
+                val r = reason
+                resources.getString(
+                    R.string.light_cct_description,
+                    when {
+                        shown != null -> resources.getString(R.string.colortemp_source_kelvin, ColorTempMath.formatKelvin(shown))
+                        r != null -> resources.getString(r)
+                        else -> resources.getString(R.string.colortemp_waiting)
+                    },
+                )
+            },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .align(Alignment.CenterVertically)
-                .padding(end = 12.dp),
-        ) {
-            Text(stringResource(R.string.light_exposure_title), style = typography.cardTitle, color = colors.ink)
-            Text(stringResource(R.string.light_exposure_params), style = typography.label, color = colors.inkSecondary)
-        }
-        Row(modifier = Modifier.align(Alignment.CenterVertically).graphicsLayer { alpha = ready.alpha() }) {
+        Text(stringResource(R.string.light_cct), style = typography.cardTitle, color = colors.ink)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             NumericText(
-                text = evShown,
-                style = typography.numericLabel,
-                color = colors.inkSecondary,
-                modifier = Modifier.alignByBaseline(),
-            )
-            Spacer(Modifier.width(12.dp))
-            NumericText(
-                text = shutterShown,
-                style = typography.readingCardLarge,
+                text = swap.shown,
+                style = typography.readingStat,
                 color = colors.ink,
-                modifier = Modifier.alignByBaseline(),
+                modifier = Modifier.graphicsLayer { alpha = if (reason == null) swap.alpha() else 0f },
             )
+            FadingText(text = reason?.let { stringResource(it) }, style = typography.bodyStrong)
         }
     }
 }
-
-/** 曝光换算卡片右边的两个数，由写它们的控件自己读。 */
-private data class ExposureTexts(val ev: () -> String, val shutter: () -> String)
 
 /**
  * 压暗模式：整屏纯黑，只留暗金色读数和退出提示。点任意处退出（返回键由页面入口处理）。
@@ -444,14 +432,15 @@ private fun DimOverlay(visible: Boolean, state: State<LightMeterUiState>, onExit
 }
 
 @Composable
-private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean): List<InfoSheetRow> {
+private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean, hasCct: Boolean): List<InfoSheetRow> {
     val range = if (maxRangeLux != null) {
         stringResource(R.string.light_info_range_value, LightMath.formatLux(maxRangeLux))
     } else {
         stringResource(R.string.light_info_range_unknown)
     }
-    return listOf(
+    return listOfNotNull(
         InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (hasBack) R.string.light_info_what_both else R.string.light_info_what)),
+        if (hasCct) InfoSheetRow(stringResource(R.string.light_cct), stringResource(R.string.light_info_cct)) else null,
         InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.light_info_range, range)),
         InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (hasBack) R.string.light_info_error_both else R.string.light_info_error)),
         InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.light_info_failure)),
@@ -461,14 +450,17 @@ private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean): List<InfoSheet
 // ── 预览 ──
 
 @Composable
-private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle) {
+private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle, cct: ColorTempUiState? = null) {
     ToolboxTheme(reducedMotion = true) {
         LightMeterScreen(
             rememberUpdatedState(state), liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {},
             recording = recording,
+            cct = cct?.let { rememberUpdatedState(it) },
         )
     }
 }
+
+private val sampleCct = ColorTempUiState(kelvin = 5430.0, method = CctMethod.SENSOR)
 
 private val sample = LightMeterUiState(lux = 318f, min = 41f, average = 296f, max = 1_204f, maxRangeLux = 40_000f)
 
@@ -478,7 +470,15 @@ private fun LightIndoorPreview() = LightPreviewFrame(sample)
 
 @Preview(name = "有后置传感器 · 选后置", widthDp = 390, heightDp = 845)
 @Composable
-private fun LightBackPreview() = LightPreviewFrame(sample.copy(hasBack = true, side = LightSide.BACK))
+private fun LightBackPreview() = LightPreviewFrame(sample.copy(hasBack = true, side = LightSide.BACK), cct = sampleCct)
+
+@Preview(name = "有后置传感器 · 背面太暗", widthDp = 390, heightDp = 845)
+@Composable
+private fun LightDarkCctPreview() = LightPreviewFrame(sample.copy(hasBack = true), cct = sampleCct.copy(hint = ColorTempHint.DARK))
+
+@Preview(name = "有后置传感器 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun LightLargePreview() = LightPreviewFrame(sample.copy(hasBack = true), cct = sampleCct)
 
 @Preview(name = "有后置传感器 · 录制中", widthDp = 390, heightDp = 846)
 @Composable
