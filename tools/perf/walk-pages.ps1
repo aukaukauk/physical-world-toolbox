@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-把每一页都打开一遍，量「打开时」和「停稳后」各用多少 CPU、每秒画几帧，存成 JSON，可以和上一次比。
+把每一页都打开一遍，量「打开时」和「停稳后」各用多少 CPU、每秒画几帧，离开后硬件放没放掉，存成 JSON，可以和上一次比。
 
 .DESCRIPTION
 先装好要测的包、解锁、停在首页，然后：
@@ -14,6 +14,7 @@
 - 帧/秒：app 每秒往屏幕上送几帧。没有东西在动的页面应该接近 0。
 - 打开 CPU（毫秒）：从点下去到停稳一共用了多少。
 - 慢帧：打开那一段里超过 16.7 ms 才画完的帧数，和最慢的一帧。
+- 没放掉：退回分类页 3 秒后还开着的传感器、麦克风、相机、放音、常亮。应该是空的。
 
 结果只在同一台手机、同样的编译方式下可比。测之前把 app 编译好：
   adb -s <序列号> shell cmd package compile -m speed -f dev.toolbox
@@ -167,6 +168,7 @@ $rows = foreach ($t in Get-ChildItem $raw -Filter "*.t" | Sort-Object Name) {
         if ($line -match '^layerName *= *(.*)$') { $layer = $Matches[1] }
         elseif ($line -match '^totalFrames *= *(\d+)' -and $layer -like "*$AppPackage/*") { $frames += [int]$Matches[1] }
     }
+    $left = @([IO.File]::ReadAllLines("$base.left", $utf8) | Where-Object { $_ } | Group-Object | ForEach-Object { "$($_.Name)×$($_.Count)" }) -join " "
     $opening = Read-Frames "$base.open"
     $slow = @($opening | Where-Object { $_ -gt 1000 / 60 }).Count
     $worst = if ($opening.Count) { ($opening | Measure-Object -Maximum).Maximum } else { 0 }
@@ -179,16 +181,20 @@ $rows = foreach ($t in Get-ChildItem $raw -Filter "*.t" | Sort-Object Name) {
         slowFrames = $slow
         worstFrame = [Math]::Round($worst, 1)
         sensors = [IO.File]::ReadAllLines("$base.sens", $utf8).Count
+        left = $left
         threads = (($groups.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key)=$([Math]::Round($_.Value))" }) -join " ")
         restarted = ($pidAfter -ne $marks["open0"][2])
     }
 }
 
 $package = Invoke-Adb $Serial shell dumpsys package $AppPackage
+# 有的手机不写编译状态，这一项就空着
+$status = $package | Select-String "status=(\S+?)\]" | Select-Object -First 1
+$compiled = if ($status) { $status.Matches[0].Groups[1].Value } else { "" }
 $result = [pscustomobject]@{
     version = (($package | Select-String "versionName=(\S+)" | Select-Object -First 1).Matches[0].Groups[1].Value)
     android = "$(Invoke-Adb $Serial shell getprop ro.build.version.release)".Trim()
-    compiled = "$(($package | Select-String "status=(\S+?)\]" | Select-Object -First 1).Matches[0].Groups[1].Value)"
+    compiled = $compiled
     time = $stamp; settle = $Settle; window = $Window; pages = @($rows)
 }
 $json = Join-Path $RepoRoot "build\perf-results\pages-$stamp.json"
@@ -208,6 +214,8 @@ $rows | Sort-Object cpu -Descending | ForEach-Object {
     [pscustomobject]$line
 } | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 Write-Host "合计：停稳 $([Math]::Round(($rows | Measure-Object cpu -Sum).Sum)) 毫秒/秒，打开 $(($rows | Measure-Object open -Sum).Sum) 毫秒。写到 $json"
+$holding = @($rows | Where-Object left | ForEach-Object { "$($_.page)（$($_.left)）" })
+if ($holding.Count) { Write-Warning "离开 3 秒后还占着东西：$($holding -join '、')" } else { Write-Host "离开 3 秒后，每一页都放干净了。" }
 $dead = @($rows | Where-Object restarted | ForEach-Object page)
 if ($dead.Count) { Write-Warning "这几页测着测着进程没了：$($dead -join '、')。看 adb -s $Serial logcat -b crash -d" }
 Invoke-Adb $Serial shell rm -rf $remote "$remote.sh" "$remote.txt" "$remote.xml" | Out-Null
