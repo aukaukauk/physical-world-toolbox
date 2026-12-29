@@ -34,11 +34,6 @@
     <string name="section_nfc">NFC</string>
     <string name="section_note_bluetooth">需要附近设备或定位权限</string>
     <string name="section_note_wireless_ranging">需要附近设备或定位权限</string>
-    <!-- 「9 个工具 · 6 个测量，3 个发出」：总数，后面跟各栏的「a 个X」用「，」连接 -->
-    <string name="catalog_tool_count">%1$d 个工具</string>
-    <string name="catalog_section_count">%1$d 个%2$s</string>
-    <string name="catalog_count_separator">" · "</string>
-    <string name="catalog_section_separator">，</string>
 
     <!-- 单位 -->
     <string name="unit_m_s2">m/s²</string>

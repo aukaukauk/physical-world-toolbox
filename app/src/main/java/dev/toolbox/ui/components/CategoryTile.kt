@@ -105,20 +105,9 @@ fun CategoryTile(
     }
 }
 
-/**
- * 分类页头部（v2 Cat*.dc.html）：分类色块、圆角 36、内边距 22 / 20，左边分类名（34 / 800）和
- * 「9 个工具 · 6 个测量，3 个发出」（13 / 600，次要文字色），右边 52 dp 的分类图标，上下居中。
- * 大字体下分类名和统计换行时各行长度平均（[headingLineBreak]）。
- */
+/** 分类页头部：分类色块、圆角 36、内边距 22 / 20，左边分类名（34 / 800），右边 52 dp 的分类图标，上下居中。 */
 @Composable
-fun CategoryBanner(
-    title: String,
-    subtitle: String,
-    color: CategoryColor,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-) {
-    val typography = ToolboxTheme.typography
+fun CategoryBanner(title: String, color: CategoryColor, icon: ImageVector, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -126,19 +115,12 @@ fun CategoryBanner(
             .padding(horizontal = 22.dp, vertical = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                title,
-                style = typography.displayTitle.headingLineBreak(),
-                color = color.content,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                subtitle,
-                style = typography.sectionLabel.copy(fontWeight = typography.label.fontWeight).headingLineBreak(),
-                color = color.onContainerSecondary,
-            )
-        }
+        Text(
+            title,
+            style = ToolboxTheme.typography.displayTitle.headingLineBreak(),
+            color = color.content,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
         Icon(icon, null, tint = color.content, modifier = Modifier.padding(start = 8.dp).size(52.dp))
     }
 }
@@ -159,7 +141,7 @@ private fun CategoryTileV2Preview() {
                 CategoryTile("综合", "4 个工具", c.other, CategoryIcons.Other, {})
             }
             CategoryTile("设备本体", "3 个工具", c.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-            CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", c.light, CategoryIcons.Light)
+            CategoryBanner("光学", c.light, CategoryIcons.Light)
         }
     }
 }

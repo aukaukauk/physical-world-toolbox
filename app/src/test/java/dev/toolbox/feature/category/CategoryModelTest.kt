@@ -35,13 +35,10 @@ class CategoryModelTest {
         val cards = hidden.sections.flatMap { it.cards }
         assertTrue(cards.none { it.status == ToolCardStatus.UNSUPPORTED })
         assertFalse(ToolId.SOUND_LEVEL in cards.map { it.tool.id })
-        // 头部的数只数显示出来的
-        assertEquals(cards.size, hidden.header.total)
-        assertEquals(hidden.sections.map { it.cards.size }, hidden.header.parts.map { it.count })
         assertTrue(hidden.sources.none { it.status == SourcePillStatus.ABSENT })
 
         val shown = state(Category.SOUND, noMic, showUnsupported = true)
-        assertEquals(9, shown.header.total)
+        assertEquals(9, shown.sections.sumOf { it.cards.size })
         assertEquals(ToolCardStatus.UNSUPPORTED, shown.sections.flatMap { it.cards }.first { it.tool.id == ToolId.SOUND_LEVEL }.status)
     }
 
@@ -53,7 +50,7 @@ class CategoryModelTest {
         val hidden = state(Category.WIRELESS, plain, showUnsupported = false)
         assertEquals(all.sections.size - 1, hidden.sections.size)
         assertTrue(hidden.sections.all { it.cards.isNotEmpty() })
-        assertEquals(all.header.total - 1, hidden.header.total)
+        assertEquals(all.sections.sumOf { it.cards.size } - 1, hidden.sections.sumOf { it.cards.size })
     }
 
     @Test
@@ -74,7 +71,7 @@ class CategoryModelTest {
         }
     }
 
-    // ── 分栏和头部 ──
+    // ── 分栏 ──
 
     @Test
     fun `sections follow the catalog and every tool appears once`() {
@@ -102,34 +99,6 @@ class CategoryModelTest {
             listOf(null, R.string.section_note_location),
             state(Category.POSITION).sections.map { it.note },
         )
-    }
-
-    @Test
-    fun `header counts come from the catalog`() {
-        val light = state(Category.LIGHT_COLOR).header
-        assertEquals(10, light.total)
-        assertEquals(listOf(4, 6), light.parts.map { it.count })
-        assertEquals(listOf(5, 4), state(Category.SOUND).header.parts.map { it.count })
-        for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
-            assertTrue(state(c).header.parts.isEmpty())
-        }
-    }
-
-    @Test
-    fun `header text is built from the string function`() {
-        // 用假的取字符串函数代替资源：只检查拼接顺序和参数
-        val text = state(Category.LIGHT_COLOR).header.format { id, args ->
-            when (id) {
-                R.string.catalog_tool_count -> "${args[0]} 个工具"
-                R.string.catalog_section_count -> "${args[0]} 个${args[1]}"
-                R.string.catalog_count_separator -> " · "
-                R.string.catalog_section_separator -> "，"
-                R.string.section_measure -> "测量"
-                R.string.section_emit -> "发出"
-                else -> error("unexpected string $id")
-            }
-        }
-        assertEquals("10 个工具 · 4 个测量，6 个发出", text)
     }
 
     // ── 工具卡 ──

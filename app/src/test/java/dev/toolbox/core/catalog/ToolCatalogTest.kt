@@ -132,32 +132,6 @@ class ToolCatalogTest {
         assertEquals(listOf(2, 3, 1, 2), counts(Category.WIRELESS))
         assertEquals(listOf(1, 2, 1), counts(Category.OTHER))
         assertEquals(listOf(5), counts(Category.DEVICE))
-        // 头部分栏统计：光学、声音
-        assertEquals(
-            setOf(Category.LIGHT_COLOR, Category.SOUND),
-            Category.entries.filter { ToolCatalog.showsSectionCounts(it) }.toSet(),
-        )
-    }
-
-    @Test
-    fun `category header text`() {
-        // 假的 getString：只认这几个资源，按 strings_catalog.xml 的写法拼
-        val fake = mapOf(
-            R.string.catalog_tool_count to "%1\$d 个工具",
-            R.string.catalog_section_count to "%1\$d 个%2\$s",
-            R.string.catalog_count_separator to " · ",
-            R.string.catalog_section_separator to "，",
-            R.string.section_measure to "测量",
-            R.string.section_emit to "发出",
-            R.string.section_ranging to "测距",
-        )
-        val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
-        assertEquals("10 个工具 · 4 个测量，6 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
-        assertEquals("9 个工具 · 5 个测量，4 个发出", ToolCatalog.header(Category.SOUND).format(string))
-        assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
-        assertEquals("8 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
-        assertEquals("7 个工具", ToolCatalog.header(Category.POSITION).format(string))
-        assertEquals("4 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
 
     @Test

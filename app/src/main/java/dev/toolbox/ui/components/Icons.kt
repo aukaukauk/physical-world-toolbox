@@ -151,7 +151,7 @@ object ToolboxIcons {
 
     /** 导出：向下的箭头落进托盘。原型的导出按钮只有文字，这个图标给空状态和以后的按钮用。 */
     val Export: ImageVector by lazy {
-        icon("Export", dy = 0.5f) {
+        icon("Export", dy = -0.32f) {
             stroke(2.4f) {
                 moveTo(12f, 4f)
                 lineTo(12f, 14f)
@@ -204,7 +204,7 @@ object ToolboxIcons {
 
     /** 闪光灯：实心闪电，外面描一圈让尖角变圆。 */
     val Bolt: ImageVector by lazy {
-        icon("Bolt") {
+        icon("Bolt", dx = 0.15f) {
             val bolt: PathBuilder.() -> Unit = {
                 moveTo(13.8f, 2.2f)
                 lineTo(4.8f, 13.8f)
@@ -221,7 +221,7 @@ object ToolboxIcons {
 
     /** 粘贴：剪贴板，空心的板子，上边一个实心夹子。 */
     val Paste: ImageVector by lazy {
-        icon("Paste", dy = -0.25f) {
+        icon("Paste", dy = -0.52f) {
             stroke(2.2f) { roundRect(4.6f, 4.6f, 14.8f, 16.8f, 3.4f) }
             fill { roundRect(8f, 2f, 8f, 5.2f, 1.8f) }
         }
@@ -297,7 +297,7 @@ internal fun PathBuilder.oval(cx: Float, cy: Float, rx: Float, ry: Float) {
 /**
  * 新建一个 [viewport] × [viewport] 的图标，默认显示 24 dp。
  *
- * 图标处处按画布居中摆，所以画出来的部分要在画布正中：按原稿坐标画出来偏了的，用 [dx]、[dy]（画布单位）整个挪回来。
+ * 图标处处按画布居中摆，所以图形看上去要在画布正中：按原稿坐标画出来偏了的，用 [dx]、[dy]（画布单位）整个挪回来。
  * `IconCenteringTest` 会检查。
  */
 internal fun icon(name: String, viewport: Float = 24f, dx: Float = 0f, dy: Float = 0f, block: IconScope.() -> Unit): ImageVector {

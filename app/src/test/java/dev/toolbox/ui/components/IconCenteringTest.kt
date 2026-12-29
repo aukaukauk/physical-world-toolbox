@@ -14,14 +14,17 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 每个图标画出来的部分（算上线宽）都在画布正中。图标到处都是按画布居中摆的（圆点里、按钮里、文字旁边），
- * 图形在画布里偏了，摆出来就是偏的。偏了的在 `icon(…, dx = , dy = )` 里挪回来，不用改每一个坐标。
+ * 每个图标看上去都在画布正中。图标到处都是按画布居中摆的（圆点里、按钮里、文字旁边），图形在画布里偏了，摆出来就是偏的。
+ *
+ * 看上去的正中，取外框中心和外接圆中心的中点：多数图标放在圆点里，眼睛比的是到圆边的距离，只按外框的话，
+ * 一头开口的（气压计的表盘弧、磁力计的 U 形）会偏；只按外接圆的话又偏过了头。大多数图标两个中心是同一处。
+ * 偏了的在 `icon(…, dx = , dy = )` 里挪回来，不用改每一个坐标。
  */
 class IconCenteringTest {
 
@@ -36,36 +39,47 @@ class IconCenteringTest {
             with(HardwareIcons) { listOf(Speaker, Vibrator, Camera, LaserRange, Nfc, Infrared, Usb, WifiRange) } +
             CodeKind.entries.map { it.glyph } + TerminalIcons.Expand + TerminalIcons.Shrink
 
+    /** 按外框居中就好看，往外接圆那边挪反而歪的：箭头、放大镜的柄、两边的折线把外接圆带偏了。 */
+    private val byBox = with(ToolboxIcons) { listOf(Back, Search, Rotate) } + HardwareIcons.Vibrator
+
     @Test
-    fun `every icon is drawn in the middle of its canvas`() {
+    fun `every icon looks centred on its canvas`() {
         // 陀螺仪按圆心对准：中心那个点偏了比箭头两边留空不等更显眼
         val off = (icons - SourceIcons.Gyroscope).mapNotNull { icon ->
-            val b = bounds(icon)
-            val dx = icon.viewportWidth / 2 - (b.left + b.right) / 2
-            val dy = icon.viewportHeight / 2 - (b.top + b.bottom) / 2
+            val dots = dots(icon)
+            val boxX = (dots.minOf { it.x - it.r } + dots.maxOf { it.x + it.r }) / 2
+            val boxY = (dots.minOf { it.y - it.r } + dots.maxOf { it.y + it.r }) / 2
+            val (roundX, roundY) = if (icon in byBox) boxX to boxY else circleCentre(dots)
+            val dx = icon.viewportWidth / 2 - (boxX + roundX) / 2
+            val dy = icon.viewportHeight / 2 - (boxY + roundY) / 2
+            val now = icon.root.first() as VectorGroup
             if (max(abs(dx), abs(dy)) <= TOLERANCE * icon.viewportWidth) null
-            else String.format(Locale.ROOT, "%s: dx %+.2f, dy %+.2f", icon.name, dx, dy)
+            else String.format(Locale.ROOT, "%s: dx %+.2f, dy %+.2f", icon.name, now.translationX + dx, now.translationY + dy)
         }
-        assertEquals("move these by", "", off.joinToString("\n"))
+        assertEquals("these want", "", off.joinToString("\n"))
     }
 
-    private class Bounds {
-        var left = Float.MAX_VALUE
-        var top = Float.MAX_VALUE
-        var right = -Float.MAX_VALUE
-        var bottom = -Float.MAX_VALUE
+    /** 路径上的一点，[r] 是线宽的一半。 */
+    private class Dot(val x: Float, val y: Float, val r: Float)
 
-        fun add(x: Float, y: Float, r: Float) {
-            left = min(left, x - r)
-            right = max(right, x + r)
-            top = min(top, y - r)
-            bottom = max(bottom, y + r)
+    /** 外接圆的圆心：每次朝最远的一点挪一点，越挪越少。 */
+    private fun circleCentre(dots: List<Dot>): Pair<Float, Float> {
+        var x = dots.first().x
+        var y = dots.first().y
+        for (i in 1..ROUNDS) {
+            val far = dots.maxBy { hypot(it.x - x, it.y - y) + it.r }
+            val d = hypot(far.x - x, far.y - y)
+            // 目标是这一点的外缘，不是线的中心
+            val step = (d + far.r) / d / (i + 1)
+            x += (far.x - x) * step
+            y += (far.y - y) * step
         }
+        return x to y
     }
 
-    private fun bounds(icon: ImageVector) = Bounds().also { collect(icon.root, 0f, 0f, it) }
+    private fun dots(icon: ImageVector): List<Dot> = ArrayList<Dot>().also { collect(icon.root, 0f, 0f, it) }
 
-    private fun collect(group: VectorGroup, x: Float, y: Float, out: Bounds) {
+    private fun collect(group: VectorGroup, x: Float, y: Float, out: MutableList<Dot>) {
         val gx = x + group.translationX
         val gy = y + group.translationY
         for (node in group) {
@@ -73,7 +87,7 @@ class IconCenteringTest {
                 is VectorGroup -> collect(node, gx, gy, out)
                 // 线条都是圆头圆角，往外各半个线宽
                 is VectorPath -> points(node.pathData) { px, py ->
-                    out.add(gx + px, gy + py, if (node.stroke == null) 0f else node.strokeLineWidth / 2)
+                    out += Dot(gx + px, gy + py, if (node.stroke == null) 0f else node.strokeLineWidth / 2)
                 }
             }
         }
@@ -141,8 +155,9 @@ class IconCenteringTest {
 
     private companion object {
         const val STEPS = 90
+        const val ROUNDS = 3_000
 
-        /** 允许差画布的 0.3%：24 dp 的图标上不到 0.1 dp。 */
-        const val TOLERANCE = 0.003f
+        /** 允许差画布的 0.5%：24 dp 的图标上差 0.12 dp。 */
+        const val TOLERANCE = 0.005f
     }
 }

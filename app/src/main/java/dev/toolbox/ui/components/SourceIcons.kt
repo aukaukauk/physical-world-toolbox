@@ -29,7 +29,7 @@ object SourceIcons {
 
     /** 加速度计：带箭头的三根坐标轴。 */
     val Accelerometer: ImageVector by lazy {
-        icon("SourceAccelerometer") {
+        icon("SourceAccelerometer", dx = 0.6f, dy = -0.6f) {
             stroke(W) {
                 moveTo(8f, 16f); lineTo(8f, 4f)
                 moveTo(5f, 7f); lineTo(8f, 4f); lineTo(11f, 7f)
@@ -42,7 +42,7 @@ object SourceIcons {
 
     /** 线性加速度：向右的箭头，后面拖两道速度线。 */
     val LinearAcceleration: ImageVector by lazy {
-        icon("SourceLinearAcceleration", dx = 0.5f) {
+        icon("SourceLinearAcceleration", dx = 0.74f) {
             stroke(W) {
                 moveTo(8f, 12f); lineTo(20f, 12f)
                 moveTo(15f, 7f); lineTo(20f, 12f); lineTo(15f, 17f)
@@ -54,7 +54,7 @@ object SourceIcons {
 
     /** 重力：向下的箭头落到地面线上。 */
     val Gravity: ImageVector by lazy {
-        icon("SourceGravity", dy = 0.5f) {
+        icon("SourceGravity", dy = -0.44f) {
             stroke(W) {
                 moveTo(12f, 3f); lineTo(12f, 15f)
                 moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f)
@@ -88,7 +88,7 @@ object SourceIcons {
 
     /** 磁力计：马蹄形磁铁。 */
     val MagneticField: ImageVector by lazy {
-        icon("SourceMagneticField", dy = 1f) {
+        icon("SourceMagneticField", dy = 1.64f) {
             stroke(W) {
                 moveTo(6f, 4f)
                 lineTo(6f, 12f)
@@ -116,7 +116,7 @@ object SourceIcons {
 
     /** 气压计：表盘弧加一根指针。 */
     val Pressure: ImageVector by lazy {
-        icon("SourcePressure", dy = -0.25f) {
+        icon("SourcePressure", dy = -1.37f) {
             fill { circle(12f, 14f, 2f) }
             stroke(W) {
                 moveTo(4.5f, 18.5f)
@@ -128,7 +128,7 @@ object SourceIcons {
 
     /** 距离传感器：角落里的一点向外发出两道弧。 */
     val Proximity: ImageVector by lazy {
-        icon("SourceProximity") {
+        icon("SourceProximity", dx = 0.14f, dy = -0.14f) {
             fill { circle(6f, 18f, 2.2f) }
             stroke(W) {
                 moveTo(6f, 11f)
@@ -177,7 +177,7 @@ object SourceIcons {
 
     /** Wi-Fi：三道弧加一个点。 */
     val Wifi: ImageVector by lazy {
-        icon("SourceWifi", dy = -0.3f) {
+        icon("SourceWifi", dy = 0.8f) {
             fill { circle(12f, 19f, 1.8f) }
             stroke(W) {
                 moveTo(8.8f, 15.2f)
@@ -192,7 +192,7 @@ object SourceIcons {
 
     /** 蓝牙：符文形。 */
     val Bluetooth: ImageVector by lazy {
-        icon("SourceBluetooth", dx = 0.25f) {
+        icon("SourceBluetooth", dx = 0.13f) {
             stroke(W) {
                 moveTo(6.5f, 7.5f)
                 lineTo(17f, 16.5f)

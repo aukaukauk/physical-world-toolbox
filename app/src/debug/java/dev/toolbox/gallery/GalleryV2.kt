@@ -176,7 +176,7 @@ internal fun V2Sections() {
             CategoryTile("综合", "4 个工具", cats.other, CategoryIcons.Other, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-        CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
+        CategoryBanner("光学", cats.light, CategoryIcons.Light)
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {

@@ -96,7 +96,7 @@ private val Code128Glyph by lazy {
 
 /** Wi-Fi：一个点，上面两道四分之一圆弧。 */
 private val WifiGlyph by lazy {
-    icon("Wifi", viewport = 32f, dy = -1.9f) {
+    icon("Wifi", viewport = 32f, dy = -0.47f) {
         for ((r, half) in listOf(8f to 5.66f, 14.5f to 10.25f)) {
             stroke(3.4f) {
                 moveTo(16f - half, 25f - half)
