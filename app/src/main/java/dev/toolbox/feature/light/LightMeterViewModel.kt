@@ -27,6 +27,8 @@ import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.feature.colortemp.CctMethod
+import dev.toolbox.feature.colortemp.ColorTempUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
@@ -74,7 +77,7 @@ data class LightMeterUiState(
     internal fun looksLike(other: LightMeterUiState): Boolean =
         available == other.available && maxRangeLux == other.maxRangeLux && dimmed == other.dimmed &&
             side == other.side && hasBack == other.hasBack && trouble == other.trouble &&
-            sameText(lux, other.lux, LightMath::texts) &&
+            sameText(lux, other.lux, LightMath::formatLux) &&
             sameText(min, other.min, LightMath::formatLux) &&
             sameText(average, other.average, LightMath::formatLux) &&
             sameText(max, other.max, LightMath::formatLux)
@@ -108,6 +111,7 @@ class LightMeterViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
+    cct: Flow<ColorTempUiState>? = null,
 ) : ViewModel(), RecordingPage {
 
     // 统计和最近一条读数。读数在传感器线程上来，文字也在那条线程上拼，主线程只在字变了时才醒；
@@ -128,9 +132,9 @@ class LightMeterViewModel(
     private fun now() = SystemClock.elapsedRealtimeNanos()
 
     /**
-     * 录制：每条传感器读数一行（照度和 ISO 100 的 EV，见 [LightRecording]）。时间按读数到达时的
+     * 录制：每条传感器读数一行（见 [LightRecording]）。时间按读数到达时的
      * `elapsedRealtimeNanos` 算（和统计同一个时钟，理由同下）。光线传感器「变了才报」，读数不变时没有新行；
-     * 开始录制时先补一行当前的读数，免得光线一直不变时整条记录是空的。，离开页面、锁屏也接着录。
+     * 开始录制时先补一行当前的读数，免得光线一直不变时整条记录是空的。离开页面、锁屏也接着录。
      */
     override val recorder = Recorder(
         store = records,
@@ -239,7 +243,7 @@ class LightMeterViewModel(
             tracker.nanosToNextChange(statsNow, LightMath::formatLux)
         }
         val lux = smoothed.replayCache.lastOrNull()?.state
-            ?.let { s -> LightMath.nanosToNewText(s.input, LightMath::texts) { s.at(smoothNow + it) } }
+            ?.let { s -> LightMath.nanosToNewText(s.input, LightMath::formatLux) { s.at(smoothNow + it) } }
         return if (stats == null || lux == null) stats ?: lux else minOf(stats, lux)
     }
 
@@ -247,6 +251,14 @@ class LightMeterViewModel(
         combine(beats, controls) { _, c -> build(c) }
             .distinctUntilChanged(LightMeterUiState::looksLike)
             .stateInScreenWhenChanged(viewModelScope, build(controls.value))
+
+    /** 背面色温传感器的读数，本机没有时为 null。只给页面看，不录；压暗以后看不见，传感器先停掉，数字留着。 */
+    val cct: StateFlow<ColorTempUiState>? = cct?.let { readings ->
+        controls.map { it.dimmed }.distinctUntilChanged()
+            .flatMapLatest { dimmed -> if (dimmed) emptyFlow() else readings }
+            .flowOn(SensorThread.dispatcher)
+            .stateInScreenWhenChanged(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR))
+    }
 
     /** 压暗只改屏幕亮度，不影响测量和录制。 */
     fun setDimmed(dimmed: Boolean) = controls.update { it.copy(dimmed = dimmed) }
@@ -308,24 +320,19 @@ class LightMeterViewModel(
 
 /** 照度计录什么：每条读数一行。 */
 internal object LightRecording {
-    /**
-     * 两列：传感器给的原始照度（不平滑，和最小 / 平均 / 最大同一个口径），和按页面同样的换算得到的 EV
-     * （ISO、校准常数是固定的，写在列名里；照度 ≤ 0 时没有定义，留空）。
-     */
+    /** 传感器给的原始照度（不平滑，和最小 / 平均 / 最大同一个口径）。 */
     val COLUMNS = listOf(
         RecordColumn("lux", "照度（传感器原始读数）", "lx"),
-        RecordColumn("ev_iso100", "曝光值 EV（ISO 100，入射测光 C = 250）", "EV"),
     )
 
     /** 后置传感器的记录在列名里写明，和正面的分得开；标识和单位不变。 */
     fun columns(side: LightSide): List<RecordColumn> = when (side) {
         LightSide.FRONT -> COLUMNS
-        LightSide.BACK -> listOf(COLUMNS.first().copy(label = "照度（后置传感器原始读数）")) + COLUMNS.drop(1)
+        LightSide.BACK -> listOf(COLUMNS.single().copy(label = "照度（后置传感器原始读数）"))
     }
 
-    /** 把一条读数填进 [row]（长度 = [COLUMNS]）。非有限的照度两格都留空。 */
+    /** 把一条读数填进 [row]（长度 = [COLUMNS]）。非有限的照度留空。 */
     fun fill(row: DoubleArray, lux: Float) {
         row[0] = if (lux.isFinite()) lux.toDouble() else Double.NaN
-        row[1] = LightMath.ev(lux) ?: Double.NaN
     }
 }

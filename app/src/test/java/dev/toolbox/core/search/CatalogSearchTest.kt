@@ -48,7 +48,7 @@ class CatalogSearchTest {
         }
         val light = entries.single { it.id == "tool:LIGHT_METER" }
         assertEquals("照度计", light.title)
-        assertEquals("环境光强与曝光参考 · 光学", light.subtitle)
+        assertEquals("环境照度测量 · 光学", light.subtitle)
         assertEquals("路由器距离测量 · 射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("前置照度", entries.single { it.id == "source:LIGHT" }.title)
     }
