@@ -3,8 +3,13 @@ package dev.toolbox.feature.colorpick
 import dev.toolbox.core.camera.Rgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -42,8 +47,11 @@ class ScreenColorViewModelTest {
     private val measured = mutableListOf<Rgb>()
     private val light = MutableSharedFlow<LightSample?>(extraBufferCapacity = 16)
 
-    private fun TestScope.viewModel(store: Store) =
-        ScreenColorViewModel(light, emptyFlow(), store, measured::add, { currentTime }, dispatcher)
+    /** 和距离传感器一样：一订阅就给现在的，之后变了才给。 */
+    private val near = MutableStateFlow(false)
+
+    private fun TestScope.viewModel(store: Store, near: Flow<Boolean> = emptyFlow()) =
+        ScreenColorViewModel(light, near, store, measured::add, { currentTime }, dispatcher)
 
     /** 三种光一样强、漏一半的假屏幕：[reflect] 是灰度反射率，房间全黑。 */
     private fun TestScope.shine(vm: ScreenColorViewModel, reflect: Float, millis: Long, power: Float = 1f) {
@@ -60,6 +68,22 @@ class ScreenColorViewModelTest {
             light.tryEmit(LightSample(currentTime, values))
             runCurrent()
         }
+    }
+
+    /** 换上反射率是 [reflect] 的东西（0 是拿开），距离传感器跟着变。 */
+    private fun TestScope.put(vm: ScreenColorViewModel, reflect: Float, millis: Long) {
+        near.value = reflect > 0
+        shine(vm, reflect, millis)
+    }
+
+    /** 校准，测出一个颜色，停在结果上。 */
+    private fun TestScope.measureFirst(vm: ScreenColorViewModel) {
+        put(vm, 0f, 4_000)
+        put(vm, 1f, 3_000)
+        put(vm, 0f, 2_500)
+        put(vm, 0.5f, 2_600)
+        put(vm, 0f, 2_500)
+        assertEquals(LampStep.REST, vm.state.value.step)
     }
 
     @Test
@@ -135,6 +159,62 @@ class ScreenColorViewModelTest {
         assertEquals(LampStep.SHOW, vm.state.value.step)
         vm.close()
         assertEquals(2, measured.size)
+        job.cancel()
+    }
+
+    @Test
+    fun `both sensors are closed on the result and opened again to measure`() = runTest(dispatcher) {
+        val vm = viewModel(Store(), near)
+        fun listeners() = listOf(light.subscriptionCount.value, near.subscriptionCount.value)
+        vm.open()
+        var job = launch { vm.run() }
+        runCurrent()
+        assertEquals(listOf(1, 1), listeners())
+        measureFirst(vm)
+        assertEquals(listOf(0, 0), listeners())
+        // 停多久都不算「没有读数」；切走再回来还停在结果上，也不打开
+        advanceTimeBy(20_000)
+        job.cancel()
+        job = launch { vm.run() }
+        advanceTimeBy(20_000)
+        assertFalse(vm.state.value.unreadable)
+        assertEquals(listOf(0, 0), listeners())
+        // 再测一个：传感器刚打开、还没有读数时不报错，之后和没关过一样快，颜色也对
+        vm.again()
+        advanceTimeBy(250)
+        assertFalse(vm.state.value.unreadable)
+        put(vm, 0f, 1_250)
+        assertEquals(listOf(1, 1), listeners())
+        assertEquals(LampStep.READY, vm.state.value.step)
+        put(vm, 0.3f, 2_600)
+        assertEquals(LampStep.SHOW, vm.state.value.step)
+        val color = vm.state.value.color!!
+        assertTrue(color.hex, color.r in 147..151 && color.g in 147..151 && color.b in 147..151)
+        put(vm, 0f, 2_500)
+        assertEquals(2, measured.size)
+        assertEquals(listOf(0, 0), listeners())
+        // 重新校准
+        vm.recalibrate()
+        put(vm, 0f, 4_000)
+        assertEquals(LampStep.WAIT_PAPER, vm.state.value.step)
+        assertEquals(listOf(1, 1), listeners())
+        job.cancel()
+    }
+
+    @Test
+    fun `what the proximity sensor said before it was closed is not used again`() = runTest(dispatcher) {
+        var late = 0L
+        val vm = viewModel(Store(), flow { delay(late); emitAll(near) })
+        vm.open()
+        val job = launch { vm.run() }
+        measureFirst(vm)
+        // 这次打开以后 1.5 秒才报，量亮度要等它
+        late = 1_500
+        vm.again()
+        put(vm, 0f, 1_425)
+        assertEquals(LampStep.GAUGE, vm.state.value.step)
+        put(vm, 0f, 300)
+        assertEquals(LampStep.READY, vm.state.value.step)
         job.cancel()
     }
 

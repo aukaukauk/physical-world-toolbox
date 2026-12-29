@@ -76,6 +76,7 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LineMesh
 import dev.toolbox.ui.components.LiveBleed
 import dev.toolbox.ui.components.PlotMapping
@@ -124,6 +125,9 @@ fun AltitudeRoute(nav: AppNavigator) {
     val trend = vm.trend.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_altitude_pressure)
+    // 手动校准最多等 90 秒卫星，中间不用碰屏幕：自己熄了等于退到后台，校准就中断
+    val waiting by rememberStructure(state) { state.value.calibration == CalibrationStatus.WaitingForGnss }
+    KeepScreenOn(waiting)
 
     // 精确位置权限只在点「用卫星海拔校准」时才申请，进入页面不申请；已经有了就自动校准
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)

@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,12 +81,25 @@ internal class ScreenColorViewModel(
     private var pending: Rgb? = null
     private var before: Rgb? = null
 
-    /** 切到「贴屏」、页面在前台时一直挂着；取消时停。 */
-    suspend fun run() = coroutineScope {
+    /**
+     * 切到「贴屏」、页面在前台时一直挂着；取消时停。
+     * 看结果时用不到读数，两颗传感器都关掉。点「再测一个」「重新校准」时再打开，那时本来就要先等屏幕亮起来（[LampStep.WARMUP]）。
+     */
+    suspend fun run() {
         val engine = engine ?: load()
         lastSample = clock()
         engine.resume(clock())
         publish()
+        _state.map { it.step != LampStep.REST }.distinctUntilChanged().collectLatest { measuring ->
+            if (measuring) listen(engine)
+        }
+    }
+
+    /** 打开传感器，读数喂给 [engine]；没有读数时也按时推着它走。取消时关掉。 */
+    private suspend fun listen(engine: LampEngine) = coroutineScope {
+        // 关着的那段时间不算「没有读数」
+        lastSample = clock()
+        engine.reopened(clock())
         launch {
             light?.collect { sample ->
                 val now = clock()
