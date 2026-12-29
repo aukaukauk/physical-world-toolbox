@@ -54,8 +54,6 @@ object OptionKey {
     const val SOURCE = "source"
     const val OUTPUT = "output"
     const val SORT = "sort"
-    const val GROUPING = "grouping"
-    const val DETAILS = "details"
     const val LEVEL = "level"
     const val HZ = "hz"
     const val SPEED = "speed"

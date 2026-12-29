@@ -2,13 +2,13 @@ package dev.toolbox.feature.sensorlist
 
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.RawSensor
-import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorKind
+import dev.toolbox.core.source.SensorListing
 import java.util.Locale
 
 /*
- * 全传感器列表的纯逻辑：筛选、排序、分组、几个计数。不碰 Android 对象，单元测试覆盖。
+ * 传感器列表的纯逻辑：筛选、几个计数。不碰 Android 对象，单元测试覆盖。
  */
 
 /**
@@ -29,65 +29,15 @@ data class SensorExtras(
     val additionalInfo: Boolean,
 )
 
-/** 列表里的一行：清单项，加上额外的硬件参数。[index] 是清单里的原始顺序（「默认」排序用）。 */
+/** 列表里的一行：清单项，加上额外的硬件参数。[index] 是在清单里排第几，也用来认是哪一行。 */
 data class SensorListItem(
     val entry: SensorEntry,
     val extras: SensorExtras?,
     val index: Int,
 )
 
-/** 怎么分组。 */
-enum class SensorGrouping { KIND, VENDOR, REPORTING, NONE }
-
-/** 怎么排序。 */
-enum class SensorSort { DEFAULT, NAME, RATE, POWER }
-
-/**
- * 页面上的筛选条件。默认和稿子一样：一整张「全部传感器」，不分组、按清单顺序、只显示摘要。
- *
- * @property details 每一行展开全部硬件参数。
- */
-data class SensorListOptions(
-    val query: String = "",
-    val grouping: SensorGrouping = SensorGrouping.NONE,
-    val sort: SensorSort = SensorSort.DEFAULT,
-    val details: Boolean = false,
-)
-
-/** 分组的标题。 */
-sealed interface SensorGroupKey {
-    data object All : SensorGroupKey
-    data class Kind(val kind: SensorKind) : SensorGroupKey
-    data class Vendor(val vendor: String) : SensorGroupKey
-    data class Reporting(val mode: ReportingMode) : SensorGroupKey
-}
-
-data class SensorGroup(val key: SensorGroupKey, val items: List<SensorListItem>)
-
-/**
- * 摊平后的列表里的一行：分组标题或一个传感器。页面把它们放在同一列里，各用 [key] 做键，
- * 换排序、换分组、筛选时同一个传感器还是同一行，能滑到新位置（跨组也一样）。
- */
-sealed interface SensorListRow {
-    /** 行的键：跨排序、分组、筛选不变，同一份列表里不重复。 */
-    val key: Any
-
-    /** 分组标题；[first] 是第一组的（上面没有别的组）。 */
-    data class Header(val group: SensorGroupKey, val count: Int, val first: Boolean) : SensorListRow {
-        override val key: Any get() = HeaderKey(group)
-    }
-
-    data class Sensor(val item: SensorListItem, override val key: Any) : SensorListRow
-}
-
-/** 分组标题的键，和传感器的键（[SourceKey]）不会相等。 */
-data class HeaderKey(val group: SensorGroupKey)
-
-/** 头部的几个数。 */
-data class SensorCounts(val total: Int, val vendorPrivate: Int, val onChange: Int, val raw: Int) {
-    /** 唤醒 / 非唤醒合并掉了几个。 */
-    val merged: Int get() = (raw - total).coerceAtLeast(0)
-}
+/** 一共几个，各种来历的有几个（没有的不在里面，按 [SensorKind] 的顺序）。 */
+data class SensorCounts(val total: Int, val kinds: List<Pair<SensorKind, Int>>)
 
 object SensorListLogic {
 
@@ -102,11 +52,9 @@ object SensorListLogic {
         is SourceKey.Builtin -> raw.indexOfFirst { it.isDefault && it.type == entry.type }.takeIf { it >= 0 }
     }
 
-    fun counts(entries: List<SensorEntry>, rawCount: Int): SensorCounts = SensorCounts(
+    fun counts(entries: List<SensorEntry>): SensorCounts = SensorCounts(
         total = entries.size,
-        vendorPrivate = entries.count { it.isVendorPrivate },
-        onChange = entries.count { it.reportsOnChange },
-        raw = rawCount,
+        kinds = SensorKind.entries.map { kind -> kind to entries.count { it.kind == kind } }.filter { it.second > 0 },
     )
 
     /**
@@ -127,80 +75,12 @@ object SensorListLogic {
         }
     }
 
-    /**
-     * 排序。[SensorSort.DEFAULT] 是清单原来的顺序（首页数据源那几种在前，厂商私有在后）；
-     * 名称按显示名（没有名称时用中文类型名）不分大小写；采样率、功耗从大到小，没有的排在最后。相同的保持原顺序。
-     */
-    fun sort(items: List<SensorListItem>, sort: SensorSort, title: (SensorEntry) -> String?): List<SensorListItem> = when (sort) {
-        SensorSort.DEFAULT -> items.sortedBy { it.index }
-        SensorSort.NAME -> items.sortedWith(
-            compareBy<SensorListItem> { displayName(it.entry, title).lowercase(Locale.ROOT) }.thenBy { it.index },
-        )
-        SensorSort.RATE -> items.sortedWith(
-            compareBy<SensorListItem> { it.entry.nominalRateHz == null }
-                .thenByDescending { it.entry.nominalRateHz ?: 0f }
-                .thenBy { it.index },
-        )
-        SensorSort.POWER -> items.sortedWith(
-            compareBy<SensorListItem> { !hasPower(it) }
-                .thenByDescending { it.entry.info.powerMilliAmps }
-                .thenBy { it.index },
-        )
-    }
+    /** 行上显示的名称：认得的类型写中文名，其余是系统给的名称，名称也空着时用字符串类型。 */
+    fun displayName(entry: SensorEntry, title: String?): String = title ?: entry.name.ifBlank { entry.stringType }
 
-    /**
-     * 分组。组内保持传进来的顺序（先排序再分组）；空组不出现。
-     * 来历按硬件、融合、厂商私有、未知；上报方式按连续、变化时、一次性、按事件；
-     * 厂商按传感器个数从多到少，个数相同按名称，没填厂商的排最后。
-     */
-    fun group(items: List<SensorListItem>, grouping: SensorGrouping): List<SensorGroup> = when (grouping) {
-        SensorGrouping.NONE -> if (items.isEmpty()) emptyList() else listOf(SensorGroup(SensorGroupKey.All, items))
-        SensorGrouping.KIND -> SensorKind.entries.mapNotNull { kind ->
-            items.filter { it.entry.kind == kind }.takeIf { it.isNotEmpty() }?.let { SensorGroup(SensorGroupKey.Kind(kind), it) }
-        }
-        SensorGrouping.REPORTING -> ReportingMode.entries.mapNotNull { mode ->
-            items.filter { it.entry.reportingMode == mode }.takeIf { it.isNotEmpty() }?.let { SensorGroup(SensorGroupKey.Reporting(mode), it) }
-        }
-        SensorGrouping.VENDOR -> items.groupBy { it.entry.vendor.trim() }
-            .entries
-            .sortedWith(
-                compareBy<Map.Entry<String, List<SensorListItem>>> { it.key.isEmpty() }
-                    .thenByDescending { it.value.size }
-                    .thenBy { it.key.lowercase(Locale.ROOT) },
-            )
-            .map { SensorGroup(SensorGroupKey.Vendor(it.key), it.value) }
-    }
-
-    /** 筛选 → 排序 → 分组，页面每次改条件调一次。 */
-    fun arrange(
-        items: List<SensorListItem>,
-        query: String,
-        sort: SensorSort,
-        grouping: SensorGrouping,
-        title: (SensorEntry) -> String?,
-    ): List<SensorGroup> = group(sort(filter(items, query, title), sort, title), grouping)
-
-    /**
-     * 把分组摊平成一列行：每组一个标题（不分组时的「全部」没有标题），后面是这组的传感器。
-     * 传感器的键是它的 [SourceKey]（和打开数据源页的卡片同一个）；万一同一个键出现两次，后来的加上清单序号区分。
-     */
-    fun rows(groups: List<SensorGroup>): List<SensorListRow> = buildList {
-        val seen = HashSet<Any>()
-        groups.forEachIndexed { gi, group ->
-            if (group.key != SensorGroupKey.All) add(SensorListRow.Header(group.key, group.items.size, first = gi == 0))
-            group.items.forEach { item ->
-                val key: Any = if (seen.add(item.entry.key)) item.entry.key else item.entry.key to item.index
-                add(SensorListRow.Sensor(item, key))
-            }
-        }
-    }
-
-    /** 行上显示的名称：系统给的名称，空的时候用中文类型名，再不行用字符串类型。 */
-    fun displayName(entry: SensorEntry, title: (SensorEntry) -> String?): String =
-        entry.name.ifBlank { title(entry) ?: entry.stringType }
-
-    /** 功耗填了才算（很多机型的融合、厂商传感器填 0）。 */
-    private fun hasPower(item: SensorListItem): Boolean = item.entry.info.powerMilliAmps > 0f
+    /** 名称下面那一行：名称写了中文的，这里是型号（去掉唤醒字样）；写的就是型号的，这里是厂商。都没有时为空。 */
+    fun subtitle(entry: SensorEntry, title: String?): String =
+        if (title != null) SensorListing.baseName(entry.name).ifBlank { entry.vendor } else entry.vendor
 
     private val WHITESPACE = Regex("""\s+""")
 }
