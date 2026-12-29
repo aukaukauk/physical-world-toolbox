@@ -68,6 +68,7 @@ internal class CctTracker(
     private var seenGeneration = -1
     private val mireds = ArrayDeque<Double>()
     private val duvs = ArrayDeque<Double>()
+    private val times = ArrayDeque<Long>()
     private var withoutNeutral = 0
     private var lastPublish = Long.MIN_VALUE
 
@@ -78,6 +79,7 @@ internal class CctTracker(
             seenGeneration = g
             mireds.clear()
             duvs.clear()
+            times.clear()
             withoutNeutral = 0
             lastPublish = Long.MIN_VALUE
         }
@@ -113,9 +115,12 @@ internal class CctTracker(
     fun add(kelvin: Double, duv: Double, nanos: Long): Pair<Double, Double>? {
         mireds.addLast(1e6 / kelvin)
         duvs.addLast(duv)
-        while (mireds.size > window) {
+        times.addLast(nanos)
+        // 帧率随明暗变：按时间留，暗处帧少时至少留够 [minFrames] 帧
+        while (mireds.size > window || (mireds.size > minFrames && nanos - times.first() >= WINDOW_NANOS)) {
             mireds.removeFirst()
             duvs.removeFirst()
+            times.removeFirst()
         }
         if (mireds.size < minFrames) return null
         if (lastPublish != Long.MIN_VALUE && nanos - lastPublish < publishIntervalNanos) return null
@@ -127,11 +132,12 @@ internal class CctTracker(
     val windowSize: Int get() = mireds.size
 
     companion object {
-        /** 约 1 秒的帧。 */
-        const val WINDOW = 30
+        /** 窗口：最近 1 秒，最多 60 帧。 */
+        const val WINDOW_NANOS = 1_000_000_000L
+        const val WINDOW = 60
         const val MIN_FRAMES = 5
         const val PUBLISH_INTERVAL_NANOS = 250_000_000L
-        const val NO_NEUTRAL_FRAMES = 20
+        const val NO_NEUTRAL_FRAMES = 40
 
         fun median(values: Collection<Double>): Double {
             val sorted = values.sorted()

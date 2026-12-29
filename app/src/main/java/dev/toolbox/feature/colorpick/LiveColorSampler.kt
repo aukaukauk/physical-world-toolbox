@@ -22,6 +22,7 @@ internal class LiveColorSampler(private val publishIntervalNanos: Long = ColorPi
     // ── 只在分析线程上用 ──
     private var seenGeneration = -1
     private var smoothed: YuvMean? = null
+    private var lastFrame = 0L
     private var lastPublish = Long.MIN_VALUE
 
     /** 每帧开头调用：代数变了就丢掉旧的平滑值。返回这一帧所属的代数。 */
@@ -37,8 +38,9 @@ internal class LiveColorSampler(private val publishIntervalNanos: Long = ColorPi
 
     /** 一帧的平均值进平滑器；到了发布的时候返回平滑后的值，否则 null。 */
     fun add(mean: YuvMean, nanos: Long): YuvMean? {
-        val s = ColorPickMath.smooth(smoothed, mean)
+        val s = ColorPickMath.smooth(smoothed, mean, ColorPickMath.smoothingWeight(nanos - lastFrame))
         smoothed = s
+        lastFrame = nanos
         if (lastPublish != Long.MIN_VALUE && nanos - lastPublish < publishIntervalNanos) return null
         lastPublish = nanos
         return s

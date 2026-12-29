@@ -13,26 +13,44 @@ enum class CameraLens { BACK, FRONT }
  *
  * @property preview 要不要取景画面（放进 [CameraPreview]）。
  * @property analysis 要不要逐帧分析；null 表示不要。分析用 YUV_420_888、4:3、只保留最新一帧。
- * @property frameRate 想要每秒多少帧；设备做不到时用不超过它的最高一档（[pickFrameRate]）。null 时由相机自己定，
- *   一般是 30，暗处会自己降下来延长曝光。
+ * @property pace 帧率怎么定，默认是 [CameraPace.SMOOTH]：取景画面固定每秒 60 帧。
  */
 data class CameraConfig(
     val lens: CameraLens = CameraLens.BACK,
     val preview: Boolean = true,
     val analysis: AnalysisSize? = AnalysisSize.VGA,
-    val frameRate: Int? = null,
+    val pace: CameraPace = CameraPace.SMOOTH,
 ) {
     init {
         require(preview || analysis != null) { "至少要预览或分析中的一个" }
     }
 }
 
+/** 帧率怎么定。都以每秒 [CAMERA_FPS] 帧为目标，差别在暗处和做不到 60 帧的手机上。 */
+enum class CameraPace {
+    /** 有取景画面的：固定 60 帧，暗处也不降，画面始终流畅。做不到的手机交给相机自己定，不白白压短它在暗处的曝光。 */
+    SMOOTH,
+
+    /** 不显示画面、只看读数的：亮处 60 帧，暗处让相机降帧延长曝光，弱光下照样测得到。做不到的手机交给相机自己定。 */
+    ADAPTIVE,
+
+    /** 帧率不能变的（读码、取噪声）：固定 60 帧，做不到时用最高的一档，也固定住。 */
+    STEADY,
+}
+
+/** 每秒想要多少帧。 */
+const val CAMERA_FPS = 60
+
 /**
- * 从设备支持的帧率范围里挑一档：上限不超过 [wanted] 的里面取上限最高的，再取下限最高的——下限高，
- * 暗处也不会为了延长曝光而降帧率。没有合适的返回 null，由相机自己定。
+ * 从设备支持的帧率范围里挑一档：上限不超过 [CAMERA_FPS] 的里面取上限最高的，再按 [pace] 取下限最高的（帧率稳）
+ * 或最低的（暗处可以降）。没有合适的返回 null，由相机自己定（一般是 30，暗处会自己降下来）。
  */
-fun pickFrameRate(supported: Collection<IntRange>, wanted: Int): IntRange? =
-    supported.filter { it.last <= wanted }.maxWithOrNull(compareBy({ it.last }, { it.first }))
+fun pickFrameRate(supported: Collection<IntRange>, pace: CameraPace): IntRange? {
+    val top = supported.map { it.last }.filter { it <= CAMERA_FPS }.maxOrNull() ?: return null
+    if (top < CAMERA_FPS && pace != CameraPace.STEADY) return null
+    val ranges = supported.filter { it.last == top }
+    return if (pace == CameraPace.ADAPTIVE) ranges.minBy { it.first } else ranges.maxBy { it.first }
+}
 
 /** 分析帧的目标尺寸（传感器方向，宽 ≥ 高）。实际尺寸由相机决定，取最接近的。 */
 data class AnalysisSize(val width: Int, val height: Int) {

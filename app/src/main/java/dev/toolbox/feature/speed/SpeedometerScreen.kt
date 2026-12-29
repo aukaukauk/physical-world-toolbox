@@ -150,8 +150,8 @@ fun SpeedometerScreen(
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
                 title = stringResource(R.string.tool_speedometer),
-                what = stringResource(R.string.speed_info_what),
-                principle = stringResource(R.string.speed_info_principle),
+                what = stringResource(if (calm.barometerPresent) R.string.speed_info_what else R.string.speed_info_what_flat),
+                principle = stringResource(if (calm.barometerPresent) R.string.speed_info_principle else R.string.speed_info_principle_flat),
                 usage = stringResource(R.string.speed_info_usage),
             )
         },

@@ -24,16 +24,28 @@ class LightCodeModelTest {
     @Test
     fun `a round is one frame per block`() {
         assertEquals(23.0, LightCodeFormat.roundSeconds(184, 8), 1e-9)
-        assertEquals(23, LightCodeFormat.wholeSeconds(23.0))
-        assertEquals(24, LightCodeFormat.wholeSeconds(23.01))
-        assertEquals(1, LightCodeFormat.wholeSeconds(0.1))
+    }
+
+    @Test
+    fun `durations round up and switch to minutes from one minute on`() {
+        assertEquals("23\u00A0s", LightCodeFormat.duration(23.0))
+        assertEquals("24\u00A0s", LightCodeFormat.duration(23.01))
+        assertEquals("1\u00A0s", LightCodeFormat.duration(0.1))
+        assertEquals("1:00", LightCodeFormat.duration(59.2))
+        assertEquals("2:58", LightCodeFormat.duration(177.4))
+    }
+
+    @Test
+    fun `the largest file fits the block count of the frame header`() {
+        val stream = TransferContainer.packedSize(TransferContainer.MAX_NAME_BYTES, TransferContainer.MAX_DATA_BYTES)
+        assertTrue(TransferFrame.blockCount(stream, LightCodeFormat.blockSize) <= TransferFrame.MAX_K)
     }
 
     @Test
     fun `sizes and rates are formatted with a dot`() {
         assertEquals("86.4\u00A0KB", LightCodeFormat.bytes(86_400))
         assertEquals("512\u00A0B", LightCodeFormat.bytes(512))
-        assertEquals("1.0\u00A0MB", LightCodeFormat.bytes(TransferContainer.MAX_DATA_BYTES))
+        assertEquals("5.0\u00A0MB", LightCodeFormat.bytes(TransferContainer.MAX_DATA_BYTES))
         assertEquals("256\u00A0KB", LightCodeFormat.bytes(TransferContainer.MAX_TEXT_BYTES))
         assertEquals("28.3", LightCodeFormat.kbPerSecond(LightCodeFormat.maxBytesPerSecond(20)))
         assertEquals("42.4", LightCodeFormat.kbPerSecond(LightCodeFormat.maxBytesPerSecond(30)))

@@ -101,4 +101,19 @@ class CctTrackerTest {
         assertNull(t.add(5000.0, 0.0, 60))
         assertNotNull(t.add(5000.0, 0.0, 120))
     }
+
+    @Test
+    fun `the window covers one second whatever the frame rate`() {
+        for (fps in listOf(30, 60)) {
+            val t = CctTracker()
+            t.beginFrame()
+            for (i in 0 until fps * 2L) t.add(4000.0, 0.0, i * 1_000_000_000L / fps)
+            assertEquals(fps.toDouble(), t.windowSize.toDouble(), 1.0)
+        }
+        // 很暗、帧很少时仍留够中位数要的几帧
+        val slow = CctTracker()
+        slow.beginFrame()
+        for (i in 0 until 20L) slow.add(4000.0, 0.0, i * 500_000_000L)
+        assertEquals(CctTracker.MIN_FRAMES, slow.windowSize)
+    }
 }

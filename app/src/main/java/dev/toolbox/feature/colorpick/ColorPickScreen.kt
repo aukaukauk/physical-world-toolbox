@@ -86,6 +86,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
@@ -331,9 +332,13 @@ private fun ColorPickPage(
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
                 title = stringResource(R.string.tool_color_picker),
-                what = stringResource(if (byScreen) R.string.screencolor_info_what else R.string.colorpick_info_what),
-                principle = stringResource(if (byScreen) R.string.screencolor_info_principle else R.string.colorpick_info_principle),
-                usage = stringResource(if (byScreen) R.string.screencolor_info_usage else R.string.colorpick_info_usage),
+                // 本机贴不了屏时，页面上没有切换，说明里也不提
+                what = stringResource(if (screen != null) R.string.screencolor_info_what else R.string.colorpick_info_what),
+                principle = stringResource(R.string.colorpick_info_principle),
+                usage = stringResource(R.string.colorpick_info_usage),
+                more = if (screen == null) emptyList() else listOf(
+                    InfoSection(stringResource(R.string.screencolor_mode_screen), stringResource(R.string.screencolor_info_screen)),
+                ),
             )
         },
     ) {

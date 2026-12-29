@@ -269,7 +269,9 @@ fun AltitudeScreen(
                 title = stringResource(R.string.tool_altitude_pressure),
                 what = stringResource(R.string.altitude_info_what),
                 principle = stringResource(R.string.altitude_info_principle),
-                usage = stringResource(R.string.altitude_info_usage),
+                usage = stringResource(
+                    if (frame.gnssCalibrationSupported) R.string.altitude_info_usage else R.string.altitude_info_usage_manual,
+                ),
             )
             CalibrationSheet(
                 visible = showCalibration,

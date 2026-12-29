@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.math.pow
 
 class LiveColorSamplerTest {
 
@@ -33,6 +34,20 @@ class LiveColorSamplerTest {
         s.beginFrame()
         val next = s.add(mean(50.0), 200)!!
         assertNotEquals(50.0, next.y, 1e-6)
+    }
+
+    @Test
+    fun `the colour settles equally fast at 30 and 60 frames per second`() {
+        fun after(fps: Int): Double {
+            val s = LiveColorSampler(publishIntervalNanos = 0)
+            s.beginFrame()
+            var last = s.add(mean(200.0), 0)!!
+            for (i in 1..fps / 10) last = s.add(mean(50.0), i * 1_000_000_000L / fps)!!
+            return last.y
+        }
+        // 十分之一秒：30 帧时三帧，每帧 35%
+        assertEquals(50 + 150 * 0.65.pow(3), after(30), 1e-3)
+        assertEquals(after(30), after(60), 1e-3)
     }
 
     @Test

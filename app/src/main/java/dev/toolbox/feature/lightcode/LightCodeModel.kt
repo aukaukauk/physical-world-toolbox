@@ -257,8 +257,11 @@ object LightCodeFormat {
     /** 一轮的秒数：每块各发一次。 */
     fun roundSeconds(blocks: Int, fps: Int): Double = blocks.toDouble() / fps
 
-    /** 秒数向上取整成整数秒（至少 1）。 */
-    fun wholeSeconds(seconds: Double): Int = ceil(seconds).toInt().coerceAtLeast(1)
+    /** 秒数向上取整成整数秒（至少 1）：不到一分钟写「45 s」，再长写「2:58」。 */
+    fun duration(seconds: Double): String {
+        val whole = ceil(seconds).toLong().coerceAtLeast(1)
+        return if (whole < 60) "$whole\u00A0s" else RecordFormat.duration(whole * 1000)
+    }
 
     /** 一帧都不漏时每秒多少字节。 */
     fun maxBytesPerSecond(fps: Int): Double = blockSize.toDouble() * fps

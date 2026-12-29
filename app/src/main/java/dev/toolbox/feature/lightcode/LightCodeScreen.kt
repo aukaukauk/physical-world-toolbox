@@ -70,6 +70,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.camera.AnalysisSize
 import dev.toolbox.core.camera.CameraConfig
 import dev.toolbox.core.camera.CameraLens
+import dev.toolbox.core.camera.CameraPace
 import dev.toolbox.core.camera.CameraPanelGate
 import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraSettings
@@ -144,7 +145,7 @@ fun LightCodeRoute(nav: AppNavigator) {
 
     val receiving = cameraWanted(state, gate.state.isReady)
     val session = rememberCameraSession(
-        config = CameraConfig(lens = CameraLens.BACK, analysis = RECEIVE_ANALYSIS, frameRate = RECEIVE_FRAME_RATE),
+        config = CameraConfig(lens = CameraLens.BACK, analysis = RECEIVE_ANALYSIS, pace = CameraPace.STEADY),
         enabled = receiving,
         analyzer = vm.analyzer,
         settings = CameraSettings(zoomRatio = RECEIVE_ZOOM),
@@ -252,9 +253,6 @@ private const val FILE_MIME = "application/octet-stream"
 
 /** 分析帧要大一些，屏幕上的码每个点才有好几个像素。 */
 private val RECEIVE_ANALYSIS = AnalysisSize(1280, 960)
-
-/** 相机每秒 60 帧，对面换码再快也能拍到干净的一帧；做不到的手机用它最高的。 */
-private const val RECEIVE_FRAME_RATE = 60
 
 /** 等到屏幕下一次刷新，返回那一刻（和 `System.nanoTime` 同一个时钟）。 */
 private suspend fun awaitDisplayFrame(): Long = withContext(AndroidUiDispatcher.Main) { withFrameNanos { it } }
@@ -514,7 +512,7 @@ private fun SendControls(send: SendUiState, actions: LightCodeActions, textField
         )
         ReadingCard(
             stringResource(R.string.lightcode_card_round),
-            send.roundSeconds?.let { stringResource(R.string.lightcode_seconds, LightCodeFormat.wholeSeconds(it)) } ?: missing,
+            send.roundSeconds?.let(LightCodeFormat::duration) ?: missing,
             size = ReadingCardSize.Small,
         )
         ReadingCard(
@@ -679,8 +677,7 @@ private fun ReceiveDetails(receive: ReceiveUiState, progress: () -> ReceiveProgr
                 ReadingCard(
                     stringResource(R.string.lightcode_card_remaining),
                     {
-                        progress().takeIf { !it.phase.finished }?.remainingSeconds
-                            ?.let { resources.getString(R.string.lightcode_seconds, LightCodeFormat.wholeSeconds(it)) } ?: missing
+                        progress().takeIf { !it.phase.finished }?.remainingSeconds?.let(LightCodeFormat::duration) ?: missing
                     },
                     size = ReadingCardSize.Small,
                 )

@@ -82,7 +82,7 @@ private object BlockWords {
 
 /**
  * 发送端：把整段数据（容器）切成 [blockSize] 字节的块，最后一块补 0，按 seq 生成每一帧。
- * 平均每帧异或一半的块，数据最大时约 500 KB，所以按 64 位一组异或。不是线程安全的，发送循环自己持有一个。
+ * 平均每帧异或一半的块，数据最大时约 2.5 MB，所以按 64 位一组异或。不是线程安全的，发送循环自己持有一个。
  */
 class FountainEncoder(stream: ByteArray, val blockSize: Int, val sessionId: Int) {
     val streamLen: Int = stream.size
