@@ -36,7 +36,7 @@ internal object HardwareIcons {
     }
 
     val Camera: ImageVector by lazy {
-        icon("HardwareCamera") {
+        icon("HardwareCamera", dy = -0.63f) {
             stroke(W) {
                 roundRect(3f, 7f, 18f, 12.5f, 3f)
                 circle(12f, 13.2f, 3.3f)
@@ -58,7 +58,7 @@ internal object HardwareIcons {
 
     /** NFC：一点向右发出三道弧。 */
     val Nfc: ImageVector by lazy {
-        icon("HardwareNfc", dx = 0.75f) {
+        icon("HardwareNfc", dx = -0.25f) {
             stroke(W) {
                 moveTo(5f, 9f)
                 arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 5f, y1 = 15f)
@@ -96,7 +96,7 @@ internal object HardwareIcons {
 
     /** Wi-Fi 测距：两道弧，下面一根双向箭头。 */
     val WifiRange: ImageVector by lazy {
-        icon("HardwareWifiRange", dy = -0.95f) {
+        icon("HardwareWifiRange", dy = -1.52f) {
             fill { circle(12f, 12.6f, 1.6f) }
             stroke(W) {
                 moveTo(4.8f, 7.4f)
