@@ -12,7 +12,7 @@ internal object HardwareIcons {
 
     /** 扬声器：喇叭加两道声波。 */
     val Speaker: ImageVector by lazy {
-        icon("HardwareSpeaker") {
+        icon("HardwareSpeaker", dx = -0.21f) {
             stroke(W) {
                 moveTo(3.5f, 9.5f); lineTo(7f, 9.5f); lineTo(12f, 5.2f); lineTo(12f, 18.8f); lineTo(7f, 14.5f); lineTo(3.5f, 14.5f)
                 close()
@@ -58,7 +58,7 @@ internal object HardwareIcons {
 
     /** NFC：一点向右发出三道弧。 */
     val Nfc: ImageVector by lazy {
-        icon("HardwareNfc") {
+        icon("HardwareNfc", dx = 0.75f) {
             stroke(W) {
                 moveTo(5f, 9f)
                 arcTo(6f, 6f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 5f, y1 = 15f)
@@ -72,7 +72,7 @@ internal object HardwareIcons {
 
     /** 红外发射头：遥控器顶上两道弧。 */
     val Infrared: ImageVector by lazy {
-        icon("HardwareInfrared") {
+        icon("HardwareInfrared", dy = 0.63f) {
             fill { circle(12f, 14f, 1.4f) }
             stroke(W) {
                 roundRect(8f, 10f, 8f, 11.5f, 2.4f)
@@ -96,7 +96,7 @@ internal object HardwareIcons {
 
     /** Wi-Fi 测距：两道弧，下面一根双向箭头。 */
     val WifiRange: ImageVector by lazy {
-        icon("HardwareWifiRange") {
+        icon("HardwareWifiRange", dy = -0.95f) {
             fill { circle(12f, 12.6f, 1.6f) }
             stroke(W) {
                 moveTo(4.8f, 7.4f)

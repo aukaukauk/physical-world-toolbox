@@ -65,7 +65,7 @@ object CategoryIcons {
 
     /** 定位：实心定位针，针头镂空一个圆孔。 */
     val Position: ImageVector by lazy {
-        icon("CategoryPosition", 36f) {
+        icon("CategoryPosition", 36f, dy = -0.5f) {
             fillEvenOdd {
                 moveTo(18f, 32.5f)
                 curveTo(18f, 32.5f, 7.5f, 22.9f, 7.5f, 15f)
@@ -79,7 +79,7 @@ object CategoryIcons {
 
     /** 射频：一个点加两道弧。 */
     val Wireless: ImageVector by lazy {
-        icon("CategoryWireless", 36f) {
+        icon("CategoryWireless", 36f, dy = -1.22f) {
             fill { circle(18f, 27f, 3.2f) }
             stroke(3.6f) {
                 moveTo(11.6f, 20.6f)
@@ -95,7 +95,7 @@ object CategoryIcons {
      * 不用田字格：底部导航的「工具」页签已经是四个方块。按两行两列排，每格算上线宽约 12.6，格间 2.8，外沿在 4–32 之间。
      */
     val Other: ImageVector by lazy {
-        icon("CategoryOther", 36f) {
+        icon("CategoryOther", 36f, dx = 0.25f) {
             stroke(3.6f) {
                 moveTo(18f, 5.8f)
                 lineTo(23.2f, 14.8f)

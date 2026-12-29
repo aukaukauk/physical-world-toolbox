@@ -35,7 +35,7 @@ enum class FlashMode { STROBE, MORSE }
 enum class FlashSource { LAMP, SCREEN }
 
 /**
- * 「灯光信号」的界面状态（纯数据）。发到哪一个点划、此刻亮不亮变得太勤，不在这里，见 [FlashViewModel.mark]、[FlashViewModel.lit]。
+ * 「频闪灯」的界面状态（纯数据）。发到哪一个点划、此刻亮不亮变得太勤，不在这里，见 [FlashViewModel.mark]、[FlashViewModel.lit]。
  *
  * @property hasFlash 本机有没有闪光灯；没有时只能用屏幕。
  * @property available 系统说闪光灯现在能不能点（别的应用占着摄像头时为 false）。
@@ -97,7 +97,7 @@ data class FlashUiState(
 }
 
 /**
- * 「灯光信号」：闪光灯或整块屏幕按固定频率闪，或者循环发一段摩斯电码。
+ * 「频闪灯」：闪光灯或整块屏幕按固定频率闪，或者循环发一段摩斯电码。
  *
  * - 闪光灯走 [TorchController]（手电筒模式，不需要相机权限），在后台线程按单调时钟开关（[runLightEdges]，不漂移）。
  *   频闪时晚了的亮灯边沿跳过，摩斯电码不跳（不能丢点划）。

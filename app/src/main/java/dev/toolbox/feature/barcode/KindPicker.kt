@@ -48,7 +48,7 @@ internal fun KindPicker(selected: CodeKind, onSelect: (CodeKind) -> Unit, modifi
 private val TileHeight = 84.dp
 private val GlyphSize = 32.dp
 
-private val CodeKind.glyph: ImageVector
+internal val CodeKind.glyph: ImageVector
     get() = when (this) {
         CodeKind.TEXT -> QrGlyph
         CodeKind.EAN13 -> EanGlyph
@@ -73,7 +73,7 @@ private val QrGlyph by lazy {
 
 /** 商品条码：两边和中间的线长一截，短线下面是两段数字。 */
 private val EanGlyph by lazy {
-    icon("Ean13", viewport = 32f) {
+    icon("Ean13", viewport = 32f, dx = -0.1f) {
         fill {
             for ((x, w) in listOf(3f to 2.4f, 16f to 1.6f, 26.8f to 2.4f)) roundRect(x, 5f, w, 22f, 0.8f)
             for ((x, w) in listOf(7.4f to 1.6f, 11f to 3.2f, 19.6f to 2.4f, 23.6f to 1.6f)) roundRect(x, 5f, w, 15f, 0.8f)
@@ -85,7 +85,7 @@ private val EanGlyph by lazy {
 
 /** Code 128：一排等高的粗细线。 */
 private val Code128Glyph by lazy {
-    icon("Code128", viewport = 32f) {
+    icon("Code128", viewport = 32f, dx = 0.1f) {
         fill {
             for ((x, w) in listOf(2f to 3.4f, 7f to 1.6f, 10.4f to 1.6f, 14f to 4f, 19.8f to 1.6f, 23.2f to 3f, 28f to 1.8f)) {
                 roundRect(x, 6f, w, 20f, 0.8f)
@@ -96,7 +96,7 @@ private val Code128Glyph by lazy {
 
 /** Wi-Fi：一个点，上面两道四分之一圆弧。 */
 private val WifiGlyph by lazy {
-    icon("Wifi", viewport = 32f) {
+    icon("Wifi", viewport = 32f, dy = -1.9f) {
         for ((r, half) in listOf(8f to 5.66f, 14.5f to 10.25f)) {
             stroke(3.4f) {
                 moveTo(16f - half, 25f - half)
