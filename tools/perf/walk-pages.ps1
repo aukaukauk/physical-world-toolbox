@@ -235,7 +235,7 @@ $rows | Sort-Object cpu -Descending | ForEach-Object {
     }
     $line["线程"] = $_.threads
     [pscustomobject]$line
-} | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
+} | Format-Table -Property * -AutoSize | Out-String -Width 220 | Write-Host
 Write-Host "合计：停稳 $([Math]::Round(($rows | Measure-Object cpu -Sum).Sum)) 毫秒/秒，打开 $(($rows | Measure-Object open -Sum).Sum) 毫秒。写到 $json"
 $otherRate = @($rows | Where-Object { $o = $old[$_.page]; $o -and $o.hz -and $_.hz -and $o.hz -ne $_.hz } | ForEach-Object { "$($_.page)（$($old[$_.page].hz) → $($_.hz)）" })
 if ($otherRate.Count) { Write-Warning "这几页和上次的屏幕刷新率不一样，不能直接比：$($otherRate -join '、')。" }
@@ -243,7 +243,8 @@ $missed = @($rows | Where-Object { $_.openFrames -eq 0 } | ForEach-Object page)
 if ($missed.Count) { Write-Warning "这几页点了没打开，数字不算：$($missed -join '、')。手机卡的时候会这样，加 -Pace 3 再跑一遍。" }
 $holding = @($rows | Where-Object left | ForEach-Object { "$($_.page)（$($_.left)）" })
 if ($holding.Count) { Write-Warning "离开 3 秒后还占着东西：$($holding -join '、')" } else { Write-Host "离开 3 秒后，每一页都放干净了。" }
-if ($holding.Count -gt $rows.Count / 3) { Write-Warning "差不多每页都占着，多半是页面还没展开完就点了下一处，量到了别的页。加 -Pace 3 再跑一遍。" }
+$total = @($rows).Count
+if ($total -ge 6 -and $holding.Count -gt $total / 3) { Write-Warning "差不多每页都占着，多半是页面还没展开完就点了下一处，量到了别的页。加 -Pace 3 再跑一遍。" }
 $dead = @($rows | Where-Object restarted | ForEach-Object page)
 if ($dead.Count) { Write-Warning "这几页测着测着进程没了：$($dead -join '、')。看 adb -s $Serial logcat -b crash -d" }
 Invoke-Adb $Serial shell rm -rf $remote "$remote.sh" "$remote.txt" "$remote.xml" | Out-Null
