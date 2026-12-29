@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.drawText
@@ -28,10 +27,10 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 最近 10 秒的音高曲线：纵轴按赫兹平均分，右边标频率；最新的点在最右边，有声音时末端画一个圆点；有中位数时画一条虚线。
+ * 最近 10 秒的音高曲线：纵轴按赫兹平均分，右边标频率；最新的点在最右边，有声音时末端画一个圆点。
  *
  * 纵轴平时是说话的范围，这时左边画两根竖条，是两段参考范围（深的在低处，白的在高处，中间重叠）；声音不在里面时
- * 纵轴平滑地移过去，竖条淡出，刻度换一组。圆点、虚线、清空时的曲线都淡入淡出，淡出时画最后的样子。
+ * 纵轴平滑地移过去，竖条淡出，刻度换一组。圆点、清空时的曲线都淡入淡出，淡出时画最后的样子。
  *
  * 曲线每 20 ms 就是新的一份，只在这里收、画的时候才读，来一份只重画这一块。
  */
@@ -43,7 +42,6 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
     val axisStyle = ToolboxTheme.typography.numericAxis
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val dash = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())) } }
     val line = remember { LineMesh() }
     // 竖条和刻度只在换纵轴的那一会儿动，平时贴上次画好的
     val axis = remember(colors, axisColor, axisStyle, density) { StillPicture() }
@@ -52,7 +50,6 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
     val latest = curve.collectAsStateWhenSettled()
     val window by rememberStructure(state) { state.value.window }
     val traced by rememberStructure(state) { state.value.traced }
-    val measured by rememberStructure(state) { state.value.stats != null }
     // 此刻有没有声音：末端的圆点跟着它
     val sounding = rememberStructure(state, latest) {
         !state.value.paused && state.value.reading != null && !latest.value.values.last().isNaN()
@@ -63,13 +60,11 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
     val bands by animateFloatAsState(if (window == CurveWindow.SPEECH) 1f else 0f, motion.stateChange(), label = "pitch-bands")
     val marks = rememberValueSwap(window, remember(window) { CurveMath.marks(window) }, waiting = false)
     val curvePresence = rememberPresence(traced)
-    val medianPresence = rememberPresence(measured)
     val dotPresence = rememberPresence(sounding.value)
 
     LiveCanvas(modifier) {
         val now = latest.value
         if (now.traced) last.curve = now
-        state.value.stats?.let { last.medianHz = it.medianHz }
         val end = now.values.last()
         if (sounding.value && !end.isNaN()) last.endHz = end
 
@@ -109,17 +104,6 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
             }
         }
         clipRect(left = left, right = right) {
-            if (!last.medianHz.isNaN()) {
-                val at = y(last.medianHz)
-                drawLine(
-                    color = colors.ink,
-                    start = Offset(left, at),
-                    end = Offset(right, at),
-                    strokeWidth = 1.5.dp.toPx(),
-                    pathEffect = dash,
-                    alpha = 0.6f * medianPresence.value,
-                )
-            }
             // 末端留出圆点的半径，圆点不被裁掉；NaN 处断开，单独一个点画成小圆点
             val values = last.curve.values
             val dot = DotRadius.toPx()
@@ -143,10 +127,9 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
     }
 }
 
-/** 淡出时接着画的那一份：最后一条有点的曲线，最后的中位数和末端（还没有过是 NaN）。只在绘制时读写，不是状态。 */
+/** 淡出时接着画的那一份：最后一条有点的曲线和最后的末端（还没有过是 NaN）。只在绘制时读写，不是状态。 */
 private class LastDrawn {
     var curve = PitchCurve.EMPTY
-    var medianHz = Double.NaN
     var endHz = Float.NaN
 }
 

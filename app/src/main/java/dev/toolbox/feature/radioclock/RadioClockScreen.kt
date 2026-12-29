@@ -59,7 +59,6 @@ import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSection
@@ -88,6 +87,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlinx.coroutines.flow.filter
+import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -272,13 +272,20 @@ fun RadioClockScreen(
         val codes = stringArrayResource(R.array.radioclock_station_codes)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ClockReading(frame, codes[station.ordinal]) { state.value.clock?.text }
-            // 停下的原因（自动停、拔耳机、被抢焦点）和「蓝牙对不上」连同上面的间距一起展开、收起
+            // 停下的原因（自动停、拔耳机、被抢焦点）、「蓝牙对不上」和校时的进展，连同上面的间距一起展开、收起
             FollowedBy(
-                value = frame.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { frame.bluetooth },
+                // 点「校时」时上面可能已经有一句，各占一行，不互相盖住
+                value = listOfNotNull(
+                    (frame.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { frame.bluetooth })?.let { stringResource(it) },
+                    satelliteText(frame.satellite),
+                ).joinToString("\n").ifEmpty { null },
                 gap = PanelGap,
                 above = { FrameBars(bars = frame.clock?.bars) { state.value.clock?.second ?: -1 } },
             ) {
-                Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
+                // 换成另一句时有过渡
+                AnimatedContent(targetState = it, transitionSpec = { motion.contentSwap() }, label = "radioclock-note") { text ->
+                    Text(text, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.leavingHidden(this))
+                }
             }
         }
         StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
@@ -301,13 +308,6 @@ fun RadioClockScreen(
                 modifier = Modifier.weight(1f).semantics { contentDescription = waveTitle },
                 disabledIndices = locked,
             )
-        }
-        // 时间来源：现在用的是什么、估计差多少；校时的进展和结果也写在这里
-        ControlCard(description = stringResource(R.string.radioclock_source_title)) {
-            // 文字只在换了来源、校时有了进展时变
-            AnimatedContent(targetState = sourceText(frame), transitionSpec = { motion.contentSwap() }, label = "radioclock-source") { text ->
-                Text(text, style = typography.note, color = colors.inkSecondary, modifier = Modifier.leavingHidden(this))
-            }
         }
         ReadingCards(frame) { state.value.sentMillis }
     }
@@ -488,44 +488,33 @@ private fun barFraction(bars: List<Int>?, i: Int): Float = (bars?.getOrNull(i) ?
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
 
-/** 时间来源卡里的那行字：现在用的是什么、估计差多少，后面接卫星校时的进展或结果。 */
+/** 点了「校时」以后的进展或结果；没点过时为 null。 */
 @Composable
-private fun sourceText(state: RadioClockUiState): String {
-    val source = stringResource(
-        when (state.reference) {
-            TimeKind.SYSTEM -> R.string.radioclock_source_system
-            TimeKind.NETWORK -> R.string.radioclock_source_network
-            TimeKind.SATELLITE -> R.string.radioclock_source_satellite
+private fun satelliteText(status: SatelliteStatus): String? = when (status) {
+    SatelliteStatus.Idle -> null
+    SatelliteStatus.Waiting -> stringResource(R.string.radioclock_satellite_waiting)
+    is SatelliteStatus.Done -> {
+        val v = status.verdict
+        val other = stringResource(
+            if (v.comparedTo == TimeKind.NETWORK) R.string.radioclock_compare_network else R.string.radioclock_compare_system,
+        )
+        val seconds = RadioClockFormat.seconds(v.differenceMillis)
+        when {
+            !v.accepted -> stringResource(R.string.radioclock_satellite_rejected, other, seconds)
+            abs(v.differenceMillis) < RadioClockFormat.SAME_MILLIS -> stringResource(R.string.radioclock_satellite_same, other)
+            v.differenceMillis > 0 -> stringResource(R.string.radioclock_satellite_faster, other, seconds)
+            else -> stringResource(R.string.radioclock_satellite_slower, other, seconds)
+        }
+    }
+    is SatelliteStatus.Failed -> stringResource(
+        when (status.error) {
+            SatelliteError.TIMEOUT -> R.string.radioclock_satellite_timeout
+            SatelliteError.LOCATION_OFF -> R.string.radioclock_satellite_location_off
+            SatelliteError.PERMISSION_PERMANENTLY_DENIED -> R.string.radioclock_satellite_permanently_denied
+            SatelliteError.PERMISSION_DENIED -> R.string.radioclock_satellite_denied
+            SatelliteError.INTERRUPTED -> R.string.radioclock_satellite_interrupted
         },
     )
-    val extra = when (val s = state.satellite) {
-        SatelliteStatus.Idle -> ""
-        SatelliteStatus.Waiting -> stringResource(R.string.radioclock_satellite_waiting)
-        is SatelliteStatus.Done -> {
-            val v = s.verdict
-            val other = stringResource(
-                if (v.comparedTo == TimeKind.NETWORK) R.string.radioclock_compare_network else R.string.radioclock_compare_system,
-            )
-            val seconds = RadioClockFormat.seconds(v.differenceMillis)
-            when {
-                !v.accepted -> stringResource(R.string.radioclock_satellite_rejected, other, seconds)
-                kotlin.math.abs(v.differenceMillis) < RadioClockFormat.SAME_MILLIS ->
-                    stringResource(R.string.radioclock_satellite_same, other)
-                v.differenceMillis > 0 -> stringResource(R.string.radioclock_satellite_faster, other, seconds)
-                else -> stringResource(R.string.radioclock_satellite_slower, other, seconds)
-            }
-        }
-        is SatelliteStatus.Failed -> stringResource(
-            when (s.error) {
-                SatelliteError.TIMEOUT -> R.string.radioclock_satellite_timeout
-                SatelliteError.LOCATION_OFF -> R.string.radioclock_satellite_location_off
-                SatelliteError.PERMISSION_PERMANENTLY_DENIED -> R.string.radioclock_satellite_permanently_denied
-                SatelliteError.PERMISSION_DENIED -> R.string.radioclock_satellite_denied
-                SatelliteError.INTERRUPTED -> R.string.radioclock_satellite_interrupted
-            },
-        )
-    }
-    return source + extra
 }
 
 // ── 预览 ──

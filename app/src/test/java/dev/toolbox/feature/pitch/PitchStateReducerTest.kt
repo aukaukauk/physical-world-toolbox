@@ -5,7 +5,6 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,7 +35,6 @@ class PitchStateReducerTest {
         val failed = r.on(output, MicStatus.Failed(MicFailure.STREAM_ERROR), history = spoken)
         assertEquals(MicFailure.STREAM_ERROR, failed.failure)
         assertNull(failed.reading)
-        assertNull(failed.stats)
         assertEquals(PitchView.CURVE, failed.view)
         // 重试后新的一帧来之前，手里还是出错前那次输出：不显示
         val retried = r.on(output, MicStatus.Opening)
@@ -55,7 +53,6 @@ class PitchStateReducerTest {
         assertEquals(442, s.referenceHz)
         assertEquals(0, s.reading!!.centsShown)
         assertEquals(PitchStatus.PITCHED, s.status)
-        assertNotNull(s.stats)
         assertTrue(s.hasData)
     }
 
@@ -82,11 +79,10 @@ class PitchStateReducerTest {
     }
 
     @Test
-    fun `a curve can be cleared before there are stats`() {
+    fun `a short curve can be cleared`() {
         val history = PitchHistory()
         val frame = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.95f, 0.02)
         val s = PitchStateReducer().on(null, history = history.update(frame))
-        assertNull(s.stats)
         assertTrue(s.traced)
         assertTrue(s.hasData)
     }

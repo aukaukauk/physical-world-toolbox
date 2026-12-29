@@ -10,7 +10,6 @@
         <item>曲线</item>
     </string-array>
     <string name="pitch_hz">%1$s&#160;Hz</string>
-    <string name="pitch_hz_unit">Hz</string>
     <string name="pitch_status_listening">正在采集…</string>
     <string name="pitch_status_quiet">音量过小</string>
     <string name="pitch_status_unclear">未检测到明确音高</string>
@@ -24,9 +23,7 @@
 
     <string name="pitch_deviation">偏差</string>
     <string name="pitch_clarity">清晰度</string>
-    <string name="pitch_median">中位数</string>
-    <string name="pitch_usual_range">常用范围</string>
-    <string name="pitch_curve_description">最近十秒的音高曲线。中位数 %1$s 赫兹，常用范围 %2$s 赫兹</string>
+    <string name="pitch_curve_description">最近十秒的音高曲线</string>
     <string name="pitch_curve_description_empty">最近十秒的音高曲线，还没有声音</string>
 
     <string name="pitch_reference_title">参考音</string>
