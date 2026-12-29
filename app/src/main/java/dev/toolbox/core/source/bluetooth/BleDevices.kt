@@ -242,8 +242,34 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
 }
 
 /**
+ * 系统是不是因为熄屏把扫描停了：不带过滤条件的扫描，没有一块屏亮着时就停，不通知应用，亮屏以后自己恢复。
+ *
+ * 一次扫描用一个，只在一条协程里用。
+ */
+class ScreenOffPause {
+    /** 最近一次看到熄着屏、又什么都收不到，是什么时候。 */
+    private var darkNanos: Long? = null
+
+    /**
+     * @param heard 刚才还收到过广播：熄着屏也收得到，就是没停。
+     * @param dark 没有一块屏亮着。要问系统，收得到广播时不问。
+     */
+    fun paused(nowNanos: Long, heard: Boolean, dark: () -> Boolean): Boolean {
+        if (heard) return false
+        if (dark()) darkNanos = nowNanos
+        // 刚亮屏的一小会儿也算：系统恢复扫描、再收到第一条要一点时间
+        return darkNanos?.let { nowNanos - it < RESUME_NANOS } == true
+    }
+
+    private companion object {
+        const val RESUME_NANOS = 3_000_000_000L
+    }
+}
+
+/**
  * 开始扫描的次数限制。系统规定一个应用 30 秒内最多开始 5 次扫描，第 6 次不报错、只是什么也扫不到
  * （日志里「App is scanning too frequently」）。这里在开始之前先问一下还要等多久，宁可晚一点开，也不让扫描悄悄失效。
+ * 一次扫描开得太久也会悄悄失效，什么时候该停一下再开由 [shouldRenew] 定。
  *
  * 时间用 `SystemClock.elapsedRealtime()`（毫秒）。线程安全。
  *
@@ -270,6 +296,15 @@ class ScanStartBudget(
         starts.addLast(nowMillis)
     }
 
+    /**
+     * 从 [startedMillis] 一直开到现在的扫描，该不该停一下再开：开够了 [SCAN_RENEW_MILLIS]，而且现在就能重新开始。
+     *
+     * 不带过滤条件的扫描连着开太久，系统会把它降级成只旁听别的应用扫到的，不通知应用：设备越来越少，看着却还在扫。
+     * 时限在 Android 14 起是 10 分钟，更早的是 30 分钟，机型可能改过；要停掉再开始，系统才重新计时。
+     */
+    fun shouldRenew(startedMillis: Long, nowMillis: Long): Boolean =
+        nowMillis - startedMillis >= SCAN_RENEW_MILLIS && waitMillis(nowMillis) == 0L
+
     private fun prune(nowMillis: Long) {
         while (starts.isNotEmpty() && nowMillis - starts.first() >= windowMillis) starts.removeFirst()
     }
@@ -278,6 +313,9 @@ class ScanStartBudget(
         /** 系统的上限：30 秒内 5 次。 */
         const val MAX_SCAN_STARTS = 5
         const val SCAN_START_WINDOW_MILLIS = 31_000L
+
+        /** 一次扫描最多连着开 5 分钟，离系统的时限留足余量。 */
+        const val SCAN_RENEW_MILLIS = 5 * 60_000L
     }
 }
 

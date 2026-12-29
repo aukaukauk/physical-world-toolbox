@@ -107,6 +107,8 @@ class SimViewModel(
                 absorb(s.stats)
                 if (!advertising) {
                     advertising = true
+                    // 前一轮还没关好时要等一两秒，那会儿改的值 server 收不到，开好了补一遍
+                    publish(mutableState.value.config, notify = false)
                     advertiser.start(simAdvertisement(mutableState.value.config))
                     onAdvertiser(advertiser.state.value)
                 }
@@ -153,10 +155,10 @@ class SimViewModel(
         }
     }
 
-    private fun publish(config: SimConfig) {
+    private fun publish(config: SimConfig, notify: Boolean = true) {
         simServices(config).forEachIndexed { s, service ->
             service.characteristics.forEachIndexed { c, ch ->
-                host.publish(HostKey(s, c), ch.value, notify = ch.notify)
+                host.publish(HostKey(s, c), ch.value, notify = notify && ch.notify)
             }
         }
     }

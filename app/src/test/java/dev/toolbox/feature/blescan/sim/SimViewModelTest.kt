@@ -31,14 +31,26 @@ class SimViewModelTest {
         override val state = MutableStateFlow<HostState>(HostState.Closed)
         val opened = mutableListOf<List<HostService>>()
         val sent = mutableListOf<Pair<HostKey, String>>()
+
+        /** 对方现在来读，会读到什么。 */
+        val values = mutableMapOf<HostKey, String>()
         var works = true
+
+        /** 上一轮还没关好：停在 Opening，由测试接着往下走。 */
+        var waits = false
         override fun open(services: List<HostService>) {
             opened += services
+            values.clear()
+            services.forEachIndexed { s, item -> item.characteristics.forEachIndexed { c, ch -> values[HostKey(s, c)] = ch.value.hex() } }
             state.value = HostState.Opening
+            if (waits) return
             state.value = if (works) HostState.Open() else HostState.Failed
         }
 
         override fun publish(key: HostKey, value: BleBytes, notify: Boolean) {
+            // 真的也是这样：没开好时什么也不做
+            if (state.value !is HostState.Open) return
+            values[key] = value.hex()
             if (notify) sent += key to value.hex()
         }
 
@@ -118,6 +130,49 @@ class SimViewModelTest {
         assertEquals(SimPhase.OFF, vm.state.value.phase)
         assertEquals(HostState.Closed, host.state.value)
         assertEquals(AdvertiserState.Idle, advertiser.state.value)
+    }
+
+    @Test
+    fun `starting right after stopping advertises only once the server is open`() {
+        val vm = running()
+        host.state.value = HostState.Open(HostStats(devices = 1))
+        vm.toggle()
+        // 停下以后马上不算「已连接」，不等对方真的断开
+        assertEquals(0, vm.state.value.stats.devices)
+        host.waits = true
+        vm.toggle()
+        repeat(3) { vm.tick() }
+        assertEquals(SimPhase.STARTING, vm.state.value.phase)
+        assertEquals(1, advertiser.specs.size)
+        host.state.value = HostState.Open()
+        assertEquals(SimPhase.ON, vm.state.value.phase)
+        assertEquals(2, advertiser.specs.size)
+        vm.toggle()
+        // 再开一次，还在等的时候点了停止
+        vm.toggle()
+        assertEquals(SimPhase.STARTING, vm.state.value.phase)
+        vm.toggle()
+        assertEquals(SimPhase.OFF, vm.state.value.phase)
+        assertEquals(HostState.Closed, host.state.value)
+        assertEquals(2, advertiser.specs.size)
+    }
+
+    /** 电量、自定义的值只在变了时才发，等着的时候改的要是丢了，对方会一直读到旧的。 */
+    @Test
+    fun `values changed while the last server is still closing are not lost`() {
+        val vm = running()
+        host.waits = true
+        vm.setKind(SimKind.BATTERY)
+        vm.stepBattery(-2)
+        assertEquals("50", host.values[HostKey(0, 0)])
+        host.state.value = HostState.Open()
+        assertEquals("4E", host.values[HostKey(0, 0)])
+        assertTrue(host.sent.isEmpty())
+        vm.setKind(SimKind.CUSTOM)
+        val item = vm.state.value.config.custom[0]
+        vm.save(0, item.copy(value = BleBytes(byteArrayOf(0x55))))
+        host.state.value = HostState.Open()
+        assertEquals("55", host.values[HostKey(0, 0)])
     }
 
     @Test
