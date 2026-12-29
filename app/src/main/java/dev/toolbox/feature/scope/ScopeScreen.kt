@@ -3,6 +3,7 @@ package dev.toolbox.feature.scope
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -151,6 +152,8 @@ fun ScopeScreen(
     val colors = ToolboxTheme.colors
     val look by rememberStructure(state) { ScopeLook(state.value) }
     val frozen = look.frozen
+    val cover = remember { MutableTransitionState(fullscreen) }
+    cover.targetState = fullscreen
     ToolScaffold(
         title = stringResource(R.string.tool_oscilloscope),
         onBack = onBack,
@@ -188,7 +191,7 @@ fun ScopeScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.scope_info_failure)),
                 ),
             )
-            ScopeFullscreen(visible = fullscreen, state = state, onExit = { onFullscreen(false) })
+            ScopeFullscreen(cover = cover, state = state, onExit = { onFullscreen(false) })
         },
     ) {
         val failure = look.failure
@@ -207,7 +210,7 @@ fun ScopeScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> ScopePanel(state, onFullscreen = { onFullscreen(true) })
+                PanelSlot.Reading -> ScopePanel(state, covered = { cover.isIdle && cover.currentState }, onFullscreen = { onFullscreen(true) })
             }
         }
         val missing = stringResource(R.string.value_missing)
@@ -275,15 +278,18 @@ private fun waveformDescription(state: ScopeUiState, resources: Resources): Stri
 /**
  * 主读数区：只有波形（4 × 4 格，中线加粗），四周留白一样，不挂任何标签。不画纵轴刻度和横轴
  * （全屏时才有，时间窗看下面的时基）；没触发等状态只念在读屏的描述里，全屏时写在横轴中间。点波形进全屏。
+ *
+ * @param covered 被全屏那层整个盖住了：波形停在最后一帧，不跟着白画；全屏一开始退出就接上。
  */
 @Composable
-private fun ScopePanel(state: State<ScopeUiState>, onFullscreen: () -> Unit) {
+private fun ScopePanel(state: State<ScopeUiState>, covered: () -> Boolean, onFullscreen: () -> Unit) {
     val category = Category.SOUND.color
     val resources = LocalResources.current
     val fullscreenLabel = stringResource(R.string.scope_fullscreen_action)
     InstrumentPanel(category.container) {
         Waveform(
             state = state,
+            covered = covered,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(WaveformHeight)
@@ -341,12 +347,14 @@ private data class AxisLook(val hasTrace: Boolean, val scale: Float, val timebas
  * 全屏看波形：分类色铺满，波形沿屏幕长边横着画（竖着拿手机时内容转 90°，把手机横过来看），
  * 左边是纵轴刻度，下面是横轴。波形照常实时更新、照常能冻结（冻结后进来看的是冻结的那一屏）。
  * 点任意处或按返回退出；进入、退出时淡入淡出（「减少动态效果」时直接出现、消失）。
+ *
+ * @param cover 这一层在不在、淡到哪了。
  */
 @Composable
-private fun ScopeFullscreen(visible: Boolean, state: State<ScopeUiState>, onExit: () -> Unit) {
-    BackHandler(enabled = visible, onBack = onExit)
+private fun ScopeFullscreen(cover: MutableTransitionState<Boolean>, state: State<ScopeUiState>, onExit: () -> Unit) {
+    BackHandler(enabled = cover.targetState, onBack = onExit)
     val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+    AnimatedVisibility(visibleState = cover, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
         val category = Category.SOUND.color
         val typography = ToolboxTheme.typography
         val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
@@ -470,9 +478,11 @@ private val FullscreenMargin = 24.dp
  * 有了波形时淡入，没有了画着最后的样子淡出；换时基时中间空着的那一两帧也就不会闪一下空屏。
  *
  * 格子不变，画在下面一次就行；波形每 20 ms 换一整条，画的时候才去读 [state]，只重画它自己。
+ *
+ * @param covered 完全被别的东西盖住了：不读 [state]，也就不用重画。
  */
 @Composable
-private fun Waveform(state: State<ScopeUiState>, modifier: Modifier = Modifier) {
+private fun Waveform(state: State<ScopeUiState>, modifier: Modifier = Modifier, covered: () -> Boolean = { false }) {
     val colors = ToolboxTheme.colors
     val present by rememberStructure(state) { state.value.trace != null }
     val presence = rememberPresence(present)
@@ -494,7 +504,7 @@ private fun Waveform(state: State<ScopeUiState>, modifier: Modifier = Modifier) 
                 }
             }
             .liveDraw(bleed = 0.dp) {
-                wave.follow(state.value)
+                if (!covered()) wave.follow(state.value)
                 wave.draw(this, colors.ink.copy(alpha = colors.ink.alpha * presence.value))
             },
     )
