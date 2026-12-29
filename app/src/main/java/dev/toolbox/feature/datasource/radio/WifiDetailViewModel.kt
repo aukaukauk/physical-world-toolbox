@@ -45,6 +45,8 @@ class WifiDetailViewModel(
 
     private val base = WifiDetailUiState(
         present = wifi != null,
+        // 没连上时第一帧就是说明，不先摆出曲线和参数再换掉
+        reading = wifi?.blockedNow(),
         tools = toolChips(catalog.usingSource(DataSourceId.WIFI)) { hardware.supports(it) },
     )
 
@@ -98,7 +100,7 @@ class WifiDetailViewModel(
             // 页面上不写读数的时间，只有时间不一样的不用再画
             .distinctUntilChanged { old, new -> old == new.copy(timestampNanos = old.timestampNanos) }
             .map<_, WifiReading?> { it }
-            .onStart { emit(null) }
+            .onStart { emit(wifi.blockedNow()) }
             .map { r -> base.copy(reading = r) }
     }
         .stateInScreen(viewModelScope, base)

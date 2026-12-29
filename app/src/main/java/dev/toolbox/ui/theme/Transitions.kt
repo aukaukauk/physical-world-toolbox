@@ -20,7 +20,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -114,12 +114,8 @@ object PageMotion {
     )
     internal val ContainerClose: FiniteAnimationSpec<Rect> = ZoomSpring
 
-    /** 收回时的内容交接：框走到 [from] 时开始，走到 [to] 时结束。 */
-    internal fun <T> closing(from: Float, to: Float): FiniteAnimationSpec<T> =
-        tween(CloseCurve.DURATION_MILLIS, easing = CloseCurve.window(from, to))
-
     /** 收回时下面那页跟着框一起变亮。 */
-    internal val Unveil: FiniteAnimationSpec<Color> = closing(0f, 1f)
+    internal val Unveil: FiniteAnimationSpec<Color> = tween(CloseCurve.DURATION_MILLIS, easing = CloseCurve.easing)
 
     /** 相机画面这类晚到的内容的淡入淡出；「减少动态效果」时直接切换。 */
     fun <T> contentFade(reduced: Boolean): FiniteAnimationSpec<T> =
@@ -202,6 +198,7 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
     private val cardRadii = HashMap<String, Float>()
     private val cardSmoothings = HashMap<String, Float>()
     private val cardColors = HashMap<String, Color>()
+    private val cardHeights = HashMap<String, Float>()
 
     /** SharedTransitionLayout 的大小（px），用来按页面缩小的程度算圆角。 */
     internal var rootSize: Size = Size.Zero
@@ -239,6 +236,15 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
     internal fun cardRadius(key: String): Float = cardRadii[key] ?: 0f
 
     internal fun cardSmoothing(key: String): Float = cardSmoothings[key] ?: 0f
+
+    /** 卡片自己的高度（px），转场里也不变。 */
+    internal fun cardResized(key: String, height: Float) {
+        cardHeights[key] = height
+    }
+
+    /** 页面收到 [height] 这么高时，从整屏到卡片走完了几成。 */
+    internal fun closeDone(key: String, height: Float): Float =
+        CloseCurve.done(rootSize.height, cardHeights[key] ?: 0f, height)
 
     internal fun cardColor(key: String): Color = cardColors[key] ?: Color.Transparent
 
@@ -541,7 +547,8 @@ fun Modifier.sharedCard(key: String?, shape: Shape, color: Color): Modifier =
                 // 只缩放、不重排：容器的底色由页面那边的 cardCover 铺
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
                 clipInOverlayDuringTransition = clip,
-            ).drawWithContent { if (!transitions.hidesCard(key)) drawContent() }
+            ).onSizeChanged { transitions.cardResized(key, it.height.toFloat()) }
+                .drawWithContent { if (!transitions.hidesCard(key)) drawContent() }
         }
     }
 
@@ -558,17 +565,15 @@ fun Modifier.sharedPage(key: String?): Modifier =
         val rampPx = with(LocalDensity.current) { CornerRamp.toPx() }
         val transition = page.transition
         val moving = remember(transition) { { transition.currentState != transition.targetState } }
-        val frame = remember { PageFrameState() }
-        val cover = transition.animateFloat(
-            transitionSpec = {
-                if (targetState == EnterExitState.Visible) {
-                    tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing)
-                } else {
-                    PageMotion.closing(CoverInFrom, CoverInTo)
-                }
-            },
+        // 只管打开：底色从全盖着到退完。收起时按框的大小算（PageCover）
+        val opening = transition.animateFloat(
+            transitionSpec = { tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing) },
             label = "cardCover",
-        ) { if (it == EnterExitState.Visible) 0f else 1f }
+        ) { if (it == EnterExitState.PreEnter) 1f else 0f }
+        val cover = remember(transitions, key, transition, opening) {
+            PageCover(opening, closing = { transition.targetState == EnterExitState.PostExit }) { transitions.closeDone(key, it) }
+        }
+        val frame = remember { PageFrameState() }
         val active = transitions.activeKey == key
         DisposableEffect(transitions, cover, active) {
             if (active) transitions.activeCover = cover
@@ -579,26 +584,19 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 sharedContentState = rememberSharedContentState(key, transitions.contentConfig),
                 animatedVisibilityScope = page,
                 enter = fadeIn(tween(PageFadeInMillis, easing = LinearEasing)),
-                // 关闭时先让页面缩回去，快到卡片时再淡出露出卡片
-                exit = fadeOut(PageMotion.closing(PageFadeOutFrom, PageFadeOutTo)),
+                // 收起时的淡出也按框的大小算，由 pageFrame 画
+                exit = ExitTransition.None,
                 boundsTransform = transitions.boundsTransform,
                 // 缩放、圆角和底色都由后面两个修饰符做，这里只把每帧的尺寸交给它们
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 1f,
                 clipInOverlayDuringTransition = NoClip,
-            ).pageFrame(transitions, key, rampPx, frame, cover).pagePicture(moving)
+            ).onSizeChanged { cover.height = it.height.toFloat() }
+                .pageFrame(transitions, key, rampPx, frame, cover)
+                .pagePicture(moving)
         }
     }
 
 /** 打开：页面（被底色盖着）淡入盖掉卡片上的字，然后底色退掉。 */
 private const val PageFadeInMillis = 50
 private const val CoverOutMillis = 130
-
-/**
- * 关闭：底色先盖住页面，盖满以后再淡出、露出卡片上的字，框停稳时正好换完。数字是框走完了几成。
- * 底色没盖满时卡片不画（[PageTransitions.hidesCard]），所以淡出要在盖满之后才开始。
- */
-private const val CoverInFrom = 0.15f
-private const val CoverInTo = 0.6f
-private const val PageFadeOutFrom = 0.62f
-private const val PageFadeOutTo = 0.88f

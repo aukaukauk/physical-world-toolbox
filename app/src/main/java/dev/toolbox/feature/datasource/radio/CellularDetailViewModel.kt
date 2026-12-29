@@ -55,6 +55,8 @@ class CellularDetailViewModel(
 
     private val base = CellularDetailUiState(
         present = cellular != null,
+        // 飞行模式、没有卡时第一帧就是说明，不先摆出曲线和参数再换掉
+        reading = cellular?.blockedNow(),
         tools = toolChips(catalog.usingSource(DataSourceId.CELLULAR)) { hardware.supports(it) },
     )
 
@@ -145,7 +147,7 @@ class CellularDetailViewModel(
     val state: StateFlow<CellularDetailUiState> = if (cellular == null) {
         flowOf(base)
     } else {
-        val signal = cellular.readings.map<_, CellularReading?> { it }.onStart { emit(null) }
+        val signal = cellular.readings.map<_, CellularReading?> { it }.onStart { emit(cellular.blockedNow()) }
         // 只在有权限、且页面在显示读数时读小区信息；飞行模式、没有卡、无服务时不去请求
         val live = signal.map { cellularStatus(true, it?.state) == CellularStatus.LIVE }
         val cells = combine(active, live) { on, l -> on && l }

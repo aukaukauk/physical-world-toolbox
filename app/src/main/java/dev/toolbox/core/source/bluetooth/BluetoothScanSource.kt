@@ -299,6 +299,9 @@ class BluetoothScanSource(
         }
     }
 
+    /** 现在蓝牙是不是关着。页面第一帧用它定版式，等第一份扫描结果来了再换的话整页会跳一下。 */
+    fun offNow(): Boolean = adapter?.isEnabled == false
+
     /** 扫描被开关或权限挡住时返回原因；能扫为 null。 */
     private fun blocker(): BleScanState? = when {
         !hasPermission() -> BleScanState.NO_PERMISSION

@@ -113,25 +113,27 @@ fun WifiDetailScreen(
         },
         wide = if (state.readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
-        when (state.status) {
-            WifiStatus.ABSENT -> StatusPanel(
-                stringResource(R.string.datasource_blocked_title),
-                stringResource(R.string.datasource_wifi_absent),
-            )
-            WifiStatus.OFF -> StatusPanel(
-                stringResource(R.string.datasource_wifi_off_title),
-                stringResource(R.string.datasource_wifi_off),
-            )
-            WifiStatus.DISCONNECTED -> StatusPanel(
-                stringResource(R.string.datasource_wifi_disconnected_title),
-                stringResource(R.string.datasource_wifi_disconnected),
-            )
-            WifiStatus.WAITING, WifiStatus.CONNECTED -> {
-                SignalHead(title, SourceGauge.WIFI, chart, state.reading?.rssiDbm)
-                ChartSection(chart, look, span, onSpan, title)
+        StatusSwap(state.status.takeUnless { it == WifiStatus.WAITING } ?: WifiStatus.CONNECTED) { status ->
+            when (status) {
+                WifiStatus.ABSENT -> StatusPanel(
+                    stringResource(R.string.datasource_blocked_title),
+                    stringResource(R.string.datasource_wifi_absent),
+                )
+                WifiStatus.OFF -> StatusPanel(
+                    stringResource(R.string.datasource_wifi_off_title),
+                    stringResource(R.string.datasource_wifi_off),
+                )
+                WifiStatus.DISCONNECTED -> StatusPanel(
+                    stringResource(R.string.datasource_wifi_disconnected_title),
+                    stringResource(R.string.datasource_wifi_disconnected),
+                )
+                WifiStatus.WAITING, WifiStatus.CONNECTED -> {
+                    SignalHead(title, SourceGauge.WIFI, chart, state.reading?.rssiDbm)
+                    ChartSection(chart, look, span, onSpan, title)
+                }
             }
+            if (status == WifiStatus.CONNECTED) FactCard(radioFacts(wifiFields(state.reading)))
         }
-        if (state.readable) FactCard(radioFacts(wifiFields(state.reading)))
         UsedByRow(state.tools, onTool)
     }
 }
