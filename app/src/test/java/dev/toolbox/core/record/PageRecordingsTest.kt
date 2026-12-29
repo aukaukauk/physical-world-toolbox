@@ -122,6 +122,13 @@ class PageRecordingsTest {
         assertEquals(0, added)
     }
 
+    @Test fun bluetoothCountsAsLocationBeforeAndroid12() {
+        val bluetooth = setOf(DataSourceId.BLUETOOTH.key)
+        assertEquals(listOf(true, true, false, false), listOf(29, 30, 31, 36).map { PageRecordings.usesLocation(bluetooth, it) })
+        assertTrue(PageRecordings.usesLocation(setOf(DataSourceId.CELLULAR.key), 36))
+        assertFalse(PageRecordings.usesLocation(setOf(DataSourceId.LIGHT.key, DataSourceId.WIFI.key), 29))
+    }
+
     @Test fun severalPagesRecordSideBySide() = runBlocking {
         val light = Page(MutableSharedFlow())
         val speed = Page(MutableSharedFlow(), setOf(DataSourceId.PRESSURE.key))
