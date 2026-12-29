@@ -251,19 +251,6 @@ object SoundMath {
     /** 频谱柱的显示范围（dBFS，按频段能量）。安静的房间大约在下限附近，大声说话接近上限的一半。 */
     const val SPECTRUM_FLOOR_DB = -100f
     const val SPECTRUM_CEIL_DB = -20f
-
-    /**
-     * 物理参照的分档，按 A 计权声级 dB(A) 划分：夜间卧室约 25–35、安静的办公室 40–50、
-     * 一米外正常交谈 55–65、繁忙的街边 70–80、地铁车厢 80 以上（常见的 dB(A) 参考值）。
-     */
-    fun referenceBucket(spl: Float): Int = when {
-        spl < 30f -> 0
-        spl < 40f -> 1
-        spl < 52f -> 2
-        spl < 66f -> 3
-        spl < 80f -> 4
-        else -> 5
-    }
 }
 
 /**

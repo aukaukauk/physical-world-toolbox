@@ -115,9 +115,6 @@ object Routes {
     const val INPUT_TEST = "tool/input_test"
     const val HARDWARE_CHECK = "tool/hardware_check"
 
-    /** 硬件体检，直接打开「声音」那一栏（从电波钟对时进来）。 */
-    const val HARDWARE_CHECK_SOUND = "tool/hardware_check/sound"
-
     fun category(category: Category) = "category/${category.name}"
 
     fun dataSource(id: DataSourceId) = dataSource(SourceKey.Builtin(id))

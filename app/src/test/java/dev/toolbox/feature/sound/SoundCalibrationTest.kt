@@ -228,14 +228,13 @@ class SoundCalibrationTest {
     }
 
     @Test
-    fun calibrationShiftsReadingMinAvgMaxAndReferenceBucketTogether() {
+    fun calibrationShiftsReadingMinAvgAndMaxTogether() {
         val calibration = SoundCalibration(InMemoryCalibrationStore()).apply { load() }
         val analyzer = SoundAnalyzer()
-        // 未校准：−80 dBFS 读 49.99 dB(A)，落在「安静的办公室」一档
+        // 未校准：−80 dBFS 读 49.99 dB(A)
         val before = analyzer.feed(sine(-80.0, 1.0), un, calibration)
         val beforeLevel = before.levelDb!!
         assertEquals(49.99f, beforeLevel, 0.05f)
-        assertEquals(2, SoundMath.referenceBucket(beforeLevel))
         calibration.set(un, -15f)
         val after = analyzer.feed(sine(-80.0, 0.02, startSample = rate), un, calibration)
         val afterLevel = after.levelDb!!
@@ -243,7 +242,5 @@ class SoundCalibrationTest {
         assertEquals(before.minDb - 15f, after.minDb, 0.05f)
         assertEquals(before.leqDb - 15f, after.leqDb, 0.05f)
         assertEquals(before.maxDb - 15f, after.maxDb, 0.05f)
-        // 物理参照跟着读数走：34.99 落在「安静的卧室」
-        assertEquals(1, SoundMath.referenceBucket(afterLevel))
     }
 }

@@ -20,14 +20,11 @@ import kotlinx.coroutines.launch
 /**
  * 设备本体里的「硬件体检」页：报告是启动时查好的。
  * 「声音」那一栏的测量在 `AudioCheckViewModel`。
- *
- * @param openSound 从电波钟对时进来：直接打开「声音」，不改记住的那一栏。
  */
 class CheckupViewModel(
     catalog: ToolCatalog,
     hardware: HardwareInventory,
     private val options: ToolOptions = ToolOptions.None,
-    openSound: Boolean = false,
 ) : ViewModel() {
     val report: CheckupReport = buildCheckupReport(catalog, hardware.present)
 
@@ -35,11 +32,7 @@ class CheckupViewModel(
     val hasSound: Boolean = hardware.has(Hardware.SPEAKER) && hardware.has(Hardware.MICROPHONE)
 
     private val _tab = MutableStateFlow(
-        when {
-            !hasSound -> CheckupTab.HARDWARE
-            openSound -> CheckupTab.SOUND
-            else -> options.choice(OptionKey.VIEW, CheckupTab.HARDWARE)
-        },
+        if (hasSound) options.choice(OptionKey.VIEW, CheckupTab.HARDWARE) else CheckupTab.HARDWARE,
     )
     val tab: StateFlow<CheckupTab> = _tab.asStateFlow()
 

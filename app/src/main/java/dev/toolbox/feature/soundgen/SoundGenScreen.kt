@@ -1,20 +1,13 @@
 package dev.toolbox.feature.soundgen
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,22 +41,15 @@ import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTile
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.PadPrimary
-import dev.toolbox.ui.components.PadSecondary
-import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -74,7 +60,6 @@ import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlinx.coroutines.delay
 
 /** 声音发生器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -101,24 +86,6 @@ fun SoundGenRoute(nav: AppNavigator) {
         }
     }
 
-    // 导出写好了：交给系统分享面板；也可以另存到用户选的位置
-    val activity = LocalContext.current
-    val shareTitle = stringResource(R.string.soundgen_export_share_title)
-    LaunchedEffect(vm) {
-        vm.shareRequests.collect { file ->
-            try {
-                activity.startActivity(Intent.createChooser(Exports.shareIntent(activity, file, WAV_MIME), shareTitle))
-            } catch (_: ActivityNotFoundException) {
-                vm.onShareFailed()
-            } catch (_: IllegalArgumentException) {
-                vm.onShareFailed()
-            }
-        }
-    }
-    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(WAV_MIME)) { uri ->
-        if (uri != null) vm.saveTo(activity.contentResolver, uri)
-    }
-
     SoundGenScreen(
         state = state,
         sweepNow = { sweepNow },
@@ -133,25 +100,10 @@ fun SoundGenRoute(nav: AppNavigator) {
             onSweepSeconds = vm::setSweepSeconds,
             onNoise = vm::selectNoise,
             onLevel = vm::setLevel,
-            onExport = vm::onExport,
-            onShareExport = vm::shareAgain,
-            onSaveExport = {
-                vm.exportedFileName()?.let { name ->
-                    try {
-                        saveLauncher.launch(name)
-                    } catch (_: ActivityNotFoundException) {
-                        vm.onShareFailed()
-                    }
-                }
-            },
         ),
     )
 }
 
-private const val WAV_MIME = "audio/wav"
-
-/** 等导出结果那一条展开完。 */
-private const val REVEAL_DELAY_MILLIS = 450L
 private const val NOT_SWEEPING = -1f
 
 /** 页面上能做的事。 */
@@ -164,9 +116,6 @@ class SoundGenActions(
     val onSweepSeconds: (Int) -> Unit = {},
     val onNoise: (NoiseKind) -> Unit = {},
     val onLevel: (Int) -> Unit = {},
-    val onExport: () -> Unit = {},
-    val onShareExport: () -> Unit = {},
-    val onSaveExport: () -> Unit = {},
 )
 
 /**
@@ -197,7 +146,6 @@ fun SoundGenScreen(
         infoContentDescription = stringResource(R.string.soundgen_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            val writing = state.export as? WavExportState.Writing
             NumberPadBar(
                 state = pad,
                 primary = PadPrimary(
@@ -206,14 +154,6 @@ fun SoundGenScreen(
                     active = state.playing,
                     activeContainerColor = category.container,
                     activeContentColor = ToolboxTheme.colors.ink,
-                ),
-                secondary = PadSecondary(
-                    text = if (writing != null) {
-                        stringResource(R.string.soundgen_export_cancel, (writing.progress * 100).toInt())
-                    } else {
-                        stringResource(R.string.soundgen_export)
-                    },
-                    onClick = actions.onExport,
                 ),
             )
         },
@@ -246,24 +186,7 @@ fun SoundGenScreen(
             },
         )
         KindTiles(state.settings, actions)
-        // 导出完成或失败才有这一条（文件名和「分享」「保存到…」，或失败原因）：连同上面的间距一起展开、收起。
-        // 写文件的进度在底部按钮上
-        FollowedBy(
-            value = state.export.takeIf { it is WavExportState.Done || it is WavExportState.Failed },
-            gap = ToolboxDimens.SectionGapCompact,
-            above = { AdjustCard(state.settings, pad, actions) },
-        ) { export ->
-            // 这一条在最底下，展开完滚上来，不被底部按钮挡住；「已保存」那句话多出一行时再滚一次
-            val reveal = remember { BringIntoViewRequester() }
-            LaunchedEffect(export) {
-                delay(REVEAL_DELAY_MILLIS)
-                reveal.bringIntoView()
-            }
-            // 换成另一种结果（写好了、没写成、已保存）时文字有过渡
-            PanelSwap(target = export, modifier = Modifier.bringIntoViewRequester(reveal), key = { (it as? WavExportState.Done)?.notice ?: it::class }) { shown ->
-                ExportResult(shown, actions.onShareExport, actions.onSaveExport)
-            }
-        }
+        AdjustCard(state.settings, pad, actions)
     }
 }
 
@@ -390,41 +313,6 @@ private fun AdjustCard(settings: SoundSettings, pad: NumberPadState, actions: So
     }
 }
 
-/** 导出的结果：写完是文件名、大小和「分享」「保存到…」，失败写明原因。 */
-@Composable
-private fun ExportResult(export: WavExportState, onShare: () -> Unit, onSave: () -> Unit) {
-    val text = when (export) {
-        is WavExportState.Done -> stringResource(R.string.soundgen_export_done, export.fileName, keepTogether(RecordFormat.bytes(export.bytes))) +
-            when (export.notice) {
-                ExportNotice.SAVED -> stringResource(R.string.soundgen_export_saved)
-                ExportNotice.SAVE_FAILED -> stringResource(R.string.soundgen_export_save_failed)
-                ExportNotice.SHARE_FAILED -> stringResource(R.string.soundgen_export_share_failed)
-                null -> ""
-            }
-        is WavExportState.Failed -> when (export.reason) {
-            ExportFailure.NO_SPACE -> stringResource(R.string.soundgen_export_no_space, keepTogether(RecordFormat.bytes(export.neededBytes)))
-            ExportFailure.WRITE_FAILED -> stringResource(R.string.soundgen_export_write_failed)
-        }
-        // 没导出过、正在写：这一条不出现
-        WavExportState.Idle, is WavExportState.Writing -> ""
-    }
-    val actions: (@Composable ColumnScope.() -> Unit)? = if (export is WavExportState.Done) {
-        {
-            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                // 这一条是白底：用深色按钮，白色的次要按钮在这里看不出边界
-                PrimaryActionButton(stringResource(R.string.soundgen_export_share), onShare, Modifier.weight(1f))
-                PrimaryActionButton(stringResource(R.string.soundgen_export_save), onSave, Modifier.weight(1f))
-            }
-        }
-    } else {
-        null
-    }
-    NoteBar(text = text, label = stringResource(R.string.soundgen_export_label), content = actions)
-}
-
-/** 「5.8 MB」里的空格换成不换行空格，折行时数字和单位不拆开。 */
-private fun keepTogether(value: String): String = value.replace(' ', '\u00A0')
-
 // ── 预览 ──
 
 @Composable
@@ -474,13 +362,12 @@ private fun SoundLinearSweepPreview() = SoundGenPreview(
 @Composable
 private fun SoundNoisePreview() = SoundGenPreview(SoundGenUiState(noiseSettings))
 
-@Preview(name = "声音发生器 · 耳机拔出，导出完成", widthDp = 390, heightDp = 844)
+@Preview(name = "声音发生器 · 耳机拔出", widthDp = 390, heightDp = 844)
 @Composable
-private fun SoundExportedPreview() = SoundGenPreview(
+private fun SoundUnpluggedPreview() = SoundGenPreview(
     SoundGenUiState(
         noiseSettings.copy(noise = NoiseKind.BROWN),
         stopReason = StopReason.BECOMING_NOISY,
-        export = WavExportState.Done("布朗噪 60 秒 -12dBFS.wav", 5_760_044),
     ),
 )
 

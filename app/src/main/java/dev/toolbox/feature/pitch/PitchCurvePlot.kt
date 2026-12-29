@@ -28,7 +28,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 最近 10 秒的音高曲线：纵轴按音高等距，右边标频率；最新的点在最右边，有声音时末端画一个圆点；有中位数时画一条虚线。
+ * 最近 10 秒的音高曲线：纵轴按赫兹平均分，右边标频率；最新的点在最右边，有声音时末端画一个圆点；有中位数时画一条虚线。
  *
  * 纵轴平时是说话的范围，这时左边画两根竖条，是两段参考范围（深的在低处，白的在高处，中间重叠）；声音不在里面时
  * 纵轴平滑地移过去，竖条淡出，刻度换一组。圆点、虚线、清空时的曲线都淡入淡出，淡出时画最后的样子。
@@ -74,12 +74,12 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
         if (sounding.value && !end.isNaN()) last.endHz = end
 
         // 曲线上几百个点都要换算，纵轴的上下限一帧只取一次
-        val bottomStep = low
-        val topStep = high
-        fun y(hz: Double) = size.height * (1f - CurveMath.fraction(hz, bottomStep, topStep))
+        val bottomHz = low
+        val topHz = high
+        fun y(hz: Double) = size.height * (1f - CurveMath.fraction(hz, bottomHz, topHz))
         val left = StripGutter.toPx() * bands
         val right = size.width - AxisGutter.toPx()
-        axis.draw(this, AxisKey(bottomStep, topStep, bands, marks.shown, marks.alpha())) {
+        axis.draw(this, AxisKey(bottomHz, topHz, bands, marks.shown, marks.alpha())) {
             clipRect {
                 if (bands > 0f) {
                     val w = 8.dp.toPx()

@@ -188,8 +188,7 @@ enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPOR
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
  * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property reference 现在用的时间来源（发送中是这次发送用的）。
- * @property satelliteSupported 本机有卫星定位：没有时不出「用卫星校时」。
- * @property audioCheckAvailable 硬件体检有「声音」那一栏（本机有扬声器和麦克风）：没有时底栏不出次按钮。
+ * @property satelliteSupported 本机有卫星定位：没有时不出「校时」。
  * @property clock 台站此刻的时间；页面还没订阅时为 null。
  * @property nowElapsedNanos 算 [clock] 的那一刻（单调时钟），只到 [SendSession.wholeSecond]，给 [sentMillis] 用。
  * @property volume 媒体音量和它的最大值；读不到时为 null。
@@ -203,7 +202,6 @@ data class RadioClockUiState(
     val reference: TimeKind = TimeKind.SYSTEM,
     val satellite: SatelliteStatus = SatelliteStatus.Idle,
     val satelliteSupported: Boolean = true,
-    val audioCheckAvailable: Boolean = false,
     val clock: StationClock? = null,
     val nowElapsedNanos: Long = 0L,
     val volume: Pair<Int, Int>? = null,
@@ -245,10 +243,9 @@ data class RadioClockUiState(
 
     companion object {
         /** 刚打开页面、第一拍还没来时：时间来源 [reference] 已经知道，时间、音量、输出设备还不知道。 */
-        fun opening(supported: Boolean, satelliteSupported: Boolean, audioCheckAvailable: Boolean, reference: TimeKind) = RadioClockUiState(
+        fun opening(supported: Boolean, satelliteSupported: Boolean, reference: TimeKind) = RadioClockUiState(
             supported = supported,
             satelliteSupported = satelliteSupported,
-            audioCheckAvailable = audioCheckAvailable,
             reference = reference,
             routeKnown = false,
         )

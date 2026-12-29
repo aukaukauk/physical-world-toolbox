@@ -2,11 +2,11 @@ package dev.toolbox.feature.sound
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -83,7 +83,6 @@ import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
-import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -232,7 +231,7 @@ private data class StatTexts(val min: String?, val avg: String?, val max: String
     constructor(m: SoundMeasurement?) : this(formatDb(m?.minDb), formatDb(m?.leqDb), formatDb(m?.maxDb))
 }
 
-/** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。没有数时显示「—」。多数帧里这三个数不变，写出来的字一样时三张卡都不用动。 */
+/** 最小 / 平均 / 最大三格，单位和主读数一样，不另外写。没有数时显示「—」。多数帧里这三个数不变，写出来的字一样时三张卡都不用动。 */
 @Composable
 private fun StatsRow(state: State<SoundLevelUiState>) {
     val missing = stringResource(R.string.value_missing)
@@ -245,58 +244,40 @@ private fun StatsRow(state: State<SoundLevelUiState>) {
 }
 
 
-/** 主读数区里跟着读数走、但很少变的两样：是不是削波，物理参照是哪一句（字符串资源）。 */
-private data class LevelLook(val clipping: Boolean, val reference: Int?) {
-    constructor(m: SoundMeasurement?) : this(m?.clipping == true, m?.levelDb?.let(::referenceText))
-}
-
 /**
- * 主读数区：左上角「音量过大」（只在削波时出现）、右上角的物理参照、大读数（LAF，dB(A)）、24 段电平条。
+ * 主读数区：大读数（LAF，dB(A)）和 24 段电平条；削波时右上角写「音量过大」（这时读数偏低）。
  * 还没有读数、或者这一帧没有信号（数字静音）时读数是「—」，不另外提示。
  *
  * @param calibrated 当前音源校准过（只用于读屏的描述）。
  */
 @Composable
 private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean) {
-    val category = Category.SOUND.color
     val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
-    val look by rememberStructure(state) { LevelLook(state.value.measurement) }
-    val clipping = look.clipping
+    val clipping by rememberStructure(state) { state.value.measurement?.clipping == true }
     val chip = rememberPresence(clipping)
-    val referenceLine = look.reference?.takeUnless { clipping }?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }
-    // 只在有没有这句话之间过渡：声音在两档之间来回时一秒能换好几次，换档直接换
-    val referenceSwap = rememberValueSwap(referenceLine != null, referenceLine.orEmpty())
-    InstrumentPanel(category.container) {
-        // 顶上一行：左边「音量过大」（削波时读数偏低，物理参照没有意义，这时右边不写），右边是物理参照。
-        // 标签不削波时也占着高度（看不见），所以削波与否主读数区都不跳
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    InstrumentPanel(Category.SOUND.color.container) {
+        // 标签叠在右上角，不占高度：削波与否读数都不动
+        Box(Modifier.fillMaxWidth()) {
+            HeroReading(
+                pace = DigitPace.NOISY,
+                value = { formatDb(state.value.measurement?.levelDb) },
+                unit = stringResource(R.string.sound_unit_dba),
+                modifier = Modifier.spoken(clear = false) {
+                    resources.getString(
+                        if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
+                        formatDb(state.value.measurement?.levelDb) ?: missing,
+                    )
+                },
+            )
             StatusChip(
                 stringResource(R.string.sound_clipping),
                 modifier = Modifier
+                    .align(Alignment.TopEnd)
                     .graphicsLayer { alpha = chip.value }
                     .then(if (clipping) Modifier else Modifier.clearAndSetSemantics { }),
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = referenceSwap.shown,
-                style = ToolboxTheme.typography.sectionLabel,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f).graphicsLayer { alpha = referenceSwap.alpha() },
-            )
         }
-        HeroReading(
-            pace = DigitPace.NOISY,
-            value = { formatDb(state.value.measurement?.levelDb) },
-            unit = stringResource(R.string.sound_unit_dba),
-            modifier = Modifier.spoken(clear = false) {
-                resources.getString(
-                    if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
-                    formatDb(state.value.measurement?.levelDb) ?: missing,
-                )
-            },
-        )
         LevelBar(state)
     }
 }
@@ -327,15 +308,6 @@ private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl)) {
-    0 -> R.string.sound_ref_0
-    1 -> R.string.sound_ref_1
-    2 -> R.string.sound_ref_2
-    3 -> R.string.sound_ref_3
-    4 -> R.string.sound_ref_4
-    else -> R.string.sound_ref_5
 }
 
 /** 24 段电平条，升得快、落得慢地追着读数走（[GlidePace.SOUND]）。读数变化不重组，亮着的段数变了才重画这一条。 */

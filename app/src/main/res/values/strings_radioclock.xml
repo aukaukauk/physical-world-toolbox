@@ -62,7 +62,7 @@
     <string name="radioclock_satellite_permanently_denied">精确位置权限已被拒绝，沿用原时间。请在系统设置中开&#8288;启。</string>
     <string name="radioclock_satellite_denied">缺少精确位置权限，沿用原时&#8288;间。</string>
     <string name="radioclock_satellite_interrupted">校时中途离开本页，已取消，沿用原时&#8288;间。</string>
-    <string name="radioclock_satellite_apply">用卫星校时</string>
+    <string name="radioclock_satellite_apply">校时</string>
     <string name="radioclock_satellite_cancel">取消</string>
 
     <string name="radioclock_card_sent">已发送</string>
@@ -74,9 +74,9 @@
 
     <string name="radioclock_start">开始发送</string>
     <string name="radioclock_stop">停止</string>
-    <string name="radioclock_audio_check">硬件体检</string>
 
     <string name="radioclock_info_what">模拟授时电台的信号，为电波表和电波钟对&#8288;时。</string>
     <string name="radioclock_info_principle">扬声器播放高频音时，音频电路会同时产生微弱的电磁信号，其中一部分与授时电台的频率相同，电波表可在几厘米内接收。成功率因手机和表的型号而&#8288;异。</string>
     <string name="radioclock_info_usage">选择与表内城市对应的授时台，将媒体音量调到最大，表紧贴扬声器并进入手动收信，等待 3–10&#160;分钟。高频音的音量很大，不要贴近耳&#8288;朵。</string>
+    <string name="radioclock_info_satellite">默认使用系统时间，可能差一两秒。点击「校时」后改用卫星时间，误差约 0.2&#160;秒以内。需要精确位置权限，并在室外或窗边等待定&#8288;位。</string>
 </resources>

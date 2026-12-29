@@ -1,19 +1,14 @@
 package dev.toolbox.feature.pitch
 
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.log2
-import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/**
- * 曲线纵轴的范围。纵轴按音高等距（一个八度占一样高），上下限落在从 75 Hz 起每半个八度一档的格子上：
- * 第 0 档是 75 Hz，第 4 档是 300 Hz。
- */
+/** 曲线纵轴的上下限，单位 Hz。中间分成一样高的 [CurveMath.DIVISIONS] 格，一格 [stepHz]。 */
 data class CurveWindow(val low: Int, val high: Int) {
+    val stepHz: Int get() = (high - low) / CurveMath.DIVISIONS
+
     companion object {
-        /** 75–300 Hz：平常说话都在里面。 */
-        val SPEECH = CurveWindow(0, 4)
+        /** 50–300 Hz：平常说话都在里面。 */
+        val SPEECH = CurveWindow(50, 300)
     }
 }
 
@@ -39,38 +34,21 @@ object CurveMath {
     const val RANGE_LOW_PERCENTILE = 0.1
     const val RANGE_HIGH_PERCENTILE = 0.9
 
-    /** 纵轴最多标几个刻度。 */
-    const val MAX_MARKS = 5
+    /** 纵轴分几格，格线之间标数字。 */
+    const val DIVISIONS = 5
 
-    private const val BASE_HZ = 75.0
-    private const val STEPS_PER_OCTAVE = 2
-    private const val MIN_STEPS = 4
+    /** 一格可以是多少赫兹，取装得下的最小一档。 */
+    private val STEPS_HZ = intArrayOf(50, 100, 200, 500, 1_000, 2_000)
 
-    /** 曲线离上下边至少留多少档。 */
-    private const val MARGIN_STEPS = 0.1
+    /** 曲线离上下边至少留多少（占纵轴的比例）。 */
+    private const val MARGIN = 0.02
 
-    /** 离上下边太近的刻度不标（占纵轴的比例），数字会伸出去。 */
-    private const val MARK_MARGIN = 0.06
-
-    /** 刻度用的数，从密到疏，取放得下的最密一组。每个都再乘 10、100、1000。 */
-    private val MARK_SETS = listOf(
-        listOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0),
-        listOf(1.0, 1.5, 2.0, 3.0, 5.0, 7.0),
-        listOf(1.0, 2.0, 3.0, 5.0),
-        listOf(1.0, 2.0, 5.0),
-        listOf(1.0, 3.0),
-        listOf(1.0),
-    )
-
-    /** 频率在第几档，带小数。 */
-    fun step(hz: Double): Double = STEPS_PER_OCTAVE * log2(hz / BASE_HZ)
-
-    /** 频率在纵轴上的位置：0 在下限 [low] 档，1 在上限 [high] 档；超出的不夹。 */
-    fun fraction(hz: Double, low: Float, high: Float): Float = ((step(hz) - low) / (high - low)).toFloat()
+    /** 频率在纵轴上的位置：0 在下限 [low]，1 在上限 [high]，中间按赫兹平均分；超出的不夹。 */
+    fun fraction(hz: Double, low: Float, high: Float): Float = ((hz - low) / (high - low)).toFloat()
 
     /**
-     * 装得下 [values]（NaN 是没有声音的帧）的纵轴。都在说话的范围里时固定用 [CurveWindow.SPEECH]；不在时按数据取，
-     * 至少两个八度。最高、最低的各 2% 不算，偶尔认错的几帧不会把纵轴撑开。没有数据时还是 [previous]。
+     * 装得下 [values]（NaN 是没有声音的帧）的纵轴。都在说话的范围里时固定用 [CurveWindow.SPEECH]；不在时按数据取。
+     * 最高、最低的各 2% 不算，偶尔认错的几帧不会把纵轴撑开。没有数据，或者 [previous] 还合适时不换。
      */
     fun window(values: FloatArray, previous: CurveWindow): CurveWindow {
         val sorted = values.filter { !it.isNaN() }.sorted()
@@ -81,27 +59,28 @@ object CurveMath {
     internal fun window(sorted: DoubleArray, count: Int, previous: CurveWindow): CurveWindow {
         if (count == 0) return previous
         val trim = count / 50
-        val from = step(sorted[trim]) - MARGIN_STEPS
-        val to = step(sorted[count - 1 - trim]) + MARGIN_STEPS
-        if (from >= CurveWindow.SPEECH.low - MARGIN_STEPS && to <= CurveWindow.SPEECH.high + MARGIN_STEPS) return CurveWindow.SPEECH
-        var low = floor(from).toInt()
-        var high = ceil(to).toInt()
-        // 不够两个八度：哪边离得近就往哪边加，曲线留在中间
-        while (high - low < MIN_STEPS) if (from - low < high - to) low-- else high++
-        return CurveWindow(low, high)
+        val from = sorted[trim]
+        val to = sorted[count - 1 - trim]
+        if (CurveWindow.SPEECH.holds(from, to)) return CurveWindow.SPEECH
+        for (step in STEPS_HZ) {
+            if (previous.stepHz == step && previous.holds(from, to)) return previous
+            // 数据放在正中，下限对到整格、不低于 0
+            val span = step * DIVISIONS
+            val low = (((from + to - span) / 2 / step).roundToInt() * step).coerceAtLeast(0)
+            val window = CurveWindow(low, low + span)
+            if (window.holds(from, to)) return window
+        }
+        val step = STEPS_HZ.last()
+        return CurveWindow(0, step * DIVISIONS)
     }
 
-    /** 纵轴上标数字的频率，从低到高，最多 [MAX_MARKS] 个整数。 */
-    fun marks(window: CurveWindow): List<Int> {
-        val low = window.low.toFloat()
-        val high = window.high.toFloat()
-        for (set in MARK_SETS) {
-            val marks = (1..3).flatMap { exponent -> set.map { it * 10.0.pow(exponent) } }
-                .filter { fraction(it, low, high) in MARK_MARGIN.toFloat()..(1 - MARK_MARGIN).toFloat() }
-            if (marks.size <= MAX_MARKS) return marks.map { it.roundToInt() }
-        }
-        return emptyList()
+    private fun CurveWindow.holds(from: Double, to: Double): Boolean {
+        val margin = (high - low) * MARGIN
+        return from >= low + margin && to <= high - margin
     }
+
+    /** 纵轴上标数字的频率，从低到高：上下两边之间的格线。 */
+    fun marks(window: CurveWindow): List<Int> = (1 until DIVISIONS).map { window.low + it * window.stepHz }
 
     /** 排好序的 [sorted] 的第 [p]（0..1）个百分位，相邻两个之间线性插值。 */
     fun percentile(sorted: DoubleArray, p: Double, size: Int = sorted.size): Double {

@@ -225,7 +225,6 @@ fun ToolboxNavHost(
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HARDWARE_CHECK) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.HARDWARE_CHECK_SOUND) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry), openSound = true) }
 
         // 设置
         composable(Routes.SETTINGS) { entry -> SettingsRoute(nav = rememberNavigator(navController, entry)) }
