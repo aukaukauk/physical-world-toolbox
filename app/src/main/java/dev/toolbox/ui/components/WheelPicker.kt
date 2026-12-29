@@ -109,12 +109,12 @@ object WheelMath {
     fun number(digits: List<Int>): Int = digits.fold(0) { sum, digit -> sum * 10 + digit }
 }
 
-/** 「1 时 30 分」：是 0 的不写。 */
+/** 「1 时 30 分」：是 0 的不写。放不下时在两段之间换行，数字和单位不拆开。 */
 @Composable
 fun durationText(seconds: Int): String {
     val units = listOf(R.string.ui_wheel_hours, R.string.ui_wheel_minutes, R.string.ui_wheel_seconds).map { stringResource(it) }
     val parts = WheelMath.split(seconds, hours = true).zip(units).filter { it.first > 0 }
-    return parts.joinToString("\u00A0") { (value, unit) -> "$value\u00A0$unit" }
+    return parts.joinToString(" ") { (value, unit) -> "$value\u00A0$unit" }
 }
 
 /**
