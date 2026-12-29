@@ -422,12 +422,14 @@ private fun LiveTiles(
             val tool = tile.tool
             // 指南针那一格下面写的是方位，转到另一个方位才变；别的几格是单位，一直不变
             val caption by rememberStructure(live, tile) { HomeFormat.liveCaption(tile, live().tiles[tile]) }
+            // 方位当时就换，度数得和它一起换（换一个 lambda 就不等节奏）；方位没变时照旧放慢
+            val number = remember(live, tile, caption, missing) { { live().tiles[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing } }
             // 电量和电池温度打开的是同一个工具，同一页里不能有两个一样的键：两格都在时后一格用自己的键，点的时候说一声是哪一格
             val route = tool?.let(Routes::tool)
             val cardKey = if (tiles.indexOfFirst { it.tool == tool } == i) route else route?.let { "$it#$i" }
             ReadingCard(
                 label = stringResource(tile.label),
-                value = { live().tiles[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing },
+                value = number,
                 caption = stringResource(caption),
                 onClick = {
                     if (route != null && cardKey != null) transitions?.openFrom(route, cardKey)
