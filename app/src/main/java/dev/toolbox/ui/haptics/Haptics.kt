@@ -40,6 +40,7 @@ val LocalToolboxHaptics = staticCompositionLocalOf { ToolboxHaptics.silent() }
  * - [HapticKind.CONFIRM] / [HapticKind.REJECT] → Confirm / Reject（CONFIRM / REJECT，API 30；Android 10 上是 VIRTUAL_KEY / LONG_PRESS）
  * - [HapticKind.ARRIVE] → GestureThresholdActivate（GESTURE_THRESHOLD_ACTIVATE，API 34；更低是 CONTEXT_CLICK）
  * - [HapticKind.STEP] → SegmentFrequentTick（SEGMENT_FREQUENT_TICK，API 34；更低是 CLOCK_TICK）
+ * - [HapticKind.KNOCK] / [HapticKind.KNOCK_HARD] → VirtualKey / LongPress（VIRTUAL_KEY / LONG_PRESS，各版本都有）：手正晃着，再轻就感觉不到
  */
 val HapticKind.platformType: HapticFeedbackType
     get() = when (this) {
@@ -50,6 +51,8 @@ val HapticKind.platformType: HapticFeedbackType
         HapticKind.REJECT -> HapticFeedbackType.Reject
         HapticKind.ARRIVE -> HapticFeedbackType.GestureThresholdActivate
         HapticKind.STEP -> HapticFeedbackType.SegmentFrequentTick
+        HapticKind.KNOCK -> HapticFeedbackType.VirtualKey
+        HapticKind.KNOCK_HARD -> HapticFeedbackType.LongPress
     }
 
 /**

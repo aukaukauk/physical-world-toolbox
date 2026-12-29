@@ -17,9 +17,13 @@ import dev.toolbox.feature.noiserng.NoiseParams
 import dev.toolbox.feature.noiserng.NoiseSource
 import dev.toolbox.feature.noiserng.SensorInput
 import java.security.SecureRandom
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -65,6 +69,11 @@ class DiceViewModel internal constructor(
         ),
     )
 
+    private val _knocks = MutableSharedFlow<Boolean>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 摇动中骰子撞了一下盒壁，值是撞得重不重。没人收着就丢掉，不补。 */
+    val knocks: SharedFlow<Boolean> = _knocks.asSharedFlow()
+
     /** 订阅读数；本身只发一个占位值，让它能和状态合在一起随页面开关。 */
     private val listening: Flow<Unit> = flow {
         emit(Unit)
@@ -100,6 +109,7 @@ class DiceViewModel internal constructor(
     internal fun onShake(event: ShakeEvent) {
         when (event) {
             ShakeEvent.Started -> session.update { it.shaking() }
+            is ShakeEvent.Knock -> if (session.value.phase == DicePhase.SHAKING) _knocks.tryEmit(event.hard)
             // 摇到一半清空、换了骰子以后迟到的结束不算
             is ShakeEvent.Ended -> if (session.value.phase == DicePhase.SHAKING) fling(null, DiceMath.strength(event.intensity))
             ShakeEvent.Cancelled -> session.update { it.shakeCancelled() }
