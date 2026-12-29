@@ -136,6 +136,132 @@ class SerialTerminalTest {
         assertTrue(b.texts().single().length < 1000)
     }
 
+    // ── 从不换行的长行 ──
+
+    /** 前后的字都不一样，少一个、多一个、换了位置都比得出来。 */
+    private fun endless(length: Int) = String(CharArray(length) { 'a' + it % 26 })
+
+    @Test
+    fun lineThatNeverEndsGoesOnInTheNextOne() {
+        val all = endless(LIMIT * 2 + 100)
+        for (size in listOf(1, 7, 1000, all.length)) {
+            val b = TerminalBuffer()
+            all.chunked(size).forEach { b.text(it) }
+            assertEquals("每次收 $size 个字", all.chunked(LIMIT), b.texts())
+        }
+    }
+
+    @Test
+    fun lineOfExactlyTheLimitGetsNoEmptyLineAfterIt() {
+        val full = endless(LIMIT)
+        val b = TerminalBuffer()
+        b.text("$full\r\nok\n$full\n\nend")
+        assertEquals(listOf(full, "ok", full, "", "end"), b.texts())
+    }
+
+    @Test
+    fun colorGoesOnAfterALongLineIsBroken() {
+        val b = TerminalBuffer()
+        b.text("ab\u001B[31m" + endless(LIMIT) + "\u001B[0mc")
+        val (first, second) = b.snapshot()
+        val red = AnsiColors.indexed(1)
+        assertEquals(LIMIT, first.text.length)
+        assertEquals(listOf(ColorSpan(2, LIMIT, red)), first.spans)
+        assertEquals(3, second.text.length)
+        assertEquals(listOf(ColorSpan(0, 2, red)), second.spans)
+    }
+
+    @Test
+    fun cursorCodesOnlyReachTheCurrentPieceOfABrokenLine() {
+        val full = endless(LIMIT)
+        fun after(codes: String): List<String> {
+            val b = TerminalBuffer()
+            b.text(full + "abc" + codes)
+            return b.texts()
+        }
+        // 回到行首、退过头，都停在断开以后这一段的开头，写上去盖掉的也是这一段
+        assertEquals(listOf(full, "Xbc"), after("\u001B[GX"))
+        assertEquals(listOf(full, "Xbc"), after("\b".repeat(9) + "X"))
+        assertEquals(listOf(full, "Xbc"), after("\u001B[99DX"))
+        assertEquals(listOf(full, "a"), after("\u001B[2D\u001B[K"))
+        assertEquals(listOf(full, "X"), after("\u001B[2K\u001B[GX"))
+        // 回车在这里也算换行：接着写到新的一行，前面两段都不动，不多出空行
+        assertEquals(listOf(full, "abc", "X"), after("\rX"))
+        assertEquals(listOf(full, "abc", "X"), after("\r\nX"))
+    }
+
+    @Test
+    fun fullLineIsNotBrokenWhileTheCursorIsBackInside() {
+        val full = endless(LIMIT)
+        val b = TerminalBuffer()
+        b.text("$full\u001B[GXY")
+        assertEquals(listOf("XY" + full.drop(2)), b.texts())
+    }
+
+    @Test
+    fun tabsStillLeaveAGapFarIntoALongLine() {
+        val b = TerminalBuffer()
+        b.text("a".repeat(600) + "\tb\tc")
+        assertEquals("a".repeat(600) + " ".repeat(8) + "b" + " ".repeat(7) + "c", b.texts().single())
+        b.clear()
+        b.text("a".repeat(LIMIT - 3) + "\tb")
+        assertEquals(listOf("a".repeat(LIMIT - 3) + "   ", "b"), b.texts())
+        b.clear()
+        b.text("a".repeat(LIMIT) + "\tb")
+        assertEquals(listOf("a".repeat(LIMIT), "        b"), b.texts())
+    }
+
+    @Test
+    fun emojiIsNotSplitBetweenTwoLines() {
+        val almost = endless(LIMIT - 1)
+        val b = TerminalBuffer()
+        b.text("$almost\uD83D\uDE00b")
+        assertEquals(listOf("$almost\uD83D\uDE00", "b"), b.texts())
+    }
+
+    @Test
+    fun insertedBlanksDoNotGrowTheLineForever() {
+        val b = TerminalBuffer()
+        b.text("ab\u001B[D")
+        repeat(100) { b.text("\u001B[512@") }
+        assertEquals("a".padEnd(LIMIT), b.texts().single())
+    }
+
+    @Test
+    fun piecesOfALongLineCountTowardsTheLineLimit() {
+        val all = endless(LIMIT * 5)
+        val b = TerminalBuffer(maxLines = 3)
+        b.text("first\n$all")
+        assertEquals(all.takeLast(LIMIT * 3).chunked(LIMIT), b.texts())
+        val ids = b.snapshot().map { it.id }
+        assertEquals(ids.sorted().distinct(), ids)
+    }
+
+    @Test
+    fun aMegabyteWithoutLineBreaksStaysBounded() {
+        val chunk = endless(4096)
+        val b = TerminalBuffer(maxLines = 500)
+        repeat(256) {
+            b.text(chunk)
+            // 界面隔一会儿来取一次，每次取到的都不超过上限
+            assertTrue(b.snapshot().sumOf { it.text.length } <= 500 * LIMIT)
+        }
+        assertEquals(500, b.snapshot().size)
+        assertEquals(chunk.repeat(256).takeLast(500 * LIMIT), b.texts().joinToString(""))
+    }
+
+    @Test
+    fun hexRowsAreNotAffectedByTheTextLimit() {
+        val b = TerminalBuffer(maxLines = 1000)
+        b.text(endless(LIMIT + 1))
+        b.receive(ByteArray(4000) { it.toByte() }, TerminalMode.HEX)
+        b.text("x")
+        val lines = b.texts()
+        assertEquals(2 + 4000 / TerminalBuffer.HEX_PER_LINE + 1, lines.size)
+        assertTrue(lines.subList(2, lines.size - 1).all { it.length == 23 })
+        assertEquals("x", lines.last())
+    }
+
     @Test
     fun hexLinesHoldEightBytesAndContinue() {
         val b = TerminalBuffer()
@@ -296,5 +422,9 @@ class SerialTerminalTest {
         assertEquals("> AT␍␊", TerminalInput.display(TerminalInput.text("AT", LineEnding.CRLF), TerminalMode.TEXT, "AT", LineEnding.CRLF))
         assertEquals("> hi", TerminalInput.display("hi".toByteArray(), TerminalMode.TEXT, "hi", LineEnding.NONE))
         assertEquals("> 48 65 0A", TerminalInput.display(bytes(0x48, 0x65, 0x0A), TerminalMode.HEX, "48 65 0a", LineEnding.CRLF))
+    }
+
+    private companion object {
+        const val LIMIT = TerminalBuffer.LINE_LIMIT
     }
 }

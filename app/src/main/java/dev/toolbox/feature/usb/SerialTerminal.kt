@@ -6,7 +6,8 @@ import java.nio.charset.CharsetDecoder
 import java.nio.charset.CodingErrorAction
 
 /*
- * 串口终端的纯逻辑：收到的字节怎么显示（文本 / 十六进制）、要发的内容怎么变成字节。不碰 Android 对象，单元测试覆盖。
+ * 串口终端的纯逻辑：收到的字节怎么显示（文本 / 十六进制）、画面跟不跟新来的行、要发的内容怎么变成字节。
+ * 不碰 Android 对象，单元测试覆盖。
  */
 
 /** 收到的数据按什么显示。 */
@@ -48,6 +49,9 @@ private class OpenLine {
 
     val text: String get() = chars.toString()
 
+    /** 光标到了一行的上限，再来的字该写到下一行。 */
+    val full: Boolean get() = cursor >= TerminalBuffer.LINE_LIMIT
+
     fun put(c: Char, color: Int) {
         pad()
         if (cursor < chars.length) {
@@ -60,9 +64,9 @@ private class OpenLine {
         cursor++
     }
 
-    /** 跳到下一个制表位（每 8 列一个）。 */
+    /** 跳到下一个制表位（每 8 列一个）。一次最多挪 8 列，不受 [MAX_CURSOR] 限制，不然长行后半截的制表符会不见。 */
     fun tab() {
-        moveTo((cursor / 8 + 1) * 8)
+        cursor = (cursor / 8 + 1) * 8
         pad()
     }
 
@@ -86,11 +90,12 @@ private class OpenLine {
         if (cursor < chars.length) cut(cursor, minOf(chars.length, cursor + n))
     }
 
-    /** 在光标处空出 [n] 格，后面的往后挪。 */
+    /** 在光标处空出 [n] 格，后面的往后挪。挪出一行上限的丢掉，和真的终端挤出右边界一样。 */
     fun insert(n: Int) {
         if (cursor >= chars.length) return
         chars.insert(cursor, " ".repeat(n))
         colors.addAll(cursor, List(n) { AnsiStyle.NONE })
+        if (chars.length > TerminalBuffer.LINE_LIMIT) cut(TerminalBuffer.LINE_LIMIT, chars.length)
     }
 
     fun blank(n: Int) = blank(cursor, cursor + n)
@@ -137,7 +142,8 @@ private class OpenLine {
  *
  * 文本模式：按 UTF-8 增量解码（一个汉字被拆在两次读取里也能拼回来，坏字节显示成 �）；
  * 「\r\n」「\n」「\r」都算换行，「\r」在一次读取的末尾时等下一次看是不是紧跟「\n」；
- * 制表符跳到下一个 8 列的制表位，退格往回挪一格。还没换行的部分留在最后一行上，后面的数据接着写。
+ * 制表符跳到下一个 8 列的制表位，退格往回挪一格。还没换行的部分留在最后一行上，后面的数据接着写；
+ * 写满 [LINE_LIMIT] 个字还不换行就断开，从下一行接着写，颜色照旧，退格、挪光标和擦除从此只管新的这一行。
  * 终端控制码（[AnsiScanner]）：文字颜色照着上，行内的移动和擦除照做，清屏就清空，其余的吃掉不显示；
  * 单个的其他控制字符显示成「·」。
  *
@@ -232,9 +238,13 @@ class TerminalBuffer(private val maxLines: Int = 500) {
                 pendingCr = true
             }
             '\n' -> endTextLine()
-            '\t' -> open().tab()
+            '\t' -> openWithRoom().tab()
             '\b' -> openLine?.moveBy(-1)
-            else -> open().put(if (c.isISOControl()) '·' else c, style.color)
+            else -> {
+                // 表情这类一个字占两个 char 的，后一半跟着前一半，不拆到两行上
+                val line = if (c.isLowSurrogate()) open() else openWithRoom()
+                line.put(if (c.isISOControl()) '·' else c, style.color)
+            }
         }
     }
 
@@ -261,6 +271,15 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     private fun open(): OpenLine = openLine ?: OpenLine().also {
         openLine = it
         add(LineKind.RX, "", closeOpen = false)
+    }
+
+    /**
+     * 还写得下的那一行：正在写的满了就在这里断开，另起一行。真有字要写时才断，
+     * 正好写满又跟着换行的不会多出一个空行。
+     */
+    private fun openWithRoom(): OpenLine {
+        if (openLine?.full == true) endTextLine()
+        return open()
     }
 
     /** 把正在写的一行写回列表。 */
@@ -320,6 +339,82 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     companion object {
         /** 十六进制每行几个字节：8 个（23 个字符），窄屏上等宽字体一行放得下。 */
         const val HEX_PER_LINE = 8
+
+        /**
+         * 文本模式一行最多几个字。设备一直不换行时这一行只长不断：内存跟着涨，画面每刷新一次还要把整行重新拼、
+         * 重新排一遍，越来越慢。日志和表格的一行远到不了这么长；是 8 的倍数，断开以后制表位还对得上。
+         */
+        const val LINE_LIMIT = 1024
+    }
+}
+
+/**
+ * 新行来了，画面要不要跟到最底下。停在最底下就跟；自己往上滑开了就不跟，免得看着看着被拉走；滑回最底下又接着跟。
+ *
+ * 数据来得快时，往回滑的工夫底下又添了几十行，光看「到没到最底下」永远追不上。所以往回滑时看的是：
+ * 开始滑那一刻已经有的行是不是都滑过去了。剩下没看到的全是滑动途中才来的，就算回到底了。
+ * 离得远要连着滑好几下，中间停下不到 [PAUSE_MILLIS] 的算同一次；停得更久是在看，再滑重新算起，手指没松开也一样。
+ */
+class TailFollow {
+    /** 画面上这一份的最后一行。 */
+    private var shown = -1L
+
+    /** 开始滑那一刻的最后一行。正跟着的时候一直是最新的。 */
+    private var start = -1L
+
+    /** 最近一次看到画面在滑是什么时候。 */
+    private var movedAt = 0L
+
+    /** 上一次问的时候，底边上是哪一行、它被挡住多少。 */
+    private var edge = -1L
+    private var edgeCut = 0
+
+    /**
+     * 每来一份新内容，在它排版之前问一次；要跟就把画面停到最底下。位置说的都是换上新内容之前的画面。
+     *
+     * @param first 新内容第一行的 [TerminalLine.id]。
+     * @param last 新内容最后一行的。
+     * @param below 底边下面有几行完全看不到。
+     * @param cut 底边上那一行被挡住多少像素。
+     * @param row 一排字多高，像素。
+     * @param scrolling 手指正拖着，或者松手以后还在滑。
+     * @param backToEnd 最近一下是往最底下滑的。
+     * @param now 现在的时刻，毫秒，只用来算隔了多久。
+     */
+    fun shouldFollow(
+        first: Long,
+        last: Long,
+        below: Int,
+        cut: Int,
+        row: Float,
+        scrolling: Boolean,
+        backToEnd: Boolean,
+        now: Long,
+    ): Boolean {
+        if (now - movedAt > PAUSE_MILLIS) start = shown
+        // 手指按着不动时也算「正在滑」，要画面真的挪了才算数
+        val at = shown - below
+        if (scrolling && (at != edge || cut != edgeCut)) movedAt = now
+        edge = at
+        edgeCut = cut
+        // 画面上的行一行都不剩（设备用清屏码整屏重画）：从新的这一屏重新算起。行号是接着往上数的，
+        // 和以前的一比，会以为滑过了一整屏
+        if (first > shown) start = last
+        val atEnd = when {
+            // 停着的时候最后一排字还露着就算在最底下：双指缩放时先落下的那根手指，常会把画面带开几个像素
+            !scrolling -> below == 0 && cut < row
+            below == 0 && cut == 0 -> true
+            else -> backToEnd && below < shown - start
+        }
+        val added = last != shown
+        shown = last
+        if (atEnd) start = last
+        return atEnd && added
+    }
+
+    private companion object {
+        /** 连着滑的几下之间最多停多久：等上一下滑停、看一眼再滑，也还算接着往回滑。 */
+        const val PAUSE_MILLIS = 1_000L
     }
 }
 

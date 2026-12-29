@@ -1,5 +1,6 @@
 package dev.toolbox.feature.usb
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -46,6 +47,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -944,14 +946,18 @@ private fun serialProblem(status: SerialStatus): String? = when (status) {
 
 /**
  * 深色的终端画面：最新的一行贴着底边，往上翻能看之前的（最多 500 行）。
+ * 停在最底下时跟着新来的行走，翻上去就停住，翻回最底下再接着跟（[TailFollow]）。
  * 翻到头就停住，不带着外面的页面滑；一屏装得下、没什么可翻时照常滑页面。
  *
  * 收到的行比画面宽时字号整体缩小，表格和字符画不会因为折行错位；看不清就双指放大，放大以后左右拖。
  */
 @Composable
 private fun TerminalScreen(terminal: State<TerminalUi>, open: Boolean, modifier: Modifier = Modifier) {
-    val list = rememberLazyListState()
+    // 点一次「清屏」换一份新的：以前翻到哪里不算了，从最底下看起
+    val cleared by rememberStructure(terminal) { terminal.value.cleared }
+    val list = key(cleared) { rememberLazyListState() }
     val across = rememberScrollState()
+    val tail = remember(list) { TailFollow() }
     val stopAtEnds = remember(list) { StopAtEnds { list.canScrollForward || list.canScrollBackward } }
     val colors = ToolboxTheme.colors
     val txColor = Category.POSITION.color.container
@@ -981,6 +987,25 @@ private fun TerminalScreen(terminal: State<TerminalUi>, open: Boolean, modifier:
         } else {
             val longest = remember(lines) { lines.maxOf { if (it.kind == LineKind.RX) it.columns else 0 } }
             val style = rememberFittedText(longest, constraints.maxWidth).scaledBy(zoom)
+            val row = with(LocalDensity.current) { style.lineHeight.toPx() }
+            // 列表按行认位置：底下多出几行，它停在原来那一行上，新的落到底边下面。要跟时赶在排版之前改停到最底下，
+            // 和新行同一帧到位，不用动画去追
+            SideEffect {
+                val index = list.firstVisibleItemIndex
+                val offset = list.firstVisibleItemScrollOffset
+                val follow = tail.shouldFollow(
+                    first = lines.first().id,
+                    last = lines.last().id,
+                    below = (index - 1).coerceAtLeast(0),
+                    cut = offset,
+                    row = row,
+                    scrolling = list.isScrollInProgress,
+                    backToEnd = list.lastScrolledBackward,
+                    now = SystemClock.uptimeMillis(),
+                )
+                // 正好停在最底下的自己会跟（下面那条线），不去动它：一动，页面带着这里滑的惯性就断了
+                if (follow && (index > 0 || offset > 0)) list.requestScrollToItem(0)
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -990,6 +1015,8 @@ private fun TerminalScreen(terminal: State<TerminalUi>, open: Boolean, modifier:
                 state = list,
                 reverseLayout = true,
             ) {
+                // 最底下垫一条看不见的线：停在底下时列表认的是它，新行插在它上面，画面自然跟着走
+                item(key = "end") { Spacer(Modifier.height(1.dp)) }
                 items(lines.asReversed(), key = { it.id }) { line ->
                     Text(
                         text = coloredText(line),

@@ -46,11 +46,16 @@ data class SerialSettings(
     val ending: LineEnding = LineEnding.CRLF,
 )
 
-/** 终端画面：行和这次打开以来收发的字节数。 */
+/**
+ * 终端画面：行和这次打开以来收发的字节数。
+ *
+ * @property cleared 点过几次「清屏」；设备自己发的清屏码不算。
+ */
 data class TerminalUi(
     val lines: List<TerminalLine> = emptyList(),
     val rxBytes: Long = 0,
     val txBytes: Long = 0,
+    val cleared: Int = 0,
 )
 
 /** 底部主按钮现在是什么。没有能做的事时没有按钮。 */
@@ -354,8 +359,11 @@ class UsbViewModel(
         options.put(OptionKey.ENDING, ending)
     }
 
+    private var cleared = 0
+
     fun clearTerminal() {
         synchronized(bufferLock) { buffer.clear() }
+        cleared++
         publish()
     }
 
@@ -413,7 +421,7 @@ class UsbViewModel(
 
     private fun publish() {
         val lines = synchronized(bufferLock) { buffer.snapshot() }
-        _terminal.value = TerminalUi(lines, rxBytes.get(), txBytes.get())
+        _terminal.value = TerminalUi(lines, rxBytes.get(), txBytes.get(), cleared)
     }
 
     // ── 外接相机 ──
