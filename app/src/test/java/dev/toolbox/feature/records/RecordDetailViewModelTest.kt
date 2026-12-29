@@ -55,7 +55,7 @@ class RecordDetailViewModelTest {
         page.cancel()
     }
 
-    /** 后台在录别的，清单每秒都换新：早就录完的这一条没变，页面不跟着重算。 */
+    /** 后台在录别的，清单每秒都换新：早就录完的这一条没变，页面不跟着重算。切走再回来才重新看一次现在是哪天。 */
     @Test fun aFinishedRecordStaysStillWhileAnotherIsRunning() = runTest(dispatcher) {
         val clock = { testScheduler.currentTime }
         // 进度按真实时间登记，这里的时间是假的：写一行就登记一次
@@ -76,9 +76,14 @@ class RecordDetailViewModelTest {
         }
         assertTrue("清单换了 $lists 次", lists > 3)
         assertEquals(before, seen.size)
+        page.cancel()
+        advanceTimeBy(60_000)
+        val back = launch { vm.meta.collect { seen += it } }
+        runCurrent()
+        assertEquals(testScheduler.currentTime, (seen.last() as DetailMeta.Present).seenAtMillis)
         other.stop()
         list.cancel()
-        page.cancel()
+        back.cancel()
     }
 
     /** 页面看得见：订阅着那一句。 */

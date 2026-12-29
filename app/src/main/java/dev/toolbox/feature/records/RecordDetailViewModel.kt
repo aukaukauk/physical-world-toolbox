@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -149,16 +150,16 @@ class RecordDetailViewModel(
     ) { list, failed, gone ->
         val found = list?.firstOrNull { it.id == recordId }
         when {
-            found != null -> {
-                // 别的还在录时，清单每秒都换新：录完了的这一条没变，就还是上一份，页面不用跟着重算
-                val same = lastPresent?.takeIf { it.meta == found && found.status != RecordStatus.RECORDING }
-                (same ?: DetailMeta.Present(found, now())).also { lastPresent = it }
-            }
+            found != null -> DetailMeta.Present(found, now()).also { lastPresent = it }
             gone -> lastPresent ?: DetailMeta.Missing
             failed -> DetailMeta.Missing
             list == null -> DetailMeta.Loading
             else -> DetailMeta.Missing
         }
+    }.distinctUntilChangedBy {
+        // 别的还在录时，清单每秒都换新：这一条没变就不往下传，页面不用跟着重算。
+        // 切走再回来会重新算一次，过了夜「今天」要变成「昨天」
+        if (it is DetailMeta.Present) it.meta else it
     }.transformLatest { current ->
         emit(current)
         // 正在录的每秒再来一次，时长接着走：隔一分钟记一次的，元数据很久才变
