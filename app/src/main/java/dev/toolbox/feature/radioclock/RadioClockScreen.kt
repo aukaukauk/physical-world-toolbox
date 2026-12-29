@@ -274,8 +274,11 @@ fun RadioClockScreen(
             ClockReading(frame, codes[station.ordinal]) { state.value.clock?.text }
             // 停下的原因（自动停、拔耳机、被抢焦点）、「蓝牙对不上」和校时的进展，连同上面的间距一起展开、收起
             FollowedBy(
-                value = (frame.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { frame.bluetooth })?.let { stringResource(it) }
-                    ?: satelliteText(frame.satellite),
+                // 点「校时」时上面可能已经有一句，各占一行，不互相盖住
+                value = listOfNotNull(
+                    (frame.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { frame.bluetooth })?.let { stringResource(it) },
+                    satelliteText(frame.satellite),
+                ).joinToString("\n").ifEmpty { null },
                 gap = PanelGap,
                 above = { FrameBars(bars = frame.clock?.bars) { state.value.clock?.second ?: -1 } },
             ) {

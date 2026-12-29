@@ -52,7 +52,7 @@
     <string name="radioclock_satellite_slower">已改用卫星时间，比%1$s慢 %2$s&#160;秒。</string>
     <string name="radioclock_satellite_same">已改用卫星时间，与%1$s一致。</string>
     <string name="radioclock_satellite_rejected">卫星时间与%1$s相差 %2$s&#160;秒，结果异常，未采&#8288;用。</string>
-    <string name="radioclock_satellite_waiting">正在等待卫星定位（最长 90&#160;秒），室外或窗边更快…</string>
+    <string name="radioclock_satellite_waiting">正在等待卫星定位，室外或窗边更快。</string>
     <string name="radioclock_satellite_timeout">90&#160;秒内未获得卫星定位，沿用原时间。请在窗边或室外重&#8288;试。</string>
     <string name="radioclock_satellite_location_off">系统定位已关闭，沿用原时间。开启后可重新校&#8288;时。</string>
     <string name="radioclock_satellite_permanently_denied">精确位置权限已被拒绝，沿用原时间。请在系统设置中开&#8288;启。</string>
