@@ -141,6 +141,7 @@ fun GyroAngleScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.gyroangle_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.held,
         bottomBar = {
             ToolActionRow(
                 primary = {

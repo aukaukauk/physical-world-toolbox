@@ -111,9 +111,11 @@ fun ReadingCard(
     // 放置的那一份按这一排算好的计划排。不在一排里时两个都没有，排法和以前一样
     val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
     val plan = LocalReadingRowPlan.current
-    // 量高度的那一份按新内容量，只有画出来的那一份过渡
-    val swap = if (metrics != null) null else rememberCardSwap(value, numeric, valueKind)
-    val shownValue = swap?.shown?.first ?: value
+    // 量高度的那一份按新内容量，只有画出来的那一份过渡。两份写的都是放慢以后的数，
+    // 不然整排的字号跟着还没写出来的数变
+    val text = rememberCardText(value)
+    val swap = if (metrics != null) null else rememberCardSwap(text, value, numeric, valueKind)
+    val shownValue = swap?.shown?.first ?: text.text
     val shownNumeric = swap?.shown?.second ?: numeric
     val fade = if (swap != null) Modifier.graphicsLayer { alpha = swap.alpha() } else Modifier
     Column(
@@ -194,18 +196,25 @@ fun ReadingCard(
     onLongClickLabel: String? = null,
 ) = ReadingCard(label, { value }, modifier, size, numeric, caption, onClick, onClickLabel, sharedKey, valueKind, onLongClick, onLongClickLabel)
 
+/** [ReadingCard] 里写的字，已经放慢；[absent] 是没有读数，这时写的是「—」。 */
+private class CardText(val absent: Boolean, val text: () -> String)
+
+@Composable
+private fun rememberCardText(value: () -> String): CardText {
+    val missing = stringResource(R.string.value_missing)
+    val reading = rememberLiveReading(missing, DigitPace.CALM, source = value)
+    return CardText(reading.absent, if (reading.absent) ({ missing }) else reading.text)
+}
+
 /** [ReadingCard] 里读数的过渡：写什么、是不是数字。 */
 @Composable
-private fun rememberCardSwap(value: () -> String, numeric: Boolean, valueKind: Any?): ValueSwap<Pair<() -> String, Boolean>> {
-    val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, DigitPace.CALM, value)
-    val absent = reading.absent
-    val shown = (if (absent) ({ missing }) else reading.text) to numeric
+private fun rememberCardSwap(text: CardText, value: () -> String, numeric: Boolean, valueKind: Any?): ValueSwap<Pair<() -> String, Boolean>> {
+    val shown = text.text to numeric
     return if (valueKind == null) {
-        rememberReadingSwap(absent, shown, ShownReading.Blank.text to numeric)
+        rememberReadingSwap(text.absent, shown, ShownReading.Blank.text to numeric)
     } else {
         val empty by rememberStructure(value) { value().isEmpty() }
-        rememberValueSwap(valueKind, shown, waiting = absent || empty)
+        rememberValueSwap(valueKind, shown, waiting = text.absent || empty)
     }
 }
 

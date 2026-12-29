@@ -41,6 +41,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -155,6 +156,7 @@ fun PitchScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.pitch_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = paused,
         bottomBar = {
             ToolActionRow(
                 primary = {
@@ -319,7 +321,8 @@ private fun NoteReading(state: State<PitchUiState>) {
     val colors = ToolboxTheme.colors
     val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
-    val note = rememberLiveReading(missing = null) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
+    // 音名里的数是八度，不是读数：换了音就要当时换
+    val note = rememberLiveReading(missing = null, pace = DigitPace.DIRECT) { state.value.reading?.let { PitchMath.noteLabel(it.midi) } }
     val hertz = rememberPhrase(R.string.pitch_hz)
     val hz = rememberLiveReading(missing = null) { state.value.reading?.let { hertz(PitchMath.formatHz(it.frequencyHz)) } }
     val heard = !note.absent

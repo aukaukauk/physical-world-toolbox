@@ -210,7 +210,7 @@ fun FadingNumber(
     textAlign: TextAlign = TextAlign.Unspecified,
 ) {
     val missing = stringResource(R.string.value_missing)
-    val reading = rememberLiveReading(missing, DigitPace.CALM, value)
+    val reading = rememberLiveReading(missing, DigitPace.CALM, source = value)
     val absent = reading.absent
     val swap = rememberReadingSwap(absent, if (absent) ({ missing }) else reading.text, ShownReading.Blank.text)
     NumericText(swap.shown, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, textAlign)

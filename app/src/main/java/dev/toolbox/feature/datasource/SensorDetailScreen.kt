@@ -239,6 +239,7 @@ private fun SensorDetailContent(
         } else {
             null
         },
+        chart = chart,
     ) {
         val panel = when {
             needsPrompt -> SensorPanel.Prompt(permission)

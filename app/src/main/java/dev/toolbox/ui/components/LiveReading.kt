@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -172,17 +173,32 @@ private class PacedDigits(private val source: () -> String?, private val last: L
 /** 最后一次的读数，不是状态。 */
 internal class LastText(var value: String = "")
 
-/** 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。[pace] 是数字换多快。 */
+/** 页面锁定着，读数停住了；由 [ToolScaffold] 的 `held` 提供。 */
+internal val LocalReadingsHeld = compositionLocalOf { false }
+
+/**
+ * 见 [LiveReading]。[missing] 是「没有读数」时 [source] 给的字；只认 null 时传 null。[pace] 是数字换多快。
+ *
+ * 有两种时候不等节奏，当时就写最新的：
+ * - 按下锁定（[LocalReadingsHeld]）：不然最后那一下等到按下以后才换，看着像没锁住；
+ * - 单位 [unit] 换了：不然新的单位配着旧的数（「1.00 cm」）。
+ */
 @Composable
-internal fun rememberLiveReading(missing: String?, pace: DigitPace = DigitPace.MAIN, source: () -> String?): LiveReading {
+internal fun rememberLiveReading(
+    missing: String?,
+    pace: DigitPace = DigitPace.MAIN,
+    unit: String? = null,
+    source: () -> String?,
+): LiveReading {
     val last = remember { LastText() }
-    return remember(source, missing, pace) { LiveReading(source, missing, last, pace) }
+    val now = if (LocalReadingsHeld.current) DigitPace.DIRECT else pace
+    return remember(source, missing, now, unit) { LiveReading(source, missing, last, now) }
 }
 
 /** 直接写数字、不管有没有读数的地方：把 [source] 放慢到 [pace]。 */
 @Composable
 internal fun rememberPacedText(pace: DigitPace = DigitPace.CALM, source: () -> String): () -> String =
-    rememberLiveReading(missing = null, pace, source).text
+    rememberLiveReading(missing = null, pace, source = source).text
 
 /** 读数控件过渡时画着的内容：写什么、单位是什么。 */
 internal data class ShownReading(val text: () -> String, val unit: String?) {

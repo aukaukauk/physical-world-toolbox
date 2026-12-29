@@ -152,6 +152,7 @@ fun MicDetailScreen(
             null
         },
         wide = if (readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
+        chart = chart,
     ) {
         when {
             !frame.present -> StatusPanel(

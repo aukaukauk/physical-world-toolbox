@@ -297,6 +297,7 @@ private fun ColorPickPage(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.colorpick_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = frame.frozen,
         bottomBar = {
             ToolActionRow(
                 primary = {

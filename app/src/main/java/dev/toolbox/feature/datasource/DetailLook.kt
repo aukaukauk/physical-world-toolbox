@@ -71,6 +71,8 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.rememberPacedText
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.sideways
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.setFrom
@@ -149,6 +151,7 @@ internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int)
  *
  * @param info 说明卡的几行；空的时候没有右上角的按钮。
  * @param wide 横屏大图的内容（[WideChart]）；没有图表的页面为 null。
+ * @param chart 页面上的图表：手指按着它看某一刻时，读数当时就换成那一刻的，不按平常换数字的节奏等。
  */
 @Composable
 internal fun SourcePage(
@@ -158,9 +161,11 @@ internal fun SourcePage(
     info: List<InfoSheetRow>,
     bottomBar: (@Composable () -> Unit)?,
     wide: (@Composable () -> Unit)? = null,
+    chart: SourceChart? = null,
     content: @Composable () -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    val held by rememberStructure(chart) { chart?.hold?.active == true }
     ToolScaffold(
         title = title,
         onBack = onBack,
@@ -169,6 +174,7 @@ internal fun SourcePage(
         infoContentDescription = stringResource(R.string.datasource_show_info),
         bottomBar = bottomBar,
         sectionGap = ToolboxDimens.SectionGapCompact,
+        held = held,
         overlay = {
             InfoSheet(
                 visible = showInfo,
@@ -254,7 +260,7 @@ internal fun PartCards(parts: List<PartValue>) {
                     if (part.line != null) ChartLineSwatch(part.line)
                     Text(part.name, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary, maxLines = 1)
                 }
-                NumericText(part.value, style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
+                NumericText(rememberPacedText(source = part.value), style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
             }
         }
     }
