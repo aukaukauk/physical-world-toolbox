@@ -221,12 +221,13 @@ class FramePacingTest {
     fun `a slower reading refreshes on frames the faster one already uses`() = runTest {
         // 60、120 Hz 屏上 32 ms 一次；90 Hz 屏上跟着快的那一路每拍都刷新，不会掉到 44 ms 一次
         for ((period, expected) in listOf(8L to 32L, 11L to 22L, 16L to 32L)) {
-            // 谁先开始、每一拍谁先排队都一样
-            for (slowFirst in listOf(false, true)) {
-                val times = refreshTimes(period, if (slowFirst) listOf(30, 60) else listOf(60, 30))
-                val (fast, slow) = if (slowFirst) times.reversed() else times
-                assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
-                assertTrue("period $period $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
+            // 谁先开始、每一拍谁先排队都一样。录制时小红点也在刷新，快的就有两路
+            for (hz in listOf(listOf(60, 30), listOf(30, 60), listOf(60, 60, 30), listOf(30, 60, 60), listOf(60, 30, 60))) {
+                val times = refreshTimes(period, hz)
+                val slow = times[hz.indexOf(30)]
+                val fast = times[hz.indexOf(60)]
+                assertTrue("period $period $hz", slow.isNotEmpty() && fast.containsAll(slow))
+                assertTrue("period $period $hz $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
             }
         }
     }

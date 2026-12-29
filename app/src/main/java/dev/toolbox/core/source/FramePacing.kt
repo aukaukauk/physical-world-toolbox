@@ -1,6 +1,7 @@
 package dev.toolbox.core.source
 
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.onSuccess
 import kotlinx.coroutines.coroutineScope
@@ -179,9 +180,11 @@ object TimerFrameClock : FrameClock {
 internal class SharedBeat {
     private val last = AtomicLong(NO_FRAME)
 
-    /** 最近一次有几路在同一拍上刷新是哪一拍。 */
-    @Volatile
-    private var shared = NO_FRAME
+    /** 有几路一起刷新的拍子，最近的两拍。 */
+    private class Shared(val newest: Long, val before: Long)
+
+    /** 要记两拍：慢的那一路问「上次是不是和别人一起的」时，别人可能已经一起走到下一拍了。 */
+    private val shared = AtomicReference(Shared(NO_FRAME, NO_FRAME))
 
     /**
      * 要隔 [minInterval] 的这一路，实际隔多久就可以刷新。
@@ -190,8 +193,11 @@ internal class SharedBeat {
      * 所以上次是和别人一起刷新的，就提前一点，跟上它们的下一拍：屏幕没有多画，波形还更顺。
      * 60、120 Hz 屏上下一拍（17 ms）离得远，不受影响。
      */
-    fun leastInterval(lastFrame: Long, minInterval: Long): Long =
-        if (minInterval in SKIPS_FRAMES_NANOS..SLOW_INTERVAL_NANOS && lastFrame == shared) minInterval - EARLY_NANOS else minInterval
+    fun leastInterval(lastFrame: Long, minInterval: Long): Long {
+        if (minInterval !in SKIPS_FRAMES_NANOS..SLOW_INTERVAL_NANOS) return minInterval
+        val known = shared.get()
+        return if (lastFrame == known.newest || lastFrame == known.before) minInterval - EARLY_NANOS else minInterval
+    }
 
     /** 等到离 [lastFrame] 至少 [minInterval]（和别人一起刷新的可以提前，见 [leastInterval]）、又在拍子上的那一帧。 */
     suspend fun await(frames: FrameClock, lastFrame: Long, minInterval: Long): Long {
@@ -204,10 +210,17 @@ internal class SharedBeat {
     fun claim(t: Long): Boolean {
         while (true) {
             val beat = last.get()
-            if (t == beat) shared = t
+            if (t == beat) share(t)
             if (t <= beat) return true
             if (t - beat < MIN_FRAME_INTERVAL_NANOS) return false
             if (last.compareAndSet(beat, t)) return true
+        }
+    }
+
+    private fun share(t: Long) {
+        while (true) {
+            val known = shared.get()
+            if (t <= known.newest || shared.compareAndSet(known, Shared(t, known.newest))) return
         }
     }
 }
