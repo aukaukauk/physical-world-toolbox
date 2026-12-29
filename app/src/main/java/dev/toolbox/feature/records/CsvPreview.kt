@@ -14,7 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 
 /**
- * 整段记录降采样后的样子：时间轴分成 [bucketCount] 段，每段每列记最低、最高。
+ * 整段记录降采样后的样子：时间轴分成 [bucketCount] 段，每段每列记最低、最高和最后一个。
  * 只有用到的前 [usedBuckets] 段有意义；[hasRows] 为 false 的段里没有任何一行（录制中间没有读数）。
  *
  * @property bucketSeconds 每段多少秒，从 0（开始录制）算起。
@@ -28,6 +28,7 @@ class RecordPreview internal constructor(
     private val hasRows: BooleanArray,
     private val mins: Array<DoubleArray>,
     private val maxs: Array<DoubleArray>,
+    private val lasts: Array<FloatArray>,
     val rows: Long,
     val lastTimeSeconds: Double?,
 ) {
@@ -39,6 +40,9 @@ class RecordPreview internal constructor(
     fun min(column: Int, bucket: Int): Double = mins[column][bucket]
 
     fun max(column: Int, bucket: Int): Double = maxs[column][bucket]
+
+    /** 这一段这一列最后来的那个值，只用来画图；没有读数时是 NaN。 */
+    fun last(column: Int, bucket: Int): Float = lasts[column][bucket]
 
     /** 这一段的中点（秒）。 */
     fun centerSeconds(bucket: Int): Double = (bucket + 0.5) * bucketSeconds
@@ -76,6 +80,7 @@ class PreviewDownsampler(
     private val hasRows = BooleanArray(bucketCount)
     private val mins = Array(columns) { DoubleArray(bucketCount) { Double.NaN } }
     private val maxs = Array(columns) { DoubleArray(bucketCount) { Double.NaN } }
+    private val lasts = Array(columns) { FloatArray(bucketCount) { Float.NaN } }
     private var used = 0
     private var rows = 0L
     private var last = Double.NaN
@@ -100,6 +105,7 @@ class PreviewDownsampler(
             mins[c][i] = if (lo.isNaN()) v else min(lo, v)
             val hi = maxs[c][i]
             maxs[c][i] = if (hi.isNaN()) v else max(hi, v)
+            lasts[c][i] = v.toFloat()
         }
     }
 
@@ -112,6 +118,7 @@ class PreviewDownsampler(
             for (c in 0 until columns) {
                 mins[c][k] = minIgnoringNaN(mins[c][a], mins[c][z])
                 maxs[c][k] = maxIgnoringNaN(maxs[c][a], maxs[c][z])
+                lasts[c][k] = if (lasts[c][z].isNaN()) lasts[c][a] else lasts[c][z]
             }
         }
         for (k in half until bucketCount) {
@@ -119,6 +126,7 @@ class PreviewDownsampler(
             for (c in 0 until columns) {
                 mins[c][k] = Double.NaN
                 maxs[c][k] = Double.NaN
+                lasts[c][k] = Float.NaN
             }
         }
         width *= 2
@@ -126,7 +134,7 @@ class PreviewDownsampler(
     }
 
     /**
-     * 并进另一份扫出来的（段数、列数、起始段宽都一样），那一份之后不能再用。段宽都是起始段宽翻若干倍，先翻到一样宽再逐段合并，
+     * 并进后面另一份扫出来的（段数、列数、起始段宽都一样），那一份之后不能再用。段宽都是起始段宽翻若干倍，先翻到一样宽再逐段合并，
      * 结果和这些行从头到尾一份扫下来一样。
      */
     fun absorb(other: PreviewDownsampler) {
@@ -138,6 +146,7 @@ class PreviewDownsampler(
             for (c in 0 until columns) {
                 mins[c][k] = minIgnoringNaN(mins[c][k], other.mins[c][k])
                 maxs[c][k] = maxIgnoringNaN(maxs[c][k], other.maxs[c][k])
+                if (!other.lasts[c][k].isNaN()) lasts[c][k] = other.lasts[c][k]
             }
         }
         used = max(used, other.used)
@@ -152,6 +161,7 @@ class PreviewDownsampler(
         hasRows = hasRows.copyOf(),
         mins = Array(columns) { mins[it].copyOf() },
         maxs = Array(columns) { maxs[it].copyOf() },
+        lasts = Array(columns) { lasts[it].copyOf() },
         rows = rows,
         lastTimeSeconds = last.takeUnless { it.isNaN() },
     )
@@ -177,7 +187,7 @@ class PreviewDownsampler(
 object CsvPreviewReader {
 
     /**
-     * 段数：比屏幕宽得多，横屏大图放大以后还有细节（八小时的记录一段约 4 秒）。每段每列两个数，内存几 MB 以内（分几份扫时乘上份数）。
+     * 段数：比屏幕宽得多，横屏大图放大以后还有细节（八小时的记录一段约 4 秒）。每段每列三个数，内存几 MB 以内（分几份扫时乘上份数）。
      */
     const val BUCKETS = 8_000
 

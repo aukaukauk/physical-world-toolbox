@@ -85,9 +85,9 @@ internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): R
         is PreviewState.Ready -> stringResource(R.string.records_chart_empty)
     }
     val ready = (preview as? PreviewState.Ready)?.preview
-    return remember(detail.columns, detail.origin, detail.gaps, detail.durationMillis, ready, status) {
+    return remember(detail.columns, detail.origin, detail.onChange, detail.gaps, detail.durationMillis, ready, status) {
         val sources = (detail.origin as? RecordOrigin.Source)?.keys.orEmpty()
-        val choices = RecordChart.choices(detail.columns, sources, detail.gaps) { ready != null && ready.range(it) == null }
+        val choices = RecordChart.choices(detail.columns, sources, detail.gaps, detail.onChange::contains) { ready != null && ready.range(it) == null }
         RecordCurve(choices, detail.columns, ready, detail.durationMillis, status, selected, wide)
     }
 }

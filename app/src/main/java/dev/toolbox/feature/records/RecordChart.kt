@@ -6,6 +6,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RowMixer
+import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import java.util.Locale
@@ -27,7 +28,7 @@ sealed interface ChoiceLabel {
  * @property columns 列的下标；三条时是 X / Y / Z。
  * @property bridges 空格子不算断：几个数据源一起录时，别的数据源来了一行，这一列本来就是空的。
  *   一个数据源的记录里空格子是真的没有读数，曲线断开。
- * @property holds 「变了才报」的数据源单独录的：隔很久才来下一行，中间是没变。
+ * @property holds 「变了才报」的数据源：隔很久才来下一个读数，中间是没变。
  * @property gaps 它的数据源断开过的几段：不知道变没变，曲线在这里断开。
  */
 data class ChartChoice(
@@ -53,8 +54,10 @@ object RecordChart {
     /** 说明一条读数可不可信、有多长的列：在 CSV 里有用，画成曲线没有意思。 */
     private val NOT_DRAWN = setOf("accuracy", "array_length")
 
-    /** 变了才报的数据源。 */
     private val ON_CHANGE = setOf(DataSourceId.LIGHT.key, DataSourceId.PROXIMITY.key, DataSourceId.CELLULAR.key)
+
+    /** 是不是变了才报的数据源。传感器要问手机才知道，手机上没有它时按这几个常见的认。 */
+    fun reportsOnChange(key: SourceKey, sensor: SensorEntry? = null): Boolean = sensor?.reportsOnChange ?: (key in ON_CHANGE)
 
     /** 隔了这么久没有新读数才当作一直没变、画成平的，再短的直接连过去。 */
     private const val HOLD_MILLIS = 1_000L
@@ -73,12 +76,14 @@ object RecordChart {
      *
      * @param sources 记录来自哪几个数据源（[RecordOrigin.Source.keys]）。
      * @param gaps 录制中断开过的几段。
+     * @param onChange 变了才报的数据源（[reportsOnChange]）。
      * @param empty 这一列从头到尾没有读数；还没读完文件时都当作有。
      */
     fun choices(
         columns: List<RecordColumn>,
         sources: List<SourceKey> = emptyList(),
         gaps: List<RecordGap> = emptyList(),
+        onChange: (SourceKey) -> Boolean = { reportsOnChange(it) },
         empty: (Int) -> Boolean = { false },
     ): List<ChartChoice> {
         val parts = columns.map { PREFIX.matchEntire(it.key) }
@@ -89,19 +94,20 @@ object RecordChart {
                 val axes = AXES.mapNotNull { keys[it] }
                 val drawn = drawn(own, columns, { parts[it]!!.groupValues[2] }, empty)
                 ChartChoice(
-                    sourceLabel(source, key, columns), if (axes.size == 3) axes else drawn.take(1), bridges = true, gaps = gaps.filter { it.source == source },
+                    sourceLabel(source, key, columns), if (axes.size == 3) axes else drawn.take(1),
+                    bridges = true, holds = onChange(key), gaps = gaps.filter { it.source == source },
                 )
             }
         }
         val drawn = drawn(columns.indices.toList(), columns, { columns[it].key }, empty)
         val axes = AXES.mapNotNull { axis -> columns.indexOfFirst { it.key == axis }.takeIf { it >= 0 } }
         val labels = RecordDetails.optionLabels(drawn.map { columns[it] })
-        val holds = sources.singleOrNull() in ON_CHANGE
+        val holds = sources.singleOrNull()?.let(onChange) == true
         val singles = drawn.mapIndexed { i, column ->
             val axis = if (axes.size == 3) axes.indexOf(column) else -1
             ChartChoice(ChoiceLabel.Text(if (axis >= 0) AXES[axis].uppercase(Locale.ROOT) else labels[i]), listOf(column), holds = holds, gaps = gaps)
         }
-        return if (axes.size == 3) listOf(ChartChoice(ChoiceLabel.All, axes, gaps = gaps)) + singles else singles
+        return if (axes.size == 3) listOf(ChartChoice(ChoiceLabel.All, axes, holds = holds, gaps = gaps)) + singles else singles
     }
 
     private fun drawn(indices: List<Int>, columns: List<RecordColumn>, key: (Int) -> String, empty: (Int) -> Boolean): List<Int> {
@@ -153,21 +159,30 @@ object RecordChart {
     /**
      * 把 [window] 这一段装进图表缓冲，一列一条线。每一小段先放最低、再放最高（同一个时刻），峰值不会被抹掉。
      * 图表的右边总是最后一个采样，所以在 [window] 的末尾补一个：两边都有数时按直线取中间的值，曲线不断在边上。
+     * 之后一直没变的、断开了的，从这一小段里最后来的那个值平着画过去。
      *
      * 两指放大、拖动时每一步都要装一次，只看 [window] 里和紧挨着它的那几小段。
      */
     fun buffer(preview: RecordPreview, choice: ChartChoice, window: TimeWindow): TimeSeriesBuffer {
         val columns = choice.columns
         val lines = columns.size.coerceAtLeast(1)
-        // 每一小段最多三个采样：没变时停在原来的值上的、最低、最高；断开的多一个空的。左右边上另外加
+        // 每一小段最多四个采样：前面没变时平着画的两个、最低、最高；断开的多一个空的。左右边上另外加
         val inside = (firstAt(preview, window.end + 1) - firstAt(preview, window.start)).coerceAtLeast(0)
-        val out = Samples(inside * (if (choice.gaps.isEmpty()) 3 else 4) + 4, lines)
+        val out = Samples(inside * (if (choice.gaps.isEmpty()) 4 else 5) + 4, lines)
         val lows = FloatArray(lines)
         val highs = FloatArray(lines)
+        val lasts = FloatArray(lines)
         val nothing = FloatArray(lines) { Float.NaN }
         fun read(bucket: Int) = columns.forEachIndexed { i, c ->
             lows[i] = preview.min(c, bucket).toFloat()
             highs[i] = preview.max(c, bucket).toFloat()
+            lasts[i] = preview.last(c, bucket)
+        }
+        // 刚装进去的是 [bucket] 的读数：从它最后来的那个值平着画到 [time]
+        fun stay(bucket: Int, time: Long) {
+            read(bucket)
+            if (!lasts.contentEquals(highs)) out.add(timeOf(preview, bucket), lasts)
+            out.add(time, lasts)
         }
         // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
         fun blank(bucket: Int) = choice.bridges && columns.all { preview.min(it, bucket).isNaN() }
@@ -192,57 +207,52 @@ object RecordChart {
             val cut = if (before >= 0) cutBetween(timeOf(preview, before), t) else null
             val hold = before >= 0 && (skipped || choice.holds) && t - timeOf(preview, before) >= HOLD_MILLIS
             skipped = false
-            if (t > window.end) {
-                if (before >= 0) {
-                    val from = timeOf(preview, before)
-                    val part = (window.end - from).toFloat() / (t - from)
-                    read(before)
-                    val left = highs.copyOf()
-                    read(b)
-                    if (out.size == 0) out.add(from, left)
-                    if (cut != null && cut < window.end) {
-                        out.add(cut, left)
-                        out.add(window.end, nothing)
-                    } else {
-                        out.add(window.end, FloatArray(lines) { if (hold || cut != null) left[it] else left[it] + (lows[it] - left[it]) * part })
-                    }
-                    return out.toBuffer()
-                }
-                break
-            }
+            if (t > window.end && before < 0) break
             // 左边缘外面的那一条也放进来，线从边上进来
             if (before >= 0 && out.size == 0) {
                 read(before)
                 out.add(timeOf(preview, before), highs)
             }
+            if (t > window.end) {
+                if (cut != null || hold) {
+                    stay(before, minOf(cut ?: window.end, window.end))
+                    if (cut != null && cut < window.end) out.add(window.end, nothing)
+                } else {
+                    val from = timeOf(preview, before)
+                    val part = (window.end - from).toFloat() / (t - from)
+                    read(before)
+                    val left = highs.copyOf()
+                    read(b)
+                    out.add(window.end, FloatArray(lines) { left[it] + (lows[it] - left[it]) * part })
+                }
+                return out.toBuffer()
+            }
             if (cut != null) {
-                read(before)
-                out.add(cut, highs)
+                stay(before, cut)
                 out.add(cut, nothing)
             } else if (hold) {
-                read(before)
-                out.add(t - 1, highs)
+                stay(before, t - 1)
             }
             read(b)
             out.add(t, lows)
             if (!lows.contentEquals(highs)) out.add(t, highs)
             before = b
         }
-        // 接着画平的（[ChartChoice.goesOn]），断了的画到断的时候为止。断没断看到录制结束：窗口可能刚好停在断开之后一点点
-        fun cutAfter(time: Long) = cutBetween(time, maxOf(window.end, totalMillis(preview)), reading = false)?.takeIf { it < window.end }
-        if (choice.goesOn && out.size == 0 && before >= 0) {
-            // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数
+        if (before < 0 || timeOf(preview, before) >= window.end) return out.toBuffer()
+        if (choice.goesOn) {
+            // 后面再没有读数了，接着画平的；断了的画到断的时候为止
             val from = timeOf(preview, before)
-            if ((cutAfter(from) ?: window.end) > window.start) {
+            val cut = cutBetween(from, Long.MAX_VALUE, reading = false)?.takeIf { it < window.end }
+            if (out.size == 0) {
+                // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数
+                if (cut != null && cut <= window.start) return out.toBuffer()
                 read(before)
                 out.add(from, highs)
             }
-        }
-        val last = out.size - 1
-        if (last >= 0 && out.timeAt(last) < window.end) {
-            val cut = cutAfter(out.timeAt(last))
-            if (choice.goesOn && cut != null) out.add(cut, FloatArray(lines) { out.valueAt(it, last) })
-            out.add(window.end, if (choice.goesOn && cut == null) FloatArray(lines) { out.valueAt(it, last) } else nothing)
+            stay(before, cut ?: window.end)
+            if (cut != null) out.add(window.end, nothing)
+        } else if (out.size > 0) {
+            out.add(window.end, nothing)
         }
         return out.toBuffer()
     }
@@ -263,12 +273,8 @@ object RecordChart {
             size++
         }
 
-        fun timeAt(index: Int): Long = times[index]
-
-        fun valueAt(line: Int, index: Int): Float = values[index * lines + line]
-
         fun toBuffer(): TimeSeriesBuffer = TimeSeriesBuffer(size.coerceAtLeast(1), lines).also { buffer ->
-            buffer.replaceAll(size, { times[it] }, { line, i -> valueAt(line, i) })
+            buffer.replaceAll(size, { times[it] }, { line, i -> values[i * lines + line] })
         }
     }
 

@@ -146,6 +146,7 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
         onOpenTool = nav::openTool,
         onOpenSource = nav::openDataSource,
         sourceAvailable = vm::sourceAvailable,
+        reportsOnChange = vm::reportsOnChange,
         onShareAttachment = {
             val intent = vm.shareAttachmentIntent(context)
             try {
@@ -195,6 +196,7 @@ fun RecordDetailScreen(
     initiallyConfirmingDelete: Boolean = false,
     onOpenSource: (SourceKey) -> Unit = {},
     sourceAvailable: (SourceKey) -> Boolean = { false },
+    reportsOnChange: (SourceKey) -> Boolean = { RecordChart.reportsOnChange(it) },
     onShareAttachment: () -> Unit = {},
     onSaveAttachment: () -> Unit = {},
     onStop: (() -> Unit)? = null,
@@ -202,8 +204,8 @@ fun RecordDetailScreen(
     val motion = ToolboxTheme.motion
     var confirming by rememberSaveable { mutableStateOf(initiallyConfirmingDelete) }
     val present = meta as? DetailMeta.Present
-    val detail = remember(present, sourceAvailable) {
-        present?.let { RecordDetails.of(it.meta, it.seenAtMillis, ZoneId.systemDefault(), sourceAvailable) }
+    val detail = remember(present, sourceAvailable, reportsOnChange) {
+        present?.let { RecordDetails.of(it.meta, it.seenAtMillis, ZoneId.systemDefault(), reportsOnChange, sourceAvailable) }
     }
     val curve = detail?.let { rememberRecordCurve(it, preview) }
     ToolScaffold(

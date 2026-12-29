@@ -5,10 +5,14 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordTitles
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.SensorEntry
+import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import java.time.ZoneId
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -90,6 +94,48 @@ class RecordChartTest {
         val whole = cells(RecordChart.buffer(p, choice(), TimeWindow(0, 14_500)))
         assertEquals(whole, cells(RecordChart.buffer(p, choice(RecordGap(0, 4_000, 4_300)), TimeWindow(0, 14_500))))
         assertEquals(whole, cells(RecordChart.buffer(p, choice(RecordGap(0, 100, 600), RecordGap(0, 9_200, 9_700)), TimeWindow(0, 14_500))))
+    }
+
+    /** 单独录的，断开以后再没有行：窗口右边刚过断开的那一刻，线也停在那一刻，拖过去就没有线。 */
+    @Test fun theLineStopsAtTheLossHoweverCloseTheWindowEnds() {
+        fun cells(b: TimeSeriesBuffer) = List(b.size) { b.timeAt(it) to b.valueAt(0, it) }
+        val s = PreviewDownsampler(bucketCount = 32, columns = 1, initialBucketSeconds = 1.0)
+        s.add(0.5, doubleArrayOf(5.0))
+        s.add(9.5, doubleArrayOf(7.0))
+        val p = s.result()
+        val ended = ChartChoice(ChoiceLabel.Text(""), listOf(0), holds = true, gaps = listOf(RecordGap(0, 12_000)))
+        assertEquals(listOf(9_500L to 7f, 12_000L to 7f, 12_001L to Float.NaN), cells(RecordChart.buffer(p, ended, TimeWindow(11_000, 12_001))))
+        assertEquals(listOf(9_500L to 7f, 12_000L to 7f), cells(RecordChart.buffer(p, ended, TimeWindow(11_000, 12_000))))
+        assertEquals(emptyList<Pair<Long, Float>>(), cells(RecordChart.buffer(p, ended, TimeWindow(12_000, 12_300))))
+    }
+
+    /** 关灯那一下一小段里就变了好几次：以后没变，线停在最后那个值上，不停在这一小段的最高上。断开之前也一样。 */
+    @Test fun theLineStaysAtTheValueThatCameLast() {
+        fun cells(b: TimeSeriesBuffer) = List(b.size) { b.timeAt(it) to b.valueAt(0, it) }
+        val s = PreviewDownsampler(bucketCount = 32, columns = 1, initialBucketSeconds = 1.0)
+        s.add(0.5, doubleArrayOf(300.0))
+        listOf(310.0, 120.0, 6.0, 0.0).forEachIndexed { i, v -> s.add(4.1 + i * 0.2, doubleArrayOf(v)) }
+        s.add(9.5, doubleArrayOf(20.0))
+        s.add(9.6, doubleArrayOf(4.0))
+        val p = s.result()
+        val off = listOf(4_500L to 0f, 4_500L to 310f, 4_500L to 0f)
+        for (bridges in listOf(false, true)) {
+            val light = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = bridges, holds = true)
+            assertEquals(
+                listOf(500L to 300f, 4_499L to 300f) + off + listOf(9_499L to 0f, 9_500L to 4f, 9_500L to 20f, 9_500L to 4f, 60_000L to 4f),
+                cells(RecordChart.buffer(p, light, TimeWindow(0, 60_000))),
+            )
+            // 放大看中间、看最后
+            assertEquals(listOf(4_500L to 310f, 4_500L to 0f, 7_000L to 0f), cells(RecordChart.buffer(p, light, TimeWindow(5_000, 7_000))))
+            assertEquals(listOf(9_500L to 20f, 9_500L to 4f, 40_000L to 4f), cells(RecordChart.buffer(p, light, TimeWindow(30_000, 40_000))))
+            val broken = light.copy(gaps = listOf(RecordGap(0, 7_000, 9_000), RecordGap(0, 20_000)))
+            assertEquals(
+                listOf(500L to 300f, 4_499L to 300f) + off + listOf(
+                    7_000L to 0f, 7_000L to Float.NaN, 9_500L to 4f, 9_500L to 20f, 9_500L to 4f, 20_000L to 4f, 60_000L to Float.NaN,
+                ),
+                cells(RecordChart.buffer(p, broken, TimeWindow(0, 60_000))),
+            )
+        }
     }
 
     /** 隔一段记一次的：断开前收到的最后一个读数，到点才写，时刻落在断开的那一段里。线接着画到它，在它后面断开。 */
@@ -175,7 +221,7 @@ class RecordChartTest {
                     if (plain.size > 0 && b.size == 0) {
                         // 一条线都没有：最后一个读数在窗口左边，那以后、窗口之前就断了
                         val lastReading = plain.timeAt(0)
-                        assertTrue(lastReading < window.start && (0 until plain.size).all { plain.valueAt(0, it) == plain.valueAt(0, 0) })
+                        assertTrue(lastReading < window.start && (0 until plain.size - 1).all { plain.timeAt(it) == lastReading })
                         assertTrue(gaps.any { (it.toMillis ?: window.end) > lastReading && it.fromMillis <= window.start })
                         continue
                     }
@@ -224,6 +270,30 @@ class RecordChartTest {
         t.add(0.5, doubleArrayOf(0.0))
         t.add(9.5, doubleArrayOf(500.0))
         assertEquals(0f, RecordChart.buffer(t.result(), alone, TimeWindow(0, 9500)).valueAt(0, 1))
+        // 和蜂窝这种也是变了才报的一起录，中间同样一行都没有
+        val two = listOf(RecordColumn("illuminance", "光线 照度", "lx"), RecordColumn("rsrp", "蜂窝 信号强度", "dBm")).mapIndexed(RecordChart::prefixed)
+        val together = RecordChart.choices(two, listOf(DataSourceId.LIGHT.key, DataSourceId.CELLULAR.key))
+        assertTrue(together.all { it.holds })
+        val both = RecordChart.buffer(t.result(), together[0], TimeWindow(0, 9500))
+        assertEquals(listOf(500L to 0f, 9499L to 0f, 9500L to 500f), List(both.size) { both.timeAt(it) to both.valueAt(0, it) })
+    }
+
+    /** 厂商私有的传感器是不是变了才报，问手机才知道。 */
+    @Test fun theSensorItselfSaysWhetherItReportsOnChange() {
+        val back = SourceKey.Sensor(65_601, "Back Light", "Vendor", wakeUp = false)
+        fun entry(mode: ReportingMode) = SensorEntry(
+            back, 65_601, "vendor.back_light", "Back Light", "Vendor", null, isVendorPrivate = true, mode, isWakeUp = false, hasWakeUpVariant = false,
+            isDefault = true, SensorHardwareInfo("Back Light", "Vendor", 1, 60_000f, 1f, 0.1f, 0, mode, false, 16_667, 65_601, "vendor.back_light"),
+        )
+        assertTrue(RecordChart.reportsOnChange(back, entry(ReportingMode.ON_CHANGE)))
+        assertFalse(RecordChart.reportsOnChange(back, entry(ReportingMode.CONTINUOUS)))
+        assertFalse(RecordChart.reportsOnChange(DataSourceId.LIGHT.key, entry(ReportingMode.CONTINUOUS)))
+        // 手机上没有它：常见的几个照样认得
+        assertFalse(RecordChart.reportsOnChange(back))
+        assertTrue(RecordChart.reportsOnChange(DataSourceId.LIGHT.key))
+        val columns = listOf(RecordColumn("x", "X", "lx"), RecordColumn("y", "Y", "lx"), RecordColumn("z", "Z", "lx"))
+        assertTrue(RecordChart.choices(columns, listOf(back), onChange = { it == back }).all { it.holds })
+        assertTrue(RecordChart.choices(columns, listOf(back)).none { it.holds })
     }
 
     @Test fun aWindowKeepsTheLineUpToBothEdges() {
@@ -274,6 +344,11 @@ class RecordChartTest {
         fun at(bucket: Int) = (p.centerSeconds(bucket) * 1000).toLong()
         fun lows(bucket: Int) = choice.columns.map { p.min(it, bucket).toFloat() }
         fun highs(bucket: Int) = choice.columns.map { p.max(it, bucket).toFloat() }
+        fun stay(bucket: Int, time: Long) {
+            val lasts = choice.columns.map { p.last(it, bucket) }
+            if (lasts != highs(bucket)) out += at(bucket) to lasts
+            out += time to lasts
+        }
         var before = -1
         var skipped = false
         for (b in 0 until p.usedBuckets) {
@@ -295,19 +370,20 @@ class RecordChartTest {
                 val right = lows(b)
                 val part = (window.end - at(before)).toFloat() / (t - at(before))
                 if (out.isEmpty()) out += at(before) to left
-                out += window.end to left.indices.map { if (hold) left[it] else left[it] + (right[it] - left[it]) * part }
+                if (hold) stay(before, window.end) else out += window.end to left.indices.map { left[it] + (right[it] - left[it]) * part }
                 return out
             }
             if (before >= 0 && out.isEmpty()) out += at(before) to highs(before)
-            if (hold) out += t - 1 to highs(before)
+            if (hold) stay(before, t - 1)
             out += t to lows(b)
             if (lows(b) != highs(b)) out += t to highs(b)
             before = b
         }
         // 后面再没有读数了：没变的从最后一个读数平着过来
-        if (out.isEmpty() && before >= 0 && (choice.bridges || choice.holds)) out += at(before) to highs(before)
-        val last = out.lastOrNull() ?: return out
-        if (last.first < window.end) out += window.end to if (choice.bridges || choice.holds) last.second else last.second.map { Float.NaN }
+        val goesOn = choice.bridges || choice.holds
+        if (out.isEmpty() && before >= 0 && goesOn) out += at(before) to highs(before)
+        if (out.isEmpty() || at(before) >= window.end) return out
+        if (goesOn) stay(before, window.end) else out += window.end to choice.columns.map { Float.NaN }
         return out
     }
 

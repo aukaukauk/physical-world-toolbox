@@ -104,6 +104,28 @@ class CsvPreviewTest {
         assertEquals(4, p.usedBuckets)
     }
 
+    @Test fun theLastReadingOfABucketSurvivesMerging() {
+        val s = PreviewDownsampler(bucketCount = 4, columns = 2, initialBucketSeconds = 1.0)
+        s.add(0.2, doubleArrayOf(5.0, 1.0))
+        s.add(0.8, doubleArrayOf(3.0, Double.NaN))
+        s.add(1.5, doubleArrayOf(Double.NaN, 2.0))
+        var p = s.result()
+        // 后来的那一行这一格空着，不算
+        assertEquals(listOf(3f, 1f, 2f), listOf(p.last(0, 0), p.last(1, 0), p.last(1, 1)))
+        assertTrue(p.last(0, 1).isNaN())
+        // 段宽翻倍：后一段有读数就用后一段的
+        s.add(6.0, doubleArrayOf(9.0, 9.0))
+        p = s.result()
+        assertEquals(listOf(3f, 2f), listOf(p.last(0, 0), p.last(1, 0)))
+        assertTrue(p.last(0, 2).isNaN())
+        // 分几份扫的：后面那一份的更晚
+        val later = PreviewDownsampler(bucketCount = 4, columns = 2, initialBucketSeconds = 1.0)
+        later.add(6.5, doubleArrayOf(7.0, Double.NaN))
+        s.absorb(later)
+        p = s.result()
+        assertEquals(listOf(3f, 2f, 7f, 9f), listOf(p.last(0, 0), p.last(1, 0), p.last(0, 3), p.last(1, 3)))
+    }
+
     @Test fun pointsGiveMinThenMaxAndBreakOnMissingReadings() {
         val s = PreviewDownsampler(bucketCount = 4, columns = 2, initialBucketSeconds = 1.0)
         s.add(0.2, doubleArrayOf(1.0, Double.NaN))
@@ -212,6 +234,7 @@ class CsvPreviewTest {
             for (c in 0 until a.columnCount) {
                 assertEquals(message, a.min(c, k), b.min(c, k), 0.0)
                 assertEquals(message, a.max(c, k), b.max(c, k), 0.0)
+                assertEquals(message, a.last(c, k), b.last(c, k), 0f)
             }
         }
     }

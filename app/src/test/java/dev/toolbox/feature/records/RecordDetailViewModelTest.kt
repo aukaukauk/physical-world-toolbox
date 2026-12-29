@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +52,32 @@ class RecordDetailViewModelTest {
         val after = seen.size
         advanceTimeBy(5_000)
         assertEquals(after, seen.size)
+        page.cancel()
+    }
+
+    /** 后台在录别的，清单每秒都换新：早就录完的这一条没变，页面不跟着重算。 */
+    @Test fun aFinishedRecordStaysStillWhileAnotherIsRunning() = runTest(dispatcher) {
+        val clock = { testScheduler.currentTime }
+        // 进度按真实时间登记，这里的时间是假的：写一行就登记一次
+        val store = RecordStore(temp.newFolder(), clock, RecordingLimits(flushMillis = 0), writerDispatcher = dispatcher)
+        val columns = listOf(RecordColumn("v", "读数", null))
+        store.start(null, null, "声级计", columns).stop()
+        val vm = RecordDetailViewModel(store.records.value.single().id, { store }, io = dispatcher, now = clock)
+        val seen = mutableListOf<DetailMeta>()
+        val page = launch { vm.meta.collect { seen += it } }
+        runCurrent()
+        val before = seen.size
+        var lists = 0
+        val list = launch { store.records.collect { lists++ } }
+        val other = store.start(null, null, "照度计", columns)
+        repeat(5) {
+            other.append(it * 1_000_000_000L, doubleArrayOf(1.0))
+            advanceTimeBy(1_100)
+        }
+        assertTrue("清单换了 $lists 次", lists > 3)
+        assertEquals(before, seen.size)
+        other.stop()
+        list.cancel()
         page.cancel()
     }
 
@@ -153,6 +181,59 @@ class RecordDetailViewModelTest {
         runCurrent()
         assertEquals(DetailMessage.SAVED, vm.message.value)
         page.cancel()
+    }
+
+    /** 手机上主线程里的协程当场就接着跑，不像上面几条那样排队：没存成的也一句句说够，不会一出现就被盖掉。 */
+    @Test fun everyFailureIsSeenWhenCoroutinesRunOnTheSpot() = runTest(dispatcher) {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        suspend fun full(): Unit = throw IOException("写不下了")
+        fun play(steps: RecordDetailViewModel.() -> Unit): List<Pair<Long, DetailMessage?>> {
+            val vm = viewModel()
+            val began = testScheduler.currentTime
+            val seen = mutableListOf<Pair<Long, DetailMessage?>>()
+            val page = launch(UnconfinedTestDispatcher(testScheduler)) { vm.message.collect { seen += testScheduler.currentTime - began to it } }
+            vm.steps()
+            advanceTimeBy(20_000)
+            page.cancel()
+            return seen
+        }
+        val csv = DetailMessage.SAVE_FAILED
+        val attachment = DetailMessage.ATTACHMENT_SAVE_FAILED
+        // 附件那句还没轮到，CSV 又存了一遍，成了：接着说附件的，再说 CSV 存好了
+        assertEquals(
+            listOf(0L to null, 0L to csv, 1_500L to attachment, 5_500L to DetailMessage.SAVED, 9_500L to null),
+            play {
+                save(csv) { full() }
+                advanceTimeBy(500)
+                save(attachment) { full() }
+                advanceTimeBy(1_000)
+                save(csv) {}
+            },
+        )
+        // 又没成：两句都看得到，各看够 4 秒
+        assertEquals(
+            listOf(0L to null, 0L to attachment, 1_500L to csv, 5_500L to attachment, 9_500L to null),
+            play {
+                save(attachment) { full() }
+                advanceTimeBy(500)
+                save(csv) { full() }
+                advanceTimeBy(1_000)
+                save(attachment) { full() }
+            },
+        )
+        // 前面的计时不会留下来，把后面的提前收掉
+        assertEquals(
+            listOf(0L to null, 0L to csv, 1_500L to attachment, 5_500L to DetailMessage.SAVED, 6_000L to csv, 10_000L to null),
+            play {
+                save(csv) { full() }
+                advanceTimeBy(500)
+                save(attachment) { full() }
+                advanceTimeBy(1_000)
+                save(csv) {}
+                advanceTimeBy(4_500)
+                save(csv) { full() }
+            },
+        )
     }
 
     /** 选保存位置时应用被系统收走过，回来时存储还没打开：等它打开了再存；打不开就说没存成。 */

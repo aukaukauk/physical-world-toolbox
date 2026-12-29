@@ -50,6 +50,7 @@ data class AttachmentInfo(
  * @property sizeText CSV 和附件加起来的大小（记录占的空间）。
  * @property attachment 附件；没有为 null。
  * @property csvSizeText 有附件时单独写 CSV 的大小；没有附件时为 null（[sizeText] 就是 CSV 的）。
+ * @property onChange 变了才报的数据源：隔很久没有新读数就是没变，曲线画平。
  * @property gaps 录制中断开过的几段，曲线在这里断开。
  * @property broken 哪几个数据源中断过，标题卡上写一句。
  * @property lost 正在录、现在断着的那几个，隔一阵重开一次；写另外一句，不算在 [broken] 里。
@@ -73,6 +74,7 @@ data class RecordDetail(
     val sourceOpenable: Boolean = false,
     val attachment: AttachmentInfo? = null,
     val csvSizeText: String? = null,
+    val onChange: Set<SourceKey> = emptySet(),
     val gaps: List<RecordGap> = emptyList(),
     val broken: List<ChoiceLabel> = emptyList(),
     val lost: List<ChoiceLabel> = emptyList(),
@@ -83,11 +85,15 @@ data class RecordDetail(
 
 object RecordDetails {
 
-    /** @param sourceAvailable 这台手机上有没有这个数据源（[RecordOrigins.sourceAvailable]）；预览、测试里默认没有。 */
+    /**
+     * @param reportsOnChange 是不是变了才报的数据源（[RecordChart.reportsOnChange]）。
+     * @param sourceAvailable 这台手机上有没有这个数据源（[RecordOrigins.sourceAvailable]）；预览、测试里默认没有。
+     */
     fun of(
         meta: RecordMeta,
         nowMillis: Long,
         zone: ZoneId,
+        reportsOnChange: (SourceKey) -> Boolean = { RecordChart.reportsOnChange(it) },
         sourceAvailable: (SourceKey) -> Boolean = { false },
     ): RecordDetail {
         val status = meta.status
@@ -121,6 +127,7 @@ object RecordDetails {
                 AttachmentInfo(it.kind, it.displayName, it.extension, RecordFormat.bytes(it.bytes))
             },
             csvSizeText = meta.attachment?.let { RecordFormat.bytes(meta.fileBytes) },
+            onChange = sources.filter(reportsOnChange).toSet(),
             gaps = meta.gaps,
             broken = labels(brokenSources(meta, alone = sources.size == 1) - lost),
             lost = labels(lost),
