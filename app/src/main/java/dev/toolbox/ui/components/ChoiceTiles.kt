@@ -104,7 +104,10 @@ fun ChoiceTiles(
     }
 }
 
-/** 名称在左、选项在右的一行。 */
+/**
+ * 名称在左、选项在右的一行，放在 [OptionCard] 里。只有不写名称看不懂的开关才用它；看选项就明白的直接用
+ * [OptionGroup]，不写名称、不垫白底，放在主读数区和下面的卡片之间。
+ */
 @Composable
 fun OptionLine(
     label: String,
@@ -119,12 +122,26 @@ fun OptionLine(
     }
 }
 
+/** 垫在 [OptionLine] 下面的白卡，一行或者几行。 */
+@Composable
+fun OptionCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
+            .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
 /**
  * 方块下面跟着的细分选项。
  *
  * @property key 是哪一组选项；同一组里换选中项时不变。
+ * @property label 写在左边的名称；看选项就明白时为 null，这时不写名称也不垫白卡。
  */
-data class SubOptions(val key: Any, val label: String, val labels: List<String>, val selectedIndex: Int)
+data class SubOptions(val key: Any, val label: String?, val labels: List<String>, val selectedIndex: Int)
 
 /**
  * 细分选项的一张白卡（[OptionLine]）。换了一组时旧的淡出、新的淡入；[options] 为 null（这一类没有细分）时
@@ -139,21 +156,29 @@ fun SubOptionCard(options: SubOptions?, gap: Dp, onSelect: (Int) -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 AnimatedContent(
                     targetState = shown,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ToolboxTheme.shapes.card)
-                        .background(ToolboxTheme.colors.card),
+                    modifier = if (shown.label == null) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(ToolboxTheme.shapes.card)
+                            .background(ToolboxTheme.colors.card)
+                    },
                     transitionSpec = { motion.contentSwap() },
                     contentKey = { it.key },
                     label = "sub-options",
                 ) { o ->
-                    OptionLine(
-                        label = o.label,
-                        labels = o.labels,
-                        selectedIndex = o.selectedIndex,
-                        onSelect = onSelect,
-                        modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
-                    )
+                    if (o.label == null) {
+                        OptionGroup(labels = o.labels, selectedIndex = o.selectedIndex, onSelect = onSelect)
+                    } else {
+                        OptionLine(
+                            label = o.label,
+                            labels = o.labels,
+                            selectedIndex = o.selectedIndex,
+                            onSelect = onSelect,
+                            modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(gap))
             }

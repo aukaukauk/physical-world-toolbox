@@ -45,7 +45,8 @@ import kotlin.math.roundToInt
  * 用在「大概调到哪就行」的量上（音量、时长）。要准确数字的量用能直接输入的读数。
  *
  * @param value 现在的值，在 [range] 里。
- * @param text 右边写的数字，[unit] 是它的单位。
+ * @param text 右边写的数字，[unit] 是它的单位；写的是字（「不限」）时单位为空。
+ * @param stops 只有几档时在每一档的位置点一个点，看得出一共几档。
  */
 @Composable
 fun SliderRow(
@@ -56,6 +57,7 @@ fun SliderRow(
     unit: String,
     onValue: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    stops: Boolean = false,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -65,6 +67,7 @@ fun SliderRow(
     val inset = with(LocalDensity.current) { ThumbRadius.toPx() }
     val stroke = remember(ring) { Stroke(ring) }
     val track = colors.ink.copy(alpha = 0.10f)
+    val stopColor = colors.ink.copy(alpha = 0.35f)
     var width by remember { mutableIntStateOf(0) }
     var finger by remember { mutableFloatStateOf(0f) }
 
@@ -82,7 +85,7 @@ fun SliderRow(
             .height(RowHeight)
             .clearAndSetSemantics {
                 contentDescription = label
-                stateDescription = "$text $unit"
+                stateDescription = "$text $unit".trim()
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     value.toFloat(),
                     range.first.toFloat()..range.last.toFloat(),
@@ -122,12 +125,23 @@ fun SliderRow(
             val corner = CornerRadius(h / 2)
             drawRoundRect(track, Offset(0f, top), Size(size.width, h), corner)
             drawRoundRect(colors.inkFill, Offset(0f, top), Size(x, h), corner)
+            if (stops) {
+                val count = range.last - range.first
+                for (i in 0..count) {
+                    val at = inset + (size.width - 2 * inset) * i / count
+                    drawCircle(if (at < x) colors.card else stopColor, StopRadius.toPx(), Offset(at, center.y))
+                }
+            }
             drawCircle(colors.card, inset, Offset(x, center.y))
             drawCircle(colors.inkFill, inset - ring / 2, Offset(x, center.y), style = stroke)
         }
         // 位置按最长的数字留好，数字变长变短时滑条不跟着伸缩
         Box(Modifier.widthIn(min = ValueWidth), contentAlignment = Alignment.CenterEnd) {
-            HeroReading(text, unit, style = typography.readingRow, unitStyle = typography.bodyStrong, keepHeight = false)
+            if (unit.isEmpty() && text.none(Char::isDigit)) {
+                Text(text, style = typography.bodyStrong, color = colors.ink, maxLines = 1, softWrap = false)
+            } else {
+                HeroReading(text, unit.ifEmpty { null }, style = typography.readingRow, unitStyle = typography.bodyStrong, keepHeight = false)
+            }
         }
     }
 }
@@ -136,6 +150,7 @@ private val RowHeight = 48.dp
 private val TrackHeight = 8.dp
 private val ThumbRadius = 12.dp
 private val ThumbRing = 4.dp
+private val StopRadius = 1.5.dp
 private val ValueWidth = 74.dp
 
 @Preview(name = "滑条", widthDp = 360)
@@ -147,6 +162,7 @@ private fun SliderRowPreview() {
                 SliderRow("时长", 10, 1..60, "10", "秒", {})
                 SliderRow("音量", -36, -36..0, "−36", "dB", {})
                 SliderRow("音量", 0, -36..0, "0", "dB", {})
+                SliderRow("录制时长", 3, 0..3, "不限", "", {}, stops = true)
             }
         }
     }

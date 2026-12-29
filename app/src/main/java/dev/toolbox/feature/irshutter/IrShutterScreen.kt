@@ -5,8 +5,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +62,7 @@ import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.feature.irremote.formatShiftPercent
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
-import dev.toolbox.ui.components.CompactStepperRow
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -73,6 +71,7 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
@@ -83,10 +82,10 @@ import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /** 红外快门入口。签名固定，导航图直接调用。 */
 @Composable
@@ -124,8 +123,8 @@ fun IrShutterRoute(nav: AppNavigator) {
             onBack = nav::back,
             onBrand = vm::selectBrand,
             onCommand = vm::selectCommand,
-            onStepInterval = vm::stepInterval,
-            onStepShots = vm::stepShots,
+            onInterval = vm::setInterval,
+            onShots = vm::setShots,
             onToggleRun = vm::toggleRun,
             onShootOnce = vm::shootOnce,
         ),
@@ -137,8 +136,8 @@ data class IrShutterActions(
     val onBack: () -> Unit,
     val onBrand: (CameraBrand) -> Unit,
     val onCommand: (ShutterCommand) -> Unit,
-    val onStepInterval: (up: Boolean) -> Unit,
-    val onStepShots: (up: Boolean) -> Unit,
+    val onInterval: (index: Int) -> Unit,
+    val onShots: (index: Int) -> Unit,
     val onToggleRun: () -> Unit,
     val onShootOnce: () -> Unit,
 ) {
@@ -215,7 +214,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
                 options = if (commands.size > 1) {
                     SubOptions(
                         key = commands,
-                        label = stringResource(R.string.irshutter_command_label),
+                        label = null,
                         labels = commands.map { commandNames[it.ordinal] },
                         selectedIndex = commands.indexOf(state.command),
                     )
@@ -384,35 +383,25 @@ private fun rememberShotProgress(state: IrShutterUiState): FloatState {
 /** 间隔和张数各一行步进。 */
 @Composable
 private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
-    val shots = state.shots
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        CompactStepperRow(
-            label = stringResource(R.string.irshutter_interval_label),
-            value = state.intervalSeconds.toString(),
-            unit = stringResource(R.string.irshutter_unit_seconds),
-            onDecrement = { actions.onStepInterval(false) },
-            onIncrement = { actions.onStepInterval(true) },
-            canDecrement = state.intervalIndex > 0,
-            canIncrement = state.intervalIndex < INTERVAL_LADDER_SECONDS.lastIndex,
-            decrementContentDescription = stringResource(R.string.irshutter_interval_shorter),
-            incrementContentDescription = stringResource(R.string.irshutter_interval_longer),
-        )
-        CompactStepperRow(
-            label = stringResource(R.string.irshutter_shots_label),
-            value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
-            onDecrement = { actions.onStepShots(false) },
-            onIncrement = { actions.onStepShots(true) },
-            canDecrement = state.shotsIndex > 0,
-            canIncrement = state.shotsIndex < SHOTS_LADDER.lastIndex,
-            decrementContentDescription = stringResource(R.string.irshutter_shots_fewer),
-            incrementContentDescription = stringResource(R.string.irshutter_shots_more),
-        )
+    ControlCard {
+        Column(Modifier.fillMaxWidth()) {
+            SliderRow(
+                label = stringResource(R.string.irshutter_interval_label),
+                value = state.intervalIndex,
+                range = INTERVAL_LADDER_SECONDS.indices,
+                text = state.intervalSeconds.toString(),
+                unit = stringResource(R.string.irshutter_unit_seconds),
+                onValue = actions.onInterval,
+            )
+            SliderRow(
+                label = stringResource(R.string.irshutter_shots_label),
+                value = state.shotsIndex,
+                range = SHOTS_LADDER.indices,
+                text = state.shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
+                unit = "",
+                onValue = actions.onShots,
+            )
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package dev.toolbox.feature.barcode
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
@@ -74,10 +75,14 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -156,6 +161,8 @@ fun BarcodeScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 点开的是 Wi-Fi 码的第几项设置，没点开时为 null
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -198,6 +205,7 @@ fun BarcodeScreen(
             )
         },
         overlay = {
+            PickerSheet(picking?.let(wifiItems(inputs, actions)::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -302,7 +310,7 @@ fun BarcodeScreen(
             val qrKind = rememberLastNonNull(inputs.kind.takeIf { it.isQr })
             AnimatedVisibility(visible = inputs.kind.isQr, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
-                    QrOptions(inputs, wifi = qrKind == CodeKind.WIFI, actions = actions)
+                    QrOptions(inputs, wifi = qrKind == CodeKind.WIFI, actions = actions, onOpen = { picking = it })
                 }
             }
             // 二维码和一维码的三格标签不同，整排换；同一排里只有数字和「自动」「—」之间过渡
@@ -381,40 +389,46 @@ private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
     }
 }
 
-/** 二维码的设置，一行一项。[wifi] 为 true 时前面多两行：加密方式和是不是隐藏网络。 */
+/** Wi-Fi 码的三项设置，点开 [PickerSheet] 选。 */
 @Composable
-private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActions) {
+private fun wifiItems(inputs: BarcodeInputs, actions: BarcodeActions): List<PickerItem> = listOf(
+    PickerItem(
+        label = stringResource(R.string.barcode_security_label),
+        labels = stringArrayResource(R.array.barcode_wifi_security).toList(),
+        selectedIndex = inputs.security.ordinal,
+        onSelect = { actions.onSecurity(WifiSecurity.entries[it]) },
+    ),
+    PickerItem(
+        label = stringResource(R.string.barcode_visibility_label),
+        labels = stringArrayResource(R.array.barcode_wifi_visibility).toList(),
+        selectedIndex = if (inputs.hidden) 1 else 0,
+        onSelect = { actions.onHidden(it == 1) },
+    ),
+    PickerItem(
+        label = stringResource(R.string.barcode_level_label),
+        labels = stringArrayResource(R.array.barcode_levels).toList(),
+        selectedIndex = inputs.level.ordinal,
+        onSelect = { actions.onLevel(QrLevel.entries[it]) },
+    ),
+)
+
+/** 二维码的设置：Wi-Fi 码有三项（[wifiItems]），并排三张卡；其他二维码只有纠错等级，直接一行选。 */
+@Composable
+private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActions, onOpen: (Int) -> Unit) {
     val motion = ToolboxTheme.motion
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
-            .padding(start = FieldPadding, end = 10.dp, top = 8.dp, bottom = 8.dp),
-    ) {
-        AnimatedVisibility(visible = wifi, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            Column {
+    AnimatedContent(targetState = wifi, transitionSpec = { motion.contentSwap() }, label = "barcode-options") { three ->
+        if (three) {
+            PickerCards(wifiItems(inputs, actions), onOpen)
+        } else {
+            OptionCard {
                 OptionLine(
-                    label = stringResource(R.string.barcode_security_label),
-                    labels = stringArrayResource(R.array.barcode_wifi_security).toList(),
-                    selectedIndex = inputs.security.ordinal,
-                    onSelect = { actions.onSecurity(WifiSecurity.entries[it]) },
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                OptionLine(
-                    label = stringResource(R.string.barcode_visibility_label),
-                    labels = stringArrayResource(R.array.barcode_wifi_visibility).toList(),
-                    selectedIndex = if (inputs.hidden) 1 else 0,
-                    onSelect = { actions.onHidden(it == 1) },
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    label = stringResource(R.string.barcode_level_label),
+                    labels = stringArrayResource(R.array.barcode_levels).toList(),
+                    selectedIndex = inputs.level.ordinal,
+                    onSelect = { actions.onLevel(QrLevel.entries[it]) },
                 )
             }
         }
-        OptionLine(
-            label = stringResource(R.string.barcode_level_label),
-            labels = stringArrayResource(R.array.barcode_levels).toList(),
-            selectedIndex = inputs.level.ordinal,
-            onSelect = { actions.onLevel(QrLevel.entries[it]) },
-        )
     }
 }
 

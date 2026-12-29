@@ -37,9 +37,9 @@ import dev.toolbox.feature.blescan.link.serviceName
 import dev.toolbox.feature.blescan.link.shortId
 import dev.toolbox.feature.blescan.link.valueView
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheetRow
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.StepperRow
@@ -118,18 +118,21 @@ private fun failureText(failure: AdvertiseFailure): String = stringResource(
 internal fun SimContent(state: SimUiState, actions: SimActions, onAdd: () -> Unit) {
     val config = state.config
     val custom = config.kind == SimKind.CUSTOM
-    ControlCard {
-        SegmentedToggle(
-            labels = listOf(
-                stringResource(R.string.blesim_heart),
-                stringResource(R.string.blesim_battery),
-                stringResource(R.string.blesim_climate),
-                stringResource(R.string.blesim_custom),
-            ),
-            selectedIndex = config.kind.ordinal,
-            onSelect = { actions.onKind(SimKind.entries[it]) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+    // 上面紧挨着页签，种类用方块，两排不会看成一样的东西
+    ChoiceTiles(
+        labels = listOf(
+            stringResource(R.string.blesim_heart),
+            stringResource(R.string.blesim_battery),
+            stringResource(R.string.blesim_climate),
+            stringResource(R.string.blesim_custom),
+        ),
+        selectedIndex = config.kind.ordinal,
+        onSelect = { actions.onKind(SimKind.entries[it]) },
+        columns = SimKind.entries.size,
+        tileHeight = 52.dp,
+        textStyle = ToolboxTheme.typography.label,
+    )
+    if (!custom) ControlCard {
         when (config.kind) {
             SimKind.HEART -> Stepper(stringResource(R.string.blesim_value), config.heartRate, HEART_RANGE, 1, actions.onHeart)
             SimKind.BATTERY -> Stepper(stringResource(R.string.blesim_value), config.battery, PERCENT_RANGE, 1, actions.onBattery)
