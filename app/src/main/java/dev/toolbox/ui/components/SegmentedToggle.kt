@@ -13,13 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -60,8 +60,8 @@ import kotlin.math.roundToInt
  * 大字体下胶囊随文字长高，文字可以换行，不会被截断：标签里最长的词（「iBeacon」）放不下时整行一起缩小字号，
  * 不在字母中间断开；中文放不下时平均分行。画法见 [SegmentRow]，它不能放进会问固有尺寸的父布局。
  *
- * 选中块是一块在各格下面滑动的深色胶囊：点另一格时用 `control()` 弹簧滑过去；按住选中块横向拖，它跟着手指走，
- * 经过的格子文字随之变白，松手按位置和速度吸到最近的一格，**松手时才回调 [onSelect]**。见 [SegmentIndicatorState]。
+ * 选中块是一块在各格下面滑动的深色胶囊：点另一格时弹过去（[PillBody]）；在这一条上任何地方横向拖，它都会过来跟着手指走，
+ * 经过的格子文字随之变白，松手按位置和速度甩到一格，**松手时才回调 [onSelect]**。见 [SegmentIndicatorState]。
  *
  * 选一个参数值（ISO、光源）用同一画法的 [OptionGroup]：字小一号，读屏角色是单选按钮而不是 Tab。
  *
@@ -106,8 +106,8 @@ fun SegmentedToggle(
  * 版面重排（旋转、字体放大）以后位置不用换算。
  */
 internal object SegmentTrack {
-    /** 松手时按速度往前推多远（秒）：一格宽 150 px 时，每秒 1500 px 的甩动多走一格。 */
-    const val FlingProjectionSeconds = 0.1f
+    /** 松手时按速度往前推多远（秒）：一格宽 330 px 时，每秒 2200 px 的甩动多走一格。 */
+    const val FlingProjectionSeconds = 0.15f
 
     /** 在 [values]（每格一个值）之间按 [position] 线性插值；超出两端时停在两端（弹簧过冲不越出底槽）。 */
     fun lerpAt(values: FloatArray, position: Float): Float {
@@ -241,19 +241,20 @@ internal class SegmentSpans {
 }
 
 /**
- * 选中块的状态：位置（以格为单位，见 [SegmentTrack]）用 `control()` 弹簧走，拖动时直接跟手指。
- * 位置只在绘制阶段读（选中块、各格文字颜色），滑动和拖动期间不重组。
+ * 选中块的状态：位置（以格为单位，见 [SegmentTrack]）由 [PillBody] 一帧一帧算，拖动时跟手指。
+ * 位置只在绘制阶段读（选中块、各格文字颜色），滑动和拖动期间不重组；停稳了就不再要新的一帧。
  *
- * - 点另一格：从当前位置、带着当前速度滑过去（连点、滑到一半又点别的都不会顿）。
+ * - 点另一格：从当前位置、带着当前速度弹过去（连点、滑到一半又点别的都不会顿）。
  * - 第一次出现、格数变了、原来没有选中项：直接放在选中的格上，不从 0 飞过来。版面重排时位置不变，自然就在对的地方。
- * - 拖动：[startDrag] / [dragTo] / [release]。松手时先从拖到的地方带着手指的速度吸过去；
+ * - 拖动：[startDrag] / [dragTo] / [release]。松手时先从拖到的地方带着手指的速度甩过去；
  *   页面没有接受这次选择（选中项没变成落位的那一格），落位后再滑回真正选中的格。
  */
 @Stable
 internal class SegmentIndicatorState(initial: Int, initialCount: Int, private val scope: CoroutineScope) {
-    private val anim = Animatable(initial.toFloat(), visibilityThreshold = PositionThreshold)
-    private var dragging by mutableStateOf(false)
-    private var dragPosition by mutableFloatStateOf(initial.toFloat())
+    private val body = PillBody(initial.toFloat())
+    private var frame by mutableIntStateOf(0)
+    private var moving: Job? = null
+    private var dragging = false
     private val hold = Animatable(0f)
     private var pressedIndex = -1
     private var pressJob: Job? = null
@@ -263,13 +264,28 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
         private set
     private var count by mutableIntStateOf(initialCount)
 
-    /** 拖动松手后正在吸向的格；页面随后把选中项改成它时不再重新起一段动画（否则会丢掉松手时的速度）。 */
+    /** 拖动松手后正在飞向的格；页面随后把选中项改成它时接着飞。 */
     private var settlingTo = -1
 
     var motion: ToolboxMotion = ToolboxMotion(reduced = false)
 
-    /** 当前位置。在绘制阶段读。 */
-    val position: Float get() = if (dragging) dragPosition else anim.value
+    /** 当前位置，不越出首尾两格。在绘制阶段读。 */
+    val position: Float
+        get() = rawPosition.coerceIn(0f, (count - 1).coerceAtLeast(0).toFloat())
+
+    /** 算出来的位置：弹过头、拖过头时会越出首尾，越出多少就压扁多少。 */
+    val rawPosition: Float
+        get() {
+            frame
+            return body.head
+        }
+
+    /** 尾巴落后多少格，往后面的格走时为正。 */
+    val lag: Float
+        get() {
+            frame
+            return body.lag
+        }
 
     /** 选中项在范围里才画选中块。 */
     val visible: Boolean get() = selected in 0 until count.coerceAtLeast(0)
@@ -292,45 +308,69 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
         when {
             countChanged || !wasVisible -> {
                 settlingTo = -1
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { anim.snapTo(target) }
+                body.place(target)
+                frame++
             }
-            // 拖动松手后正吸向这一格：页面刚接受了它，让那段带速度的动画走完
+            // 拖动松手后正飞向这一格：页面刚接受了它，接着飞
             settlingTo == selectedIndex -> Unit
             else -> {
                 settlingTo = -1
-                scope.launch { anim.animateTo(target, motion.control(PositionThreshold)) }
+                body.flyTo(target)
+                run()
             }
         }
     }
 
-    /** 开始拖：停下正在走的动画，从当前位置接着拖。 */
-    fun startDrag() {
-        dragPosition = anim.value
+    /** 开始拖，手指对着 [position]：选中块不在手指下面时很快追过来。 */
+    fun startDrag(position: Float) {
         dragging = true
         settlingTo = -1
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { anim.stop() }
-        // 按下时已经放大了；从停不住的地方直接拖起来的，这时才放大
+        body.hold(position)
+        run()
+        // 按下时已经放大了；从别处拖起来的，这时才放大
         animateHold(true)
     }
 
     fun dragTo(position: Float) {
-        dragPosition = position
+        body.dragTo(position)
+        frame++
+        run()
     }
 
     /**
-     * 松手：带着 [velocity]（每秒几格）吸到 [target]。[target] 是页面最后没接受时，落位后滑回 [selected]。
+     * 松手：带着 [velocity]（每秒几格）飞向 [target]。[target] 是页面最后没接受时，落位后滑回 [selected]。
      */
     fun release(target: Int, velocity: Float) {
-        val from = dragPosition
+        dragging = false
         settlingTo = target
         pressedIndex = -1
         animateHold(false)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            anim.snapTo(from)
-            dragging = false
-            anim.animateTo(target.toFloat(), motion.control(PositionThreshold), initialVelocity = velocity)
-            settlingTo = -1
-            if (selected != target && visible) anim.animateTo(selected.toFloat(), motion.control(PositionThreshold))
+        body.release(target.toFloat(), velocity)
+        run()
+    }
+
+    /** 一帧一帧往前算，直到停稳。已经在算就不另起一份。 */
+    private fun run() {
+        if (moving?.isActive == true) return
+        moving = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val scale = coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+            var last = 0L
+            while (true) {
+                withFrameNanos { now ->
+                    if (motion.reduced || scale == 0f) {
+                        body.place(body.target)
+                    } else {
+                        body.step(if (last == 0L) FirstFrameSeconds else (now - last) / 1e9f / scale)
+                    }
+                    last = now
+                    frame++
+                }
+                if (body.resting && !dragging && settlingTo >= 0) {
+                    settlingTo = -1
+                    if (visible && selected.toFloat() != body.target) body.flyTo(selected.toFloat())
+                }
+                if (body.idle || (dragging && motion.reduced)) break
+            }
         }
     }
 
@@ -374,8 +414,8 @@ internal fun rememberSegmentIndicator(selectedIndex: Int, count: Int): SegmentIn
     return state
 }
 
-/** 选中块位置的可见阈值（以格为单位）：一格 150 px 时约 0.15 px。 */
-private const val PositionThreshold = 0.001f
+/** 开始动的第一帧当作过了多久：一帧左右，点下去马上就有动静。 */
+private const val FirstFrameSeconds = 0.01f
 
 /** 第 [index] 格文字（图标）的颜色：没被盖住是 [base]，被选中块完全盖住是 [selected]，中间按盖住的比例插值。在绘制阶段求值。 */
 internal fun SegmentIndicatorState.contentColor(index: Int, base: () -> Color, selected: Color): ColorProducer =
@@ -391,10 +431,24 @@ internal fun DrawScope.drawSegmentIndicator(state: SegmentIndicatorState, spans:
     val p = state.position
     // 按住时四周各大一圈，还在底槽里面
     val grown = HeldGrowth.toPx() * state.held
-    val left = spans.startAt(p) - grown
-    val top = spans.topAt(p) - grown
-    val right = spans.endAt(p) + grown
-    val bottom = spans.bottomAt(p) + grown
+    val sideways = if (spans.lastCenter >= spans.firstCenter) 1f else -1f
+    val lag = state.lag * sideways
+    val over = (state.rawPosition - p) * sideways
+    val height = spans.bottomAt(p) - spans.topAt(p)
+    // 走得快时往来的方向拖长一截，同时稍微变细；顶到头时靠着边压扁，稍微变高
+    val stretch = PillBody.stretch(lag) * spans.pitchAt(p)
+    val squash = PillBody.squash(over) * (spans.endAt(p) - spans.startAt(p))
+    val thinner = minOf(stretch * StretchThinning, height * 0.1f) - minOf(squash * SquashThickening, HeldGrowth.toPx() - grown)
+    val left = maxOf(
+        spans.startAt(p) - (if (lag > 0f) stretch else 0f) + (if (over > 0f) squash else 0f),
+        minOf(spans.startAt(0f), spans.startAt(spans.count - 1f)),
+    ) - grown
+    val right = minOf(
+        spans.endAt(p) + (if (lag < 0f) stretch else 0f) - (if (over < 0f) squash else 0f),
+        maxOf(spans.endAt(0f), spans.endAt(spans.count - 1f)),
+    ) + grown
+    val top = spans.topAt(p) - grown + thinner / 2f
+    val bottom = spans.bottomAt(p) + grown - thinner / 2f
     if (right <= left || bottom <= top) return
     translate(left, top) { drawIndicatorShape(state, shape, Size(right - left, bottom - top), color) }
 }
@@ -412,12 +466,12 @@ private fun DrawScope.drawIndicatorShape(state: SegmentIndicatorState, shape: Sh
 }
 
 /**
- * 按住选中块横向拖（分段切换、选项组和底部导航栏；横向滚动的选项组不加，和滚动分不开）。
+ * 横向拖着选中块走（分段切换、选项组和底部导航栏；横向滚动的选项组不加，和滚动分不开）。
  *
- * - 起手要落在选中块上（左右各放宽 [HitSlop]），并且先走出触摸阈值、横向分量大于纵向，才接管；
+ * - 起手落在这一条的哪里都行；先走出触摸阈值、横向分量大于纵向，才接管。没按在选中块上时，选中块很快追到手指下面；
  *   竖着划交给外面的纵向滚动，没走出阈值就松手算轻点，交给各格自己的点击。
- * - 拖动途中选中块跟着手指在首尾两格之间走，每经过一格（离它最近的可选的格变了）调一次 [onHover]（触感）。
- * - 松手按位置和速度吸到一格（[SegmentTrack.settleIndex]），调 [onSettle]（落位的格、最后一次 [onHover] 的格）。
+ * - 拖动途中选中块跟着手指走，拉过首尾两格时越拉越紧；每经过一格（离它最近的可选的格变了）调一次 [onHover]（触感）。
+ * - 松手按位置和速度甩到一格（[SegmentTrack.settleIndex]），调 [onSettle]（落位的格、最后一次 [onHover] 的格）。
  *   拖动被系统取消时不提交，滑回原来的格。
  * - 屏幕边缘的系统返回手势由系统先拿走，这里不做排除区域。
  */
@@ -428,7 +482,6 @@ internal fun Modifier.segmentDrag(
     onHover: (Int) -> Unit,
     onSettle: (target: Int, lastHover: Int) -> Unit,
 ): Modifier = pointerInput(state, spans) {
-    val hitSlop = HitSlop.toPx()
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val count = spans.count
@@ -436,7 +489,7 @@ internal fun Modifier.segmentDrag(
         if (!state.visible || !SegmentTrack.canDrag(count, state.selected, blocked)) return@awaitEachGesture
         val startPosition = state.position
         val x = down.position.x
-        if (x < spans.startAt(startPosition) - hitSlop || x > spans.endAt(startPosition) + hitSlop) return@awaitEachGesture
+        val onPill = x >= spans.startAt(startPosition) && x <= spans.endAt(startPosition)
 
         // 先确认是横向拖动
         val slop = viewConfiguration.touchSlop
@@ -456,17 +509,20 @@ internal fun Modifier.segmentDrag(
 
         val tracker = VelocityTracker()
         tracker.resetTracking()
-        state.startDrag()
-        // 选中块接着手指已经走过的距离，不落后一个触摸阈值
-        var center = spans.centerAt(startPosition) + total.x
+        // 按在选中块上：按住的那一点不变；按在别处：选中块的中心到手指下面来
+        var center = (if (onPill) spans.centerAt(startPosition) else x) + total.x
         val lo = minOf(spans.firstCenter, spans.lastCenter)
         val hi = maxOf(spans.firstCenter, spans.lastCenter)
-        fun moveTo(c: Float): Float {
-            val p = spans.positionAt(c.coerceIn(lo, hi))
-            state.dragTo(p)
-            return p
+        val sideways = if (spans.lastCenter >= spans.firstCenter) 1f else -1f
+        var position = 0f
+
+        /** 选中块该在的位置：两头之间跟着手指，拉过头时只走一点点。 */
+        fun reach(): Float {
+            position = spans.positionAt(center.coerceIn(lo, hi))
+            val over = (center - center.coerceIn(lo, hi)) / spans.pitchAt(position) * sideways
+            return position + PillBody.rubber(over)
         }
-        var position = moveTo(center)
+        state.startDrag(reach())
         var hover = SegmentTrack.nearestEnabled(startPosition, count, blocked).let { if (it < 0) state.selected else it }
         fun checkHover() {
             val now = SegmentTrack.nearestEnabled(position, count, blocked)
@@ -479,15 +535,14 @@ internal fun Modifier.segmentDrag(
         val completed = horizontalDrag(pointer) { change ->
             tracker.addPointerInputChange(change)
             center += change.positionChange().x
-            position = moveTo(center)
+            state.dragTo(reach())
             change.consume()
             checkHover()
         }
         if (completed) {
             val pxPerSecond = tracker.calculateVelocity().x
             // 每秒几格：中心在各格之间单调排列，方向跟着排列方向
-            val direction = if (spans.lastCenter >= spans.firstCenter) 1f else -1f
-            val velocity = pxPerSecond / spans.pitchAt(position) * direction
+            val velocity = pxPerSecond / spans.pitchAt(position) * sideways
             val target = SegmentTrack.settleIndex(position, velocity, count, blocked, state.selected)
             state.release(target, velocity)
             onSettle(target, hover)
@@ -500,8 +555,9 @@ internal fun Modifier.segmentDrag(
 /** 按住选中块时四周各大多少。底槽的边最窄 4 dp。 */
 private val HeldGrowth = 2.dp
 
-/** 拖动起手时选中块左右各放宽多少还算按在它上面（相邻两格之间的缝和底槽内边距）。 */
-private val HitSlop = 4.dp
+/** 每拖长 1 px 变细多少，每压扁 1 px 变高多少。 */
+private const val StretchThinning = 0.12f
+private const val SquashThickening = 0.12f
 
 @Preview(name = "分段切换", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
