@@ -374,7 +374,7 @@ private sealed interface PanelSlot {
 /**
  * 柱状图：[SpectrumMath.BANDS] 根柱子，高度按每个频段的电平（[SpectrumMath.fraction]）。峰值所在的那根是白色；
  * 峰值保持时每根柱子上方有一道短横线，是保持的最大值。没有数据时只画一排矮的浅色柱子；
- * 数据来了柱子从矮的长起来，没了再落回去，之后每帧直接画最新的。
+ * 数据来了柱子从矮的长起来，没了再落回去；升得快、落得慢（[GlidePace.SOUND]）。
  *
  * @param frames 每 20 ms 一份，在绘制时读，只重画这一块。
  * @param axis 这一份图的频率轴；别的轴上的数据不画。

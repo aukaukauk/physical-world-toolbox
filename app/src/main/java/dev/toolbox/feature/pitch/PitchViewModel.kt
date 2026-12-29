@@ -10,6 +10,7 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.source.onBeat
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -172,6 +173,8 @@ class PitchViewModel(
         combine(view, referenceIndex, ::Pair),
         paused,
     ) { update, status, (view, reference), p -> reducer.reduce(update, status, view, reference, p) }
+        // 和正在滑动的圆点同一拍，画进同一帧
+        .onBeat()
         .stateInScreenWhenChanged(
             viewModelScope,
             PitchUiState(view = view.value, referenceIndex = referenceIndex.value),

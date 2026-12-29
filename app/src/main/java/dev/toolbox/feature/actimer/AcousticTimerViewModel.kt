@@ -9,6 +9,7 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.source.onBeat
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -195,11 +196,14 @@ class AcousticTimerViewModel(
             notice = n,
             failure = failure,
         )
-    }.stateInScreenWhenChanged(
-        viewModelScope,
-        AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value),
-        on = worker,
-    )
+    }
+        // 和正在升降的电平条同一拍，画进同一帧
+        .onBeat()
+        .stateInScreenWhenChanged(
+            viewModelScope,
+            AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value),
+            on = worker,
+        )
 
     companion object {
         const val MAX_HISTORY = 50

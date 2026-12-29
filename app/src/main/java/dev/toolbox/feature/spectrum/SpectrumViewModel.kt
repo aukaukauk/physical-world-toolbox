@@ -17,6 +17,7 @@ import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.source.onBeat
 import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.feature.sound.SoundMath
@@ -243,6 +244,8 @@ class SpectrumViewModel(
     ) { frame, status, s, offsets ->
         reducer.reduce(frame, status, s, offsets, microphone?.info?.audioSource, fallbackNyquist)
     }
+        // 和正在升降的柱子同一拍，画进同一帧
+        .onBeat()
         .onEach {
             latestBars.value = it.frame?.takeIf { frame -> frame.bandDb != null }
             latestSpectrogram.value = it.frame?.spectrogram

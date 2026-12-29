@@ -137,13 +137,18 @@ private class PacedDigits(private val source: () -> String?, private val last: L
 
     private fun offer(text: String?) {
         val millis = SystemClock.uptimeMillis()
-        val wait = pacer.offer(text, millis)
+        var wait = pacer.offer(text, millis)
+        // 只差几毫秒就算到了，不然又要等下一个读数
+        if (wait in 1..NEAR_MILLIS) wait = pacer.offer(text, millis + wait)
         if (wait > 0L) {
+            // 读数还在来的话，到点以后来的头一个就换上了，和图形画在同一帧。这里晚一点，只管不再来的时候补上最后一个：
+            // 准点去换多半落在曲线不画的那一帧，一秒要多画好几帧
+            val at = millis + wait + SPARE_MILLIS
             // 已经约好更早的就不再约
-            if (millis + wait < due) {
+            if (at < due) {
                 StructureWatcher.cancel(retry)
-                due = millis + wait
-                StructureWatcher.later(wait, retry)
+                due = at
+                StructureWatcher.later(at - millis, retry)
             }
             return
         }
@@ -167,6 +172,12 @@ private class PacedDigits(private val source: () -> String?, private val last: L
 
     private companion object {
         const val NOT_WAITING = Long.MAX_VALUE
+
+        /** 不到 60 Hz 的半帧。 */
+        const val NEAR_MILLIS = 8L
+
+        /** 比 20 Hz 的一拍长；一秒来 10 个的（数据源列表）也等得到下一个。 */
+        const val SPARE_MILLIS = 60L
     }
 }
 
