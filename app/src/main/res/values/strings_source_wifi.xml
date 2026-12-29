@@ -38,9 +38,9 @@
     <string name="datasource_wifi_sec_dpp">DPP</string>
 
     <!-- 读不到读数 -->
-    <string name="datasource_wifi_absent">本机没有 Wi-Fi。</string>
+    <string name="datasource_wifi_absent">本机缺少 Wi-Fi。</string>
     <string name="datasource_wifi_off_title">Wi-Fi 已关闭</string>
     <string name="datasource_wifi_off">打开 Wi-Fi 并连上一个网络后，这里显示当前连接的信号强度。</string>
-    <string name="datasource_wifi_disconnected_title">没有连接 Wi-Fi</string>
+    <string name="datasource_wifi_disconnected_title">未连接 Wi-Fi</string>
     <string name="datasource_wifi_disconnected">Wi-Fi 开着，但还没有连上网络。连上以后，这里显示当前连接的信号强度。</string>
 </resources>

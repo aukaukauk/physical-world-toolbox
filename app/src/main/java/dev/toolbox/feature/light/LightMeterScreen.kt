@@ -242,7 +242,7 @@ fun LightMeterScreen(
             DimOverlay(visible = frame.dimmed, state = state, onExit = onExitDim)
         },
     ) {
-        // 「屏幕亮度会影响读数」不在这里标：说明卡「何时失灵」写着，并指向压暗模式
+        // 「屏幕亮度会影响读数」不在这里标：说明卡「失效条件」写着，并指向压暗模式
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!frame.available) {
                 Text(

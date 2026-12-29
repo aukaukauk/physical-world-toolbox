@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 /** 测试走到哪一步。 */
 enum class HearingPhase { IDLE, TESTING, DONE }
 
-/** 左右耳分开测，还是双耳一起测。 */
+/** 左右耳分开测，还是双耳同时测。 */
 enum class HearingPlan { SEPARATE, BOTH }
 
 /** 测试为什么中途停了。 */
@@ -66,7 +66,7 @@ data class HearingSession(
 
     /**
      * 开始测试：分开测先测左耳。[route] 是这时已经在出声的设备（试听中直接开始时），没在出声为 null。
-     * 已经知道声音不从耳机这类外接设备出来时，分不了左右耳，按双耳一起测。
+     * 已经知道声音不从耳机这类外接设备出来时，分不了左右耳，按双耳同时测。
      */
     fun start(plan: HearingPlan, route: OutputRoute?): HearingSession {
         val actual = if (route != null && !route.external) HearingPlan.BOTH else plan
@@ -103,7 +103,7 @@ data class HearingSession(
 
     companion object {
         /**
-         * 答完一问之后多久不收下一个回答（也不收「再测一次」），毫秒。生成器换音要先收掉包络、静一段、再升上来，
+         * 答完一问之后多久不收下一个回答（也不收「重新测试」），毫秒。生成器换音要先收掉包络、静一段、再升上来，
          * 这段时间里下一问的音还没放出来；连点、误触的第二下会替没听过的频率作答，或者把右耳第一问答掉。
          */
         val ANSWER_GUARD_MS: Long =
@@ -116,7 +116,7 @@ data class HearingSession(
 
     /**
      * 声音输出的状态变了。测试中：第一次出声时记下设备，之后设备一变就中止；被系统停了也中止。
-     * 开始时没在出声，测法是按猜出来的设备定的：第一次出声发现其实是扬声器、听筒时，「左右分开」改成双耳一起、
+     * 开始时没在出声，测法是按猜出来的设备定的：第一次出声发现其实是扬声器、听筒时，「左右分开」改成双耳同时、
      * 从头问（页面要把正在放的音换成双耳）。不中止：停下以后又按猜的设备选测法，再开始还是一样。
      * 不在测时只记下系统停掉试听的原因。返回新的进度和「要不要把声音停掉」。
      * 页面自己停（[StopReason.REQUESTED]）不算打断。
@@ -157,7 +157,7 @@ sealed interface HearingLine {
     /** 分开测的两只耳朵。 */
     data class Ears(val left: HearingOutcome, val right: HearingOutcome) : HearingLine
 
-    /** 双耳一起。 */
+    /** 双耳同时。 */
     data class Both(val outcome: HearingOutcome) : HearingLine
 }
 
@@ -170,7 +170,7 @@ enum class HearingSecondary { PREVIEW, STOP_PREVIEW, NOT_HEARD }
 /**
  * 听力上限的界面状态（纯数据）。
  *
- * @property plan 用户选的测法；声音不从耳机出来时实际按双耳一起测（[shownPlan]）。
+ * @property plan 用户选的测法；声音不从耳机出来时实际按双耳同时测（[shownPlan]）。
  * @property levelDb 电平（相对满幅），[MIN_LEVEL_DB]..[MAX_LEVEL_DB]。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
  * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
@@ -212,7 +212,7 @@ data class HearingUiState(
     val resultPlan: HearingPlan
         get() = if (phase == HearingPhase.DONE) session.plan else shownPlan
 
-    /** 「怎么测」里不能点的项：测试中都不能点；不能分左右时「左右分开」不能点。 */
+    /** 「测试方法」里不能点的项：测试中都不能点；不能分左右时「左右分开」不能点。 */
     val disabledPlans: Set<Int>
         get() = when {
             testing -> HearingPlan.entries.map { it.ordinal }.toSet()
@@ -247,7 +247,7 @@ data class HearingUiState(
             HearingPhase.IDLE -> null
         }
 
-    /** 两耳里较高的那个结果（双耳一起时就是它）；都在 8 kHz 以下为 null。 */
+    /** 两耳里较高的那个结果（双耳同时时就是它）；都在 8 kHz 以下为 null。 */
     val best: HearingOutcome.Limit?
         get() = listOfNotNull(session.left, session.right, session.both)
             .filterIsInstance<HearingOutcome.Limit>()
@@ -357,18 +357,18 @@ class HearingViewModel(
                 val ear = next.ear
                 when {
                     stop -> output.stop()
-                    // 刚发现是扬声器、改成了双耳一起：正在放的左耳音换成双耳
+                    // 刚发现是扬声器、改成了双耳同时：正在放的左耳音换成双耳
                     next.testing && hz != null && ear != null && (hz != before.probeHz || ear != before.ear) -> play(hz, ear)
                 }
             }
         }
     }
 
-    /** 开始测试（完成后「再测一次」也走这里）。声音不从耳机出来时按双耳一起测。 */
+    /** 开始测试（完成后「重新测试」也走这里）。声音不从耳机出来时按双耳同时测。 */
     fun start() {
         if (!hasSpeaker || session.value.testing) return
         val now = SystemClock.elapsedRealtime()
-        // 最后一问连点的第二下落在「再测一次」上，不能把刚出的结果清掉
+        // 最后一问连点的第二下落在「重新测试」上，不能把刚出的结果清掉
         if (HearingSession.tooSoon(lastActionMs, now)) return
         lastActionMs = now
         val ui = state.value

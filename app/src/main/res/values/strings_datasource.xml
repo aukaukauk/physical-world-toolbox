@@ -21,17 +21,17 @@
     <!-- 参照 -->
     <string name="datasource_proximity_reference">多数手机只报告远和近两个值。这台手机上 %1$s 表示远，0 表示有东西贴近听筒。</string>
     <string name="datasource_generic_reference">各分量的含义来自 Android 文档；文档没有写的分量只显示 values[i]，不做解读。</string>
-    <string name="datasource_vendor_title">含义没有公开文档</string>
+    <string name="datasource_vendor_title">含义未公开</string>
     <string name="datasource_vendor_body">这是手机厂商自己加的传感器。下面是系统返回的原始数组，每个数字代表什么要靠自己对照实验来猜。</string>
-    <string name="datasource_unknown_title">这个类型编号还不认识</string>
+    <string name="datasource_unknown_title">未知类型编号</string>
     <string name="datasource_unknown_body">类型编号 %1$d 不在本应用的类型表里，可能是更新的 Android 版本加的。下面是系统返回的原始数组，不做解\u2060读。</string>
 
     <!-- 原始数组的格子 -->
     <string name="datasource_value_index">values[%1$d]</string>
 
     <!-- 读不到读数 -->
-    <string name="datasource_blocked_title">读不到读数</string>
-    <string name="datasource_blocked_absent">本机没有这个传感器。</string>
+    <string name="datasource_blocked_title">无法读取</string>
+    <string name="datasource_blocked_absent">本机缺少此传感器。</string>
     <string name="datasource_blocked_trigger_only">这是一次性触发的传感器：触发一次系统就自动注销，用来做「拿起亮屏」这类事。这一版只列出，不读取。</string>
     <string name="datasource_blocked_permission">读数需要「%1$s」权限。这一版不申请这个权限，所以只列出，不读取。</string>
     <string name="datasource_blocked_permission_requested">读数需要「%1$s」权限，还没有拿到。授权后这里显示读数。</string>
@@ -91,7 +91,7 @@
     <string name="datasource_exporting">正在导出…</string>
     <string name="datasource_export_chooser">导出 CSV</string>
     <string name="datasource_export_done">已导出最近 10 秒的 %1$d 行读数。要更长的数据，请用「录制」。</string>
-    <string name="datasource_export_empty">还没有读数，没有可导出的内容。</string>
-    <string name="datasource_export_failed">导出失败，请再试一次。</string>
+    <string name="datasource_export_empty">暂无读数，无可导出内容。</string>
+    <string name="datasource_export_failed">导出失败，请重试。</string>
     <string name="datasource_export_dismiss">关闭提示</string>
 </resources>

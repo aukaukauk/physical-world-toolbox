@@ -349,7 +349,7 @@ object ResponseMath {
         return edges[picked.first()].toDouble() to edges[picked.last() + 1].toDouble()
     }
 
-    /** 读数卡下面的一档：≥ −20 dB 支持、−20…−35 dB 偏弱、更低不支持、没测到为「测不到」。 */
+    /** 读数卡下面的一档：≥ −20 dB 支持、−20…−35 dB 偏弱、更低不支持、没测到为「未测得」。 */
     fun grade(db: Double?): ResponseGrade = when {
         db == null -> ResponseGrade.UNKNOWN
         db >= USABLE_DB -> ResponseGrade.OK

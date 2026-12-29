@@ -79,7 +79,7 @@ internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
  * 稿里没画，按工具卡「待做」的语言补的。
  *
  * @param dotColor 所属分类的 `container`。圆点是装饰，读屏只念名称。不可点时圆点一律画成灰的。
- * @param disabledReason 不可点时读屏在名称后面念的原因（「待做」「本机没有」），从 strings.xml 取。
+ * @param disabledReason 不可点时读屏在名称后面念的原因（「待做」「本机不具备」），从 strings.xml 取。
  */
 @Composable
 fun SourcePill(

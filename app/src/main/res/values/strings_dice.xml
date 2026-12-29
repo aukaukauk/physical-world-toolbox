@@ -32,8 +32,8 @@
         <item>最低</item>
     </string-array>
 
-    <string name="dice_dock_add">加一颗</string>
-    <string name="dice_dock_remove">拿掉一颗</string>
+    <string name="dice_dock_add">添加一颗</string>
+    <string name="dice_dock_remove">移除一颗</string>
     <string name="dice_dock_count">盘里有 %1$d 颗</string>
 
     <string name="dice_roll">掷</string>

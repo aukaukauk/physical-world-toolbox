@@ -24,7 +24,7 @@
     <string name="bt_off_title">蓝牙已关闭</string>
     <string name="bt_off_text">蓝牙开启后自动开始扫\u2060描。</string>
     <string name="bt_open_settings">打开蓝牙设置</string>
-    <string name="bt_absent">本机没有低功耗蓝牙。</string>
+    <string name="bt_absent">本机缺少低功耗蓝牙。</string>
 
     <string name="bt_rationale">需要「附近设备」权限，用于接收周围设备的蓝牙广播。仅在本页和录制时扫描，不连接设备，不用于定\u2060位。</string>
     <string name="bt_rationale_location">需要精确位置权限并开启定位，用于接收周围设备的蓝牙广播。仅在本页和录制时扫描，不连接设备，不记录位\u2060置。</string>

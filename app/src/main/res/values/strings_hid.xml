@@ -31,7 +31,7 @@
     <string name="hid_state_connecting">正在连接 %1$s</string>
     <string name="hid_state_connecting_unnamed">正在连接主机</string>
     <string name="hid_state_connected">已连接 %1$s</string>
-    <string name="hid_state_connected_unnamed">已连到主机</string>
+    <string name="hid_state_connected_unnamed">已连接主机</string>
     <string name="hid_state_idle">未连接</string>
     <string name="hid_state_registering">正在注册</string>
     <string name="hid_state_failed">启动失败</string>
@@ -56,7 +56,7 @@
     <string name="hid_kind_phone">手机或平板</string>
     <string name="hid_kind_audio">影音设备</string>
     <string name="hid_kind_wearable">穿戴设备</string>
-    <string name="hid_host_unnamed">没有名字的设备</string>
+    <string name="hid_host_unnamed">未命名设备</string>
     <string name="hid_address_tail">…%1$s</string>
     <string name="hid_host_action">连接</string>
     <string name="hid_host_description">%1$s，%2$s</string>
@@ -111,10 +111,10 @@
     <string name="hid_script_blank">空的</string>
     <string name="hid_script_skipped">跳过</string>
     <string name="hid_script_partial">部分跳过</string>
-    <string name="hid_script_unknown">不认识</string>
+    <string name="hid_script_unknown">无法识别</string>
     <string name="hid_script_lines">%1$d 行</string>
     <string name="hid_script_add">添加</string>
-    <string name="hid_script_write">写一个</string>
+    <string name="hid_script_write">新建脚本</string>
     <string name="hid_script_import">导入文件</string>
     <string name="hid_script_new">新脚本</string>
     <string name="hid_script_edit">编辑脚本</string>

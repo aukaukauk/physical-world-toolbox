@@ -25,7 +25,7 @@
     <string name="blesim_reads">读取</string>
     <string name="blesim_writes">写入</string>
     <string name="blesim_times">%1$d\u00A0次</string>
-    <string name="blesim_copied">广播照 %1$s</string>
+    <string name="blesim_copied">广播内容来自 %1$s</string>
     <string name="blesim_copied_drop">取消</string>
     <string name="blesim_unnamed">未命名设备</string>
     <string name="blesim_panel_description">正在模拟的值：%1$s</string>

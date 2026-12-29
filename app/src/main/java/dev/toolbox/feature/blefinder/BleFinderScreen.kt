@@ -157,7 +157,7 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 蓝牙寻物页面（无状态）。
  *
- * 选设备：主读数区写「选一台设备」，下面是设备列表（点一台开始找）。
+ * 选设备：主读数区写「选择设备」，下面是设备列表（点一台开始找）。
  * 寻找：标题写设备名，主读数区是信号和一组半圆，越近白圈亮得越多；下面是趋势和这次最强、提示方式。
  * 没有权限时主读数区换成权限提示；蓝牙关着时说一句原因、底部给「打开蓝牙设置」。完整地址不上屏，只显示末两段。
  * 页面上不放状态角标和说明条，用法和限制在说明卡里；只有收不到很久、扫描开始不了、声音被停下时才在读数下面展开一条提示。
@@ -417,7 +417,7 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
 /** 读数区下面那一块要说的：扫描开始不了的原因（[trouble]），或者收不到很久、有候选（[lost]）。 */
 private data class SeekNotice(val trouble: String?, val lost: FinderLostNote?)
 
-/** 主读数区：上面是信号，下面是一组随信号亮起来的半圆。收不到时写「收不到」，圈都暗下去。 */
+/** 主读数区：上面是信号，下面是一组随信号亮起来的半圆。收不到时写「无信号」，圈都暗下去。 */
 @Composable
 private fun SeekStage(state: BleFinderUiState) {
     val reading = state.reading

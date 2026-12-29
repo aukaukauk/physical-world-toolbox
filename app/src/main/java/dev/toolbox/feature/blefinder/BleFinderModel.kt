@@ -140,7 +140,7 @@ data class BleFinderUiState(
 }
 
 /**
- * 读数区下面「收不到」那一块的内容。整份交给页面：收起的过程中照旧画最后一份，不会先变成一条空的说明再缩掉。
+ * 读数区下面「无信号」那一块的内容。整份交给页面：收起的过程中照旧画最后一份，不会先变成一条空的说明再缩掉。
  *
  * @property lostLong 收不到超过 [LOST_HINT_SECONDS]。
  * @property candidate 「可能是它换了地址」的那一台。

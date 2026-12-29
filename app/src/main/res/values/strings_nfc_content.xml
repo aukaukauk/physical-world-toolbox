@@ -9,7 +9,7 @@
     <string name="nfc_content_stop">停止模拟</string>
 
     <!-- 圆环里次数下面的名称 -->
-    <string name="nfc_content_reads">被读次数</string>
+    <string name="nfc_content_reads">读取次数</string>
 
     <!-- 内容。卡片没有标题，这个名字只念给读屏 -->
     <string name="nfc_content_content_title">标签内容</string>
@@ -25,7 +25,7 @@
     <string name="nfc_content_field_text_hint">文字内容</string>
     <string name="nfc_content_field_ssid">网络名称</string>
     <string name="nfc_content_field_password">密码</string>
-    <string name="nfc_content_field_password_hint">密码，没有就留空</string>
+    <string name="nfc_content_field_password_hint">密码，无则留空</string>
     <string name="nfc_content_field_name">姓名</string>
     <string name="nfc_content_field_phone">电话</string>
     <string name="nfc_content_field_email">邮箱</string>

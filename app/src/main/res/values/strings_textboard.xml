@@ -10,7 +10,7 @@
     <string name="textboard_info_failure">阳光直射时屏幕可能看不清，换一套深色底的配色，或者用手挡一下光。</string>
 
     <!-- 打字 -->
-    <string name="textboard_field">要给对方看的话</string>
+    <string name="textboard_field">显示内容</string>
     <string name="textboard_show">展示</string>
     <string name="textboard_clear">清空</string>
     <string name="textboard_undo">撤销</string>
@@ -22,7 +22,7 @@
     <string name="textboard_palette_yellow">黄底深色字</string>
     <string name="textboard_palette_dark">深色底白字</string>
     <string name="textboard_palette_dark_yellow">深色底黄字</string>
-    <string name="textboard_exit_show">回去打字</string>
+    <string name="textboard_exit_show">返回编辑</string>
 
     <!-- 常用语 -->
     <string name="textboard_phrases">常用语</string>
@@ -34,10 +34,10 @@
         <item>不用袋子，谢谢</item>
         <item>麻烦在前面路口停一下</item>
     </string-array>
-    <string name="textboard_phrases_empty">暂无常用语。输入一句话后，可在此点击「存这句」。</string>
-    <string name="textboard_phrases_back">返回打字</string>
-    <string name="textboard_phrase_use">填到输入框</string>
-    <string name="textboard_save_phrase">存这句</string>
+    <string name="textboard_phrases_empty">暂无常用语。输入一句话后，可在此点击「存为常用语」。</string>
+    <string name="textboard_phrases_back">返回编辑</string>
+    <string name="textboard_phrase_use">填入输入框</string>
+    <string name="textboard_save_phrase">存为常用语</string>
     <string name="textboard_type">打字</string>
     <string name="textboard_edit">编辑</string>
     <string name="textboard_done">完成</string>

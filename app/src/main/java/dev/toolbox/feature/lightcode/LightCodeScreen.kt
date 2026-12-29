@@ -530,7 +530,7 @@ private fun SendControls(send: SendUiState, actions: LightCodeActions, textField
     }
 }
 
-/** 选好的文件：名字、大小，右边「改发文字」「换文件」。 */
+/** 选好的文件：名字、大小，右边「改发文字」「更换文件」。 */
 @Composable
 private fun FileRow(send: SendUiState, actions: LightCodeActions) {
     val colors = ToolboxTheme.colors

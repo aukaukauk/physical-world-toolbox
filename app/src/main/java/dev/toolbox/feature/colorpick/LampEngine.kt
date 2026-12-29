@@ -225,7 +225,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         if (missed(black)) return flash(LampStep.GAUGE, white, now)
         val lit = minus(white, black)
         dim = !near && calibration?.tooDim(lit) == true
-        // 点了「拿开了」也算知道没有东西
+        // 点了「已移开」也算知道没有东西
         val ratio = if (dim) null else calibration?.brightness(lit, clear = clear || byHand)
         if (ratio == null) {
             rejected = white

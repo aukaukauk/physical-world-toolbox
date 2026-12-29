@@ -23,17 +23,17 @@
     <string name="ui_main_navigation">主导航</string>
 
     <!-- 曲线 -->
-    <string name="ui_chart_no_data">还没有数据</string>
+    <string name="ui_chart_no_data">暂无数据</string>
 
     <!-- 分类页工具卡：带实时读数的深色卡片，在读数后面接「 · 实时」 -->
 
-    <!-- 说明卡四段的小标题。测量类工具用前四个，发出类工具把「能测什么」换成「能做什么」、「误差」换成「注意」 -->
-    <string name="ui_info_measures">能测什么</string>
-    <string name="ui_info_does">能做什么</string>
+    <!-- 说明卡四段的小标题。测量类工具用前四个，发出类工具把「测量内容」换成「主要功能」、「误差」换成「注意」 -->
+    <string name="ui_info_measures">测量内容</string>
+    <string name="ui_info_does">主要功能</string>
     <string name="ui_info_range">范围</string>
     <string name="ui_info_error">误差</string>
     <string name="ui_info_caution">注意</string>
-    <string name="ui_info_failure">何时失灵</string>
+    <string name="ui_info_failure">失效条件</string>
 
     <!-- 说明条开头的粗体词 -->
     <string name="ui_note_reference">参照</string>

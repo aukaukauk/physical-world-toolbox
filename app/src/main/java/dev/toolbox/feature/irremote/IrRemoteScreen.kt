@@ -324,7 +324,7 @@ private data class BarSpec(
     val extra: BarSpec? = null,
 )
 
-/** 底栏放什么：左边主按钮，右边「复制」，自己填码时再加「保存」（展开以后是「存进去」）。 */
+/** 底栏放什么：左边主按钮，右边「复制」，自己填码时再加「保存」（展开以后是「确认保存」）。 */
 private fun barSpec(
     state: IrRemoteUiState,
     actions: IrRemoteActions,
@@ -464,7 +464,7 @@ private fun subOptions(source: CodeSource): Pair<Int, Int>? = when (source) {
 }
 
 /**
- * 「保存」卡片：存到哪个文件（新文件或已有的）、新文件的名字、键名。底栏的「存进去」才真的存。
+ * 「保存」卡片：存到哪个文件（新文件或已有的）、新文件的名字、键名。底栏的「确认保存」才真的存。
  * 存好以后键名清空、默认存进刚才那个文件，接着改命令再存就是往同一个文件里加键。
  */
 @Composable
