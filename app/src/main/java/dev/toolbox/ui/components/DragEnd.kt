@@ -35,22 +35,30 @@ internal class DragEnd : MutableInteractionSource {
  * 手指最后往哪边走，松手时用来核对测出来的速度。
  *
  * 走得很快、突然停住就松手时，`VelocityTracker` 算出来的速度可能是反的：照它走，选中块会弹回前一格，骰子会往反方向飞。
- * 每走出 4 dp 才换一次方向，手指停住时的一点抖动不算。
+ * 从走得最远的地方往回 4 dp 才算掉头，手指停住时的一点抖动不算。
  */
 internal class DragHeading(density: Density) {
     private val step = with(density) { 4.dp.toPx() }
     private var direction = Offset.Zero
-    private var walked = Offset.Zero
+
+    /** 上次定下方向以后走了多少。 */
+    private var ahead = Offset.Zero
+
+    /** 从走得最远的地方往回走了多少。 */
+    private var back = Offset.Zero
 
     /** 重新开始，[delta] 是确认在拖之前已经走出去的那一段。 */
     fun start(delta: Offset = Offset.Zero) {
         direction = delta
-        walked = Offset.Zero
+        ahead = Offset.Zero
+        back = Offset.Zero
     }
 
     fun move(delta: Offset) {
-        walked += delta
-        if (walked.getDistance() >= step) start(walked)
+        ahead += delta
+        back += delta
+        if (agrees(back)) back = Offset.Zero
+        if (back.getDistance() >= step) start(back) else if (ahead.getDistance() >= step) start(ahead)
     }
 
     /** [velocity] 不是反着的。还没走出多远、看不出方向时也算。 */
