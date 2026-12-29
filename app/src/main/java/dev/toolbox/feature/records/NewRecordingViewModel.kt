@@ -32,17 +32,15 @@ import kotlinx.coroutines.flow.mapNotNull
 /** 多久记一次。 */
 enum class RecordInterval(val millis: Long, @StringRes val label: Int) {
     ALL(0, R.string.records_every_reading),
+    HALF_SECOND(500, R.string.records_every_500ms),
     SECOND(1_000, R.string.records_every_1s),
+    TWO_SECONDS(2_000, R.string.records_every_2s),
+    FIVE_SECONDS(5_000, R.string.records_every_5s),
     TEN_SECONDS(10_000, R.string.records_every_10s),
+    THIRTY_SECONDS(30_000, R.string.records_every_30s),
     MINUTE(60_000, R.string.records_every_1min),
-}
-
-/** 录多久自动停。 */
-enum class RecordLength(val millis: Long?, @StringRes val label: Int) {
-    ENDLESS(null, R.string.records_for_ever),
-    TEN_MINUTES(600_000, R.string.records_for_10min),
-    HOUR(3_600_000, R.string.records_for_1h),
-    EIGHT_HOURS(28_800_000, R.string.records_for_8h),
+    FIVE_MINUTES(300_000, R.string.records_every_5min),
+    TEN_MINUTES(600_000, R.string.records_every_10min),
 }
 
 /** 能在后台录的一个数据源。 */
@@ -67,12 +65,12 @@ object NewRecording {
             builtin(DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI)
     }
 
-    /** 传感器按多快注册（微秒）：隔一段才记一次时不用那么快，省电。null 是数据源平时的快慢。 */
-    fun periodMicros(interval: RecordInterval): Int? = when (interval) {
-        RecordInterval.ALL -> null
-        RecordInterval.SECOND -> 200_000
-        RecordInterval.TEN_SECONDS, RecordInterval.MINUTE -> 1_000_000
-    }
+    /**
+     * 传感器按多快注册（微秒）：隔一段才记一次时不用那么快，省电。比记的快五倍，记的就是刚到的读数，最慢一秒一次。
+     * null 是数据源平时的快慢。
+     */
+    fun periodMicros(interval: RecordInterval): Int? =
+        if (interval == RecordInterval.ALL) null else (interval.millis * 1_000 / 5).coerceAtMost(1_000_000).toInt()
 }
 
 /** 麦克风隔一段记一次：这段时间的声音都算进去，电平按能量平均，峰值取最大，中间响过的不会漏。 */
@@ -114,9 +112,10 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
     /**
      * 开始录，等文件建好（或者建不了）才返回。选中的一个都录不了时也算没能开始。
      *
+     * @param lengthSeconds 录多久自动停；null 不限。
      * @param text 取字符串资源（数据源名、分量含义、单位）。
      */
-    suspend fun start(selected: Set<SourceKey>, interval: RecordInterval, length: RecordLength, text: (Int) -> String): BackgroundStart {
+    suspend fun start(selected: Set<SourceKey>, interval: RecordInterval, lengthSeconds: Int?, text: (Int) -> String): BackgroundStart {
         val picked = choices.filter { it.key in selected }.mapNotNull { choice -> recorded(choice, interval, text)?.let { choice to it } }
         if (picked.isEmpty()) return BackgroundStart.FAILED
         val columns = picked.flatMapIndexed { i, (_, source) ->
@@ -128,7 +127,7 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
                 sources = picked.map { it.second },
                 columns = columns,
                 intervalMillis = interval.millis,
-                durationMillis = length.millis,
+                durationMillis = lengthSeconds?.let { it * 1_000L },
                 usesMicrophone = DataSourceId.MICROPHONE.key in selected,
             ),
         )

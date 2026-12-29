@@ -67,8 +67,8 @@ class IrShutterViewModelTest {
 
     /** 间隔 1 秒、5 张。 */
     private fun IrShutterViewModel.fastest() {
-        setInterval(0)
-        setShots(0)
+        setInterval(1)
+        setShots(5)
     }
 
     @Test
@@ -77,14 +77,14 @@ class IrShutterViewModelTest {
         val emitter = FakeEmitter(scheduler)
         val first = IrShutterViewModel(emitter, options) { scheduler.currentTime }
         first.selectBrand(CameraBrand.entries.last())
-        first.setInterval(DEFAULT_INTERVAL_INDEX + 1)
-        first.setShots(DEFAULT_SHOTS_INDEX + 1)
+        first.setInterval(83)
+        first.setShots(null)
         val before = first.state.value
         val after = IrShutterViewModel(emitter, options) { scheduler.currentTime }.state.value
         assertEquals(before.brand, after.brand)
         assertEquals(before.command, after.command)
-        assertEquals(before.intervalIndex, after.intervalIndex)
-        assertEquals(before.shotsIndex, after.shotsIndex)
+        assertEquals(83, after.intervalSeconds)
+        assertNull(after.shots)
         assertEquals(false, after.running)
     }
 
@@ -193,10 +193,10 @@ class IrShutterViewModelTest {
         advanceTimeBy(6_000)
         runCurrent()
         // 拍摄中调张数：先停下
-        vm.setShots(DEFAULT_SHOTS_INDEX - 1)
+        vm.setShots(20)
         assertEquals(ShutterPhase.STOPPED, vm.state.value.phase)
         assertEquals(20, vm.state.value.shots)
-        vm.setShots(DEFAULT_SHOTS_INDEX)
+        vm.setShots(DEFAULT_SHOTS)
         assertEquals(2, vm.state.value.shotsTaken)
         assertEquals(2, vm.state.value.shownShots)
     }
@@ -205,8 +205,8 @@ class IrShutterViewModelTest {
     fun `an unlimited run that reaches the cap ends as done`() = runTest(dispatcher) {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
-        vm.setInterval(0)
-        vm.setShots(SHOTS_LADDER.lastIndex)
+        vm.setInterval(1)
+        vm.setShots(null)
         assertNull(vm.state.value.shots)
         vm.toggleRun()
         advanceUntilIdle()
@@ -291,7 +291,7 @@ class IrShutterViewModelTest {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
         vm.toggleRun()
-        vm.setInterval(DEFAULT_INTERVAL_INDEX + 1)
+        vm.setInterval(6)
         var s = vm.state.value
         assertEquals(ShutterPhase.STOPPED, s.phase)
         assertNull(s.stopReason)
@@ -436,23 +436,22 @@ class IrShutterViewModelTest {
     }
 
     @Test
-    fun `positions outside the ladders are ignored`() = runTest(dispatcher) {
+    fun `values the wheels cannot show are ignored`() = runTest(dispatcher) {
         val vm = viewModel(FakeEmitter(scheduler))
-        vm.setInterval(INTERVAL_LADDER_SECONDS.lastIndex)
-        vm.setShots(SHOTS_LADDER.lastIndex)
-        vm.setInterval(INTERVAL_LADDER_SECONDS.size)
-        vm.setShots(SHOTS_LADDER.size)
-        assertEquals(600, vm.state.value.intervalSeconds)
-        assertNull(vm.state.value.shots)
-        vm.fastest()
-        assertEquals(0, vm.state.value.intervalIndex)
-        assertEquals(0, vm.state.value.shotsIndex)
+        vm.setInterval(INTERVAL_SECONDS.last)
+        vm.setShots(SHOT_COUNTS.last)
+        vm.setInterval(INTERVAL_SECONDS.last + 1)
+        vm.setInterval(0)
+        vm.setShots(SHOT_COUNTS.last + 1)
+        vm.setShots(0)
+        assertEquals(3_599, vm.state.value.intervalSeconds)
+        assertEquals(999, vm.state.value.shots)
     }
 
     @Test
     fun `changing a setting while idle keeps the phase`() = runTest(dispatcher) {
         val vm = viewModel(FakeEmitter(scheduler))
-        vm.setShots(DEFAULT_SHOTS_INDEX + 1)
+        vm.setShots(50)
         assertEquals(ShutterPhase.IDLE, vm.state.value.phase)
         assertEquals(50, vm.state.value.shots)
     }

@@ -52,12 +52,15 @@ import dev.toolbox.core.record.BackgroundStart
 import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.RecordingStatus
-import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.WheelSheet
+import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.TransitionHaptic
@@ -78,7 +81,8 @@ fun NewRecordingRoute(nav: AppNavigator) {
     val notifications = rememberPermissionGate(AppPermission.NOTIFICATIONS)
     var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var interval by rememberSaveable { mutableStateOf(RecordInterval.SECOND) }
-    var length by rememberSaveable { mutableStateOf(RecordLength.ENDLESS) }
+    // 秒；null 不限
+    var length by rememberSaveable { mutableStateOf<Int?>(null) }
     // 点过麦克风、没拿到权限：在下面说明，永久拒绝的只能去设置里开
     var micWanted by rememberSaveable { mutableStateOf(false) }
     // 正在开始（等通知权限、等文件建好）、开始了正在返回时，再点不算
@@ -95,7 +99,7 @@ fun NewRecordingRoute(nav: AppNavigator) {
         sources = vm.choices,
         selected = usable.toSet(),
         interval = interval,
-        length = length,
+        lengthSeconds = length,
         microphone = mic.state.takeIf { micWanted && !it.isReady },
         failed = failed,
         onToggle = { key ->
@@ -140,18 +144,35 @@ fun NewRecordingScreen(
     sources: List<RecordableSource>,
     selected: Set<String>,
     interval: RecordInterval,
-    length: RecordLength,
+    lengthSeconds: Int?,
     microphone: PermissionUiState?,
     failed: Boolean,
     onToggle: (String) -> Unit,
     onInterval: (RecordInterval) -> Unit,
-    onLength: (RecordLength) -> Unit,
+    onLength: (Int?) -> Unit,
     onPermissionAction: () -> Unit,
     onStart: () -> Unit,
     onDismissFailure: () -> Unit,
     onBack: () -> Unit,
 ) {
     val motion = ToolboxTheme.motion
+    val accent = Category.DEVICE.color.container
+    // 点开的是第几张卡，没点开时为 null
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    val every = PickerItem(
+        label = stringResource(R.string.records_interval),
+        labels = RecordInterval.entries.map { stringResource(it.label) },
+        selectedIndex = interval.ordinal,
+        onSelect = { onInterval(RecordInterval.entries[it]) },
+    )
+    val length = durationItem(
+        label = stringResource(R.string.records_length),
+        seconds = lengthSeconds,
+        initial = INITIAL_LENGTH_SECONDS,
+        hours = true,
+        onSeconds = onLength,
+        unlimited = stringResource(R.string.records_for_ever),
+    )
     ToolScaffold(
         title = stringResource(R.string.records_new),
         onBack = onBack,
@@ -172,6 +193,10 @@ fun NewRecordingScreen(
                     },
                 )
             }
+        },
+        overlay = {
+            PickerSheet(every.takeIf { picking == 0 }, onDismiss = { picking = null }, accentColor = accent)
+            WheelSheet(length.takeIf { picking == 1 }, onDismiss = { picking = null }, accentColor = accent)
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
@@ -195,32 +220,12 @@ fun NewRecordingScreen(
                 }
             }
         }
-        ControlCard {
-            Column(Modifier.fillMaxWidth()) {
-                StopSlider(stringResource(R.string.records_interval), RecordInterval.entries, interval, { it.label }, onInterval)
-                StopSlider(stringResource(R.string.records_length), LENGTH_STOPS, length, { it.label }, onLength)
-            }
-        }
+        PickerCards(listOf(every, length.card), onOpen = { picking = it })
     }
 }
 
-/** 滑条上从短到长，「不限」在最右边。 */
-private val LENGTH_STOPS = RecordLength.entries.sortedBy { it.millis ?: Long.MAX_VALUE }
-
-/** 只有几档的滑条，右边写现在这一档；[label] 里数字和单位之间是不换行空格，拆开来分别用数字和文字的字体。 */
-@Composable
-private fun <T> StopSlider(title: String, stops: List<T>, value: T, label: (T) -> Int, onValue: (T) -> Unit) {
-    val text = stringResource(label(value))
-    SliderRow(
-        label = title,
-        value = stops.indexOf(value),
-        range = stops.indices,
-        text = text.substringBefore('\u00A0'),
-        unit = text.substringAfter('\u00A0', ""),
-        onValue = { onValue(stops[it]) },
-        stops = true,
-    )
-}
+/** 从「不限」点开录制时长时，滚轮先停在一小时。 */
+private const val INITIAL_LENGTH_SECONDS = 3_600
 
 /** 一个数据源：圆底图标和名字，选中的有深色描边。 */
 @Composable
@@ -265,7 +270,7 @@ private fun NewPreview(selected: Set<SourceKey>, microphone: PermissionUiState? 
         DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI,
     )
     NewRecordingScreen(
-        ids.map { RecordableSource(it.key, it.shortTitle, it) }, selected.map { it.encode() }.toSet(), RecordInterval.SECOND, RecordLength.ENDLESS,
+        ids.map { RecordableSource(it.key, it.shortTitle, it) }, selected.map { it.encode() }.toSet(), RecordInterval.SECOND, null,
         microphone, failed, {}, {}, {}, {}, {}, {}, {},
     )
 }

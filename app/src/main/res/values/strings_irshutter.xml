@@ -6,7 +6,7 @@
     <string name="irshutter_close_info">关闭说明卡</string>
     <!-- 型号里的连字符和数字是型号本身的写法 -->
     <string name="irshutter_info_does" tools:ignore="TypographyDashes,Typos">用手机的红外头触发相机快门：点一下大快门拍一张，或者按固定间隔一直拍（延时摄影），外圈走满一圈就拍下一张。内置五个牌子原装红外遥控器的快门码：索尼 RMT-DSLR1 / DSLR2，佳能 RC-1 / RC-5 / RC-6，尼康 ML-L3，宾得 Remote Control F，奥林巴斯 RM-1。</string>
-    <string name="irshutter_info_range">正对相机正面的红外接收窗（多数在手柄一侧），5\u00A0米以内。间隔 1\u00A0秒到 10\u00A0分钟。</string>
+    <string name="irshutter_info_range">正对相机正面的红外接收窗（多数在手柄一侧），5\u00A0米以内。间隔 1\u00A0秒到 59\u00A0分 59\u00A0秒。</string>
     <string name="irshutter_info_caution">相机要先在菜单或驱动模式里打开遥控拍摄。先点一下大快门确认相机有反应，再开始间隔拍摄；间隔要比曝光加存卡的时间长，用 2\u00A0秒延时档时不要短于 4\u00A0秒。间隔拍摄期间要留在这一页，屏幕会一直亮着，拍得久请接上电源；离开这一页、切到后台或锁屏就停。录像指令点一下开始、再点一下停，不能间隔拍。</string>
     <string name="irshutter_info_failure">手机没有红外头；相机没有红外接收窗（很多新机型取消了）；没打开遥控模式，或者相机休眠、遥控待机超时退出了；本机发不出这个牌子的载波（佳能约 32.7\u00A0kHz）；没对准、太远、阳光直射接收窗。快门码来自公开资料，没有在每款相机上验证；手机收不到相机的回应，张数是发出去的次数。</string>
 
@@ -14,7 +14,6 @@
     <string name="irshutter_no_emitter">本机缺少红外发射头，无法使\u2060用。</string>
 
     <!-- 读数区 -->
-    <string name="irshutter_unit_seconds">秒</string>
     <string name="irshutter_taken_description">已拍 %1$d\u00A0张</string>
     <string name="irshutter_stopped_background">已转入后台，拍摄停止。</string>
 

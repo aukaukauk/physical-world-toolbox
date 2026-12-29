@@ -62,7 +62,6 @@ import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.feature.irremote.formatShiftPercent
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -70,12 +69,15 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.WheelSheet
+import dev.toolbox.ui.components.countItem
+import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberValueSwap
@@ -136,8 +138,8 @@ data class IrShutterActions(
     val onBack: () -> Unit,
     val onBrand: (CameraBrand) -> Unit,
     val onCommand: (ShutterCommand) -> Unit,
-    val onInterval: (index: Int) -> Unit,
-    val onShots: (index: Int) -> Unit,
+    val onInterval: (seconds: Int) -> Unit,
+    val onShots: (count: Int?) -> Unit,
     val onToggleRun: () -> Unit,
     val onShootOnce: () -> Unit,
 ) {
@@ -150,6 +152,22 @@ data class IrShutterActions(
 @Composable
 fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 点开的是第几张卡，没点开时为 null
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    val interval = durationItem(
+        label = stringResource(R.string.irshutter_interval_label),
+        seconds = state.intervalSeconds,
+        initial = DEFAULT_INTERVAL_SECONDS,
+        hours = false,
+        onSeconds = { it?.let(actions.onInterval) },
+    )
+    val shots = countItem(
+        label = stringResource(R.string.irshutter_shots_label),
+        count = state.shots,
+        initial = DEFAULT_SHOTS,
+        onCount = actions.onShots,
+        unlimited = stringResource(R.string.irshutter_shots_unlimited),
+    )
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     // 间隔拍摄开始 / 停止各一下（按状态出：没开成不振）
@@ -167,6 +185,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
             { BottomBar(state, actions) }
         },
         overlay = {
+            WheelSheet(listOf(interval, shots).getOrNull(picking ?: -1), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -224,12 +243,12 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
                 gap = gap,
                 onSelect = { index -> commands.getOrNull(index)?.let(actions.onCommand) },
             )
-            // 录像指令不能间隔拍，用不上这两行
+            // 录像指令不能间隔拍，用不上这两张卡
             AnimatedVisibility(
                 visible = state.command != ShutterCommand.VIDEO,
                 enter = ToolboxTheme.motion.expandEnter(),
                 exit = ToolboxTheme.motion.collapseExit(),
-            ) { IntervalCard(state, actions) }
+            ) { PickerCards(listOf(interval.card, shots.card), onOpen = { picking = it }) }
         }
     }
 }
@@ -380,31 +399,6 @@ private fun rememberShotProgress(state: IrShutterUiState): FloatState {
     return progress
 }
 
-/** 间隔和张数各一行步进。 */
-@Composable
-private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
-    ControlCard {
-        Column(Modifier.fillMaxWidth()) {
-            SliderRow(
-                label = stringResource(R.string.irshutter_interval_label),
-                value = state.intervalIndex,
-                range = INTERVAL_LADDER_SECONDS.indices,
-                text = state.intervalSeconds.toString(),
-                unit = stringResource(R.string.irshutter_unit_seconds),
-                onValue = actions.onInterval,
-            )
-            SliderRow(
-                label = stringResource(R.string.irshutter_shots_label),
-                value = state.shotsIndex,
-                range = SHOTS_LADDER.indices,
-                text = state.shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
-                unit = "",
-                onValue = actions.onShots,
-            )
-        }
-    }
-}
-
 /**
  * 要告诉用户的一句话，没有时为 null。先后：这个牌子在本机发不了；上一次发射失败；载波挪到最近频点、
  * 偏得多（超过 2%），相机可能收不到；间隔拍摄因为离开页面停了。
@@ -504,7 +498,7 @@ private fun IrShutterNoEmitterPreview() = IrShutterPreviewFrame(IrShutterUiState
 private fun IrShutterLargeFontPreview() = IrShutterPreviewFrame(
     IrShutterUiState(
         carrierRanges = PreviewRanges,
-        shotsIndex = SHOTS_LADDER.lastIndex,
+        shots = null,
         phase = ShutterPhase.RUNNING,
         shotsTaken = 128,
         nextInMillis = 800,

@@ -50,6 +50,7 @@ enum class ShutterStopReason { BACKGROUND, FAILED }
  *
  * @property hasEmitter 本机有没有红外发射头。
  * @property carrierRanges 发射头公布的载波频段（Hz）；没有发射头或系统没公布时为空。
+ * @property shots 设定的张数；null 是不限。
  * @property shotsTaken 这一轮已经发出去的快门次数（只发不收，不知道相机拍没拍）。
  * @property nextInMillis 离下一张还有多少毫秒；不在间隔拍摄时为 null。
  * @property sending 正在发射。
@@ -60,8 +61,8 @@ data class IrShutterUiState(
     val carrierRanges: List<IntRange> = emptyList(),
     val brand: CameraBrand = CameraBrand.SONY,
     val command: ShutterCommand = ShutterCommand.SHUTTER,
-    val intervalIndex: Int = DEFAULT_INTERVAL_INDEX,
-    val shotsIndex: Int = DEFAULT_SHOTS_INDEX,
+    val intervalSeconds: Int = DEFAULT_INTERVAL_SECONDS,
+    val shots: Int? = DEFAULT_SHOTS,
     val phase: ShutterPhase = ShutterPhase.IDLE,
     val stopReason: ShutterStopReason? = null,
     val shotsTaken: Int = 0,
@@ -71,10 +72,6 @@ data class IrShutterUiState(
 ) {
     val running: Boolean get() = phase == ShutterPhase.RUNNING
     val commands: List<ShutterCommand> get() = ShutterCodes.commands(brand)
-    val intervalSeconds: Int get() = INTERVAL_LADDER_SECONDS[intervalIndex.coerceIn(INTERVAL_LADDER_SECONDS.indices)]
-
-    /** 设定的张数；null 是不限。 */
-    val shots: Int? get() = SHOTS_LADDER[shotsIndex.coerceIn(SHOTS_LADDER.indices)]
 
     /** 快门里写的张数；还没拍、发的是录像指令（发一次是开始，再发一次是停）时为 null。 */
     val shownShots: Int? get() = shotsTaken.takeIf { it > 0 && command != ShutterCommand.VIDEO }
@@ -109,8 +106,8 @@ class IrShutterViewModel(
             hasEmitter = emitter.hasEmitter,
             carrierRanges = emitter.carrierRanges,
             brand = options.choice(OptionKey.BRAND, CameraBrand.SONY),
-            intervalIndex = options.int(OptionKey.INTERVAL, DEFAULT_INTERVAL_INDEX, INTERVAL_LADDER_SECONDS.indices),
-            shotsIndex = options.int(OptionKey.SHOTS, DEFAULT_SHOTS_INDEX, SHOTS_LADDER.indices),
+            intervalSeconds = options.int(OptionKey.INTERVAL_SECONDS, DEFAULT_INTERVAL_SECONDS, INTERVAL_SECONDS),
+            shots = options.int(OptionKey.SHOT_COUNT, DEFAULT_SHOTS, UNLIMITED..SHOT_COUNTS.last).takeIf { it != UNLIMITED },
         ).let { s -> s.copy(command = options.choice(OptionKey.COMMAND, s.command).takeIf { it in s.commands } ?: s.command) },
     )
     val state: StateFlow<IrShutterUiState> = _state.asStateFlow()
@@ -225,19 +222,19 @@ class IrShutterViewModel(
         saveOptions()
     }
 
-    /** 间隔换到第 [index] 档；没变时不动，拍摄中换了就先停下。 */
-    fun setInterval(index: Int) {
-        if (index == _state.value.intervalIndex || index !in INTERVAL_LADDER_SECONDS.indices) return
+    /** 间隔换成 [seconds] 秒；没变时不动，拍摄中换了就先停下。 */
+    fun setInterval(seconds: Int) {
+        if (seconds == _state.value.intervalSeconds || seconds !in INTERVAL_SECONDS) return
         stopForSettings()
-        _state.update { it.copy(intervalIndex = index) }
+        _state.update { it.copy(intervalSeconds = seconds) }
         saveOptions()
     }
 
-    /** 张数换到第 [index] 档，最后一档是不限；其余同 [setInterval]。 */
-    fun setShots(index: Int) {
-        if (index == _state.value.shotsIndex || index !in SHOTS_LADDER.indices) return
+    /** 张数换成 [count]，null 是不限；其余同 [setInterval]。 */
+    fun setShots(count: Int?) {
+        if (count == _state.value.shots || (count != null && count !in SHOT_COUNTS)) return
         stopForSettings()
-        _state.update { it.copy(shotsIndex = index) }
+        _state.update { it.copy(shots = count) }
         saveOptions()
     }
 
@@ -245,8 +242,8 @@ class IrShutterViewModel(
         val s = _state.value
         options.put(OptionKey.BRAND, s.brand)
         options.put(OptionKey.COMMAND, s.command)
-        options.put(OptionKey.INTERVAL, s.intervalIndex)
-        options.put(OptionKey.SHOTS, s.shotsIndex)
+        options.put(OptionKey.INTERVAL_SECONDS, s.intervalSeconds)
+        options.put(OptionKey.SHOT_COUNT, s.shots ?: UNLIMITED)
     }
 
     /** 拍摄中改设置：先停下（不写原因），再应用新设置。 */
@@ -263,4 +260,9 @@ class IrShutterViewModel(
     }
 
     private fun RuntimeException.failureText(): String = message ?: javaClass.simpleName
+
+    private companion object {
+        /** 存选项时「不限」写成 0。 */
+        const val UNLIMITED = 0
+    }
 }
