@@ -1,12 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 蓝牙扫描「可配对」那一档（经典蓝牙）的文案。资源名用 btclassic_ 前缀。 -->
 <resources>
-    <string name="btclassic_info_what">附近正等着配对的设备（音箱、车机、耳机、电脑等）：名称、种类和信号。颜色浅的是配对过、现在不在附近的。这类设备用的是经典蓝牙，不会出现在「周围设备」\u2060里。有连接权限时还列出已配对的设备，以及设备报的服务。</string>
-    <string name="btclassic_info_range">一般 10\u00A0米左右，空旷处更远，隔墙会近一些。</string>
-    <string name="btclassic_info_error">种类是设备自己在设备类别里报的，这里照着翻译，设备报错了就跟着错。信号只在发现到的那一刻测一次，不连续更新。</string>
-    <string name="btclassic_info_failure">多数设备平时不可被发现：进入配对模式，或者停在自己的蓝牙设置页时才会出现。已经连着别的设备的耳机、音箱通常搜不到。</string>
-    <string name="btclassic_note_usage">切到「可配对」就开始找，一轮约 12\u00A0秒，结束后自动再开一轮。点一行看这台设备的类别和服务。「查询服务」会向那台设备发一次查询，对方关机或不在附近时没有结果。</string>
-    <string name="btclassic_note_limit">扫描期间本机连着的蓝牙耳机可能断续。不配对、不连接任何设备；结果只留在这一页，离开就清掉。</string>
+    <string name="btclassic_info_what">列出附近处于配对模式的经典蓝牙设备，如音箱、耳机、车机和电\u2060脑。</string>
+    <string name="btclassic_info_principle">手机发出查询，处于可发现状态的设备返回名称、类型和地址。信号强度仅在发现设备时测量一\u2060次。</string>
+    <string name="btclassic_info_usage">先让目标设备进入配对模式，手机会自动搜索，每轮约 12\u00A0秒。点击设备查看类型和服务。搜索期间，已连接的蓝牙耳机可能断\u2060续。</string>
 
     <!-- 权限、不支持、蓝牙关着、没能开始 -->
     <string name="btclassic_off_text">蓝牙已关闭。</string>

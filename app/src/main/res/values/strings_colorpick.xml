@@ -2,8 +2,6 @@
 <!-- ColorPickRoute 的文案。资源名用 colorpick_ 前缀。 -->
 <resources>
     <string name="colorpick_show_info">查看说明卡</string>
-    <string name="colorpick_info_title">说明卡</string>
-    <string name="colorpick_close_info">关闭说明卡</string>
     <string name="colorpick_rationale">需要相机权限，用于采集颜色。仅在本页使用，不拍照、不保存画\u2060面。</string>
 
     <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>
@@ -46,10 +44,9 @@
     <string name="colorpick_copy_hsl_action">复制 HSL 格式的颜色值</string>
     <string name="colorpick_clip_label">颜色</string>
 
-    <string name="colorpick_info_what">后置摄像头画面中心一小块区域的平均颜色，给出 HEX、RGB、HSL、相对亮度（0–1）和最接近的色名。锁定过的颜色记入取色历史，最多 8 个。</string>
-    <string name="colorpick_info_range" formatted="false">sRGB 色域：RGB 各通道 0–255，色相 0°–360°，饱和度和亮度 0%–100%。色名共 55 个。</string>
-    <string name="colorpick_info_error">结果受环境光、相机白平衡和色调处理影响，是这一光照下相机拍到的颜色，不是物体本身的颜色，和标准色卡对比会有偏差。</string>
-    <string name="colorpick_info_failure">光线过暗、表面反光、接近过曝，或颜色接近纯白、纯黑时；混合光源下白平衡会漂移。</string>
+    <string name="colorpick_info_what">识别画面中心的颜色，显示色值和最接近的色\u2060名。</string>
+    <string name="colorpick_info_principle">对画面中心一小块区域的像素取平均，换算为 HEX、RGB 和 HSL。结果受光源和相机白平衡影响，与物体本身的颜色会有偏\u2060差。</string>
+    <string name="colorpick_info_usage">将中心对准目标，点击「锁定取色」。光线充足、均匀时较为准确，应避开反\u2060光。</string>
 
     <!-- 色名，顺序和 ColorNames.COLORS 一一对应 -->
     <string-array name="colorpick_names">

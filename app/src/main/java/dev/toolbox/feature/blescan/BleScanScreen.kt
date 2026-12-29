@@ -110,7 +110,6 @@ import dev.toolbox.feature.blescan.sim.SimKind
 import dev.toolbox.feature.blescan.sim.SimPhase
 import dev.toolbox.feature.blescan.sim.SimUiState
 import dev.toolbox.feature.blescan.sim.SimViewModel
-import dev.toolbox.feature.blescan.sim.simInfo
 import dev.toolbox.feature.blescan.sim.simPanel
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
@@ -120,7 +119,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
@@ -410,13 +408,28 @@ fun BleScanScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.blescan_info_title),
-                closeContentDescription = stringResource(R.string.blescan_close_info),
-                rows = when (tab) {
-                    BleTab.AROUND -> aroundInfo()
-                    BleTab.PAIRABLE -> pairableInfo()
-                    BleTab.SIMULATE -> simInfo()
-                },
+                title = stringResource(R.string.tool_ble_scan),
+                what = stringResource(
+                    when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_what
+                        BleTab.PAIRABLE -> R.string.btclassic_info_what
+                        BleTab.SIMULATE -> R.string.blesim_info_what
+                    },
+                ),
+                principle = stringResource(
+                    when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_principle
+                        BleTab.PAIRABLE -> R.string.btclassic_info_principle
+                        BleTab.SIMULATE -> R.string.blesim_info_principle
+                    },
+                ),
+                usage = stringResource(
+                    when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_usage
+                        BleTab.PAIRABLE -> R.string.btclassic_info_usage
+                        BleTab.SIMULATE -> R.string.blesim_info_usage
+                    },
+                ),
             )
         },
     ) {
@@ -478,28 +491,7 @@ fun BleScanScreen(
     }
 }
 
-/** 说明卡：「周围设备」这一档。 */
-@Composable
-private fun aroundInfo(): List<InfoSheetRow> = listOf(
-    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blescan_info_what)),
-    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.blescan_note_reference)),
-    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.blescan_info_range)),
-    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.blescan_info_error)),
-    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blescan_info_failure)),
-    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blescan_note_limit)),
-    InfoSheetRow(stringResource(R.string.blescan_aura_group), stringResource(R.string.blescan_aura_listen_note)),
-)
 
-/** 说明卡：「可配对」这一档。 */
-@Composable
-private fun pairableInfo(): List<InfoSheetRow> = listOf(
-    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.btclassic_info_what)),
-    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.btclassic_info_range)),
-    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.btclassic_info_error)),
-    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.btclassic_info_failure)),
-    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.btclassic_note_usage)),
-    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.btclassic_note_limit)),
-)
 
 /**
  * 底部按钮。主按钮是当前这一档的开关；在能连接的设备的详情里是「连接」。

@@ -51,7 +51,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -114,12 +113,11 @@ fun LightMeterRoute(nav: AppNavigator) {
 private data class LightFrame(
     val available: Boolean,
     val present: Boolean,
-    val maxRangeLux: Float?,
     val side: LightSide,
     val hasBack: Boolean,
     val trouble: SensorUnavailable?,
 ) {
-    constructor(s: LightMeterUiState) : this(s.available, s.lux != null, s.maxRangeLux, s.side, s.hasBack, s.trouble)
+    constructor(s: LightMeterUiState) : this(s.available, s.lux != null, s.side, s.hasBack, s.trouble)
 }
 
 /**
@@ -173,13 +171,14 @@ fun LightMeterScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.light_info_title),
-                closeContentDescription = stringResource(R.string.light_close_info),
-                rows = lightInfoRows(frame.maxRangeLux, frame.hasBack, hasCct = cct != null),
+                title = stringResource(R.string.tool_light_meter),
+                what = stringResource(R.string.light_info_what),
+                principle = stringResource(R.string.light_info_principle),
+                usage = stringResource(if (frame.hasBack) R.string.light_both_info_usage else R.string.light_info_usage),
             )
         },
     ) {
-        // 「屏幕亮度会影响读数」不在这里标：说明卡「失效条件」写着
+        // 「屏幕亮度会影响读数」不在这里标：写在说明卡里
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!frame.available) {
                 Text(
@@ -319,21 +318,6 @@ private fun CctRow(state: State<ColorTempUiState>) {
     }
 }
 
-@Composable
-private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean, hasCct: Boolean): List<InfoSheetRow> {
-    val range = if (maxRangeLux != null) {
-        stringResource(R.string.light_info_range_value, LightMath.formatLux(maxRangeLux))
-    } else {
-        stringResource(R.string.light_info_range_unknown)
-    }
-    return listOfNotNull(
-        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (hasBack) R.string.light_info_what_both else R.string.light_info_what)),
-        if (hasCct) InfoSheetRow(stringResource(R.string.light_cct), stringResource(R.string.light_info_cct)) else null,
-        InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.light_info_range, range)),
-        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (hasBack) R.string.light_info_error_both else R.string.light_info_error)),
-        InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.light_info_failure)),
-    )
-}
 
 // ── 预览 ──
 
@@ -350,7 +334,7 @@ private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState
 
 private val sampleCct = ColorTempUiState(kelvin = 5430.0, method = CctMethod.SENSOR)
 
-private val sample = LightMeterUiState(lux = 318f, min = 41f, average = 296f, max = 1_204f, maxRangeLux = 40_000f)
+private val sample = LightMeterUiState(lux = 318f, min = 41f, average = 296f, max = 1_204f)
 
 @Preview(name = "室内", widthDp = 390, heightDp = 844)
 @Composable

@@ -3,14 +3,9 @@
 <resources>
     <string name="dualfreq_rationale">需要精确位置权限，用于读取卫星原始观测量。仅在本页使用，不在后台定位，不保存位\u2060置。</string>
     <string name="dualfreq_show_info">查看说明卡</string>
-    <string name="dualfreq_info_title">说明卡</string>
-    <string name="dualfreq_close_info">关闭说明卡</string>
-    <string name="dualfreq_info_measures">电离层页签：同一颗卫星在 L1 和 L5（Galileo 是 E1 和 E5a，北斗是 B1C 和 B2a）两个频点上的距离差，换算成信号路径上的电子总量（TEC，1\u00A0TECU 是每平方米 10¹⁶\u00A0个电子）。载波相位页签：放稳、平移、再放稳，从各颗卫星的载波相位台阶反推手机移动了多少。</string>
-    <string name="dualfreq_info_usage">电离层页签：到开阔处放着。载波相位连续满 30\u00A0秒后，选仰角最高的一颗当参考卫星，主读数是它从开始跟踪到现在的变化，图上卫星的高低就是它的仰角。「电子总量」下面的曲线，实线由载波相位算，点线由伪距算。载波相位页签：把手机平放在开阔处的桌面上，至少要 5\u00A0颗卫星的载波相位连续。点「开始测量位移」后放稳 20\u00A0秒，4\u00A0秒内把它平移到新位置（不要转动），再放稳 10\u00A0秒。结果图上边是北、右边是东；再往下每颗卫星一行：右边是测到的相位台阶，等于位移在「这颗星的方向减去参考星的方向」上的分量取负号；各颗都和参考星相减，消掉手机的钟。</string>
-    <string name="dualfreq_info_range">TEC 白天常见几十个 TECU，夜里几个；1\u00A0TECU 让 L1 多走约 16\u00A0cm。位移实验只在半分钟、几十厘米以内成立。</string>
-    <string name="dualfreq_info_error">伪距算的 TEC 噪声十几个 TECU，还含着两个频点之间未知的硬件时延，只能看大概，「L1 延迟」和「电子总量」都会差几米、几十个 TECU；载波相位算的变化量能到零点几个 TECU。位移在开阔处、静止时误差约一两厘米，真机上会更差。</string>
-    <string name="dualfreq_info_failure">手机只有单频；芯片不给载波相位（多数手机在省电的间歇跟踪下拿不到），这时电离层页签只有伪距算的估计，看不出变化量，位移测不了；室内、墙边、车里；移动时卫星信号一断（周跳）；平移时转了手机。</string>
-    <string name="dualfreq_limit">手机伪距有几米噪声，1\u00A0米就是 7.8\u00A0个 TECU，所以伪距算的绝对值只能看个大概；可信的是载波相位给出的变化量，一断（周跳）就得重新开始。位移只在静止、开阔、半分钟内成立，附近有墙或金属反射时误差会到几厘米。实验性质，不要拿来当尺子。</string>
+    <string name="dualfreq_info_what">利用双频卫星信号的两个实验：测量电离层的电子总量，以及测量手机的微小位\u2060移。</string>
+    <string name="dualfreq_info_principle">电离层对两个频率的信号延迟不同，比较二者即可算出信号路径上的电子总量。位移由各颗卫星载波相位的变化推算，误差约为数厘\u2060米。</string>
+    <string name="dualfreq_info_usage">电离层：将手机放在室外开阔处，等待载波相位连续 30\u00A0秒。位移：手机平放，点击「开始测量位移」后静置 20\u00A0秒，在 4\u00A0秒内平移到新位置，不要转动，再静置 10\u00A0秒。需要手机芯片支持双频和载波相\u2060位。</string>
 
     <string name="dualfreq_no_gnss">本机缺少卫星定位，无法使用。</string>
     <string name="dualfreq_raw_unsupported">本机不提供原始观测量，无法使用。</string>

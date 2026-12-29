@@ -2,8 +2,6 @@
 <!-- WifiSignalRoute 的文案。资源名用 wifisignal_ 前缀。 -->
 <resources>
     <string name="wifisignal_show_info">查看说明卡</string>
-    <string name="wifisignal_info_title">说明卡</string>
-    <string name="wifisignal_close_info">关闭说明卡</string>
     <string name="wifisignal_rationale">需要精确位置权限并开启定位，用于扫描周围热点。仅在本页使用，不记录位\u2060置。</string>
     <string name="wifisignal_absent">本机缺少 Wi-Fi，无法使\u2060用。</string>
 
@@ -53,17 +51,11 @@
     <string name="wifisignal_sec_wapi_cert">WAPI 证书</string>
     <string name="wifisignal_sec_other">其他加密</string>
 
-    <string name="wifisignal_note_throttle">系统限制前台应用每 2\u00A0分钟最多主动扫描 4\u00A0次，所以「扫描周围」大约每 30\u00A0秒刷新一次；系统自己的扫描结果也会显示出来。在开发者选项里关掉「WLAN 扫描调节」可以更快。</string>
-    <string name="wifisignal_note_unthrottled">扫描调节已关闭（开发者选项），「扫描周围」每 10\u00A0秒扫描一次。</string>
-    <string name="wifisignal_note_reference">RSSI 高于 −60\u00A0dBm 算强，−60 到 −80\u00A0dBm 中等，低于 −80\u00A0dBm 容易掉速、断流。隔一堵墙通常少 5–15\u00A0dB。</string>
-
     <string name="wifisignal_scan">扫描周围</string>
     <string name="wifisignal_stop_scan">停止扫描</string>
     <string name="wifisignal_raw">原始数据</string>
 
-    <string name="wifisignal_info_what">当前 Wi-Fi 连接的信号强度、信道和速率，以及周围热点占用的信道。</string>
-    <string name="wifisignal_info_usage">大数字是当前连接的信号强度。下面的图是各热点占的信道：越宽占得越多，越高信号越强，深色的是当前连接。点「扫描周围」持续刷新周围热点。列表里当前连接在前，其余按信号从强到弱，名称右边是信道号；点一行看它的频段、带宽、加密和厂商。</string>
-    <string name="wifisignal_info_range">RSSI 约 −100 到 −20\u00A0dBm；2.4、5、6\u00A0GHz 频段。</string>
-    <string name="wifisignal_info_error">RSSI 由网卡报告，同一台手机约 ±2\u00A0dB；不同手机之间可能差 5\u00A0dB 以上。</string>
-    <string name="wifisignal_info_failure">没有精确位置权限、系统定位关着时看不到周围热点。系统限制每 2\u00A0分钟主动扫描 4\u00A0次，可以在开发者选项里关掉这个限制。</string>
+    <string name="wifisignal_info_what">显示当前 Wi-Fi 的信号强度、信道和速率，以及周围的热\u2060点。</string>
+    <string name="wifisignal_info_principle">数据来自手机的 Wi-Fi 芯片。信号强度越接近 0 越强：高于 −60\u00A0dBm 为良好，低于 −80\u00A0dBm 时容易断流。「推荐信道」根据周围热点的数量和强度估\u2060算。</string>
+    <string name="wifisignal_info_usage">点击「扫描周围」刷新热点列表，点击热点查看详情。更换信道需要在路由器的管理页面中操作。系统默认限制扫描次数，列表约 30\u00A0秒更新一\u2060次。</string>
 </resources>

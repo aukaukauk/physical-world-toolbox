@@ -72,7 +72,6 @@ import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
@@ -176,16 +175,10 @@ fun DualFreqScreen(state: DualFreqUiState, permission: PermissionUiState, action
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.dualfreq_info_title),
-                closeContentDescription = stringResource(R.string.dualfreq_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.dualfreq_info_measures)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.dualfreq_info_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.dualfreq_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.dualfreq_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.dualfreq_info_failure)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.dualfreq_limit)),
-                ),
+                title = stringResource(R.string.tool_dual_freq),
+                what = stringResource(R.string.dualfreq_info_what),
+                principle = stringResource(R.string.dualfreq_info_principle),
+                usage = stringResource(R.string.dualfreq_info_usage),
             )
         },
     ) {

@@ -40,7 +40,7 @@ import dev.toolbox.feature.integrity.SignalIntegrityRow
 import dev.toolbox.feature.integrity.SignalIntegritySheet
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCardRow
@@ -147,15 +147,11 @@ fun SkyViewScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.sky_info_title),
-                closeContentDescription = stringResource(R.string.sky_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.sky_info_what_label), stringResource(R.string.sky_info_what)),
-                    InfoSheetRow(stringResource(R.string.sky_info_range_label), stringResource(R.string.sky_info_range)),
-                    InfoSheetRow(stringResource(R.string.sky_info_error_label), stringResource(R.string.sky_info_error)),
-                    InfoSheetRow(stringResource(R.string.sky_info_fail_label), stringResource(R.string.sky_info_fail)),
-                    InfoSheetRow(stringResource(R.string.sky_info_integrity_label), stringResource(R.string.sky_info_integrity)),
-                ),
+                title = stringResource(R.string.tool_sky_view),
+                what = stringResource(R.string.sky_info_what),
+                principle = stringResource(R.string.sky_info_principle),
+                usage = stringResource(R.string.sky_info_usage),
+                more = listOf(InfoSection(stringResource(R.string.integrity_title), stringResource(R.string.sky_info_integrity))),
             )
             SignalIntegritySheet(
                 visible = showIntegrity,

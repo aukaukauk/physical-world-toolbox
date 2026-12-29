@@ -29,7 +29,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 // ── 热点详情 ──
 
-/** 一个热点的详情：读数区和键值格。型号从哪来、哪些是猜的写在说明卡里。 */
+/** 一个热点的详情：读数区和键值格。 */
 @Composable
 internal fun ApDetailContent(detail: ApDetail) {
     DetailPanel(detail)

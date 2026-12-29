@@ -3,8 +3,6 @@
 <resources>
     <string name="compass_back">返回</string>
     <string name="compass_show_info">查看说明卡</string>
-    <string name="compass_info_title">说明卡</string>
-    <string name="compass_close_info">关闭说明卡</string>
 
     <!-- 八方位，从北开始顺时针。表盘上的四个字取第 0、2、4、6 项 -->
     <string-array name="compass_directions">
@@ -38,20 +36,13 @@
     <string name="compass_calibration_low">需校准</string>
     <string name="compass_calibration_unreliable">不可靠</string>
 
-    <string name="compass_source_rotation_vector">旋转向量 + 磁力计</string>
-    <string name="compass_source_fallback">加速度计 + 磁力计（本机没有旋转向量传感器）</string>
     <string name="compass_no_sensor">本机缺少磁力计，无法使用。</string>
     <string name="compass_no_orientation_sensor">本机缺少旋转向量传感器和加速度计，无法使\u2060用。</string>
 
     <string name="compass_hold">锁定方向</string>
     <string name="compass_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
-    <string name="compass_info_what">手机顶边所指的方向（方位角），以及周围磁场的强度。默认相对磁北；选「真北」时按当地磁偏角换算。</string>
-    <string name="compass_info_usage">手机放平，顶边对准要看的方向。选「真北」要取一次大致位置来算当地磁偏角，没有定位权限时只显示磁北。校准状态为「需校准」时，拿着手机在空中慢慢画几次「8」字。</string>
-    <string name="compass_info_reference">地磁场正常在 25–65\u00A0μT，超出说明附近有铁磁性物体，方向不可信。真北是磁北方向加上当地磁偏角（世界磁场模型）。数据源：%1$s。</string>
-    <string name="compass_info_range">方位 0–359°，分辨率 1°。磁场强度的上限取决于磁力计量程：%1$s。</string>
-    <string name="compass_info_range_value">本机报告 %1$s\u00A0μT</string>
-    <string name="compass_info_range_unknown">系统没有报告</string>
-    <string name="compass_info_error">手机放平、校准良好、远离铁器时约 ±5°；校准状态为「需校准」或「不可靠」时可能差几十度。磁偏角来自系统内置的世界磁场模型，误差通常在 1° 以内。</string>
-    <string name="compass_info_failure">靠近磁铁、音箱、电脑、钢筋、汽车或带磁吸的手机壳时；手机竖起来时；磁力计没有校准时；在电梯、车厢等铁皮包围的地方。</string>
+    <string name="compass_info_what">显示手机顶边所指的方向，以及周围的磁场强\u2060度。</string>
+    <string name="compass_info_principle">磁力计测量地磁场的方向，加速度计和陀螺仪修正手机的倾斜与晃动。真北由磁北加上当地的磁偏角得\u2060出。</string>
+    <string name="compass_info_usage">手机平放，顶边对准目标，远离磁铁和铁器。校准状态为「需校准」时，手持手机缓慢画「8」\u2060字。</string>
 </resources>

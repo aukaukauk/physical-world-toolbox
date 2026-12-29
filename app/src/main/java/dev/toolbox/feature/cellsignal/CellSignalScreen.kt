@@ -62,7 +62,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
@@ -111,7 +110,7 @@ fun CellSignalRoute(nav: AppNavigator) {
 
 /**
  * 蜂窝信号页面（无状态）：信号强度和五格信号、双卡时切换看哪一张、四个小块、最近 60 秒曲线、
- * 这张卡的服务小区和邻区。说明、参照和限制都在说明卡里。
+ * 这张卡的服务小区和邻区。用法和信号强弱的参照在说明卡里。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
  * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
@@ -160,18 +159,10 @@ fun CellSignalScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.cellsignal_info_title),
-                closeContentDescription = stringResource(R.string.cellsignal_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.cellsignal_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.cellsignal_note_reference)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.cellsignal_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.cellsignal_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.cellsignal_info_failure)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.cellsignal_note_neighbors)),
-                    InfoSheetRow(stringResource(R.string.cellsignal_carriers_info_title), stringResource(R.string.cellsignal_carriers_info)),
-                    InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
-                ),
+                title = stringResource(R.string.tool_cellular),
+                what = stringResource(R.string.cellsignal_info_what),
+                principle = stringResource(R.string.cellsignal_info_principle),
+                usage = stringResource(R.string.cellsignal_info_usage),
             )
         },
     ) {

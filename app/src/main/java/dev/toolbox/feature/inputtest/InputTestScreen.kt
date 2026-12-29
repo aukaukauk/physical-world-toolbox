@@ -77,7 +77,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.NumericText
@@ -257,14 +256,10 @@ fun InputTestScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.inputtest_info_title),
-                closeContentDescription = stringResource(R.string.inputtest_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.inputtest_info_measures)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.inputtest_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.inputtest_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.inputtest_info_failure)),
-                ),
+                title = stringResource(R.string.tool_input_test),
+                what = stringResource(R.string.inputtest_info_what),
+                principle = stringResource(R.string.inputtest_info_principle),
+                usage = stringResource(R.string.inputtest_info_usage),
             )
         },
     ) {

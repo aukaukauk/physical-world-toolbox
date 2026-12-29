@@ -379,16 +379,6 @@ class NfcModelsTest {
     }
 
     @Test
-    fun `the Clipper card is not on the list of cards the page says it knows`() {
-        // 没有拿真卡试过，说明卡「目前认得」的名单里不列它
-        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
-        val known = Regex("""<string name="nfc_transit_known">(.*?)</string>""").find(xml)!!.groupValues[1]
-        assertTrue("悉尼 Opal" in known)
-        assertFalse("Clipper" in known)
-        assertTrue(xml.contains("""<string name="nfc_transit_scheme_clipper">Clipper</string>"""))
-    }
-
-    @Test
     fun `Singapore dollars show two decimal places`() {
         val sgd = TransitCurrency.SGD
         assertEquals("8.38", formatMoney(838, sgd))
@@ -787,9 +777,7 @@ class NfcModelsTest {
         // 连字符后面紧跟字母或数字就是没放 U+2060，窄屏上会在连字符处断行
         val bare = texts.flatMap { text -> Regex("""[A-Za-z0-9]-[A-Za-z0-9]""").findAll(text).map { it.value } }
         assertEquals(emptyList<String>(), bare)
-        assertTrue(xml.contains("韩国 T-\\u2060money"))
         assertTrue(xml.contains(">T-\\u2060money</string>"))
-        assertTrue(xml.contains("新加坡 EZ-\\u2060Link"))
         assertTrue(xml.contains(">EZ-\\u2060Link</string>"))
     }
 }

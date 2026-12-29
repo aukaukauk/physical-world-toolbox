@@ -665,9 +665,10 @@ private fun ToolScaffoldPreview() {
                     visible = info,
                     onDismiss = { info = false },
                     accentColor = category.container,
-                    title = "说明卡",
-                    closeContentDescription = "关闭说明卡",
-                    rows = listOf(InfoSheetRow("能测什么", "手机平放时，表面相对水平面的倾斜角度。")),
+                    title = "照度计",
+                    what = "测量环境光的强度，单位为 lx。",
+                    principle = "光线传感器测量照到手机上的光线，换算为照度。",
+                    usage = "屏幕朝向光源，不要遮挡传感器。",
                 )
             },
         ) {

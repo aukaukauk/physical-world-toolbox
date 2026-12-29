@@ -37,7 +37,6 @@ import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
@@ -153,14 +152,10 @@ fun HearingScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.hearing_info_title),
-                closeContentDescription = stringResource(R.string.hearing_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.hearing_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.hearing_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.hearing_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.hearing_info_failure)),
-                ),
+                title = stringResource(R.string.tool_hearing_test),
+                what = stringResource(R.string.hearing_info_what),
+                principle = stringResource(R.string.hearing_info_principle),
+                usage = stringResource(R.string.hearing_info_usage),
             )
         },
     ) {

@@ -44,7 +44,6 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -105,15 +104,6 @@ private data class VibrationLayout(
     )
 }
 
-/** 说明卡里跟着实测采样率变的几个数。 */
-private data class VibrationLimits(val nyquist: String, val rpm: Int, val resolution: String) {
-    constructor(state: VibrationUiState) : this(
-        nyquist = VibrationMath.formatWholeHz(state.nyquistHz),
-        rpm = VibrationMath.rpm(state.nyquistHz),
-        resolution = fixed(state.spectrum?.resolutionHz ?: state.expectedRateHz.toDouble().let { it / VibrationMath.fftSizeFor(it) }, 2),
-    )
-}
-
 /**
  * 振动频谱 / 转速页面（无状态）。
  *
@@ -162,26 +152,14 @@ fun VibrationScreen(
             )
         },
         overlay = {
-            val limits by rememberStructure(state) { VibrationLimits(state.value) }
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.vibration_info_title),
-                closeContentDescription = stringResource(R.string.vibration_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.vibration_info_what)),
-                    InfoSheetRow(
-                        stringResource(R.string.ui_info_range),
-                        stringResource(R.string.vibration_info_range, limits.nyquist, limits.rpm),
-                    ),
-                    InfoSheetRow(
-                        stringResource(R.string.ui_info_error),
-                        stringResource(R.string.vibration_info_error, limits.resolution),
-                    ),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.vibration_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.vibration_info_failure)),
-                ),
+                title = stringResource(R.string.tool_vibration_spectrum),
+                what = stringResource(R.string.vibration_info_what),
+                principle = stringResource(R.string.vibration_info_principle),
+                usage = stringResource(R.string.vibration_info_usage),
             )
         },
     ) {

@@ -2,8 +2,6 @@
 <resources>
     <!-- 充电与电池 -->
     <string name="battery_show_info">查看说明卡</string>
-    <string name="battery_info_title">说明卡</string>
-    <string name="battery_close_info">关闭说明卡</string>
 
     <string name="battery_unit_watt">W</string>
     <string name="battery_power_description">功率 %1$s 瓦</string>
@@ -85,8 +83,7 @@
 
     <string name="battery_raw_data">原始数据</string>
 
-    <string name="battery_info_what">电池这一端的电压、电流、功率、温度和电量，以及健康状态、循环次数、电源类型；按最近的电流估算充满或用完还要多\u2060久。</string>
-    <string name="battery_info_range">循环次数要 Android\u00A014 以上。电流每秒读 4\u00A0次，曲线保留最近 10\u00A0分钟。</string>
-    <string name="battery_info_error">电流由电量计芯片估算，机型之间精度差别很大。充满 / 用完的时间是估算，假定接下来的用法和最近几分钟一样，只能作参考。</string>
-    <string name="battery_info_failure">有的机型不上报电流，或只在充电时上报；个别机型电流的单位或正负号和文档相反，读数可能不对。</string>
+    <string name="battery_info_what">显示电池的电压、电流、功率、温度和健康信息，并估算充满或耗尽的时\u2060间。</string>
+    <string name="battery_info_principle">数据来自电池的电量计芯片，功率为电池一端的数值，不是充电器的输出功率。剩余时间按最近的电流估\u2060算。</string>
+    <string name="battery_info_usage">连接充电器查看充电功率，断开后查看耗电功率。电量计的精度因机型而异，部分机型上报的电流单位或正负号有误，读数仅供参\u2060考。</string>
 </resources>

@@ -5,7 +5,6 @@
     <string name="datasource_head">%1$s，%2$s %3$s</string>
     <string name="datasource_head_plain">%1$s，%2$s</string>
     <string name="datasource_show_info">查看说明卡</string>
-    <string name="datasource_close_info">关闭说明卡</string>
 
     <!-- 曲线 -->
     <string name="datasource_chart_description">%1$s的图表，最近%2$s</string>

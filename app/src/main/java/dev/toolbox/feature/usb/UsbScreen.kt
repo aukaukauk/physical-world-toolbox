@@ -110,7 +110,6 @@ import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
@@ -216,14 +215,10 @@ fun UsbScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.usb_info_title),
-                closeContentDescription = stringResource(R.string.usb_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.usb_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.usb_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.usb_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.usb_info_failure)),
-                ),
+                title = stringResource(R.string.tool_usb),
+                what = stringResource(R.string.usb_info_what),
+                principle = stringResource(R.string.usb_info_principle),
+                usage = stringResource(R.string.usb_info_usage),
             )
         },
     ) {

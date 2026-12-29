@@ -55,7 +55,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PlainStepper
@@ -155,14 +154,10 @@ fun DiceScreen(state: DiceUiState, actions: DiceActions) {
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = Category.OTHER.color.container,
-                title = stringResource(R.string.dice_info_title),
-                closeContentDescription = stringResource(R.string.dice_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.dice_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.dice_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.dice_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.dice_info_failure)),
-                ),
+                title = stringResource(R.string.tool_dice),
+                what = stringResource(R.string.dice_info_what),
+                principle = stringResource(R.string.dice_info_principle),
+                usage = stringResource(R.string.dice_info_usage),
             )
         },
     ) {

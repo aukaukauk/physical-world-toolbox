@@ -87,7 +87,6 @@ import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LabelLineHeight
@@ -331,14 +330,10 @@ private fun ColorPickPage(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.colorpick_info_title),
-                closeContentDescription = stringResource(R.string.colorpick_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (byScreen) R.string.screencolor_info_what else R.string.colorpick_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(if (byScreen) R.string.screencolor_info_range else R.string.colorpick_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (byScreen) R.string.screencolor_info_error else R.string.colorpick_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(if (byScreen) R.string.screencolor_info_failure else R.string.colorpick_info_failure)),
-                ),
+                title = stringResource(R.string.tool_color_picker),
+                what = stringResource(if (byScreen) R.string.screencolor_info_what else R.string.colorpick_info_what),
+                principle = stringResource(if (byScreen) R.string.screencolor_info_principle else R.string.colorpick_info_principle),
+                usage = stringResource(if (byScreen) R.string.screencolor_info_usage else R.string.colorpick_info_usage),
             )
         },
     ) {

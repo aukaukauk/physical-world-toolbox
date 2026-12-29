@@ -2,12 +2,9 @@
 <!-- BleFinderRoute（蓝牙寻物）的文案，以及蓝牙扫描页详情里进入寻物的那个按钮。资源名用 blefinder_ 前缀。 -->
 <resources>
     <string name="blefinder_show_info">查看说明卡</string>
-    <string name="blefinder_info_title">说明卡</string>
-    <string name="blefinder_close_info">关闭说明卡</string>
-    <string name="blefinder_info_what">用一台低功耗蓝牙设备的广播信号强度（RSSI，单位 dBm）判断你在靠近还是远离它：越近提示越急，信号比几秒前明显变强说「在变近」，变弱说「在变远」。底下的圆点是要找的东西，越靠近，白圈从外往里亮得越多。</string>
-    <string name="blefinder_info_range">大约 −95\u00A0dBm（刚能收到，提示最慢，1.6\u00A0秒一下）到 −45\u00A0dBm（贴着了，0.12\u00A0秒一下）。室内一般十几米内收得到，隔一道墙少很多。</string>
-    <string name="blefinder_info_error">同一个位置信号也会上下跳 5–10\u00A0dB，人挡一下、手机换个朝向都会变。扫描每秒才更新一次，提示比走动慢 1–2\u00A0秒。给不出距离，也给不出方向。</string>
-    <string name="blefinder_info_failure">设备不广播时找不到：耳机放在盒里、手环连着手机时多数不发。设备换了广播地址、关机、离得太远时收不到。蓝牙关着、没有「附近设备」权限时扫描不了。</string>
+    <string name="blefinder_info_what">根据蓝牙信号的强弱，寻找附近的耳机、手环等设\u2060备。</string>
+    <string name="blefinder_info_principle">距离越近，收到的信号通常越强，提示随之加快。遮挡和朝向也会影响信号，因此只能判断靠近或远离，无法给出距离和方\u2060向。</string>
+    <string name="blefinder_info_usage">选择设备后缓慢移动，每走几步稍作停留，等待读数更新。放在充电盒内的耳机、已连接其他手机的设备通常不发送信号，无法寻\u2060找。</string>
 
     <string name="blefinder_rationale">需要「附近设备」权限，用于接收蓝牙广播并判断远近。仅在本页扫描，不连接设备，不用于定\u2060位。</string>
     <string name="blefinder_rationale_location">当前系统扫描蓝牙需要精确位置权限并开启定位。仅在本页扫描，不连接设备，不记录位\u2060置。</string>
@@ -52,8 +49,6 @@
     <string name="blefinder_lost">设备可能已关机、连接其他设备或更换地址，可点击「更换设备」重新选\u2060择。</string>
     <string name="blefinder_candidate">附近有一台特征相同的设备：%1$s（…%2$s，%3$s dBm）。</string>
     <string name="blefinder_candidate_button">可能已更换地址，改为寻找这\u2060台</string>
-    <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看亮了几圈：发射功率小的设备贴着，圈也亮不满。信号本身会上下跳 5–10\u00A0dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
-    <string name="blefinder_note_usage">选设备时把要找的东西先放在手边认一下：靠近它时信号最强的那一行就是。开始找以后慢慢走，每走几步停一下等提示跟上（信号每秒才更新一次）；「趋势」写「先别动」时站着等几秒。设备隔一段时间会换地址，换了以后这里收不到了，点「更换设备」重新选。声音从手机当前的输出设备出来，连着蓝牙耳机时会从耳机里响。</string>
     <string name="blefinder_pause">暂停提示</string>
     <string name="blefinder_resume">继续提示</string>
     <string name="blefinder_back_to_pick">返回设备选择</string>

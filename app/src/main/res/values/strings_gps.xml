@@ -5,8 +5,6 @@
     <string name="gps_no_gnss">本机缺少卫星定位，无法使\u2060用。</string>
 
     <string name="gps_show_info">查看说明卡</string>
-    <string name="gps_info_title">说明卡</string>
-    <string name="gps_close_info">关闭说明卡</string>
 
     <!-- 主读数区 -->
     <string name="gps_coordinates_description">纬度 %1$s，经度 %2$s</string>
@@ -50,16 +48,12 @@
     <string name="gps_time_utc">时间 UTC</string>
     <string name="gps_ttff">首次定位</string>
 
-
-    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，海拔误差和速度误差也是这种估计。卫星直接给的是 WGS84 椭球高；海拔是系统用大地水准面模型换算的（Android 14 起才有，更早的系统只显示椭球高），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
-
     <!-- 底部按钮 -->
     <string name="gps_lock">锁定</string>
     <string name="gps_unlock">解锁</string>
 
     <!-- 说明卡 -->
-    <string name="gps_info_what">手机的经纬度、海拔、速度和运动方向，全部来自卫星定位（GNSS）。需要精确位置权限，系统定位开关也要打开。</string>
-    <string name="gps_info_range">全球。UTM 只覆盖南纬 80° 到北纬 84°。</string>
-    <string name="gps_info_error">空旷处水平约 ±3\u00A0m，城市楼间可能到 ±20\u00A0m 甚至更差；海拔的误差一般是水平的 1.5–2\u00A0倍。显示的精度是系统给的估计，不是实测。静止时速度会有零点几 km/h 的漂移，方向在静止时没有意义，系统通常不给。</string>
-    <string name="gps_info_failure">室内、地下、隧道，或高楼之间信号被挡、被反射时。冷启动后第一次定位可能要 30\u00A0秒到几分钟。</string>
+    <string name="gps_info_what">显示经纬度、海拔、速度和移动方\u2060向。</string>
+    <string name="gps_info_principle">手机接收多颗卫星的信号，根据信号到达的时间计算位置。空旷处误差约 3\u00A0米，楼宇之间可能超过 20\u00A0米。页面上的精度是系统的估计\u2060值。</string>
+    <string name="gps_info_usage">在室外使用，首次定位可能需要 30\u00A0秒至数分钟。需要精确位置权限，并开启系统定位。静止时方向没有参考意\u2060义。</string>
 </resources>

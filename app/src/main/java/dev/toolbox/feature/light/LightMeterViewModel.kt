@@ -57,7 +57,6 @@ import kotlinx.coroutines.plus
  * 照度计的文字状态，每秒最多刷新 60 次。刻度条游标另走 [LightMeterViewModel.lux] 的轨迹。
  *
  * @property lux 平滑后的照度；还没有读数时为 null。[min]、[average]、[max] 按原始读数算。
- * @property maxRangeLux 系统报告的量程；没有传感器或系统没报告时为 null。
  * @property side 用的是哪一面的传感器。[hasBack] 为假时只有正面，页面不出切换。
  * @property trouble 当前这一面读不到数的原因；能读时为 null。
  */
@@ -67,15 +66,13 @@ data class LightMeterUiState(
     val min: Float? = null,
     val average: Float? = null,
     val max: Float? = null,
-    val maxRangeLux: Float? = null,
     val side: LightSide = LightSide.FRONT,
     val hasBack: Boolean = false,
     val trouble: SensorUnavailable? = null,
 ) {
     /** 和 [other] 写出来一个字都不差。平滑后的照度、按时间加权的平均时时刻刻都在变，写出来的字隔一阵才变一次。 */
     internal fun looksLike(other: LightMeterUiState): Boolean =
-        available == other.available && maxRangeLux == other.maxRangeLux &&
-            side == other.side && hasBack == other.hasBack && trouble == other.trouble &&
+        available == other.available && side == other.side && hasBack == other.hasBack && trouble == other.trouble &&
             sameText(lux, other.lux, LightMath::formatLux) &&
             sameText(min, other.min, LightMath::formatLux) &&
             sameText(average, other.average, LightMath::formatLux) &&
@@ -91,13 +88,11 @@ data class LightMeterUiState(
 /** 一面的光线传感器：照度计用到的那几样。 */
 class LightInput(
     val key: String,
-    val maxRangeLux: Float?,
     val readings: Flow<SensorReading>,
     val status: Flow<SensorStatus>,
 ) {
     constructor(source: SensorSource) : this(
         key = source.key.encode(),
-        maxRangeLux = source.info.maximumRange.takeIf { it > 0f },
         readings = source.readings,
         status = source.status,
     )
@@ -296,7 +291,6 @@ class LightMeterViewModel(
             min = tracker.min(t),
             average = tracker.average(t),
             max = tracker.max(t),
-            maxRangeLux = input(c.side)?.maxRangeLux,
             side = c.side,
             hasBack = back != null,
             trouble = c.trouble,

@@ -95,9 +95,8 @@
 
     <!-- 说明卡 -->
     <string name="blelink_info_show">查看说明卡</string>
-    <string name="blelink_info_title">说明卡</string>
-    <string name="blelink_info_what">这台设备公开的每一项数据。连上后把能读的各读一遍；能订阅的点「订阅」，设备有新值就发过来。认得的数据直接写出读数，认不出的写十六进制，上面一格是一\u2060位。</string>
-    <string name="blelink_info_usage">点一行就放到最上面看，能读的会再读一次。写入前先选格式，点「写入」才会发出；不认识的数据不要乱写，可能改掉设备的\u2060设置。</string>
-    <string name="blelink_info_pairing">有的数据要先配对才给读，这时系统会弹出配对请求。同一台设备一般只能被一部手机连着，连不上时先断开别的\u2060手机。</string>
-    <string name="blelink_info_failure">设备关机、走远、已经连着别的手机，或者不接受陌生手机连接。退到后台和离开这一页都会\u2060断开。</string>
+    <string name="blelink_info_title">设备数据</string>
+    <string name="blelink_info_what">显示这台设备公开的全部数据，支持读取、写入和订\u2060阅。</string>
+    <string name="blelink_info_principle">低功耗蓝牙设备将数据划分为服务和特征，手机连接后逐项读取。能够识别的数据直接显示读数，其余显示为十六进\u2060制。</string>
+    <string name="blelink_info_usage">点击一项查看详情，点击「订阅」持续接收更新。写入可能改变设备的设置，含义不明的数据不要写入。连接失败时，先断开设备与其他手机的连\u2060接。</string>
 </resources>

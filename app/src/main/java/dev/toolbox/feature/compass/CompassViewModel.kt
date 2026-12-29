@@ -55,7 +55,6 @@ data class CompassUiState(
     val heading: Float? = null,
     val fieldMicroTesla: Float? = null,
     val accuracy: SensorAccuracy? = null,
-    val magRangeMicroTesla: Float? = null,
     val trueNorthSelected: Boolean = false,
     val declination: Float? = null,
     val notice: CompassNotice? = null,
@@ -108,7 +107,6 @@ class CompassViewModel(
     private val baseState = CompassUiState(
         magnetometerPresent = magnetometer != null,
         headingSource = headingSource,
-        magRangeMicroTesla = magnetometer?.info?.maximumRange?.takeIf { it > 0f },
         skyViewSupported = skyViewSupported,
     )
 

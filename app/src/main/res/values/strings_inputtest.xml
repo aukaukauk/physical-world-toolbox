@@ -2,12 +2,9 @@
 <!-- InputTestRoute 的文案。资源名用 inputtest_ 前缀。 -->
 <resources>
     <string name="inputtest_show_info">查看说明卡</string>
-    <string name="inputtest_info_title">说明卡</string>
-    <string name="inputtest_close_info">关闭说明卡</string>
-    <string name="inputtest_info_measures">外接手柄的摇杆位置、扳机行程、方向键和按键，外接键盘的按键和同时按下的个数。摇杆是系统换算后的 −1 到 1，扳机是 0 到 1。</string>
-    <string name="inputtest_info_range">USB（要转接线）或蓝牙连上的手柄、键盘。手柄一般要先长按配对键到指示灯快闪，再到系统蓝牙设置里配对。手机自己的音量键、屏幕键盘不算；主屏、最近任务、锁屏这类系统键不会交给应用。</string>
-    <string name="inputtest_info_error">漂移是松手后摇杆离中心多远，取 2 秒平均，1 是推到底。圆度误差把一圈分成 36 段，取每段推到的最远位置和 1 的差再平均，要转满一圈才给数。上报频率在摇杆动的时候才有。系统会滤掉很小的变化，很轻的抖动可能看不到。</string>
-    <string name="inputtest_info_failure">左右摇杆、扳机对应哪个轴按安卓的常见约定推测，手柄切到别的模式（Switch、PC 模式）后会变，对不上时看「全部轴」。有的手柄的震动、电量系统不支持。薄膜键盘有些组合只认 2 到 3 个键，走标准 USB 键盘协议的最多 6 个普通键加修饰键。</string>
+    <string name="inputtest_info_what">测试外接手柄和键盘的按键、摇杆、扳机和震\u2060动。</string>
+    <string name="inputtest_info_principle">手柄和键盘通过 USB 或蓝牙向系统上报状态。漂移是松手后摇杆偏离中心的距离，圆度误差是摇杆推满一圈时与标准圆的偏\u2060差。</string>
+    <string name="inputtest_info_usage">连接设备后依次操作各个按键。测量圆度时，将摇杆推到底并转满一圈。按键对应有误时，查看「全部轴」。</string>
 
     <!-- 读数区 -->
     <string name="inputtest_waiting_title">连接手柄或键盘</string>

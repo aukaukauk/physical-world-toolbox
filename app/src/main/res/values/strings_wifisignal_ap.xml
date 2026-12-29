@@ -38,10 +38,4 @@
     <!-- 同一台路由器的其他网络：%1$s 名称，%2$s 频段 -->
     <string name="wifisignal_ap_sibling">%1$s（%2$s）</string>
 
-    <string name="wifisignal_ap_info_title">热点详情</string>
-    <string name="wifisignal_ap_info">厂商按 BSSID 的前三段查；派生地址查不了，写着「按去掉派生位猜的」时是去掉派生位以后查到的。型号来自路由器自己广播的 WPS 信息，很多路由器不写，或者写的是方案商的默认值。「同路由器」是按地址相近猜的。已连设备、信道占用率、国家码是路由器自己报的，不报时写「—」。读这些要 Android\u00A011 及以上，更早的系统只能按地址查厂商。别的热点的信号强度来自扫描结果，「结果已过」是这条结果离现在多久；当前连接的是实时值。</string>
-
-
-    <string name="wifisignal_advice_info_title">推荐信道</string>
-    <string name="wifisignal_advice_info">选的频段里最不挤的信道，按各信道上有几个热点、各有多强来估；和现在用的差不多空时写现在用的。要换在路由器的管理页面里改。只知道周围有哪些热点、各占多宽、多强，不知道它们实际有多忙；路由器自己报了占用率的会算进去。5\u00A0GHz 按 80\u00A0MHz 一组算；路由器能选哪些信道由它的地区设置决定，写出来的不一定能选。6\u00A0GHz、60\u00A0GHz 热点很少，不用挑，这一格是「—」。</string>
 </resources>

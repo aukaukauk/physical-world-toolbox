@@ -40,7 +40,6 @@ import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
@@ -85,7 +84,6 @@ fun GMeterRoute(nav: AppNavigator) {
 /** [GMeterUiState] 里决定版式的部分，变了才重组；读数由写它们的地方自己读。 */
 private data class GMeterFrame(
     val available: Boolean,
-    val rangeG: Float?,
     /** 有读数了。 */
     val present: Boolean,
 )
@@ -114,8 +112,7 @@ fun GMeterScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(showInfoInitially) }
     val category = Category.MOTION.color
-    val frame by rememberStructure(state) { state.value.run { GMeterFrame(available, rangeG, present = total != null) } }
-    val rangeG = frame.rangeG
+    val frame by rememberStructure(state) { state.value.run { GMeterFrame(available, present = total != null) } }
     ToolScaffold(
         title = stringResource(R.string.tool_g_meter),
         onBack = onBack,
@@ -145,22 +142,10 @@ fun GMeterScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.gmeter_info_title),
-                closeContentDescription = stringResource(R.string.gmeter_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.gmeter_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.gmeter_reference)),
-                    InfoSheetRow(
-                        stringResource(R.string.ui_info_range),
-                        if (rangeG != null) {
-                            stringResource(R.string.gmeter_info_range, formatRange(rangeG))
-                        } else {
-                            stringResource(R.string.gmeter_info_range_unknown)
-                        },
-                    ),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.gmeter_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.gmeter_info_failure)),
-                ),
+                title = stringResource(R.string.tool_g_meter),
+                what = stringResource(R.string.gmeter_info_what),
+                principle = stringResource(R.string.gmeter_info_principle),
+                usage = stringResource(R.string.gmeter_info_usage),
             )
         },
     ) {
@@ -293,12 +278,6 @@ private const val SENTENCE_SCALE = 0.42f
 private val DialMaxSize = 300.dp
 private val DialBall = 14.dp
 
-/** 量程（g）：整数显示整数，否则一位小数。 */
-private fun formatRange(g: Float): String {
-    val rounded = Math.round(g * 10f) / 10f
-    return if (rounded % 1f == 0f) rounded.toInt().toString() else fixed(rounded, 1)
-}
-
 // ── 预览 ──
 
 @Composable
@@ -316,7 +295,7 @@ private fun GMeterPreviewFrame(
     }
 }
 
-private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), total = 1.08f, rangeG = 8f)
+private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), total = 1.08f)
 
 @Preview(name = "手持晃动", widthDp = 390, heightDp = 844)
 @Composable
@@ -328,7 +307,6 @@ private fun GMeterRecordingPreview() = GMeterPreviewFrame(
     GMeterUiState(
         axes = GVector(0.02f, 0.01f, 0.99f),
         total = 0.99f,
-        rangeG = 8f,
     ),
     0.02f to 0.01f,
     recording = RecorderState.Recording("p", 42_000_000_000, 2_520, 98_304),

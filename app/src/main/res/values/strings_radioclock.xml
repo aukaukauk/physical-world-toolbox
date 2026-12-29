@@ -2,8 +2,6 @@
 <!-- RadioClockRoute 的文案。资源名用 radioclock_ 前缀。 -->
 <resources>
     <string name="radioclock_show_info">查看说明卡</string>
-    <string name="radioclock_info_title">说明卡</string>
-    <string name="radioclock_close_info">关闭说明卡</string>
 
     <string name="radioclock_status_unsupported">本机不支持</string>
     <string name="radioclock_unsupported_text">本机缺少声音输出，无法使&#8288;用。</string>
@@ -78,11 +76,7 @@
     <string name="radioclock_stop">停止</string>
     <string name="radioclock_audio_check">硬件体检</string>
 
-    <string name="radioclock_usage">先看表里设的是哪个城市，选对应的台（北京、香港选 BPC，东京选 JJY）。媒体音量调到最大，表贴着手机的扬声器，进入手动收信，等 3 到 10 分钟。收不到就换个角度、换另一档声音频率；插着有线耳机时改成把耳塞贴在表上试。发送中换台会先停下。</string>
-    <string name="radioclock_limit">靠的是音频电路漏出来的高次谐波，只在几厘米内有效，成功率因手机和表而异，不保证对得上。BPC 的时码没有官方完整公开，这里按公开资料整理的格式发，有的表可能不认。只发调幅的时码，靠相位收信的表收不了。</string>
-    <string name="radioclock_caution">发的是 8 到 20&#160;kHz 的满幅音，很刺耳，有的档听不见但一样响。不要把扬声器贴近耳朵，注意身边的小孩和宠物。</string>
-
-    <string name="radioclock_info_does">用扬声器模仿授时电台的信号，让贴在旁边的电波表、电波钟以为收到了电台，从而对准时间。</string>
-    <string name="radioclock_info_range">BPC（中国）、JJY 40 / 60（日本）、WWVB（美国）、DCF77（德国）、MSF（英国）。只在几厘米内有效，最长连续发 30 分钟。</string>
-    <string name="radioclock_info_failure">表没进入收信状态、离得远、音量不够、手机时间本身不准时对不上或对错。蓝牙会压掉高频，延迟也不固定，同样对不上。有的手机和表的组合怎么放都收不到。不发闰秒和世界时修正。</string>
+    <string name="radioclock_info_what">模拟授时电台的信号，为电波表和电波钟对&#8288;时。</string>
+    <string name="radioclock_info_principle">扬声器播放高频音时，音频电路会同时产生微弱的电磁信号，其中一部分与授时电台的频率相同，电波表可在几厘米内接收。成功率因手机和表的型号而&#8288;异。</string>
+    <string name="radioclock_info_usage">选择与表内城市对应的授时台，将媒体音量调到最大，表紧贴扬声器并进入手动收信，等待 3–10&#160;分钟。高频音的音量很大，不要贴近耳&#8288;朵。</string>
 </resources>

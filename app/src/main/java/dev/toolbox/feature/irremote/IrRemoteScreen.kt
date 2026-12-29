@@ -88,7 +88,6 @@ import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
@@ -252,14 +251,10 @@ fun IrRemoteScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.irremote_info_title),
-                closeContentDescription = stringResource(R.string.irremote_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.irremote_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.irremote_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.irremote_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.irremote_info_failure)),
-                ),
+                title = stringResource(R.string.tool_ir_remote),
+                what = stringResource(R.string.irremote_info_what),
+                principle = stringResource(R.string.irremote_info_principle),
+                usage = stringResource(R.string.irremote_info_usage),
             )
         },
     ) {

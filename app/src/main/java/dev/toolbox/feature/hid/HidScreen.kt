@@ -89,7 +89,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
@@ -325,17 +325,13 @@ fun HidScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.hid_info_title),
-                closeContentDescription = stringResource(R.string.hid_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.hid_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.hid_info_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.hid_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.hid_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.hid_info_failure)),
-                    InfoSheetRow(stringResource(R.string.hid_touchpad), stringResource(R.string.hid_info_touchpad)),
-                    InfoSheetRow(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.hid_limit)),
+                title = stringResource(R.string.tool_bluetooth_hid),
+                what = stringResource(R.string.hid_info_what),
+                principle = stringResource(R.string.hid_info_principle),
+                usage = stringResource(R.string.hid_info_usage),
+                more = listOf(
+                    InfoSection(stringResource(R.string.hid_info_gesture_label), stringResource(R.string.hid_info_gesture)),
+                    InfoSection(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
                 ),
             )
             HostSheet(

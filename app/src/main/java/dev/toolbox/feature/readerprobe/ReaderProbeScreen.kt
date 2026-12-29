@@ -51,7 +51,6 @@ import dev.toolbox.feature.nfc.ValueRow
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -226,17 +225,10 @@ fun ReaderProbeScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.readerprobe_info_title),
-                closeContentDescription = stringResource(R.string.readerprobe_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.readerprobe_info_measures)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.readerprobe_info_usage)),
-                    InfoSheetRow(stringResource(R.string.readerprobe_guess), stringResource(R.string.readerprobe_info_guess)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.readerprobe_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.readerprobe_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.readerprobe_info_failure)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.readerprobe_info_limit)),
-                ),
+                title = stringResource(R.string.tool_reader_probe),
+                what = stringResource(R.string.readerprobe_info_what),
+                principle = stringResource(R.string.readerprobe_info_principle),
+                usage = stringResource(R.string.readerprobe_info_usage),
             )
         },
     ) {

@@ -63,7 +63,6 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -125,9 +124,9 @@ fun SoundLevelRoute(nav: AppNavigator) {
     )
 }
 
-/** 决定版式的那部分状态：出错没有，说明卡里写的音源和偏移。读数和频谱每 20 ms 一变，不放进来。 */
-private data class SoundFrame(val failure: MicFailure?, val audioSource: MicAudioSource?, val userOffsetDb: Float) {
-    constructor(state: SoundLevelUiState) : this(state.failure, state.audioSource, state.userOffsetDb)
+/** 决定版式的那部分状态：出错没有，当前音源的校准偏移。读数和频谱每 20 ms 一变，不放进来。 */
+private data class SoundFrame(val failure: MicFailure?, val userOffsetDb: Float) {
+    constructor(state: SoundLevelUiState) : this(state.failure, state.userOffsetDb)
 }
 
 /**
@@ -158,7 +157,6 @@ fun SoundLevelScreen(
     val category = Category.SOUND.color
     val frame by rememberStructure(state) { SoundFrame(state.value) }
     val failure = frame.failure
-    val audioSource = frame.audioSource
     val userOffsetDb = frame.userOffsetDb
     val canRecord = permission.isReady && failure == null
     ToolScaffold(
@@ -182,9 +180,10 @@ fun SoundLevelScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.sound_info_title),
-                closeContentDescription = stringResource(R.string.sound_close_info),
-                rows = soundInfoRows(audioSource?.let { stringResource(it.label) }.orEmpty(), userOffsetDb),
+                title = stringResource(R.string.tool_sound_level),
+                what = stringResource(R.string.sound_info_what),
+                principle = stringResource(R.string.sound_info_principle),
+                usage = stringResource(R.string.sound_info_usage),
             )
         },
     ) {
@@ -245,24 +244,6 @@ private fun StatsRow(state: State<SoundLevelUiState>) {
     }
 }
 
-@Composable
-private fun soundInfoRows(audioSourceName: String, userOffsetDb: Float): List<InfoSheetRow> = listOf(
-    InfoSheetRow(stringResource(R.string.sound_info_what_label), stringResource(R.string.sound_info_what)),
-    InfoSheetRow(stringResource(R.string.sound_info_range_label), stringResource(R.string.sound_info_range)),
-    InfoSheetRow(
-        stringResource(R.string.sound_info_error_label),
-        stringResource(
-            R.string.sound_info_error,
-            audioSourceName.ifEmpty { stringResource(R.string.value_missing) },
-            if (userOffsetDb == 0f) {
-                stringResource(R.string.sound_info_error_uncalibrated)
-            } else {
-                stringResource(R.string.sound_info_error_calibrated, formatOffset(userOffsetDb))
-            },
-        ),
-    ),
-    InfoSheetRow(stringResource(R.string.sound_info_fail_label), stringResource(R.string.sound_info_fail)),
-)
 
 /** 主读数区里跟着读数走、但很少变的两样：是不是削波，物理参照是哪一句（字符串资源）。 */
 private data class LevelLook(val clipping: Boolean, val reference: Int?) {

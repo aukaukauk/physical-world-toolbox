@@ -2,8 +2,6 @@
 <!-- BarcodeRoute 的文案。资源名用 barcode_ 前缀。 -->
 <resources>
     <string name="barcode_show_info">查看说明卡</string>
-    <string name="barcode_info_title">说明卡</string>
-    <string name="barcode_close_info">关闭说明卡</string>
 
     <!-- 读数区 -->
     <string name="barcode_preview_description">条码预览，内容：%1$s</string>
@@ -89,8 +87,7 @@
     <string name="barcode_fullscreen_hint">点击任意处退出</string>
 
     <!-- 说明卡 -->
-    <string name="barcode_info_does">把文字、网址、数字或 Wi-Fi 配置编成二维码、EAN-13 或 Code\u00A0128，显示在屏幕上供其他设备扫描。未输入内容时显示示例。全部在本机生成，不联网、不保存。</string>
-    <string name="barcode_info_range">二维码有 L、M、Q、H 四级纠错，最多 512\u00A0B（约 170 个汉字）。EAN-13 可输入 12 位数字自动补校验位，或输入完整 13 位核对校验位；UPC-A 前面补一个 0 就是 EAN-13。Code\u00A0128 最多 32 个英文、数字和符号。</string>
-    <string name="barcode_info_caution">Wi-Fi 码里的密码是明文，能扫到这个码的设备都能读出密码。</string>
-    <string name="barcode_info_failure">内容过长、线条过细时扫不出，页面会提示改用全屏。红光扫码枪对着反光的屏幕可能读不到。防窥膜、碎屏、亮度过低都会降低识别率。少数旧的扫码软件读不出带中文的二维码。</string>
+    <string name="barcode_info_what">将文字、网址、数字或 Wi-Fi 配置生成二维码或条形\u2060码。</string>
+    <string name="barcode_info_principle">按二维码、EAN-13 和 Code\u00A0128 标准在本机编码，不联网、不保存。二维码的纠错等级越高，局部遮挡时越容易识别，图案也越\u2060密。</string>
+    <string name="barcode_info_usage">选择类型并输入内容，将屏幕展示给扫码设备。难以识别时，点击「全屏显示」。Wi-Fi 二维码包含明文密码，任何人扫描后均可读\u2060取。</string>
 </resources>

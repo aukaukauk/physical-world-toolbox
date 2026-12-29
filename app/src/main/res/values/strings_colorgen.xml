@@ -2,8 +2,6 @@
 <!-- ColorGenRoute 的文案。资源名用 colorgen_ 前缀。 -->
 <resources>
     <string name="colorgen_show_info">查看说明卡</string>
-    <string name="colorgen_info_title">说明卡</string>
-    <string name="colorgen_close_info">关闭说明卡</string>
 
     <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
     <string name="colorgen_copy_hex_action">复制 HEX 格式的颜色值</string>
@@ -34,8 +32,7 @@
     <string name="colorgen_copied">已复制</string>
     <string name="colorgen_clip_label">颜色</string>
 
-    <string name="colorgen_info_does">用色盘、RGB 或 HEX 设定颜色，让整块屏幕显示这一纯色，可用于近距离补光、检查屏幕坏点和偏色，或当作色卡。</string>
-    <string name="colorgen_info_range">sRGB，RGB 各通道 0–255；可粘贴 3 位、6 位 HEX 或 rgb(r, g, b)。实际颜色和亮度取决于屏幕。</string>
-    <string name="colorgen_info_caution">屏幕的颜色和亮度没有经过校准。长时间高亮度显示同一颜色耗电较多，OLED 屏幕有烧屏风险。</string>
-    <string name="colorgen_info_failure">系统开启护眼、夜间模式或其他色彩调节时，实际颜色会偏离设定值。</string>
+    <string name="colorgen_info_what">让整个屏幕显示指定的纯色，可用于补光、检查屏幕坏点或充当色\u2060卡。</string>
+    <string name="colorgen_info_principle">屏幕按设定的 sRGB 数值显示，不做校色，实际颜色因屏幕而异。护眼、夜间等模式会改变颜\u2060色。</string>
+    <string name="colorgen_info_usage">用色盘选择颜色，或输入 RGB、HEX 数值，再点击「全屏显示」。OLED 屏幕不宜长时间高亮度显示同一颜\u2060色。</string>
 </resources>

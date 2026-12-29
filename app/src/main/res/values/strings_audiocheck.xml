@@ -2,8 +2,6 @@
 <!-- 硬件体检「声音」那一栏的文案。资源名用 audiocheck_ 前缀。 -->
 <resources>
     <string name="audiocheck_show_info">查看说明卡</string>
-    <string name="audiocheck_info_title">说明卡</string>
-    <string name="audiocheck_close_info">关闭说明卡</string>
     <string name="audiocheck_rationale">需要麦克风权限，用于录制扬声器声音并测量频响。仅作分析，不保存录音；下方麦克风信息无需此权\u2060限。</string>
 
     <string name="audiocheck_start">测量频响</string>
@@ -97,11 +95,8 @@
     <string name="audiocheck_mic_stream_error">录音中断。</string>
     <string name="audiocheck_mic_retry">重试</string>
 
-    <string name="audiocheck_usage">点「测量频响」，先静一会儿听环境声，再放约 4 秒从低到高的扫频（有点刺耳）、同时录回来，大约 6 秒出结果。高频和近超声按比 1–4\u00A0kHz 的中频低多少分档。</string>
-    <string name="audiocheck_limit">曲线是扬声器、机身、房间和麦克风合在一起的响应，分不出是哪一个的问题，也不是校准过的测量。录音用的是系统默认的那颗麦克风，不一定离扬声器最近。把手机平放在桌上、离墙远一点、保持安静，结果更稳定。</string>
-
-    <string name="audiocheck_info_measures">这台手机有几颗麦克风、系统和厂商怎么描述它们，以及扬声器放出的声音被麦克风录回来时各个频率的相对强弱。</string>
-    <string name="audiocheck_info_range">曲线从 220\u00A0Hz 到 22\u00A0kHz，以 1 到 4\u00A0kHz 的中位数为 0\u00A0dB，按约六分之一倍频程分成 40 段，一段里哪儿响哪儿不响分不出来。可用上限取最高一个不低于 −20\u00A0dB 的频段的下沿，是个下限：实际可能再高，最多一段左右（约六分之一倍频程，最高那段宽约 2.4\u00A0kHz）；再往上的频段没测出来、曲线到那儿就断了的话，高多少说不准。近超声那格标的是实际用上的频段。录音是 44.1\u00A0kHz 时只到约 20\u00A0kHz。</string>
-    <string name="audiocheck_info_error">同一个位置重测，中高频一般差几个分贝；换个位置、换个房间，差别会更大。这是我们按原理估的，没有拿仪器对照过。</string>
-    <string name="audiocheck_info_failure">声音从耳机或蓝牙出去、媒体音量太小、周围太吵、麦克风被别的应用占着时测不了。厂商没填的资料这里也变不出来。</string>
+    <string name="audiocheck_info_title">频响测量</string>
+    <string name="audiocheck_info_what">测量扬声器和麦克风在各个频率上的响应，并列出麦克风的参\u2060数。</string>
+    <string name="audiocheck_info_principle">扬声器播放由低到高的扫频音，麦克风同时录音，再比较各频率的强弱。结果同时受扬声器、机身、房间和麦克风影响，无法区分来源。测得的频率上限是保守值，实际可能略\u2060高。</string>
+    <string name="audiocheck_info_usage">断开耳机，将手机平放在桌面上并远离墙壁，保持安静，点击「测量频响」。播放约 4\u00A0秒，声音较为刺\u2060耳。</string>
 </resources>

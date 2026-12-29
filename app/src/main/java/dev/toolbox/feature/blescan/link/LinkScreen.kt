@@ -52,7 +52,6 @@ import dev.toolbox.feature.blescan.shareTextFile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -217,13 +216,9 @@ fun LinkScreen(
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
                 title = stringResource(R.string.blelink_info_title),
-                closeContentDescription = stringResource(R.string.blelink_close),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blelink_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.blelink_info_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blelink_info_pairing)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blelink_info_failure)),
-                ),
+                what = stringResource(R.string.blelink_info_what),
+                principle = stringResource(R.string.blelink_info_principle),
+                usage = stringResource(R.string.blelink_info_usage),
             )
         },
     ) {

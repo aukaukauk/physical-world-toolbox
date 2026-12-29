@@ -5,13 +5,9 @@
     <string name="gnsstime_unsupported_text">本机缺少卫星定位，无法使用。</string>
 
     <string name="gnsstime_show_info">查看说明卡</string>
-    <string name="gnsstime_info_title">说明卡</string>
-    <string name="gnsstime_close_info">关闭说明卡</string>
-    <string name="gnsstime_info_measures">卫星定位芯片解出的 GPS 时间减去闰秒得到 UTC，再和手机系统时钟比，得出手机快多少、慢多少。</string>
-    <string name="gnsstime_info_usage">到窗边或室外等定位成功，表盘上走的就是卫星时间。分不出手机快慢时写带正负号的「钟差」，正数是手机快。曲线是最近 10\u00A0分钟的钟差，每 5\u00A0秒取一次中位数。「整秒嘀声」在每个卫星整秒响一下，只走手机扬声器：耳机和蓝牙会把声音推迟几十到几百毫秒。卫星时间丢了一分钟，嘀声自己停。</string>
-    <string name="gnsstime_info_range">显示到 1 毫秒；差 1 秒以上按秒显示。</string>
-    <string name="gnsstime_info_error">卫星时间本身准到 0.1 微秒以内。误差主要来自芯片把卫星时刻对到手机开机时钟的那一步，「误差」是芯片自己对这一步的估计；芯片没给配对时刻时写「未配对」，读数里含几十到几百毫秒的回调延迟（偏快）。嘀声经过音频通路，另有几毫秒抖动。</string>
-    <string name="gnsstime_info_failure">没定位成功；芯片不提供原始观测量（这时用定位结果里的时间，只准到约 0.1\u00A0秒）；刚改过系统时间。闰秒旁边写着「内置」是手机没有报，这时差值正好约 1\u00A0秒，可能是闰秒变了。</string>
+    <string name="gnsstime_info_what">接收卫星时间，并显示手机时钟快或慢多\u2060少。</string>
+    <string name="gnsstime_info_principle">导航卫星搭载原子钟，定位芯片解出卫星时间，减去闰秒后得到 UTC。误差主要来自芯片与手机时钟的对齐，约为几毫秒至几十毫\u2060秒。</string>
+    <string name="gnsstime_info_usage">在室外或窗边等待定位成功。「整秒嘀声」在每个卫星整秒响一次，仅由手机扬声器播\u2060放。</string>
 
     <!-- 主读数区 -->
     <string name="gnsstime_unit_ms">ms</string>
@@ -48,8 +44,6 @@
     <string name="gnsstime_detail_drift">手机走时</string>
     <string name="gnsstime_unpaired">未配对</string>
     <string name="gnsstime_drift_unit">ms / 小时</string>
-
-    <string name="gnsstime_limit">要先定位成功，室内多半等不到。芯片把卫星时刻对到手机开机时钟这一步本身有几毫秒到几十毫秒的不确定，读数只说明量级。手机没报闰秒时按 18 秒算。系统时钟一般由网络校准，结论多半是只差几毫秒。</string>
 
     <!-- 底栏 -->
     <string name="gnsstime_tick_start">整秒嘀声</string>

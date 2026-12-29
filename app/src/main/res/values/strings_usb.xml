@@ -2,12 +2,9 @@
 <resources>
     <!-- USB -->
     <string name="usb_show_info">查看说明卡</string>
-    <string name="usb_info_title">说明卡</string>
-    <string name="usb_close_info">关闭说明卡</string>
-    <string name="usb_info_does">列出接入的 USB 设备，看描述符（厂商、类、接口、端点、电流）；和 CDC-\u2060ACM 串口设备收发数据；系统支持外接相机时预览 UVC 摄像头。</string>
-    <string name="usb_info_range">需要手机支持 USB 主机（OTG）。每台设备由系统单独授权，拔掉再插要重新授权。串口这一版只支持 CDC-\u2060ACM（很多开发板、原生 USB 的单片机）；FTDI、CH340、CP210x、PL2303 要专用驱动，后续版本提供。</string>
-    <string name="usb_info_caution">外接设备的电来自手机电池。打开串口会拉高 DTR，有些开发板会因此复位。速度是按端点包长推测的，系统不提供设备实际连在什么速度上。</string>
-    <string name="usb_info_failure">键盘、鼠标和集线器由系统接管，不在列表里；系统没有外接相机支持时，UVC 摄像头不能预览；转到后台时串口会关闭，回来要重新打开。</string>
+    <string name="usb_info_what">显示接入的 USB 设备信息，支持串口收发和外接摄像头预\u2060览。</string>
+    <string name="usb_info_principle">手机作为 USB 主机，读取设备的描述符，获得厂商、接口和供电等信息。串口支持 CDC-ACM 设备，暂不支持 CH340、CP210x、FTDI 和 PL2303 芯\u2060片。</string>
+    <string name="usb_info_usage">连接设备后点击「授权访问」，重新插拔后需再次授权。打开串口可能使部分开发板复位。键盘、鼠标和集线器由系统接管，不在列表中显\u2060示。</string>
 
     <!-- 主读数区 -->
     <string name="usb_status_none">未连接</string>

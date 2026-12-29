@@ -56,7 +56,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -142,20 +141,10 @@ fun WifiRttScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.rtt_info_title),
-                closeContentDescription = stringResource(R.string.rtt_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.rtt_info_measures)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.rtt_info_usage, state.maxPeers)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.rtt_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.rtt_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.rtt_info_failure)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.rtt_note_reference)),
-                    InfoSheetRow(
-                        stringResource(R.string.ui_note_limit),
-                        stringResource(if (state.throttled) R.string.rtt_note_limit else R.string.rtt_note_limit_unthrottled),
-                    ),
-                ),
+                title = stringResource(R.string.tool_wifi_rtt),
+                what = stringResource(R.string.rtt_info_what),
+                principle = stringResource(R.string.rtt_info_principle),
+                usage = stringResource(R.string.rtt_info_usage),
             )
         },
     ) {

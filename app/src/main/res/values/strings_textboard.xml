@@ -2,12 +2,8 @@
 <!-- 大字板（feature/textboard）的文案。资源名用 textboard_ 前缀。 -->
 <resources>
     <string name="textboard_show_info">说明</string>
-    <string name="textboard_close_info">关闭说明</string>
-    <string name="textboard_info_title">关于大字板</string>
-    <string name="textboard_info_does">打字代替说话：把要说的话打出来，用尽量大的字给对方看。</string>
-    <string name="textboard_info_range">字越少越大。字多到最小字号也放不下时，可以上下滚动。</string>
-    <string name="textboard_info_caution">打的内容不会保存，离开页面就没了。想留着的话存成常用语，会记在手机里。</string>
-    <string name="textboard_info_failure">阳光直射时屏幕可能看不清，换一套深色底的配色，或者用手挡一下光。</string>
+    <string name="textboard_info_what">将文字放大显示，供他人阅读。文字越少，字号越\u2060大。</string>
+    <string name="textboard_info_usage">输入文字后点击「展示」，经常使用的句子可存为「常用语」。阳光下可更换「配色」，提高对比度。输入的内容不会保存，常用语仅保存在本\u2060机。</string>
 
     <!-- 打字 -->
     <string name="textboard_field">显示内容</string>

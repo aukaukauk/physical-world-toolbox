@@ -101,7 +101,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
@@ -237,14 +236,10 @@ fun ColorGenScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.colorgen_info_title),
-                closeContentDescription = stringResource(R.string.colorgen_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.colorgen_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colorgen_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.colorgen_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.colorgen_info_failure)),
-                ),
+                title = stringResource(R.string.tool_color_generator),
+                what = stringResource(R.string.colorgen_info_what),
+                principle = stringResource(R.string.colorgen_info_principle),
+                usage = stringResource(R.string.colorgen_info_usage),
             )
             FullscreenColor(visible = state.fullscreen, color = swatch, textOnInk = state.textOnInk, onExit = { onFullscreen(false) })
         },

@@ -2,8 +2,6 @@
 <!-- AttitudeRoute 的文案。资源名用 attitude_ 前缀。 -->
 <resources>
     <string name="attitude_show_info">查看说明卡</string>
-    <string name="attitude_info_title">说明卡</string>
-    <string name="attitude_close_info">关闭说明卡</string>
 
     <string name="attitude_horizon_description">人工地平线。白色是天空，深色是地面，中间的横条是手机。</string>
     <string name="attitude_horizon_reading">俯仰 %1$s，横滚 %2$s</string>
@@ -12,14 +10,11 @@
     <string name="attitude_roll">横滚</string>
     <string name="attitude_heading">航向</string>
 
-    <string name="attitude_reference">把手机当飞机：平放、屏幕朝上是零位，顶边是机头。顶边抬起俯仰为正，右边沉下横滚为正。航向是顶边指向的磁北方位，不是真北。</string>
-
     <string name="attitude_hold">锁定姿态</string>
     <string name="attitude_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="attitude_no_sensor">本机缺少旋转向量传感器，无法使\u2060用。</string>
 
-    <string name="attitude_info_what">手机相对水平面的俯仰、横滚，以及顶边指向的磁北航向。来自系统的旋转向量（加速度计、陀螺仪、磁力计融合）。</string>
-    <string name="attitude_info_range">俯仰 ±90°，横滚 ±180°，航向 0–360°。俯仰超过约 80° 时横滚和航向没有意义。</string>
-    <string name="attitude_info_error">静止时俯仰、横滚约 ±0.5°。航向常有几度误差，靠近铁器、磁铁时更大。</string>
-    <string name="attitude_info_failure">在车里、电梯里持续加速或转弯时，「向下」会被带偏；附近有强磁场或磁力计需要校准时，航向不准（可以到指南针页按提示画 8 字）。</string>
+    <string name="attitude_info_what">显示手机的俯仰角、横滚角和航\u2060向。</string>
+    <string name="attitude_info_principle">加速度计判断重力方向，陀螺仪跟踪转动，磁力计提供磁北方向，三者融合得出姿\u2060态。</string>
+    <string name="attitude_info_usage">手机平放、屏幕朝上为零位，顶边相当于机头：顶边抬起，俯仰为正；右侧下沉，横滚为正。车辆加速或转弯、附近有磁铁时，读数会出现偏\u2060差。</string>
 </resources>

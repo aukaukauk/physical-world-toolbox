@@ -5,8 +5,6 @@
     <string name="speed_no_gnss">本机缺少卫星定位，无法测量水平速\u2060度。</string>
 
     <string name="speed_show_info">查看说明卡</string>
-    <string name="speed_info_title">说明卡</string>
-    <string name="speed_close_info">关闭说明卡</string>
 
     <!-- 主读数区 -->
     <string name="speed_gauge_description">速度表：%1$s %2$s，满刻度 %3$s %2$s</string>
@@ -23,14 +21,11 @@
     <string name="speed_accuracy_value">±%1$s</string>
     <string name="speed_unit_title">单位</string>
 
-    <string name="speed_reference">水平速度由接收机按多普勒频移直接测得，不是两次位置相减。最高、平均从打开这一页或上次「清零」起算；平均按时间加权，停下的时间计入，信号中断的那段不计。垂直速度取气压高度最近 4\u00A0秒的变化率，约晚 2\u00A0秒。满刻度随最高速度自动放大。</string>
-
     <!-- 底部按钮 -->
     <string name="speed_reset">清零</string>
 
     <!-- 说明卡 -->
-    <string name="speed_info_what">移动速度。水平速度来自卫星定位（GNSS），垂直速度来自气压的变化。水平速度需要精确位置权限，垂直速度要有气压计。</string>
-    <string name="speed_info_range">水平 0–500\u00A0km/h（满刻度随最高速度自动放大）；垂直约 ±10\u00A0m/s。</string>
-    <string name="speed_info_error">水平速度信号好时约 ±0.5\u00A0km/h。「精度」是系统给的估计，读数低于它时不一定在动。垂直速度约 ±0.1\u00A0m/s。</string>
-    <string name="speed_info_failure">低速步行时抖动大，静止时也会在 0–2\u00A0km/h 之间漂移。隧道、地下、高楼之间没有卫星信号时读数为「—」。信号差时的跳变会被记进最高。车里关窗开空调、开关车门时垂直速度会跳。</string>
+    <string name="speed_info_what">显示移动速度和垂直升降速\u2060度。</string>
+    <string name="speed_info_principle">移动速度由卫星信号的多普勒频移测得，信号良好时误差约 0.5\u00A0km/h。垂直速度由气压的变化计算，约滞后 2\u00A0秒。</string>
+    <string name="speed_info_usage">在室外使用，需要精确位置权限。静止或步行时读数会小幅波动，隧道和地下没有读数。点击「清零」重新统计最高和平均速\u2060度。</string>
 </resources>

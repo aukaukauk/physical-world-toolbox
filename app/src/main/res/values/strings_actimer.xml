@@ -2,8 +2,6 @@
 <!-- AcousticTimerRoute 的文案。资源名用 actimer_ 前缀。麦克风出错、没有信号这几条别的用麦克风的工具页也用。 -->
 <resources>
     <string name="actimer_show_info">查看说明卡</string>
-    <string name="actimer_info_title">说明卡</string>
-    <string name="actimer_close_info">关闭说明卡</string>
     <string name="actimer_rationale">需要麦克风权限，用于检测响声。仅在监听时采集，不录音、不保&#8288;存。</string>
 
     <!-- 麦克风出错：声学秒表和别的用麦克风的工具页共用 -->
@@ -13,7 +11,6 @@
 
     <string name="actimer_unit_seconds">s</string>
     <string name="actimer_reading_description">计时 %1$s&#160;秒</string>
-
 
     <string name="actimer_threshold_value">+%1$d&#160;dB</string>
     <string name="actimer_threshold_caption">触发阈值</string>
@@ -29,8 +26,7 @@
     <string name="actimer_clear">清空</string>
     <string name="actimer_clear_action">清空历史</string>
 
-    <string name="actimer_info_what">两次响声之间隔了多久：第一声开始计时，第二声停止。比如拍手到回声、发令到撞线、东西落地的两次撞击。</string>
-    <string name="actimer_info_range">20&#160;ms 到 10&#160;分钟。两声相隔不到 20&#160;ms 时当作同一声。</string>
-    <string name="actimer_info_error">时间按麦克风的采样数算（48&#160;kHz，一个采样约 0.02&#160;ms），不受系统调度影响；响声起点的判断约 ±0.5&#160;ms。声音在空气里每米要走约 2.9&#160;ms，两个声源离手机远近不同时会多出这段差。手机采样时钟的偏差一般在万分之一以内。</string>
-    <string name="actimer_info_failure">环境声忽大忽小、阈值太低时会被杂音触发；响声比环境声高不过阈值时不触发；第一声的余音很长（空旷的大厅）时，紧跟着的第二声可能分不出来。退到后台或麦克风被占用时，正在走的那次作废。</string>
+    <string name="actimer_info_what">用两次响声计时：第一声开始，第二声停&#8288;止。</string>
+    <string name="actimer_info_principle">麦克风持续监听，响度超过阈值即判定为一次响声。时间按录音的采样点计算，不受系统延迟影响。声音传播 1&#160;米约需 2.9&#160;ms，两个声源与手机的距离应尽量相&#8288;同。</string>
+    <string name="actimer_info_usage">点击「开始监听」，再依次发出两次响声，如击掌、物体落地。环境嘈杂时调高「触发阈值」，避免误触&#8288;发。</string>
 </resources>

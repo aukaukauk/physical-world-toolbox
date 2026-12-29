@@ -14,26 +14,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 说明卡的一行：左边是项目名，右边是内容。 */
+/** 说明卡里带小标题的一段。 */
 @Immutable
-data class InfoSheetRow(val label: String, val text: String)
+data class InfoSection(val label: String, val text: String)
 
 /**
- * 说明卡：从底部升起的深色卡片，离屏幕边缘 12 dp，圆角 32。
- * 一般四行，小标题由调用方给（[InfoSheetRow.label]），所以测量类和发出类都能用：
- * - 测量类：能测什么 / 范围 / 误差 / 何时失灵；
- * - 发出类（v2 稿的颜色发生器）：能做什么 / 范围 / 注意 / 何时失灵。
- * 这六个小标题在 `strings_ui.xml` 里有现成的（`ui_info_*`），新页面直接用；行数也不限于四行。
- * 项目名和关闭按钮用所属分类色 [accentColor]（七个分类色在 inkFill 底上对比度都 ≥ 4.5:1）。
+ * 说明卡：从底部升起的深色卡片，只讲三件事，加起来一百来字：
+ * 1. [what] 这个工具是什么，一两句，不写小标题，直接接在标题下面；
+ * 2. [principle] 用了什么、大致怎么实现的。会让人误信读数的误差也在这里带一句；
+ * 3. [usage] 怎么用。会让人用不成的条件（权限、系统版本、环境）也写在这里。
  *
- * 升起、拖动、关闭和滚动都由 [ToolSheet] 处理。
+ * 量程、分辨率、算法参数不进说明卡。只有别处查不到的操作（触摸板手势之类）才另加一段 [more]。
+ *
+ * @param title 工具的名称，和页面标题一致。
+ * @param principle 没有原理可讲的工具（大字板）传 null，不写这一段。
  */
 @Composable
 fun InfoSheet(
@@ -41,17 +44,60 @@ fun InfoSheet(
     onDismiss: () -> Unit,
     accentColor: Color,
     title: String,
-    closeContentDescription: String,
-    rows: List<InfoSheetRow>,
+    what: String,
+    principle: String?,
+    usage: String,
     modifier: Modifier = Modifier,
+    more: List<InfoSection> = emptyList(),
 ) {
-    ToolSheet(visible, onDismiss, accentColor, title, closeContentDescription, modifier) {
-        InfoSheetRows(accentColor, rows)
+    ToolSheet(visible, onDismiss, accentColor, title, stringResource(R.string.ui_info_close), modifier) {
+        val body = ToolboxTheme.typography.body
+        val ink = ToolboxTheme.colors.onInk
+        Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(text = what, style = body, color = ink)
+            if (principle != null) InfoSectionText(accentColor, stringResource(R.string.ui_info_principle), principle)
+            InfoSectionText(accentColor, stringResource(R.string.ui_info_usage), usage)
+            more.forEach { InfoSectionText(accentColor, it.label, it.text) }
+        }
     }
 }
 
 @Composable
-private fun InfoSheetRows(accentColor: Color, rows: List<InfoSheetRow>) {
+private fun InfoSectionText(accentColor: Color, label: String, text: String) {
+    val typography = ToolboxTheme.typography
+    Column(
+        modifier = Modifier.semantics(mergeDescendants = true) { },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(text = label, style = typography.body.copy(fontWeight = typography.sheetTitle.fontWeight), color = accentColor)
+        Text(text = text, style = typography.body, color = ToolboxTheme.colors.onInk)
+    }
+}
+
+/** 参数卡的一行：左边是项目名，右边是内容。 */
+@Immutable
+data class FactRow(val label: String, val text: String)
+
+/**
+ * 参数卡：外框和 [InfoSheet] 一样，里面是一行一项的参数（型号、厂商、量程……），用在数据源的详情页。
+ * 项目名用所属分类色 [accentColor]（七个分类色在 inkFill 底上对比度都 ≥ 4.5:1）。
+ */
+@Composable
+fun FactSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    accentColor: Color,
+    title: String,
+    rows: List<FactRow>,
+    modifier: Modifier = Modifier,
+) {
+    ToolSheet(visible, onDismiss, accentColor, title, stringResource(R.string.ui_info_close), modifier) {
+        FactRows(accentColor, rows)
+    }
+}
+
+@Composable
+private fun FactRows(accentColor: Color, rows: List<FactRow>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     BoxWithConstraints {
@@ -97,7 +143,7 @@ private fun InfoSheetRows(accentColor: Color, rows: List<InfoSheetRow>) {
     }
 }
 
-@Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "说明卡", widthDp = 390, heightDp = 812, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Preview(name = "说明卡 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun InfoSheetPreview() {
@@ -106,13 +152,27 @@ private fun InfoSheetPreview() {
             visible = true,
             onDismiss = {},
             accentColor = ToolboxTheme.categories.sound.container,
-            title = "说明卡",
-            closeContentDescription = "关闭说明卡",
+            title = stringResource(R.string.tool_sound_level),
+            what = stringResource(R.string.sound_info_what),
+            principle = stringResource(R.string.sound_info_principle),
+            usage = stringResource(R.string.sound_info_usage),
+        )
+    }
+}
+
+@Preview(name = "参数卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Composable
+private fun FactSheetPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        FactSheet(
+            visible = true,
+            onDismiss = {},
+            accentColor = ToolboxTheme.categories.motion.container,
+            title = "加速度计",
             rows = listOf(
-                InfoSheetRow("能测什么", "麦克风收到的声音强度，以及各频段的分布。"),
-                InfoSheetRow("范围", "约 30–90 dB，频率 20 Hz–24 kHz（48 kHz 采样）。"),
-                InfoSheetRow("误差", "未校准时只是相对值，不同手机之间不能比较。"),
-                InfoSheetRow("何时失灵", "声音太大时麦克风会削波；手指挡住麦克风孔；系统降噪开启时。"),
+                FactRow("型号", "LSM6DSO"),
+                FactRow("量程", "78.4 m/s²"),
+                FactRow("上报方式", "连续上报"),
             ),
         )
     }

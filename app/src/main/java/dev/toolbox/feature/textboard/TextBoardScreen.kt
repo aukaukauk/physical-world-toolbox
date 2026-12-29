@@ -83,7 +83,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.PasteClearButton
@@ -276,14 +275,10 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
             visible = showInfo,
             onDismiss = { showInfo = false },
             accentColor = category.container,
-            title = stringResource(R.string.textboard_info_title),
-            closeContentDescription = stringResource(R.string.textboard_close_info),
-            rows = listOf(
-                InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.textboard_info_does)),
-                InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.textboard_info_range)),
-                InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.textboard_info_caution)),
-                InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.textboard_info_failure)),
-            ),
+            title = stringResource(R.string.tool_text_board),
+            what = stringResource(R.string.textboard_info_what),
+            principle = null,
+            usage = stringResource(R.string.textboard_info_usage),
         )
     }
 }

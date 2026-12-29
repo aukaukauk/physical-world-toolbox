@@ -39,7 +39,6 @@ import dev.toolbox.feature.blescan.link.valueView
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.StepperRow
@@ -294,12 +293,3 @@ private fun Editor(initial: SimCharacteristic, canDelete: Boolean, onSave: (SimC
 
 /** 输入框里的写法：标准短号不带「0x」。 */
 private fun uuidInput(uuid: UUID): String = shortId(uuid).removePrefix("0x")
-
-/** 说明卡：「模拟」这一档。 */
-@Composable
-internal fun simInfo(): List<InfoSheetRow> = listOf(
-    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blesim_info_what)),
-    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.blesim_info_usage)),
-    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.blesim_info_copy)),
-    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blesim_info_limit)),
-)
