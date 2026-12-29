@@ -52,6 +52,22 @@ data class ScopeUiState(
 class ScopeFreeze(val capture: ScopeCapture, val frame: ScopeFrame)
 
 /**
+ * 点「锁定」时留下什么；没有波形、还没有采样时为 null。[resumed] 是上一次锁定留下的，[capture] 拷一份现在的采样。
+ *
+ * 点了「继续」以后，新的波形和读数来之前屏幕上还是上一次锁定的（[ScopeStateReducer]），这时马上又锁定：
+ * - 波形还是上次的：原样锁回去，采样、波形、读数还是同一段声音。
+ * - 波形是新的、读数还是上次的：读数从现在的采样里算，不把两段声音放在一起。
+ */
+internal fun freezeOf(shown: ScopeUiState, resumed: ScopeFreeze?, capture: () -> ScopeCapture?): ScopeFreeze? {
+    val trace = shown.trace ?: return null
+    if (resumed != null && trace === resumed.frame.trace) return resumed
+    val samples = capture() ?: return null
+    val outdated = resumed != null && shown.measurements === resumed.frame.measurements
+    val measurements = if (outdated) ScopeAnalyzer.render(samples, shown.timebase)?.measurements else shown.measurements
+    return ScopeFreeze(samples, ScopeFrame(trace, shown.triggered, shown.scale, shown.timebase, measurements, false))
+}
+
+/**
  * 示波器。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）找一次触发点、取一段波形
  * （[ScopeAnalyzer]）。分析和拼界面状态都在麦克风收帧的那一条上做（[MicrophoneSource.frameDispatcher]），不占主线程。
  *
@@ -70,6 +86,9 @@ class ScopeViewModel(
     /** 当前这次订阅的分析器，冻结时从它拷采样。 */
     @Volatile
     private var analyzer: ScopeAnalyzer? = null
+
+    /** 上一次锁定留下的，刚继续就又锁定时要用（[freezeOf]）。只在主线程上读写。 */
+    private var resumed: ScopeFreeze? = null
 
     /** 权限到位后由页面置 true，此时才订阅麦克风。 */
     fun setActive(value: Boolean) {
@@ -94,15 +113,14 @@ class ScopeViewModel(
 
     /** 冻结 / 继续。没有波形时不能冻结。 */
     fun toggleFreeze() {
-        if (freeze.value != null) {
+        val frozen = freeze.value
+        if (frozen != null) {
+            resumed = frozen
             freeze.value = null
             return
         }
-        val shown = state.value
-        val trace = shown.trace ?: return
-        val capture = analyzer?.capture() ?: return
-        val frame = ScopeFrame(trace, shown.triggered, shown.scale, shown.timebase, shown.measurements, false)
-        freeze.value = ScopeFreeze(capture, frame)
+        freeze.value = freezeOf(state.value, resumed) { analyzer?.capture() } ?: return
+        resumed = null
     }
 
     private val listening = combine(active, freeze) { on, frozen -> on && frozen == null }.distinctUntilChanged()
@@ -145,7 +163,7 @@ class ScopeViewModel(
 internal class ScopeStateReducer {
     private var staleFrame: ScopeFrame? = null
 
-    /** 冻结的那一帧，继续以后留到新的来为止。 */
+    /** 冻结的那一帧，继续以后留到新的来为止：新波形先到，之后只剩读数（trace 为 null）。 */
     private var held: ScopeFrame? = null
 
     fun reduce(frame: ScopeFrame?, status: MicStatus, timebase: Timebase, freeze: ScopeFreeze?): ScopeUiState {
@@ -170,13 +188,10 @@ internal class ScopeStateReducer {
             return ScopeUiState(timebase = timebase, failure = failure)
         }
         val fresh = frame?.takeUnless { it === staleFrame }
-        val settled = fresh != null && (fresh.noSignal || fresh.measurements != null)
-        if (settled || held?.timebase != timebase) held = null
-        val before = held
-        if (fresh == null || (before != null && fresh.trace == null)) {
-            if (before == null) return ScopeUiState(timebase = timebase)
-            return ScopeUiState(timebase, before.trace, before.triggered, before.scale, before.measurements)
-        }
+        val before = held?.takeIf { it.timebase == timebase }?.let { remaining(it, fresh) }
+        held = before
+        if (before?.trace != null) return ScopeUiState(timebase, before.trace, before.triggered, before.scale, before.measurements)
+        if (fresh == null) return ScopeUiState(timebase = timebase)
         val current = fresh.timebase == timebase
         return ScopeUiState(
             timebase = timebase,
@@ -186,5 +201,12 @@ internal class ScopeStateReducer {
             measurements = fresh.measurements ?: before?.measurements,
             noSignal = fresh.noSignal,
         )
+    }
+
+    /** 收到 [fresh] 以后 [frozen] 里还要接着显示的。新波形来过一次，旧波形就不再出现；读数也来了、没有信号、波形又断了，就都不留。 */
+    private fun remaining(frozen: ScopeFrame, fresh: ScopeFrame?): ScopeFrame? = when {
+        fresh != null && (fresh.noSignal || fresh.measurements != null) -> null
+        fresh?.trace != null -> frozen.copy(trace = null)
+        else -> frozen.takeIf { it.trace != null }
     }
 }

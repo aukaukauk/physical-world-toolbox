@@ -9,6 +9,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
 
 class ScopeStateReducerTest {
 
@@ -96,6 +98,55 @@ class ScopeStateReducerTest {
         assertSame(measured, s.measurements)
         // 接上以后冻结的那一帧就不再出现
         assertNull(r.reduce(null, running, Timebase.MS_5, null).trace)
+    }
+
+    @Test
+    fun `once a new waveform came the frozen one never shows again`() {
+        val r = resumed()
+        val next = ScopeTrace(FloatArray(4) { -0.2f }, FloatArray(4) { 0.2f })
+        val drawn = r.reduce(ScopeFrame(next, true, 0.2f, Timebase.MS_5, null, false), running, Timebase.MS_5, null)
+        assertSame(next, drawn.trace)
+        assertSame(readings, drawn.measurements)
+        // 读数还没攒够，声音先断了一下
+        val gap = r.reduce(ScopeFrame(null, false, 0.2f, Timebase.MS_5, null, false), running, Timebase.MS_5, null)
+        assertNull(gap.trace)
+        assertNull(gap.measurements)
+        assertNull(r.reduce(ScopeFrame(next, true, 0.2f, Timebase.MS_5, null, false), running, Timebase.MS_5, null).measurements)
+    }
+
+    private fun tone(hz: Double): ScopeCapture {
+        val rate = 48_000
+        return ScopeCapture(FloatArray((ScopeMath.BUFFER_SECONDS * rate).toInt()) { (0.5 * sin(2 * PI * hz * it / rate)).toFloat() }, rate)
+    }
+
+    @Test
+    fun `holding again before anything new came brings the same hold back`() {
+        val first = ScopeFreeze(tone(440.0), frame)
+        val shown = ScopeUiState(Timebase.MS_5, trace, true, 0.1f, readings)
+        assertSame(first, freezeOf(shown, first) { error("不该再拷采样") })
+    }
+
+    @Test
+    fun `holding a new waveform measures it instead of keeping the old readings`() {
+        val first = ScopeFreeze(tone(440.0), frame)
+        val next = ScopeTrace(FloatArray(4) { -0.5f }, FloatArray(4) { 0.5f })
+        val samples = tone(1000.0)
+        val again = freezeOf(ScopeUiState(Timebase.MS_5, next, true, 0.2f, readings), first) { samples }!!
+        assertSame(samples, again.capture)
+        assertSame(next, again.frame.trace)
+        val computed = again.frame.measurements!!
+        assertEquals(1000.0, computed.frequencyHz!!, 5.0)
+        assertEquals(1.0f, computed.peakToPeak, 0.01f)
+        // 读数已经是新的，就用屏幕上的
+        val measured = readings.copy(frequencyHz = 880.0)
+        assertSame(measured, freezeOf(ScopeUiState(Timebase.MS_5, next, true, 0.2f, measured), first) { samples }!!.frame.measurements)
+        assertSame(readings, freezeOf(ScopeUiState(Timebase.MS_5, next, true, 0.2f, readings), null) { samples }!!.frame.measurements)
+    }
+
+    @Test
+    fun `there is nothing to hold without a waveform or samples`() {
+        assertNull(freezeOf(ScopeUiState(), null) { tone(440.0) })
+        assertNull(freezeOf(ScopeUiState(Timebase.MS_5, trace, true, 0.1f, readings), null) { null })
     }
 
     @Test
