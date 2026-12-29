@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.source.HISTORY_CAPACITY
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
@@ -346,6 +347,13 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
     WideFrame(chart.wide, { chart.wide = false }, title, controls = { SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp)) }) {
         val missing = stringResource(R.string.value_missing)
         val number by rememberUpdatedState(look.number)
+        // 线每帧跟着读数走，末端的数和竖着时的小卡一样放慢；按住看某一刻时当场就换
+        val held by rememberStructure(chart) { chart.hold.active }
+        val values = look.names.indices.map { line ->
+            rememberPacedText(if (held) DigitPace.DIRECT else DigitPace.CALM) {
+                (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing
+            }
+        }
         ReadingChart(
             data = chart.buffer,
             lines = look.lines,
@@ -357,9 +365,7 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
                 .fillMaxHeight(),
             unit = look.unit,
             hold = chart.hold,
-            ends = remember(look.names, chart, missing) {
-                ChartEnds(look.names) { line -> (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing }
-            },
+            ends = remember(look.names, values) { ChartEnds(look.names) { line -> values[line]() } },
         )
     }
 }
