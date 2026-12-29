@@ -180,7 +180,8 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
                     layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this, layers.barAlpha(layer))
                 }
             }
-            val dim = layers.dimBeside(layer)
+            // 卡片不在了、底色淡掉时，透出来的那一页自己已经压暗了，不再压一遍
+            val dim = layers.dimBeside(layer) * if (card == null) opacity else 1f
             if (dim > 0f) drawRect(PageMotion.Veil, size = frame.size, alpha = dim)
         }
     }

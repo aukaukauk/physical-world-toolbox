@@ -151,7 +151,7 @@ class PageLayersTest {
         assertTrue(layers.barAlpha(layers.find("sound")!!) > 0.9f)
     }
 
-    /** 两下返回挤在一帧里：和分开退一样，两页各自收回自己的卡片，框不跳，也没有谁留下来占着画面。 */
+    /** 一页还在收，又从同一页点开另一个：下面那页压暗多少，收着的那页也压暗多少，落回去才接得上。 */
     @Test
     fun `a page closing beside a new one is as dark as the page it lands on`() {
         push("home"); push("light"); play(700); pop()
@@ -170,6 +170,7 @@ class PageLayersTest {
         assertTrue("$last", last > 0.3f)
     }
 
+    /** 两下返回挤在一帧里：和分开退一样，两页各自收回自己的卡片，框不跳，也没有谁留下来占着画面。 */
     @Test
     fun `two backs in one frame leave nothing behind`() {
         for (openFor in listOf(40, 440, 480, 700)) {
