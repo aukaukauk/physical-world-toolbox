@@ -89,6 +89,25 @@ class RecordOriginTest {
         assertEquals(SourceName.Raw("压力 / 温度 50%"), RecordOrigins.sourceName((RecordOrigins.of(meta(null, odd.encode())) as RecordOrigin.Source).key))
     }
 
+    @Test fun toolsRecordedTogetherAreShownAsTools() {
+        val together = meta(null, "MICROPHONE@SOUND_LEVEL,PRESSURE")
+        val origin = RecordOrigins.of(together) as RecordOrigin.Source
+        assertEquals(listOf(ToolId.SOUND_LEVEL, null), origin.tools)
+        assertEquals(Category.SOUND, RecordOrigins.category(origin))
+        val detail = RecordDetails.of(together, now, zone) { true }
+        assertFalse(detail.toolOpenable)
+        assertFalse(detail.sourceOpenable)
+        // 只有数据源的，和以前一样
+        assertTrue((RecordOrigins.of(meta(null, "MICROPHONE,PRESSURE")) as RecordOrigin.Source).tools.isEmpty())
+    }
+
+    @Test fun aToolsRecordKnowsWhichSourceItCameFrom() {
+        // 光线不变就不报：照度计录的，中间也是没变
+        val detail = RecordDetails.of(meta(ToolId.LIGHT_METER, "LIGHT"), now, zone)
+        assertEquals(setOf(DataSourceId.LIGHT.key), detail.onChange)
+        assertEquals(listOf(ToolId.LIGHT_METER), detail.tools)
+    }
+
     @Test fun unparsableOrMissingSourceKeyStaysUnknownWithoutCrashing() {
         for (bad in listOf(null, "", "NOT_A_SOURCE", "s-1-n-0-zz-00", "s-1-x-0-41-42", "s--1-n-0-41-42", "s-1-n-0-414", "s-1-n")) {
             val item = RecordsModel.item(meta(null, bad), now, zone)

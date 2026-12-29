@@ -1,15 +1,18 @@
 package dev.toolbox.feature.records
 
+import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,14 +27,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,25 +46,33 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.BackgroundStart
 import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.feature.altitude.PreferencesReferenceStore
+import dev.toolbox.feature.sound.PreferencesCalibrationStore
+import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PickerItem
 import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.RecordingStatus
+import dev.toolbox.ui.components.SheetButton
+import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.pressable
@@ -70,52 +84,57 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.launch
 
-/** 「新录制」：选几个数据源，切走、锁屏后也接着录。开始后回到记录列表，正在录的在第一行；没能开始时留在这里说明。 */
+/** 「新录制」：选几个工具或传感器，切走、锁屏后也接着录。开始后回到记录列表，正在录的在第一行；没能开始时留在这里说明。 */
 @Composable
 fun NewRecordingRoute(nav: AppNavigator) {
-    val vm = appViewModel { NewRecordingViewModel(it.sources, it.background) }
     val context = LocalContext.current
+    val vm = appViewModel {
+        val app = context.applicationContext
+        val tools = ToolRecordings(
+            it.sources, SoundCalibration(PreferencesCalibrationStore(app)), PreferencesReferenceStore(app), it.options.of(ToolId.LIGHT_METER),
+        )
+        NewRecordingViewModel(it.sources, it.background, tools)
+    }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val mic = rememberPermissionGate(AppPermission.MICROPHONE)
+    val gates = RecordPermissions.associateWith { rememberPermissionGate(it) }
     val notifications = rememberPermissionGate(AppPermission.NOTIFICATIONS)
     var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var interval by rememberSaveable { mutableStateOf(RecordInterval.SECOND) }
     // 秒；null 不限
     var length by rememberSaveable { mutableStateOf<Int?>(null) }
-    // 点过麦克风、没拿到权限：在下面说明，永久拒绝的只能去设置里开
-    var micWanted by rememberSaveable { mutableStateOf(false) }
+    // 点过要这个权限的、没拿到：在卡片里说明，永久拒绝的只能去设置里开
+    var wanted by rememberSaveable { mutableStateOf<AppPermission?>(null) }
     // 正在开始（等通知权限、等文件建好）、开始了正在返回时，再点不算
     var starting by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
     TransitionHaptic(failed, origin = "records.start") { _, now -> if (now) HapticKind.REJECT else null }
-    val micKey = DataSourceId.MICROPHONE.key.encode()
-    val usable = selected.filter { it != micKey || mic.state.isReady }
+    val choices = remember(vm) { vm.groups.flatMap { it.choices } }
+    // 选了以后权限又收回了、定位关了：不算选中，回来了再算
+    val usable = choices.filter { it.id in selected && gates[it.permission]?.state?.isReady != false }.mapTo(LinkedHashSet()) { it.id }
 
-    fun toggle(key: String) {
-        selected = if (key in selected) selected - key else selected + key
-    }
     NewRecordingScreen(
-        sources = vm.choices,
-        selected = usable.toSet(),
+        groups = vm.groups,
+        selected = usable,
         interval = interval,
         lengthSeconds = length,
-        microphone = mic.state.takeIf { micWanted && !it.isReady },
+        denied = gates[wanted]?.state?.takeIf { !it.isReady },
         failed = failed,
-        onToggle = { key ->
-            if (key != micKey || mic.state.isReady) {
-                toggle(key)
+        onToggle = { choice ->
+            val gate = gates[choice.permission]
+            if (gate == null || gate.state.isReady) {
+                selected = if (choice.id in selected) selected - choice.id else selected + choice.id
             } else {
                 scope.launch {
-                    val state = if (mic.state.nextAction == PermissionAction.REQUEST) mic.requestAndAwait() else mic.state
-                    micWanted = true
-                    if (state.isReady && key !in selected) toggle(key)
+                    val state = if (gate.state.nextAction == PermissionAction.REQUEST) gate.requestAndAwait() else gate.state
+                    wanted = gate.permission
+                    if (state.isReady && choice.id !in selected) selected = selected + choice.id
                 }
             }
         },
         onInterval = { interval = it },
         onLength = { length = it },
-        onPermissionAction = mic::performNextAction,
+        onPermissionAction = { gates[wanted]?.performNextAction() },
         onStart = {
             if (!starting) {
                 starting = true
@@ -123,8 +142,7 @@ fun NewRecordingRoute(nav: AppNavigator) {
                 scope.launch {
                     // 通知里有时长和「停止」；不给也照样录
                     if (notifications.state.nextAction == PermissionAction.REQUEST) notifications.requestAndAwait()
-                    val keys = vm.choices.map { it.key }.filterTo(HashSet()) { it.encode() in usable }
-                    failed = vm.start(keys, interval, length, context::getString) == BackgroundStart.FAILED
+                    failed = vm.start(usable, interval, length, context::getString) == BackgroundStart.FAILED
                     // 刚点完就锁屏、切走的，等回到前台再退
                     if (failed) starting = false else lifecycle.withResumed { nav.back() }
                 }
@@ -135,30 +153,39 @@ fun NewRecordingRoute(nav: AppNavigator) {
     )
 }
 
+/** 能录的几项一共要用到哪些权限。 */
+private val RecordPermissions =
+    listOf(AppPermission.MICROPHONE, AppPermission.LOCATION_PRECISE, AppPermission.ACTIVITY_RECOGNITION, AppPermission.NEARBY_DEVICES)
+
 /**
- * @param microphone 想录麦克风但没有权限时的状态；不用提示时为 null。
+ * 每个分类一个方块，点开选里面的工具，选中的名字写在方块上。
+ *
+ * @param selected 选中的 [RecordChoice.id]。
+ * @param denied 刚点的那一项要的权限没给：在卡片里说明；不用提示时为 null。
  * @param failed 刚才没能开始（建不了文件）：按钮上面写明，点关闭或再开始一次时收起。
+ * @param initialGroup 一打开就展开第几个方块，预览用。
  */
 @Composable
 fun NewRecordingScreen(
-    sources: List<RecordableSource>,
+    groups: List<RecordGroup>,
     selected: Set<String>,
     interval: RecordInterval,
     lengthSeconds: Int?,
-    microphone: PermissionUiState?,
+    denied: PermissionUiState?,
     failed: Boolean,
-    onToggle: (String) -> Unit,
+    onToggle: (RecordChoice) -> Unit,
     onInterval: (RecordInterval) -> Unit,
     onLength: (Int?) -> Unit,
     onPermissionAction: () -> Unit,
     onStart: () -> Unit,
     onDismissFailure: () -> Unit,
     onBack: () -> Unit,
+    initialGroup: Int? = null,
 ) {
-    val motion = ToolboxTheme.motion
     val accent = Category.DEVICE.color.container
-    // 点开的是第几张卡，没点开时为 null
+    // 点开的是第几张卡、第几个方块，没点开时为 null
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    var open by rememberSaveable { mutableStateOf(initialGroup) }
     val every = PickerItem(
         label = stringResource(R.string.records_interval),
         labels = RecordInterval.entries.map { stringResource(it.label) },
@@ -195,28 +222,16 @@ fun NewRecordingScreen(
             }
         },
         overlay = {
+            GroupSheet(open?.let(groups::getOrNull), selected, denied, onToggle, onPermissionAction, onDismiss = { open = null })
             PickerSheet(every.takeIf { picking == 0 }, onDismiss = { picking = null }, accentColor = accent)
             WheelSheet(length.takeIf { picking == 1 }, onDismiss = { picking = null }, accentColor = accent)
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            sources.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                    pair.forEach { source ->
-                        val key = source.key.encode()
-                        SourceCell(source, key in selected, { onToggle(key) }, Modifier.weight(1f))
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            AnimatedVisibility(microphone != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                if (microphone != null) {
-                    PermissionPrompt(
-                        state = microphone,
-                        rationale = stringResource(R.string.records_microphone_rationale),
-                        onAction = onPermissionAction,
-                        containerColor = Category.SOUND.color.container,
-                    )
+            // 传感器自己占一行；分类是单数时最后一个也占满一行
+            groups.withIndex().partition { it.value.category != null }.let { (tools, sensors) -> tools.chunked(2) + sensors.map(::listOf) }.forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                    row.forEach { (i, group) -> GroupTile(group, selected, { open = i }, Modifier.weight(1f).fillMaxHeight()) }
                 }
             }
         }
@@ -227,66 +242,152 @@ fun NewRecordingScreen(
 /** 从「不限」点开录制时长时，滚轮先停在一小时。 */
 private const val INITIAL_LENGTH_SECONDS = 3_600
 
-/** 一个数据源：圆底图标和名字，选中的有深色描边。 */
+private val RecordGroup.title: Int @StringRes get() = category?.title ?: R.string.records_sensors
+
+private val RecordGroup.color: Color
+    @Composable get() = category?.color?.container ?: ToolboxTheme.colors.card
+
+/** 一个分类：名字和图标，下面是选中的几个。全选了写「全部」，写不下的省略，点开看得到。 */
 @Composable
-private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun GroupTile(group: RecordGroup, selected: Set<String>, onClick: () -> Unit, modifier: Modifier) {
     val colors = ToolboxTheme.colors
-    val outline by animateColorAsState(
-        if (on) colors.inkFill else colors.inkFill.copy(alpha = 0f), ToolboxTheme.motion.controlColor(), label = "source-picked",
-    )
-    Row(
+    val title = stringResource(group.title)
+    val picked = group.choices.filter { it.id in selected }
+    val names = picked.map { stringResource(it.title) }
+    val shown = if (picked.size > 1 && picked.size == group.choices.size) stringResource(R.string.records_picked_all) else RecordDetails.keepWordsTogether(names.joinToString("、").replace(' ', '\u00A0'))
+    val spoken = if (names.isEmpty()) title else stringResource(R.string.records_group_description, title, names.joinToString("、"))
+    Column(
         modifier = modifier
             .pressable(onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                role = Role.Checkbox
-                toggleableState = ToggleableState(on)
+            .clearAndSetSemantics {
+                role = Role.Button
+                contentDescription = spoken
             }
-            .background(colors.card, ToolboxTheme.shapes.card)
-            // 没选中时描边是全透明的，不挂它，每一格少画一张蒙版（同记录列表的行）
-            .then(if (outline.alpha > 0f) Modifier.border(2.5.dp, outline, ToolboxTheme.shapes.card) else Modifier)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(group.color, ToolboxTheme.shapes.card)
+            // 放得下两行名字：选多了也不长高，下面的不跟着挪
+            .heightIn(min = 101.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .background(source.category.color.container, ToolboxTheme.shapes.pill),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(source.icon.icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = ToolboxTheme.typography.tileTitle.headingLineBreak(), color = colors.ink)
+            Icon(group.category?.icon ?: SourceIcons.Sensor, contentDescription = null, tint = colors.ink, modifier = Modifier.size(28.dp))
         }
-        Text(stringResource(source.title), style = ToolboxTheme.typography.segment.headingLineBreak(), color = colors.ink)
+        Text(shown, style = ToolboxTheme.typography.secondaryButton, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** 点开一个方块：里面的每一项一个按钮，点一下选上，再点去掉。 */
+@Composable
+private fun BoxScope.GroupSheet(
+    group: RecordGroup?,
+    selected: Set<String>,
+    denied: PermissionUiState?,
+    onToggle: (RecordChoice) -> Unit,
+    onPermissionAction: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val motion = ToolboxTheme.motion
+    // 收起的动画里内容还在
+    var last by remember { mutableStateOf(group) }
+    if (group != null) last = group
+    val shown = last ?: return
+    val accent = (shown.category ?: Category.DEVICE).color.container
+    ToolSheet(group != null, onDismiss, accent, stringResource(shown.title), stringResource(R.string.ui_close)) {
+        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            shown.choices.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                    pair.forEach { choice ->
+                        val on = choice.id in selected
+                        SheetButton(
+                            stringResource(choice.title), { onToggle(choice) }, accent, primary = on,
+                            modifier = Modifier.weight(1f).semantics {
+                                role = Role.Checkbox
+                                toggleableState = ToggleableState(on)
+                            },
+                        )
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        val prompt = denied?.takeIf { d -> shown.choices.any { it.permission == d.permission } }
+        AnimatedVisibility(prompt != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            if (prompt != null) PermissionPrompt(prompt, rationale(prompt.permission), onPermissionAction, containerColor = accent)
+        }
+    }
+}
+
+@Composable
+private fun rationale(permission: AppPermission): String = stringResource(
+    when (permission) {
+        AppPermission.LOCATION_PRECISE -> R.string.records_location_rationale
+        AppPermission.ACTIVITY_RECOGNITION -> R.string.records_activity_rationale
+        AppPermission.NEARBY_DEVICES ->
+            if (nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) R.string.records_nearby_rationale_location else R.string.records_nearby_rationale
+        else -> R.string.records_microphone_rationale
+    },
+)
 
 // ── 预览 ──
 
 @Composable
-private fun NewPreview(selected: Set<SourceKey>, microphone: PermissionUiState? = null, failed: Boolean = false) = ToolboxTheme(reducedMotion = true) {
-    val ids = listOf(
-        DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.LIGHT,
-        DataSourceId.PRESSURE, DataSourceId.MICROPHONE, DataSourceId.CELLULAR, DataSourceId.WIFI,
+private fun NewPreview(
+    vararg tools: ToolId,
+    denied: PermissionUiState? = null,
+    failed: Boolean = false,
+    open: Int? = null,
+) = ToolboxTheme(reducedMotion = true) {
+    val all = listOf(
+        ToolId.LIGHT_METER, ToolId.COLOR_TEMPERATURE, ToolId.LASER_DISTANCE, ToolId.SOUND_LEVEL, ToolId.SPECTRUM,
+        ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER, ToolId.LEVEL, ToolId.GYRO_ANGLE,
+        ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.GPS, ToolId.SPEEDOMETER, ToolId.SKY_VIEW,
+        ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN, ToolId.BATTERY,
     )
+    val sensors = listOf(
+        DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
+        DataSourceId.LIGHT, DataSourceId.MICROPHONE,
+    )
+    val groups = all.groupBy { ToolCatalog[it].category }.map { (c, ids) -> RecordGroup(c, ids.map(RecordChoice::of)) } +
+        RecordGroup(null, sensors.map { RecordChoice.of(it.key, it.shortTitle) })
     NewRecordingScreen(
-        ids.map { RecordableSource(it.key, it.shortTitle, it) }, selected.map { it.encode() }.toSet(), RecordInterval.SECOND, null,
-        microphone, failed, {}, {}, {}, {}, {}, {}, {},
+        groups, tools.map { RecordChoice.of(it).id }.toSet(), RecordInterval.SECOND, null, denied, failed,
+        {}, {}, {}, {}, {}, {}, {}, initialGroup = open,
     )
 }
 
-@Preview(name = "新录制", widthDp = 390, heightDp = 844)
+@Preview(name = "新录制", widthDp = 390, heightDp = 812)
 @Composable
-private fun NewRecordingPreview() = NewPreview(setOf(DataSourceId.LIGHT.key, DataSourceId.PRESSURE.key))
+private fun NewRecordingPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.ALTITUDE_PRESSURE, ToolId.BATTERY)
 
-@Preview(name = "新录制 · 没有麦克风权限", widthDp = 390, heightDp = 1000)
+@Preview(name = "新录制 · 刚打开", widthDp = 390, heightDp = 812)
 @Composable
-private fun NewRecordingDeniedPreview() = NewPreview(emptySet(), PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.PermanentlyDenied))
+private fun NewRecordingEmptyPreview() = NewPreview()
 
-@Preview(name = "新录制 · 没能开始", widthDp = 390, heightDp = 844)
+@Preview(name = "新录制 · 选了很多", widthDp = 390, heightDp = 812)
 @Composable
-private fun NewRecordingFailedPreview() = NewPreview(setOf(DataSourceId.LIGHT.key, DataSourceId.PRESSURE.key), failed = true)
+private fun NewRecordingManyPreview() = NewPreview(
+    ToolId.LIGHT_METER, ToolId.COLOR_TEMPERATURE, ToolId.LASER_DISTANCE, ToolId.SPECTRUM, ToolId.G_METER, ToolId.ATTITUDE,
+    ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER, ToolId.LEVEL, ToolId.GPS, ToolId.SPEEDOMETER, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN,
+)
+
+@Preview(name = "新录制 · 点开定位", widthDp = 390, heightDp = 812)
+@Composable
+private fun NewRecordingOpenPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.ALTITUDE_PRESSURE, open = 3)
+
+@Preview(name = "新录制 · 点开传感器", widthDp = 390, heightDp = 812)
+@Composable
+private fun NewRecordingSensorsPreview() = NewPreview(open = 6)
+
+@Preview(name = "新录制 · 没有定位权限", widthDp = 390, heightDp = 812)
+@Composable
+private fun NewRecordingDeniedPreview() =
+    NewPreview(denied = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Denied), open = 3)
+
+@Preview(name = "新录制 · 没能开始", widthDp = 390, heightDp = 812)
+@Composable
+private fun NewRecordingFailedPreview() = NewPreview(ToolId.SOUND_LEVEL, failed = true)
 
 @Preview(name = "新录制 · 窄屏大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable
-private fun NewRecordingLargeFontPreview() = NewPreview(setOf(DataSourceId.LIGHT.key))
+private fun NewRecordingLargeFontPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.VIBRATION_SPECTRUM, ToolId.ATTITUDE, ToolId.GYRO_ANGLE)
