@@ -195,7 +195,7 @@ fun SecondaryActionButton(
 
 /**
  * 工具页底部的操作行：左边主操作撑满剩余宽度，右边次要操作按内容宽度，间距 10。
- * [equal] 为 true 时两个一样宽（二选一，分不出主次）。次要操作最多占整行的 [secondaryMaxFraction]；大字体下文字换行，两个按钮一起长高、保持等高。
+ * [columns] 不为 null 时整行平分成这么多列，次要操作占最右边一列（几个选项分不出主次；主操作那边可以再放一个本组件）。次要操作最多占整行的 [secondaryMaxFraction]；大字体下文字换行，两个按钮一起长高、保持等高。
  *
  * 次要操作的文字变长变短、次要操作出现或消失时，它占的宽度用弹簧过渡（[SmoothPx]）：主按钮平滑地变窄变宽，
  * 次要按钮按新的宽度排好、从右边滑到位（出现时从右边滑进来），过渡中文字不跟着宽度一帧帧重新折行。
@@ -208,7 +208,7 @@ fun ToolActionRow(
     secondary: (@Composable () -> Unit)? = null,
     spacing: Dp = ToolboxDimens.GridGap,
     secondaryMaxFraction: Float = 0.45f,
-    equal: Boolean = false,
+    columns: Int? = null,
 ) {
     val taken = rememberSmoothPx()
     Layout(
@@ -221,7 +221,7 @@ fun ToolActionRow(
         val gap = if (s != null) spacing.roundToPx() else 0
         val sWidth = when {
             s == null -> 0
-            equal -> (width - gap) / 2
+            columns != null -> (width - gap * (columns - 1)) / columns
             else -> minOf(s.maxIntrinsicWidth(Constraints.Infinity), (width * secondaryMaxFraction).toInt())
         }
         // 次要操作连同间距占掉的宽度，过渡中是插值；不过渡时就是 sWidth + gap，和以前一样

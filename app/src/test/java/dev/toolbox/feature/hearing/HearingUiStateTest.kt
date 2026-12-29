@@ -12,15 +12,12 @@ import org.junit.Test
 
 class HearingUiStateTest {
 
-    /** 一个能听到 [limitHz] 及以下的人把这只耳朵答完；听不见的题一错一对轮着来。 */
+    /** 一个能听到 [limitHz] 及以下的人把这只耳朵答完，听不见就说不知道。 */
     private fun HearingSession.answerUntilNextEar(limitHz: Int): HearingSession {
         var s = this
         val ear = s.ear
-        var lucky = true
         while (s.testing && s.ear == ear) {
-            val heard = s.probeHz!! <= limitHz
-            if (!heard) lucky = !lucky
-            s = s.answer(heard || lucky)
+            s = s.answer(if (s.probeHz!! <= limitHz) HearingReply.CORRECT else HearingReply.UNSURE)
         }
         return s
     }
@@ -208,7 +205,7 @@ class HearingUiStateTest {
         val ui = HearingUiState(session = s)
         assertNull(ui.shownEar)
         assertSame(s.search, ui.shownSearch)
-        assertSame(s, s.answer(true))
+        assertSame(s, s.answer(HearingReply.CORRECT))
     }
 
     @Test
@@ -243,7 +240,7 @@ class HearingUiStateTest {
         val (first, stop1) = s.onOutput(AudioOutputState.Playing(OutputRoute.WIRED))
         assertFalse(stop1)
         assertEquals(OutputRoute.WIRED, first.testRoute)
-        s = first.answer(true)
+        s = first.answer(HearingReply.CORRECT)
         val (same, stop2) = s.onOutput(AudioOutputState.Playing(OutputRoute.WIRED))
         assertFalse(stop2)
         assertSame(s, same)
@@ -257,7 +254,7 @@ class HearingUiStateTest {
     @Test
     fun `separate ears turn into both ears once the sound turns out to come from the speaker`() {
         // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳同时，从 8 kHz 重新出题
-        val s = HearingSession().start(HearingPlan.SEPARATE, null).answer(true)
+        val s = HearingSession().start(HearingPlan.SEPARATE, null).answer(HearingReply.CORRECT)
         for (route in listOf(OutputRoute.SPEAKER, OutputRoute.EARPIECE)) {
             val (next, stop) = s.onOutput(AudioOutputState.Playing(route))
             assertFalse(stop)
@@ -303,7 +300,7 @@ class HearingUiStateTest {
 
     @Test
     fun `system stops abort the test with the reason`() {
-        val s = HearingSession().start(HearingPlan.SEPARATE, OutputRoute.WIRED).answer(true)
+        val s = HearingSession().start(HearingPlan.SEPARATE, OutputRoute.WIRED).answer(HearingReply.CORRECT)
         for (reason in listOf(StopReason.BECOMING_NOISY, StopReason.FOCUS_LOST, StopReason.OPEN_FAILED, StopReason.STREAM_ERROR)) {
             val (next, stop) = s.onOutput(AudioOutputState.Idle(reason))
             assertFalse(stop)
