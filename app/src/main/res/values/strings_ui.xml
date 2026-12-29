@@ -17,6 +17,15 @@
     <string name="ui_number_edit">直接输入</string>
     <string name="ui_number_entering">正在输入</string>
 
+    <!-- 滚轮：时长的三列，和一位一列时各列的名字（只给读屏念） -->
+    <string name="ui_wheel_hours">时</string>
+    <string name="ui_wheel_minutes">分</string>
+    <string name="ui_wheel_seconds">秒</string>
+    <string name="ui_wheel_hundreds">百位</string>
+    <string name="ui_wheel_tens">十位</string>
+    <string name="ui_wheel_ones">个位</string>
+    <string name="ui_wheel_confirm">确定</string>
+
     <!-- 输入框右边的小图标 -->
     <string name="ui_field_paste">粘贴</string>
     <string name="ui_field_clear">清空</string>

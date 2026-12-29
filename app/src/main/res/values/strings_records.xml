@@ -60,14 +60,17 @@
     <!-- 新录制 -->
     <string name="records_interval">录制频率</string>
     <string name="records_every_reading">全部</string>
+    <string name="records_every_500ms">0.5\u00A0秒</string>
     <string name="records_every_1s">1\u00A0秒</string>
+    <string name="records_every_2s">2\u00A0秒</string>
+    <string name="records_every_5s">5\u00A0秒</string>
     <string name="records_every_10s">10\u00A0秒</string>
-    <string name="records_every_1min">1\u00A0分钟</string>
+    <string name="records_every_30s">30\u00A0秒</string>
+    <string name="records_every_1min">1\u00A0分</string>
+    <string name="records_every_5min">5\u00A0分</string>
+    <string name="records_every_10min">10\u00A0分</string>
     <string name="records_length">录制时长</string>
     <string name="records_for_ever">不限</string>
-    <string name="records_for_10min">10\u00A0分钟</string>
-    <string name="records_for_1h">1\u00A0小时</string>
-    <string name="records_for_8h">8\u00A0小时</string>
     <string name="records_microphone_rationale">需要麦克风权限，用于记录声级。只记录电平，不保存声\u2060音。</string>
 
     <!-- 记录详情页 -->

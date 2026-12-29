@@ -75,21 +75,7 @@ class ShutterMathTest {
         assertEquals(null to SendBlock.NoRanges, planShutter(canon, hasEmitter = true, ranges = emptyList()))
     }
 
-    // ── 档位 ──
-
-    @Test
-    fun `ladders go up and the defaults are on them`() {
-        assertTrue(INTERVAL_LADDER_SECONDS.zipWithNext().all { (a, b) -> a < b })
-        assertEquals(1, INTERVAL_LADDER_SECONDS.first())
-        assertEquals(600, INTERVAL_LADDER_SECONDS.last())
-        val counts = SHOTS_LADDER.filterNotNull()
-        assertTrue(counts.zipWithNext().all { (a, b) -> a < b })
-        assertNull(SHOTS_LADDER.last())
-        assertEquals(SHOTS_LADDER.size - 1, counts.size)
-        assertTrue(counts.all { it < MAX_SHOTS })
-        assertEquals(5, INTERVAL_LADDER_SECONDS[DEFAULT_INTERVAL_INDEX])
-        assertEquals(30, SHOTS_LADDER[DEFAULT_SHOTS_INDEX])
-    }
+    // ── 外圈 ──
 
     @Test
     fun `the ring goes from empty right after a shot to full at the next one`() {
@@ -109,7 +95,7 @@ class ShutterMathTest {
         assertEquals(38, ringStepMillis(300_000, length))
         assertEquals(77, ringStepMillis(600_000, length))
         // 等一次挪得不超过四分之一个像素
-        for (seconds in INTERVAL_LADDER_SECONDS) {
+        for (seconds in INTERVAL_SECONDS) {
             val moved = ringStepMillis(seconds * 1000L, length) * length / (seconds * 1000f)
             assertTrue("$seconds s", moved <= 0.25f)
         }

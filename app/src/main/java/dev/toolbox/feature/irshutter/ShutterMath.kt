@@ -6,16 +6,15 @@ import dev.toolbox.feature.irremote.planSend
 import dev.toolbox.feature.irremote.snapCarrier
 import dev.toolbox.feature.irremote.tickUntil
 
-// ── 间隔拍摄的档位 ──
+// ── 间隔和张数 ──
 
-/** 间隔的档位（秒）。 */
-val INTERVAL_LADDER_SECONDS: List<Int> = listOf(1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600)
+/** 间隔能设多长（秒）：滚轮只有分和秒两列。 */
+val INTERVAL_SECONDS: IntRange = 1..59 * 60 + 59
+const val DEFAULT_INTERVAL_SECONDS = 5
 
-/** 张数的档位；null 是不限（拍到 [MAX_SHOTS] 自动停）。 */
-val SHOTS_LADDER: List<Int?> = listOf(5, 10, 20, 30, 50, 100, 150, 200, 300, 500, 999, null)
-
-val DEFAULT_INTERVAL_INDEX: Int = INTERVAL_LADDER_SECONDS.indexOf(5)
-val DEFAULT_SHOTS_INDEX: Int = SHOTS_LADDER.indexOf(30)
+/** 张数能设多少；不限时是 null（拍到 [MAX_SHOTS] 自动停）。 */
+val SHOT_COUNTS: IntRange = 1..999
+const val DEFAULT_SHOTS = 30
 
 /** 「不限」时最多拍这么多张就停，免得忘了关。 */
 const val MAX_SHOTS = 9_999
