@@ -2,7 +2,7 @@
 <!-- InputTestRoute 的文案。资源名用 inputtest_ 前缀。 -->
 <resources>
     <string name="inputtest_show_info">查看说明卡</string>
-    <string name="inputtest_info_what">测试外接手柄和键盘的按键、摇杆、扳机和震\u2060动。</string>
+    <string name="inputtest_info_what">测试外接手柄和键盘的按键、摇杆、扳机和振\u2060动。</string>
     <string name="inputtest_info_principle">手柄和键盘通过 USB 或蓝牙向系统上报状态。漂移是松手后摇杆偏离中心的距离，圆度误差是摇杆推满一圈时与标准圆的偏\u2060差。</string>
     <string name="inputtest_info_usage">连接设备后依次操作各个按键。测量圆度时，将摇杆推到底并转满一圈。按键对应有误时，查看「全部轴」。</string>
 
@@ -60,7 +60,7 @@
     <string name="inputtest_rest_moved">测量时摇杆被推动，请松开后重\u2060测</string>
     <string name="inputtest_rest_start">测量摇杆漂移</string>
     <string name="inputtest_rest_running">正在测量\u00A0· 请松开摇杆</string>
-    <string name="inputtest_vibrate">震动</string>
+    <string name="inputtest_vibrate">振动</string>
 
     <!-- 扳机和方向键 -->
     <string name="inputtest_triggers_title">扳机和方向键</string>

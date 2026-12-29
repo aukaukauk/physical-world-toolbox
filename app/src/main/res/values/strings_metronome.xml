@@ -19,12 +19,6 @@
         <item>4/4</item>
         <item>6/8</item>
     </string-array>
-    <!-- 顺序对应 BeatOutput -->
-    <string-array name="metronome_outputs">
-        <item>声音</item>
-        <item>振动</item>
-        <item>同时</item>
-    </string-array>
 
     <string name="metronome_caption">BPM · %1$s</string>
     <string name="metronome_slower">减慢 1&#160;BPM</string>

@@ -129,7 +129,7 @@ fun MetronomeScreen(
     val typography = ToolboxTheme.typography
     val tempoNames = stringArrayResource(R.array.metronome_tempo_names)
     val meters = stringArrayResource(R.array.metronome_meters)
-    val outputNames = stringArrayResource(R.array.metronome_outputs)
+    val outputNames = stringArrayResource(R.array.ui_output_kinds)
     val settings = state.settings
     ToolScaffold(
         title = stringResource(R.string.tool_metronome),

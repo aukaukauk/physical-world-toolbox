@@ -19,19 +19,19 @@ import kotlin.math.roundToInt
 /** 页面在哪一步。 */
 enum class FinderStage { PICK, SEEK }
 
-/** 提示从哪里出来。顺序就是「提示方式」里选项的顺序。 */
+/** 提示从哪里出来。顺序就是「提示方式」里选项的顺序，和节拍器一致。 */
 enum class FinderMode(val sound: Boolean, val vibrate: Boolean) {
-    BOTH(true, true),
-    VIBRATION(false, true),
     SOUND(true, false),
+    VIBRATION(false, true),
+    BOTH(true, true),
 }
 
-/** 本机能用的提示方式：没有马达时去掉含振动的，没有扬声器时去掉含声音的；两样都没有时只留「只声音」（选了也不响）。 */
+/** 本机能用的提示方式：没有马达时去掉含振动的，没有扬声器时去掉含声音的；两样都没有时只留「声音」（选了也不响）。 */
 fun availableModes(canVibrate: Boolean, canSound: Boolean): List<FinderMode> =
     FinderMode.entries.filter { (!it.vibrate || canVibrate) && (!it.sound || canSound) }.ifEmpty { listOf(FinderMode.SOUND) }
 
-/** 默认的提示方式：能都用就都用，否则第一个能用的。 */
-fun defaultMode(canVibrate: Boolean, canSound: Boolean): FinderMode = availableModes(canVibrate, canSound).first()
+/** 默认的提示方式：能都用就都用，否则用能用的那一种。 */
+fun defaultMode(canVibrate: Boolean, canSound: Boolean): FinderMode = availableModes(canVibrate, canSound).last()
 
 /**
  * 选设备列表的一行。
