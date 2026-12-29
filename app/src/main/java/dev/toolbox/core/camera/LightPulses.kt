@@ -14,7 +14,7 @@ import kotlin.coroutines.coroutineContext
 data class LightEdge(val atNanos: Long, val on: Boolean, val index: Int = -1)
 
 /**
- * 按单调时钟依次执行一串边沿，「闪光」的频闪和摩斯电码共用。
+ * 按单调时钟依次执行一串边沿，「灯光信号」的频闪和摩斯电码共用。
  *
  * **不漂移**：每个边沿的时刻都是「起点 + 偏移」，不是「上一个边沿 + 间隔」，执行耗时、调度抖动只影响单个边沿，
  * 不会一路累积；跑一小时和跑一秒的误差一样。等待用 [delay]（毫秒精度，向上取整），所以单个边沿最多晚约 1 ms
