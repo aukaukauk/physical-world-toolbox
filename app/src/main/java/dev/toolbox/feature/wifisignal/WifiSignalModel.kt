@@ -225,7 +225,7 @@ fun buildWifiState(
     bandChoice: WifiBand?,
     selectedBssid: String? = null,
     lastDetail: ApDetail? = null,
-    oui: OuiIndex = OuiIndex.EMPTY,
+    oui: OuiIndex? = null,
     sdkInt: Int = Build.VERSION_CODES.R,
 ): WifiSignalUiState {
     if (!present) return WifiSignalUiState(present = false)

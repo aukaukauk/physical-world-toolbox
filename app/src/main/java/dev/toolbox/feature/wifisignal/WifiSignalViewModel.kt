@@ -47,13 +47,13 @@ class WifiSignalViewModel internal constructor(
     present: Boolean,
     readings: Flow<WifiReading>,
     scans: (Flow<Boolean>) -> Flow<WifiScanSnapshot>,
-    private val loadOui: () -> OuiIndex,
+    private val loadOui: () -> OuiIndex?,
     private val io: CoroutineDispatcher,
     compute: CoroutineDispatcher,
     sdkInt: Int,
 ) : ViewModel() {
 
-    constructor(wifi: WifiSource?, loadOui: () -> OuiIndex = { OuiIndex.EMPTY }) : this(
+    constructor(wifi: WifiSource?, loadOui: () -> OuiIndex? = { null }) : this(
         present = wifi != null,
         readings = wifi?.readings ?: emptyFlow(),
         scans = { continuous -> wifi?.scans(continuous) ?: emptyFlow() },
@@ -67,7 +67,7 @@ class WifiSignalViewModel internal constructor(
     private val continuous = MutableStateFlow(false)
     private val bandChoice = MutableStateFlow<WifiBand?>(null)
     private val selected = MutableStateFlow<String?>(null)
-    private val oui = MutableStateFlow(OuiIndex.EMPTY)
+    private val oui = MutableStateFlow<OuiIndex?>(null)
 
     /** 厂商表已经开始读了。只在主线程读写。 */
     private var ouiRequested = false
@@ -134,7 +134,7 @@ class WifiSignalViewModel internal constructor(
         val continuous: Boolean,
         val band: WifiBand?,
         val selected: String?,
-        val oui: OuiIndex,
+        val oui: OuiIndex?,
     )
 }
 

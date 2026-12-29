@@ -19,7 +19,7 @@ import org.junit.Test
 class WifiApDetailTest {
 
     private val sec = 1_000_000_000L
-    private val table = parseOuiTable(sequenceOf("A42BB0\tTP-Link"))
+    private val table = OuiIndex("A42BB0\tTP-Link\n".toByteArray())
 
     private val home5 = WifiAccessPoint(
         "a4:2b:b0:12:34:56", "Home-5G", -58, 5180, centerMhz = 5210, width = WifiChannelWidth.MHZ_80,
@@ -65,7 +65,8 @@ class WifiApDetailTest {
         assertEquals(ApVendor(ApVendorKind.GUESSED, "TP-Link", "A6:2B:B0"), vendorOf("a6:2b:b0:12:34:56", table))
         assertEquals(ApVendor(ApVendorKind.LOCAL, null, "A6:00:00"), vendorOf("a6:00:00:12:34:56", table))
         assertEquals(ApVendor(ApVendorKind.NOT_IN_TABLE, null, "3C:84:6A"), vendorOf("3c:84:6a:00:00:01", table))
-        assertEquals(ApVendorKind.NOT_IN_TABLE, vendorOf("a4:2b:b0:12:34:56", OuiIndex.EMPTY)!!.kind)
+        // 厂商表还没读好：不说「未收录」
+        assertNull(apDetail(home5, all, null, oui = null, sdkInt = 34).vendor)
         assertNull(vendorOf("bad", table))
     }
 

@@ -42,3 +42,4 @@ adb -s <序列号> emu geo fix 116.39 39.91
 - ZXing Core（Apache 2.0）：[`licenses/ZXing-Apache-2.0.txt`](licenses/ZXing-Apache-2.0.txt)
 - 手柄与键盘页的手柄轮廓取自 OpenGameArt 的 [8th gen console vector gamepad collection](https://opengameart.org/content/8th-gen-console-vector-gamepad-collection)（CC0）
 - GPS 页地球的陆地轮廓由 [Natural Earth](https://www.naturalearthdata.com/) 1:50m 数据精简而来（公有领域），生成脚本见 [`tools/build_world_land.py`](tools/build_world_land.py)
+- Wi-Fi 页的路由器厂商表由 [IEEE 公开的 MA-L 登记表](https://standards-oui.ieee.org/oui/oui.csv)转换而来，转换脚本见 [`tools/build_wifi_oui.py`](tools/build_wifi_oui.py)

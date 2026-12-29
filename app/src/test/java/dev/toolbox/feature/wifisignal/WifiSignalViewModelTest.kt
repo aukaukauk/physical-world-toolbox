@@ -59,7 +59,7 @@ class WifiSignalViewModelTest {
             scans = { scans },
             loadOui = {
                 loads[0]++
-                parseOuiTable(sequenceOf("A42BB0\tTP-Link"))
+                OuiIndex("A42BB0\tTP-Link\n".toByteArray())
             },
             io = dispatcher,
             compute = dispatcher,
