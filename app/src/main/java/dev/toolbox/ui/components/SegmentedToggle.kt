@@ -515,8 +515,7 @@ internal fun Modifier.segmentDrag(
 
         val tracker = VelocityTracker()
         tracker.resetTracking()
-        // 手指最后往哪边动，松手时核对速度的方向
-        var heading = total.x
+        val heading = DragHeading(this@pointerInput).apply { start(Offset(total.x, 0f)) }
         // 按在选中块上：按住的那一点不变；按在别处：选中块的中心到手指下面来
         var center = (if (onPill) spans.centerAt(startPosition) else x) + total.x
         val lo = minOf(spans.firstCenter, spans.lastCenter)
@@ -543,7 +542,7 @@ internal fun Modifier.segmentDrag(
         val completed = horizontalDrag(pointer) { change ->
             tracker.addPointerInputChange(change)
             center += change.positionChange().x
-            if (change.positionChange().x != 0f) heading = change.positionChange().x
+            heading.move(Offset(change.positionChange().x, 0f))
             state.dragTo(reach())
             change.consume()
             checkHover()
@@ -552,7 +551,7 @@ internal fun Modifier.segmentDrag(
             // 抬手也算进去：停住了再松手，速度就是 0，不会还按停住之前的甩出去
             currentEvent.changes.firstOrNull { it.changedToUpIgnoreConsumed() }?.let(tracker::addPointerInputChange)
             // 急停时测出来的速度可能是反的，照它走会弹回前一格
-            val pxPerSecond = tracker.calculateVelocity().x.let { if (it * heading < 0f) 0f else it }
+            val pxPerSecond = tracker.calculateVelocity().x.let { if (heading.agrees(Offset(it, 0f))) it else 0f }
             // 每秒几格：中心在各格之间单调排列，方向跟着排列方向
             val velocity = pxPerSecond / spans.pitchAt(position) * sideways
             // 拖着的时候格数、锁住的格都可能变，按现在的算

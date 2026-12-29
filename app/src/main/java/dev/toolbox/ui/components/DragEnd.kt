@@ -3,6 +3,9 @@ package dev.toolbox.ui.components
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -26,4 +29,30 @@ internal class DragEnd : MutableInteractionSource {
         cancelled = interaction is DragInteraction.Cancel
         return true
     }
+}
+
+/**
+ * 手指最后往哪边走，松手时用来核对测出来的速度。
+ *
+ * 走得很快、突然停住就松手时，`VelocityTracker` 算出来的速度可能是反的：照它走，选中块会弹回前一格，骰子会往反方向飞。
+ * 每走出 4 dp 才换一次方向，手指停住时的一点抖动不算。
+ */
+internal class DragHeading(density: Density) {
+    private val step = with(density) { 4.dp.toPx() }
+    private var direction = Offset.Zero
+    private var walked = Offset.Zero
+
+    /** 重新开始，[delta] 是确认在拖之前已经走出去的那一段。 */
+    fun start(delta: Offset = Offset.Zero) {
+        direction = delta
+        walked = Offset.Zero
+    }
+
+    fun move(delta: Offset) {
+        walked += delta
+        if (walked.getDistance() >= step) start(walked)
+    }
+
+    /** [velocity] 不是反着的。还没走出多远、看不出方向时也算。 */
+    fun agrees(velocity: Offset): Boolean = velocity.x * direction.x + velocity.y * direction.y >= 0f
 }

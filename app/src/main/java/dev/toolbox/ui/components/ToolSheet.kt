@@ -6,10 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -68,7 +67,7 @@ import kotlinx.coroutines.launch
  *
  * 要放在铺满整屏的容器里（[ToolScaffold] 的 overlay 参数就是这样的位置），它自己处理系统栏和键盘的避让。
  * 打开时：点卡片外面、按返回键、点关闭按钮、把卡片往下拖都会调用 [onDismiss]；卡片后面的页面不响应点击。
- * 往下拖时卡片跟着手指走，松手时甩得够快或拖过卡片高度的四分之一就关掉，否则弹回原位。
+ * 往下拖时卡片跟着手指走，松手时甩得够快或拖过卡片高度的四分之一就关掉，否则弹回原位；拖到一半被系统打断也弹回原位。
  * 内容太长（大字体、键盘弹出）时卡片内部可以滚动，滚到顶以后再往下拖才拖卡片；滚上去的内容在卡片上沿淡出（[scrollEdgeFade]）。
  */
 @Composable
@@ -127,12 +126,11 @@ private fun SheetCard(
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val motion = ToolboxTheme.motion
-    val dismissVelocity = with(LocalDensity.current) { DismissVelocity.toPx() }
+    val density = LocalDensity.current
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val drag = remember(scope, motion, dismissVelocity) {
-        SheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
+    val drag = remember(scope, motion, density) {
+        SheetDrag(scope, motion, density) { currentOnDismiss() }
     }
-    val dragEnd = remember { DragEnd() }
     // 往下甩走、还没滑完又打开的，把拖出去的那段收回来
     LaunchedEffect(visible) { if (visible) drag.settleBack() }
     val scroll = rememberScrollState()
@@ -146,14 +144,17 @@ private fun SheetCard(
             .background(colors.inkFill)
             // 吃掉卡片上的点击，免得落到后面的透明层把卡片关掉；点空白处收起键盘
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
-            // 内容能滚时由滚动把拖动转给 drag（滚到顶以后）；内容不用滚时由这里直接拖
+            // 手指真的抬起来才算松手。抬手从外往里传，这里先记下，里面的滚动随后才收尾；被系统取消时里面先收尾，这里还没记
+            .pointerInput(drag) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                        drag.lifted = changes.none { it.pressed || it.isConsumed }
+                    }
+                }
+            }
+            // 竖着拖都先到下面的滚动，内容不用滚时也一样；它用不完的转给 drag
             .nestedScroll(drag)
-            .draggable(
-                state = rememberDraggableState { delta -> drag.dragBy(delta) },
-                orientation = Orientation.Vertical,
-                interactionSource = dragEnd,
-                onDragStopped = { velocity -> if (dragEnd.cancelled) drag.settleBack() else drag.release(velocity) },
-            )
             .semantics { paneTitle = title }
             // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画
             .scrollEdgeFade(scroll, colors.inkFill)
@@ -231,9 +232,14 @@ fun SheetButton(
 private class SheetDrag(
     private val scope: CoroutineScope,
     private val motion: ToolboxMotion,
-    private val dismissVelocity: Float,
+    density: Density,
     private val onDismiss: () -> Unit,
 ) : NestedScrollConnection {
+    private val dismissVelocity = with(density) { DismissVelocity.toPx() }
+    private val heading = DragHeading(density)
+
+    /** 手指是自己抬起来的，不是被系统取消的。 */
+    var lifted = false
 
     /** 卡片往下移了多少（px）。 */
     var offset by mutableFloatStateOf(0f)
@@ -247,6 +253,8 @@ private class SheetDrag(
     /** 拖动 [delta]（往下为正），返回实际用掉的部分。 */
     fun dragBy(delta: Float): Float {
         settling?.cancel()
+        if (offset <= 0f) heading.start()
+        heading.move(Offset(0f, delta))
         val next = (offset + delta).coerceAtLeast(0f)
         val used = next - offset
         offset = next
@@ -254,8 +262,10 @@ private class SheetDrag(
     }
 
     /** 松手：甩得够快，或拖过卡片高度的 [DismissFraction] 且没有往回甩，就关掉；否则弹回。 */
-    fun release(velocity: Float) {
+    fun release(measured: Float) {
         if (offset <= 0f) return
+        // 急停时测出来的速度可能是反的，照它走会弹回原位
+        val velocity = if (heading.agrees(Offset(0f, measured))) measured else 0f
         val dismiss = velocity > dismissVelocity || (velocity > -dismissVelocity && offset > height * DismissFraction)
         if (dismiss) onDismiss()
         // 关掉时整张滑出去由收起的动画做，这里只把手指的速度加上去：两个弹簧一样，合起来正好是带着这个速度往下走
@@ -284,7 +294,7 @@ private class SheetDrag(
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (offset <= 0f) return Velocity.Zero
-        release(available.y)
+        if (lifted) release(available.y) else settleBack()
         return available
     }
 }

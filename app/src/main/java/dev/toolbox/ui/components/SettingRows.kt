@@ -170,7 +170,9 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
     val state = remember { SwitchKnob(checked, scope) }
     val end = remember { DragEnd() }
     val onChange by rememberUpdatedState(onCheckedChange)
-    val travel = with(LocalDensity.current) { (SwitchWidth - SwitchHeight).toPx() }
+    val density = LocalDensity.current
+    val heading = remember(density) { DragHeading(density) }
+    val travel = with(density) { (SwitchWidth - SwitchHeight).toPx() }
     SideEffect {
         state.motion = motion
         state.update(checked)
@@ -187,15 +189,22 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
         Modifier
             .size(SwitchWidth, SwitchHeight)
             .draggable(
-                state = rememberDraggableState { state.dragBy(it / travel) },
+                state = rememberDraggableState {
+                    heading.move(Offset(it, 0f))
+                    state.dragBy(it / travel)
+                },
                 orientation = Orientation.Horizontal,
                 interactionSource = end,
-                onDragStarted = { state.startDrag() },
+                onDragStarted = {
+                    heading.start()
+                    state.startDrag()
+                },
                 onDragStopped = { velocity ->
                     if (end.cancelled) {
                         state.cancel()
                     } else {
-                        val target = state.release(velocity / travel)
+                        // 急停时测出来的速度可能是反的，照它走会弹回原来那头
+                        val target = state.release(if (heading.agrees(Offset(velocity, 0f))) velocity / travel else 0f)
                         if (target != state.checked) onChange(target)
                     }
                 },
