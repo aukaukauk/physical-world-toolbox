@@ -226,16 +226,21 @@ class BleGattHost(context: Context) : GattHost {
 
         /**
          * 停：断开连上来的设备。都断了就关 server，等够 [LEAVE_MILLIS] 还没断完也关。
-         * 没有人连着也等 [ARRIVING_MILLIS] 再关：可能有一台刚连上来，消息还在路上，server 关了就断不掉它了。
+         * 没有人连着了也等 [ARRIVING_MILLIS] 再关：可能有一台刚连上来，消息还在路上，server 关了就断不掉它了。
          */
         fun leave() {
             turns.closing(this)
             guests.leave().forEach { cut(it) }
+            finishLater()
+        }
+
+        /** 每断开一台、又来一台，都从头等。 */
+        private fun finishLater() {
+            main.removeCallbacks(timeout)
             main.postDelayed(timeout, if (guests.gone) ARRIVING_MILLIS else LEAVE_MILLIS)
         }
 
         private fun finish() {
-            main.removeCallbacks(timeout)
             server?.let { current ->
                 guarded { current.clearServices() }
                 guarded { current.close() }
@@ -259,8 +264,7 @@ class BleGattHost(context: Context) : GattHost {
             // 停下的那一刻刚好连上来的，也让它走
             if (guests.leaving) {
                 cut(device)
-                main.removeCallbacks(timeout)
-                main.postDelayed(timeout, LEAVE_MILLIS)
+                finishLater()
             }
         }
 
@@ -268,12 +272,13 @@ class BleGattHost(context: Context) : GattHost {
             if (!guests.left(device.address)) return
             // 占的时候它要是刚好断了，系统会改成主动去连它：撤掉
             cut(device, gone = true)
-            if (guests.gone) finish()
+            if (guests.gone) finishLater()
         }
 
         /** 放手，让它断开。[gone] 是已经断了。 */
         private fun cut(device: BluetoothDevice, gone: Boolean = false) {
-            val client = clients.remove(device.address)
+            // 还没登记好的要等一会儿才放得了手，先留着：它要是先断了，就不用再等
+            val client = if (gone) clients.remove(device.address) else clients[device.address]
             if (client != null) client.drop(gone) else guarded { server?.cancelConnection(device) }
         }
 
