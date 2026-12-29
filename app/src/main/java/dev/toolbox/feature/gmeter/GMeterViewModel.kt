@@ -37,13 +37,11 @@ import kotlinx.coroutines.launch
  * @property available 本机有加速度计。
  * @property axes 平滑后的三轴读数（g，最后一位带回差）；还没有读数时为 null。
  * @property total 平滑后的合成值（g）。
- * @property rangeG 传感器声明的量程（g）；不知道时为 null。
  */
 data class GMeterUiState(
     val available: Boolean = true,
     val axes: GVector? = null,
     val total: Float? = null,
-    val rangeG: Float? = null,
 )
 
 class GMeterViewModel(
@@ -53,7 +51,6 @@ class GMeterViewModel(
 ) : ViewModel(), RecordingPage {
 
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
-    private val rangeG: Float? = source?.info?.maximumRange?.takeIf { it > 0f }?.let(GMeterMath::toG)
     private val maximumRange: Float = source?.info?.maximumRange ?: 0f
 
     /**
@@ -102,7 +99,7 @@ class GMeterViewModel(
 
     val state: StateFlow<GMeterUiState> =
         samples.map { textOf(it.state.at(it.nanos)) }
-            .stateInScreenWhenChanged(viewModelScope, GMeterUiState(available = source != null, rangeG = rangeG))
+            .stateInScreenWhenChanged(viewModelScope, GMeterUiState(available = source != null))
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
@@ -139,7 +136,6 @@ class GMeterViewModel(
             available = source != null,
             axes = g?.let { GVector(steadyX.apply(it.x), steadyY.apply(it.y), steadyZ.apply(it.z)) },
             total = g?.let { steadyTotal.apply(it.total) },
-            rangeG = rangeG,
         )
     }
 

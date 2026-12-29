@@ -50,8 +50,7 @@
     <string name="blesim_delete">删除</string>
 
     <!-- 说明卡 -->
-    <string name="blesim_info_what">让这部手机装成一台低功耗蓝牙设备，别的手机或电脑能搜到它、连上来读数、写入和订阅。心率和温湿度每秒发一次，电量和自定义的值变了才\u2060发。</string>
-    <string name="blesim_info_usage">在另一台设备上打开蓝牙扫描或对应的应用，找到它再连接。广播里默认没有名称，要好认就打开「广播手机\u2060名称」。</string>
-    <string name="blesim_info_copy">照着一台设备的广播发时，它的名称和地址抄不过来，放不下的内容会省掉；连上来看到的仍是这里的\u2060特征。</string>
-    <string name="blesim_info_limit">离开这一页、换到别的档或者退到后台就停。手机的地址是随机的，每次开始都会\u2060换。</string>
+    <string name="blesim_info_what">将手机模拟为低功耗蓝牙设备，供其他手机或电脑搜索和连\u2060接。</string>
+    <string name="blesim_info_principle">手机按低功耗蓝牙协议发送广播，并提供心率、电量、温湿度或自定义数据，供对方读取、写入和订\u2060阅。</string>
+    <string name="blesim_info_usage">选择类型，点击「开始模拟」，再用另一台设备搜索并连接。广播默认不含名称，开启「广播手机名称」后便于识别。离开本页后停\u2060止。</string>
 </resources>

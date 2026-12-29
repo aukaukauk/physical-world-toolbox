@@ -2,15 +2,9 @@
 <!-- ReaderProbeRoute 的文案。资源名用 readerprobe_ 前缀。 -->
 <resources>
     <string name="readerprobe_show_info">查看说明卡</string>
-    <string name="readerprobe_info_title">说明卡</string>
-    <string name="readerprobe_close_info">关闭说明卡</string>
-    <string name="readerprobe_info_measures">把手机的 NFC 切到观察模式：只听、不应答。读卡器为了找卡，会一轮一轮地发寻卡帧（A、B、F 三类卡各有各的帧）。这一页记下收到的帧，算出它在找哪几类卡、多久一轮。</string>
-    <string name="readerprobe_info_usage">点「开始监听」，把手机背面贴近读卡器。圆环里是它在找的卡，「一轮」是多久重新找一遍，最下面是收到的每一种帧。</string>
-    <string name="readerprobe_info_range">手机背面贴近读卡器 3\u00A0cm 以内。周期一般几十到几百毫秒。场强是芯片厂商自定的 0–255 相对值，不同手机之间不能比。</string>
-    <string name="readerprobe_info_caution">监听时手机对任何读卡器都不应答，钱包刷卡、交通卡、门禁卡都刷不了；停止监听、退到后台或离开这一页后恢复。收到的帧只在这一页的内存里，不保存、不导出。</string>
-    <string name="readerprobe_info_failure">要 Android 15 以上，而且 NFC 芯片支持观察模式。看不到读卡器和卡之间的交易内容；有的芯片报不出帧的数据或场强；装了别的钱包、卡模拟应用时，系统可能不让本应用进观察模式。</string>
-    <string name="readerprobe_info_limit">只能看到读卡器的轮询帧，看不到它和卡之间的交易内容。</string>
-    <string name="readerprobe_info_guess">按在找的卡猜的，不是结论。只找 A：门禁、公交闸机和多数普通读卡器。同时找 A 和 B：银行卡的刷卡机。还找 F（FeliCa）：手机、通用读卡器和日本的交通设备。帧里有苹果 ECP 时，说明它为 iPhone 的免验证刷卡做了适配。</string>
+    <string name="readerprobe_info_what">检测 NFC 读卡器正在寻找的卡片类型，并推测其用\u2060途。</string>
+    <string name="readerprobe_info_principle">读卡器会循环发送寻卡信号，A、B、F 三类卡的信号各不相同。手机进入观察模式后只接收、不应答，由此判断读卡器支持的卡\u2060片。</string>
+    <string name="readerprobe_info_usage">点击「开始监听」，将手机背面贴近读卡器，距离 3\u00A0cm 以内。监听期间无法用手机刷卡，停止后恢复。需要 Android\u00A015 及以上，且 NFC 芯片支持观察模\u2060式。</string>
 
     <!-- 用不了、NFC 没开 -->
     <string name="readerprobe_too_old_text">本机系统为 Android %1$s，观察模式需要 Android 15 及以\u2060上。</string>

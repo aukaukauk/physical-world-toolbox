@@ -51,7 +51,6 @@ import dev.toolbox.ui.components.DataSourceRow
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
@@ -453,17 +452,10 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
                 visible = info,
                 onDismiss = { info = false },
                 accentColor = light.container,
-                title = "说明卡",
-                closeContentDescription = "关闭说明卡",
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), "按当前照度算出合适的快门速度。"),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), "EV −2 到 18。"),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), "照度受屏幕亮度影响，结果约 ±1 档。"),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), "逆光，或场景明暗差别很大时。"),
-                    // 发出类工具的另外两个小标题，这里一并展示
-                    InfoSheetRow(stringResource(R.string.ui_info_does), "（发出类工具用这个代替「测量内容」）"),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), "（发出类工具用这个代替「误差」）"),
-                ),
+                title = "照度计",
+                what = "测量环境光的强度，单位为 lx。",
+                principle = "光线传感器测量照到手机上的光线，换算为照度。",
+                usage = "屏幕朝向光源，不要遮挡传感器。",
             )
         },
     ) {

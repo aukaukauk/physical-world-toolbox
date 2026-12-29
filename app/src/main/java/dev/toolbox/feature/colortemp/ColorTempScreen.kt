@@ -59,7 +59,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -221,21 +220,10 @@ fun ColorTempScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.colortemp_info_title),
-                closeContentDescription = stringResource(R.string.colortemp_close_info),
-                // 采样办法因机型而异、不常看，放在说明卡里，不占主界面
-                rows = listOfNotNull(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (sensor) R.string.colortemp_sensor_info_what else R.string.colortemp_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colortemp_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (sensor) R.string.colortemp_sensor_info_error else R.string.colortemp_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(if (sensor) R.string.colortemp_sensor_info_failure else R.string.colortemp_info_failure)),
-                    when (frame.method) {
-                        CctMethod.SENSOR -> stringResource(R.string.colortemp_info_method_sensor)
-                        CctMethod.AWB_NEUTRAL -> stringResource(R.string.colortemp_info_method, stringResource(R.string.colortemp_method_awb))
-                        CctMethod.DAYLIGHT_PRESET -> stringResource(R.string.colortemp_info_method, stringResource(R.string.colortemp_method_daylight))
-                        CctMethod.UNSUPPORTED, null -> null
-                    }?.let { InfoSheetRow(stringResource(R.string.colortemp_info_method_label), it) },
-                ),
+                title = stringResource(R.string.tool_color_temperature),
+                what = stringResource(R.string.colortemp_info_what),
+                principle = stringResource(if (sensor) R.string.colortemp_sensor_info_principle else R.string.colortemp_info_principle),
+                usage = stringResource(if (sensor) R.string.colortemp_sensor_info_usage else R.string.colortemp_info_usage),
             )
         },
     ) {

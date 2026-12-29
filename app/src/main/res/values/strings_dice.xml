@@ -2,8 +2,6 @@
 <!-- DiceRoute 的文案。资源名用 dice_ 前缀。 -->
 <resources>
     <string name="dice_show_info">查看说明卡</string>
-    <string name="dice_info_title">说明卡</string>
-    <string name="dice_close_info">关闭说明卡</string>
 
     <!-- 骰子栏里写在骰子上的字，顺序和 DieKind 一样 -->
     <string-array name="dice_kinds">
@@ -51,8 +49,7 @@
     <!-- %1$d 第几次，%2$s 结果，%3$s 每颗的点数：「六面骰 5、六面骰 2」 -->
     <string name="dice_description_result">第 %1$d 次，结果 %2$s。%3$s</string>
 
-    <string name="dice_info_does">点下面的骰子往盘里加，长按拿掉。点「掷」、摇一摇手机，或者手指在盘里甩一下，都能掷。点盘里的骰子可以留住它，再掷时不动；长按盘里的骰子把它拿掉。「撤回」一次退一步，加、拿掉、清空、掷都能退；离开这一页就不留了。</string>
-    <string name="dice_info_range">四面到百面，盘里最多 12&#160;颗。</string>
-    <string name="dice_info_caution">点数和「随机数」用的是同一套算法：运动传感器的噪声，再加上系统的安全随机数，每一面机会相等。噪声是掷的时候现采的，采够了骰子才停；一直采不够就只靠系统的。摇得猛只是滚得久，不影响点数。别拿它生成密码或做需要公证的抽签。</string>
-    <string name="dice_info_failure">走路、坐车时的颠簸可能被当成摇动；摇得很轻不触发，点按钮。</string>
+    <string name="dice_info_what">投掷四面至百面的骰子，可混合搭配，最多 12&#160;颗。</string>
+    <string name="dice_info_principle">投掷时采集运动传感器的噪声，与系统的安全随机数混合后生成点数，每一面的概率相等。摇动的力度不影响结&#8288;果。</string>
+    <string name="dice_info_usage">点击下方的骰子添加，长按减少。点击「掷」、摇动手机或在盘中滑动均可投掷。点击盘中的骰子可保留点数，长按可移&#8288;除。</string>
 </resources>

@@ -4,8 +4,6 @@
     <string name="scope_rationale">需要麦克风权限，用于显示声音波形。仅在本页采集，不录音、不保&#8288;存。</string>
 
     <string name="scope_show_info">查看说明卡</string>
-    <string name="scope_info_title">说明卡</string>
-    <string name="scope_close_info">关闭说明卡</string>
 
     <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
@@ -31,7 +29,6 @@
     <string name="scope_timebase_title">时基</string>
     <string name="scope_timebase_option">%1$d&#160;ms/格</string>
 
-
     <string name="scope_fullscreen_action">全屏查看波形</string>
     <string name="scope_exit_fullscreen">退出全屏</string>
 
@@ -39,10 +36,9 @@
     <string name="scope_frozen">已&#8288;锁&#8288;定&#160;· 点&#8288;击&#8288;继&#8288;续</string>
 
     <!-- 说明卡 -->
-    <string name="scope_info_what">麦克风收到的声音波形，以及这段波形的峰峰值、均方根（RMS）和频率。波形从上升沿开始画（触发电平取平均值，带回差），周期性的声音每次从同一个相位开始，看起来是静止的；找不到上升沿时自由运行，直接显示最新的一段。</string>
-    <string name="scope_info_range">时间窗 4、20、80&#160;ms（横向 4&#160;格，每格 1、5、20&#160;ms）。采样率通常是 48&#160;kHz，最高到 24&#160;kHz（少数手机是 44.1&#160;kHz，到 22&#160;kHz）；接近这个频率时一个周期只有两三个采样点，只看得出起伏。频率读数约 15&#160;Hz 以上。</string>
-    <string name="scope_info_error" formatted="false">幅度是相对值（满幅 = 1&#160;FS），没有校准，不同手机之间不能直接比较。RMS 以满幅方波为 0&#160;dBFS，满幅正弦约 −3&#160;dBFS。频率按最近 0.2&#160;秒里上升沿的平均间隔算，稳定的单音误差通常在 0.1% 以内；读数每秒更新约 5&#160;次。</string>
-    <string name="scope_info_failure">系统的降噪、回声消除、自动增益会改变波形（尽量使用不经处理的音源，但不是每台手机都有）。泛音很强、一个周期里两次越过电平的声音，频率可能不给出，波形也可能不稳。多数手机麦克风在 20&#160;Hz 以下、20&#160;kHz 以上响应很弱。</string>
+    <string name="scope_info_what">显示声音的波形，以及频率和均方根&#8288;值。</string>
+    <string name="scope_info_principle">麦克风采集声音，按时间顺序绘制波形。每次从波形的上升沿开始绘制，周期性的声音因此看起来静止。幅度为相对值，不同手机之间不能比&#8288;较。</string>
+    <string name="scope_info_usage">通过「时基」调整显示的时长：低频声音选择较长的时基，高频声音选择较短的时基。点击「锁定」保留当前波&#8288;形。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="scope_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>

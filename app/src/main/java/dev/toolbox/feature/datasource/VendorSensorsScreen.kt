@@ -22,7 +22,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.components.EmptyState
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.pressable
@@ -55,7 +55,7 @@ fun VendorSensorsScreen(
         title = stringResource(DataSourceId.VENDOR_SENSORS.shortTitle),
         onBack = onBack,
         category = DataSourceId.VENDOR_SENSORS.category,
-        info = listOf(InfoSheetRow(stringResource(R.string.datasource_vendor_title), stringResource(R.string.source_vendor_list_note))),
+        info = listOf(FactRow(stringResource(R.string.datasource_vendor_title), stringResource(R.string.source_vendor_list_note))),
         bottomBar = null,
     ) {
         if (rows.isEmpty()) {

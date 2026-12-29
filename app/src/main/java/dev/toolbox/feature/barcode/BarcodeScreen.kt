@@ -72,7 +72,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionCard
@@ -210,14 +209,10 @@ fun BarcodeScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.barcode_info_title),
-                closeContentDescription = stringResource(R.string.barcode_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.barcode_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.barcode_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.barcode_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.barcode_info_failure)),
-                ),
+                title = stringResource(R.string.tool_barcode),
+                what = stringResource(R.string.barcode_info_what),
+                principle = stringResource(R.string.barcode_info_principle),
+                usage = stringResource(R.string.barcode_info_usage),
             )
             FullscreenCode(
                 visible = state.fullscreen,

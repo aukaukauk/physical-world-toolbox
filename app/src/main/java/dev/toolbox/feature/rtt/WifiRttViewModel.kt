@@ -104,7 +104,7 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
             .map { (i, s) -> shown(buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers)) }
     }.stateInScreenWhenChanged(
         viewModelScope,
-        WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED, maxPeers = ranger.maxPeers),
+        WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED),
         Dispatchers.Default,
     )
 

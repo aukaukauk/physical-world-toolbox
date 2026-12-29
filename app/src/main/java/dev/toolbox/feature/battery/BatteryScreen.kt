@@ -52,7 +52,6 @@ import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.LinkRow
@@ -134,14 +133,10 @@ fun BatteryScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.battery_info_title),
-                closeContentDescription = stringResource(R.string.battery_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.battery_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.battery_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.battery_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.battery_info_failure)),
-                ),
+                title = stringResource(R.string.tool_battery),
+                what = stringResource(R.string.battery_info_what),
+                principle = stringResource(R.string.battery_info_principle),
+                usage = stringResource(R.string.battery_info_usage),
             )
         },
     ) {

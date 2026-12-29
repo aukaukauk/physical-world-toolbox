@@ -2,8 +2,6 @@
 <!-- CellSignalRoute 的文案。资源名用 cellsignal_ 前缀。 -->
 <resources>
     <string name="cellsignal_show_info">查看说明卡</string>
-    <string name="cellsignal_info_title">说明卡</string>
-    <string name="cellsignal_close_info">关闭说明卡</string>
     <string name="cellsignal_rationale">需要精确位置权限并开启定位，用于读取小区信息；信号强度无需此权限。仅在本页和录制时使用，不记录经纬度；录制时会保存服务小区的 PCI 和信道\u2060号。</string>
 
     <string name="cellsignal_absent">本机缺少蜂窝网络模块，无法使\u2060用。</string>
@@ -58,17 +56,9 @@
     <string name="cellsignal_role_secondary">辅小区</string>
     <string name="cellsignal_row_id">%1$s\u00A0%2$s</string>
 
-    <string name="cellsignal_note_neighbors">邻区只是网络让调制解调器测量的那些小区，一般和服务小区同一运营商；多数手机不给邻区的小区标识（CI、TAC），只有 PCI 和信道号。搜索所有运营商的基站要系统级权限，普通应用做不到。</string>
-    <string name="cellsignal_note_reference">LTE 的 RSRP 高于 −85\u00A0dBm 很好，低于 −105\u00A0dBm 容易掉速，低于 −115\u00A0dBm 接近脱网。SINR 高于 20\u00A0dB 很好，0\u00A0dB 以下很差。</string>
-
     <string name="cellsignal_raw">原始数据</string>
 
-    <string name="cellsignal_info_what">手机收到的基站信号。大数字是信号强度，越接近 0 越强：LTE 是 RSRP，5G 是 SS-RSRP，3G 是 RSCP，2G 是 RSSI。「质量」是 RSRQ，「信噪比」是 SINR。双卡时可以切换看哪一张；曲线只有移动数据那张卡有。最下面是服务小区和邻区。</string>
-    <string name="cellsignal_info_range">RSRP 约 −140 到 −44\u00A0dBm；RSRQ 约 −20 到 −3\u00A0dB；SINR 约 −20 到 30\u00A0dB。</string>
-    <string name="cellsignal_info_error">数值由调制解调器报告，同一台手机约 ±3\u00A0dB；不同手机、不同芯片之间差别更大。邻区的读数可能是几秒前测的。</string>
-    <string name="cellsignal_info_failure">飞行模式、没有 SIM 卡或无服务时没有读数。频段、频率、PCI 和小区列表要精确位置权限并打开定位；邻区只有网络让手机测量的那些。</string>
-    <string name="cellsignal_carriers_info_title">网络和载波</string>
-    <string name="cellsignal_carriers_info">5G SA 是独立组网，手机直接连 5G 小区；5G NSA 是非独立组网，手机锚在 4G 小区上，传大量数据时网络才加上 5G 载波。聚合载波是同时在用几个载波传数据，个数越多越快，1\u00A0个就是没有聚合；不少手机不报全。</string>
-    <string name="cellsignal_info_record_title">录制</string>
-    <string name="cellsignal_info_record">数据卡每报一次信号记一行（信号变了才报，几秒一次；长时间不变时行就稀疏，不补行），开始时先记一行当时的读数。各制式的指标各占一列，当时不是这个制式的格子为空；5G NSA 时读数在 LTE 的列里。「服务状态」「制式」两列是数字，编码写在列名里。飞行模式、无服务时照常记行，指标为空。切换数据卡后接着录，「数据卡卡槽」一列会变。服务小区的 PCI 和信道号要精确位置权限，没有时为空。</string>
+    <string name="cellsignal_info_what">显示手机连接的网络制式、信号强度和附近的小\u2060区。</string>
+    <string name="cellsignal_info_principle">数据来自手机的调制解调器。信号强度越接近 0 越强：4G 网络高于 −85\u00A0dBm 为良好，低于 −105\u00A0dBm 时网速可能下降。信噪比越高，干扰越\u2060小。</string>
+    <string name="cellsignal_info_usage">移动到不同位置，比较信号强弱。双卡手机可切换查看。频段和小区列表需要精确位置权限，并开启系统定\u2060位。</string>
 </resources>

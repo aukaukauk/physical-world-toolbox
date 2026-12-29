@@ -71,7 +71,6 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LineMesh
 import dev.toolbox.ui.components.OptionGroup
@@ -184,14 +183,10 @@ fun ScopeScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.scope_info_title),
-                closeContentDescription = stringResource(R.string.scope_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.scope_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.scope_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.scope_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.scope_info_failure)),
-                ),
+                title = stringResource(R.string.tool_oscilloscope),
+                what = stringResource(R.string.scope_info_what),
+                principle = stringResource(R.string.scope_info_principle),
+                usage = stringResource(R.string.scope_info_usage),
             )
             ScopeFullscreen(cover = cover, state = state, onExit = { onFullscreen(false) })
         },

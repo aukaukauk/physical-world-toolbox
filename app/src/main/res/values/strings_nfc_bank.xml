@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NFC 页读到银行卡时的文案。资源名用 nfc_bank_ 前缀。 -->
 <resources>
-    <!-- 说明卡「银行卡」一行 -->
-    <string name="nfc_bank_info">认出是银行卡后，点「读取银行卡」才读：卡组织、发卡地、有效期、卡号后四位，有的卡还有交易计数和最近的交易日志，都是对任何读卡器公开的。读不到密钥、密码和安全码，持卡人姓名不读，不能支付，也不能复制。读一次，卡里的交易计数会加 1，不产生交易。纯磁条卡、关掉了闪付的卡、手机钱包里的虚拟卡读不到。</string>
-
     <string name="nfc_bank_read">读取银行卡</string>
     <string name="nfc_bank_last4">尾号</string>
     <string name="nfc_bank_pan_description">卡号后四位 %1$s</string>
@@ -52,7 +49,6 @@
     <string name="nfc_bank_step_records">读卡片记录</string>
     <string name="nfc_bank_step_data">读计数器</string>
     <string name="nfc_bank_step_log">读交易日志</string>
-
 
     <string name="nfc_bank_log_unreadable">交易日志无法读取。</string>
     <string name="nfc_bank_log_partial">读取日志时卡片移开，仅读到 %1$d\u00A0条。</string>

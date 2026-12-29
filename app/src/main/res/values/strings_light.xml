@@ -2,8 +2,6 @@
 <!-- 照度计。归 feature/light 的作者所有。 -->
 <resources>
     <string name="light_show_info">查看说明卡</string>
-    <string name="light_info_title">说明卡</string>
-    <string name="light_close_info">关闭说明卡</string>
 
     <string name="light_unit">lx</string>
     <string-array name="light_scale_labels">
@@ -28,14 +26,8 @@
 
     <string name="light_no_sensor">本机缺少光线传感器，无法使用。</string>
 
-
-    <string name="light_info_what">落在手机正面光线传感器上的环境照度，单位 lx，并记下本次测量的最小、平均和最大值。</string>
-    <string name="light_info_what_both">落在手机光线传感器上的环境照度，正面、背面各有一颗，可以切换，单位 lx，并记下本次测量的最小、平均和最大值。</string>
-    <string name="light_info_cct">由手机背面的色温传感器测量，背面照度低于约 8\u00A0lx 时没有读数。</string>
-    <string name="light_info_range">刻度条为对数刻度，1–100\u00A0000\u00A0lx。读数上限取决于传感器量程：%1$s。</string>
-    <string name="light_info_range_unknown">系统未报告</string>
-    <string name="light_info_range_value">本机报告 %1$s\u00A0lx</string>
-    <string name="light_info_error">手机的光线传感器没有逐台校准，和专业照度计相比偏差 20% 以上很常见；它的光谱响应和人眼不同，LED、荧光灯下偏差更大。</string>
-    <string name="light_info_error_both">手机的光线传感器没有逐台校准，和专业照度计相比偏差 20% 以上很常见；它的光谱响应和人眼不同，LED、荧光灯下偏差更大。后置传感器是厂商自己的，没有核对过它的数值；前后朝向不同，读数不一样是正常的。</string>
-    <string name="light_info_failure">传感器被手指、贴膜或保护壳遮挡时；传感器在屏幕下方的机型，屏幕自身的光会混进读数，暗处尤其明显（调低屏幕亮度可减小影响）；光线斜射时读数偏低；有的系统只在读数变化时才上报。</string>
+    <string name="light_info_what">测量环境光的强度，单位为 lx。</string>
+    <string name="light_info_principle">光线传感器测量照到手机上的光线，换算为照度。传感器未经逐台校准，与专业照度计相差 20% 以上较为常\u2060见。</string>
+    <string name="light_info_usage">屏幕朝向光源，不要遮挡屏幕顶部的传感器。在暗处测量时调低屏幕亮度，减少屏幕光线的干\u2060扰。</string>
+    <string name="light_both_info_usage">将所选的「前置」或「后置」传感器朝向光源，不要遮挡。两者朝向不同，读数不同属于正常现象。在暗处测量时调低屏幕亮度，减少屏幕光线的干\u2060扰。</string>
 </resources>

@@ -7,8 +7,6 @@
 
     <string name="sky_back">返回</string>
     <string name="sky_show_info">查看说明卡</string>
-    <string name="sky_info_title">说明卡</string>
-    <string name="sky_close_info">关闭说明卡</string>
 
     <string name="sky_plot_description">天空图：圆心是头顶，外圈是地平线，每个图形是一颗卫星。可见 %1$d\u00A0颗，参与定位 %2$d\u00A0颗</string>
     <string name="sky_globe_description">地球和头顶的卫星，连线的参与定位。可见 %1$d\u00A0颗，参与定位 %2$d\u00A0颗</string>
@@ -37,14 +35,8 @@
     <string name="sky_raw">原\u2060始观\u2060测\u2060量</string>
 
     <!-- 说明卡 -->
-    <string name="sky_info_what_label">测量内容</string>
-    <string name="sky_info_what">手机的卫星接收机此刻收到的卫星。「天空」是抬头看：圆心是头顶，外圈是地平线，两道内圈是仰角 60° 和 30°；北在上方，图不随手机转动。「地球」是从太空看：卫星的方向是真实的，离地高度缩小过，连线的参与定位。图形越大信号越强，半透明的没参与定位。圆是 GPS，方块是北斗，菱形是伽利略（Galileo），三角是格洛纳斯（GLONASS），六边形是其他（QZSS、NavIC、SBAS）。点下面的星座只看它，再点一下回到全部；录制不受影响。</string>
-    <string name="sky_info_range_label">范围</string>
-    <string name="sky_info_range">总颗数是收到信号（C/N0 大于 0）的卫星，同一颗星的多个频点算一颗。C/N0 一般在 15–50\u00A0dB-Hz：35 以上信号良好，25 以下很弱。图下面一根柱子一个星座，数字是其中最强的一颗，柱子越高信号越强。</string>
-    <string name="sky_info_error_label">误差</string>
-    <string name="sky_info_error">精度是系统给出的水平方向的估计（68% 置信半径），不是实测误差，只在定位成功后显示。方位角和仰角由星历算出，误差很小。</string>
-    <string name="sky_info_fail_label">失效条件</string>
-    <string name="sky_info_fail">室内、地下、车里信号很弱，可能一颗也收不到；高楼之间的反射会让精度变差。冷启动后第一次定位可能要 30\u00A0秒到几分钟；这期间部分卫星还没有方位，图上不画，颗数里照常算。需要精确位置权限，系统定位开关也要打开。</string>
-    <string name="sky_info_integrity_label">信号环境</string>
-    <string name="sky_info_integrity">打开这一页后先记录 30\u00A0秒的正常值，这段时间请留在开阔处。之后接收机增益（AGC）和强星信噪比明显下降、位置或卫星时间跳变、各星信号强度过于一致、位置来自模拟位置应用时，显示「留意」或「可疑」并列出原因。只提示可疑，不下结论：阈值是经验值，没有拿真实干扰源验证过，也只能发现打开这一页之后的变化。不报告 AGC 的手机只看信噪比、位置和时间。点「信号环境」可以看读数，或者重新记录正常值。</string>
+    <string name="sky_info_what">显示手机收到的导航卫星，包括方位、仰角和信号强\u2060度。</string>
+    <string name="sky_info_principle">卫星的方位由轨道数据计算得出，信号强度由定位芯片测量。图形越大，信号越强；半透明的卫星未参与定\u2060位。</string>
+    <string name="sky_info_usage">在室外开阔处使用。「天空」的圆心为头顶，外圈为地平线。圆形为 GPS，方块为北斗，菱形为伽利略，三角为格洛纳斯，六边形为其他。点击下方的星座可单独查\u2060看。</string>
+    <string name="sky_info_integrity">打开本页后先记录 30\u00A0秒的正常值，之后信号、位置或时间出现异常变化时，显示「留意」或「可疑」。结果仅供参考，不能确认是否存在干\u2060扰。</string>
 </resources>

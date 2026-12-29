@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  * 声级计的界面状态。电平都是近似的 A 计权声级，单位 dB(A)，已经加上当前音源的校准偏移。
  *
  * @property measurement 最近一帧的结果；还没收到第一帧、或麦克风出了问题时为 null。
- * @property audioSource 实际打开的音源，说明卡里写明；还没打开时为 null。
+ * @property audioSource 实际打开的音源；还没打开时为 null。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」，不显示旧读数。
  * @property recordHint 不再使用（录制已经接上，状态在 SoundLevelViewModel.recorder），一直是 false；留着是为了 [SoundStateReducer] 的签名不变。
  * @property calibrationSource 校准作用在哪个音源上：在录音时是实际的音源，没在录音时是预计会用的那个。

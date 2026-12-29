@@ -2,15 +2,12 @@
 <!-- HidRoute 的文案。资源名用 hid_ 前缀。 -->
 <resources>
     <string name="hid_show_info">查看说明卡</string>
-    <string name="hid_info_title">说明卡</string>
-    <string name="hid_close_info">关闭说明卡</string>
-    <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文，也能按脚本自动按键。</string>
-    <string name="hid_info_usage">点「连接」，选一台配对过的设备。第一次用：点「添加新设备」，再到电脑或平板的蓝牙设置里添加这台手机并配对，约 2\u00A0分钟内能被搜到。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机再重新配对。键入前对方要先把光标放进输入框。</string>
-    <string name="hid_info_range">经典蓝牙，室内约 10\u00A0米。每个键按下和松开之间隔 12\u00A0毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
-    <string name="hid_info_touchpad">一指移动光标，轻点是左键；轻点后马上再按住移动是拖动。两指滑动是滚动，捏合是缩放，轻点是右键。三指上滑看所有窗口，下滑回桌面，左右滑换应用，轻点是中键。四指左右滑换桌面。Mac 上三指下滑是看当前应用的窗口，左右滑是换桌面。先选好对方是 Windows 还是 Mac，快捷键和滚动方向才对得上。以前配对过的电脑要删掉这台手机重新配对，才能左右滚动。手机开着三指截屏时会抢走三指手势，上下滑可以改用四指。</string>
-    <string name="hid_info_script">和 Flipper Zero 的 BadUSB 用同一种 .txt，两边可以互相拿来用。选中一份后点「编辑」，可以改名称和内容。对方开着中文输入法时打的字会被它截走，先切到英文。标着「跳过」的命令用来改设备身份，手机做不到；有不认识的命令时整份不运行。脚本会真的在对方电脑上按键，别人给的先看完再运行，只用在自己的设备上。</string>
-    <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。切到别的应用或锁屏，连接就断，回来要重新点「连接」。</string>
-    <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。</string>
+    <string name="hid_info_what">将手机用作电脑、平板或电视盒子的键盘和鼠标，对方无需安装软\u2060件。</string>
+    <string name="hid_info_principle">手机通过蓝牙 HID 协议模拟键盘和鼠标，对方会将其识别为普通外\u2060设。</string>
+    <string name="hid_info_usage">点击「连接」选择设备。首次使用时，先点击「添加新设备」，再到对方的蓝牙设置中配对。曾经配对但无法连接时，在对方设备上删除本机后重新配对。「键入」仅支持英文、数字和常用符号。切换应用或锁屏后连接会断\u2060开。</string>
+    <string name="hid_info_gesture_label">手势</string>
+    <string name="hid_info_gesture">单指移动光标，轻点为左键，轻点后按住可拖动。双指滑动为滚动，捏合为缩放，轻点为右键。三指上滑查看所有窗口，下滑返回桌面，左右滑切换应用，轻点为中键。四指左右滑切换桌面。使用前先选择对方的系统，Mac 上的部分手势略有不\u2060同。</string>
+    <string name="hid_info_script">使用与 Flipper Zero 的 BadUSB 相同的 .txt 脚本，在对方设备上自动按键。运行前将对方切换为英文输入法。他人提供的脚本应先查看内容，且仅用于自己的设\u2060备。</string>
 
     <string name="hid_rationale">需要「附近设备」权限，用于让电脑或平板连接本机。仅在点击「连接」后生效，离开即断开；仅发送本页的按键和脚\u2060本。</string>
 
@@ -80,7 +77,6 @@
     <string name="hid_shutter">快门</string>
 
     <!-- 鼠标 -->
-    <string name="hid_touchpad">触摸板</string>
     <string name="hid_touchpad_hint">触摸板，滑动移动光标，轻点是左键</string>
     <string name="hid_fullscreen">全屏</string>
     <string name="hid_exit_fullscreen">退出全屏</string>
@@ -134,7 +130,4 @@
     <string name="hid_script_no_picker">本机缺少文件选择器。</string>
     <string name="hid_script_not_saved">保存失败，存储空间可能不\u2060足。</string>
     <string name="hid_script_not_exported">导出失败。</string>
-
-    <!-- 说明卡「限制」 -->
-    <string name="hid_limit">只发你按的键、你写的字和你点了运行的脚本。只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。对方开着相机时，音量加就是快门。</string>
 </resources>

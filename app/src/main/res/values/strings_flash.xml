@@ -2,8 +2,6 @@
 <!-- FlashRoute 的文案。资源名用 flash_ 前缀。 -->
 <resources>
     <string name="flash_show_info">查看说明卡</string>
-    <string name="flash_info_title">说明卡</string>
-    <string name="flash_close_info">关闭说明卡</string>
 
     <string-array name="flash_modes">
         <item>频闪</item>
@@ -46,8 +44,7 @@
     <string name="flash_confirm_ok">我已了解，开始</string>
     <string name="flash_confirm_dont_remind">不再提醒</string>
 
-    <string name="flash_info_does">让后置闪光灯或整块屏幕按节奏亮灭。频闪用来观察风扇、电机等转动的物体：闪烁频率等于每秒转数或它的整数分之一时，物体看起来静止。摩斯电码循环发送一段内容，默认是 SOS，按遇险信号的方式连发，三个字母之间不留间隔。</string>
-    <string name="flash_info_range">频闪 0.5–60\u00A0Hz，亮灭各占一半。拖动刻度调节，点频率可以直接输入。闪光灯受开关延迟限制，一般只能到 15\u00A0Hz 左右；屏幕最高到刷新率的一半。摩斯电码支持字母、数字和常用标点，慢、中、快分别是每分钟 5、8、12\u00A0个词。</string>
-    <string name="flash_info_caution">快速闪光可能诱发光敏性癫痫，有相关病史不要使用，也不要对着人眼闪。离开本页、切到后台或锁屏时立即停止。</string>
-    <string name="flash_info_failure">其他应用占用摄像头时闪光灯无法点亮；闪光灯过热时系统会降低亮度或关闭；屏幕掉帧时频闪的节拍会抖动。</string>
+    <string name="flash_info_what">让闪光灯或屏幕按设定的频率闪烁，也可循环发送摩斯电\u2060码。</string>
+    <string name="flash_info_principle">闪烁频率与物体每秒的转数相同时，每次照亮的都是同一位置，物体看起来静止，由此可观察风扇、电机的转动。闪光灯一般最高约 15\u00A0Hz，屏幕最高为刷新率的一\u2060半。</string>
+    <string name="flash_info_usage">拖动刻度，或点击频率直接输入。快速闪光可能诱发光敏性癫痫，有相关病史时不要使用；不要直射眼\u2060睛。</string>
 </resources>

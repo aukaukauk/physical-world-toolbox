@@ -56,7 +56,6 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InlineNumberEntry
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
@@ -261,9 +260,10 @@ fun NoiseRngScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = Category.OTHER.color.container,
-                title = stringResource(R.string.noiserng_info_title),
-                closeContentDescription = stringResource(R.string.noiserng_close_info),
-                rows = infoRows(),
+                title = stringResource(R.string.tool_noise_rng),
+                what = stringResource(R.string.noiserng_info_what),
+                principle = stringResource(R.string.noiserng_info_principle),
+                usage = stringResource(R.string.noiserng_info_usage),
             )
         },
     ) {
@@ -342,18 +342,6 @@ private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): Skip
     return skip
 }
 
-@Composable
-private fun infoRows(): List<InfoSheetRow> {
-    val steps = stringArrayResource(R.array.noiserng_steps)
-    return listOf(
-        InfoSheetRow(steps[0], stringResource(R.string.noiserng_info_gather)),
-        InfoSheetRow(steps[1], stringResource(R.string.noiserng_info_compress)),
-        InfoSheetRow(steps[2], stringResource(R.string.noiserng_info_mix)),
-        InfoSheetRow(steps[3], stringResource(R.string.noiserng_info_reduce)),
-        InfoSheetRow(stringResource(R.string.noiserng_info_label_proof), stringResource(R.string.noiserng_info_proof)),
-        InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.noiserng_info_caution)),
-    )
-}
 
 /** 当前用法的参数；硬币没有。 */
 @Composable

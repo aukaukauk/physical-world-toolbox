@@ -4,8 +4,6 @@
     <string name="pitch_rationale">需要麦克风权限，用于分析音高。仅在本页采集，不录音、不保&#8288;存。</string>
 
     <string name="pitch_show_info">查看说明卡</string>
-    <string name="pitch_info_title">说明卡</string>
-    <string name="pitch_close_info">关闭说明卡</string>
 
     <string-array name="pitch_views">
         <item>偏差</item>
@@ -38,10 +36,9 @@
     <string name="pitch_clear">清空</string>
 
     <!-- 说明卡 -->
-    <string name="pitch_info_what" formatted="false">一个声音的基频，和十二平均律里最接近的音名。偏差是和这个音差多少音分，一个半音是 100&#160;音分；清晰度表示声音有多像一个单一的周期音，乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。曲线是最近 10&#160;秒的音高，没有声音的地方断开；虚线是中位数，中位数和常用范围（中间的八成）按最近 60&#160;秒里有声音的部分算。</string>
-    <string name="pitch_info_range">约 30&#160;Hz–4&#160;kHz（从 B0 附近到 B7 附近）。太小的声音（按标称灵敏度约 40&#160;dB 以下）不估计。曲线左边两根竖条是成年人说话时常见的两段基频，约 85–180&#160;Hz 和 165–255&#160;Hz；唱歌或乐器超出说话的范围时，纵轴跟着移过去，竖条不再显示。</string>
-    <string name="pitch_info_error">稳定的单音约 ±1&#160;音分。音名和频率做了约 0.1&#160;秒的平滑，声音停下后再保留半秒；曲线和统计不做平滑。</string>
-    <string name="pitch_info_failure">和弦、几个人同时说话、环境噪声大时没有明确的音高，辅音、气声和耳语也没有。低音乐器泛音很强时，偶尔会认成高一个八度。系统的降噪处理也可能改变音色。</string>
+    <string name="pitch_info_what">识别声音的音高，显示音名、频率和偏&#8288;差。</string>
+    <string name="pitch_info_principle">麦克风采集声音，分析波形的重复周期得出基频，再对应到十二平均律中最接近的音名。偏差以音分表示，一个半音为 100&#160;音&#8288;分。</string>
+    <string name="pitch_info_usage">靠近声源，保持单一、持续的声音。偏差为正表示偏高，为负表示偏低。和弦、多人说话或环境嘈杂时无法识&#8288;别。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="pitch_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>

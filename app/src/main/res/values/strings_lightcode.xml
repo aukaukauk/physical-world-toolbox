@@ -2,13 +2,10 @@
 <!-- LightCodeRoute 的文案。资源名用 lightcode_ 前缀。 -->
 <resources>
     <string name="lightcode_show_info">查看说明卡</string>
-    <string name="lightcode_info_title">说明卡</string>
-    <string name="lightcode_close_info">关闭说明卡</string>
 
-    <string name="lightcode_info_does">用屏幕上不断变化的码在两台手机之间单向传输文本或小文件。发送端把内容切块，用喷泉码循环显示；接收端用后置摄像头逐帧识别。漏帧不要紧，收够数量就能还原。不联网、不配对。</string>
-    <string name="lightcode_info_range">文件最大 1\u00A0MB，文本最多 256\u00A0KB。帧数（每秒几帧）可调，每帧约 1.4\u00A0KB，漏帧越多越慢。接收端相机支持 60\u00A0帧/秒时，30 最快；不支持时选 15 或 20。两台手机相距 20–30\u00A0cm 效果最好。</string>
-    <string name="lightcode_info_caution">不加密，能拍到发送端屏幕的设备都能收到。收到的图片和文本会弹出预览，其他文件不会自动打开，需要手动保存或分享。</string>
-    <string name="lightcode_info_failure">离得太远或太近对不上焦、屏幕反光、亮度过低、手抖，都会漏掉大量帧。屏幕刷新和相机快门不同步时速率也会下降，可以调低帧率。</string>
+    <string name="lightcode_info_what">通过屏幕和摄像头，在两台手机之间传输文本或小文件，无需联网和配\u2060对。</string>
+    <string name="lightcode_info_principle">发送端将内容分块，编码为连续变化的图案，接收端用摄像头逐帧识别。编码带有冗余，漏掉部分画面仍可还原。内容不加密，能拍到屏幕的设备均可接\u2060收。</string>
+    <string name="lightcode_info_usage">两台手机相距 20–30\u00A0cm，接收端对准发送端的屏幕并保持稳定。识别缓慢时，调低「帧数」或调高屏幕亮度。文件最大 1\u00A0MB。</string>
 
     <!-- 方向 -->
     <string-array name="lightcode_modes">

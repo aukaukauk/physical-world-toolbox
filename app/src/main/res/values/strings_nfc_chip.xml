@@ -3,9 +3,6 @@
 <resources>
     <!-- 没有标题的卡片是什么，只念给读屏 -->
     <string name="nfc_chip_check_description">芯片信息</string>
-    <!-- 说明卡「芯片」一行 -->
-    <string name="nfc_chip_info_limit">原厂签名通过，说明这对 UID 和签名是恩智浦签发的；能连 UID 一起改的仿制卡可以把两样都抄过去，所以通过不等于芯片一定是原厂的。没对上或没有签名，多半不是原厂的 NTAG / Ultralight EV1，也可能是本工具不认识的新型号。内存里密码和密码应答两页按芯片规定总是读成 00。</string>
-
     <string name="nfc_chip_key_signature">原厂签名</string>
     <string name="nfc_chip_signature_ntag">通过\u00A0· NTAG21x 公\u2060钥</string>
     <string name="nfc_chip_signature_ev1">通过\u00A0· Ultralight EV1 公\u2060钥</string>
@@ -28,7 +25,6 @@
     <string name="nfc_chip_key_lock">锁定位</string>
     <string name="nfc_chip_lock_open">没锁</string>
     <string name="nfc_chip_lock_locked">有页锁成只读</string>
-
 
     <string name="nfc_chip_key_system_codes">系统码</string>
     <string name="nfc_chip_list_separator">、</string>

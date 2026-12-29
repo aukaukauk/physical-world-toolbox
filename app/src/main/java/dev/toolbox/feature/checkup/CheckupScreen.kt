@@ -65,7 +65,6 @@ import dev.toolbox.feature.audiocheck.SoundCheckUi
 import dev.toolbox.feature.audiocheck.previewHardware
 import dev.toolbox.feature.audiocheck.previewResult
 import dev.toolbox.feature.audiocheck.rememberSoundCheck
-import dev.toolbox.feature.audiocheck.soundCheckInfoRows
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -157,8 +156,9 @@ fun CheckupScreen(
                 onDismiss = { showInfo = false },
                 accentColor = Category.DEVICE.color.container,
                 title = stringResource(R.string.audiocheck_info_title),
-                closeContentDescription = stringResource(R.string.audiocheck_close_info),
-                rows = soundCheckInfoRows(),
+                what = stringResource(R.string.audiocheck_info_what),
+                principle = stringResource(R.string.audiocheck_info_principle),
+                usage = stringResource(R.string.audiocheck_info_usage),
             )
         },
     ) {

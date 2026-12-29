@@ -40,7 +40,6 @@ import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -141,15 +140,10 @@ fun PedometerScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.steps_info_title),
-                closeContentDescription = stringResource(R.string.steps_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.steps_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.steps_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.steps_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.steps_limit_text)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.steps_info_failure)),
-                ),
+                title = stringResource(R.string.tool_pedometer),
+                what = stringResource(R.string.steps_info_what),
+                principle = stringResource(R.string.steps_info_principle),
+                usage = stringResource(R.string.steps_info_usage),
             )
         },
     ) {

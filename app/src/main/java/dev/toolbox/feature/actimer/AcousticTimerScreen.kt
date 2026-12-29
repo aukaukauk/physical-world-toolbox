@@ -52,7 +52,6 @@ import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
@@ -166,14 +165,10 @@ fun AcousticTimerScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.actimer_info_title),
-                closeContentDescription = stringResource(R.string.actimer_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.actimer_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.actimer_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.actimer_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.actimer_info_failure)),
-                ),
+                title = stringResource(R.string.tool_acoustic_stopwatch),
+                what = stringResource(R.string.actimer_info_what),
+                principle = stringResource(R.string.actimer_info_principle),
+                usage = stringResource(R.string.actimer_info_usage),
             )
         },
     ) {

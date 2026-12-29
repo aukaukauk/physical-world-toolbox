@@ -2,8 +2,6 @@
 <!-- RulerRoute 的文案。资源名用 ruler_ 前缀。 -->
 <resources>
     <string name="ruler_show_info">查看说明卡</string>
-    <string name="ruler_info_title">说明卡</string>
-    <string name="ruler_close_info">关闭说明卡</string>
 
     <string name="ruler_unit_mm">mm</string>
     <string name="ruler_inches">%1$s\u00A0in</string>
@@ -20,8 +18,7 @@
     <string name="ruler_reset_calibration">恢复系统值</string>
 
     <!-- 说明卡 -->
-    <string name="ruler_info_what">放在屏幕上或靠在屏幕边的小东西有多长。</string>
-    <string name="ruler_info_range">最长约等于刻度的长度，多数手机 9–11\u00A0cm。</string>
-    <string name="ruler_info_error">校准后约 ±0.3\u00A0mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10\u00A0cm 差几毫米）。身份证、公交卡和银行卡一样大，都能用来校准。</string>
-    <string name="ruler_info_failure">屏幕边缘是曲面时，边上的刻度看不准；手机壳比屏幕高时，东西贴不到刻度；换了屏幕分辨率后要重新校准。</string>
+    <string name="ruler_info_what">测量放在屏幕上或紧贴屏幕边缘的小物\u2060体。</string>
+    <string name="ruler_info_principle">刻度按屏幕的像素密度绘制。系统提供的密度可能存在偏差，校准后误差约 ±0.3\u00A0mm。</string>
+    <string name="ruler_info_usage">首次使用时点击「校准」，用银行卡或身份证对准。将物体贴紧屏幕，拖动两条线对齐两端后读\u2060数。</string>
 </resources>

@@ -49,7 +49,6 @@ import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -174,9 +173,10 @@ internal fun LevelScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.level_info_title),
-                closeContentDescription = stringResource(R.string.level_close_info),
-                rows = levelInfoRows(frame.sensor),
+                title = stringResource(R.string.tool_level),
+                what = stringResource(R.string.level_info_what),
+                principle = stringResource(R.string.level_info_principle),
+                usage = stringResource(R.string.level_info_usage),
             )
         },
     ) {
@@ -441,17 +441,6 @@ private fun NoteCard(label: String?, text: String) {
     )
 }
 
-@Composable
-private fun levelInfoRows(sensor: LevelSensor) = listOf(
-    InfoSheetRow(stringResource(R.string.level_info_what_label), stringResource(R.string.level_info_what)),
-    InfoSheetRow(
-        stringResource(R.string.level_source_label),
-        stringResource(if (sensor == LevelSensor.GRAVITY) R.string.level_source_gravity else R.string.level_source_accelerometer),
-    ),
-    InfoSheetRow(stringResource(R.string.level_info_range_label), stringResource(R.string.level_info_range)),
-    InfoSheetRow(stringResource(R.string.level_info_error_label), stringResource(R.string.level_info_error)),
-    InfoSheetRow(stringResource(R.string.level_info_failure_label), stringResource(R.string.level_info_failure)),
-)
 
 // ── 预览 ──
 

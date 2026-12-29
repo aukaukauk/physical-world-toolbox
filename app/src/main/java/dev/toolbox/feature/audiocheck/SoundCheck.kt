@@ -54,7 +54,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
@@ -154,17 +153,6 @@ fun SoundCheckActions(ui: SoundCheckUi) {
         secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), ui.onRawData) },
     )
 }
-
-/** 说明卡的内容。 */
-@Composable
-fun soundCheckInfoRows(): List<InfoSheetRow> = listOf(
-    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.audiocheck_info_measures)),
-    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.audiocheck_usage)),
-    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.audiocheck_limit)),
-    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.audiocheck_info_range)),
-    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.audiocheck_info_error)),
-    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.audiocheck_info_failure)),
-)
 
 /** 这一栏的正文：主读数区和频响曲线、高频和近超声两块、麦克风的位置。放在间距为 `SectionGapCompact` 的列里。 */
 @Composable

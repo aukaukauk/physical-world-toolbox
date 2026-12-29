@@ -36,7 +36,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
  * 卫星天空图页的「信号环境」一行：右边是判定（记录中 / 正常 / 留意 / 可疑），点开是 [SignalIntegritySheet]。
- * 「留意」「可疑」时下面展开一条深色提示，列出原因（最多三条）；平时不放任何说明文字，怎么判的写在页面的说明卡里。
+ * 「留意」「可疑」时下面展开一条深色提示，列出原因（最多三条）；平时不放任何说明文字，大致怎么判的写在页面的说明卡里。
  */
 @Composable
 fun SignalIntegrityRow(state: IntegrityUiState, onClick: () -> Unit, modifier: Modifier = Modifier) {

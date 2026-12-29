@@ -23,7 +23,7 @@ import dev.toolbox.feature.blescan.translate.formatDecimal
 
 /**
  * 认出来的每一种一块（名称、来源、「标签：值」各一行）。一样也没认出时整张卡不画。它广播的原始内容在下面的 [SegmentCard]。
- * 格式可能对不上的提醒、广播音频只能发现不能收听，都写在说明卡里。
+ * 格式来自公开资料和社区整理，系统更新后可能对不上；广播音频只能发现，不能收听。
  */
 @Composable
 internal fun TranslationCard(translations: List<BleTranslation>) {

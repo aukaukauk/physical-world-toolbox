@@ -49,7 +49,7 @@ import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.RecordButton
@@ -150,7 +150,7 @@ fun GnssMeasurementsDetailScreen(
         category = Category.POSITION,
         info = listOf(
             referenceRow(stringResource(R.string.source_gnss_measurements_reference)),
-            InfoSheetRow(stringResource(R.string.gnss_raw_rinex_note_label), stringResource(R.string.gnss_raw_rinex_note)),
+            FactRow(stringResource(R.string.gnss_raw_rinex_note_label), stringResource(R.string.gnss_raw_rinex_note)),
         ),
         bottomBar = if (ready) {
             {

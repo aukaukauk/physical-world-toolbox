@@ -77,7 +77,6 @@ data class BandOption(val band: WifiBand, val count: Int)
  * @property chart 这个频段里每个接入点占的频率。
  * @property ticks 信道图下面的刻度。
  * @property continuous 正在连续扫描（「扫描周围」按下了）。
- * @property throttled 系统的扫描次数限制开着（Android 10 问不到，按开着算）。
  * @property width 当前连接的带宽：连接信息里没有时用扫描结果里同一个 BSSID 的。
  * @property advice 信道图选的频段的信道建议；没有扫描结果、6 GHz、60 GHz 为 null。
  * @property detail 点开的那个热点的详情；在列表里为 null。
@@ -92,7 +91,6 @@ data class WifiSignalUiState(
     val chart: List<ChannelBlock> = emptyList(),
     val ticks: List<ChannelTick> = chartTicks(WifiBand.GHZ_2_4),
     val continuous: Boolean = false,
-    val throttled: Boolean = true,
     val width: WifiChannelWidth? = null,
     val advice: ChannelAdvice? = null,
     val detail: ApDetail? = null,
@@ -247,7 +245,6 @@ fun buildWifiState(
         chart = channelBlocks(band, aps, connectedBssid, reading),
         ticks = chartTicks(band),
         continuous = continuous,
-        throttled = scan?.status?.throttleEnabled != false,
         width = reading?.channelWidth?.takeIf { connected } ?: currentAp?.width,
         advice = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid),
         detail = detailFor(

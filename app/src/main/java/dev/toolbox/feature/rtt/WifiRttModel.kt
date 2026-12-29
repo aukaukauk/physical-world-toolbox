@@ -205,7 +205,6 @@ data class RttFocus(
  * @property supportedCount 周围支持测距的接入点个数。
  * @property focus 主读数对应的接入点；没有支持的接入点时为 null。
  * @property failure 最近一轮整轮失败的原因。
- * @property maxPeers 一次最多同时测几个。
  */
 data class WifiRttUiState(
     val block: RttBlock? = null,
@@ -215,12 +214,10 @@ data class WifiRttUiState(
     val supportedCount: Int = 0,
     val focus: RttFocus? = null,
     val failure: RttFailure? = null,
-    val maxPeers: Int = 10,
     val resultAgeSeconds: Long? = null,
     val nextScanSeconds: Long? = null,
     val scanning: Boolean = false,
     val scanRefused: Boolean = false,
-    val throttled: Boolean = true,
 ) {
     val ready: Boolean get() = block == RttBlock.NONE
 
@@ -331,12 +328,10 @@ fun buildRttState(
         supportedCount = supportedAps.size,
         focus = focus,
         failure = session.lastFailure.takeIf { running },
-        maxPeers = maxPeers,
         resultAgeSeconds = if (newest != null && nowNanos != null) ((nowNanos - newest) / 1_000_000_000L).coerceAtLeast(0L) else null,
         nextScanSeconds = if (next != null && nowNanos != null && scanReady) ceilSeconds(next - nowNanos / 1_000_000L) else null,
         scanning = scan?.status?.scanning == true,
         scanRefused = scan?.status?.refused == true,
-        throttled = scan?.status?.throttleEnabled != false,
     )
 }
 

@@ -64,7 +64,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
@@ -247,16 +246,10 @@ fun RadioClockScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.radioclock_info_title),
-                closeContentDescription = stringResource(R.string.radioclock_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.radioclock_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.radioclock_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.radioclock_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.radioclock_limit)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.radioclock_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.radioclock_info_failure)),
-                ),
+                title = stringResource(R.string.tool_radio_clock),
+                what = stringResource(R.string.radioclock_info_what),
+                principle = stringResource(R.string.radioclock_info_principle),
+                usage = stringResource(R.string.radioclock_info_usage),
             )
         },
     ) {

@@ -36,7 +36,7 @@ import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -210,9 +210,11 @@ fun NfcScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = accent,
-                title = stringResource(R.string.nfc_info_title),
-                closeContentDescription = stringResource(R.string.nfc_close_info),
-                rows = nfcInfoRows(state.read),
+                title = stringResource(R.string.tool_nfc),
+                what = stringResource(R.string.nfc_info_what),
+                principle = stringResource(R.string.nfc_info_principle),
+                usage = stringResource(R.string.nfc_info_usage),
+                more = cardNotices(state.read),
             )
         },
     ) {
@@ -266,19 +268,10 @@ private sealed interface NfcPane {
     }
 }
 
-/** 说明卡的各行。这次读到的交通卡有必须写明的限制时（八达通的固定差值、账户制的卡……），按卡种接在最后。 */
+/** 说明卡最后几段：这次读到的交通卡有必须写明的限制时（八达通的固定差值、账户制的卡……），一种卡一段。 */
 @Composable
-private fun nfcInfoRows(read: ReadOutcome?): List<InfoSheetRow> = buildList {
-    add(InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.nfc_info_does)))
-    add(InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.nfc_info_usage)))
-    add(InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.nfc_info_range)))
-    add(InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.nfc_info_caution)))
-    add(InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.nfc_info_failure)))
-    add(InfoSheetRow(stringResource(R.string.nfc_info_transit_title), stringResource(R.string.nfc_transit_known)))
-    add(InfoSheetRow(stringResource(R.string.nfc_line_bank), stringResource(R.string.nfc_bank_info)))
-    add(InfoSheetRow(stringResource(R.string.nfc_info_chip_title), stringResource(R.string.nfc_chip_info_limit)))
-    val cards = (read as? ReadOutcome.Transit)?.outcome?.listedCards().orEmpty()
-    cards.filter { it.notices.isNotEmpty() }.distinctBy { it.scheme }.forEach { card ->
-        add(InfoSheetRow(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString("")))
-    }
-}
+private fun cardNotices(read: ReadOutcome?): List<InfoSection> =
+    (read as? ReadOutcome.Transit)?.outcome?.listedCards().orEmpty()
+        .filter { it.notices.isNotEmpty() }
+        .distinctBy { it.scheme }
+        .map { card -> InfoSection(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString("")) }

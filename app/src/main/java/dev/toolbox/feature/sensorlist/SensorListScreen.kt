@@ -68,7 +68,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -165,14 +164,10 @@ fun SensorListScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.sensorlist_info_title),
-                closeContentDescription = stringResource(R.string.sensorlist_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.sensorlist_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.sensorlist_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.sensorlist_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.sensorlist_info_failure)),
-                ),
+                title = stringResource(R.string.tool_sensor_list),
+                what = stringResource(R.string.sensorlist_info_what),
+                principle = stringResource(R.string.sensorlist_info_principle),
+                usage = stringResource(R.string.sensorlist_info_usage),
             )
         },
     ) {

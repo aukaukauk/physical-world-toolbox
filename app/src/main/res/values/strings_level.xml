@@ -3,8 +3,6 @@
 <resources>
     <string name="level_back">返回</string>
     <string name="level_show_info">查看说明卡</string>
-    <string name="level_info_title">说明卡</string>
-    <string name="level_close_info">关闭说明卡</string>
 
     <string name="level_status_not_level">未水平</string>
     <string name="level_status_level">已水平</string>
@@ -19,9 +17,6 @@
     <string name="level_rise">每米高差</string>
     <string name="level_lean">前后</string>
 
-    <string name="level_source_label">数据源</string>
-    <string name="level_source_gravity">加速度计 · 重力分量。倾角小于 0.5° 时判定为水平。</string>
-    <string name="level_source_accelerometer">加速度计（本机没有重力传感器，读数做了轻度平滑，晃动时会偏）。倾角小于 0.5° 时判定为水平。</string>
     <string name="level_no_sensor">本机缺少加速度计和重力传感器，无法使\u2060用。</string>
 
     <string name="level_hold">锁定读数</string>
@@ -29,12 +24,7 @@
     <string name="level_zero">置零</string>
     <string name="level_zero_again">重新置零</string>
 
-    <string name="level_info_what_label">测量内容</string>
-    <string name="level_info_what">手机平放时，测量表面相对水平面的倾角；手机立起时，测量下侧边缘是否水平，竖放、横放均可。“前后”为屏幕偏离竖直面的角度，上仰为正。</string>
-    <string name="level_info_range_label">范围</string>
-    <string name="level_info_range">平放时 ±45°，超过后自动按立起测量；分辨率 0.1°。屏幕朝下时没有读数。</string>
-    <string name="level_info_error_label">误差</string>
-    <string name="level_info_error">置零后约 ±0.3°，取决于加速度计以及机身背面、侧边是否平整。不置零时还要加上传感器本身的零点偏差，可能有 1° 左右。平放和立起分别置零，只在这一页有效，离开后失效。</string>
-    <string name="level_info_failure_label">失效条件</string>
-    <string name="level_info_failure">手机在移动或震动时；带凸起的摄像头模组让机身放不平时；立起时侧边按键压在表面上时。</string>
+    <string name="level_info_what">测量表面或边缘是否水平，并显示倾斜角\u2060度。</string>
+    <string name="level_info_principle">加速度计测量重力的方向，由此计算手机与水平面的夹角。置零后误差约 ±0.3°。</string>
+    <string name="level_info_usage">手机平放，测量桌面等表面；手机立起，用侧边测量横梁、画框等边缘。需要精确测量时，先在已知水平的表面点击「置零」，离开本页后失\u2060效。</string>
 </resources>

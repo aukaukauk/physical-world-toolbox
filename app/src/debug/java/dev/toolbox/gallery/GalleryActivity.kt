@@ -48,7 +48,6 @@ import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoButton
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveDot
@@ -444,14 +443,10 @@ private fun DemoToolScreen(onBack: () -> Unit) {
                 visible = info,
                 onDismiss = { info = false },
                 accentColor = sound.container,
-                title = "说明卡",
-                closeContentDescription = "关闭说明卡",
-                rows = listOf(
-                    InfoSheetRow("能测什么", "麦克风收到的声音强度，以及各频段的分布。"),
-                    InfoSheetRow("范围", "约 30–90 dB，频率 20 Hz–24 kHz（48 kHz 采样）。"),
-                    InfoSheetRow("误差", "未校准时只是相对值，不同手机之间不能比较。"),
-                    InfoSheetRow("何时失灵", "声音太大时麦克风会削波；手指挡住麦克风孔；系统降噪开启时。"),
-                ),
+                title = "照度计",
+                what = "测量环境光的强度，单位为 lx。",
+                principle = "光线传感器测量照到手机上的光线，换算为照度。",
+                usage = "屏幕朝向光源，不要遮挡传感器。",
             )
         },
     ) {

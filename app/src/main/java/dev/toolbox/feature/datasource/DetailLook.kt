@@ -64,8 +64,8 @@ import dev.toolbox.ui.components.ChartTime
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.ImmersiveMode
-import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.FactSheet
+import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingChart
 import dev.toolbox.ui.components.SegmentedToggle
@@ -159,7 +159,7 @@ internal fun SourcePage(
     title: String,
     onBack: () -> Unit,
     category: Category,
-    info: List<InfoSheetRow>,
+    info: List<FactRow>,
     bottomBar: (@Composable () -> Unit)?,
     wide: (@Composable () -> Unit)? = null,
     chart: SourceChart? = null,
@@ -177,12 +177,11 @@ internal fun SourcePage(
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = held,
         overlay = {
-            InfoSheet(
+            FactSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.color.container,
                 title = title,
-                closeContentDescription = stringResource(R.string.datasource_close_info),
                 rows = info,
             )
             wide?.invoke()
@@ -193,7 +192,7 @@ internal fun SourcePage(
 
 /** 说明卡第一行：这个数据源的参照。 */
 @Composable
-internal fun referenceRow(text: String) = InfoSheetRow(stringResource(R.string.ui_note_reference), text)
+internal fun referenceRow(text: String) = FactRow(stringResource(R.string.ui_note_reference), text)
 
 /**
  * 彩色主区：左边大读数和单位，右边半透明圆底上的小仪表。

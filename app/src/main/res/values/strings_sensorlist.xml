@@ -2,8 +2,6 @@
 <resources>
     <!-- 传感器列表 -->
     <string name="sensorlist_show_info">查看说明卡</string>
-    <string name="sensorlist_info_title">说明卡</string>
-    <string name="sensorlist_close_info">关闭说明卡</string>
 
     <!-- 主读数区的构成条：来历和个数；读屏念整句 -->
     <string name="sensorlist_part_hardware">硬件\u00A0%1$d</string>
@@ -54,8 +52,7 @@
     <string name="sensorlist_csv_yes">是</string>
     <string name="sensorlist_csv_no">否</string>
 
-    <string name="sensorlist_info_what">系统报告的每一个传感器：名称、型号、厂商、量程、分辨率、采样率、功耗、硬件缓存、唤醒和上报方式。点击一行查看参数，再进入读数页。</string>
-    <string name="sensorlist_info_range">包括标准传感器和厂商私有传感器。同一个传感器的唤醒、非唤醒两个版本合成一\u2060项。</string>
-    <string name="sensorlist_info_error">参数是厂商填写的声明值，不是实测，未填写的显示「—」；实际采样率见读数页。来历按类型判断：融合传感器由其他传感器计算得出。</string>
-    <string name="sensorlist_info_failure">有的机型隐藏了部分传感器，或者把软件算出来的传感器也报成硬件；列表只能照系统给的写。</string>
+    <string name="sensorlist_info_what">列出系统报告的全部传感器及其参\u2060数。</string>
+    <string name="sensorlist_info_principle">参数由厂商填写，并非实测值。融合传感器没有对应的硬件，由其他传感器计算得\u2060出。</string>
+    <string name="sensorlist_info_usage">点击传感器查看参数，再点击「查看读数」查看实时数\u2060据。</string>
 </resources>

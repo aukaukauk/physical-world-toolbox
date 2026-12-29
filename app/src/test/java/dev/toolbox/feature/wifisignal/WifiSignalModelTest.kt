@@ -147,11 +147,7 @@ class WifiSignalModelTest {
         assertEquals(WifiBand.GHZ_5, state.band)
         assertEquals(WifiChannelWidth.MHZ_80, state.width)
         assertEquals(WifiQuality.STRONG, state.quality)
-        assertTrue(state.throttled)
         assertTrue(state.continuous)
-        assertFalse(buildWifiState(true, connected, scan.copy(status = WifiScanStatus(throttleEnabled = false)), true, null).throttled)
-        // 问不到限制开没开的系统按开着算
-        assertTrue(buildWifiState(true, connected, scan.copy(status = WifiScanStatus()), true, null).throttled)
     }
 
     @Test

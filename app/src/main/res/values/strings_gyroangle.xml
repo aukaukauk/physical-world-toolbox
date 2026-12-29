@@ -2,8 +2,6 @@
 <!-- GyroAngleRoute 的文案。资源名用 gyroangle_ 前缀。 -->
 <resources>
     <string name="gyroangle_show_info">查看说明卡</string>
-    <string name="gyroangle_info_title">说明卡</string>
-    <string name="gyroangle_close_info">关闭说明卡</string>
     <string name="gyroangle_no_sensor">本机缺少陀螺仪，无法使用。</string>
 
     <!-- 读数区 -->
@@ -21,9 +19,7 @@
     <string name="gyroangle_resume">继续测量</string>
 
     <!-- 说明卡 -->
-    <string name="gyroangle_info_what">手机从置零的位置转过了多少度。把手机的同一条边先后贴在角的两条边上，转过的就是这个角或它的补\u2060角。</string>
-    <string name="gyroangle_info_usage">手机平放，长边贴住角的一条边，停稳后点「置零」；再转到贴住另一条边，停稳后读数。量墙角这样的内角时，手机先后贴两面墙，看「补角」。拼角、切斜口要对半分时看「半\u2060角」。</string>
-    <string name="gyroangle_info_range">0–180°，绕哪个方向转都算。转过半圈以后读数往回\u2060减。</string>
-    <string name="gyroangle_info_error">半分钟内量完约 ±1°。读数是把陀螺仪的转速一点点加起来的，转得越久、越多，偏得越多。手机停稳半秒会自动校一次零\u2060偏。</string>
-    <string name="gyroangle_info_failure">置零后隔了很久才读数；转得很猛或有磕碰；切到别的应用再回来、屏幕熄灭过（读数会从 0 重新开\u2060始）。</string>
+    <string name="gyroangle_info_what">测量手机转过的角度，可用于测量墙角、斜口等夹\u2060角。</string>
+    <string name="gyroangle_info_principle">陀螺仪测量转动的速度，累加后得出角度。误差随时间增加，半分钟内完成时约 ±1°。</string>
+    <string name="gyroangle_info_usage">手机长边贴住角的一边，停稳后点击「置零」，再转到贴住另一边，停稳后读数。测量墙角等内角时查看「补角」，切割拼角时查看「半角」。</string>
 </resources>

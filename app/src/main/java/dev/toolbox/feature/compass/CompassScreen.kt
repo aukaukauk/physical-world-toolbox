@@ -58,7 +58,6 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
@@ -230,9 +229,10 @@ fun CompassScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.compass_info_title),
-                closeContentDescription = stringResource(R.string.compass_close_info),
-                rows = compassInfoRows(frame.magRangeMicroTesla, frame.headingSource),
+                title = stringResource(R.string.tool_compass),
+                what = stringResource(R.string.compass_info_what),
+                principle = stringResource(R.string.compass_info_principle),
+                usage = stringResource(R.string.compass_info_usage),
             )
         },
     ) {
@@ -552,25 +552,6 @@ private fun calibrationText(accuracy: SensorAccuracy): Int = when (accuracy) {
     SensorAccuracy.UNRELIABLE, SensorAccuracy.NO_CONTACT -> R.string.compass_calibration_unreliable
 }
 
-@Composable
-private fun compassInfoRows(rangeMicroTesla: Float?, source: HeadingSource): List<InfoSheetRow> {
-    val range = if (rangeMicroTesla != null) {
-        stringResource(R.string.compass_info_range_value, Math.round(rangeMicroTesla).toString())
-    } else {
-        stringResource(R.string.compass_info_range_unknown)
-    }
-    val sourceText = stringResource(
-        if (source == HeadingSource.ACCEL_MAGNETOMETER) R.string.compass_source_fallback else R.string.compass_source_rotation_vector,
-    )
-    return listOf(
-        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.compass_info_what)),
-        InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.compass_info_usage)),
-        InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.compass_info_reference, sourceText)),
-        InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.compass_info_range, range)),
-        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.compass_info_error)),
-        InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.compass_info_failure)),
-    )
-}
 
 // ── 预览 ──
 
@@ -588,7 +569,7 @@ private fun CompassPreviewFrame(state: CompassUiState) {
     }
 }
 
-private val sample = CompassUiState(heading = 247f, fieldMicroTesla = 47.3f, accuracy = SensorAccuracy.HIGH, magRangeMicroTesla = 4912f)
+private val sample = CompassUiState(heading = 247f, fieldMicroTesla = 47.3f, accuracy = SensorAccuracy.HIGH)
 
 @Preview(name = "磁北", widthDp = 390, heightDp = 844)
 @Composable
@@ -601,7 +582,7 @@ private fun CompassTrueNorthPreview() =
 
 @Preview(name = "等读数", widthDp = 390, heightDp = 844)
 @Composable
-private fun CompassWaitingPreview() = CompassPreviewFrame(CompassUiState(magRangeMicroTesla = 4912f))
+private fun CompassWaitingPreview() = CompassPreviewFrame(CompassUiState())
 
 @Preview(name = "手机竖着", widthDp = 390, heightDp = 844)
 @Composable

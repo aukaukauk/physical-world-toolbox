@@ -63,7 +63,7 @@ const val FINDER_PICK_LIMIT = 30
 
 /**
  * 热度 0..1：[HEAT_FLOOR_DBM] 以下为 0，[HEAT_CEIL_DBM] 以上为 1，中间按 dB 线性。
- * 按绝对信号算：发射功率小的设备贴着也圈也可能亮不满，所以说明卡里说「看变近变远，不看亮了几圈」。
+ * 按绝对信号算：发射功率小的设备贴着也圈也可能亮不满，要看变近变远，不看亮了几圈。
  */
 fun heat(rssiDbm: Float): Float = ((rssiDbm - HEAT_FLOOR_DBM) / (HEAT_CEIL_DBM - HEAT_FLOOR_DBM)).coerceIn(0f, 1f)
 

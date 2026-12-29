@@ -2,8 +2,6 @@
 <!-- VibrationRoute 的文案。资源名用 vibration_ 前缀。 -->
 <resources>
     <string name="vibration_show_info">查看说明卡</string>
-    <string name="vibration_info_title">说明卡</string>
-    <string name="vibration_close_info">关闭说明卡</string>
 
     <string name="vibration_unit">Hz</string>
     <string name="vibration_rpm_label">转速</string>
@@ -27,12 +25,9 @@
     <string name="vibration_rate_high_plain">高采样</string>
     <string name="vibration_rate_high_unavailable">本机加速度计最高约 %1$d\u00A0Hz。</string>
 
-
     <string name="vibration_no_sensor">本机缺少加速度计，无法使\u2060用。</string>
 
-    <string name="vibration_info_what">物体振动的频率分布，以及按主频换算的转速（主频 × 60）。把手机平放、贴紧电机、风扇或洗衣机的外壳。</string>
-    <string name="vibration_info_range">约 2\u00A0Hz 到 %1$s\u00A0Hz（%2$d\u00A0rpm），也就是实测采样率的一半。高采样更耗电；Android 12 起，关掉系统的「麦克风使用权限」开关时，采样率会被限制在 200\u00A0Hz。</string>
-    <string name="vibration_info_error">频率分辨率约 %1$s\u00A0Hz，主频经过插值会更准一些。采样率按读数的时间戳实测，不按标称值。</string>
-    <string name="vibration_info_caution">加速度计内部有低通滤波，靠近上限的峰会偏弱。主频不一定就是转速：风扇常见叶片数 × 转速，电机还有 2 倍、3 倍的谐波。</string>
-    <string name="vibration_info_failure">手机没贴紧、振动太弱、几种转速混在一起，或者振动频率超过上限、折叠成假峰时。</string>
+    <string name="vibration_info_what">测量物体振动的频率，并换算为转\u2060速。</string>
+    <string name="vibration_info_principle">加速度计采集振动，经傅里叶变换（FFT）找出最强的频率，即主频。转速为主频乘以 60，可测的最高频率为采样率的一\u2060半。</string>
+    <string name="vibration_info_usage">手机平放，贴紧电机、风扇或洗衣机的外壳。主频不一定等于转速，例如风扇的主频通常是转速乘以叶片\u2060数。</string>
 </resources>

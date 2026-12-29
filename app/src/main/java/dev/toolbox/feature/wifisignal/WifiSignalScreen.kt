@@ -48,7 +48,6 @@ import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
@@ -96,7 +95,7 @@ fun WifiSignalRoute(nav: AppNavigator) {
  *
  * 周围热点要精确位置权限：没有时频段切换的位置换成权限提示，信道图里只有当前连接。
  * 点一行热点，正文换成这个热点的详情（页内下一层），顶栏返回和系统返回键先回到列表。
- * 用法、参照、扫描次数限制和信道建议怎么算都在说明卡里。
+ * 用法和信道建议怎么估都在说明卡里。
  */
 @Composable
 fun WifiSignalScreen(
@@ -141,22 +140,10 @@ fun WifiSignalScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.wifisignal_info_title),
-                closeContentDescription = stringResource(R.string.wifisignal_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.wifisignal_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.wifisignal_info_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.wifisignal_note_reference)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.wifisignal_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.wifisignal_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.wifisignal_info_failure)),
-                    InfoSheetRow(
-                        stringResource(R.string.ui_note_limit),
-                        stringResource(if (state.throttled) R.string.wifisignal_note_throttle else R.string.wifisignal_note_unthrottled),
-                    ),
-                    InfoSheetRow(stringResource(R.string.wifisignal_advice_info_title), stringResource(R.string.wifisignal_advice_info)),
-                    InfoSheetRow(stringResource(R.string.wifisignal_ap_info_title), stringResource(R.string.wifisignal_ap_info)),
-                ),
+                title = stringResource(R.string.tool_wifi_signal),
+                what = stringResource(R.string.wifisignal_info_what),
+                principle = stringResource(R.string.wifisignal_info_principle),
+                usage = stringResource(R.string.wifisignal_info_usage),
             )
         },
     ) {

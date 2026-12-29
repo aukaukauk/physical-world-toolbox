@@ -6,8 +6,7 @@
     <string name="nfc_transit_line_failed">读取失败</string>
     <string name="nfc_transit_line_lost">卡片已移开</string>
 
-    <!-- 说明卡「参照」一行，和认出了但没读成时的原因 -->
-    <string name="nfc_transit_known">交通卡目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通，韩国 T-\u2060money、Cashbee，新加坡 EZ-\u2060Link 旧式卡、NETS FlashPay，悉尼 Opal。只在本地刷的老式城市卡、加密的卡读不了。</string>
+    <!-- 认出了但没读成时的原因 -->
     <string name="nfc_transit_failed_at">「%1$s」的%2$s读取失败：%3$s。</string>
     <string name="nfc_transit_failed_select">无法确认是否为「%1$s」：选择应用时%2$s。</string>
 
@@ -91,7 +90,7 @@
     <string name="nfc_transit_blocked_yes">已冻结</string>
     <string name="nfc_transit_blocked_no">正常</string>
 
-    <!-- 各卡必须写明的限制：读到这种卡时，说明卡最后多一行，行名是卡种 -->
+    <!-- 各卡必须写明的限制：读到这种卡时，说明卡最后多一段，小标题是卡种 -->
     <string name="nfc_transit_notice_city_union">「应用序列号」为卡内原始编号，与卡面号码的算法不同，两者不一致属正常情\u2060况。</string>
     <string name="nfc_transit_notice_lingnan">此卡的记录仅含月、日和时分，不含年\u2060份。</string>
     <string name="nfc_transit_notice_japan">Suica、PASMO、ICOCA 等十种互通卡格式相同，无法区分发卡方。进出站显示原始代码，乘车记录仅精确到日。每笔金额由相邻余额相减得出，最早一条无法计算。PiTaPa 为后付费卡，余额无意\u2060义。</string>

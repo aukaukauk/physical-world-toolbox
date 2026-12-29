@@ -145,7 +145,7 @@ class LightMathTest {
 
     @Test
     fun `two states look alike only when every number is written the same`() {
-        val a = LightMeterUiState(lux = 318.1f, min = 41f, average = 296.2f, max = 1_204f, maxRangeLux = 40_000f)
+        val a = LightMeterUiState(lux = 318.1f, min = 41f, average = 296.2f, max = 1_204f)
         assertTrue(a.looksLike(a.copy(lux = 318.2f, average = 296.4f)))
         assertFalse(a.looksLike(a.copy(lux = 319f)))
         assertFalse(a.looksLike(a.copy(average = 296.6f)))

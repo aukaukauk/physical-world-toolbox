@@ -40,7 +40,7 @@ import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -381,18 +381,18 @@ private fun SensorFacts(layout: SensorLayout, fields: State<List<InfoField>>, st
 
 /** 说明卡：参照、厂商私有和不认识的类型的说法，再加资料卡里没有的硬件信息 [rest]。 */
 @Composable
-private fun sensorInfoRows(layout: SensorLayout, typeNumber: Int, rest: List<InfoField>): List<InfoSheetRow> {
+private fun sensorInfoRows(layout: SensorLayout, typeNumber: Int, rest: List<InfoField>): List<FactRow> {
     val lead = when {
         layout.family == LayoutFamily.VENDOR ->
-            InfoSheetRow(stringResource(R.string.datasource_vendor_title), stringResource(R.string.datasource_vendor_body))
+            FactRow(stringResource(R.string.datasource_vendor_title), stringResource(R.string.datasource_vendor_body))
         layout.family == LayoutFamily.UNKNOWN_TYPE ->
-            InfoSheetRow(stringResource(R.string.datasource_unknown_title), stringResource(R.string.datasource_unknown_body, typeNumber))
+            FactRow(stringResource(R.string.datasource_unknown_title), stringResource(R.string.datasource_unknown_body, typeNumber))
         layout.proximityMaxRange != null ->
             referenceRow(stringResource(R.string.datasource_proximity_reference, DetailFormat.smart(layout.proximityMaxRange).orEmpty()))
         layout.note != null -> referenceRow(stringResource(layout.note))
         else -> null
     }
-    return listOfNotNull(lead) + factsOf(rest).map { (name, value) -> InfoSheetRow(name, value) }
+    return listOfNotNull(lead) + factsOf(rest).map { (name, value) -> FactRow(name, value) }
 }
 
 // ── 预览 ──

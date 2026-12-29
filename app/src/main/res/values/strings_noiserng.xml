@@ -2,15 +2,9 @@
 <!-- NoiseRngRoute 的文案。资源名用 noiserng_ 前缀。 -->
 <resources>
     <string name="noiserng_show_info">查看说明卡</string>
-    <string name="noiserng_info_title">说明卡</string>
-    <string name="noiserng_close_info">关闭说明卡</string>
-    <string name="noiserng_info_gather">相机、麦克风、加速度计、陀螺仪、磁力计各取读数最低的一两位，按固定长度分块，没通过检测的块换成零。其余的源只掺入，不计入。</string>
-    <string name="noiserng_info_compress">Toeplitz 哈希，把全部块压成 256&#160;位。只要还剩一个通过检测的块没被截获，结果就和真随机几乎没有差别。种子公开，随应用发布。</string>
-    <string name="noiserng_info_mix">哈希再异或 256&#160;位系统随机数。系统随机数可靠时，就算传感器全被控制，也左右不了结果。</string>
-    <string name="noiserng_info_reduce">把 256&#160;位当成一个整数，除以可能的结果数，取余数。各个结果的概率相差不超过 2⁻²⁵⁶。</string>
-    <string name="noiserng_info_proof">后三步的结论用 Lean&#160;4 证明过，由程序逐步检查，在源代码的 proofs 目录里。前提是每个通过检测的块至少有 512&#160;位熵，这来自统计估计，没有证明。手机系统和传感器本身也不在证明范围内。</string>
-    <string name="noiserng_info_caution">没有经过安全认证。系统被入侵时，结果会被直接读走。</string>
-    <string name="noiserng_info_label_proof">证明</string>
+    <string name="noiserng_info_what">用手机传感器的噪声生成随机的数字、密码、密钥或硬币正反&#8288;面。</string>
+    <string name="noiserng_info_principle">采集相机、麦克风和运动传感器的噪声，压缩为 256&#160;位，混入系统随机数，最后取余得到结果。噪声与系统随机数只要有一方可靠，结果就无法预测。压缩、混入和取余三步已用 Lean&#160;4 完成形式化证明，但未经安全认&#8288;证。</string>
+    <string name="noiserng_info_usage">选择类型并设定范围或长度，点击「生成」。开启相机和麦克风可增加噪声来源，噪声用完即丢&#8288;弃。</string>
 
     <string-array name="noiserng_modes">
         <item>数字</item>

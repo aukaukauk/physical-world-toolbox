@@ -54,7 +54,6 @@ import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
@@ -196,14 +195,10 @@ fun SpectrumScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.spectrum_info_title),
-                closeContentDescription = stringResource(R.string.spectrum_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.spectrum_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.spectrum_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.spectrum_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.spectrum_info_failure)),
-                ),
+                title = stringResource(R.string.tool_spectrum),
+                what = stringResource(R.string.spectrum_info_what),
+                principle = stringResource(R.string.spectrum_info_principle),
+                usage = stringResource(R.string.spectrum_info_usage),
             )
         },
     ) {

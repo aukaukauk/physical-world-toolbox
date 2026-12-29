@@ -74,7 +74,6 @@ import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LineMesh
@@ -267,17 +266,10 @@ fun AltitudeScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.altitude_info_title),
-                closeContentDescription = stringResource(R.string.altitude_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.altitude_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.altitude_info_usage)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.altitude_info_reference)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.altitude_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.altitude_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.altitude_info_limit)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.altitude_info_failure)),
-                ),
+                title = stringResource(R.string.tool_altitude_pressure),
+                what = stringResource(R.string.altitude_info_what),
+                principle = stringResource(R.string.altitude_info_principle),
+                usage = stringResource(R.string.altitude_info_usage),
             )
             CalibrationSheet(
                 visible = showCalibration,

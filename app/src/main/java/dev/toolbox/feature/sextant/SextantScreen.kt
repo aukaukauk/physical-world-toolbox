@@ -60,7 +60,6 @@ import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -214,13 +213,15 @@ fun SextantScreen(
             )
         },
         overlay = {
+            val sun = frame.target == SextantTarget.NOON_SUN
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.sextant_info_title),
-                closeContentDescription = stringResource(R.string.sextant_close_info),
-                rows = infoRows(frame),
+                title = stringResource(R.string.tool_sextant),
+                what = stringResource(R.string.sextant_info_what),
+                principle = stringResource(if (sun) R.string.sextant_sun_info_principle else R.string.sextant_polaris_info_principle),
+                usage = stringResource(if (sun) R.string.sextant_sun_info_usage else R.string.sextant_polaris_info_usage),
             )
         },
     ) {
@@ -276,34 +277,6 @@ private fun TargetToggle(frame: SextantUiState, onSelectTarget: (SextantTarget) 
     )
 }
 
-/** 说明卡：用法和公式跟着现在选的天体写；对准太阳时多一条「注意」。 */
-@Composable
-private fun infoRows(frame: SextantUiState): List<InfoSheetRow> {
-    val sun = frame.target == SextantTarget.NOON_SUN
-    return buildList {
-        add(InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.sextant_info_what)))
-        add(
-            InfoSheetRow(
-                stringResource(R.string.ui_note_usage),
-                stringResource(if (sun) R.string.sextant_usage_sun else R.string.sextant_usage_polaris),
-            ),
-        )
-        add(
-            InfoSheetRow(
-                stringResource(R.string.ui_note_formula),
-                if (sun) {
-                    stringResource(R.string.sextant_formula_sun, SextantMath.formatSigned(frame.declination))
-                } else {
-                    stringResource(R.string.sextant_formula_polaris)
-                },
-            ),
-        )
-        if (sun) add(InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.sextant_info_caution)))
-        add(InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.sextant_info_range)))
-        add(InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.sextant_info_error)))
-        add(InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.sextant_info_failure)))
-    }
-}
 
 /**
  * 同一个位置换一种内容（示意图 ↔ 取景框）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。

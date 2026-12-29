@@ -30,7 +30,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -123,15 +122,10 @@ fun AttitudeScreen(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
-                title = stringResource(R.string.attitude_info_title),
-                closeContentDescription = stringResource(R.string.attitude_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.attitude_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.attitude_reference)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.attitude_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.attitude_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.attitude_info_failure)),
-                ),
+                title = stringResource(R.string.tool_attitude),
+                what = stringResource(R.string.attitude_info_what),
+                principle = stringResource(R.string.attitude_info_principle),
+                usage = stringResource(R.string.attitude_info_usage),
             )
         },
     ) {
@@ -149,7 +143,7 @@ fun AttitudeScreen(
             Horizon(
                 horizon = horizon,
                 live = present,
-                // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」，原因写在说明卡里
+                // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」
                 description = {
                     val what = resources.getString(R.string.attitude_horizon_description)
                     if (state.value.attitude == null) what else what + " " + resources.getString(R.string.attitude_horizon_reading, pitch(), roll())
