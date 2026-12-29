@@ -157,7 +157,8 @@ object RecordChart {
     }
 
     /**
-     * 把 [window] 这一段装进图表缓冲，一列一条线。每一小段先放最低、再放最高（同一个时刻），峰值不会被抹掉。
+     * 把 [window] 这一段装进图表缓冲，一列一条线。每一小段放最低、最高两个（同一个时刻），峰值不会被抹掉；
+     * 最后来的是最低的那个时，最低的放在后面。
      * 图表的右边总是最后一个采样，所以在 [window] 的末尾补一个：两边都有数时按直线取中间的值，曲线不断在边上。
      * 之后一直没变的、断开了的，从这一小段里最后来的那个值平着画过去。
      *
@@ -178,10 +179,13 @@ object RecordChart {
             highs[i] = preview.max(c, bucket).toFloat()
             lasts[i] = preview.last(c, bucket)
         }
+        // 最低、最高里先放的和后放的。手指按上去只读得到同一时刻的头一个和最后一个，所以少放中间的
+        fun first() = if (lasts.contentEquals(lows)) highs else lows
+        fun second() = if (lasts.contentEquals(lows)) lows else highs
         // 刚装进去的是 [bucket] 的读数：从它最后来的那个值平着画到 [time]
         fun stay(bucket: Int, time: Long) {
             read(bucket)
-            if (!lasts.contentEquals(highs)) out.add(timeOf(preview, bucket), lasts)
+            if (!lasts.contentEquals(second())) out.add(timeOf(preview, bucket), lasts)
             out.add(time, lasts)
         }
         // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
@@ -211,7 +215,7 @@ object RecordChart {
             // 左边缘外面的那一条也放进来，线从边上进来
             if (before >= 0 && out.size == 0) {
                 read(before)
-                out.add(timeOf(preview, before), highs)
+                out.add(timeOf(preview, before), second())
             }
             if (t > window.end) {
                 if (cut != null || hold) {
@@ -221,9 +225,10 @@ object RecordChart {
                     val from = timeOf(preview, before)
                     val part = (window.end - from).toFloat() / (t - from)
                     read(before)
-                    val left = highs.copyOf()
+                    val left = second().copyOf()
                     read(b)
-                    out.add(window.end, FloatArray(lines) { left[it] + (lows[it] - left[it]) * part })
+                    val right = first()
+                    out.add(window.end, FloatArray(lines) { left[it] + (right[it] - left[it]) * part })
                 }
                 return out.toBuffer()
             }
@@ -234,8 +239,8 @@ object RecordChart {
                 stay(before, t - 1)
             }
             read(b)
-            out.add(t, lows)
-            if (!lows.contentEquals(highs)) out.add(t, highs)
+            out.add(t, first())
+            if (!lows.contentEquals(highs)) out.add(t, second())
             before = b
         }
         if (before < 0 || timeOf(preview, before) >= window.end) return out.toBuffer()
@@ -247,7 +252,7 @@ object RecordChart {
                 // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数
                 if (cut != null && cut <= window.start) return out.toBuffer()
                 read(before)
-                out.add(from, highs)
+                out.add(from, second())
             }
             stay(before, cut ?: window.end)
             if (cut != null) out.add(window.end, nothing)

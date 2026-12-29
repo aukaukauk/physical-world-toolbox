@@ -9,6 +9,7 @@ import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.ui.components.TimeSeriesBuffer
+import dev.toolbox.ui.components.nearestIndex
 import java.time.ZoneId
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -118,20 +119,21 @@ class RecordChartTest {
         s.add(9.5, doubleArrayOf(20.0))
         s.add(9.6, doubleArrayOf(4.0))
         val p = s.result()
-        val off = listOf(4_500L to 0f, 4_500L to 310f, 4_500L to 0f)
+        // 最低的放在后面：线从它接着画，手指按在左边一点还读得到最高的
+        val off = listOf(4_500L to 310f, 4_500L to 0f)
         for (bridges in listOf(false, true)) {
             val light = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = bridges, holds = true)
             assertEquals(
-                listOf(500L to 300f, 4_499L to 300f) + off + listOf(9_499L to 0f, 9_500L to 4f, 9_500L to 20f, 9_500L to 4f, 60_000L to 4f),
+                listOf(500L to 300f, 4_499L to 300f) + off + listOf(9_499L to 0f, 9_500L to 20f, 9_500L to 4f, 60_000L to 4f),
                 cells(RecordChart.buffer(p, light, TimeWindow(0, 60_000))),
             )
             // 放大看中间、看最后
-            assertEquals(listOf(4_500L to 310f, 4_500L to 0f, 7_000L to 0f), cells(RecordChart.buffer(p, light, TimeWindow(5_000, 7_000))))
-            assertEquals(listOf(9_500L to 20f, 9_500L to 4f, 40_000L to 4f), cells(RecordChart.buffer(p, light, TimeWindow(30_000, 40_000))))
+            assertEquals(listOf(4_500L to 0f, 7_000L to 0f), cells(RecordChart.buffer(p, light, TimeWindow(5_000, 7_000))))
+            assertEquals(listOf(9_500L to 4f, 40_000L to 4f), cells(RecordChart.buffer(p, light, TimeWindow(30_000, 40_000))))
             val broken = light.copy(gaps = listOf(RecordGap(0, 7_000, 9_000), RecordGap(0, 20_000)))
             assertEquals(
                 listOf(500L to 300f, 4_499L to 300f) + off + listOf(
-                    7_000L to 0f, 7_000L to Float.NaN, 9_500L to 4f, 9_500L to 20f, 9_500L to 4f, 20_000L to 4f, 60_000L to Float.NaN,
+                    7_000L to 0f, 7_000L to Float.NaN, 9_500L to 20f, 9_500L to 4f, 20_000L to 4f, 60_000L to Float.NaN,
                 ),
                 cells(RecordChart.buffer(p, broken, TimeWindow(0, 60_000))),
             )
@@ -194,6 +196,19 @@ class RecordChartTest {
     }
 
     /** 断开的地方再多，也不会装不下、时间不会倒着走，最低最高一个不少。 */
+    /** 一小段里的最低、最高挤在同一个时刻：手指按在左边一点、右边一点，两个都读得到。灯灭的那一段也是。 */
+    @Test fun bothEndsOfABucketCanBeReadByTouch() {
+        for (values in listOf(listOf(100.0, 310.0, 5.0), listOf(100.0, 5.0, 310.0))) {
+            val s = PreviewDownsampler(bucketCount = 32, columns = 1, initialBucketSeconds = 1.0)
+            values.forEachIndexed { i, v -> s.add(4.1 + i * 0.2, doubleArrayOf(v)) }
+            s.add(9.5, doubleArrayOf(20.0))
+            for (holds in listOf(false, true)) {
+                val b = RecordChart.buffer(s.result(), ChartChoice(ChoiceLabel.Text(""), listOf(0), holds = holds), TimeWindow(0, 10_000))
+                assertEquals(setOf(5f, 310f), listOf(4_400L, 4_600L).map { b.valueAt(0, nearestIndex(b, it)) }.toSet())
+            }
+        }
+    }
+
     @Test fun gapsNeverLoseReadingsOrTurnTimeBack() {
         val random = Random(5)
         repeat(300) { round ->
@@ -344,10 +359,12 @@ class RecordChartTest {
         fun at(bucket: Int) = (p.centerSeconds(bucket) * 1000).toLong()
         fun lows(bucket: Int) = choice.columns.map { p.min(it, bucket).toFloat() }
         fun highs(bucket: Int) = choice.columns.map { p.max(it, bucket).toFloat() }
+        fun lasts(bucket: Int) = choice.columns.map { p.last(it, bucket) }
+        fun first(bucket: Int) = if (lasts(bucket) == lows(bucket)) highs(bucket) else lows(bucket)
+        fun second(bucket: Int) = if (lasts(bucket) == lows(bucket)) lows(bucket) else highs(bucket)
         fun stay(bucket: Int, time: Long) {
-            val lasts = choice.columns.map { p.last(it, bucket) }
-            if (lasts != highs(bucket)) out += at(bucket) to lasts
-            out += time to lasts
+            if (lasts(bucket) != second(bucket)) out += at(bucket) to lasts(bucket)
+            out += time to lasts(bucket)
         }
         var before = -1
         var skipped = false
@@ -366,22 +383,22 @@ class RecordChartTest {
             }
             if (t > window.end) {
                 if (before < 0) break
-                val left = highs(before)
-                val right = lows(b)
+                val left = second(before)
+                val right = first(b)
                 val part = (window.end - at(before)).toFloat() / (t - at(before))
                 if (out.isEmpty()) out += at(before) to left
                 if (hold) stay(before, window.end) else out += window.end to left.indices.map { left[it] + (right[it] - left[it]) * part }
                 return out
             }
-            if (before >= 0 && out.isEmpty()) out += at(before) to highs(before)
+            if (before >= 0 && out.isEmpty()) out += at(before) to second(before)
             if (hold) stay(before, t - 1)
-            out += t to lows(b)
-            if (lows(b) != highs(b)) out += t to highs(b)
+            out += t to first(b)
+            if (lows(b) != highs(b)) out += t to second(b)
             before = b
         }
         // 后面再没有读数了：没变的从最后一个读数平着过来
         val goesOn = choice.bridges || choice.holds
-        if (out.isEmpty() && before >= 0 && goesOn) out += at(before) to highs(before)
+        if (out.isEmpty() && before >= 0 && goesOn) out += at(before) to second(before)
         if (out.isEmpty() || at(before) >= window.end) return out
         if (goesOn) stay(before, window.end) else out += window.end to choice.columns.map { Float.NaN }
         return out
