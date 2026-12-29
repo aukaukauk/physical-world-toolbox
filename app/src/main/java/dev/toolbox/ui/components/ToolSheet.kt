@@ -132,6 +132,7 @@ private fun SheetCard(
     val drag = remember(scope, motion, dismissVelocity) {
         SheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
     }
+    val dragEnd = remember { DragEnd() }
     // 往下甩走、还没滑完又打开的，把拖出去的那段收回来
     LaunchedEffect(visible) { if (visible) drag.settleBack() }
     val scroll = rememberScrollState()
@@ -150,7 +151,8 @@ private fun SheetCard(
             .draggable(
                 state = rememberDraggableState { delta -> drag.dragBy(delta) },
                 orientation = Orientation.Vertical,
-                onDragStopped = { velocity -> drag.release(velocity) },
+                interactionSource = dragEnd,
+                onDragStopped = { velocity -> if (dragEnd.cancelled) drag.settleBack() else drag.release(velocity) },
             )
             .semantics { paneTitle = title }
             // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画

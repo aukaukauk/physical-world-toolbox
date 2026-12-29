@@ -100,8 +100,11 @@ internal fun DiceTray(
             .pointerInput(tray) {
                 val tracker = VelocityTracker()
                 detectDragGestures(
-                    onDragStart = { tracker.resetTracking() },
-                    onDragEnd = {
+                    orientationLock = null,
+                    onDragStart = { _, _, _ -> tracker.resetTracking() },
+                    onDragEnd = { up ->
+                        // 抬手也算进去：停住了再松手就不投
+                        tracker.addPointerInputChange(up)
                         val v = tracker.calculateVelocity()
                         val speed = hypot(v.x, v.y) / density.density
                         if (speed > FLING_DP) fling(atan2(v.y, v.x), speed / FLING_DP_AT_ONE)

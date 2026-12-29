@@ -168,6 +168,7 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
     val motion = ToolboxTheme.motion
     val scope = rememberCoroutineScope()
     val state = remember { SwitchKnob(checked, scope) }
+    val end = remember { DragEnd() }
     val onChange by rememberUpdatedState(onCheckedChange)
     val travel = with(LocalDensity.current) { (SwitchWidth - SwitchHeight).toPx() }
     SideEffect {
@@ -188,10 +189,15 @@ private fun SwitchMark(checked: Boolean, onCheckedChange: (Boolean) -> Unit, int
             .draggable(
                 state = rememberDraggableState { state.dragBy(it / travel) },
                 orientation = Orientation.Horizontal,
+                interactionSource = end,
                 onDragStarted = { state.startDrag() },
                 onDragStopped = { velocity ->
-                    val target = state.release(velocity / travel)
-                    if (target != state.checked) onChange(target)
+                    if (end.cancelled) {
+                        state.cancel()
+                    } else {
+                        val target = state.release(velocity / travel)
+                        if (target != state.checked) onChange(target)
+                    }
                 },
             ),
     ) {
@@ -253,6 +259,16 @@ private class SwitchKnob(initial: Boolean, private val scope: CoroutineScope) {
         }
         hold(false)
         return target
+    }
+
+    /** 拖动被系统取消：滑回 [checked]，不切换。 */
+    fun cancel() {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            place.snapTo(dragged)
+            dragging = false
+            place.animateTo(at(checked), motion.control())
+        }
+        hold(false)
     }
 
     private fun at(on: Boolean) = if (on) 1f else 0f
