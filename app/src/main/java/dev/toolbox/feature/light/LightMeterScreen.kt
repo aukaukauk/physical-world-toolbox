@@ -102,10 +102,11 @@ fun LightMeterRoute(nav: AppNavigator) {
     val state = vm.state.collectAsStateWhenSettled()
     // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
     val luxTrajectory = vm.lux.collectAsStateWhenSettled()
-    val lux = rememberTrajectoryValue { luxTrajectory.value }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_light_meter)
     val dimmed by rememberStructure(state) { state.value.dimmed }
+    // 压暗以后刻度条在整屏的黑下面：不给轨迹，游标停在最后的位置，不再每帧重画；退出时直接到现在的位置
+    val lux = rememberTrajectoryValue { if (dimmed) null else luxTrajectory.value }
 
     ScreenBrightnessOverride(minimum = dimmed)
     BackHandler(enabled = dimmed) { vm.setDimmed(false) }
