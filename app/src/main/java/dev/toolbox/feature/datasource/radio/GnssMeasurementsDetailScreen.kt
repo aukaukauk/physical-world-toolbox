@@ -227,16 +227,11 @@ private fun GnssActionBar(
 }
 
 /**
- * RINEX 进度条：录制中、录完以后写已经写了几个历元、多大、跳过了几个；没录过时什么也不放。
- * 大小用录制器报告的附件大小（写盘协程提交后的），录完以后用保存时的大小。
+ * RINEX 文件写了几个历元、多大、跳过了几个，录完才有。
  */
 @Composable
 private fun RinexStatus(recording: RecorderState, rinex: RinexStats?) {
-    val bytes = when (recording) {
-        is RecorderState.Recording -> recording.attachmentBytes
-        is RecorderState.Saved -> recording.attachmentBytes
-        else -> null
-    }
+    val bytes = (recording as? RecorderState.Saved)?.attachmentBytes
     if (rinex == null || bytes == null) return
     val head = stringResource(
         R.string.gnss_raw_rinex_progress,

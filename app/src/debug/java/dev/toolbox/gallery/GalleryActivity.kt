@@ -214,18 +214,6 @@ private fun GalleryScreen(
                 }
             }
             Text("图形色：meterOff · guide · scaleTrack · barInactive", style = type.label, color = colors.inkSecondary)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.dimBackground)
-                    .padding(16.dp),
-            ) {
-                Column {
-                    HeroReading("318", "lx", style = type.readingStat.copy(fontSize = type.readingCard.fontSize), color = colors.dimReading)
-                    Text("压暗模式 · dimReading / dimHint", style = type.label, color = colors.dimHint)
-                }
-            }
         }
 
         Section("分类色") {

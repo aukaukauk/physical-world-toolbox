@@ -362,7 +362,7 @@ class ToolboxMotion(
      */
     fun boundsChange(): BoundsTransform = BoundsTransform { _, _ -> layoutChange(Rect.VisibilityThreshold) }
 
-    /** 整页内容淡入，例如压暗模式出现。 */
+    /** 整页内容淡入。 */
     fun fadeEnter(durationMillis: Int = 300): EnterTransition =
         if (reduced) EnterTransition.None else fadeIn(tween(durationMillis, easing = ToolboxEasing.EaseOut))
 

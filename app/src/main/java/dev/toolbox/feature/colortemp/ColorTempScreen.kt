@@ -213,7 +213,6 @@ fun ColorTempScreen(
                 onDismiss = onDismissRecording,
                 enabled = frame.canRecord && (sensor || permission.isReady && camera is CameraStatus.Open),
                 // 相机退到后台就关，这一种录不了后台
-                note = if (sensor) null else stringResource(R.string.recording_live_hint),
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },

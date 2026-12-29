@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +41,7 @@ import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.delay
 
 /**
- * 工具页底部带录制的操作行：上面一条录制状态（录制中 / 已保存 / 出错，空闲时没有），下面是 [ToolActionRow]，
+ * 工具页底部带录制的操作行：录完或出错时上面有一条提示（已保存 / 出错），下面是 [ToolActionRow]，
  * 主按钮是 [RecordButton]。放在 [ToolScaffold] 的 `bottomBar` 里，代替原来的 `ToolActionRow`：
  *
  * ```
@@ -57,13 +56,12 @@ import kotlinx.coroutines.delay
  * }
  * ```
  *
- * 状态条浮在内容上方，和按钮一样四周带一圈淡阴影。出现时从按钮上方展开，消失时收起；「录制中」→「已保存」是原地换内容
- * （见 [RecordingStatus]）。「已保存」的提示不打断操作：不挡读数、不用对话框，
+ * 状态条浮在内容上方，和按钮一样四周带一圈淡阴影。出现时从按钮上方展开，消失时收起（见 [RecordingStatus]）。
+ * 正在录的时候不出条：按钮上有「停止 01:23」。「已保存」的提示不打断操作：不挡读数、不用对话框，
  * 用户停止的约 [SAVED_NOTICE_MILLIS] 毫秒后自己消失（只在页面开着时计时，切到后台回来还能看到）；
  * 自动停止（离开页面、到了上限）和出错的提示一直留着，直到点关闭或开始下一次录制。
  *
  * @param enabled 主按钮能不能点（例如还没有权限、数据源打不开）。在录时始终可以点「停止」。
- * @param note 录制中多写的一行。只给离开就停的页面（相机）用，其余页面离开、锁屏都接着录，不用说。
  */
 @Composable
 fun RecordingActionRow(
@@ -73,12 +71,11 @@ fun RecordingActionRow(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    note: String? = null,
     secondary: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         // 状态条和按钮之间的 10 dp 算在状态条里，跟着它一起展开、收起
-        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp, note = note)
+        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp)
         ToolActionRow(
             primary = { RecordButton(state, onToggle, Modifier.fillMaxWidth(), enabled) },
             secondary = secondary,
@@ -126,18 +123,15 @@ fun RecordButton(
 }
 
 /**
- * 操作行上面的录制状态条。空闲时不占位置。
+ * 操作行上面的录制提示。空闲和正在录的时候不占位置。
  *
- * - 录制中：白底，闪烁红点 +「录制中 · 1,234 行 · 56.3 KB」；离开就停的页面下面多一行写明（note）。
  * - 已保存：深色底，「已保存到记录 · 2:13 · 6,650 行」，自动停止时再写一句原因；右边「查看」和关闭。
  * - 出错：警示红底，写明原因；有记录时也能「查看」已经写下的部分。
  *
  * 条里的文字在窄屏大字下会折成两三行：按均衡折行（[headingLineBreak]），不让最后一个字单独占一行。
  *
  * 动效（[dev.toolbox.ui.theme.ToolboxMotion]）：条从没有到有时展开（`expandEnter`），从有到没有时收起（`collapseExit`），
- * 收起的过程中还显示最后的内容；录制中 → 已保存 / 出错是原地换内容（`contentSwap`），不先收起再展开。
- * 换内容只按状态的种类算，录制中每 250 ms 一次的时长、行数、大小变化原地更新，不触发过渡。
- * 「正在开始」「正在保存」那一瞬间条不动，保持之前的样子（见 [recordingStrip]）。「减少动态效果」时直接出现和消失。
+ * 收起的过程中还显示最后的内容。「减少动态效果」时直接出现和消失。
  *
  * @param gap 条下面和按钮之间的距离，算在条里跟着展开、收起。放在 `spacedBy` 的 Column 里时保持 0。
  */
@@ -148,13 +142,11 @@ fun RecordingStatus(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     gap: Dp = 0.dp,
-    note: String? = null,
 ) {
     val motion = ToolboxTheme.motion
-    val memo = remember { StripMemo() }
-    val strip = recordingStrip(state, memo.current)
-    memo.current = strip
-    if (strip != null) memo.last = strip
+    val strip = recordingNotice(state)
+    // 收起时 strip 已经是 null：画最后一次的内容
+    val shown = rememberLastNonNull(strip)
     // 给阴影留的那一截在条的上方、不算进版面：高度从这一截开始长、收到这一截为止，版面上的高度才是从 0 平滑地变
     val haloTop = with(LocalDensity.current) { FloatingHaloRoom.roundToPx() }
     AnimatedVisibility(
@@ -165,38 +157,23 @@ fun RecordingStatus(
         exit = motion.collapseExit(toHeight = haloTop),
         label = "recording-status",
     ) {
-        // 收起时 strip 已经是 null：画最后一次的内容
-        val shown = strip ?: memo.last ?: return@AnimatedVisibility
         AnimatedContent(
-            targetState = shown,
+            targetState = shown ?: return@AnimatedVisibility,
             transitionSpec = { motion.contentSwap() },
             contentKey = { it::class },
             label = "recording-status-kind",
         ) { s ->
             // 留给阴影的一圈和下面的间距都在每一份内容自己的边界里（淡入淡出按这个边界画）
-            StatusStrip(s, note, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
+            StatusStrip(s, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
         }
     }
     // 按真实状态计时，不按画出来的
     if (state is RecorderState.Saved && state.cause == StopCause.USER) AutoDismiss(state.recordId, onDismiss)
 }
 
-/** [RecordingStatus] 记住的状态条：现在显示的（可能为 null）和最后一次不为 null 的（收起时画它）。 */
-private class StripMemo {
-    var current: RecorderState? = null
-    var last: RecorderState? = null
-}
-
-/**
- * 录制器在 [state] 时状态条显示哪一种（纯函数，单元测试覆盖）：录制中、已保存、出错各自显示；
- * 「正在开始」「正在保存」只停留一瞬间，保持 [shown]（现在显示的那一种，可能为 null），条不会先收起再展开；
- * 空闲时没有。
- */
-internal fun recordingStrip(state: RecorderState, shown: RecorderState?): RecorderState? = when (state) {
-    is RecorderState.Recording, is RecorderState.Saved, is RecorderState.Failed -> state
-    RecorderState.Starting, is RecorderState.Saving -> shown
-    else -> null
-}
+/** 录制器在 [state] 时按钮上面有没有提示（纯函数，单元测试覆盖）：只有已保存和出错。 */
+internal fun recordingNotice(state: RecorderState): RecorderState? =
+    state.takeIf { it is RecorderState.Saved || it is RecorderState.Failed }
 
 /** 录制按钮文字的种类（[PrimaryActionButton] 的 textKey）：只有这个变了才做文字过渡。 */
 internal enum class RecordButtonPhase { IDLE, RUNNING, SAVING }
@@ -211,13 +188,11 @@ internal fun recordButtonPhase(state: RecorderState): RecordButtonPhase = when (
 @Composable
 private fun StatusStrip(
     state: RecorderState,
-    note: String?,
     onOpenRecord: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (state) {
-        is RecorderState.Recording -> LiveStrip(state, note, modifier)
         is RecorderState.Saved -> {
             NoticeStrip(
                 title = stringResource(
@@ -280,32 +255,6 @@ private fun savedDetail(state: RecorderState.Saved): String? = when (state.reaso
         StopCause.LEFT_SCREEN -> stringResource(R.string.recording_saved_left)
         StopCause.SOURCE_LOST -> stringResource(R.string.recording_saved_source_lost)
         else -> null
-    }
-}
-
-@Composable
-private fun LiveStrip(state: RecorderState.Recording, note: String?, modifier: Modifier) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
-            .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
-            .background(colors.card, ToolboxTheme.shapes.card)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) { },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            LiveDot()
-            Text(
-                text = stringResource(R.string.recording_live, RecordFormat.rows(state.rows), RecordFormat.bytes(state.bytes)),
-                style = typography.sectionLabel.headingLineBreak(),
-                color = colors.ink,
-            )
-        }
-        if (note != null) Text(note, style = typography.label.headingLineBreak(), color = colors.inkSecondary)
     }
 }
 

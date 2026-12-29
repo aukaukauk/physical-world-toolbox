@@ -7,9 +7,6 @@
     <!-- 录制中的按钮：「停止 01:23」 -->
     <string name="recording_stop">停止 %1$s</string>
     <string name="recording_saving">正在保存…</string>
-    <!-- 「录制中 · 1,234 行 · 56.3 KB」 -->
-    <string name="recording_live">录制中\u00A0· %1$s\u00A0行\u00A0· %2$s</string>
-    <string name="recording_live_hint">离开本页或转入后台时，录制自动停\u2060止</string>
     <!-- 「已保存到记录 · 2:13 · 6,650 行」 -->
     <string name="recording_saved">已保存到记录\u00A0· %1$s\u00A0· %2$s\u00A0行</string>
     <string name="recording_saved_left">已离开本页，录制停止并保存</string>

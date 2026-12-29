@@ -68,14 +68,13 @@ data class LightMeterUiState(
     val average: Float? = null,
     val max: Float? = null,
     val maxRangeLux: Float? = null,
-    val dimmed: Boolean = false,
     val side: LightSide = LightSide.FRONT,
     val hasBack: Boolean = false,
     val trouble: SensorUnavailable? = null,
 ) {
     /** 和 [other] 写出来一个字都不差。平滑后的照度、按时间加权的平均时时刻刻都在变，写出来的字隔一阵才变一次。 */
     internal fun looksLike(other: LightMeterUiState): Boolean =
-        available == other.available && maxRangeLux == other.maxRangeLux && dimmed == other.dimmed &&
+        available == other.available && maxRangeLux == other.maxRangeLux &&
             side == other.side && hasBack == other.hasBack && trouble == other.trouble &&
             sameText(lux, other.lux, LightMath::formatLux) &&
             sameText(min, other.min, LightMath::formatLux) &&
@@ -119,7 +118,6 @@ class LightMeterViewModel(
     private val tracker = LightTracker()
 
     private data class Controls(
-        val dimmed: Boolean = false,
         val side: LightSide = LightSide.FRONT,
         val trouble: SensorUnavailable? = null,
     )
@@ -252,16 +250,10 @@ class LightMeterViewModel(
             .distinctUntilChanged(LightMeterUiState::looksLike)
             .stateInScreenWhenChanged(viewModelScope, build(controls.value))
 
-    /** 背面色温传感器的读数，本机没有时为 null。只给页面看，不录；压暗以后看不见，传感器先停掉，数字留着。 */
-    val cct: StateFlow<ColorTempUiState>? = cct?.let { readings ->
-        controls.map { it.dimmed }.distinctUntilChanged()
-            .flatMapLatest { dimmed -> if (dimmed) emptyFlow() else readings }
-            .flowOn(SensorThread.dispatcher)
-            .stateInScreenWhenChanged(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR))
-    }
-
-    /** 压暗只改屏幕亮度，不影响测量和录制。 */
-    fun setDimmed(dimmed: Boolean) = controls.update { it.copy(dimmed = dimmed) }
+    /** 背面色温传感器的读数，本机没有时为 null。只给页面看，不录。 */
+    val cct: StateFlow<ColorTempUiState>? = cct
+        ?.flowOn(SensorThread.dispatcher)
+        ?.stateInScreenWhenChanged(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR))
 
     /** 换一面的传感器。录制中不换：两面的照度混进一条记录就没法用了。 */
     fun selectSide(next: LightSide) {
@@ -305,7 +297,6 @@ class LightMeterViewModel(
             average = tracker.average(t),
             max = tracker.max(t),
             maxRangeLux = input(c.side)?.maxRangeLux,
-            dimmed = c.dimmed,
             side = c.side,
             hasBack = back != null,
             trouble = c.trouble,
