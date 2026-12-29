@@ -72,7 +72,7 @@ internal class DragHeading(density: Density) {
 
 /**
  * 左右拖、松手还会滑一段的刻度用：测出来的速度和 [heading] 反着时停在松手的地方，不往回滑。
- * 每挪一下都要告诉 [heading]。
+ * 每挪一下都要告诉 [heading]，停下来以后这里会把它清掉。
  */
 @Composable
 internal fun rememberFlingAlong(heading: DragHeading): FlingBehavior {
@@ -80,7 +80,12 @@ internal fun rememberFlingAlong(heading: DragHeading): FlingBehavior {
     return remember(fling, heading) {
         object : FlingBehavior {
             override suspend fun ScrollScope.performFling(initialVelocity: Float): Float =
-                if (heading.agrees(Offset(initialVelocity, 0f))) with(fling) { performFling(initialVelocity) } else 0f
+                try {
+                    if (heading.agrees(Offset(initialVelocity, 0f))) with(fling) { performFling(initialVelocity) } else 0f
+                } finally {
+                    // 自己滑的那一段也报给了 heading，留着的话，下一次往另一边短短一甩会被当成反着的
+                    heading.start()
+                }
         }
     }
 }
