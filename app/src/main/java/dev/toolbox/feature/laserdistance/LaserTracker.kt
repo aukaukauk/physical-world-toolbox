@@ -2,6 +2,11 @@ package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.catalog.TofSample
 import dev.toolbox.core.catalog.TofValues
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * 逐条吃读数：挑出可信的，记住最近一次可信读数的时刻和测到过的最短距离。
@@ -67,6 +72,22 @@ class LaserTracker {
 
     private fun Long?.within(nanos: Long): Boolean = this != null && nanos - this <= TofValues.HOLD_NANOS
 }
+
+/**
+ * 锁定解除满 [TofValues.HOLD_NANOS] 以后换成 null。平时由新读数触发重新判断；重新打开的传感器要是一条读数都不来，
+ * 就靠这一下，不然锁定时的距离会一直当成现在的写着。
+ *
+ * @param releasedAt 解除的时刻；还锁定着为 null。
+ * @param now 和 [releasedAt] 同一个时钟。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun <T : Any> Flow<T?>.droppedAfterRelease(now: () -> Long = System::nanoTime, releasedAt: (T) -> Long?): Flow<T?> =
+    transformLatest { hold ->
+        emit(hold)
+        val released = hold?.let(releasedAt) ?: return@transformLatest
+        delay((released + TofValues.HOLD_NANOS - now()).nanoseconds)
+        emit(null)
+    }
 
 /** 现在有没有读数。 */
 enum class LaserSignal {

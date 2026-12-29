@@ -1,6 +1,14 @@
 package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.catalog.TofSample
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -104,6 +112,36 @@ class LaserTrackerTest {
     fun reopenedSensorIsNotWaitedForForever() {
         assertTrue(tracker.awaitingAfter(now, now + 400_000_000L))
         assertFalse(tracker.awaitingAfter(now, now + 600_000_000L))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun releasedHoldIsDroppedEvenWithoutReadings() = runTest {
+        class Held(val releasedAt: Long? = null)
+        val hold = MutableStateFlow<Held?>(null)
+        val seen = mutableListOf<Held?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            hold.droppedAfterRelease({ currentTime * 1_000_000L }) { it.releasedAt }.toList(seen)
+        }
+        val held = Held()
+        hold.value = held
+        advanceTimeBy(60_000)
+        assertEquals("锁定着多久都留着", listOf(null, held), seen)
+
+        val released = Held(releasedAt = currentTime * 1_000_000L)
+        hold.value = released
+        advanceTimeBy(500)
+        assertEquals(released, seen.last())
+        advanceTimeBy(1)
+        assertNull(seen.last())
+
+        // 等的时候又锁定：这次的不会被上一次的计时丢掉
+        hold.value = Held(releasedAt = currentTime * 1_000_000L)
+        advanceTimeBy(300)
+        val again = Held()
+        hold.value = again
+        advanceTimeBy(60_000)
+        assertEquals(again, seen.last())
     }
 
     @Test

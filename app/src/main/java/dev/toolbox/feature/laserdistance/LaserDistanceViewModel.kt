@@ -98,7 +98,7 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
             .stateInScreenWhenChanged<Trajectory<Float>?>(viewModelScope, null)
 
     val state: StateFlow<LaserDistanceUiState> =
-        combine(frames, hold) { f, h -> build(f.state, h) }
+        combine(frames, hold.droppedAfterRelease { it.releasedAt }) { f, h -> build(f.state, h) }
             .stateInScreenWhenChanged(viewModelScope, LaserDistanceUiState(available = available))
 
     /** 锁定现在显示的距离 / 继续测量。 */
