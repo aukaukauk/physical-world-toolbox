@@ -32,12 +32,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
@@ -53,83 +54,89 @@ internal fun ContentCard(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val inputs = state.inputs
-    ControlCard(description = stringResource(R.string.nfc_content_content_title)) {
-        SegmentedToggle(
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+        // 上面紧挨着读取、写入的切换，种类用方块，两排不会看成一样的东西
+        ChoiceTiles(
             labels = stringArrayResource(R.array.nfc_content_kinds).toList(),
             selectedIndex = state.kind.ordinal,
             onSelect = { actions.onSelectKind(ContentKind.entries[it]) },
+            columns = ContentKind.entries.size,
+            tileHeight = 52.dp,
+            textStyle = typography.label,
         )
-        Column {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // 换种类时整组输入框重建，各自从 ViewModel 里的值开始
-                key(state.kind) {
-                    when (state.kind) {
-                        ContentKind.URI -> ContentField(
-                            name = stringResource(R.string.nfc_content_field_uri),
-                            hint = stringResource(R.string.nfc_content_field_uri_hint),
-                            initial = inputs.uri,
-                            keyboardType = KeyboardType.Uri,
-                            onText = { actions.onInput(ContentInput.URI, it) },
-                        )
-                        ContentKind.TEXT -> ContentField(
-                            name = stringResource(R.string.nfc_content_field_text),
-                            hint = stringResource(R.string.nfc_content_field_text_hint),
-                            initial = inputs.text,
-                            keyboardType = KeyboardType.Text,
-                            multiLine = true,
-                            autoCorrect = true,
-                            onText = { actions.onInput(ContentInput.TEXT, it) },
-                        )
-                        ContentKind.WIFI -> {
-                            ContentField(
-                                name = stringResource(R.string.nfc_content_field_ssid),
-                                hint = stringResource(R.string.nfc_content_field_ssid),
-                                initial = inputs.ssid,
+        ControlCard(description = stringResource(R.string.nfc_content_content_title)) {
+            Column {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 换种类时整组输入框重建，各自从 ViewModel 里的值开始
+                    key(state.kind) {
+                        when (state.kind) {
+                            ContentKind.URI -> ContentField(
+                                name = stringResource(R.string.nfc_content_field_uri),
+                                hint = stringResource(R.string.nfc_content_field_uri_hint),
+                                initial = inputs.uri,
+                                keyboardType = KeyboardType.Uri,
+                                onText = { actions.onInput(ContentInput.URI, it) },
+                            )
+                            ContentKind.TEXT -> ContentField(
+                                name = stringResource(R.string.nfc_content_field_text),
+                                hint = stringResource(R.string.nfc_content_field_text_hint),
+                                initial = inputs.text,
                                 keyboardType = KeyboardType.Text,
-                                onText = { actions.onInput(ContentInput.SSID, it) },
+                                multiLine = true,
+                                autoCorrect = true,
+                                onText = { actions.onInput(ContentInput.TEXT, it) },
                             )
-                            ContentField(
-                                name = stringResource(R.string.nfc_content_field_password),
-                                hint = stringResource(R.string.nfc_content_field_password_hint),
-                                initial = inputs.password,
-                                keyboardType = KeyboardType.Password,
-                                secret = true,
-                                onText = { actions.onInput(ContentInput.PASSWORD, it) },
-                            )
-                        }
-                        ContentKind.CONTACT -> {
-                            ContentField(
-                                name = stringResource(R.string.nfc_content_field_name),
-                                hint = stringResource(R.string.nfc_content_field_name),
-                                initial = inputs.name,
-                                keyboardType = KeyboardType.Text,
-                                onText = { actions.onInput(ContentInput.NAME, it) },
-                            )
-                            ContentField(
-                                name = stringResource(R.string.nfc_content_field_phone),
-                                hint = stringResource(R.string.nfc_content_field_phone),
-                                initial = inputs.phone,
-                                keyboardType = KeyboardType.Phone,
-                                onText = { actions.onInput(ContentInput.PHONE, it) },
-                            )
-                            ContentField(
-                                name = stringResource(R.string.nfc_content_field_email),
-                                hint = stringResource(R.string.nfc_content_field_email),
-                                initial = inputs.email,
-                                keyboardType = KeyboardType.Email,
-                                onText = { actions.onInput(ContentInput.EMAIL, it) },
-                            )
+                            ContentKind.WIFI -> {
+                                ContentField(
+                                    name = stringResource(R.string.nfc_content_field_ssid),
+                                    hint = stringResource(R.string.nfc_content_field_ssid),
+                                    initial = inputs.ssid,
+                                    keyboardType = KeyboardType.Text,
+                                    onText = { actions.onInput(ContentInput.SSID, it) },
+                                )
+                                ContentField(
+                                    name = stringResource(R.string.nfc_content_field_password),
+                                    hint = stringResource(R.string.nfc_content_field_password_hint),
+                                    initial = inputs.password,
+                                    keyboardType = KeyboardType.Password,
+                                    secret = true,
+                                    onText = { actions.onInput(ContentInput.PASSWORD, it) },
+                                )
+                            }
+                            ContentKind.CONTACT -> {
+                                ContentField(
+                                    name = stringResource(R.string.nfc_content_field_name),
+                                    hint = stringResource(R.string.nfc_content_field_name),
+                                    initial = inputs.name,
+                                    keyboardType = KeyboardType.Text,
+                                    onText = { actions.onInput(ContentInput.NAME, it) },
+                                )
+                                ContentField(
+                                    name = stringResource(R.string.nfc_content_field_phone),
+                                    hint = stringResource(R.string.nfc_content_field_phone),
+                                    initial = inputs.phone,
+                                    keyboardType = KeyboardType.Phone,
+                                    onText = { actions.onInput(ContentInput.PHONE, it) },
+                                )
+                                ContentField(
+                                    name = stringResource(R.string.nfc_content_field_email),
+                                    hint = stringResource(R.string.nfc_content_field_email),
+                                    initial = inputs.email,
+                                    keyboardType = KeyboardType.Email,
+                                    onText = { actions.onInput(ContentInput.EMAIL, it) },
+                                )
+                            }
                         }
                     }
                 }
-            }
-            // 还没填、填好了都不多写一行：按钮能不能点就是能不能用
-            val draft = state.draft
-            val over = draft is ContentDraft.Ready && capacity != null && draft.sizeBytes > capacity
-            val line = if (over) stringResource(R.string.nfc_write_over_capacity) else draftText(draft)
-            val shownLine = rememberLastNonNull(line)
-            ExpandingBelow(visible = line != null, gap = 10.dp) {
-                Text(shownLine.orEmpty(), style = typography.note, color = colors.alert)
+                // 还没填、填好了都不多写一行：按钮能不能点就是能不能用
+                val draft = state.draft
+                val over = draft is ContentDraft.Ready && capacity != null && draft.sizeBytes > capacity
+                val line = if (over) stringResource(R.string.nfc_write_over_capacity) else draftText(draft)
+                val shownLine = rememberLastNonNull(line)
+                ExpandingBelow(visible = line != null, gap = 10.dp) {
+                    Text(shownLine.orEmpty(), style = typography.note, color = colors.alert)
+                }
             }
         }
     }

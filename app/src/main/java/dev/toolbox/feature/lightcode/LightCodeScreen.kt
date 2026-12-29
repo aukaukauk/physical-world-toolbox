@@ -94,6 +94,8 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.OptionCard
+import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
@@ -388,13 +390,11 @@ fun LightCodeScreen(
         }
 
         // 方向开关不放进读数区：接收没有相机权限时读数区整块换成权限提示，开关在里面就切不回发送了
-        ControlCard {
-            OptionGroup(
-                labels = stringArrayResource(R.array.lightcode_modes).toList(),
-                selectedIndex = shownState.mode.ordinal,
-                onSelect = { actions.onMode(TransferMode.entries[it]) },
-            )
-        }
+        OptionGroup(
+            labels = stringArrayResource(R.array.lightcode_modes).toList(),
+            selectedIndex = shownState.mode.ordinal,
+            onSelect = { actions.onMode(TransferMode.entries[it]) },
+        )
 
         val motion = ToolboxTheme.motion
         AnimatedContent(targetState = slot, transitionSpec = { motion.contentSwap() }, label = "lightcode-details") { shown ->
@@ -501,8 +501,8 @@ private fun SendControls(send: SendUiState, actions: LightCodeActions, textField
         ) { text -> Text(text, style = typography.note, color = colors.alert) }
     }
 
-    ControlCard {
-        LabeledOptions(
+    OptionCard {
+        OptionLine(
             label = stringResource(R.string.lightcode_speed_label),
             labels = TransferSpeed.options.map { it.toString() },
             selectedIndex = TransferSpeed.options.indexOf(send.fps).coerceAtLeast(0),
@@ -579,14 +579,6 @@ private fun contentNoteText(note: ContentNote, send: SendUiState): String? = whe
     ContentNote.FILE_TOO_LARGE -> stringResource(R.string.lightcode_file_too_large)
     ContentNote.FILE_UNREADABLE -> stringResource(R.string.lightcode_file_unreadable)
     ContentNote.FILE_SIZE -> send.file?.let { stringResource(R.string.lightcode_file_size, LightCodeFormat.bytes(it.size)) }
-}
-
-@Composable
-private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.fillMaxWidth())
-    }
 }
 
 /**

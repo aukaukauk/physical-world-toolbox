@@ -30,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,7 +45,6 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -53,12 +54,13 @@ import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.OptionCard
+import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
@@ -193,24 +195,13 @@ fun MetronomeScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(description = stringResource(R.string.metronome_meter_title)) {
-            OptionGroup(
-                labels = meters.toList(),
-                selectedIndex = settings.meter.ordinal,
-                onSelect = { onSelectMeter(Meter.entries[it]) },
-            )
-        }
-        // 本机声音和振动都有才有得选；只有一种时在下面的读数里写明是哪种
-        if (state.canChooseOutput) {
-            ControlCard(description = stringResource(R.string.metronome_output)) {
-                // 按文字宽度排：等宽三格里「声音 + 振动」在大字号下会折成两行
-                ScrollingOptionGroup(
-                    labels = outputNames.toList(),
-                    selectedIndex = settings.output.ordinal,
-                    onSelect = { onSelectOutput(BeatOutput.entries[it]) },
-                )
-            }
-        }
+        val meterTitle = stringResource(R.string.metronome_meter_title)
+        OptionGroup(
+            labels = meters.toList(),
+            selectedIndex = settings.meter.ordinal,
+            onSelect = { onSelectMeter(Meter.entries[it]) },
+            modifier = Modifier.semantics { contentDescription = meterTitle },
+        )
         ReadingCardRow {
             ReadingCard(stringResource(R.string.metronome_beat), MetronomeMath.formatBeatMillis(settings.bpm), size = ReadingCardSize.Small)
             ReadingCard(
@@ -224,6 +215,17 @@ fun MetronomeScreen(
                     value = outputNames[settings.output.ordinal],
                     size = ReadingCardSize.Small,
                     numeric = false,
+                )
+            }
+        }
+        // 本机声音和振动都有才有得选；只有一种时在上面的读数里写明是哪种
+        if (state.canChooseOutput) {
+            OptionCard {
+                OptionLine(
+                    label = stringResource(R.string.metronome_output),
+                    labels = outputNames.toList(),
+                    selectedIndex = settings.output.ordinal,
+                    onSelect = { onSelectOutput(BeatOutput.entries[it]) },
                 )
             }
         }

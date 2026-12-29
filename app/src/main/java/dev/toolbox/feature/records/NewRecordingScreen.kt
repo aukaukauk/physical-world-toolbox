@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -52,9 +53,9 @@ import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.RecordingStatus
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -194,13 +195,31 @@ fun NewRecordingScreen(
                 }
             }
         }
-        ControlCard(title = stringResource(R.string.records_interval)) {
-            OptionGroup(RecordInterval.entries.map { stringResource(it.label) }, interval.ordinal, { onInterval(RecordInterval.entries[it]) })
-        }
-        ControlCard(title = stringResource(R.string.records_length)) {
-            OptionGroup(RecordLength.entries.map { stringResource(it.label) }, length.ordinal, { onLength(RecordLength.entries[it]) })
+        ControlCard {
+            Column(Modifier.fillMaxWidth()) {
+                StopSlider(stringResource(R.string.records_interval), RecordInterval.entries, interval, { it.label }, onInterval)
+                StopSlider(stringResource(R.string.records_length), LENGTH_STOPS, length, { it.label }, onLength)
+            }
         }
     }
+}
+
+/** 滑条上从短到长，「不限」在最右边。 */
+private val LENGTH_STOPS = RecordLength.entries.sortedBy { it.millis ?: Long.MAX_VALUE }
+
+/** 只有几档的滑条，右边写现在这一档；[label] 里数字和单位之间是不换行空格，拆开来分别用数字和文字的字体。 */
+@Composable
+private fun <T> StopSlider(title: String, stops: List<T>, value: T, label: (T) -> Int, onValue: (T) -> Unit) {
+    val text = stringResource(label(value))
+    SliderRow(
+        label = title,
+        value = stops.indexOf(value),
+        range = stops.indices,
+        text = text.substringBefore('\u00A0'),
+        unit = text.substringAfter('\u00A0', ""),
+        onValue = { onValue(stops[it]) },
+        stops = true,
+    )
 }
 
 /** 一个数据源：圆底图标和名字，选中的有深色描边。 */

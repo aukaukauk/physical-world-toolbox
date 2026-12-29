@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -49,7 +52,6 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -224,6 +226,35 @@ fun SpectrumScreen(
                 PanelSlot.Reading -> SpectrumPanel(state, layout, plots)
             }
         }
+        val settings = layout.settings
+        val viewTitle = stringResource(R.string.spectrum_view_title)
+        val axisTitle = stringResource(R.string.spectrum_axis_title)
+        val averagingTitle = stringResource(R.string.spectrum_averaging_title)
+        // 两条只有两格的并成一排，不把三条一样的开关上下叠着
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            OptionGroup(
+                labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
+                selectedIndex = settings.view.ordinal,
+                onSelect = onSelectView,
+                modifier = Modifier.weight(1f).semantics { contentDescription = viewTitle },
+            )
+            OptionGroup(
+                labels = listOf(stringResource(R.string.spectrum_axis_log), stringResource(R.string.spectrum_axis_linear)),
+                selectedIndex = settings.axis.ordinal,
+                onSelect = onSelectAxis,
+                modifier = Modifier.weight(1f).semantics { contentDescription = axisTitle },
+            )
+        }
+        OptionGroup(
+            labels = listOf(
+                stringResource(R.string.spectrum_averaging_live),
+                stringResource(R.string.spectrum_averaging_average),
+                stringResource(R.string.spectrum_averaging_hold),
+            ),
+            selectedIndex = settings.averaging.ordinal,
+            onSelect = onSelectAveraging,
+            modifier = Modifier.semantics { contentDescription = averagingTitle },
+        )
         val missing = stringResource(R.string.value_missing)
         val hz = rememberPhrase(R.string.spectrum_hz)
         val khz = rememberPhrase(R.string.spectrum_khz)
@@ -248,32 +279,6 @@ fun SpectrumScreen(
                 label = stringResource(R.string.spectrum_resolution),
                 value = { state.value.frame?.binHz?.takeIf { it > 0f }?.let { hz(SpectrumMath.formatResolution(it)) } ?: missing },
                 size = ReadingCardSize.Small,
-            )
-        }
-        val settings = layout.settings
-        ControlCard(description = stringResource(R.string.spectrum_view_title)) {
-            OptionGroup(
-                labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
-                selectedIndex = settings.view.ordinal,
-                onSelect = onSelectView,
-            )
-        }
-        ControlCard(description = stringResource(R.string.spectrum_axis_title)) {
-            OptionGroup(
-                labels = listOf(stringResource(R.string.spectrum_axis_log), stringResource(R.string.spectrum_axis_linear)),
-                selectedIndex = settings.axis.ordinal,
-                onSelect = onSelectAxis,
-            )
-        }
-        ControlCard(description = stringResource(R.string.spectrum_averaging_title)) {
-            OptionGroup(
-                labels = listOf(
-                    stringResource(R.string.spectrum_averaging_live),
-                    stringResource(R.string.spectrum_averaging_average),
-                    stringResource(R.string.spectrum_averaging_hold),
-                ),
-                selectedIndex = settings.averaging.ordinal,
-                onSelect = onSelectAveraging,
             )
         }
     }

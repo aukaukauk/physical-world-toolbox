@@ -46,8 +46,8 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -67,7 +67,6 @@ import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -75,8 +74,10 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusChip
@@ -115,6 +116,9 @@ fun SensorListScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 点开的是第几张卡，没点开时为 null
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    val arrange = arrangeItems(options, onGrouping, onSort)
     val category = Category.DEVICE.color
     // 已知类型的中文名，筛选、排序、行上的副标题都用
     val titleIds = remember(items) { items.mapNotNull { it.entry.typeInfo?.title }.distinct() }
@@ -158,6 +162,7 @@ fun SensorListScreen(
             }
         },
         overlay = {
+            PickerSheet(picking?.let(arrange::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -183,7 +188,7 @@ fun SensorListScreen(
             return@ToolScaffold
         }
         SearchField(options.query, onQuery)
-        ArrangeCard(options, onGrouping, onSort)
+        PickerCards(arrange, onOpen = { picking = it })
         ListHeader(
             matches = groups.sumOf { it.items.size },
             filtered = options.query.isNotBlank(),
@@ -370,16 +375,14 @@ private fun sideExit(motion: ToolboxMotion): ExitTransition =
         shrinkHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Start) + fadeOut(motion.itemFade())
     }
 
+/** 分组和排序，点开 [PickerSheet] 选。 */
 @Composable
-private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping) -> Unit, onSort: (SensorSort) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+private fun arrangeItems(options: SensorListOptions, onGrouping: (SensorGrouping) -> Unit, onSort: (SensorSort) -> Unit): List<PickerItem> {
     val groupings = listOf(SensorGrouping.NONE, SensorGrouping.KIND, SensorGrouping.VENDOR, SensorGrouping.REPORTING)
     val sorts = listOf(SensorSort.DEFAULT, SensorSort.NAME, SensorSort.RATE, SensorSort.POWER)
-    // 每格按文字宽度、不折行（等宽的 OptionGroup 在大字下把「上报方式」折成「上报方 / 式」），放不下时横向滚动
-    ControlCard(title = stringResource(R.string.sensorlist_arrange_title)) {
-        Text(stringResource(R.string.sensorlist_group_label), style = typography.label, color = colors.inkSecondary)
-        ScrollingOptionGroup(
+    return listOf(
+        PickerItem(
+            label = stringResource(R.string.sensorlist_group_label),
             labels = listOf(
                 stringResource(R.string.sensorlist_group_none),
                 stringResource(R.string.sensorlist_group_kind),
@@ -388,9 +391,9 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
             ),
             selectedIndex = groupings.indexOf(options.grouping),
             onSelect = { onGrouping(groupings[it]) },
-        )
-        Text(stringResource(R.string.sensorlist_sort_label), style = typography.label, color = colors.inkSecondary)
-        ScrollingOptionGroup(
+        ),
+        PickerItem(
+            label = stringResource(R.string.sensorlist_sort_label),
             labels = listOf(
                 stringResource(R.string.sensorlist_sort_default),
                 stringResource(R.string.sensorlist_sort_name),
@@ -399,8 +402,8 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
             ),
             selectedIndex = sorts.indexOf(options.sort),
             onSelect = { onSort(sorts[it]) },
-        )
-    }
+        ),
+    )
 }
 
 /** 「全部传感器」标题行：标题、「点击查看原始读数」（搜索时是「找到 N 个」），右边「展开参数」。 */

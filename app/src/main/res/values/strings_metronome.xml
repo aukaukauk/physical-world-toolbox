@@ -25,7 +25,7 @@
     <string-array name="metronome_outputs">
         <item>声音</item>
         <item>振动</item>
-        <item>声音&#160;+&#160;振动</item>
+        <item>同时</item>
     </string-array>
 
     <string name="metronome_caption">BPM · %1$s</string>

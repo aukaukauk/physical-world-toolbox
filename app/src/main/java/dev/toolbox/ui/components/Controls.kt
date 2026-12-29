@@ -233,55 +233,6 @@ fun StepperRow(
 }
 
 /**
- * 一行紧凑步进：左边名称（下面可带一句小字），右边「− 读数 +」。
- * 一张卡里并列调两三个量时用，比 [StepperRow] 矮得多；按钮 48 dp，长按连发、每走一格一下触感与 [StepperRow] 相同。
- */
-@Composable
-fun CompactStepperRow(
-    label: String,
-    value: String,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-    modifier: Modifier = Modifier,
-    unit: String? = null,
-    caption: String? = null,
-    canDecrement: Boolean = true,
-    canIncrement: Boolean = true,
-    decrementContentDescription: String = stringResource(R.string.ui_decrease),
-    incrementContentDescription: String = stringResource(R.string.ui_increase),
-) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "CompactStepperRow")
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(label, style = typography.bodyStrong.headingLineBreak(), color = colors.ink)
-            if (caption != null) Text(caption, style = typography.note, color = colors.inkSecondary)
-        }
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, size = CompactStepSize, iconSize = 22.dp) {
-            stepHaptic.noteAction()
-            onDecrement()
-        }
-        Box(
-            modifier = Modifier
-                .widthIn(min = 76.dp)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            contentAlignment = Alignment.Center,
-        ) {
-            HeroReading(value, unit, style = typography.readingCard, unitStyle = typography.unitMedium, keepHeight = false)
-        }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, size = CompactStepSize, iconSize = 22.dp) {
-            stepHaptic.noteAction()
-            onIncrement()
-        }
-    }
-}
-
-/**
  * 一张矮的白卡片，里面「−  数值  +」，按钮没有底色。和选项组并排放、或者只调一个不太重要的数时用；
  * 长按连发、每走一格一下触感与 [StepperRow] 相同。
  */
