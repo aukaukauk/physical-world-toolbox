@@ -32,7 +32,7 @@ internal object BluetoothRecording {
     const val STATE_PAUSED = 4.0
 
     val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("scan_state", "扫描状态（0 扫描中 / 1 蓝牙关着 / 2 等系统的扫描次数限制 / 3 系统拒绝扫描，稍后重试 / 4 熄屏，系统暂停扫描）", null),
+        RecordColumn("scan_state", "扫描状态（0 扫描中 / 1 蓝牙已关闭 / 2 已达系统扫描次数限制 / 3 系统拒绝扫描，稍后重试 / 4 熄屏，系统暂停扫描）", null),
         RecordColumn("devices", "附近 BLE 设备数（最近 10 秒内收到过广播的）", "台"),
         RecordColumn("connectable", "其中发过可连接广播的设备数", "台"),
         RecordColumn("named", "其中广播了设备名称的设备数", "台"),
