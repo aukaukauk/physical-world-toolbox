@@ -34,25 +34,27 @@ class SidesSpringTest {
     fun `both directions settle within half a second or so`() {
         assertTrue(run(PageMotion.ContainerOpen, card, screen).durationNanos < 500_000_000L)
         // 收回的最后几个像素走得慢，看着早就停了
-        assertTrue(run(PageMotion.ContainerClose, screen, card).durationNanos < 560_000_000L)
+        assertTrue(run(PageMotion.ContainerClose, screen, card).durationNanos < 620_000_000L)
     }
 
     @Test
-    fun `closing shrinks by the same share at every step and only slows down`() {
+    fun `closing starts from rest, then shrinks by share and only slows down`() {
         val a = run(PageMotion.ContainerClose, screen, card)
         fun at(ms: Int) = a.getValueFromNanos(ms * 1_000_000L)
         assertEquals(screen, at(0))
-        // 每 16 毫秒缩掉几成：一开始就快，过了最快的那一下一路变慢
+        // 第一帧只动一点，不会一下矮掉一大截
+        assertTrue("${at(16)}", at(16).height in screen.height * 0.94f..screen.height * 0.99f)
+        // 每 16 毫秒缩掉几成：很快到最快，过了最快的那一下一路变慢
         val shares = (0..400 step 16).map { ln(at(it).height / at(it + 16).height) }
         val fastest = shares.indices.maxBy { shares[it] }
-        assertTrue("$shares", fastest in 1..4 && shares[0] > shares[fastest] * 0.6f)
+        assertTrue("$shares", fastest in 3..6)
         assertTrue("$shares", shares.drop(fastest).zipWithNext().all { (x, y) -> y <= x + 1e-4f })
-        // 不越过卡片，三分之一秒时只差一点点
+        // 不越过卡片，半秒时只差一点点
         for (ms in 0..600 step 4) {
             val r = at(ms)
             assertTrue("$ms $r", r.left <= card.left + 0.01f && r.right >= card.right - 0.01f && r.top <= card.top + 0.01f && r.bottom >= card.bottom - 0.01f)
         }
-        assertTrue(at(350).height < card.height * 1.05f)
+        assertTrue(at(200).height > card.height * 1.5f && at(500).height < card.height * 1.05f)
         assertEquals(card, a.getValueFromNanos(a.durationNanos))
     }
 
@@ -81,14 +83,39 @@ class SidesSpringTest {
 
     @Test
     fun `the hand-over of the content follows the frame`() {
-        val cover = CloseCurve.window(0.15f, 0.6f)
-        val reveal = CloseCurve.window(0.62f, 0.88f)
-        for (w in listOf(cover, reveal)) {
-            assertEquals(0f, w.transform(0f), 0f)
-            assertEquals(1f, w.transform(1f), 0f)
+        val a = run(PageMotion.ContainerClose, screen, card)
+        val hand = CloseHandOver(start = 0f, startCover = 0f)
+        var cover = 0f
+        var left = 1f
+        for (ms in 0..600 step 8) {
+            val done = CloseCurve.done(screen.height, card.height, a.getValueFromNanos(ms * 1_000_000L).height)
+            assertTrue("$ms", hand.cover(done) >= cover && hand.left(done) <= left)
+            cover = hand.cover(done)
+            left = hand.left(done)
+            // 底色没盖满以前不淡出，不然会露出还没画的卡片
+            if (left < 1f) assertEquals("$ms", 1f, cover, 0f)
         }
-        // 底色没盖满以前页面不淡出，不然会露出还没画的卡片
-        for (i in 0..100) if (reveal.transform(i / 100f) > 0f) assertEquals(1f, cover.transform(i / 100f), 0f)
+        assertEquals(1f, cover, 0f)
+        assertEquals(0f, left, 0f)
+    }
+
+    @Test
+    fun `turning back half way starts from what is on screen`() {
+        val hand = CloseHandOver(start = 0.5f, startCover = 0.3f)
+        assertEquals(0.3f, hand.cover(0.5f), 0f)
+        assertEquals(1f, hand.left(0.5f), 0f)
+        // 刚掉头时框还会再往外走一点，不往回退
+        assertEquals(0.3f, hand.cover(0.4f), 0f)
+        assertEquals(1f, hand.cover(1f), 0f)
+        assertEquals(0f, hand.left(1f), 0f)
+    }
+
+    @Test
+    fun `how far the frame has come needs a known card`() {
+        assertEquals(0f, CloseCurve.done(2436f, 0f, 1200f), 0f)
+        assertEquals(0f, CloseCurve.done(2436f, 300f, 0f), 0f)
+        assertEquals(0f, CloseCurve.done(2436f, 300f, 2436f), 0f)
+        assertEquals(1f, CloseCurve.done(2436f, 300f, 300f), 1e-6f)
     }
 
     @Test

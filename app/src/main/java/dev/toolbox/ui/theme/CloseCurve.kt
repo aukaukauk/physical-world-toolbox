@@ -17,44 +17,70 @@ import kotlin.math.pow
  * 页面收回卡片的曲线。
  *
  * 人看大小看的是比例：从整屏缩掉 100 像素几乎看不出来，快到卡片时再缩 100 像素就是一大截。边框按像素走弹簧的话，
- * 看着就是开头磨蹭、后面突然加速。这里让弹簧走的是比例：每一小段缩掉几成，一开始就快，之后一直在减速，到卡片正好停住。
- * 不回弹；起步带一点速度，手一松页面就动。
+ * 看着就是开头磨蹭、后面突然加速。这里让弹簧走的是比例：每一小段缩掉几成，从静止起步，很快到最快，之后一直在减速，
+ * 到卡片正好停住，不回弹。起步不能带速度：整屏的页面一帧就矮掉一大截，眼睛跟不上，看着像跳过去的。
  *
- * 内容的交接（盖底色、露出卡片上的字、下面那页变亮）都按同一条曲线走到哪儿来定，不另外计时，框停住时正好换完。
+ * 内容的交接（盖底色、露出卡片上的字）按框这一帧的实际大小算（[CloseHandOver]），不另外计时：
+ * 掉一两帧、换一种返回方式，框和内容也总是对得上。
  */
 
 /** 临界阻尼的弹簧，从 0 走到 1。 */
 internal object CloseCurve {
-    /** 越大越快。周期 0.35 秒。 */
-    private const val OMEGA = 2.0 * PI / 0.35
+    /** 越大越快。周期 0.5 秒：约 0.2 秒缩掉大半，0.35 秒看着已经停住。 */
+    private const val OMEGA = 2.0 * PI / 0.5
 
-    /** 起步的速度，相对 [OMEGA]。 */
-    private const val KICK = 0.25
-
-    /** 从静止开始时的起步速度（每秒走几成）。 */
-    const val REST_VELOCITY = KICK * OMEGA
-
-    /** 内容的交接按这么长算，这时框已经走完 99%。 */
-    const val DURATION_MILLIS = 350
+    /** 下面那页变亮用的时长，这时框已经走完 99%。 */
+    const val DURATION_MILLIS = 530
 
     /** 过了 [seconds] 还剩几成。[velocity] 是起步的速度，被打断时可以是负的（还在往外走）。 */
-    fun remaining(seconds: Double, velocity: Double = REST_VELOCITY): Double =
+    fun remaining(seconds: Double, velocity: Double = 0.0): Double =
         (1.0 + (OMEGA - velocity) * seconds) * exp(-OMEGA * seconds)
 
     /** [remaining] 的变化速度。 */
-    fun remainingVelocity(seconds: Double, velocity: Double = REST_VELOCITY): Double =
+    fun remainingVelocity(seconds: Double, velocity: Double = 0.0): Double =
         (-velocity - OMEGA * (OMEGA - velocity) * seconds) * exp(-OMEGA * seconds)
 
-    /** 走到 [from] 时开始、走到 [to] 时结束的过渡，配 [DURATION_MILLIS] 的补间用。 */
-    fun window(from: Float, to: Float) = Easing { fraction ->
-        val done = 1.0 - remaining(fraction * DURATION_MILLIS / 1000.0)
-        ((done - from) / (to - from)).toFloat().coerceIn(0f, 1f)
+    /** 和框同步的过渡，配 [DURATION_MILLIS] 的补间用。 */
+    val easing = Easing { fraction ->
+        if (fraction >= 1f) 1f else (1.0 - remaining(fraction * DURATION_MILLIS / 1000.0)).toFloat()
+    }
+
+    /** 高度从 [from] 缩到 [to]，现在是 [now]：按比例走完了几成（0 还没动，1 到了）。 */
+    fun done(from: Float, to: Float, now: Float): Float =
+        if (from <= 0f || to <= 0f || now <= 0f || from <= to) 0f else (ln(from / now) / ln(from / to)).coerceIn(0f, 1f)
+}
+
+/**
+ * 收回时内容怎么交接：底色先盖住页面，盖满以后再淡出、露出卡片上的字。只看框走完了几成。
+ *
+ * 展开到一半就返回时，从当时的样子接着走：[start] 是那时框的位置，[startCover] 是那时底色盖住的程度。
+ */
+internal class CloseHandOver(private val start: Float, private val startCover: Float) {
+    private fun ramp(done: Float, from: Float, to: Float): Float {
+        val left = 1f - start
+        val now = if (left <= 0f) 1f else (done - start) / left
+        return ((now - from) / (to - from)).coerceIn(0f, 1f)
+    }
+
+    /** 底色盖住页面的程度。 */
+    fun cover(done: Float): Float = startCover + (1f - startCover) * ramp(done, COVER_FROM, COVER_TO)
+
+    /** 盖满以后，这块底色还剩多浓。 */
+    fun left(done: Float): Float = 1f - ramp(done, FADE_FROM, FADE_TO)
+
+    private companion object {
+        const val COVER_FROM = 0.15f
+        const val COVER_TO = 0.6f
+
+        // 底色没盖满时卡片不画（[PageTransitions.hidesCard]），所以淡出要在盖满之后才开始
+        const val FADE_FROM = 0.62f
+        const val FADE_TO = 0.88f
     }
 }
 
 /**
  * 矩形按比例缩小：宽和高各自每一段缩掉同样的几成，位置跟着宽高走，看着是朝卡片那一点缩过去，不是先挪再缩。
- * 从静止开始时带一点起步的速度；中途被打断时接着现在的速度走。
+ * 中途被打断时接着现在的速度走。
  */
 internal object ZoomSpring : FiniteAnimationSpec<Rect> {
     override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<Rect, V>): VectorizedFiniteAnimationSpec<V> {
@@ -121,7 +147,7 @@ internal object ZoomSpring : FiniteAnimationSpec<Rect> {
         private val scales = from >= 1.0 && to >= 1.0 && abs(from - to) >= 1.0
         private val logRatio = if (scales) ln(from / to) else 0.0
         private val velocity: Double = when {
-            va == 0f && vb == 0f -> CloseCurve.REST_VELOCITY
+            va == 0f && vb == 0f -> 0.0
             scales -> -(vb - va) / (from * logRatio)
             abs(a1 - a0) >= 1f -> (va / (a1 - a0)).toDouble()
             else -> 0.0
@@ -144,7 +170,7 @@ internal object ZoomSpring : FiniteAnimationSpec<Rect> {
         fun distance(t: Double): Double = abs(1.0 - done(t)) * maxOf(abs(a1 - a0), abs(b1 - b0))
     }
 
-    private const val SETTLED_PX = 1.0
+    private const val SETTLED_PX = 2.0
     private const val STEP_NANOS = 4_000_000L
     private const val MAX_NANOS = 1_000_000_000L
 }

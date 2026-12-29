@@ -176,6 +176,26 @@ class CellularSource(
         .flatMapLatest { subId -> signalReadings(subId) }
         .shareWhileForeground(foreground, scope)
 
+    /**
+     * 现在用不了的原因：飞行模式、没有卡；别的情况（在服务中、还不知道）为 null。立刻问一次系统，可以在主线程上。
+     * 页面第一帧用它定版式，等第一条读数来了再换的话整页会跳一下。
+     */
+    fun blockedNow(): CellularReading? {
+        val base = telephony ?: return null
+        val subId = dataSubscriptionId()
+        val validSub = SubscriptionManager.isValidSubscriptionId(subId)
+        val tm = if (validSub) base.createForSubscriptionId(subId) else base
+        val simState = runCatching { tm.simState }.getOrDefault(TelephonyManager.SIM_STATE_UNKNOWN)
+        val state = CellularMath.stateOf(
+            airplane = airplaneMode(),
+            simUsable = validSub || simState == TelephonyManager.SIM_STATE_READY,
+            simKnown = simState != TelephonyManager.SIM_STATE_UNKNOWN,
+            serviceState = null,
+            signals = emptyList(),
+        ) ?: return null
+        return CellularMath.reading(state, emptyList(), null, SystemClock.elapsedRealtimeNanos())
+    }
+
     /** 一张卡（[subId]）的信号读数；[subId] 无效时用默认的 TelephonyManager。 */
     private fun signalReadings(subId: Int): Flow<CellularReading> = callbackFlow {
         val base = telephony

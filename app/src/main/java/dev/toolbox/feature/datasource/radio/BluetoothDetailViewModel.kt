@@ -12,6 +12,7 @@ import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
+import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.toolChips
@@ -43,8 +44,12 @@ class BluetoothDetailViewModel(
     appScope: CoroutineScope,
 ) : ViewModel(), RecordingPage {
 
+    /** 还没有扫描结果时也知道蓝牙关没关：关着时第一帧就是说明，不先摆出表格再换掉。 */
+    private fun offNow(): BleScanState? = BleScanState.BLUETOOTH_OFF.takeIf { source?.offNow() == true }
+
     private val base = BluetoothDetailUiState(
         present = source != null,
+        scan = offNow(),
         tool = toolChips(listOf(catalog[ToolId.BLE_SCAN])) { hardware.supports(it) }.first(),
     )
 
@@ -101,7 +106,7 @@ class BluetoothDetailViewModel(
     } else {
         active.flatMapLatest { on ->
             if (!on) flowOf(null) else source.readings.onEach { record(it) }.onStart<BleScanSnapshot?> { emit(null) }
-        }.map { s -> bluetoothDetailState(base, s) }
+        }.map { s -> if (s == null) base.copy(scan = offNow()) else bluetoothDetailState(base, s) }
     }
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)

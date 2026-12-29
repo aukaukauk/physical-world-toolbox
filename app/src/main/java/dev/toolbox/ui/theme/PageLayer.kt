@@ -1,6 +1,9 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
@@ -35,24 +38,62 @@ internal class PageFrameState {
 }
 
 /**
+ * 卡片底色盖住页面的程度（1 全盖住，0 完全露出页面）。打开时跟着 [opening] 退掉；收起时（[closing]）只看框现在多高，
+ * [done] 把高度换成走完了几成。只在主线程的绘制阶段读。
+ */
+internal class PageCover(
+    private val opening: State<Float>,
+    private val closing: () -> Boolean,
+    private val done: (Float) -> Float,
+) : State<Float> {
+    /** 框这一帧的高度（px）。排版时写，绘制时读，同一帧里就对得上。 */
+    var height: Float by mutableFloatStateOf(0f)
+
+    private var lastOpening = 0f
+    private var handOver: CloseHandOver? = null
+
+    private fun handOver(now: Float): CloseHandOver = handOver ?: CloseHandOver(now, lastOpening).also { handOver = it }
+
+    override val value: Float
+        get() {
+            if (!closing()) {
+                handOver = null
+                return opening.value.also { lastOpening = it }
+            }
+            val now = done(height)
+            return handOver(now).cover(now)
+        }
+
+    /** 收起时底色盖满以后还剩多浓；没盖满、或者不在收起时为 null，照常画页面。 */
+    val fading: Float?
+        get() {
+            if (!closing() || value < 1f) return null
+            val now = done(height)
+            return handOver(now).left(now)
+        }
+}
+
+/**
  * 把页面裁成容器的圆角，再盖上卡片的底色（[cover] 是盖住的程度，只在绘制阶段读，不重组；横滑时没有卡片，不盖）。
  *
  * 圆角只碰得到最上面和最下面两条窄带，中间那一大段按矩形裁。按路径裁切每帧都要在 CPU 上画一张和裁切范围一样大的蒙版，
  * 整页是两三百万像素，两条窄带合起来不到十分之一，画出来完全一样。
  *
  * 展开的第一帧只画底色，页面留到下一帧再画：第一帧还要组合和排版，本来就是最慢的一帧，再把整页画成一张图会更晚出来，
- * 而这时底色正把页面全盖着，画了也看不见。[cover] 一变就会重画，不会漏掉。
+ * 而这时底色正把页面全盖着，画了也看不见。[cover] 一变就会重画，不会漏掉。收起时底色盖满以后页面也不再画，只把底色淡出。
  */
 internal fun Modifier.pageFrame(
     transitions: PageTransitions,
     key: String,
     rampPx: Float,
     state: PageFrameState,
-    cover: State<Float>,
+    cover: PageCover,
 ): Modifier = drawWithContent {
-    val veil = if (transitions.activeKey == key) cover.value else 0f
+    val active = transitions.activeKey == key
+    val fading = if (active) cover.fading else null
+    val veil = fading ?: if (active) cover.value else 0f
     val color = transitions.cardColor(key)
-    val hidden = !state.drawn && veil >= 1f && color.alpha == 1f
+    val hidden = fading != null || (!state.drawn && veil >= 1f && color.alpha == 1f)
     state.drawn = true
     val radius = transitions.morphRadius(key, size.width, size.height, rampPx)
     if (radius <= 0f) {

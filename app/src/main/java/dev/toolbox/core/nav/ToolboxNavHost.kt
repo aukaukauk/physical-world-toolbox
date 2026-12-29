@@ -1,5 +1,6 @@
 package dev.toolbox.core.nav
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.snap
@@ -288,6 +289,14 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
     }
 }
 
+/**
+ * 这一页的导航。系统返回（手势、返回键）也从这里走：导航库自己的返回处理和 `popBackStack()` 是两条路，
+ * 准备下面那页的时机不一样，收回去的尾巴看着就和点返回按钮不同。在页面内容之前登记，页面自己的返回处理排在它前面。
+ */
 @Composable
-private fun rememberNavigator(navController: NavHostController, entry: NavBackStackEntry): AppNavigator =
-    remember(entry) { NavControllerNavigator(navController, entry) }
+private fun rememberNavigator(navController: NavHostController, entry: NavBackStackEntry): AppNavigator {
+    BackHandler(enabled = entry.destination.route != Routes.HOME) {
+        if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack()
+    }
+    return remember(entry) { NavControllerNavigator(navController, entry) }
+}
