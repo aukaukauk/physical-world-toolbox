@@ -108,6 +108,36 @@ class PageLayersTest {
         }
     }
 
+    @Test
+    fun `the floating bar leaves early, comes back with the page and never jumps`() {
+        assertEquals(0f, PageBarTuck.of(0f), 0f)
+        assertEquals(1f, PageBarTuck.of(PageBarTuck.GONE_AT), 0f)
+        push("home")
+        assertNull(layers.barTuck("home"))
+        for (openFor in listOf(40, 96, 700)) {
+            push("light")
+            val going = ArrayList<Float>()
+            play(openFor) { layers.barTuck("home")?.let { going += it } }
+            assertEquals(going.sorted(), going)
+            if (openFor > 96) assertTrue("${going[12]}", going[12] > 0.95f)
+            pop()
+            val back = ArrayList<Float>()
+            play(700) { layers.barTuck("home")?.let { back += it } }
+            // 掉头时先接着原来的速度走一点，不跳；最后一帧和原位差不到 2%
+            assertTrue(abs(back.first() - going.last()) < 0.3f)
+            assertTrue("${back.last()}", back.last() < 0.02f)
+            assertNull(layers.barTuck("home"))
+        }
+        // 一页在收、另一页在开：按打开得多的那页算
+        push("light"); play(700); pop(); play(240)
+        val before = layers.barTuck("home")!!
+        push("sound")
+        assertEquals(before, layers.barTuck("home")!!, 1e-4f)
+        play(160)
+        assertEquals(1f, layers.barTuck("home")!!, 0f)
+        pop0()
+    }
+
     private fun pop0() {
         stack.clear()
         layers.show("gone", null, reduced = true) { true }
