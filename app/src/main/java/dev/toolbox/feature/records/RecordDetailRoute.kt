@@ -100,7 +100,7 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
     // 结果提示出现时：存好了是确认，没成（保存、分享、改名、删除）是拒绝
     TransitionHaptic(message, origin = "records.message") { _, shown ->
         when (shown) {
-            null -> null
+            null, DetailMessage.SAVING -> null
             DetailMessage.SAVED -> HapticKind.CONFIRM
             else -> HapticKind.REJECT
         }
@@ -202,8 +202,8 @@ fun RecordDetailScreen(
     val motion = ToolboxTheme.motion
     var confirming by rememberSaveable { mutableStateOf(initiallyConfirmingDelete) }
     val present = meta as? DetailMeta.Present
-    val detail = remember(present?.meta, sourceAvailable) {
-        present?.let { RecordDetails.of(it.meta, System.currentTimeMillis(), ZoneId.systemDefault(), sourceAvailable) }
+    val detail = remember(present, sourceAvailable) {
+        present?.let { RecordDetails.of(it.meta, it.seenAtMillis, ZoneId.systemDefault(), sourceAvailable) }
     }
     val curve = detail?.let { rememberRecordCurve(it, preview) }
     ToolScaffold(
@@ -328,7 +328,7 @@ internal sealed interface DetailBody {
     }
 }
 
-/** 标题卡：分类色方块、名字（可改）、「开始时间 · 大小」、时长，没正常录完的写一句原因；下面一排小按钮。 */
+/** 标题卡：分类色方块、名字（可改）、「开始时间 · 大小」、时长，没正常录完的、数据源中断过的写一句；下面一排小按钮。 */
 @Composable
 private fun HeaderCard(
     detail: RecordDetail,
@@ -387,6 +387,14 @@ private fun HeaderCard(
         }
         detail.endReason?.takeIf { it != EndReason.RECORDING }?.let {
             Text(endReasonText(it), style = typography.note, color = colors.inkSecondary)
+        }
+        if (detail.broken.isNotEmpty()) {
+            val names = detail.broken.map { choiceText(it) }.joinToString("、")
+            Text(stringResource(R.string.records_broken_note, names), style = typography.note, color = colors.inkSecondary)
+        }
+        if (detail.lost.isNotEmpty()) {
+            val names = detail.lost.map { choiceText(it) }.joinToString("、")
+            Text(stringResource(R.string.records_lost_note, names), style = typography.note, color = colors.inkSecondary)
         }
         // 小按钮一排和输入框互换：旧的先淡出，新的再淡入，卡片高度跟着平滑变化。
         // 输入框进来时就请求焦点（和原来一样），键盘不等淡入
@@ -530,6 +538,8 @@ private fun endReasonText(reason: EndReason): String = stringResource(
         EndReason.SIZE_LIMIT -> R.string.records_end_size_limit
         EndReason.BUFFER_LIMIT -> R.string.records_end_buffer_limit
         EndReason.ATTACHMENT_LIMIT -> R.string.records_end_attachment_limit
+        EndReason.SOURCE_LOST -> R.string.records_end_source_lost
+        EndReason.NO_READINGS -> R.string.records_end_no_readings
         EndReason.INTERRUPTED -> R.string.records_end_interrupted
         EndReason.WRITE_ERROR -> R.string.records_end_write_error
     },
@@ -619,12 +629,14 @@ private class LastValue<T : Any> {
 @Composable
 private fun MessageStrip(message: DetailMessage, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val failed = message != DetailMessage.SAVED
+    val failed = message != DetailMessage.SAVED && message != DetailMessage.SAVING
     Text(
         text = stringResource(
             when (message) {
+                DetailMessage.SAVING -> R.string.recording_saving
                 DetailMessage.SAVED -> R.string.records_saved_to_file
                 DetailMessage.SAVE_FAILED -> R.string.records_save_failed
+                DetailMessage.ATTACHMENT_SAVE_FAILED -> R.string.records_attachment_save_failed
                 DetailMessage.SHARE_FAILED -> R.string.records_share_failed
                 DetailMessage.RENAME_FAILED -> R.string.records_rename_failed
                 DetailMessage.DELETE_FAILED -> R.string.records_delete_failed
@@ -648,6 +660,8 @@ private fun previewMeta(
     title: String = "声级计 12月3日 14:20",
     attachment: dev.toolbox.core.record.RecordAttachment? = null,
     columns: List<RecordColumn> = listOf(RecordColumn("laf", "A 计权声级 LAF", "dB(A)"), RecordColumn("offset", "校准偏移", "dB")),
+    gaps: List<dev.toolbox.core.record.RecordGap> = emptyList(),
+    rows: Long = 6_650,
 ) = DetailMeta.Present(
     dev.toolbox.core.record.RecordMeta(
         id = "p",
@@ -655,26 +669,29 @@ private fun previewMeta(
         sourceKey = sourceKey,
         title = title,
         startedAtEpochMillis = System.currentTimeMillis() - 3_600_000,
-        endedAtEpochMillis = if (status == RecordStatus.COMPLETE) System.currentTimeMillis() - 3_467_000 else null,
+        endedAtEpochMillis = if (status == RecordStatus.COMPLETE || status == RecordStatus.SOURCE_LOST) System.currentTimeMillis() - 3_467_000 else null,
         columns = columns,
-        rowCount = 6_650,
-        fileBytes = 125_000,
-        complete = status == RecordStatus.COMPLETE,
+        rowCount = rows,
+        fileBytes = if (rows == 0L) 52 else 125_000,
+        complete = status == RecordStatus.COMPLETE || status == RecordStatus.SOURCE_LOST,
         stopReason = when (status) {
             RecordStatus.COMPLETE -> dev.toolbox.core.record.RecordStopReason.USER
             RecordStatus.INTERRUPTED -> dev.toolbox.core.record.RecordStopReason.INTERRUPTED
+            RecordStatus.SOURCE_LOST -> dev.toolbox.core.record.RecordStopReason.SOURCE_LOST
             else -> null
         },
         attachment = attachment,
+        gaps = gaps,
     ),
 )
 
-private fun previewChart(): PreviewState {
+/** @param lost 这几秒里第一列没有读数。 */
+private fun previewChart(lost: ClosedRange<Double>? = null): PreviewState {
     val sampler = PreviewDownsampler(CsvPreviewReader.BUCKETS, 2)
     for (i in 0 until 6_650) {
         val t = i * 0.02
         val v = 52 + 8 * kotlin.math.sin(t / 9) + 4 * kotlin.math.sin(t * 1.7) + if (i % 900 < 30) 15 else 0
-        sampler.add(t, doubleArrayOf(v, -2.5))
+        sampler.add(t, doubleArrayOf(if (lost != null && t in lost) Double.NaN else v, -2.5))
     }
     return PreviewState.Ready(sampler.result())
 }
@@ -753,6 +770,43 @@ private fun RecordDetailPreview() = DetailPreview(previewMeta(RecordStatus.COMPL
 @Preview(name = "记录详情 · 未正常结束 · 删除确认", widthDp = 360, heightDp = 1500, fontScale = 1.5f)
 @Composable
 private fun RecordDetailInterruptedPreview() = DetailPreview(previewMeta(RecordStatus.INTERRUPTED), previewChart(), confirming = true)
+
+/** 麦克风和光线一起录的。 */
+private fun previewPair(status: RecordStatus, vararg gaps: dev.toolbox.core.record.RecordGap, rows: Long = 6_650) = previewMeta(
+    status,
+    tool = null,
+    sourceKey = dev.toolbox.core.record.SourceKeys.encode(listOf(DataSourceId.MICROPHONE.key, DataSourceId.LIGHT.key)),
+    title = "麦克风、光线 12月3日 14:20",
+    columns = listOf(
+        RecordChart.prefixed(0, RecordColumn("rms", "麦克风 电平", "dBFS")), RecordChart.prefixed(1, RecordColumn("illuminance", "光线 照度", "lx")),
+    ),
+    gaps = gaps.toList(),
+    rows = rows,
+)
+
+@Preview(name = "记录详情 · 数据源中断过", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun RecordDetailLostPreview() = DetailPreview(
+    previewPair(
+        RecordStatus.SOURCE_LOST,
+        dev.toolbox.core.record.RecordGap(0, 40_000, 70_000), dev.toolbox.core.record.RecordGap(1, 90_000), dev.toolbox.core.record.RecordGap(0, 130_000),
+    ),
+    previewChart(lost = 40.0..70.0),
+)
+
+@Preview(name = "记录详情 · 数据源一个也没打开", widthDp = 390, heightDp = 844)
+@Composable
+private fun RecordDetailNoReadingsPreview() = DetailPreview(
+    previewPair(RecordStatus.SOURCE_LOST, dev.toolbox.core.record.RecordGap(0, 0), dev.toolbox.core.record.RecordGap(1, 0), rows = 0),
+    PreviewState.Ready(PreviewDownsampler(CsvPreviewReader.BUCKETS, 2).result()),
+)
+
+@Preview(name = "记录详情 · 正在录制，麦克风断着", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun RecordDetailReopeningPreview() = DetailPreview(
+    previewPair(RecordStatus.RECORDING, dev.toolbox.core.record.RecordGap(1, 40_000, 70_000), dev.toolbox.core.record.RecordGap(0, 90_000)),
+    PreviewState.Waiting,
+)
 
 @Preview(name = "记录详情 · 正在录制", widthDp = 390, heightDp = 844)
 @Composable

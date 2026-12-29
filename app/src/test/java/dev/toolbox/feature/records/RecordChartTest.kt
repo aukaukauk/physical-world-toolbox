@@ -3,6 +3,7 @@ package dev.toolbox.feature.records
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordTitles
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import java.time.ZoneId
@@ -29,8 +30,8 @@ class RecordChartTest {
         val mixed = listOf(RecordColumn("link", "连接状态", null), RecordColumn("rssi", "信号强度", "dBm"), RecordColumn("speed", "速率", "Mbps"))
         assertEquals(listOf(listOf(1), listOf(2)), RecordChart.choices(mixed).map { it.columns })
         // 从头到尾没有读数的不列；全都没有时照常列，图上写「没有读数」
-        assertEquals(listOf(listOf(2)), RecordChart.choices(mixed) { it == 1 }.map { it.columns })
-        assertEquals(2, RecordChart.choices(mixed) { true }.size)
+        assertEquals(listOf(listOf(2)), RecordChart.choices(mixed, empty = { it == 1 }).map { it.columns })
+        assertEquals(2, RecordChart.choices(mixed, empty = { true }).size)
         assertEquals(listOf(listOf(0)), RecordChart.choices(listOf(RecordColumn("steps", "步数", null))).map { it.columns })
         assertTrue(RecordChart.choices(emptyList()).isEmpty())
     }
@@ -46,6 +47,146 @@ class RecordChartTest {
         assertEquals(ChoiceLabel.Source(DataSourceId.LIGHT.key), choices[1].label)
         assertEquals(ChoiceLabel.Text("后置照度"), choices[2].label)
         assertTrue(choices.all { it.bridges })
+        // 断开过的各归各的
+        val gaps = listOf(RecordGap(1, 10, 20), RecordGap(0, 30), RecordGap(1, 40, 50))
+        assertEquals(
+            listOf(listOf(gaps[1]), listOf(gaps[0], gaps[2]), emptyList()),
+            RecordChart.choices(columns, listOf(DataSourceId.ACCELEROMETER.key, DataSourceId.LIGHT.key, vendor), gaps).map { it.gaps },
+        )
+        assertTrue(RecordChart.choices(xyz, listOf(DataSourceId.ACCELEROMETER.key), listOf(RecordGap(0, 10, 20))).all { it.gaps.size == 1 })
+    }
+
+    @Test fun theLineBreaksWhereTheSourceWasLost() {
+        fun cells(b: TimeSeriesBuffer) = List(b.size) { b.timeAt(it) to b.valueAt(0, it) }
+        fun choice(vararg gaps: RecordGap) = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = true, gaps = gaps.toList())
+        val s = PreviewDownsampler(bucketCount = 32, columns = 1, initialBucketSeconds = 1.0)
+        s.add(0.5, doubleArrayOf(5.0))
+        for (i in 1..8) s.add(i + 0.5, doubleArrayOf(Double.NaN))
+        s.add(9.5, doubleArrayOf(7.0))
+        for (i in 10..14) s.add(i + 0.5, doubleArrayOf(Double.NaN))
+        val p = s.result()
+        // 断之前没变，画到断的那一刻；好了以后从新读数接着画，后面没变的画到头
+        val broken = choice(RecordGap(0, 4_000, 8_000))
+        assertEquals(
+            listOf(500L to 5f, 4_000L to 5f, 4_000L to Float.NaN, 9_500L to 7f, 14_500L to 7f), cells(RecordChart.buffer(p, broken, TimeWindow(0, 14_500))),
+        )
+        // 只看断着的一段：左边进来的线到断的那一刻为止
+        assertEquals(listOf(500L to 5f, 4_000L to 5f, 6_000L to Float.NaN), cells(RecordChart.buffer(p, broken, TimeWindow(3_000, 6_000))))
+        // 窗口在断之前就到头了：还是平的
+        assertEquals(listOf(500L to 5f, 3_000L to 5f), cells(RecordChart.buffer(p, broken, TimeWindow(1_000, 3_000))))
+        // 到录制结束都没好
+        assertEquals(
+            listOf(500L to 5f, 9_499L to 5f, 9_500L to 7f, 12_000L to 7f, 14_500L to Float.NaN),
+            cells(RecordChart.buffer(p, choice(RecordGap(0, 12_000)), TimeWindow(0, 14_500))),
+        )
+        // 只看最后一个读数之后的一段：没变，平着过来；断在这一段里的画到断的那一刻，早就断了的没有读数
+        assertEquals(listOf(9_500L to 7f, 14_000L to 7f), cells(RecordChart.buffer(p, broken, TimeWindow(11_000, 14_000))))
+        val ended = choice(RecordGap(0, 12_000))
+        assertEquals(listOf(9_500L to 7f, 12_000L to 7f, 14_000L to Float.NaN), cells(RecordChart.buffer(p, ended, TimeWindow(11_000, 14_000))))
+        assertEquals(emptyList<Pair<Long, Float>>(), cells(RecordChart.buffer(p, ended, TimeWindow(12_500, 14_000))))
+        // 窗口停在刚断开的地方，也从断的那一刻起就没有线
+        assertEquals(listOf(9_500L to 7f, 12_000L to 7f, 12_100L to Float.NaN), cells(RecordChart.buffer(p, ended, TimeWindow(11_000, 12_100))))
+        // 太短的、不在这两个读数之间的不断
+        val whole = cells(RecordChart.buffer(p, choice(), TimeWindow(0, 14_500)))
+        assertEquals(whole, cells(RecordChart.buffer(p, choice(RecordGap(0, 4_000, 4_300)), TimeWindow(0, 14_500))))
+        assertEquals(whole, cells(RecordChart.buffer(p, choice(RecordGap(0, 100, 600), RecordGap(0, 9_200, 9_700)), TimeWindow(0, 14_500))))
+    }
+
+    /** 隔一段记一次的：断开前收到的最后一个读数，到点才写，时刻落在断开的那一段里。线接着画到它，在它后面断开。 */
+    @Test fun theLastReadingBeforeALossStaysOnTheLine() {
+        fun cells(b: TimeSeriesBuffer) = List(b.size) { b.timeAt(it) to b.valueAt(0, it) }
+        val s = PreviewDownsampler(bucketCount = 64, columns = 1, initialBucketSeconds = 0.1)
+        s.add(1.05, doubleArrayOf(1.0))
+        s.add(2.05, doubleArrayOf(2.0))
+        s.add(5.05, doubleArrayOf(3.0))
+        val p = s.result()
+        for (bridges in listOf(false, true)) {
+            fun choice(gap: RecordGap) = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = bridges, gaps = listOf(gap))
+            assertEquals(
+                listOf(1_050L to 1f, 2_050L to 2f, 2_050L to 2f, 2_050L to Float.NaN, 5_050L to 3f),
+                cells(RecordChart.buffer(p, choice(RecordGap(0, 1_500, 4_800)), TimeWindow(0, 5_050))),
+            )
+            // 断在中间、两边的行都不在里面的，照旧在断的那一刻断开
+            assertEquals(
+                listOf(1_050L to 1f, 2_050L to 2f, 3_000L to 2f, 3_000L to Float.NaN, 5_050L to 3f),
+                cells(RecordChart.buffer(p, choice(RecordGap(0, 3_000, 4_800)), TimeWindow(0, 5_050))),
+            )
+        }
+    }
+
+    /** 每条都记的：好了以后的第一条并进了早几毫秒的一行。断开的那一段照样空着，后面也照样有线。 */
+    @Test fun theRowThatStartsJustBeforeTheSourceIsBackEndsTheGap() {
+        val s = PreviewDownsampler(bucketCount = 1_024, columns = 1, initialBucketSeconds = 0.01)
+        s.add(0.0, doubleArrayOf(5.0))
+        for (i in 1..150) s.add(i * 0.016, doubleArrayOf(if (i == 125) 5.0 else Double.NaN)) // 第 125 行在 2 秒
+        val choice = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = true, gaps = listOf(RecordGap(0, 1_000, 2_009)))
+        val b = RecordChart.buffer(s.result(), choice, TimeWindow(0, 2_400))
+        assertEquals(
+            listOf(5L to 5f, 1_000L to 5f, 1_000L to Float.NaN, 2_005L to 5f, 2_400L to 5f), List(b.size) { b.timeAt(it) to b.valueAt(0, it) },
+        )
+    }
+
+    @Test fun onChangeRecordingsAreDrawnUntilTheEnd() {
+        val s = PreviewDownsampler(bucketCount = 64, columns = 1, initialBucketSeconds = 0.1)
+        s.add(1.05, doubleArrayOf(5.0))
+        val p = s.result()
+        fun choices(vararg keys: DataSourceId) = RecordChart.choices(
+            if (keys.size == 1) listOf(RecordColumn("v", "读数", "lx")) else keys.indices.map { RecordChart.prefixed(it, RecordColumn("v", "读数", "lx")) },
+            keys.map { it.key },
+        )
+        // 光线、蜂窝单独录，或者一起录：最后一次变化以后一直没变，画到录完
+        for (some in listOf(choices(DataSourceId.LIGHT), choices(DataSourceId.CELLULAR), choices(DataSourceId.LIGHT, DataSourceId.CELLULAR))) {
+            assertEquals(60_000L, RecordChart.wholeMillis(p, some, 60_000))
+            val b = RecordChart.buffer(p, some[0], TimeWindow(0, 60_000))
+            assertEquals(listOf(1_050L to 5f, 60_000L to 5f), List(b.size) { b.timeAt(it) to b.valueAt(0, it) })
+            // 没有正常结束、系统时间往回拨过的，画到最后一行
+            assertEquals(1_050L, RecordChart.wholeMillis(p, some, null))
+            assertEquals(1_050L, RecordChart.wholeMillis(p, some, 300))
+        }
+        // 一直在报的画满到最后一行，右边不留空
+        assertEquals(1_050L, RecordChart.wholeMillis(p, choices(DataSourceId.PRESSURE), 60_000))
+    }
+
+    /** 断开的地方再多，也不会装不下、时间不会倒着走，最低最高一个不少。 */
+    @Test fun gapsNeverLoseReadingsOrTurnTimeBack() {
+        val random = Random(5)
+        repeat(300) { round ->
+            val s = PreviewDownsampler(bucketCount = 64, columns = 1, initialBucketSeconds = listOf(0.01, 0.25, 1.0)[round % 3])
+            var t = 0.0
+            repeat(random.nextInt(1, 200)) {
+                t += if (random.nextInt(8) == 0) random.nextDouble(5.0) else random.nextDouble(0.1)
+                s.add(t, doubleArrayOf(if (random.nextInt(3) == 0) Double.NaN else random.nextInt(4).toDouble()))
+            }
+            val p = s.result()
+            val total = RecordChart.totalMillis(p)
+            var at = 0L
+            val gaps = List(random.nextInt(1, 40)) {
+                val from = at + random.nextLong(total / 10 + 1)
+                at = from + random.nextLong(total / 10 + 1)
+                RecordGap(0, from, at)
+            } + if (random.nextBoolean()) listOf(RecordGap(0, at + 1)) else emptyList()
+            for ((bridges, holds) in listOf(false to false, true to false, false to true)) {
+                val whole = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges, holds)
+                for (window in listOf(TimeWindow(0, total), TimeWindow(0, total + 5_000)) + List(8) { random.nextLong(total).let { TimeWindow(it, it + random.nextLong(1, total + 1)) } }) {
+                    val b = RecordChart.buffer(p, whole.copy(gaps = gaps), window)
+                    val plain = RecordChart.buffer(p, whole, window)
+                    val times = List(b.size) { b.timeAt(it) }
+                    assertEquals("第 $round 份 $window", times.sorted(), times)
+                    if (plain.size > 0 && b.size == 0) {
+                        // 一条线都没有：最后一个读数在窗口左边，那以后、窗口之前就断了
+                        val lastReading = plain.timeAt(0)
+                        assertTrue(lastReading < window.start && (0 until plain.size).all { plain.valueAt(0, it) == plain.valueAt(0, 0) })
+                        assertTrue(gaps.any { (it.toMillis ?: window.end) > lastReading && it.fromMillis <= window.start })
+                        continue
+                    }
+                    if (plain.size > 0) assertEquals(plain.latestTime, b.latestTime)
+                    fun readings(buffer: TimeSeriesBuffer) = List(buffer.size) { buffer.timeAt(it) to buffer.valueAt(0, it) }
+                        .filter { (time, value) -> !value.isNaN() && time < window.end && (0 until p.usedBuckets).any { p.hasRows(it) && (p.centerSeconds(it) * 1000).toLong() == time } }
+                        .toSet()
+                    assertTrue("第 $round 份 $window", readings(b).containsAll(readings(plain)))
+                }
+            }
+        }
     }
 
     @Test fun blanksLeftByOtherSourcesDoNotCutTheLine() {
@@ -163,6 +304,8 @@ class RecordChartTest {
             if (lows(b) != highs(b)) out += t to highs(b)
             before = b
         }
+        // 后面再没有读数了：没变的从最后一个读数平着过来
+        if (out.isEmpty() && before >= 0 && (choice.bridges || choice.holds)) out += at(before) to highs(before)
         val last = out.lastOrNull() ?: return out
         if (last.first < window.end) out += window.end to if (choice.bridges || choice.holds) last.second else last.second.map { Float.NaN }
         return out

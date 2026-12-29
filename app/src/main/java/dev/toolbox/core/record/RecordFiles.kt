@@ -49,6 +49,7 @@ internal fun saveMeta(file: File, meta: RecordMeta) {
     p.setProperty("fileBytes", meta.fileBytes.toString())
     p.setProperty("complete", meta.complete.toString())
     meta.stopReason?.let { p.setProperty("stopReason", it.name) }
+    if (meta.gaps.isNotEmpty()) p.setProperty("gaps", RecordGaps.encode(meta.gaps))
     meta.attachment?.let { a ->
         p.setProperty("attachment.kind", a.kind)
         p.setProperty("attachment.extension", a.extension)
@@ -102,6 +103,7 @@ internal fun loadMeta(file: File): RecordMeta {
                 bytes = field("attachment.bytes").toLong(),
             )
         },
+        gaps = RecordGaps.decode(p.getProperty("gaps")),
     )
 }
 
@@ -125,8 +127,12 @@ internal fun recoverAttachment(file: File, meta: RecordMeta): RecordMeta {
     return if (keep == a.bytes) meta else meta.copy(attachment = a.copy(bytes = keep))
 }
 
-/** 表头也可能含有带引号的换行。数据行均为数值，逐块扫描 CRLF 即可，最后一行只保留完整的。 */
-internal fun recoverCsv(file: File, meta: RecordMeta): RecordMeta {
+/**
+ * 表头也可能含有带引号的换行。数据行均为数值，逐块扫描 CRLF 即可，最后一行只保留完整的。
+ *
+ * @param written 登记的行数和长度都已经写进文件了：从那里往后看就行，不把整个文件（最大 2 GB）重读一遍。
+ */
+internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false): RecordMeta {
     val header = csvHeader(meta.columns)
     var rowCount = 0L
     var lastComplete = header.size.toLong()
@@ -138,6 +144,11 @@ internal fun recoverCsv(file: File, meta: RecordMeta): RecordMeta {
         if (prefix.size < header.size) {
             data.write(header, prefix.size, header.size - prefix.size)
         } else {
+            if (written && meta.fileBytes in lastComplete..data.length()) {
+                rowCount = meta.rowCount
+                lastComplete = meta.fileBytes
+                data.seek(lastComplete)
+            }
             val buffer = ByteArray(64 * 1024)
             var position = lastComplete
             var cr = false

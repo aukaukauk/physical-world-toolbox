@@ -14,8 +14,8 @@
     <string name="recording_saved">已保存到记录\u00A0· %1$s\u00A0· %2$s\u00A0行</string>
     <string name="recording_saved_left">已离开本页，录制停止并保存</string>
     <string name="recording_saved_source_lost">数据源中断，已自动停止并保存</string>
-    <string name="recording_saved_row_limit">达到每条 2000 万行的上限，已自动停止</string>
-    <string name="recording_saved_size_limit">文件达到 200 MB 的上限，已自动停止</string>
+    <string name="recording_saved_row_limit">达到每条 1\u00A0亿行的上限，已自动停止</string>
+    <string name="recording_saved_size_limit">文件达到 2\u00A0GB 的上限，已自动停止</string>
     <string name="recording_saved_buffer_limit">写盘跟不上读数，已自动停止，已经收下的数据都保存了</string>
     <string name="recording_failed_start">没能开始录制：建不了文件，存储空间可能已满</string>
     <string name="recording_failed_write">写入出错，录制已停止。已经写下的部分保留在记录里</string>
@@ -54,6 +54,7 @@
     <string name="records_status_interrupted">未正常结束</string>
     <string name="records_status_failed">写入出错</string>
     <string name="records_status_limited">已达上限</string>
+    <string name="records_status_source_lost">数据源中断</string>
     <string name="records_open_description">打开记录 %1$s</string>
 
     <!-- 新录制 -->
@@ -77,12 +78,20 @@
     <string name="records_rename_cancel">取消</string>
     <string name="records_rename_field">记录名称</string>
     <string name="records_rename_failed">改名失败</string>
-    <string name="records_end_row_limit">达到每条 2000 万行的上限，自动停止</string>
-    <string name="records_end_size_limit">文件达到 200 MB 的上限，自动停止</string>
+    <!-- 上限改过，以前的记录碰到的是当时的，所以这几句不写是多少；刚录完那一句（recording_saved_*）写 -->
+    <string name="records_end_row_limit">达到行数上限，自动停止</string>
+    <string name="records_end_size_limit">达到文件大小上限，自动停止</string>
     <string name="records_end_buffer_limit">写盘跟不上读数，自动停止；已经收下的数据都在文件里</string>
+    <string name="records_end_source_lost">数据源中断，自动停止；中断之前的数据都在文件\u2060里</string>
+    <!-- 选的数据源一个也打不开 -->
+    <string name="records_end_no_readings">没有收到任何读数，自动停止</string>
+    <!-- 录制没有停、其中几个数据源断开过：「麦克风、光线中断过，中断期间没有读数」 -->
+    <string name="records_broken_note">%1$s中断过，中断期间没有读\u2060数</string>
+    <!-- 正在录、其中几个数据源现在断着 -->
+    <string name="records_lost_note">%1$s中断，正在重新打开</string>
     <string name="records_end_interrupted">没有正常结束（app 被关闭或崩溃）。已经写下的完整行都在，可以查看和导出</string>
     <string name="records_end_write_error">写入出错停下。已经写下的完整行都在，可以查看和导出</string>
-    <string name="records_end_attachment_limit">附件达到 200 MB 的上限，自动停止；已经写下的完整历元都在附件里</string>
+    <string name="records_end_attachment_limit">附件达到大小上限，自动停止；已经写下的完整历元都在附件里</string>
     <string name="records_recording_note">录完就能看曲\u2060线</string>
 
     <!-- X / Y / Z 画在一起 -->
@@ -110,7 +119,8 @@
     <string name="records_share">分享 CSV</string>
     <string name="records_save_to">保存到…</string>
     <string name="records_saved_to_file">已保存</string>
-    <string name="records_save_failed">保存失败，换个位置再试</string>
+    <string name="records_save_failed">CSV 保存失败，换个位置再试</string>
+    <string name="records_attachment_save_failed">附件保存失败，换个位置再试</string>
     <string name="records_share_failed">没有可以接收这个文件的应用</string>
     <string name="records_open_tool">打开%1$s</string>
     <!-- 名称以拉丁字母、数字开头时：「打开 G 值仪表」「打开 Wi-Fi」 -->

@@ -30,7 +30,7 @@ object RecordFormat {
     }
 
     /**
-     * 文件大小，按 1000 进位（上限 200 MB 写出来就是「200 MB」）：「512 B」「12.3 KB」「125 KB」「1.5 MB」。
+     * 文件大小，按 1000 进位：「512 B」「12.3 KB」「125 KB」「1.5 MB」「2.0 GB」。
      * 小于 100 时一位小数，否则取整。
      */
     fun bytes(bytes: Long): String {

@@ -54,6 +54,7 @@ internal class RecordCurve(
     val choices: List<ChartChoice>,
     private val columns: List<dev.toolbox.core.record.RecordColumn>,
     val preview: RecordPreview?,
+    durationMillis: Long?,
     /** 还没有曲线时图上写的话。 */
     val status: String,
     selected: MutableState<Int>,
@@ -65,7 +66,7 @@ internal class RecordCurve(
     val choice: ChartChoice? get() = choices.getOrNull(selected.coerceIn(0, choices.lastIndex.coerceAtLeast(0)))
 
     /** 整段。 */
-    val whole: TimeWindow = TimeWindow(0, preview?.let { RecordChart.totalMillis(it) } ?: 1)
+    val whole: TimeWindow = TimeWindow(0, preview?.let { RecordChart.wholeMillis(it, choices, durationMillis) } ?: 1)
 
     val unit: String? get() = choice?.columns?.firstOrNull()?.let { columns[it].unit }?.takeIf { it.isNotBlank() }
 
@@ -84,10 +85,10 @@ internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): R
         is PreviewState.Ready -> stringResource(R.string.records_chart_empty)
     }
     val ready = (preview as? PreviewState.Ready)?.preview
-    return remember(detail.columns, detail.origin, ready, status) {
+    return remember(detail.columns, detail.origin, detail.gaps, detail.durationMillis, ready, status) {
         val sources = (detail.origin as? RecordOrigin.Source)?.keys.orEmpty()
-        val choices = RecordChart.choices(detail.columns, sources) { ready != null && ready.range(it) == null }
-        RecordCurve(choices, detail.columns, ready, status, selected, wide)
+        val choices = RecordChart.choices(detail.columns, sources, detail.gaps) { ready != null && ready.range(it) == null }
+        RecordCurve(choices, detail.columns, ready, detail.durationMillis, status, selected, wide)
     }
 }
 
@@ -168,7 +169,7 @@ private fun ChoiceRow(curve: RecordCurve) {
 }
 
 @Composable
-private fun choiceText(label: ChoiceLabel): String = when (label) {
+internal fun choiceText(label: ChoiceLabel): String = when (label) {
     ChoiceLabel.All -> stringResource(R.string.records_chart_all)
     is ChoiceLabel.Text -> label.text
     is ChoiceLabel.Source -> label.key.builtinId?.let { stringResource(it.shortTitle) } ?: sourceNameText(label.key)
@@ -190,7 +191,10 @@ private fun Curve(curve: RecordCurve, window: TimeWindow, modifier: Modifier, wi
         buffer.valueAt(line, at).takeIf { it.isFinite() }?.let { RecordDetails.axisNumber(it.toDouble()) }
     }
     val missing = stringResource(R.string.value_missing)
-    val ticks = remember(preview, window, wide) { if (preview == null) emptyList() else RecordChart.ticks(window, if (wide) 5 else 3) }
+    // 一行都没有的记录没有时间可标
+    val ticks = remember(preview, window, wide) {
+        if (preview == null || preview.rows == 0L) emptyList() else RecordChart.ticks(window, if (wide) 5 else 3)
+    }
     ReadingChart(
         data = buffer,
         lines = lines(choice, curve.choices),

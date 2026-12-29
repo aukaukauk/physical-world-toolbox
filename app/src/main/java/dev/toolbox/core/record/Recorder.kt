@@ -41,7 +41,7 @@ sealed interface RecorderState {
     data class Saving(val recordId: String) : RecorderState
 
     /**
-     * 已保存。[reason] 是存储层记下的结束原因（用户停止 = `USER`；行数、大小上限、写盘积压是其余几种），
+     * 已保存。[reason] 是存储层记下的结束原因（用户停止 = `USER`；数据源断了、行数、大小上限、写盘积压是其余几种），
      * [cause] 是谁让它停的（用户、离开页面、数据源断了、到了上限）。[durationMillis] 按墙上时间算。
      */
     data class Saved(
@@ -222,7 +222,26 @@ class Recorder(
         s.recording.appendAttachment(block)
     }
 
-    /** 停止并保存。[cause] 默认是用户点了停止；离开页面、数据源断了时传对应的原因。 */
+    /**
+     * 录制还在继续，其中第 [source] 个数据源（顺序同 [start] 的 `sourceKey`）从 [timestampNanos] 起断了，或者又好了：
+     * 记进元数据，详情页据此说明、曲线在那一段断开。不在录时忽略。只在一条协程里调。
+     */
+    suspend fun markGap(source: Int, lost: Boolean, timestampNanos: Long = clock()) {
+        val s = session ?: return
+        val at = ((timestampNanos - s.startNanos) / NANOS_PER_MILLI).coerceAtLeast(0)
+        val before = s.recording.meta.value.gaps
+        val gaps = if (lost) RecordGaps.lost(before, source, at) else RecordGaps.back(before, source, at)
+        if (gaps == before) return
+        withContext(io) {
+            try {
+                s.recording.setGaps(gaps)
+            } catch (_: Exception) {
+                // 旁文件这次没写成（存储满了）：内存里已经记下，停止时会再写一遍
+            }
+        }
+    }
+
+    /** 停止并保存。[cause] 默认是用户点了停止；离开页面、数据源断了时传对应的原因，数据源断了会写进记录。 */
     fun stop(cause: StopCause = StopCause.USER) = finish(cause)
 
     /** 已保存 / 出错的提示看过了（点了关闭或提示到时间）：回到空闲。在录时什么也不做。 */
@@ -276,9 +295,9 @@ class Recorder(
         s.watcher?.cancel()
         finishScope.launch {
             val result = try {
-                val meta = s.recording.stop()
+                val meta = s.recording.stop(if (cause == StopCause.SOURCE_LOST) RecordStopReason.SOURCE_LOST else RecordStopReason.USER)
                 val reason = meta.stopReason ?: RecordStopReason.USER
-                val limited = reason != RecordStopReason.USER
+                val limited = reason != RecordStopReason.USER && reason != RecordStopReason.SOURCE_LOST
                 if (reason == RecordStopReason.WRITE_ERROR) {
                     // 附件写盘出错：CSV 正常收尾了，但这条记录不完整，按出错报告
                     RecorderState.Failed(meta.id, RecorderError.WRITE_FAILED)
@@ -306,5 +325,7 @@ class Recorder(
     companion object {
         /** 录制中的时长、行数多久刷新一次。 */
         const val TICK_MILLIS = 250L
+
+        private const val NANOS_PER_MILLI = 1_000_000L
     }
 }

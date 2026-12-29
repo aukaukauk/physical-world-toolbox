@@ -16,6 +16,9 @@ enum class RecordStatus {
     /** 达到行数 / 文件大小 / 附件大小上限、或写盘积压，自动停止；文件是完整的。 */
     LIMITED,
 
+    /** 数据源断了，自动停止；断之前的都在，文件是完整的。 */
+    SOURCE_LOST,
+
     /** 上次没来得及收尾（进程被结束）。已经写下的完整行都在，可以查看和导出。 */
     INTERRUPTED,
 
@@ -31,6 +34,7 @@ val RecordMeta.status: RecordStatus
             -> RecordStatus.LIMITED
             // 附件写盘出错时 CSV 是正常收尾的，但这条记录不完整
             RecordStopReason.WRITE_ERROR -> RecordStatus.WRITE_FAILED
+            RecordStopReason.SOURCE_LOST -> RecordStatus.SOURCE_LOST
             else -> RecordStatus.COMPLETE
         }
         stopReason == RecordStopReason.WRITE_ERROR -> RecordStatus.WRITE_FAILED

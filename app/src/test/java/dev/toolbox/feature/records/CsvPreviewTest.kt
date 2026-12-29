@@ -4,6 +4,8 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingLimits
+import dev.toolbox.core.record.csvHeader
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -19,25 +21,31 @@ import kotlin.random.Random
 class CsvPreviewTest {
     @get:Rule val temp = TemporaryFolder()
 
+    private fun parseRow(line: String, out: DoubleArray): Double = line.toByteArray().let { CsvPreviewReader.parseRow(it, 0, it.size, out) }
+
     @Test fun parsesRowsWithEmptyMissingAndExtraCells() {
         val out = DoubleArray(3)
-        assertEquals(1.5, CsvPreviewReader.parseRow("1.500000,2,-3.25,7", out)!!, 0.0)
+        assertEquals(1.5, parseRow("1.500000,2,-3.25,7", out), 0.0)
         assertArrayEquals(doubleArrayOf(2.0, -3.25, 7.0), out, 0.0)
-        assertEquals(0.02, CsvPreviewReader.parseRow("0.020000,,4", out)!!, 0.0)
+        assertEquals(0.02, parseRow("0.020000,,4", out), 0.0)
         assertTrue(out[0].isNaN())
         assertEquals(4.0, out[1], 0.0)
         assertTrue(out[2].isNaN())
         // 多出来的格子忽略，第一列不是数时整行不要
-        assertEquals(3.0, CsvPreviewReader.parseRow("3,1,2,3,4,5", out)!!, 0.0)
+        assertEquals(3.0, parseRow("3,1,2,3,4,5", out), 0.0)
         assertArrayEquals(doubleArrayOf(1.0, 2.0, 3.0), out, 0.0)
-        assertNull(CsvPreviewReader.parseRow("", out))
-        assertNull(CsvPreviewReader.parseRow("时间 (s),a", out))
-        assertEquals(5.0, CsvPreviewReader.parseRow("5,x,1", out)!!, 0.0)
+        assertTrue(parseRow("", out).isNaN())
+        assertTrue(parseRow("时间 (s),a", out).isNaN())
+        assertEquals(5.0, parseRow("5,x,1", out), 0.0)
         assertTrue(out[0].isNaN())
+        // 只看给定的那一段
+        val text = "9,9,9\r\n2.5,-1\r\n8,8,8".toByteArray()
+        assertEquals(2.5, CsvPreviewReader.parseRow(text, 7, 13, out), 0.0)
+        assertArrayEquals(doubleArrayOf(-1.0, Double.NaN, Double.NaN), out, 0.0)
     }
 
     @Test fun plainDecimalsAreTheSameNumbersTheStandardLibraryGives() {
-        fun plain(text: String) = CsvPreviewReader.plainDecimal(text, 0, text.length)
+        fun plain(text: String) = text.toByteArray().let { CsvPreviewReader.plainDecimal(it, 0, it.size) }
         val random = Random(7)
         val written = listOf("0", "-0", "0.0", "-0.000", "7", "-7", "007", "5.", ".5", "-.25", "0.1", "0.3", "2.675", "1013.25", "123456789", "-0.000000001") +
             List(20_000) {
@@ -57,10 +65,10 @@ class CsvPreviewTest {
             assertTrue(text, plain(text).isNaN())
         }
         // 只看给定的那一段
-        assertEquals(-3.25, CsvPreviewReader.plainDecimal("1.5,-3.25,7", 4, 9), 0.0)
+        assertEquals(-3.25, CsvPreviewReader.plainDecimal("1.5,-3.25,7".toByteArray(), 4, 9), 0.0)
         // 整行：标准库认的写法照样认
         val out = DoubleArray(3)
-        assertEquals(1e-3, CsvPreviewReader.parseRow("1e-3,+2.5,1234567890.12345678,-", out)!!, 0.0)
+        assertEquals(1e-3, parseRow("1e-3,+2.5,1234567890.12345678,-", out), 0.0)
         assertArrayEquals(doubleArrayOf(2.5, 1234567890.12345678, Double.NaN), out, 0.0)
     }
 
@@ -136,27 +144,76 @@ class CsvPreviewTest {
             rec.append(i * 10_000_000L, doubleArrayOf(i.toDouble(), if (i % 2 == 0) Double.NaN else -i.toDouble()))
         }
         val meta = rec.stop()
-        var checkpoints = 0
-        val p = CsvPreviewReader.read(store.csvFile(meta.id), meta.columns, buckets = 100) { checkpoints++ }
+        val p = CsvPreviewReader.read(store.csvFile(meta.id), meta.columns, buckets = 100)
         assertEquals(5_000L, p.rows)
         assertEquals(49.99, p.lastTimeSeconds!!, 1e-9)
         assertEquals(0.0 to 4999.0, p.range(0))
         assertEquals(-4999.0 to -1.0, p.range(1))
         assertTrue(p.usedBuckets <= 100)
-        assertTrue(checkpoints == 0) // 不到 8192 行不打断
         // 缓冲：每段两点以内
         val buffer = points(p, 0, TimeWindow(0, RecordChart.totalMillis(p)))
         assertTrue(buffer.isNotEmpty())
         assertTrue(buffer.zipWithNext().all { (a, b) -> a.first <= b.first })
     }
 
-    @Test fun shortOrHeaderOnlyFilesGiveAnEmptyPreview() {
+    @Test fun shortOrHeaderOnlyFilesGiveAnEmptyPreview() = runBlocking {
         val columns = listOf(RecordColumn("a", "A", null))
         val file = temp.newFile("x.csv")
-        file.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte()))
-        val p = CsvPreviewReader.read(file, columns)
-        assertEquals(0L, p.rows)
-        assertNull(p.lastTimeSeconds)
+        for (bytes in listOf(byteArrayOf(), byteArrayOf(0xEF.toByte(), 0xBB.toByte()), csvHeader(columns))) {
+            file.writeBytes(bytes)
+            val p = CsvPreviewReader.read(file, columns)
+            assertEquals(0L, p.rows)
+            assertNull(p.lastTimeSeconds)
+        }
+    }
+
+    /** 大文件分几份同时扫：从哪断开、一次读多少，结果都和一行一行读下来的一样，一行不多一行不少。 */
+    @Test fun scanningInPartsGivesTheSamePreviewAsReadingLineByLine() = runBlocking {
+        val random = Random(3)
+        val columns = listOf(RecordColumn("a", "左,\"右\"\r\n轴", "m"), RecordColumn("b", "第二列", null))
+        val header = csvHeader(columns)
+        val file = temp.newFile("parts.csv")
+        repeat(150) { round ->
+            val ending = if (round % 5 == 4) "\n" else "\r\n"
+            var t = 0.0
+            val rows = List(random.nextInt(1, 60)) {
+                t += if (random.nextInt(10) == 0) random.nextDouble(300.0) else random.nextDouble(0.02)
+                when (random.nextInt(12)) {
+                    0 -> "" // 空行
+                    1 -> "坏的一行,1"
+                    2 -> "$t,1e2,-0.5" // 位数多的、别的写法
+                    else -> String.format(Locale.ROOT, "%.6f,%s,%s", t, if (random.nextBoolean()) random.nextInt(-50, 50) else "", random.nextInt(1_000) / 8.0)
+                }
+            }
+            // 最后一行可能没写完
+            val body = rows.joinToString(ending) + if (random.nextBoolean()) ending else ""
+            file.writeBytes(header + body.toByteArray())
+            val expected = PreviewDownsampler(16, 2)
+            for (line in rows) {
+                val cells = line.split(',')
+                val time = cells[0].toDoubleOrNull() ?: continue
+                expected.add(time, DoubleArray(2) { cells.getOrNull(it + 1)?.toDoubleOrNull() ?: Double.NaN })
+            }
+            for (partBytes in listOf(1L, 7L, 40L, 1_000L)) {
+                for (blockBytes in listOf(1, 5, 64, 4_096)) {
+                    assertSame("第 $round 份 $partBytes $blockBytes", expected.result(), CsvPreviewReader.read(file, columns, 16, partBytes, blockBytes))
+                }
+            }
+        }
+    }
+
+    private fun assertSame(message: String, a: RecordPreview, b: RecordPreview) {
+        assertEquals(message, a.rows, b.rows)
+        assertEquals(message, a.lastTimeSeconds, b.lastTimeSeconds)
+        assertEquals(message, a.bucketSeconds, b.bucketSeconds, 0.0)
+        assertEquals(message, a.usedBuckets, b.usedBuckets)
+        for (k in 0 until a.usedBuckets) {
+            assertEquals(message, a.hasRows(k), b.hasRows(k))
+            for (c in 0 until a.columnCount) {
+                assertEquals(message, a.min(c, k), b.min(c, k), 0.0)
+                assertEquals(message, a.max(c, k), b.max(c, k), 0.0)
+            }
+        }
     }
 
     private fun points(p: RecordPreview, column: Int, window: TimeWindow): List<Pair<Long, Float>> {

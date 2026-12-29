@@ -71,11 +71,13 @@ class ActiveRecording internal constructor(
         }
     }
 
-    /** 写完已经入队的样本。多个调用方可同时等待同一个结果。 */
-    suspend fun stop(): RecordMeta {
-        requestClose(RecordStopReason.USER)
+    /** 写完已经入队的样本。多个调用方可同时等待同一个结果。[reason] 写进元数据；已经在收尾的不改。 */
+    suspend fun stop(reason: RecordStopReason = RecordStopReason.USER): RecordMeta {
+        requestClose(reason)
         return finished.await()
     }
+
+    internal fun setGaps(gaps: List<RecordGap>) = store.setGaps(id, gaps)
 
     /** 结束并删除。发起删除后，即使所在页面的协程被取消也会完成清理。 */
     suspend fun discard() = withContext(NonCancellable + Dispatchers.IO) {

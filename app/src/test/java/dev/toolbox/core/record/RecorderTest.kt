@@ -243,6 +243,58 @@ class RecorderTest {
         assertEquals(RecordStatus.WRITE_FAILED, store.records.value.single().status)
     }
 
+    /** 数据源断了停下来的：原因写进记录，不当成到了上限；重新打开应用也看得到。 */
+    @Test fun losingTheSourceIsWrittenIntoTheRecord() = runBlocking {
+        val root = temp.newFolder()
+        val rec = recorder({ RecordStore(root) { wall } })
+        rec.start(ToolId.SOUND_LEVEL, "声级计", columns)
+        rec.awaitRecording()
+        rec.append(doubleArrayOf(50.0, 0.0))
+        rec.stop(StopCause.SOURCE_LOST)
+        val saved = rec.awaitEnd() as RecorderState.Saved
+        assertEquals(StopCause.SOURCE_LOST, saved.cause)
+        assertEquals(RecordStopReason.SOURCE_LOST, saved.reason)
+        val meta = RecordStore(root).records.value.single()
+        assertEquals(RecordStatus.SOURCE_LOST, meta.status)
+        assertEquals(1L, meta.rowCount)
+    }
+
+    @Test fun gapsAreCountedFromTheStartOfTheRecording() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { wall }
+        val rec = recorder({ store })
+        rec.markGap(0, lost = true) // 没在录：忽略
+        rec.start(null, "气压计、光线", columns)
+        rec.awaitRecording()
+        val began = nanos.get()
+        rec.markGap(1, lost = false) // 没断过，好了也不记
+        rec.markGap(1, lost = true, began + 1_200_000_000)
+        rec.markGap(1, lost = true, began + 2_000_000_000) // 已经断着
+        rec.markGap(0, lost = true, began - 5)
+        rec.markGap(1, lost = false, began + 5_300_000_000)
+        val gaps = listOf(RecordGap(1, 1_200, 5_300), RecordGap(0, 0))
+        assertEquals(gaps, store.records.value.single().gaps)
+        // 正在录的时候就已经写进旁文件
+        assertTrue(File(root, "${store.records.value.single().id}.properties").readText().contains("gaps=1\\:1200-5300,0\\:0-"))
+        rec.stop()
+        rec.awaitEnd()
+        assertEquals(gaps, RecordStore(root).records.value.single().gaps)
+    }
+
+    @Test fun gapsAreWrittenShortAndBadOnesAreSkipped() {
+        val gaps = listOf(RecordGap(0, 1_200, 5_300), RecordGap(12, 90))
+        assertEquals("0:1200-5300,12:90-", RecordGaps.encode(gaps))
+        assertEquals(gaps, RecordGaps.decode(RecordGaps.encode(gaps)))
+        assertEquals(emptyList<RecordGap>(), RecordGaps.decode(null))
+        assertEquals(emptyList<RecordGap>(), RecordGaps.decode(""))
+        assertEquals(listOf(RecordGap(1, 5)), RecordGaps.decode("x,1:5-,-1:2-3,0:9,0:1-99999999999999999999"))
+        // 断断续续一整夜：记满为止，最后那一段照样能收尾
+        val many = (1..500).fold(emptyList<RecordGap>()) { all, i -> RecordGaps.back(RecordGaps.lost(all, 0, i * 10L), 0, i * 10L + 5) }
+        assertEquals(RecordGaps.MAX, many.size)
+        assertTrue(many.all { it.toMillis == it.fromMillis + 5 })
+        assertEquals(many, RecordGaps.decode(RecordGaps.encode(many)))
+    }
+
     @Test fun formatsDurationsSizesRowsAndTimers() {
         assertEquals("0:00", RecordFormat.duration(-5))
         assertEquals("0:05", RecordFormat.duration(5_999))
@@ -288,6 +340,7 @@ class RecorderTest {
         for (r in listOf(RecordStopReason.ROW_LIMIT, RecordStopReason.SIZE_LIMIT, RecordStopReason.BUFFER_LIMIT)) {
             assertEquals(RecordStatus.LIMITED, done.copy(stopReason = r).status)
         }
+        assertEquals(RecordStatus.SOURCE_LOST, done.copy(stopReason = RecordStopReason.SOURCE_LOST).status)
     }
 
     private val attachment = RecordAttachment("rinex_obs", "obs", "RINEX", "application/octet-stream")

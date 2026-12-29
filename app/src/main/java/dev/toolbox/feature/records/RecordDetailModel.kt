@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.fixed
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
+import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStopReason
@@ -20,8 +21,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
 
-/** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。 */
-enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, INTERRUPTED, WRITE_ERROR }
+/** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。[NO_READINGS] 是数据源一个也没打开过就停了。 */
+enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, SOURCE_LOST, NO_READINGS, INTERRUPTED, WRITE_ERROR }
 
 /**
  * 记录的附件（例如 GNSS 页的 RINEX 观测文件）：详情页单独一张卡，可以分享、保存。
@@ -42,12 +43,16 @@ data class AttachmentInfo(
  * 详情页要显示的东西（纯数据，[RecordDetails.of] 生成）。
  *
  * @property durationText 录完的时长；没正常结束（不知道结束时间）时为 null，页面改用曲线读出来的「数据跨度」。
+ * @property durationMillis 同上，毫秒；还在录的也是 null。
  * @property canExport 可以分享、保存、删除、看曲线：不在录制中。没正常结束的也可以（已经写下的完整行都在）。
  * @property toolOpenable 对应的工具做好了，可以「打开工具」。
  * @property sourceOpenable 数据源录的记录，这台手机上有这个数据源，可以「打开〈数据源名〉」。
  * @property sizeText CSV 和附件加起来的大小（记录占的空间）。
  * @property attachment 附件；没有为 null。
  * @property csvSizeText 有附件时单独写 CSV 的大小；没有附件时为 null（[sizeText] 就是 CSV 的）。
+ * @property gaps 录制中断开过的几段，曲线在这里断开。
+ * @property broken 哪几个数据源中断过，标题卡上写一句。
+ * @property lost 正在录、现在断着的那几个，隔一阵重开一次；写另外一句，不算在 [broken] 里。
  */
 data class RecordDetail(
     val id: String,
@@ -58,6 +63,7 @@ data class RecordDetail(
     val status: RecordStatus,
     val startTime: RecordTime,
     val durationText: String?,
+    val durationMillis: Long? = null,
     val rowsText: String,
     val sizeText: String,
     val endReason: EndReason?,
@@ -67,6 +73,9 @@ data class RecordDetail(
     val sourceOpenable: Boolean = false,
     val attachment: AttachmentInfo? = null,
     val csvSizeText: String? = null,
+    val gaps: List<RecordGap> = emptyList(),
+    val broken: List<ChoiceLabel> = emptyList(),
+    val lost: List<ChoiceLabel> = emptyList(),
 ) {
     /** 标题卡上写的名字：开始时间在下一行，默认标题里的时间不重复写。 */
     val name: String get() = RecordTitles.withoutTime(title)
@@ -83,6 +92,11 @@ object RecordDetails {
     ): RecordDetail {
         val status = meta.status
         val origin = RecordOrigins.of(meta)
+        val sources = (origin as? RecordOrigin.Source)?.keys.orEmpty()
+        val lost = if (status == RecordStatus.RECORDING) meta.gaps.filter { it.toMillis == null }.map { it.source }.toSet() else emptySet()
+        fun labels(which: Collection<Int>) = which.distinct().sorted().mapNotNull { i ->
+            sources.getOrNull(i)?.let { RecordChart.sourceLabel(i, it, meta.columns) }
+        }
         return RecordDetail(
             id = meta.id,
             title = meta.title,
@@ -95,6 +109,7 @@ object RecordDetails {
                 RecordStatus.RECORDING -> RecordFormat.duration(nowMillis - meta.startedAtEpochMillis)
                 else -> meta.durationMillis?.let(RecordFormat::duration)
             },
+            durationMillis = meta.durationMillis,
             rowsText = RecordFormat.rows(meta.rowCount),
             sizeText = RecordFormat.bytes(meta.totalBytes),
             endReason = endReason(meta),
@@ -106,13 +121,24 @@ object RecordDetails {
                 AttachmentInfo(it.kind, it.displayName, it.extension, RecordFormat.bytes(it.bytes))
             },
             csvSizeText = meta.attachment?.let { RecordFormat.bytes(meta.fileBytes) },
+            gaps = meta.gaps,
+            broken = labels(brokenSources(meta, alone = sources.size == 1) - lost),
+            lost = labels(lost),
         )
+    }
+
+    /** 中断过的是第几个。只录一个、断了就停下来的，停的原因已经写明；一个读数都没有的，从来没打开过，不叫中断。 */
+    private fun brokenSources(meta: RecordMeta, alone: Boolean): Set<Int> = when {
+        endReason(meta) == EndReason.NO_READINGS -> emptySet()
+        endReason(meta) == EndReason.SOURCE_LOST && alone -> meta.gaps.filter { it.toMillis != null }.map { it.source }.toSet()
+        else -> meta.gaps.map { it.source }.toSet()
     }
 
     fun endReason(meta: RecordMeta): EndReason? = when (meta.status) {
         RecordStatus.RECORDING -> EndReason.RECORDING
         RecordStatus.INTERRUPTED -> EndReason.INTERRUPTED
         RecordStatus.WRITE_FAILED -> EndReason.WRITE_ERROR
+        RecordStatus.SOURCE_LOST -> if (meta.rowCount == 0L) EndReason.NO_READINGS else EndReason.SOURCE_LOST
         RecordStatus.LIMITED -> when (meta.stopReason) {
             RecordStopReason.ROW_LIMIT -> EndReason.ROW_LIMIT
             RecordStopReason.SIZE_LIMIT -> EndReason.SIZE_LIMIT

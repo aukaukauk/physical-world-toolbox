@@ -1,12 +1,16 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordGap
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStopReason
 import dev.toolbox.core.record.RecordTime
+import dev.toolbox.core.record.SourceKeys
 import java.time.Instant
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
@@ -111,6 +115,58 @@ class RecordsModelTest {
         val unknown = RecordDetails.of(meta("f", 5_000, 1_000, true, RecordStopReason.USER, tool = null), now, zone)
         assertFalse(unknown.toolOpenable)
         assertNull(unknown.category)
+    }
+
+    @Test fun lostSourcesAreNamedUnlessTheOnlyOneEndedTheRecording() {
+        val vendor = SourceKey.Sensor(65_601, "Back Light", "Vendor", wakeUp = false)
+        val sources = listOf(DataSourceId.MICROPHONE.key, DataSourceId.LIGHT.key, vendor)
+        val mixed = listOf(
+            RecordChart.prefixed(0, RecordColumn("rms", "麦克风 电平", "dBFS")),
+            RecordChart.prefixed(1, RecordColumn("illuminance", "光线 照度", "lx")),
+            RecordChart.prefixed(2, RecordColumn("illuminance", "后置照度 照度", "lx")),
+        )
+        fun detail(reason: RecordStopReason, vararg gaps: RecordGap) = RecordDetails.of(
+            meta("a", 60_000, 30_000, true, reason, tool = null).copy(columns = mixed, sourceKey = SourceKeys.encode(sources), gaps = gaps.toList()), now, zone,
+        )
+        assertEquals(emptyList<ChoiceLabel>(), detail(RecordStopReason.USER).broken)
+        // 断过两次的只写一遍，按数据源的顺序
+        val twice = detail(RecordStopReason.USER, RecordGap(2, 10, 20), RecordGap(0, 30, 40), RecordGap(2, 50, 60))
+        assertNull(twice.endReason)
+        assertEquals(listOf(ChoiceLabel.Source(DataSourceId.MICROPHONE.key), ChoiceLabel.Text("后置照度")), twice.broken)
+        assertEquals(3, twice.gaps.size)
+        // 停的时候还断着
+        assertEquals(listOf(ChoiceLabel.Source(DataSourceId.LIGHT.key)), detail(RecordStopReason.USER, RecordGap(1, 10)).broken)
+        // 全断了才停的：停的原因里看不出是谁，都写上
+        val ended = detail(RecordStopReason.SOURCE_LOST, RecordGap(1, 10), RecordGap(2, 15), RecordGap(0, 20))
+        assertEquals(EndReason.SOURCE_LOST, ended.endReason)
+        assertEquals(
+            listOf(ChoiceLabel.Source(DataSourceId.MICROPHONE.key), ChoiceLabel.Source(DataSourceId.LIGHT.key), ChoiceLabel.Text("后置照度")), ended.broken,
+        )
+        // 只录一个的，断了就停：不再写一遍；以前断过、又好了的照写
+        fun alone(vararg gaps: RecordGap) = RecordDetails.of(
+            meta("b", 60_000, 30_000, true, RecordStopReason.SOURCE_LOST, tool = null)
+                .copy(sourceKey = DataSourceId.MICROPHONE.key.encode(), gaps = gaps.toList()), now, zone,
+        )
+        assertEquals(EndReason.SOURCE_LOST, alone(RecordGap(0, 10)).endReason)
+        assertEquals(emptyList<ChoiceLabel>(), alone(RecordGap(0, 10)).broken)
+        assertEquals(listOf(ChoiceLabel.Source(DataSourceId.MICROPHONE.key)), alone(RecordGap(0, 5, 8), RecordGap(0, 10)).broken)
+        // 一个都没打开过：没有「中断」可说
+        val nothing = RecordDetails.of(
+            meta("c", 60_000, 30_000, true, RecordStopReason.SOURCE_LOST, tool = null, rows = 0)
+                .copy(columns = mixed, sourceKey = SourceKeys.encode(sources), gaps = listOf(RecordGap(0, 0), RecordGap(1, 0), RecordGap(2, 0))), now, zone,
+        )
+        assertEquals(EndReason.NO_READINGS, nothing.endReason)
+        assertEquals(emptyList<ChoiceLabel>(), nothing.broken)
+        // 正在录：现在断着的单独写，好了的才算「中断过」
+        val live = RecordDetails.of(
+            meta("d", 60_000, null, false, null, tool = null)
+                .copy(columns = mixed, sourceKey = SourceKeys.encode(sources), gaps = listOf(RecordGap(0, 5, 8), RecordGap(1, 10, 20), RecordGap(0, 30))), now, zone,
+        )
+        assertEquals(listOf(ChoiceLabel.Source(DataSourceId.MICROPHONE.key)), live.lost)
+        assertEquals(listOf(ChoiceLabel.Source(DataSourceId.LIGHT.key)), live.broken)
+        assertEquals(emptyList<ChoiceLabel>(), ended.lost)
+        // 序号对不上的略过
+        assertEquals(emptyList<ChoiceLabel>(), detail(RecordStopReason.USER, RecordGap(9, 10, 20)).broken)
     }
 
     @Test fun renameInputIsCleaned() {

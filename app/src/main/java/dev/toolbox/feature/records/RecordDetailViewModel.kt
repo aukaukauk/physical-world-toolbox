@@ -25,16 +25,17 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,7 +47,8 @@ sealed interface DetailMeta {
     /** 找不到（被删了，或存储读不了）。 */
     data object Missing : DetailMeta
 
-    data class Present(val meta: RecordMeta) : DetailMeta
+    /** @property seenAtMillis 读到它的时刻（系统时间）：正在录的按它算录了多久。 */
+    data class Present(val meta: RecordMeta, val seenAtMillis: Long = System.currentTimeMillis()) : DetailMeta
 }
 
 /** 曲线预览。 */
@@ -64,8 +66,8 @@ sealed interface PreviewState {
     data object Failed : PreviewState
 }
 
-/** 操作之后的一句提示，几秒后消失。 */
-enum class DetailMessage { SAVED, SAVE_FAILED, SHARE_FAILED, RENAME_FAILED, DELETE_FAILED }
+/** 操作之后的一句提示，几秒后消失。[SAVING] 是文件大、一时存不完时的，存完换成结果。 */
+enum class DetailMessage { SAVING, SAVED, SAVE_FAILED, ATTACHMENT_SAVE_FAILED, SHARE_FAILED, RENAME_FAILED, DELETE_FAILED }
 
 /**
  * 记录详情页。元数据跟着 [RecordStore.records] 变（改名、录制中的进度）；曲线在 IO 线程上流式读 CSV 降采样
@@ -78,6 +80,7 @@ class RecordDetailViewModel(
     private val hardware: HardwareInventory? = null,
     private val live: LiveRecordings? = null,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     /** 数据源录的记录：这台手机上有没有这个数据源（有才给「打开…」按钮）。不知道硬件时当作没有。 */
@@ -122,11 +125,18 @@ class RecordDetailViewModel(
     ) { list, failed, gone ->
         val found = list?.firstOrNull { it.id == recordId }
         when {
-            found != null -> DetailMeta.Present(found).also { lastPresent = it }
+            found != null -> DetailMeta.Present(found, now()).also { lastPresent = it }
             gone -> lastPresent ?: DetailMeta.Missing
             failed -> DetailMeta.Missing
             list == null -> DetailMeta.Loading
             else -> DetailMeta.Missing
+        }
+    }.transformLatest { current ->
+        emit(current)
+        // 正在录的每秒再来一次，时长接着走：隔一分钟记一次的，元数据很久才变
+        while (current is DetailMeta.Present && current.meta.status == RecordStatus.RECORDING) {
+            delay(1_000)
+            emit(DetailMeta.Present(current.meta, now()))
         }
     }.stateInScreen(viewModelScope, DetailMeta.Loading)
 
@@ -144,7 +154,7 @@ class RecordDetailViewModel(
                 m.status == RecordStatus.RECORDING -> emit(PreviewState.Waiting)
                 else -> {
                     val version = m.status to m.fileBytes
-                    // 切到别的应用、分享完再回来时会重新订阅：文件没变就用上次读出来的，不把几十兆的 CSV 从头再读一遍，
+                    // 切到别的应用、分享完再回来时会重新订阅：文件没变就用上次读出来的，不把整个 CSV 从头再读一遍，
                     // 正在横屏放大看的那一段也还在
                     curveRead?.takeIf { it.first == version }?.let {
                         emit(PreviewState.Ready(it.second))
@@ -152,10 +162,7 @@ class RecordDetailViewModel(
                     }
                     emit(PreviewState.Loading)
                     val result = try {
-                        withContext(io) {
-                            val file = s.csvFile(m.id)
-                            CsvPreviewReader.read(file, m.columns) { ensureActive() }
-                        }
+                        withContext(io) { CsvPreviewReader.read(s.csvFile(m.id), m.columns) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -194,13 +201,7 @@ class RecordDetailViewModel(
     fun onShareFailed() = show(DetailMessage.SHARE_FAILED)
 
     /** 文档选择器选好了位置：在 IO 线程上复制过去。 */
-    fun saveTo(resolver: ContentResolver, target: Uri) {
-        val s = loaded.value ?: return
-        viewModelScope.launch {
-            val ok = runCatching { withContext(io) { s.copyTo(resolver, recordId, target) } }.isSuccess
-            show(if (ok) DetailMessage.SAVED else DetailMessage.SAVE_FAILED)
-        }
-    }
+    fun saveTo(resolver: ContentResolver, target: Uri) = save { it.copyTo(resolver, recordId, target) }
 
     /** 附件「保存到…」的建议文件名（和 CSV 同一个「标题_日期时间」，后缀用附件的）；没有附件时为 null。 */
     fun suggestedAttachmentName(): String? = runCatching { loaded.value?.suggestedAttachmentName(recordId) }.getOrNull()
@@ -210,11 +211,34 @@ class RecordDetailViewModel(
         runCatching { loaded.value?.attachmentShareIntent(context, recordId) }.getOrNull()
 
     /** 附件：文档选择器选好了位置，在 IO 线程上复制过去。 */
-    fun saveAttachmentTo(resolver: ContentResolver, target: Uri) {
-        val s = loaded.value ?: return
+    fun saveAttachmentTo(resolver: ContentResolver, target: Uri) =
+        save(DetailMessage.ATTACHMENT_SAVE_FAILED) { it.copyAttachmentTo(resolver, recordId, target) }
+
+    /** 还有几个文件没存完（CSV 和附件可以一起存）。 */
+    private var saving = 0
+
+    /** 现在写着另一个文件没存成，[mine] 是自己没存成时写的那句。那句要让人看够，不能被这一个的结果盖掉。 */
+    private fun otherFailed(mine: DetailMessage): Boolean = messages.value.let {
+        it != mine && (it == DetailMessage.SAVE_FAILED || it == DetailMessage.ATTACHMENT_SAVE_FAILED)
+    }
+
+    internal fun save(failure: DetailMessage = DetailMessage.SAVE_FAILED, copy: suspend (RecordStore) -> Unit) {
         viewModelScope.launch {
-            val ok = runCatching { withContext(io) { s.copyAttachmentTo(resolver, recordId, target) } }.isSuccess
-            show(if (ok) DetailMessage.SAVED else DetailMessage.SAVE_FAILED)
+            saving++
+            // 大文件要复制好几秒：先说一声正在存。很快就存完的不闪这一下
+            val slow = launch {
+                delay(SAVING_AFTER_MILLIS)
+                if (otherFailed(failure)) return@launch
+                messageJob?.cancel()
+                messages.value = DetailMessage.SAVING
+            }
+            // 选位置的时候应用可能被系统收走过，回来时存储还没打开：等它
+            val s = combine(loaded, storeFailed) { s, failed -> s to failed }.first { (s, failed) -> s != null || failed }.first
+            val ok = s != null && runCatching { withContext(io) { copy(s) } }.isSuccess
+            slow.cancel()
+            saving--
+            if (otherFailed(failure)) messageJob?.join()
+            show(if (ok) DetailMessage.SAVED else failure)
         }
     }
 
@@ -224,12 +248,17 @@ class RecordDetailViewModel(
         messageJob?.cancel()
         messages.value = m
         messageJob = viewModelScope.launch {
-            delay(MESSAGE_MILLIS)
-            messages.value = null
+            // 页面看得见的时候才计时：存大文件时锁了屏、切走了，回来还看得到结果
+            messages.subscriptionCount.map { it > 0 }.distinctUntilChanged().mapLatest { seen ->
+                if (seen) delay(MESSAGE_MILLIS)
+                seen
+            }.first { it }
+            messages.value = if (saving > 0) DetailMessage.SAVING else null
         }
     }
 
     private companion object {
         const val MESSAGE_MILLIS = 4_000L
+        const val SAVING_AFTER_MILLIS = 500L
     }
 }
