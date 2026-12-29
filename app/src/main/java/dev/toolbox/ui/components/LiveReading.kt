@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.animation.AnimationUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.Stable
@@ -67,9 +68,30 @@ private interface Watched {
 private object StructureWatcher {
     private val main = Handler(Looper.getMainLooper())
     private val observer = SnapshotStateObserver { changed ->
-        if (Looper.myLooper() === main.looper) changed() else main.post(changed)
+        if (Looper.myLooper() === main.looper) round(changed) else main.post { round(changed) }
     }.apply { start() }
     private val refresh: (Watched) -> Unit = { it.refresh() }
+
+    /** 这一轮通知是几点，0 是不在一轮里。 */
+    private var roundAt = 0L
+
+    /**
+     * 现在几点。同一轮通知、同一帧里问到的都一样。
+     *
+     * 一处读数可能有两份（[ReadingCardRow] 里一份用来量字号，一份画出来），各按各的节奏换字。钟只要差一毫秒，两份就会
+     * 慢慢错开，一份换了、另一份还没换：数字没变，字号却在跳。
+     */
+    fun now(): Long = if (roundAt != 0L) roundAt else AnimationUtils.currentAnimationTimeMillis()
+
+    private fun round(notify: () -> Unit) {
+        val outer = roundAt
+        if (outer == 0L) roundAt = SystemClock.uptimeMillis()
+        try {
+            notify()
+        } finally {
+            roundAt = outer
+        }
+    }
 
     fun <R> read(of: Watched, calculation: () -> R): R {
         var result: R? = null
@@ -80,7 +102,7 @@ private object StructureWatcher {
 
     fun forget(of: Watched) = observer.clear(of)
 
-    fun later(millis: Long, action: Runnable) = main.postDelayed(action, millis)
+    fun at(millis: Long, action: Runnable) = main.postAtTime(action, millis)
 
     fun cancel(action: Runnable) = main.removeCallbacks(action)
 }
@@ -123,20 +145,21 @@ private class PacedDigits(private val source: () -> String?, private val last: L
     private val written = mutableStateOf(last.value)
     private var due = NOT_WAITING
     private val retry = Runnable {
+        // 按约好的时刻算，不按醒来的时刻：一起约的两份算出来才一样
+        val millis = due
         due = NOT_WAITING
-        refresh()
+        offer(StructureWatcher.read(this, source), millis)
     }
 
     init {
-        offer(Snapshot.withoutReadObservation(source))
+        offer(Snapshot.withoutReadObservation(source), StructureWatcher.now())
     }
 
     override val value: String get() = written.value
 
-    override fun refresh() = offer(StructureWatcher.read(this, source))
+    override fun refresh() = offer(StructureWatcher.read(this, source), StructureWatcher.now())
 
-    private fun offer(text: String?) {
-        val millis = SystemClock.uptimeMillis()
+    private fun offer(text: String?, millis: Long) {
         var wait = pacer.offer(text, millis)
         // 只差几毫秒就算到了，不然又要等下一个读数
         if (wait in 1..NEAR_MILLIS) wait = pacer.offer(text, millis + wait)
@@ -148,7 +171,7 @@ private class PacedDigits(private val source: () -> String?, private val last: L
             if (at < due) {
                 StructureWatcher.cancel(retry)
                 due = at
-                StructureWatcher.later(at - millis, retry)
+                StructureWatcher.at(at, retry)
             }
             return
         }
