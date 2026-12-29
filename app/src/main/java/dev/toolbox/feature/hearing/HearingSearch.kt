@@ -12,16 +12,20 @@ sealed interface HearingOutcome {
     data class Limit(val hz: Int, val reachedCeiling: Boolean = false) : HearingOutcome
 }
 
-/** 答过的一题：放的频率和答对没有。 */
-data class HearingAnswer(val hz: Int, val correct: Boolean)
+/** 一题的回答：选对了、选错了、说不知道。 */
+enum class HearingReply { CORRECT, WRONG, UNSURE }
+
+/** 答过的一题：放的频率和怎么答的。 */
+data class HearingAnswer(val hz: Int, val reply: HearingReply)
 
 /**
  * 二选一找听力上限（不可变，纯数据，每次作答返回新的一份）。
  *
- * 每题两段里只有一段有声音，选是哪一段。听不见也有一半能蒙对，所以答对一次说明不了什么，不能「答对就升、答错就降」：
+ * 每题两段里只有一段有声音，选是哪一段，听不出可以说不知道。硬猜也有一半能蒙对，所以不能「答对就升、答错就降」：
  * 那样会一直往上飘。这里对每个可能的上限算出「给出这些答案的可能性有多大」（[HearingEstimate]），下一题放在上限
  * 有四成可能低于它的频率上（两种答案都有用，又不至于一直在猜），八成把握的范围窄到 [STOP_SPAN_HZ] 以内就结束，
- * 最多 [MAX_QUESTIONS] 题。模拟出来一般二十题左右，一半的人误差在 200 Hz 以内，九成在 800 Hz 以内。
+ * 最多 [MAX_QUESTIONS] 题。模拟出来，听不出就说不知道的人一般十题左右、九成误差在 500 Hz 以内；
+ * 每题都硬猜的人要二十多题、九成在 800 Hz 以内。
  *
  * @property answers 答过的每一题，按先后。
  * @property probeHz 现在要放的频率；结束后是最后一题的频率。
@@ -35,9 +39,9 @@ data class HearingSearch(
     val finished: Boolean get() = outcome != null
 
     /** 回答这一题。已经结束时原样返回。 */
-    fun answer(correct: Boolean): HearingSearch {
+    fun answer(reply: HearingReply): HearingSearch {
         if (finished) return this
-        val all = answers + HearingAnswer(probeHz, correct)
+        val all = answers + HearingAnswer(probeHz, reply)
         val estimate = HearingEstimate.of(all)
         val sure = all.size >= MIN_QUESTIONS && estimate.quantile(0.9) - estimate.quantile(0.1) <= STOP_SPAN_HZ
         if (sure || all.size >= MAX_QUESTIONS) {
@@ -69,7 +73,9 @@ data class HearingSearch(
 
 /**
  * 上限在各个频率上的可能性：[STEP_HZ] 一格，从比最低题低 1 kHz 到比最高题高 1 kHz（两头之外的人也要有地方落）。
- * 开始时每一格一样可能，每答一题乘上「上限在这一格的人给出这个答案」的可能性。
+ *
+ * 开始时每一格一样可能，每答一题乘上「上限在这一格的人给出这个答案」的可能性。答对有多可信要看这个人听不出时
+ * 是硬猜还是说不知道，这一点（[GUESSING]）和上限一起估：说过不知道的人，之后答对就更可能是真听见了。
  */
 class HearingEstimate private constructor(private val weights: DoubleArray) {
 
@@ -91,21 +97,34 @@ class HearingEstimate private constructor(private val weights: DoubleArray) {
         /** 听得见到听不见不是一刀切：频率差这么多时答对的可能性明显变化。 */
         private const val SLOPE_HZ = 200.0
 
-        /** 听得见也会按错的比例。留一点余地，按错一次不会把结果拉偏很多。 */
+        /** 听得见也会按错、说不知道的比例。留一点余地，失误一次不会把结果拉偏很多。 */
         private const val LAPSE = 0.03
+        private const val HESITATE = 0.05
+
+        /** 听不出时有多大比例会硬猜，和一开始觉得各有多可能：没说过不知道之前，当作基本都在猜。 */
+        private val GUESSING = doubleArrayOf(0.04, 0.25, 0.5, 0.75, 0.98)
+        private val GUESSING_PRIOR = doubleArrayOf(0.05, 0.05, 0.05, 0.05, 0.8)
 
         private fun hzAt(index: Int) = LOW_HZ + index * STEP_HZ
 
-        /** 上限为 [limitHz] 的人在 [hz] 这一题答对的可能性：听不见时一半，听得见时接近 1。 */
-        fun chanceCorrect(hz: Int, limitHz: Int): Double =
-            0.5 + 0.5 * (1 - 2 * LAPSE) / (1 + exp((hz - limitHz) / SLOPE_HZ))
+        /** 上限为 [limitHz]、听不出时有 [guessing] 的比例会硬猜的人，在 [hz] 这一题给出 [reply] 的可能性。 */
+        fun chance(reply: HearingReply, hz: Int, limitHz: Int, guessing: Double): Double {
+            val heard = 1 / (1 + exp((hz - limitHz) / SLOPE_HZ))
+            val lucky = (1 - heard) * guessing / 2
+            return when (reply) {
+                HearingReply.CORRECT -> heard * (1 - LAPSE - HESITATE) + lucky
+                HearingReply.WRONG -> heard * LAPSE + lucky
+                HearingReply.UNSURE -> heard * HESITATE + (1 - heard) * (1 - guessing)
+            }
+        }
 
         fun of(answers: List<HearingAnswer>): HearingEstimate {
-            val weights = DoubleArray((HIGH_HZ - LOW_HZ) / STEP_HZ + 1) { 1.0 }
-            for (answer in answers) {
-                for (i in weights.indices) {
-                    val p = chanceCorrect(answer.hz, hzAt(i))
-                    weights[i] *= if (answer.correct) p else 1 - p
+            val weights = DoubleArray((HIGH_HZ - LOW_HZ) / STEP_HZ + 1)
+            for (i in weights.indices) {
+                for (k in GUESSING.indices) {
+                    var p = GUESSING_PRIOR[k]
+                    for (answer in answers) p *= chance(answer.reply, answer.hz, hzAt(i), GUESSING[k])
+                    weights[i] += p
                 }
             }
             val total = weights.sum()

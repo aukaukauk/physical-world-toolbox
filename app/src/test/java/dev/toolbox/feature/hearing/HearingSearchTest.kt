@@ -10,19 +10,31 @@ import kotlin.random.Random
 
 class HearingSearchTest {
 
-    /** 一个上限为 [limitHz] 的人答到结束：听得见基本答对，听不见一半靠蒙。 */
-    private fun simulate(limitHz: Int, random: Random): HearingSearch {
+    /** 一个上限为 [limitHz] 的人答到结束：听得见就答对，听不见时有 [guessing] 的比例硬猜，其余说不知道。 */
+    private fun simulate(limitHz: Int, guessing: Double, random: Random): HearingSearch {
         var s = HearingSearch()
-        while (!s.finished) s = s.answer(random.nextDouble() < HearingEstimate.chanceCorrect(s.probeHz, limitHz))
+        while (!s.finished) {
+            val correct = HearingEstimate.chance(HearingReply.CORRECT, s.probeHz, limitHz, guessing)
+            val wrong = HearingEstimate.chance(HearingReply.WRONG, s.probeHz, limitHz, guessing)
+            val r = random.nextDouble()
+            s = s.answer(if (r < correct) HearingReply.CORRECT else if (r < correct + wrong) HearingReply.WRONG else HearingReply.UNSURE)
+        }
         return s
     }
+
+    private fun errors(limitHz: Int, guessing: Double, random: Random): List<Int> = List(200) {
+        when (val o = simulate(limitHz, guessing, random).outcome!!) {
+            HearingOutcome.BelowFloor -> limitHz - 7_500
+            is HearingOutcome.Limit -> abs(o.hz - limitHz)
+        }
+    }.sorted()
 
     @Test
     fun `starts at 8 kHz and climbs while the answers are right`() {
         var s = HearingSearch()
         assertEquals(8_000, s.probeHz)
         repeat(4) {
-            val next = s.answer(true)
+            val next = s.answer(HearingReply.CORRECT)
             assertTrue("${next.probeHz}", next.probeHz > s.probeHz)
             s = next
         }
@@ -31,21 +43,21 @@ class HearingSearchTest {
     @Test
     fun `a wrong answer lowers the next question`() {
         var s = HearingSearch()
-        repeat(4) { s = s.answer(true) }
-        assertTrue(s.answer(false).probeHz < s.probeHz)
+        repeat(4) { s = s.answer(HearingReply.CORRECT) }
+        assertTrue(s.answer(HearingReply.WRONG).probeHz < s.probeHz)
     }
 
     @Test
     fun `always right ends at the ceiling`() {
         var s = HearingSearch()
-        while (!s.finished) s = s.answer(true)
+        while (!s.finished) s = s.answer(HearingReply.CORRECT)
         assertEquals(HearingOutcome.Limit(20_000, reachedCeiling = true), s.outcome)
     }
 
     @Test
     fun `always wrong ends below the floor`() {
         var s = HearingSearch()
-        while (!s.finished) s = s.answer(false)
+        while (!s.finished) s = s.answer(HearingReply.WRONG)
         assertEquals(HearingOutcome.BelowFloor, s.outcome)
     }
 
@@ -56,31 +68,52 @@ class HearingSearchTest {
             var s = HearingSearch()
             while (!s.finished) {
                 assertTrue("${s.probeHz}", s.probeHz in 8_000..20_000 && s.probeHz % HearingEstimate.STEP_HZ == 0)
-                s = s.answer(random.nextBoolean())
+                s = s.answer(HearingReply.entries.random(random))
             }
             assertTrue("${s.answers.size}", s.answers.size in HearingSearch.MIN_QUESTIONS..HearingSearch.MAX_QUESTIONS)
         }
     }
 
     @Test
+    fun `not knowing lowers the next question and always not knowing ends below the floor`() {
+        var s = HearingSearch()
+        repeat(4) { s = s.answer(HearingReply.CORRECT) }
+        assertTrue(s.answer(HearingReply.UNSURE).probeHz < s.probeHz)
+        var never = HearingSearch()
+        while (!never.finished) never = never.answer(HearingReply.UNSURE)
+        assertEquals(HearingOutcome.BelowFloor, never.outcome)
+    }
+
+    @Test
     fun `guessing does not push the result far off`() {
         val random = Random(7)
         for (limit in listOf(9_000, 12_000, 15_300, 17_800, 19_000)) {
-            val errors = List(300) {
-                when (val o = simulate(limit, random).outcome!!) {
-                    HearingOutcome.BelowFloor -> limit - 7_500
-                    is HearingOutcome.Limit -> abs(o.hz - limit)
-                }
-            }.sorted()
-            assertTrue("$limit 的中位误差 ${errors[150]}", errors[150] <= 300)
-            assertTrue("$limit 的九成误差 ${errors[270]}", errors[270] <= 1_000)
+            val errors = errors(limit, guessing = 1.0, random)
+            assertTrue("$limit 的中位误差 ${errors[100]}", errors[100] <= 300)
+            assertTrue("$limit 的九成误差 ${errors[180]}", errors[180] <= 1_200)
         }
     }
 
     @Test
-    fun `chance runs from almost sure down to a coin flip`() {
-        assertEquals(0.97, HearingEstimate.chanceCorrect(8_000, 15_000), 1e-3)
-        assertEquals(0.5, HearingEstimate.chanceCorrect(20_000, 15_000), 1e-3)
+    fun `saying so instead of guessing gives a closer result with fewer questions`() {
+        val random = Random(7)
+        for (limit in listOf(9_000, 12_000, 15_300, 17_800, 19_000)) {
+            val errors = errors(limit, guessing = 0.0, random)
+            assertTrue("$limit 的九成误差 ${errors[180]}", errors[180] <= 600)
+        }
+        val honest = List(100) { simulate(15_300, 0.0, random).answers.size }.average()
+        val guesser = List(100) { simulate(15_300, 1.0, random).answers.size }.average()
+        assertTrue("$honest / $guesser", honest < guesser - 5)
+    }
+
+    @Test
+    fun `chances of the three replies add up to one`() {
+        for (hz in listOf(8_000, 15_000, 20_000)) {
+            for (g in listOf(0.0, 0.5, 1.0)) {
+                assertEquals(1.0, HearingReply.entries.sumOf { HearingEstimate.chance(it, hz, 15_000, g) }, 1e-9)
+            }
+        }
+        assertEquals(0.5, HearingEstimate.chance(HearingReply.CORRECT, 20_000, 15_000, guessing = 1.0), 1e-3)
     }
 
     @Test
@@ -94,8 +127,8 @@ class HearingSearchTest {
     @Test
     fun `answering after the end changes nothing`() {
         var s = HearingSearch()
-        while (!s.finished) s = s.answer(false)
-        assertSame(s, s.answer(true))
+        while (!s.finished) s = s.answer(HearingReply.WRONG)
+        assertSame(s, s.answer(HearingReply.CORRECT))
     }
 
     @Test

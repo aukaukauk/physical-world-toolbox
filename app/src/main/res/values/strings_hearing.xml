@@ -36,11 +36,12 @@
     <string name="hearing_start">开始测试</string>
     <string name="hearing_first">第一段</string>
     <string name="hearing_second">第二段</string>
+    <string name="hearing_unsure">不知道</string>
     <string name="hearing_retry">重新测试</string>
     <string name="hearing_preview">试听 1&#160;kHz</string>
     <string name="hearing_stop_preview">停止试听</string>
 
     <string name="hearing_info_what">测试在当前耳机和音量下能听到的最高频&#8288;率。</string>
     <string name="hearing_info_principle">每题分两段，仅一段有高频音，频率在 8–20&#160;kHz 之间。根据各题对错推算听力上限，已计入猜对的可能。听力上限通常随年龄增长而下降。结果受耳机影响，不能代替医学听力检&#8288;查。</string>
-    <string name="hearing_info_usage">佩戴有线耳机，将试听音调到刚好听清。听完两段后，选择有声音的一段；听不出时任选一段，不要调高音量，以免损伤听力。每只耳朵约需一分钟，图中实心点为答对，空心点为答错。扬声器和蓝牙耳机的高频较弱，结果可能偏&#8288;低。</string>
+    <string name="hearing_info_usage">佩戴有线耳机，将试听音调到刚好听清。听完两段后，选择有声音的一段；听不出时点击“不知道”，不要调高音量，以免损伤听力。每只耳朵不超过一分钟，图中实心点为答对，空心点为答错或不知道。扬声器和蓝牙耳机的高频较弱，结果可能偏&#8288;低。</string>
 </resources>

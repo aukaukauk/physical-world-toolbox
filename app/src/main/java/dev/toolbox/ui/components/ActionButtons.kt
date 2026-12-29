@@ -65,7 +65,6 @@ internal val LocalFloatingActions = staticCompositionLocalOf { false }
  * @param recordDot 文字前加录制圆点；进行中时圆点变成圆角方块（停止），和圆角用同一个弹簧。
  * @param textKey 文字的种类。变了才做文字过渡；同一种类里文字怎么变都原地更新。
  *   文字也要立刻换时，[textKey] 传一个开关时不变的值。
- * @param quiet 平时画成次要按钮的样子（白底深字）。只给「有时是次要操作、有时和旁边那个分不出主次」的按钮用，两种样子之间有过渡。
  */
 @Composable
 fun PrimaryActionButton(
@@ -78,7 +77,6 @@ fun PrimaryActionButton(
     recordDot: Boolean = false,
     enabled: Boolean = true,
     textKey: Any? = active,
-    quiet: Boolean = false,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -88,7 +86,6 @@ fun PrimaryActionButton(
         targetValue = when {
             !enabled -> colors.track
             active -> activeContainerColor
-            quiet -> colors.card
             else -> colors.inkFill
         },
         animationSpec = colorSpec,
@@ -98,7 +95,6 @@ fun PrimaryActionButton(
         targetValue = when {
             !enabled -> colors.inkSecondary
             active -> activeContentColor
-            quiet -> colors.ink
             else -> colors.onInk
         },
         animationSpec = colorSpec,
@@ -128,7 +124,7 @@ fun PrimaryActionButton(
         }
         val spoken = AnnotatedString(text)
         AnimatedContent(
-            targetState = ButtonLabel(textKey, text, quiet),
+            targetState = ButtonLabel(textKey, text),
             transitionSpec = { motion.contentSwap() },
             contentKey = { it.key },
             label = "primary-text",
@@ -137,7 +133,7 @@ fun PrimaryActionButton(
         ) { label ->
             Text(
                 text = label.text,
-                style = (if (label.quiet) ToolboxTheme.typography.secondaryButton else ToolboxTheme.typography.primaryButton).headingLineBreak(),
+                style = ToolboxTheme.typography.primaryButton.headingLineBreak(),
                 color = content,
                 textAlign = TextAlign.Center,
             )
@@ -145,9 +141,9 @@ fun PrimaryActionButton(
     }
 }
 
-/** 主按钮上的文字、是不是次要样子和它的种类（[PrimaryActionButton] 的 textKey）。 */
+/** 主按钮上的文字和它的种类（[PrimaryActionButton] 的 textKey）。 */
 @Immutable
-private data class ButtonLabel(val key: Any?, val text: String, val quiet: Boolean)
+private data class ButtonLabel(val key: Any?, val text: String)
 
 /**
  * 次要操作按钮：白底深字的胶囊，高 60 dp（原始数据、置零、卫星天空图）。

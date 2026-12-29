@@ -56,6 +56,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
@@ -91,7 +92,7 @@ fun HearingScreen(
     state: HearingUiState,
     onBack: () -> Unit,
     onStart: () -> Unit,
-    onAnswer: (segment: Int) -> Unit,
+    onAnswer: (segment: Int?) -> Unit,
     onPreview: () -> Unit,
     onSelectPlan: (HearingPlan) -> Unit,
     onLevel: (Int) -> Unit,
@@ -205,49 +206,59 @@ fun HearingScreen(
 }
 
 /**
- * 底部两个按钮。测试中是「第一段」「第二段」，一样宽，放到哪一段哪个变成分类色；其余时候是开始和试听。
- * 用的是同两个按钮，开始、测完时原地换文字、颜色和宽度。
+ * 底部的按钮。测试中是「第一段」「第二段」和白色的「不知道」，放到哪一段哪个变成分类色；其余时候是开始和试听。
+ * 「第一段」就是「开始测试」、「不知道」就是「试听」那个按钮，开始、测完时原地换文字和宽度，「第二段」从旁边滑进滑出。
  */
 @Composable
-private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: (Int) -> Unit, onPreview: () -> Unit) {
+private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: (Int?) -> Unit, onPreview: () -> Unit) {
     val container = Category.SOUND.color.container
     val ink = ToolboxTheme.colors.ink
     val secondary = state.secondary
     ToolActionRow(
-        equal = state.testing,
         primary = {
-            PrimaryActionButton(
-                text = stringResource(
-                    when (state.primary) {
-                        HearingPrimary.START -> R.string.hearing_start
-                        HearingPrimary.FIRST -> R.string.hearing_first
-                        HearingPrimary.RETRY -> R.string.hearing_retry
-                    },
-                ),
-                onClick = { if (state.primary == HearingPrimary.FIRST) onAnswer(0) else onStart() },
-                modifier = Modifier.fillMaxWidth(),
-                active = state.segment == 0,
-                activeContainerColor = container,
-                activeContentColor = ink,
-                textKey = state.primary,
+            ToolActionRow(
+                equal = true,
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(
+                            when (state.primary) {
+                                HearingPrimary.START -> R.string.hearing_start
+                                HearingPrimary.FIRST -> R.string.hearing_first
+                                HearingPrimary.RETRY -> R.string.hearing_retry
+                            },
+                        ),
+                        onClick = { if (state.primary == HearingPrimary.FIRST) onAnswer(0) else onStart() },
+                        active = state.segment == 0,
+                        activeContainerColor = container,
+                        activeContentColor = ink,
+                        textKey = state.primary,
+                    )
+                },
+                secondary = if (!state.testing) null else {
+                    @Composable {
+                        PrimaryActionButton(
+                            text = stringResource(R.string.hearing_second),
+                            onClick = { onAnswer(1) },
+                            active = state.segment == 1,
+                            activeContainerColor = container,
+                            activeContentColor = ink,
+                            textKey = Unit,
+                        )
+                    }
+                },
             )
         },
         secondary = if (secondary == null) null else {
             @Composable {
-                PrimaryActionButton(
+                SecondaryActionButton(
                     text = stringResource(
                         when (secondary) {
                             HearingSecondary.PREVIEW -> R.string.hearing_preview
                             HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
-                            HearingSecondary.SECOND -> R.string.hearing_second
+                            HearingSecondary.UNSURE -> R.string.hearing_unsure
                         },
                     ),
-                    onClick = { if (secondary == HearingSecondary.SECOND) onAnswer(1) else onPreview() },
-                    active = state.segment == 1,
-                    activeContainerColor = container,
-                    activeContentColor = ink,
-                    textKey = secondary,
-                    quiet = secondary != HearingSecondary.SECOND,
+                    onClick = { if (secondary == HearingSecondary.UNSURE) onAnswer(null) else onPreview() },
                 )
             }
         },
@@ -255,7 +266,7 @@ private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: 
 }
 
 /**
- * 答过的题：横着是第几题，竖着是频率。实心是答对，空心是答错，最后一个大点是正在放的这一题；测完时画一条虚线，是结果。
+ * 答过的题：横着是第几题，竖着是频率。实心是答对，空心是答错或不知道，最后一个大点是正在放的这一题；测完时画一条虚线，是结果。
  * 新的一题从上一个点滑出来。横轴按最多会问的题数留好，中途不缩放。
  *
  * @param trail 是哪只耳朵的题；换了就是另一条线，直接画完，不从上一条滑过去。
@@ -270,7 +281,7 @@ private fun AnswerChart(search: HearingSearch?, trail: Ear?, modifier: Modifier)
     val marks = AxisMarks.map { it to stringResource(R.string.hearing_axis, it / 1000) }
     val description = when {
         search == null -> stringResource(R.string.hearing_chart_empty)
-        else -> stringResource(R.string.hearing_chart_description, search.answers.size, search.answers.count { it.correct })
+        else -> stringResource(R.string.hearing_chart_description, search.answers.size, search.answers.count { it.reply == HearingReply.CORRECT })
     }
     val count = search?.let { it.answers.size + if (it.finished) 0 else 1 } ?: 0
     val drawn = remember(trail) { Animatable(count.toFloat()) }
@@ -321,7 +332,7 @@ private fun AnswerChart(search: HearingSearch?, trail: Ear?, modifier: Modifier)
                     drawCircle(colors.ink, CurrentRadius.toPx(), center)
                     drawCircle(colors.card, CurrentHole.toPx(), center)
                 }
-                answer.correct -> drawCircle(colors.ink, DotRadius.toPx(), center)
+                answer.reply == HearingReply.CORRECT -> drawCircle(colors.ink, DotRadius.toPx(), center)
                 else -> {
                     val ring = 2.dp.toPx()
                     drawCircle(category.container, DotRadius.toPx(), center)
@@ -400,14 +411,11 @@ private fun HearingPreview(state: HearingUiState) {
     }
 }
 
-/** 一个能听到 [limitHz] 的人答的题，听不见的题一对一错轮着来；[count] 为 null 时答到结束。 */
+/** 一个能听到 [limitHz] 的人答的题，听不见就说不知道；[count] 为 null 时答到结束。 */
 private fun previewSearch(limitHz: Int, count: Int? = null): HearingSearch {
     var s = HearingSearch()
-    var lucky = false
     while (!s.finished && (count == null || s.answers.size < count)) {
-        val heard = s.probeHz <= limitHz
-        if (!heard) lucky = !lucky
-        s = s.answer(heard || !lucky)
+        s = s.answer(if (s.probeHz <= limitHz) HearingReply.CORRECT else HearingReply.UNSURE)
     }
     return s
 }
@@ -423,7 +431,7 @@ private fun previewTesting(segment: Int?) = HearingUiState(
         phase = HearingPhase.TESTING,
         plan = HearingPlan.SEPARATE,
         ear = Ear.LEFT,
-        search = previewSearch(15_300, count = 9),
+        search = previewSearch(15_300, count = 7),
         testRoute = OutputRoute.WIRED,
     ),
     route = OutputRoute.WIRED,

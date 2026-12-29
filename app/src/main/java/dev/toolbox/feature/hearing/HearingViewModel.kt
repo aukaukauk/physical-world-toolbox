@@ -83,11 +83,11 @@ data class HearingSession(
         )
     }
 
-    /** 回答这一题，[correct] 是选对了没有。这只耳朵测完时记下结果：分开测的左耳测完接着从 8 kHz 测右耳，否则整个测试完成。 */
-    fun answer(correct: Boolean): HearingSession {
+    /** 回答这一题。这只耳朵测完时记下结果：分开测的左耳测完接着从 8 kHz 测右耳，否则整个测试完成。 */
+    fun answer(reply: HearingReply): HearingSession {
         val current = search ?: return this
         if (!testing) return this
-        val next = current.answer(correct)
+        val next = current.answer(reply)
         val outcome = next.outcome ?: return copy(search = next)
         return when (ear) {
             Ear.LEFT -> copy(left = outcome, leftSearch = next, ear = Ear.RIGHT, search = HearingSearch())
@@ -146,11 +146,11 @@ data class HearingSession(
     }
 }
 
-/** 左边的按钮：开始、选第一段、重新测试。 */
+/** 左边的按钮：开始、选第一段（旁边还有第二段）、重新测试。 */
 enum class HearingPrimary { START, FIRST, RETRY }
 
-/** 右边的按钮：试听、选第二段。 */
-enum class HearingSecondary { PREVIEW, STOP_PREVIEW, SECOND }
+/** 最右边的白色按钮：试听，测试中是「不知道」。 */
+enum class HearingSecondary { PREVIEW, STOP_PREVIEW, UNSURE }
 
 /**
  * 听力上限的界面状态（纯数据）。
@@ -213,7 +213,7 @@ data class HearingUiState(
     val secondary: HearingSecondary?
         get() = when (phase) {
             HearingPhase.IDLE -> if (previewing) HearingSecondary.STOP_PREVIEW else HearingSecondary.PREVIEW
-            HearingPhase.TESTING -> HearingSecondary.SECOND
+            HearingPhase.TESTING -> HearingSecondary.UNSURE
             HearingPhase.DONE -> null
         }
 
@@ -360,13 +360,19 @@ class HearingViewModel(
         ask(next)
     }
 
-    /** 选了第 [chosen] 段有声音：还没测完就出下一题（或换另一只耳朵），测完就停。这一题还没出声时不收。 */
-    fun answer(chosen: Int) {
+    /** 选了第 [chosen] 段有声音，null 是不知道：还没测完就出下一题（或换另一只耳朵），测完就停。这一题还没出声时不收。 */
+    fun answer(chosen: Int?) {
         val before = session.value
         val tone = toneSegment ?: return
         if (!before.testing) return
         lastActionMs = SystemClock.elapsedRealtime()
-        val next = before.answer(correct = chosen == tone)
+        val next = before.answer(
+            when (chosen) {
+                null -> HearingReply.UNSURE
+                tone -> HearingReply.CORRECT
+                else -> HearingReply.WRONG
+            },
+        )
         session.value = next
         if (next.testing) {
             ask(next, if (next.ear == before.ear) HearingCue.LEAD_SECONDS else HearingCue.EAR_LEAD_SECONDS)
