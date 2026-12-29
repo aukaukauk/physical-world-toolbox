@@ -206,8 +206,8 @@ fun HearingScreen(
 }
 
 /**
- * 底部的按钮。测试中是「第一段」「第二段」和白色的「不知道」，放到哪一段哪个变成分类色；其余时候是开始和试听。
- * 「第一段」就是「开始测试」、「不知道」就是「试听」那个按钮，开始、测完时原地换文字和宽度，「第二段」从旁边滑进滑出。
+ * 底部的按钮。测试中是「第一段」「不知道」「第二段」，一样宽，放到哪一段哪个变成分类色；其余时候是开始和试听。
+ * 「第一段」就是「开始测试」、「第二段」就是「试听」那个按钮，开始、测完时原地换文字、颜色和宽度，「不知道」从中间滑出来。
  */
 @Composable
 private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: (Int?) -> Unit, onPreview: () -> Unit) {
@@ -215,9 +215,10 @@ private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: 
     val ink = ToolboxTheme.colors.ink
     val secondary = state.secondary
     ToolActionRow(
+        columns = if (state.testing) 3 else null,
         primary = {
             ToolActionRow(
-                equal = true,
+                columns = 2,
                 primary = {
                     PrimaryActionButton(
                         text = stringResource(
@@ -235,30 +236,26 @@ private fun AnswerButtons(state: HearingUiState, onStart: () -> Unit, onAnswer: 
                     )
                 },
                 secondary = if (!state.testing) null else {
-                    @Composable {
-                        PrimaryActionButton(
-                            text = stringResource(R.string.hearing_second),
-                            onClick = { onAnswer(1) },
-                            active = state.segment == 1,
-                            activeContainerColor = container,
-                            activeContentColor = ink,
-                            textKey = Unit,
-                        )
-                    }
+                    @Composable { SecondaryActionButton(stringResource(R.string.hearing_unsure), { onAnswer(null) }) }
                 },
             )
         },
         secondary = if (secondary == null) null else {
             @Composable {
-                SecondaryActionButton(
+                PrimaryActionButton(
                     text = stringResource(
                         when (secondary) {
                             HearingSecondary.PREVIEW -> R.string.hearing_preview
                             HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
-                            HearingSecondary.UNSURE -> R.string.hearing_unsure
+                            HearingSecondary.SECOND -> R.string.hearing_second
                         },
                     ),
-                    onClick = { if (secondary == HearingSecondary.UNSURE) onAnswer(null) else onPreview() },
+                    onClick = { if (secondary == HearingSecondary.SECOND) onAnswer(1) else onPreview() },
+                    active = state.segment == 1,
+                    activeContainerColor = container,
+                    activeContentColor = ink,
+                    textKey = secondary,
+                    quiet = secondary != HearingSecondary.SECOND,
                 )
             }
         },

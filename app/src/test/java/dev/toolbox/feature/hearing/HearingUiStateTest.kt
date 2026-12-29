@@ -62,7 +62,7 @@ class HearingUiStateTest {
         )
         assertEquals(setOf(0, 1), s.disabledPlans)
         assertEquals(HearingPrimary.FIRST, s.primary)
-        assertEquals(HearingSecondary.UNSURE, s.secondary)
+        assertEquals(HearingSecondary.SECOND, s.secondary)
         assertEquals("8.0", s.heroValue)
     }
 

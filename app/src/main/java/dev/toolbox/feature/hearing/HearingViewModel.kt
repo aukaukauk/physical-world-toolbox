@@ -146,11 +146,11 @@ data class HearingSession(
     }
 }
 
-/** 左边的按钮：开始、选第一段（旁边还有第二段）、重新测试。 */
+/** 左边的按钮：开始、选第一段、重新测试。 */
 enum class HearingPrimary { START, FIRST, RETRY }
 
-/** 最右边的白色按钮：试听，测试中是「不知道」。 */
-enum class HearingSecondary { PREVIEW, STOP_PREVIEW, UNSURE }
+/** 右边的按钮：试听、选第二段。 */
+enum class HearingSecondary { PREVIEW, STOP_PREVIEW, SECOND }
 
 /**
  * 听力上限的界面状态（纯数据）。
@@ -213,7 +213,7 @@ data class HearingUiState(
     val secondary: HearingSecondary?
         get() = when (phase) {
             HearingPhase.IDLE -> if (previewing) HearingSecondary.STOP_PREVIEW else HearingSecondary.PREVIEW
-            HearingPhase.TESTING -> HearingSecondary.UNSURE
+            HearingPhase.TESTING -> HearingSecondary.SECOND
             HearingPhase.DONE -> null
         }
 
