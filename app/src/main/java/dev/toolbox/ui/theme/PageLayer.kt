@@ -38,6 +38,7 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
@@ -146,6 +147,7 @@ internal fun PageOverlay(transitions: PageTransitions) {
                     val layer = layers.all[i]
                     if (layer.moving && layers.isRoot(layer)) moving(transitions, layer)
                 }
+                for (bar in transitions.bars.values) bar.draw(this)
             },
     )
 }
@@ -329,5 +331,89 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
         } else {
             ensurePicture()?.record { this@draw.drawContent() }
         }
+    }
+}
+
+/** 一页底部的浮动栏，在转场里由 [PageOverlay] 最后画。 */
+internal class PageBar(val draw: DrawScope.() -> Unit)
+
+/** 浮动栏的阴影在边界外面占的地方，录成图时留出来，不会被裁掉。 */
+private val BarHaloRoom = 32.dp
+
+/**
+ * 贴着屏幕底边的浮动栏（首页的导航栏）用：有页面从这一页打开、往这一页收回时，栏画在那些页的上面，
+ * 随它们打开的程度滑出屏幕、再升回来（[PageBarTuck]）。平时在原位照常画，没有开销；点击的位置一直不变。
+ *
+ * 放在修饰符链的最前面，外边距和手势条的留白也要包在里面：滑出去的距离按它的高度算。一页只能有一条。
+ */
+fun Modifier.pageBar(): Modifier = this then PageBarElement
+
+private data object PageBarElement : ModifierNodeElement<PageBarNode>() {
+    override fun create() = PageBarNode()
+
+    override fun update(node: PageBarNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pageBar"
+    }
+}
+
+private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
+    private var transitions: PageTransitions? = null
+    private var pageId: String? = null
+    private var coordinates: LayoutCoordinates? = null
+    private var picture: GraphicsLayer? = null
+    private val bar = PageBar { drawTucked() }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        this.coordinates = coordinates
+        if (transitions != null) return
+        val page = currentValueOf(LocalPageLayer)?.id ?: return
+        pageId = page
+        transitions = currentValueOf(LocalPageTransitions)?.also { it.bars[page] = bar }
+    }
+
+    override fun onDetach() {
+        transitions?.bars?.let { if (it[pageId] === bar) it -= pageId!! }
+        release()
+        transitions = null
+        pageId = null
+        coordinates = null
+    }
+
+    private fun release() {
+        picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        picture = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        val lifted = pageId?.let { id -> transitions?.layers?.hasMovingOn(id) } == true
+        if (!lifted) {
+            release()
+            drawContent()
+            return
+        }
+        // 录成一张图，每帧只挪这张图：阴影是模糊画出来的，不能每帧重画
+        val target = picture ?: requireGraphicsContext().createGraphicsLayer().also {
+            it.compositingStrategy = CompositingStrategy.Offscreen
+            picture = it
+        }
+        val room = ceil(BarHaloRoom.toPx())
+        target.record(IntSize(ceil(size.width + 2 * room).toInt(), ceil(size.height + room).toInt())) {
+            translate(room, room) { this@draw.drawContent() }
+        }
+    }
+
+    private fun DrawScope.drawTucked() {
+        val page = pageId ?: return
+        val shared = transitions ?: return
+        val tuck = shared.layers.barTuck(page) ?: return
+        val target = picture ?: return
+        val surface = shared.canvases[page].coordinates?.takeIf { it.isAttached } ?: return
+        val own = coordinates?.takeIf { it.isAttached } ?: return
+        if (tuck >= 1f) return
+        val place = surface.localBoundingBoxOf(own, clipBounds = false)
+        val room = ceil(BarHaloRoom.toPx())
+        translate(place.left - room, place.top - room + tuck * (place.height + room)) { drawLayer(target) }
     }
 }

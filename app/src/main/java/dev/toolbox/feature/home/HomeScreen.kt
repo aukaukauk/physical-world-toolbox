@@ -94,6 +94,7 @@ import dev.toolbox.ui.icon
 import dev.toolbox.ui.rememberGaugeGlide
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.pageBar
 
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
@@ -300,7 +301,7 @@ fun HomeScreen(
             ),
             selectedIndex = tab.ordinal,
             onSelect = { onSelectTab(HomeTab.entries[it]) },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).pageBar(),
         )
         overlay()
     }

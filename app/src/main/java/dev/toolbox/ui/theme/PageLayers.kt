@@ -208,6 +208,21 @@ internal object PageOpening {
 }
 
 /**
+ * 一页底部的浮动栏（首页的导航栏）在转场里收起多少。栏一直画在动着的页上面，跟着上面那页打开的程度走，不另外计时：
+ * 打开时先往下滑出屏幕，返回时等页面缩小了再升回来，和页面同时到位。中途掉头、几页同时在动，都接得上。
+ */
+internal object PageBarTuck {
+    /** 上面那页打开到这个程度时，栏刚好全部滑出屏幕。 */
+    const val GONE_AT = 0.5f
+
+    /** 0 是在原位，1 是全部滑出去。越往外越慢，和页面一样不会突然起步、突然停下。 */
+    fun of(openness: Float): Float {
+        val left = 1f - (openness / GONE_AT).coerceIn(0f, 1f)
+        return 1f - left * left
+    }
+}
+
+/**
  * 现在在屏幕上的各页。[show] 告诉它最上面换成了哪一页，[run] 播一页的动画。
  *
  * - 打开：新的一页从卡片展开（或从右边滑入），走完以后把被它盖住的页都收掉。
@@ -244,6 +259,15 @@ internal class PageLayers(private val findCard: (pageId: String, key: String) ->
     /** 画在 [pageId] 这一页里面的、正在动的页。 */
     inline fun forEachMovingOn(pageId: String, action: (PageLayer) -> Unit) {
         for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
+    }
+
+    fun hasMovingOn(pageId: String): Boolean = _all.any { it.moving && it.parentId == pageId }
+
+    /** [pageId] 这一页的浮动栏收起多少（[PageBarTuck]），按盖着它的页里打开得最多的算；没有页在它上面动时为 null，栏在原位照常画。 */
+    fun barTuck(pageId: String): Float? {
+        var open = -1f
+        forEachMovingOn(pageId) { open = maxOf(open, it.openness(root)) }
+        return if (open < 0f) null else PageBarTuck.of(open)
     }
 
     /** 不画在别的页里面、直接画在屏幕上的：从停着的页上打开的，或者原来那页已经不在了。 */
