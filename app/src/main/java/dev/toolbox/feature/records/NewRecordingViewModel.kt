@@ -142,6 +142,7 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
                     mic.readings.map { frame ->
                         SourceRow(frame.timestampNanos, DoubleArray(MicRecording.COLUMNS.size).also { MicRecording.fill(frame.samples, frame.audioSource, it) })
                     },
+                    steady = true,
                     window = MicWindow(),
                     lost = mic.status.mapNotNull {
                         when (it) {
@@ -184,6 +185,8 @@ class NewRecordingViewModel(private val sources: DataSources, private val backgr
             SensorRecording.columns(spec, type, text(choice.title), text),
             readings.map { r -> SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) }) },
             onChange = source.info.reportingMode == ReportingMode.ON_CHANGE,
+            // 厂商私有的不敢说：登记成一直报的，也有变了才报的
+            steady = source.info.reportingMode == ReportingMode.CONTINUOUS && !SensorTypes.isVendorType(source.info.type),
             lost = source.status.mapNotNull {
                 when (it) {
                     is SensorStatus.Unavailable -> true

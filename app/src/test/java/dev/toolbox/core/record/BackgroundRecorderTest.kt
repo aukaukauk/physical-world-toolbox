@@ -65,9 +65,10 @@ class BackgroundRecorderTest {
         id: DataSourceId,
         rows: Flow<SourceRow>,
         onChange: Boolean = false,
+        steady: Boolean = false,
         lost: Flow<Boolean> = emptyFlow(),
         reopen: () -> Unit = {},
-    ) = RecordedSource(id.key, listOf(RecordColumn("v", id.name, "u")), rows, onChange, lost = lost, reopen = reopen)
+    ) = RecordedSource(id.key, listOf(RecordColumn("v", id.name, "u")), rows, onChange, steady, lost = lost, reopen = reopen)
 
     /** 一直在报的数据源：每 [everyMillis] 一条。 */
     private fun steady(value: Double, everyMillis: Long = 5): Flow<SourceRow> = flow {
@@ -252,6 +253,67 @@ class BackgroundRecorderTest {
         assertEquals(RecordStatus.SOURCE_LOST, meta.status)
         assertTrue(opened.get() >= 1)
         assertNull(meta.gaps.single().toMillis)
+    }
+
+    /** 该一直来的没了动静，又没有报错（系统自己在重试）：也算断，从最后一条读数算起，来了新的就好了。 */
+    @Test fun aSteadySourceThatFallsSilentIsLostEvenWithoutAnError() = runBlocking {
+        timing = LossTiming(confirmMillis = 200)
+        val mic = source(DataSourceId.MICROPHONE, steady = true, lost = flowOf(false), rows = flow {
+            // 半秒以后才有第一行
+            val until = System.nanoTime() + 800_000_000
+            while (System.nanoTime() < until) {
+                emit(SourceRow(System.nanoTime(), doubleArrayOf(-20.0)))
+                delay(5)
+            }
+            delay(600)
+            emitAll(steady(-30.0))
+        })
+        start(plan(mic, source(DataSourceId.PRESSURE, steady(1000.0)), interval = 20))
+        withTimeout(10_000) { store.records.first { it.single().gaps.singleOrNull()?.toMillis != null } }
+        rows(3)
+        recorder.stop()
+        val meta = finished()
+        assertEquals(RecordStatus.COMPLETE, meta.status)
+        assertEquals(listOf("-20", "", "-30"), phases(meta, 1))
+        val gap = meta.gaps.single()
+        val lastRow = lines(meta).last { it.split(',')[1] == "-20" }.split(',')[0].toDouble() * 1000
+        assertTrue("最后一行在 $lastRow 毫秒，断在 ${gap.fromMillis}", gap.fromMillis in (lastRow - 150).toLong()..(lastRow + 1).toLong())
+        val length = gap.toMillis!! - gap.fromMillis
+        assertTrue("断了 $length 毫秒", length >= 550)
+    }
+
+    /** 报错来得晚：断开从最后一条读数算起，不从报错的时候算起。 */
+    @Test fun aLateErrorCountsFromTheLastReading() = runBlocking {
+        timing = LossTiming(retryMillis = listOf(60_000), confirmMillis = 400)
+        val lost = MutableStateFlow(false)
+        val quietSince = CompletableDeferred<Long>()
+        val mic = source(DataSourceId.MICROPHONE, steady = true, lost = lost, rows = flow {
+            emit(SourceRow(System.nanoTime(), doubleArrayOf(-20.0)))
+            quietSince.complete(System.nanoTime())
+            delay(300)
+            lost.value = true
+            awaitCancellation()
+        })
+        start(plan(mic, source(DataSourceId.PRESSURE, steady(1000.0)), interval = 20))
+        val gap = withTimeout(10_000) { store.records.first { it.single().gaps.isNotEmpty() } }.single().gaps.single()
+        val told = (System.nanoTime() - quietSince.await()) / 1_000_000
+        recorder.stop()
+        finished()
+        assertTrue("断在 ${gap.fromMillis} 毫秒", gap.fromMillis < 200)
+        assertTrue("$told 毫秒以后才说", told >= 400)
+    }
+
+    /** 有的要好几秒才出第一条读数：没报错就不算断。 */
+    @Test fun aSteadySourceThatIsSlowToStartIsNotLost() = runBlocking {
+        timing = LossTiming(confirmMillis = 60, giveUpMillis = 0)
+        val gyroscope = source(DataSourceId.GYROSCOPE, steady = true, lost = flowOf(false), rows = flow {
+            delay(400)
+            emitAll(steady(1.0))
+        })
+        start(plan(gyroscope, duration = 800))
+        val meta = finished()
+        assertEquals(RecordStatus.COMPLETE, meta.status)
+        assertEquals(emptyList<RecordGap>(), meta.gaps)
     }
 
     /** 断着的时候漏过来一条、之后又没有了：那一条算好了，后面要重新算断，全都断了照样会停。 */

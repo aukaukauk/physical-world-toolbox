@@ -29,6 +29,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * @property key 数据源对象自己的键（`DataSource.key`）：退到后台时按它留着硬件。
  * @property rows 它的读数，订阅时打开硬件。从头到尾只订阅一次，断了也不退订。
  * @property onChange 「变了才报」：一直没有新读数就是没变，每一行照写现在这个值；开始之前就有的那一条也算数。
+ * @property steady 打开以后读数一定一直来（麦克风、加速度计）：来过又没了动静就算断，没报错也算。
+ *   系统自己在后面重试、为了省电停了传感器，都不报错。不给 true 的只看 [lost]。
  * @property window 隔一段记一次时，这段里的读数怎么合成一行。
  * @property lost 现在读不读得到：断了是 true（麦克风被占用、传感器打不开），打开了是 false。断了以后怎么办见 [LossTiming]。
  * @property reopen 断了以后重开一次硬件，正在收的 [rows] 接着来。没断的时候调用应当什么也不做。
@@ -39,6 +41,7 @@ class RecordedSource(
     val columns: List<RecordColumn>,
     val rows: Flow<SourceRow>,
     val onChange: Boolean = false,
+    val steady: Boolean = false,
     val window: RowWindow = LatestWindow(keeps = onChange),
     val lost: Flow<Boolean> = emptyFlow(),
     val reopen: () -> Unit = {},
@@ -289,15 +292,18 @@ class BackgroundRecorder(
         var lostAt: Long? = null
 
         /**
-         * 从 [from] 起一连 [LossTiming.confirmMillis] 没有读数，就是断了。已经打开了的（[opened]），来过读数就不用再看；
-         * 还断着的一直看下去：中间漏过来一条，会被当成好了，之后又没有了的要重新算断。
+         * 从 [from] 起一连 [LossTiming.confirmMillis] 没有读数，就是断了。已经打开了的（[opened]），来过读数就不用再看，
+         * 除非它本来就该一直来（[RecordedSource.steady]）；还断着的一直看下去：中间漏过来一条，会被当成好了，之后又没有了的要重新算断。
+         *
+         * 本来就该一直来的，断开从最后一条读数算起：等到它报错，往往已经过了好几秒。
+         * [from] 是 null：没断过、也还没来过读数。有的要好几秒才出第一条，先不算。
          */
-        suspend fun confirm(from: Long, opened: Boolean) {
+        suspend fun confirm(from: Long?, opened: Boolean) {
             while (true) {
                 val heard = lastHeard()
-                if (opened && heard >= openedAt) return
-                val quiet = maxOf(from, heard)
-                val left = timing.confirmMillis - (clock() - quiet) / NANOS_PER_MILLI
+                if (opened && heard >= openedAt && !source.steady) return
+                val quiet = if (from == null || source.steady && heard > 0) heard else maxOf(from, heard)
+                val left = if (quiet == 0L) timing.confirmMillis else timing.confirmMillis - (clock() - quiet) / NANOS_PER_MILLI
                 if (left <= 0) tell(true, quiet)
                 delay(if (left > 0) left else timing.confirmMillis)
             }
@@ -306,7 +312,10 @@ class BackgroundRecorder(
             val now = clock()
             if (!isLost) {
                 openedAt = now
-                if (source.onChange) tell(false, now) else lostAt?.let { confirm(it, opened = true) }
+                when {
+                    source.onChange -> tell(false, now)
+                    source.steady || lostAt != null -> confirm(lostAt, opened = true)
+                }
                 return@collectLatest
             }
             if (now - openedAt > timing.steadyMillis * NANOS_PER_MILLI) tries = 0
