@@ -50,12 +50,14 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DragHeading
 import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFlingAlong
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.ceil
@@ -122,11 +124,14 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
     val labelColor = Category.LIGHT_COLOR.color.onContainerSecondary
     val labelStyle = ToolboxTheme.typography.numericLabel
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val pxPerHz = with(LocalDensity.current) { TickGap.toPx() } / TICK_HZ.toFloat()
+    val density = LocalDensity.current
+    val pxPerHz = with(density) { TickGap.toPx() } / TICK_HZ.toFloat()
     val max by rememberUpdatedState(maxHz.toFloat())
     val report by rememberUpdatedState(onHz)
     var position by remember { mutableFloatStateOf(hz.toFloat()) }
+    val heading = remember(density) { DragHeading(density) }
     val drag = rememberScrollableState { delta ->
+        heading.move(Offset(delta, 0f))
         val before = position
         // 往右拖，露出左边更小的频率
         position = (before - delta / pxPerHz).coerceIn(StrobeMath.MIN_HZ.toFloat(), max)
@@ -143,7 +148,7 @@ private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, mo
     val stateText = stringResource(R.string.flash_ruler_state, StrobeMath.format(hz))
     LiveCanvas(
         modifier
-            .scrollable(drag, Orientation.Horizontal)
+            .scrollable(drag, Orientation.Horizontal, flingBehavior = rememberFlingAlong(heading))
             .clearAndSetSemantics {
                 contentDescription = description
                 stateDescription = stateText

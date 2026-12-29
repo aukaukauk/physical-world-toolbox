@@ -40,6 +40,7 @@ import dev.toolbox.R
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DragHeading
 import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
@@ -49,6 +50,7 @@ import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.ShownReading
+import dev.toolbox.ui.components.rememberFlingAlong
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
@@ -236,12 +238,15 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val gapPx = with(LocalDensity.current) { TickGap.toPx() }
+    val density = LocalDensity.current
+    val gapPx = with(density) { TickGap.toPx() }
     val report by rememberUpdatedState(onHz)
     val target = ToneMath.semitones(hz).toFloat()
     val shownHz by rememberUpdatedState(hz)
     var position by remember { mutableFloatStateOf(target) }
+    val heading = remember(density) { DragHeading(density) }
     val drag = rememberScrollableState { delta ->
+        heading.move(Offset(delta, 0f))
         val before = position
         // 往右拖，露出左边更低的音
         position = (before - delta / gapPx).coerceIn(LOWEST, HIGHEST)
@@ -261,7 +266,7 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
         modifier
             .fillMaxWidth()
             .height(RulerHeight)
-            .scrollable(drag, Orientation.Horizontal)
+            .scrollable(drag, Orientation.Horizontal, flingBehavior = rememberFlingAlong(heading))
             .clearAndSetSemantics {
                 contentDescription = description
                 stateDescription = note

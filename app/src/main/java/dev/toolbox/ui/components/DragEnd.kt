@@ -1,8 +1,13 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -63,4 +68,19 @@ internal class DragHeading(density: Density) {
 
     /** [velocity] 不是反着的。还没走出多远、看不出方向时也算。 */
     fun agrees(velocity: Offset): Boolean = velocity.x * direction.x + velocity.y * direction.y >= 0f
+}
+
+/**
+ * 左右拖、松手还会滑一段的刻度用：测出来的速度和 [heading] 反着时停在松手的地方，不往回滑。
+ * 每挪一下都要告诉 [heading]。
+ */
+@Composable
+internal fun rememberFlingAlong(heading: DragHeading): FlingBehavior {
+    val fling = ScrollableDefaults.flingBehavior()
+    return remember(fling, heading) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float =
+                if (heading.agrees(Offset(initialVelocity, 0f))) with(fling) { performFling(initialVelocity) } else 0f
+        }
+    }
 }
