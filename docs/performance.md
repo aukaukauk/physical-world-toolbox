@@ -6,7 +6,7 @@
 
 ## 重新生成基线配置
 
-新增页面或大改核心列表/组件后，先将新页面加入 `baselineprofile/src/main/java/dev/toolbox/baselineprofile/UserPaths.kt`（按界面文字或 `contentDescription` 定位，不为此修改业务界面），再在模拟器或测试机（API 33+）上生成：
+新增页面或大改核心列表/组件后，在模拟器或测试机（API 33+）上重新生成。工具和数据源的每一页会自动走到，不用登记；要让某个操作（切分段、滚动、点开说明卡）也算进去，才改 `baselineprofile/src/main/java/dev/toolbox/baselineprofile/UserPaths.kt`（按界面文字或 `contentDescription` 定位，不为此修改业务界面）：
 
 ```powershell
 .\gradlew.bat :app:assembleNonMinifiedRelease :baselineprofile:assembleNonMinifiedRelease
@@ -52,8 +52,10 @@ adb -s <序列号> shell cmd package compile -m speed -f dev.toolbox
 
 - 只在同一台手机、同样的编译方式下比。装完包先走一遍再计数：头几分钟系统还在编译代码，数字偏大。
 - 手机平放在桌上，亮度固定；屏幕每秒刷新多少次、「减少动画」开没开，新旧两次要一样。工具会记住上次选的单位和档位，比之前先对齐。
+- 脚本会自己点屏幕。系统更新提示、来电这些挡在前面时它会停下来，免得按到弹窗上的按钮；关掉弹窗再重跑。
+- 模拟器画得慢，加 `-Pace 3`：页面还没展开完就点下一处，点了没反应，量到的是别的页。
 - 停稳后没有东西在动的页面，帧/秒应该接近 0。不为 0 就是有地方在空转。
-- 「没放掉」是退回分类页 3 秒后还开着的传感器、麦克风、相机、放音和常亮，应该是空的。带输入框的页面第一次返回可能只收键盘，被点到名时手动再看一次。
+- 「离开 3 秒后还占着东西」是退回分类页 3 秒后还开着的传感器、麦克风、相机、放音和常亮，应该没有这一行。带输入框的页面第一次返回可能只收键盘，被点到名时手动再看一次。
 
 ## 占用、内存和录制
 

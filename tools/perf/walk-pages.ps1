@@ -8,13 +8,16 @@
   .\tools\perf\walk-pages.ps1 -Serial <序列号> -Compare build\perf-results\pages-<上一次>.json
 脚本按界面上的文字找到每个分类、每一页的入口，一页一页点进去：打开 0.9 秒后取逐帧数据，再等停稳，量几秒，退回首页。
 全部走一遍约 15 分钟。只点入口，不按页面里的按钮，不会发声、闪灯、震动。
+每次点之前都看前台是不是这个 app。弹出系统更新提示、来电话、有人拿起来用，就停下来不再点。
 
 看哪几个数：
 - 停稳 CPU（毫秒/秒）：app 进程每秒占用多少毫秒的 CPU。1000 就是占满一个核。
 - 帧/秒：app 每秒往屏幕上送几帧。没有东西在动的页面应该接近 0。
+- 屏幕Hz：那几秒屏幕每秒刷新几次。有的手机放着不动会自己降下来，跟着屏幕动的页面（NFC 的圆环）帧数就差一倍。
+  和上次不一样时会提醒，那几页要重量一遍再比。
 - 打开 CPU（毫秒）：从点下去到停稳一共用了多少。
 - 慢帧：打开那一段里超过 16.7 ms 才画完的帧数，和最慢的一帧。
-- 没放掉：退回分类页 3 秒后还开着的传感器、麦克风、相机、放音、常亮。应该是空的。
+- 离开 3 秒后还占着东西：退回分类页 3 秒后还开着的传感器、麦克风、相机、放音、常亮。应该一页都没有。
 
 结果只在同一台手机、同样的编译方式下可比。测之前把 app 编译好：
   adb -s <序列号> shell cmd package compile -m speed -f dev.toolbox
@@ -28,6 +31,8 @@
 打开后等几秒算停稳。随机数、骰子要写 40 以上：它们的传感器攒满数据才停。
 .PARAMETER Window
 停稳后量几秒。
+.PARAMETER Pace
+点一下以后等多久，按倍数算，默认 1。模拟器画得慢，写 3，不然页面还没展开完就点下一处，点了没反应。
 .PARAMETER Compare
 上一次的结果（JSON），逐页列出这次是上次的几分之几。
 .PARAMETER Screenshots
@@ -38,6 +43,7 @@ param(
     [string[]]$Pages,
     [double]$Settle = 2,
     [double]$Window = 6,
+    [ValidateRange(1, 10)][int]$Pace = 1,
     [string]$Compare,
     [switch]$Screenshots
 )
@@ -75,10 +81,16 @@ function Get-Entries {
     return $found
 }
 
+# 前台不是我们的 app 就不点，免得按到系统弹窗上的按钮
+function Assert-InFront {
+    $focus = @(Invoke-Adb $Serial shell dumpsys window | Select-String "mCurrentFocus")
+    if (-not ($focus -match "$AppPackage/")) { throw "前面挡着别的窗口，没有往下点：$("$($focus | Select-Object -First 1)".Trim())。关掉它再重跑。" }
+}
+
 function Open-Home {
-    foreach ($i in 1..3) { Invoke-Adb $Serial shell input keyevent KEYCODE_BACK | Out-Null; Start-Sleep -Milliseconds 500 }
+    foreach ($i in 1..3) { Invoke-Adb $Serial shell input keyevent KEYCODE_BACK | Out-Null; Start-Sleep -Milliseconds (500 * $Pace) }
     Invoke-Adb $Serial shell am start -n "$AppPackage/.MainActivity" | Out-Null
-    Start-Sleep -Milliseconds 1500
+    Start-Sleep -Milliseconds (1500 * $Pace)
 }
 
 # ── 找到每一页的入口 ──
@@ -89,9 +101,16 @@ $list = New-Object System.Collections.Generic.List[string]
 foreach ($category in $categories) {
     if (-not $tiles.Contains($category)) { Write-Warning "首页上没找到「$category」，跳过。"; continue }
     $c = $tiles[$category]
-    Invoke-Adb $Serial shell input tap $c[0] $c[1] | Out-Null
-    Start-Sleep -Milliseconds 1500
-    $entries = Get-Entries
+    # 手机忙的时候会点了没反应。看到的还是首页那几个分类，就是没进去，再点一次
+    foreach ($attempt in 1..3) {
+        Assert-InFront
+        Invoke-Adb $Serial shell input tap $c[0] $c[1] | Out-Null
+        Start-Sleep -Milliseconds (1500 * $Pace)
+        $entries = Get-Entries
+        $inside = -not ($entries.Contains($categories[0]) -and $entries.Contains($categories[1]))
+        if ($inside) { break }
+    }
+    if (-not $inside) { throw "点了三次都没进「$category」。看看手机卡没卡住，再重跑。" }
     foreach ($name in $entries.Keys) {
         if ($Pages -and $Pages -notcontains $name) { continue }
         $list.Add("$category/$name|$($c[0])|$($c[1])|$($entries[$name][0])|$($entries[$name][1])")
@@ -102,17 +121,19 @@ if ($list.Count -eq 0) { throw "一页都没找到。" }
 
 $listFile = Join-Path $outDir "list.txt"
 [IO.File]::WriteAllText($listFile, (($list -join "`n") + "`n"), $utf8)
-Write-Host "共 $($list.Count) 页，大约要 $([Math]::Ceiling($list.Count * ($Settle + $Window + 8) / 60)) 分钟。测的时候不要碰手机。"
+Write-Host "共 $($list.Count) 页，大约要 $([Math]::Ceiling($list.Count * ($Settle + $Window + 1 + 7 * $Pace) / 60)) 分钟。测的时候不要碰手机。"
 
 # ── 走一遍 ──
 Invoke-Adb $Serial push (Join-Path $PSScriptRoot "walk-pages.sh") "$remote.sh" | Out-Null
 Invoke-Adb $Serial push $listFile "$remote.txt" | Out-Null
 $shot = if ($Screenshots) { "shot" } else { "noshot" }
 $pidBefore = "$(Invoke-Adb $Serial shell pidof $AppPackage)".Trim()
-Invoke-Adb $Serial shell sh "$remote.sh" "$remote.txt" $remote $Settle.ToString($invariant) $Window.ToString($invariant) $shot | Out-Null
+Invoke-Adb $Serial shell sh "$remote.sh" "$remote.txt" $remote $Settle.ToString($invariant) $Window.ToString($invariant) $shot $Pace | Out-Null
 $raw = Join-Path $outDir "raw"
 New-Item -ItemType Directory -Force $raw | Out-Null
 Invoke-Adb $Serial pull "$remote/." $raw | Out-Null
+$stopped = Join-Path $raw "stopped"
+if (Test-Path $stopped) { throw "走到第 $(@(Get-ChildItem $raw -Filter '*.t').Count) 页时前面挡着别的窗口，没有往下点：$([IO.File]::ReadAllText($stopped).Trim())。关掉它再重跑。" }
 if (-not (Test-Path (Join-Path $raw "done"))) { throw "没走完，原始数据在 $raw。" }
 
 # ── 算数 ──
@@ -163,10 +184,11 @@ $rows = foreach ($t in Get-ChildItem $raw -Filter "*.t" | Sort-Object Name) {
         $used = $after[$id][1]; if ($before.ContainsKey($id)) { $used -= $before[$id][1] }
         if ($used -gt 0) { $groups[$after[$id][0]] = [double]$groups[$after[$id][0]] + $used * 10 / $seconds }
     }
-    $frames = 0; $layer = ""
+    $frames = 0; $layer = ""; $hz = 0
     foreach ($line in [IO.File]::ReadAllLines("$base.sf", $utf8)) {
         if ($line -match '^layerName *= *(.*)$') { $layer = $Matches[1] }
         elseif ($line -match '^totalFrames *= *(\d+)' -and $layer -like "*$AppPackage/*") { $frames += [int]$Matches[1] }
+        elseif (-not $hz -and $line -match '^displayRefreshRate *= *(\d+)') { $hz = [int]$Matches[1] }
     }
     $left = @([IO.File]::ReadAllLines("$base.left", $utf8) | Where-Object { $_ } | Group-Object | ForEach-Object { "$($_.Name)×$($_.Count)" }) -join " "
     $opening = Read-Frames "$base.open"
@@ -176,6 +198,7 @@ $rows = foreach ($t in Get-ChildItem $raw -Filter "*.t" | Sort-Object Name) {
         page = $name
         cpu = [Math]::Round(($marks["win1"][1] - $marks["win0"][1]) * 10 / $seconds, 1)
         fps = [Math]::Round($frames / $seconds, 1)
+        hz = $hz
         open = [int](($marks["win0"][1] - $marks["open0"][1]) * 10)
         openFrames = $opening.Count
         slowFrames = $slow
@@ -203,7 +226,7 @@ $json = Join-Path $RepoRoot "build\perf-results\pages-$stamp.json"
 $old = @{}
 if ($Compare) { foreach ($p in ([IO.File]::ReadAllText((Resolve-Path $Compare).Path, $utf8) | ConvertFrom-Json).pages) { $old[$p.page] = $p } }
 $rows | Sort-Object cpu -Descending | ForEach-Object {
-    $line = [ordered]@{ 页面 = $_.page; "停稳CPU" = $_.cpu; "帧/秒" = $_.fps; "打开CPU" = $_.open; 慢帧 = $_.slowFrames; 最慢ms = $_.worstFrame; 传感器 = $_.sensors }
+    $line = [ordered]@{ 页面 = $_.page; "停稳CPU" = $_.cpu; "帧/秒" = $_.fps; "屏幕Hz" = $_.hz; "打开CPU" = $_.open; 慢帧 = $_.slowFrames; 最慢ms = $_.worstFrame; 传感器 = $_.sensors }
     if ($old.Count) {
         $o = $old[$_.page]
         $line["上次停稳"] = if ($o) { $o.cpu } else { "" }
@@ -214,8 +237,13 @@ $rows | Sort-Object cpu -Descending | ForEach-Object {
     [pscustomobject]$line
 } | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
 Write-Host "合计：停稳 $([Math]::Round(($rows | Measure-Object cpu -Sum).Sum)) 毫秒/秒，打开 $(($rows | Measure-Object open -Sum).Sum) 毫秒。写到 $json"
+$otherRate = @($rows | Where-Object { $o = $old[$_.page]; $o -and $o.hz -and $_.hz -and $o.hz -ne $_.hz } | ForEach-Object { "$($_.page)（$($old[$_.page].hz) → $($_.hz)）" })
+if ($otherRate.Count) { Write-Warning "这几页和上次的屏幕刷新率不一样，不能直接比：$($otherRate -join '、')。" }
+$missed = @($rows | Where-Object { $_.openFrames -eq 0 } | ForEach-Object page)
+if ($missed.Count) { Write-Warning "这几页点了没打开，数字不算：$($missed -join '、')。手机卡的时候会这样，加 -Pace 3 再跑一遍。" }
 $holding = @($rows | Where-Object left | ForEach-Object { "$($_.page)（$($_.left)）" })
 if ($holding.Count) { Write-Warning "离开 3 秒后还占着东西：$($holding -join '、')" } else { Write-Host "离开 3 秒后，每一页都放干净了。" }
+if ($holding.Count -gt $rows.Count / 3) { Write-Warning "差不多每页都占着，多半是页面还没展开完就点了下一处，量到了别的页。加 -Pace 3 再跑一遍。" }
 $dead = @($rows | Where-Object restarted | ForEach-Object page)
 if ($dead.Count) { Write-Warning "这几页测着测着进程没了：$($dead -join '、')。看 adb -s $Serial logcat -b crash -d" }
 Invoke-Adb $Serial shell rm -rf $remote "$remote.sh" "$remote.txt" "$remote.xml" | Out-Null
