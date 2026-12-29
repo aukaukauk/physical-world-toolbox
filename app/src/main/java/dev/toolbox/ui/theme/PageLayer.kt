@@ -145,10 +145,7 @@ internal fun PageOverlay(transitions: PageTransitions) {
                 val layers = transitions.layers
                 for (i in layers.all.indices) {
                     val layer = layers.all[i]
-                    if (!layer.moving || !layers.isRoot(layer)) continue
-                    moving(transitions, layer)
-                    val below = layer.parentId ?: continue
-                    if (layers.underBar(below) === layer) transitions.bars[below]?.draw?.invoke(this)
+                    if (layer.moving && layers.isRoot(layer)) moving(transitions, layer)
                 }
             },
     )
@@ -179,6 +176,10 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
             if (cover < 1f) scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
             val veil = if (cover < 1f) cover else opacity
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
+            // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上
+            if (layer.underBar) {
+                translate(-frame.left, -frame.top) { layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this) }
+            }
         }
     }
 }
@@ -336,15 +337,15 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
     }
 }
 
-/** 一页底部的浮动栏：占的地方（页面坐标，连同阴影），和转场里由 [PageOverlay] 调的画法。 */
+/** 一页底部的浮动栏：占的地方（页面坐标，连同阴影），和转场里叠在页上面的那份的画法。 */
 internal class PageBar(val bounds: () -> Rect?, val draw: DrawScope.() -> Unit)
 
 /** 浮动栏的阴影在边界外面占的地方：压着的卡片按它算，录成图时也留出来，不会被裁掉。 */
 private val BarHaloRoom = 32.dp
 
 /**
- * 贴着屏幕底边的浮动栏（首页的导航栏）用：从被它压着的卡片打开页面、往那里收回时，栏画在那页的上面，
- * 原地淡出、淡入（[PageBarFade]），收回的最后一帧不会突然盖到卡片上。别的时候在原位照常画，没有开销；点击的位置一直不变。
+ * 贴着屏幕底边的浮动栏（首页的导航栏）用：从被它压着的卡片打开页面、往那里收回时，在那页的框里再叠一份栏，
+ * 淡出、淡入（[PageBarFade]），收回的最后一帧不会突然盖到卡片上。栏自己一直在原位照常画，别的时候没有开销。
  *
  * 放在修饰符链的最前面，外边距和手势条的留白也包在里面。一页只能有一条。
  */
@@ -398,13 +399,12 @@ private class PageBarNode : Modifier.Node(), DrawModifierNode, LayoutAwareModifi
     private fun haloRoom(): Float = with(requireDensity()) { ceil(BarHaloRoom.toPx()) }
 
     override fun ContentDrawScope.draw() {
-        val lifted = pageId?.let { transitions?.layers?.underBar(it) } != null
-        if (!lifted) {
+        drawContent()
+        if (pageId?.let { transitions?.layers?.hasUnderBar(it) } != true) {
             release()
-            drawContent()
             return
         }
-        // 录成一张图，每帧只改它的不透明度：阴影是模糊画出来的，不能每帧重画
+        // 叠的那份录成一张图，每帧只改它的不透明度：阴影是模糊画出来的，不能每帧重画
         val target = picture ?: requireGraphicsContext().createGraphicsLayer().also {
             it.compositingStrategy = CompositingStrategy.Offscreen
             picture = it
