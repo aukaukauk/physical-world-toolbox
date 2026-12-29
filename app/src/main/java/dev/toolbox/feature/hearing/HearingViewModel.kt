@@ -18,7 +18,9 @@ import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.stateInScreen
 import kotlin.math.abs
-import kotlin.math.roundToLong
+import kotlin.random.Random
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -44,7 +46,8 @@ sealed interface HearingInterruption {
  *
  * @property plan 这次测试按哪种方式测（开始时定下，测试中不变）。
  * @property ear 正在测哪只耳朵；不在测时为 null。
- * @property search 正在测（或最后测完）的那只耳朵的一问一答。
+ * @property search 正在测（或最后测完）的那只耳朵答的题。
+ * @property leftSearch 分开测时左耳答的题，测完左耳才有。
  * @property testRoute 这次测试开始时声音从哪里出来；还没出声时为 null。
  * @property interruption 上一次为什么中途停了；为 null 不提示。
  */
@@ -53,6 +56,7 @@ data class HearingSession(
     val plan: HearingPlan = HearingPlan.BOTH,
     val ear: Ear? = null,
     val search: HearingSearch? = null,
+    val leftSearch: HearingSearch? = null,
     val left: HearingOutcome? = null,
     val right: HearingOutcome? = null,
     val both: HearingOutcome? = null,
@@ -79,20 +83,20 @@ data class HearingSession(
         )
     }
 
-    /** 回答这一问。这只耳朵测完时记下结果：分开测的左耳测完接着从 8 kHz 测右耳，否则整个测试完成。 */
-    fun answer(heard: Boolean): HearingSession {
+    /** 回答这一题，[correct] 是选对了没有。这只耳朵测完时记下结果：分开测的左耳测完接着从 8 kHz 测右耳，否则整个测试完成。 */
+    fun answer(correct: Boolean): HearingSession {
         val current = search ?: return this
         if (!testing) return this
-        val next = current.answer(heard)
+        val next = current.answer(correct)
         val outcome = next.outcome ?: return copy(search = next)
         return when (ear) {
-            Ear.LEFT -> copy(left = outcome, ear = Ear.RIGHT, search = HearingSearch())
+            Ear.LEFT -> copy(left = outcome, leftSearch = next, ear = Ear.RIGHT, search = HearingSearch())
             Ear.RIGHT -> copy(right = outcome, ear = null, search = next, phase = HearingPhase.DONE)
             Ear.BOTH, null -> copy(both = outcome, ear = null, search = next, phase = HearingPhase.DONE)
         }
     }
 
-    /** 用户点了「结束」、页面退到后台：回到准备，已有的结果清掉，不说原因。 */
+    /** 离开页面、退到后台：回到准备，已有的结果清掉，不说原因。 */
     fun aborted(): HearingSession = if (testing) HearingSession(plan = plan) else this
 
     /** 中途被打断：回到准备，已有的结果清掉，说明原因。 */
@@ -103,13 +107,12 @@ data class HearingSession(
 
     companion object {
         /**
-         * 答完一问之后多久不收下一个回答（也不收「重新测试」），毫秒。生成器换音要先收掉包络、静一段、再升上来，
-         * 这段时间里下一问的音还没放出来；连点、误触的第二下会替没听过的频率作答，或者把右耳第一问答掉。
+         * 答完一题之后多久不收「重新测试」，毫秒：最后一题连点的第二下正好落在它上面，不能把刚出的结果清掉。
+         * 题与题之间不靠它，下一题的第一段出声之前一律不收回答。
          */
-        val ANSWER_GUARD_MS: Long =
-            ((PulseEnvelope.RAMP_SECONDS + HearingToneGenerator.GAP_SECONDS + PulseEnvelope.RAMP_SECONDS) * 1000).roundToLong()
+        const val ANSWER_GUARD_MS = 500L
 
-        /** [lastActionMs] 是上一次作答（或开始测试）的时刻，没有为 null；[nowMs] 和它同一个时钟。 */
+        /** [lastActionMs] 是上一次作答的时刻，没有为 null；[nowMs] 和它同一个时钟。 */
         fun tooSoon(lastActionMs: Long?, nowMs: Long): Boolean =
             lastActionMs != null && nowMs - lastActionMs < ANSWER_GUARD_MS
     }
@@ -117,7 +120,7 @@ data class HearingSession(
     /**
      * 声音输出的状态变了。测试中：第一次出声时记下设备，之后设备一变就中止；被系统停了也中止。
      * 开始时没在出声，测法是按猜出来的设备定的：第一次出声发现其实是扬声器、听筒时，「左右分开」改成双耳同时、
-     * 从头问（页面要把正在放的音换成双耳）。不中止：停下以后又按猜的设备选测法，再开始还是一样。
+     * 从头出题（页面要把正在放的音换成双耳）。不中止：停下以后又按猜的设备选测法，再开始还是一样。
      * 不在测时只记下系统停掉试听的原因。返回新的进度和「要不要把声音停掉」。
      * 页面自己停（[StopReason.REQUESTED]）不算打断。
      */
@@ -143,29 +146,11 @@ data class HearingSession(
     }
 }
 
-/** 主读数区下面那一行说什么。 */
-sealed interface HearingLine {
-    /** 准备：戴好耳机，先试听。 */
-    data object Ready : HearingLine
+/** 左边的按钮：开始、选第一段、重新测试。 */
+enum class HearingPrimary { START, FIRST, RETRY }
 
-    /** 测试中：听得见吗？ */
-    data object Asking : HearingLine
-
-    /** 一个结果都没有超过 8 kHz。 */
-    data object BelowFloor : HearingLine
-
-    /** 分开测的两只耳朵。 */
-    data class Ears(val left: HearingOutcome, val right: HearingOutcome) : HearingLine
-
-    /** 双耳同时。 */
-    data class Both(val outcome: HearingOutcome) : HearingLine
-}
-
-/** 主按钮。 */
-enum class HearingPrimary { START, HEARD, RETRY }
-
-/** 次按钮。 */
-enum class HearingSecondary { PREVIEW, STOP_PREVIEW, NOT_HEARD }
+/** 右边的按钮：试听、选第二段。 */
+enum class HearingSecondary { PREVIEW, STOP_PREVIEW, SECOND }
 
 /**
  * 听力上限的界面状态（纯数据）。
@@ -173,9 +158,9 @@ enum class HearingSecondary { PREVIEW, STOP_PREVIEW, NOT_HEARD }
  * @property plan 用户选的测法；声音不从耳机出来时实际按双耳同时测（[shownPlan]）。
  * @property levelDb 电平（相对满幅），[MIN_LEVEL_DB]..[MAX_LEVEL_DB]。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
- * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property outputActive 正在出声（试听或测试）。
  * @property supported 本机有声音输出。
+ * @property segment 正在放这一题的第几段（0、1），没在放为 null。两段都会依次亮，和声音在哪段无关。
  */
 data class HearingUiState(
     val session: HearingSession = HearingSession(),
@@ -184,11 +169,8 @@ data class HearingUiState(
     val route: OutputRoute = OutputRoute.SPEAKER,
     val outputActive: Boolean = false,
     val supported: Boolean = true,
-    val routeKnown: Boolean = true,
+    val segment: Int? = null,
 ) {
-    /** 页面上写的输出设备；还不知道时为 null。 */
-    val shownRoute: OutputRoute? get() = route.takeIf { routeKnown }
-
     val phase: HearingPhase get() = session.phase
     val testing: Boolean get() = session.testing
     val playing: Boolean get() = outputActive
@@ -220,14 +202,10 @@ data class HearingUiState(
             else -> emptySet()
         }
 
-    /** 测试中不能调音量（前后几问的电平要一样）。 */
-    val canLevelDown: Boolean get() = !testing && levelDb > MIN_LEVEL_DB
-    val canLevelUp: Boolean get() = !testing && levelDb < MAX_LEVEL_DB
-
     val primary: HearingPrimary
         get() = when (phase) {
             HearingPhase.IDLE -> HearingPrimary.START
-            HearingPhase.TESTING -> HearingPrimary.HEARD
+            HearingPhase.TESTING -> HearingPrimary.FIRST
             HearingPhase.DONE -> HearingPrimary.RETRY
         }
 
@@ -235,7 +213,7 @@ data class HearingUiState(
     val secondary: HearingSecondary?
         get() = when (phase) {
             HearingPhase.IDLE -> if (previewing) HearingSecondary.STOP_PREVIEW else HearingSecondary.PREVIEW
-            HearingPhase.TESTING -> HearingSecondary.NOT_HEARD
+            HearingPhase.TESTING -> HearingSecondary.SECOND
             HearingPhase.DONE -> null
         }
 
@@ -251,26 +229,30 @@ data class HearingUiState(
     val best: HearingOutcome.Limit?
         get() = listOfNotNull(session.left, session.right, session.both)
             .filterIsInstance<HearingOutcome.Limit>()
-            .maxByOrNull { it.lowHz }
+            .maxByOrNull { it.hz }
 
-    val line: HearingLine
-        get() {
-            val s = session
-            return when (phase) {
-                HearingPhase.IDLE -> HearingLine.Ready
-                HearingPhase.TESTING -> HearingLine.Asking
-                HearingPhase.DONE -> when {
-                    best == null -> HearingLine.BelowFloor
-                    s.left != null && s.right != null -> HearingLine.Ears(s.left, s.right)
-                    s.both != null -> HearingLine.Both(s.both)
-                    else -> HearingLine.BelowFloor
-                }
-            }
+    /** 主读数和图说的是哪只耳朵：测试中是正在测的，完成时是结果较高的那只（一样高算左耳）；还没测、双耳同时时为 null。 */
+    val shownEar: Ear?
+        get() = when (phase) {
+            HearingPhase.IDLE -> null
+            HearingPhase.TESTING -> session.ear
+            HearingPhase.DONE -> if (session.plan == HearingPlan.BOTH) null else if (best == session.left) Ear.LEFT else Ear.RIGHT
+        }.takeIf { it != Ear.BOTH }
+
+    /** 图里画的那些题，和 [shownEar] 是同一只耳朵。 */
+    val shownSearch: HearingSearch?
+        get() = when {
+            phase == HearingPhase.IDLE -> null
+            phase == HearingPhase.DONE && shownEar == Ear.LEFT -> session.leftSearch
+            else -> session.search
         }
+
+    /** 测完了，但没有一个结果到 8 kHz。 */
+    val belowFloor: Boolean get() = phase == HearingPhase.DONE && best == null
 
     /**
      * 两耳差 [SPREAD_WARN_HZ] 以上：提醒去做正规检查。一耳 8 kHz 都没听到时只知道它低于 [HearingSearch.FLOOR_HZ]，
-     * 另一耳到 FLOOR_HZ + SPREAD_WARN_HZ 才能确定差够了；两耳都没听到不提醒（说明行已经让先查音量和耳机）。
+     * 另一耳到 FLOOR_HZ + SPREAD_WARN_HZ 才能确定差够了；两耳都没听到不提醒（[belowFloor] 那句已经让先查音量和耳机）。
      */
     val spreadWarning: Boolean
         get() {
@@ -278,9 +260,9 @@ data class HearingUiState(
             val l = session.left ?: return false
             val r = session.right ?: return false
             return when {
-                l is HearingOutcome.Limit && r is HearingOutcome.Limit -> abs(l.lowHz - r.lowHz) >= SPREAD_WARN_HZ
-                l is HearingOutcome.Limit -> l.lowHz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
-                r is HearingOutcome.Limit -> r.lowHz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
+                l is HearingOutcome.Limit && r is HearingOutcome.Limit -> abs(l.hz - r.hz) >= SPREAD_WARN_HZ
+                l is HearingOutcome.Limit -> l.hz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
+                r is HearingOutcome.Limit -> r.hz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
                 else -> false
             }
         }
@@ -293,20 +275,20 @@ data class HearingUiState(
 
     companion object {
         const val MIN_LEVEL_DB = AudioLevel.MIN_DB
+
+        /** 不让再高：高频纯音不觉得响也可能伤耳朵。 */
         const val MAX_LEVEL_DB = -12
         const val DEFAULT_LEVEL_DB = -24
         const val SPREAD_WARN_HZ = 2_000
-
-        /** 步进一格，上限压在 [MAX_LEVEL_DB]：高频纯音不觉得响也可能伤耳朵。 */
-        fun stepLevel(db: Int, up: Boolean): Int = AudioLevel.stepDb(db, up).coerceIn(MIN_LEVEL_DB, MAX_LEVEL_DB)
     }
 }
 
 /**
- * 听力上限。一个立体声的 [AudioOutput]，放 [HearingToneGenerator] 的断续纯音；一问一答的进度在 [HearingSession] 里。
+ * 听力上限。一个立体声的 [AudioOutput]，放 [HearingToneGenerator]；答题的进度在 [HearingSession] 里。
  *
- * - 试听和测试用同一路输出：试听中点「开始测试」不重开声音，只把生成器换到 8 kHz（中间静一小段）。
- * - 每答一问只改生成器的频率、耳朵，声音不停；测完一只耳朵接着测另一只，全部测完才停。
+ * - 每题随机把声音放在第一段或第二段（[ask]），页面跟着实际出声的时刻依次亮两个按钮（[follow]），选对没有在这里判。
+ * - 试听和测试用同一路输出：试听中点「开始测试」不重开声音，只把生成器换到第一题。
+ * - 每答一题只换生成器要放的东西，输出不停；测完一只耳朵接着测另一只，全部测完才停。
  * - 测试中声音被系统停了、或者换了输出设备：中止，回到准备，说明原因（[HearingSession.onOutput]）。
  * - 离开页面、退到后台由页面调用 [abort]（`AudioPageEffects`）。
  *
@@ -322,20 +304,25 @@ class HearingViewModel(
     private val session = MutableStateFlow(HearingSession())
     private val plan = MutableStateFlow(options.choice(OptionKey.MODE, HearingPlan.SEPARATE))
     private val levelDb = MutableStateFlow(HearingUiState.DEFAULT_LEVEL_DB)
+    private val segment = MutableStateFlow<Int?>(null)
 
-    /** 这一次播放的生成器；只在主线程上读写。 */
+    /** 这一次播放的生成器、跟着这一题亮按钮的协程；只在主线程上读写。 */
     private var generator: HearingToneGenerator? = null
+    private var followJob: Job? = null
 
-    /** 上一次作答或开始测试的时刻（[SystemClock.elapsedRealtime]），用来挡连点；只在主线程上读写。 */
+    /** 这一题的声音在第几段；第一段还没出声、不收回答时为 null。只在主线程上读写。 */
+    private var toneSegment: Int? = null
+
+    /** 上一次作答的时刻（[SystemClock.elapsedRealtime]）；只在主线程上读写。 */
     private var lastActionMs: Long? = null
 
     val state: StateFlow<HearingUiState> = combine(
-        session,
+        combine(session, segment, ::Pair),
         plan,
         levelDb,
         output.state,
         observeOutputRoute(context),
-    ) { s, p, db, out, predicted ->
+    ) { (s, playingSegment), p, db, out, predicted ->
         HearingUiState(
             session = s,
             plan = p,
@@ -343,8 +330,9 @@ class HearingViewModel(
             route = (out as? AudioOutputState.Playing)?.route ?: predicted,
             outputActive = out.active,
             supported = hasSpeaker,
+            segment = playingSegment,
         )
-    }.stateInScreen(viewModelScope, HearingUiState(plan = plan.value, supported = hasSpeaker, routeKnown = false))
+    }.stateInScreen(viewModelScope, HearingUiState(plan = plan.value, supported = hasSpeaker))
 
     init {
         // 输出状态不管页面订没订阅都要盯：测试中被打断、换了设备都得马上停
@@ -353,12 +341,11 @@ class HearingViewModel(
                 val before = session.value
                 val (next, stop) = before.onOutput(out)
                 session.value = next
-                val hz = next.probeHz
-                val ear = next.ear
+                if (before.testing && !next.testing) unfollow()
                 when {
                     stop -> output.stop()
-                    // 刚发现是扬声器、改成了双耳同时：正在放的左耳音换成双耳
-                    next.testing && hz != null && ear != null && (hz != before.probeHz || ear != before.ear) -> play(hz, ear)
+                    // 刚发现是扬声器、改成了双耳同时：从头出题
+                    next.testing && next.ear != before.ear -> ask(next)
                 }
             }
         }
@@ -367,28 +354,26 @@ class HearingViewModel(
     /** 开始测试（完成后「重新测试」也走这里）。声音不从耳机出来时按双耳同时测。 */
     fun start() {
         if (!hasSpeaker || session.value.testing) return
-        val now = SystemClock.elapsedRealtime()
-        // 最后一问连点的第二下落在「重新测试」上，不能把刚出的结果清掉
-        if (HearingSession.tooSoon(lastActionMs, now)) return
-        lastActionMs = now
-        val ui = state.value
-        val out = output.state.value
-        val next = session.value.start(ui.shownPlan, (out as? AudioOutputState.Playing)?.route)
+        if (HearingSession.tooSoon(lastActionMs, SystemClock.elapsedRealtime())) return
+        val next = session.value.start(state.value.shownPlan, (output.state.value as? AudioOutputState.Playing)?.route)
         session.value = next
-        play(next.probeHz ?: return, next.ear ?: Ear.BOTH)
+        ask(next)
     }
 
-    /** 回答一问：还没测完就换到下一个频率（或下一只耳朵），测完就停。 */
-    fun answer(heard: Boolean) {
-        if (!session.value.testing) return
-        val now = SystemClock.elapsedRealtime()
-        if (HearingSession.tooSoon(lastActionMs, now)) return
-        lastActionMs = now
-        val next = session.value.answer(heard)
+    /** 选了第 [chosen] 段有声音：还没测完就出下一题（或换另一只耳朵），测完就停。这一题还没出声时不收。 */
+    fun answer(chosen: Int) {
+        val before = session.value
+        val tone = toneSegment ?: return
+        if (!before.testing) return
+        lastActionMs = SystemClock.elapsedRealtime()
+        val next = before.answer(correct = chosen == tone)
         session.value = next
-        val hz = next.probeHz
-        val ear = next.ear
-        if (next.testing && hz != null && ear != null) play(hz, ear) else output.stop()
+        if (next.testing) {
+            ask(next, if (next.ear == before.ear) HearingCue.LEAD_SECONDS else HearingCue.EAR_LEAD_SECONDS)
+        } else {
+            unfollow()
+            output.stop()
+        }
     }
 
     /** 试听 1 kHz（双耳）/ 停止试听。 */
@@ -398,12 +383,13 @@ class HearingViewModel(
             output.stop()
         } else {
             session.value = session.value.clearNote()
-            play(HearingToneGenerator.PREVIEW_HZ.toInt(), Ear.BOTH)
+            play(HearingCue.preview())
         }
     }
 
-    /** 「结束」、离开页面、退到后台：停声；测试中的进度清掉。 */
+    /** 离开页面、退到后台：停声；测试中的进度清掉。 */
     fun abort() {
+        unfollow()
         session.value = session.value.aborted()
         output.stop()
     }
@@ -414,29 +400,73 @@ class HearingViewModel(
         options.put(OptionKey.MODE, next)
     }
 
-    fun stepLevel(up: Boolean) = enterLevel(HearingUiState.stepLevel(levelDb.value, up))
-
-    /** 直接输入的电平，夹到本页的范围里。测试中不能改。 */
-    fun enterLevel(level: Int) {
+    /** 音量，夹到本页的范围里。测试中不能改：前后几题要一样响。 */
+    fun setLevel(level: Int) {
         if (session.value.testing) return
         val db = level.coerceIn(HearingUiState.MIN_LEVEL_DB, HearingUiState.MAX_LEVEL_DB)
         levelDb.value = db
         output.gain = AudioLevel.dbToGain(db.toDouble())
     }
 
-    /** 正在出声时只改生成器（下一个缓冲生效）；没在出声时用一个新的生成器开始。 */
-    private fun play(hz: Int, ear: Ear) {
+    /** 放 [s] 现在这一题，声音随机在其中一段。 */
+    private fun ask(s: HearingSession, leadSeconds: Double = HearingCue.LEAD_SECONDS) {
+        val hz = s.probeHz ?: return
+        val cue = HearingCue(hz.toDouble(), s.ear ?: Ear.BOTH, Random.nextInt(2), leadSeconds)
+        follow(cue, play(cue))
+    }
+
+    /** 正在出声时只换生成器要放的东西；没在出声时用一个新的生成器开始。 */
+    private fun play(cue: HearingCue): HearingToneGenerator {
         val current = generator
         if (current != null && output.state.value.active) {
-            current.ear = ear
-            current.frequency = hz.toDouble()
-            return
+            current.cue = cue
+            return current
         }
-        val fresh = HearingToneGenerator(output.sampleRate, hz.toDouble(), ear)
+        val fresh = HearingToneGenerator(output.sampleRate, cue)
         generator = fresh
         output.gain = AudioLevel.dbToGain(levelDb.value.toDouble())
         output.start(fresh)
+        return fresh
+    }
+
+    /** 按这一题实际从扬声器、耳机出来的时刻，两段依次亮对应的按钮；第一段开始后才收回答。 */
+    private fun follow(cue: HearingCue, from: HearingToneGenerator) {
+        unfollow()
+        followJob = viewModelScope.launch {
+            while (from.startedCue !== cue) delay(FOLLOW_POLL_MILLIS)
+            // 刚开始出声时系统还说不出播放时刻，等一会儿；一直说不出就按生成的时刻算，按钮不能一直不亮
+            val renderedNanos = System.nanoTime()
+            var start = output.frameToNanos(from.startedFrame)
+            while (start == null && System.nanoTime() - renderedNanos < TIMING_WAIT_NANOS) {
+                delay(FOLLOW_POLL_MILLIS)
+                start = output.frameToNanos(from.startedFrame)
+            }
+            val base = start ?: renderedNanos
+            for (i in 0..1) {
+                delayUntil(base, cue.segmentStart(i))
+                toneSegment = cue.toneSegment
+                segment.value = i
+                delayUntil(base, cue.segmentEnd(i))
+                segment.value = null
+            }
+        }
+    }
+
+    private suspend fun delayUntil(startNanos: Long, seconds: Double) {
+        delay((startNanos + (seconds * 1e9).toLong() - System.nanoTime()) / 1_000_000L)
+    }
+
+    private fun unfollow() {
+        followJob?.cancel()
+        followJob = null
+        toneSegment = null
+        segment.value = null
     }
 
     override fun onCleared() = output.release()
+
+    private companion object {
+        const val FOLLOW_POLL_MILLIS = 10L
+        const val TIMING_WAIT_NANOS = 400_000_000L
+    }
 }

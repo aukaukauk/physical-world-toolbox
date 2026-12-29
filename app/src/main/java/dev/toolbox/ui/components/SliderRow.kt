@@ -1,5 +1,6 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,11 +27,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -46,6 +49,7 @@ import kotlin.math.roundToInt
  *
  * @param value 现在的值，在 [range] 里。
  * @param text 右边写的数字，[unit] 是它的单位。
+ * @param enabled 为 false 时变淡，拖不动（比如测试中不能改音量）。
  */
 @Composable
 fun SliderRow(
@@ -56,6 +60,7 @@ fun SliderRow(
     unit: String,
     onValue: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -65,6 +70,7 @@ fun SliderRow(
     val inset = with(LocalDensity.current) { ThumbRadius.toPx() }
     val stroke = remember(ring) { Stroke(ring) }
     val track = colors.ink.copy(alpha = 0.10f)
+    val strength = animateFloatAsState(if (enabled) 1f else DISABLED_ALPHA, ToolboxTheme.motion.stateChange(), label = "slider-enabled")
     var width by remember { mutableIntStateOf(0) }
     var finger by remember { mutableFloatStateOf(0f) }
 
@@ -80,6 +86,7 @@ fun SliderRow(
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
+            .graphicsLayer { alpha = strength.value }
             .clearAndSetSemantics {
                 contentDescription = label
                 stateDescription = "$text $unit".trim()
@@ -88,9 +95,13 @@ fun SliderRow(
                     range.first.toFloat()..range.last.toFloat(),
                     steps = (range.last - range.first - 1).coerceAtLeast(0),
                 )
-                setProgress { target ->
-                    report(target.roundToInt().coerceIn(range))
-                    true
+                if (enabled) {
+                    setProgress { target ->
+                        report(target.roundToInt().coerceIn(range))
+                        true
+                    }
+                } else {
+                    disabled()
                 }
             },
         verticalAlignment = Alignment.CenterVertically,
@@ -101,13 +112,14 @@ fun SliderRow(
                 .padding(horizontal = 16.dp)
                 .weight(1f)
                 .height(RowHeight)
-                .pointerInput(range) { detectTapGestures { reportAt(it.x) } }
+                .pointerInput(range, enabled) { if (enabled) detectTapGestures { reportAt(it.x) } }
                 .draggable(
                     state = rememberDraggableState { delta ->
                         finger += delta
                         reportAt(finger)
                     },
                     orientation = Orientation.Horizontal,
+                    enabled = enabled,
                     onDragStarted = {
                         finger = it.x
                         reportAt(it.x)
@@ -132,6 +144,7 @@ fun SliderRow(
     }
 }
 
+private const val DISABLED_ALPHA = 0.4f
 private val RowHeight = 48.dp
 private val TrackHeight = 8.dp
 private val ThumbRadius = 12.dp
