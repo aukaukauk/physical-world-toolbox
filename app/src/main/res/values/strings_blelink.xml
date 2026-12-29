@@ -35,7 +35,7 @@
     <string name="blelink_unknown">特征 %1$s</string>
     <string name="blelink_custom">自定义 %1$s</string>
     <string name="blelink_row_action">查看</string>
-    <string name="blelink_no_value">没有读数</string>
+    <string name="blelink_no_value">暂无读数</string>
     <string name="blelink_panel_description">%1$s：%2$s</string>
     <string name="blelink_value">值</string>
     <string name="blelink_uuid">UUID</string>
@@ -58,7 +58,7 @@
     <string name="blelink_phy_2m">2M</string>
     <string name="blelink_phy_coded">长距离</string>
     <string name="blelink_bond">配对</string>
-    <string name="blelink_bond_none">没有配对</string>
+    <string name="blelink_bond_none">未配对</string>
     <string name="blelink_bond_pairing">正在配对</string>
     <string name="blelink_bond_paired">已配对</string>
     <string name="blelink_log">日志</string>

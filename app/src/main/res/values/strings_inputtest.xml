@@ -10,7 +10,7 @@
     <string name="inputtest_info_failure">左右摇杆、扳机对应哪个轴按安卓的常见约定推测，手柄切到别的模式（Switch、PC 模式）后会变，对不上时看「全部轴」。有的手柄的震动、电量系统不支持。薄膜键盘有些组合只认 2 到 3 个键，走标准 USB 键盘协议的最多 6 个普通键加修饰键。</string>
 
     <!-- 读数区 -->
-    <string name="inputtest_waiting_title">连上手柄或键盘</string>
+    <string name="inputtest_waiting_title">连接手柄或键盘</string>
     <string name="inputtest_waiting_text">连接后按任意键</string>
     <string name="inputtest_open_bluetooth">打开蓝牙设置</string>
     <string name="inputtest_device_unnamed">未命名设备</string>
@@ -53,7 +53,7 @@
 
     <!-- 摇杆漂移 -->
     <string name="inputtest_rest_title">摇杆漂移</string>
-    <string name="inputtest_rest_hint">松开两个摇杆，点击「测摇杆漂移」，约 2\u00A0秒</string>
+    <string name="inputtest_rest_hint">松开两个摇杆，点击「测量摇杆漂移」，约 2\u00A0秒</string>
     <string name="inputtest_rest_measuring">正在测量，请松开摇杆</string>
     <string name="inputtest_rest_row">%1$s　(%2$s, %3$s)　偏移 %4$s</string>
     <string name="inputtest_rest_no_data">未收到%1$s数据，请先推动摇\u2060杆</string>
@@ -61,7 +61,7 @@
     <string name="inputtest_rest_outside">偏移超出死区（%1$s）</string>
     <string name="inputtest_rest_no_deadzone">偏移超过约 0.1 时，死区较小的游戏可能出现漂\u2060移</string>
     <string name="inputtest_rest_moved">测量时摇杆被推动，请松开后重\u2060测</string>
-    <string name="inputtest_rest_start">测摇杆漂移</string>
+    <string name="inputtest_rest_start">测量摇杆漂移</string>
     <string name="inputtest_rest_running">正在测量\u00A0· 请松开摇杆</string>
     <string name="inputtest_vibrate">震动</string>
 
@@ -74,7 +74,7 @@
     <string name="inputtest_trigger_rest">松开后停在 %1$s</string>
     <string name="inputtest_trigger_guessed">此手柄未标明扳机轴，扳机对应关系为推\u2060测</string>
     <string name="inputtest_dpad">方向键</string>
-    <string name="inputtest_dpad_none">没有按</string>
+    <string name="inputtest_dpad_none">未按下</string>
     <string name="inputtest_dpad_up">↑</string>
     <string name="inputtest_dpad_down">↓</string>
     <string name="inputtest_dpad_left">←</string>
@@ -96,12 +96,12 @@
     <string name="inputtest_axes_empty">此设备未报告摇杆轴</string>
 
     <!-- 键盘 -->
-    <string name="inputtest_keys_title">按过的键</string>
+    <string name="inputtest_keys_title">已测按键</string>
     <string name="inputtest_keys_empty">按任意键</string>
     <string name="inputtest_pressed_now">同时按下</string>
-    <string name="inputtest_pressed_most">最多同时</string>
+    <string name="inputtest_pressed_most">最大同按数</string>
     <string name="inputtest_recent_title">最近按键</string>
-    <string name="inputtest_log_title">最近的事件</string>
+    <string name="inputtest_log_title">最近事件</string>
     <string name="inputtest_log_down">↓ %1$s　键码 %2$d · 扫描码 %3$d</string>
     <string name="inputtest_log_up">↑ %1$s　键码 %2$d · 扫描码 %3$d</string>
     <string name="inputtest_clear_keys">清除按键记录</string>

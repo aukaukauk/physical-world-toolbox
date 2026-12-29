@@ -97,7 +97,7 @@ class InputTestViewModel(
         markDirty()
     }
 
-    /** 「测摇杆漂移」：没在测就开始，正在测就作废。 */
+    /** 「测量摇杆漂移」：没在测就开始，正在测就作废。 */
     fun toggleRest() {
         if (session.restMeasuring) {
             session.cancelRest()

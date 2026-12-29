@@ -17,7 +17,7 @@
     <string name="recording_saved_row_limit">达到每条 2000 万行的上限，已自动停止</string>
     <string name="recording_saved_size_limit">文件达到 200 MB 的上限，已自动停止</string>
     <string name="recording_saved_buffer_limit">写盘跟不上读数，已自动停止，已经收下的数据都保存了</string>
-    <string name="recording_failed_start">没能开始录制：建不了文件，存储空间可能已满</string>
+    <string name="recording_failed_start">录制启动失败：无法创建文件，存储空间可能已满</string>
     <string name="recording_failed_write">写入出错，录制已停止。已经写下的部分保留在记录里</string>
     <!-- 后台录制的通知 -->
     <string name="recording_channel">录制</string>
@@ -31,9 +31,9 @@
     <!-- 「12 条记录 · 占用 3.4 MB」 -->
     <string name="records_summary">%1$d 条记录 · 占用 %2$s</string>
     <string name="records_loading">正在读取记录…</string>
-    <string name="records_empty_title">还没有记录</string>
+    <string name="records_empty_title">暂无记录</string>
     <string name="records_empty_message">在工具页、数据源页点击「录制」，或从这里新建。锁屏后继续录\u2060制。</string>
-    <string name="records_load_failed">读不了记录目录。</string>
+    <string name="records_load_failed">无法读取记录目录。</string>
     <!-- 一行的第二行：「今天 14:20 · 125 KB」 -->
     <string name="records_row_subtitle">%1$s\u00A0· %2$s</string>
     <string name="records_new">新录制</string>
@@ -57,41 +57,41 @@
     <string name="records_open_description">打开记录 %1$s</string>
 
     <!-- 新录制 -->
-    <string name="records_interval">多久记一次</string>
+    <string name="records_interval">录制频率</string>
     <string name="records_every_reading">全部</string>
     <string name="records_every_1s">1\u00A0秒</string>
     <string name="records_every_10s">10\u00A0秒</string>
     <string name="records_every_1min">1\u00A0分钟</string>
-    <string name="records_length">录多久</string>
+    <string name="records_length">录制时长</string>
     <string name="records_for_ever">不限</string>
     <string name="records_for_10min">10\u00A0分钟</string>
     <string name="records_for_1h">1\u00A0小时</string>
     <string name="records_for_8h">8\u00A0小时</string>
-    <string name="records_microphone_rationale">录声音的大小要用麦克风，只记电平，不保存声\u2060音。</string>
+    <string name="records_microphone_rationale">需要麦克风权限，用于记录声级。只记录电平，不保存声\u2060音。</string>
 
     <!-- 记录详情页 -->
     <string name="records_detail_title">记录</string>
     <string name="records_back">返回</string>
-    <string name="records_rename">改名</string>
+    <string name="records_rename">重命名</string>
     <string name="records_rename_save">保存</string>
     <string name="records_rename_cancel">取消</string>
     <string name="records_rename_field">记录名称</string>
-    <string name="records_rename_failed">改名失败</string>
+    <string name="records_rename_failed">重命名失败</string>
     <string name="records_end_row_limit">达到每条 2000 万行的上限，自动停止</string>
     <string name="records_end_size_limit">文件达到 200 MB 的上限，自动停止</string>
     <string name="records_end_buffer_limit">写盘跟不上读数，自动停止；已经收下的数据都在文件里</string>
     <string name="records_end_interrupted">没有正常结束（app 被关闭或崩溃）。已经写下的完整行都在，可以查看和导出</string>
     <string name="records_end_write_error">写入出错停下。已经写下的完整行都在，可以查看和导出</string>
     <string name="records_end_attachment_limit">附件达到 200 MB 的上限，自动停止；已经写下的完整历元都在附件里</string>
-    <string name="records_recording_note">录完就能看曲\u2060线</string>
+    <string name="records_recording_note">录制结束后显示曲\u2060线</string>
 
     <!-- X / Y / Z 画在一起 -->
     <string name="records_chart_all">全部</string>
     <!-- 横屏大图放大以后回到整段 -->
-    <string name="records_chart_whole">看整段</string>
+    <string name="records_chart_whole">显示全程</string>
     <string name="records_chart_loading">正在读取…</string>
-    <string name="records_chart_empty">没有读数</string>
-    <string name="records_chart_failed">读不了这个文件</string>
+    <string name="records_chart_empty">暂无读数</string>
+    <string name="records_chart_failed">无法读取此文件</string>
     <string name="records_chart_description">%1$s 的整段曲线，纵轴 %2$s 到 %3$s</string>
 
     <!-- 附件卡（例如 GNSS 页的 RINEX 观测文件）。不叫 _title，理由同下面的删除确认 -->
@@ -99,7 +99,7 @@
     <!-- 「.obs · 356 KB」 -->
     <string name="records_attachment_meta">.%1$s · %2$s</string>
     <string name="records_attachment_rinex_note">和 CSV 同时录下的 RINEX 3.05 混合观测文件：每个历元的伪距、载波相位、多普勒和信号强度，RTKLIB 等后处理软件可以直接打开。文件里不写坐标，但能解算出录制地点，分享前请留意。</string>
-    <string name="records_attachment_generic_note">和 CSV 同时录下的附件。</string>
+    <string name="records_attachment_generic_note">与 CSV 同步录制的附件。</string>
     <!-- 「…分享前请留意。CSV 本身 12 KB。」 -->
     <string name="records_attachment_with_csv">%1$sCSV 本身 %2$s。</string>
     <string name="records_attachment_share">分享附件</string>
@@ -115,13 +115,13 @@
     <string name="records_open_tool">打开%1$s</string>
     <!-- 名称以拉丁字母、数字开头时：「打开 G 值仪表」「打开 Wi-Fi」 -->
     <string name="records_open_tool_spaced">打开 %1$s</string>
-    <string name="records_delete">删除这条记录</string>
+    <string name="records_delete">删除记录</string>
     <!-- 不叫 _title：以 _title 结尾的字符串都会进搜索的读音检查（CatalogSearchTest），这句不需要被搜到 -->
-    <string name="records_delete_confirm_question">删除这条记录？</string>
+    <string name="records_delete_confirm_question">删除此记录？</string>
     <string name="records_delete_confirm">删除</string>
     <string name="records_delete_cancel">取消</string>
     <string name="records_delete_failed">删除失败</string>
 
-    <string name="records_missing_title">找不到这条记录</string>
-    <string name="records_missing_message">它可能已经被删除了。</string>
+    <string name="records_missing_title">未找到此记录</string>
+    <string name="records_missing_message">记录可能已被删除。</string>
 </resources>

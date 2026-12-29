@@ -6,8 +6,8 @@
     <string name="audiocheck_close_info">关闭说明卡</string>
     <string name="audiocheck_rationale">需要麦克风权限，用于录制扬声器声音并测量频响。仅作分析，不保存录音；下方麦克风信息无需此权\u2060限。</string>
 
-    <string name="audiocheck_start">测频响</string>
-    <string name="audiocheck_restart">重新测</string>
+    <string name="audiocheck_start">测量频响</string>
+    <string name="audiocheck_restart">重新测量</string>
     <string name="audiocheck_stop">停止</string>
 
     <string name="audiocheck_clipped">录音过载，请调低音量后重\u2060测。</string>
@@ -16,7 +16,7 @@
     <string name="audiocheck_unit_khz">kHz</string>
     <string name="audiocheck_hero_description">可用上限 %1$s\u00A0kHz</string>
     <string name="audiocheck_hero_description_missing">可用上限：还没有读数</string>
-    <string name="audiocheck_not_measured">还没测过</string>
+    <string name="audiocheck_not_measured">尚未测量</string>
     <string name="audiocheck_ungated">未能分离失真与环境声，高频读数可能偏高。请在安静环境重\u2060测。</string>
     <string name="audiocheck_not_heard">未录到扫频。请将媒体音量调至一半以上，在安静环境重\u2060测。</string>
     <string name="audiocheck_volume_zero">媒体音量为 0，请调高后重\u2060测。</string>
@@ -37,7 +37,7 @@
     <string name="audiocheck_grade_ok">支持</string>
     <string name="audiocheck_grade_weak">偏弱</string>
     <string name="audiocheck_grade_none">不支持</string>
-    <string name="audiocheck_grade_unknown">测不到</string>
+    <string name="audiocheck_grade_unknown">未测得</string>
 
     <string name="audiocheck_warn_external">当前由%1$s输出，无法测量频响，请先断\u2060开。</string>
 
@@ -49,7 +49,7 @@
     <string name="audiocheck_key_output_buffer">输出缓冲</string>
     <string name="audiocheck_key_low_latency">低延迟</string>
     <string name="audiocheck_key_pro_audio">专业音频</string>
-    <string name="audiocheck_key_record_source">录音实际用的音源</string>
+    <string name="audiocheck_key_record_source">实际录音音源</string>
     <string name="audiocheck_value_supported">支持</string>
     <string name="audiocheck_value_unsupported">不支持</string>
     <string name="audiocheck_value_yes">有</string>
@@ -97,7 +97,7 @@
     <string name="audiocheck_mic_stream_error">录音中断。</string>
     <string name="audiocheck_mic_retry">重试</string>
 
-    <string name="audiocheck_usage">点「测频响」，先静一会儿听环境声，再放约 4 秒从低到高的扫频（有点刺耳）、同时录回来，大约 6 秒出结果。高频和近超声按比 1–4\u00A0kHz 的中频低多少分档。</string>
+    <string name="audiocheck_usage">点「测量频响」，先静一会儿听环境声，再放约 4 秒从低到高的扫频（有点刺耳）、同时录回来，大约 6 秒出结果。高频和近超声按比 1–4\u00A0kHz 的中频低多少分档。</string>
     <string name="audiocheck_limit">曲线是扬声器、机身、房间和麦克风合在一起的响应，分不出是哪一个的问题，也不是校准过的测量。录音用的是系统默认的那颗麦克风，不一定离扬声器最近。把手机平放在桌上、离墙远一点、保持安静，结果更稳定。</string>
 
     <string name="audiocheck_info_measures">这台手机有几颗麦克风、系统和厂商怎么描述它们，以及扬声器放出的声音被麦克风录回来时各个频率的相对强弱。</string>

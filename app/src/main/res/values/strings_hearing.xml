@@ -24,10 +24,10 @@
     <string name="hearing_below_floor">&lt;&#160;8.0&#160;kHz</string>
     <string name="hearing_asked_count">%1$d&#160;次</string>
 
-    <string name="hearing_plan_title">怎么测</string>
+    <string name="hearing_plan_title">测试方法</string>
     <string-array name="hearing_plans">
         <item>左右分开</item>
-        <item>双耳一起</item>
+        <item>双耳同时</item>
     </string-array>
 
     <string name="hearing_level_title">音量</string>
@@ -37,13 +37,13 @@
     <string name="hearing_card_left">左耳</string>
     <string name="hearing_card_right">右耳</string>
     <string name="hearing_card_both">双耳</string>
-    <string name="hearing_card_asked">试了几次</string>
+    <string name="hearing_card_asked">测试次数</string>
     <string name="hearing_card_output">输出</string>
 
     <string name="hearing_start">开始测试</string>
     <string name="hearing_heard">听得见</string>
     <string name="hearing_not_heard">听不见</string>
-    <string name="hearing_retry">再测一次</string>
+    <string name="hearing_retry">重新测试</string>
     <string name="hearing_preview">试听 1&#160;kHz</string>
     <string name="hearing_stop_preview">停止试听</string>
 

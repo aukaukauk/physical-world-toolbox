@@ -19,14 +19,14 @@
     <string name="blefinder_open_settings">打开蓝牙设置</string>
 
     <!-- 选设备 -->
-    <string name="blefinder_pick_title">选一台设备</string>
+    <string name="blefinder_pick_title">选择设备</string>
     <string name="blefinder_scan_stop">停止扫描</string>
     <string name="blefinder_scan_start">继续扫描</string>
     <string name="blefinder_pick_waiting">系统限制扫描频率，稍后自动开\u2060始。</string>
     <string name="blefinder_pick_failed">扫描启动失败，稍后自动重\u2060试。</string>
     <string name="blefinder_pick_failed_code">扫描启动失败（错误码 %1$d），稍后自动重\u2060试。</string>
     <string name="blefinder_pick_footer_capped">仅列出信号最强的 %1$d\u00A0台</string>
-    <string name="blefinder_pick_row_action">找这台设备</string>
+    <string name="blefinder_pick_row_action">寻找此设备</string>
     <string name="blefinder_pick_row_description">%1$s，%2$s\u00A0dBm</string>
     <string name="blefinder_unnamed">未命名</string>
     <string name="blefinder_address_tail">…%1$s</string>
@@ -34,29 +34,29 @@
     <!-- 寻找 -->
     <string name="blefinder_reading_description">信号 %1$s\u00A0dBm</string>
     <string name="blefinder_reading_missing_description">现在收不到这台设备的信号</string>
-    <string name="blefinder_silent">收不到</string>
-    <string name="blefinder_change">换一台</string>
+    <string name="blefinder_silent">无信号</string>
+    <string name="blefinder_change">更换设备</string>
     <string name="blefinder_trend">趋势</string>
     <string name="blefinder_trend_near">距离很近</string>
     <string name="blefinder_trend_warmer">正在靠近</string>
     <string name="blefinder_trend_colder">正在远离</string>
     <string name="blefinder_trend_steady">变化不大</string>
     <string name="blefinder_trend_settling">保持不动</string>
-    <string name="blefinder_best">这次最强</string>
+    <string name="blefinder_best">本次最强</string>
     <string name="blefinder_mode_title">提示方式</string>
     <string-array name="blefinder_modes">
         <item>声音和振动</item>
         <item>只振动</item>
         <item>只声音</item>
     </string-array>
-    <string name="blefinder_lost">设备可能已关机、连接其他设备或更换地址，可点击「换一台」重新选\u2060择。</string>
+    <string name="blefinder_lost">设备可能已关机、连接其他设备或更换地址，可点击「更换设备」重新选\u2060择。</string>
     <string name="blefinder_candidate">附近有一台特征相同的设备：%1$s（…%2$s，%3$s dBm）。</string>
     <string name="blefinder_candidate_button">可能已更换地址，改为寻找这\u2060台</string>
     <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看亮了几圈：发射功率小的设备贴着，圈也亮不满。信号本身会上下跳 5–10\u00A0dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
-    <string name="blefinder_note_usage">选设备时把要找的东西先放在手边认一下：靠近它时信号最强的那一行就是。开始找以后慢慢走，每走几步停一下等提示跟上（信号每秒才更新一次）；「趋势」写「先别动」时站着等几秒。设备隔一段时间会换地址，换了以后这里收不到了，点「换一台」重新选。声音从手机当前的输出设备出来，连着蓝牙耳机时会从耳机里响。</string>
+    <string name="blefinder_note_usage">选设备时把要找的东西先放在手边认一下：靠近它时信号最强的那一行就是。开始找以后慢慢走，每走几步停一下等提示跟上（信号每秒才更新一次）；「趋势」写「先别动」时站着等几秒。设备隔一段时间会换地址，换了以后这里收不到了，点「更换设备」重新选。声音从手机当前的输出设备出来，连着蓝牙耳机时会从耳机里响。</string>
     <string name="blefinder_pause">暂停提示</string>
     <string name="blefinder_resume">继续提示</string>
-    <string name="blefinder_back_to_pick">返回选设备</string>
+    <string name="blefinder_back_to_pick">返回设备选择</string>
 
     <!-- 蓝牙扫描页详情里的入口 -->
     <string name="blefinder_entry_button">寻找设备</string>

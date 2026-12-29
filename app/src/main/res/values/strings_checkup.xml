@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 硬件体检：首次启动的流程和设备本体里的工具页共用 -->
-    <string name="checkup_intro_heading">先给这台手机做个体检</string>
-    <string name="checkup_intro_body">看看本机有哪些传感器和无线硬件，据此决定显示哪些工具。只读系统信息，不需要任何权\u2060限。</string>
+    <string name="checkup_intro_heading">本机硬件体检</string>
+    <string name="checkup_intro_body">检测本机的传感器和无线硬件，据此决定显示哪些工具。只读取系统信息，无需任何权\u2060限。</string>
     <string name="checkup_start">开始体检</string>
     <string name="checkup_checking_heading">体检中</string>
     <string name="checkup_checking_wait">正在检查</string>

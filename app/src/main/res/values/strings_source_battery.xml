@@ -3,7 +3,7 @@
     <!-- 电池数据源页 -->
     <string name="source_battery_note">电流由系统上报，各厂商的单位和正负号不统一。这里按数值大小判断是微安还是毫安，按充电状态定正负：放电为负、充电为正，个别机型可能仍不准。功率是电压乘电流算出来的。</string>
     <string name="source_battery_absent">本机没有报告电池。</string>
-    <string name="source_battery_current_unsupported_title">读不到电流</string>
+    <string name="source_battery_current_unsupported_title">无法读取电流</string>
     <string name="source_battery_current_unsupported">本机不上报电池电流。电压、温度、电量照常显示。</string>
 
     <!-- 键值格 -->

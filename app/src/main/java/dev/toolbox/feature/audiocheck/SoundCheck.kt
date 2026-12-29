@@ -109,7 +109,7 @@ fun rememberSoundCheck(nav: AppNavigator, shown: Boolean): SoundCheckUi {
     val measure by vm.measure.collectAsStateWithLifecycle()
     val state = settled.copy(measure = measure)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
-    // 点过「测频响」而且没有权限时才出权限提示；进页面不出（硬件信息不需要权限）
+    // 点过「测量频响」而且没有权限时才出权限提示；进页面不出（硬件信息不需要权限）
     var asked by rememberSaveable { mutableStateOf(false) }
     AudioPageEffects(playing = state.measuring, onStop = vm::stop)
     // 测量时靠麦克风录扫频：马达那一下会混进录音，测量期间整个界面不出触感

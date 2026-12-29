@@ -59,7 +59,7 @@
     <string name="rtt_row_rssi">%1$s\u00A0dBm</string>
     <string name="rtt_row_az">11az</string>
     <string name="rtt_row_unsupported">不支持</string>
-    <string name="rtt_row_failed">没测到</string>
+    <string name="rtt_row_failed">未测得</string>
     <string name="rtt_row_gone">不在范围</string>
     <string name="rtt_row_focused">主读数</string>
     <string name="rtt_row_description">%1$s，%2$s，%3$s</string>

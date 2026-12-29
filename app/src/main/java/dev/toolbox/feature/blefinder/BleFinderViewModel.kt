@@ -100,7 +100,7 @@ class BleFinderViewModel(
     /** 选设备时停止、重新开始扫描。 */
     fun toggleScanning() = controls.update { it.copy(scanning = !it.scanning) }
 
-    /** 回到选设备（「换一台」，目标是本页选的时候还有返回键）。 */
+    /** 回到选设备（「更换设备」，目标是本页选的时候还有返回键）。 */
     fun backToPick() = controls.update { it.backToPick() }
 
     /** 改找「可能是它换了地址」的那一台。 */

@@ -80,7 +80,7 @@ data class DualFreqUiState(
     /** 芯片说不提供原始观测量，而且一个历元都没收到过。 */
     val rawUnsupported: Boolean get() = rawStatus == GnssRawStatus.NOT_SUPPORTED && !everRunning
 
-    /** 「开始测位移」能不能点。 */
+    /** 「开始测量位移」能不能点。 */
     val canStartShift: Boolean
         get() = receiving && !rawUnsupported && !noPhase && !shift.running &&
             shift.continuous >= PhaseShift.MIN_SATELLITES

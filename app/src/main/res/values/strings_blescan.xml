@@ -69,9 +69,9 @@
     <string name="blescan_seg_device_class">设备类别</string>
     <string name="blescan_seg_device_id">设备编号</string>
     <string name="blescan_seg_connection_interval">连接间隔</string>
-    <string name="blescan_seg_wanted_services">想找的服务</string>
+    <string name="blescan_seg_wanted_services">请求的服务</string>
     <string name="blescan_seg_service_data">服务数据</string>
-    <string name="blescan_seg_target_address">指定的对方</string>
+    <string name="blescan_seg_target_address">目标地址</string>
     <string name="blescan_seg_appearance">设备种类</string>
     <string name="blescan_seg_advertising_interval">广播间隔</string>
     <string name="blescan_seg_device_address">设备地址</string>
@@ -84,9 +84,9 @@
     <string name="blescan_seg_broadcast_name">广播名</string>
     <string name="blescan_seg_encrypted">加密数据</string>
     <string name="blescan_seg_manufacturer">厂商数据</string>
-    <string name="blescan_seg_broken">残缺的一段</string>
+    <string name="blescan_seg_broken">不完整数据</string>
     <string name="blescan_seg_unknown">未知类型</string>
-    <string name="blescan_seg_none">没有广播内容</string>
+    <string name="blescan_seg_none">无广播内容</string>
     <string name="blescan_copy">复制数据</string>
     <string name="blescan_clip_label">蓝牙广播</string>
 
@@ -105,9 +105,9 @@
     <!-- 设备详情的「连接」和「更多」 -->
     <string name="blescan_connect">连接</string>
     <string name="blescan_more">更多</string>
-    <string name="blescan_simulate">照着模拟</string>
+    <string name="blescan_simulate">模拟此设备</string>
     <string name="blescan_packets">收包记录</string>
     <string name="blescan_packet_gap">+%1$d\u00A0ms</string>
-    <string name="blescan_packet_first">最早一包</string>
+    <string name="blescan_packet_first">首个数据包</string>
     <string name="blescan_packet_header">时间（秒）,信号（dBm）,数据</string>
 </resources>

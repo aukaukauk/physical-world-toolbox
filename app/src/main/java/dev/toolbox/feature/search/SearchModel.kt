@@ -155,7 +155,7 @@ fun titleSegments(title: String, highlights: List<IntRange>): List<TitleSegment>
     return segments
 }
 
-/** 空输入时的「可以这样搜」：搜索词和它是哪一种写法。点了把 [query] 填进输入框。 */
+/** 空输入时的「搜索示例」：搜索词和它是哪一种写法。点了把 [query] 填进输入框。 */
 data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
     companion object {
         val all = listOf(

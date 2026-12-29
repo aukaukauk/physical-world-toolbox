@@ -5,12 +5,12 @@
     <string name="sensorlist_info_title">说明卡</string>
     <string name="sensorlist_close_info">关闭说明卡</string>
 
-    <string name="sensorlist_this_phone">这台手机</string>
+    <string name="sensorlist_this_phone">本机</string>
     <string name="sensorlist_summary">其中 %1$d 个是厂商私有 · %2$d 个只在变化时上报</string>
     <string name="sensorlist_merged">系统共列出 %1$d\u00A0个，同一传感器的唤醒与非唤醒版本已合\u2060并。</string>
     <string name="sensorlist_count_description">共 %1$d 个传感器</string>
 
-    <string name="sensorlist_search_hint">搜名称、厂商、类型</string>
+    <string name="sensorlist_search_hint">搜索名称、厂商、类型</string>
     <string name="sensorlist_search_description">搜索传感器</string>
     <string name="sensorlist_search_clear">清除</string>
 
@@ -27,18 +27,18 @@
     <string name="sensorlist_sort_power">功耗</string>
 
     <string name="sensorlist_list_title">全部传感器</string>
-    <string name="sensorlist_list_hint">点开看原始读数</string>
+    <string name="sensorlist_list_hint">点击查看原始读数</string>
     <string name="sensorlist_matches">找到 %1$d 个</string>
     <string name="sensorlist_details_show">展开参数</string>
     <string name="sensorlist_details_hide">收起参数</string>
     <string name="sensorlist_group_header">%1$s · %2$d</string>
     <string name="sensorlist_group_all">全部</string>
-    <string name="sensorlist_vendor_blank">没填厂商</string>
+    <string name="sensorlist_vendor_blank">厂商未填写</string>
 
     <string name="sensorlist_subtitle">%1$s · %2$s</string>
     <string name="sensorlist_rate_max">最高 %1$s\u00A0Hz</string>
     <string name="sensorlist_tag_wakeup">唤醒型</string>
-    <string name="sensorlist_tag_has_wakeup">另有唤醒版</string>
+    <string name="sensorlist_tag_has_wakeup">另有唤醒型</string>
     <string name="sensorlist_tag_dynamic">外接</string>
 
     <string name="sensorlist_detail_version">版本</string>
@@ -49,14 +49,14 @@
     <string name="sensorlist_detail_delay">采样间隔</string>
     <string name="sensorlist_detail_delay_range">%1$s – %2$s\u00A0µs</string>
     <string name="sensorlist_detail_delay_min">最快 %1$s\u00A0µs</string>
-    <string name="sensorlist_detail_delay_none">没有固定间隔</string>
+    <string name="sensorlist_detail_delay_none">无固定间隔</string>
     <string name="sensorlist_detail_fifo">FIFO</string>
     <string name="sensorlist_detail_fifo_value">预留 %1$d · 最多 %2$d\u00A0条</string>
     <string name="sensorlist_detail_fifo_none">没有</string>
     <string name="sensorlist_detail_wakeup">唤醒</string>
     <string name="sensorlist_detail_wakeup_yes">唤醒型</string>
     <string name="sensorlist_detail_wakeup_no">非唤醒型</string>
-    <string name="sensorlist_detail_wakeup_both">两个版本都有</string>
+    <string name="sensorlist_detail_wakeup_both">两种均有</string>
     <string name="sensorlist_detail_reporting">上报方式</string>
     <string name="sensorlist_detail_type">类型</string>
     <string name="sensorlist_detail_type_value">%1$s（%2$d）</string>

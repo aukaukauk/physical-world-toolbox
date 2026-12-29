@@ -43,7 +43,7 @@
     <string name="sound_source_voice_recognition">语音识别</string>
 
     <!-- 说明卡 -->
-    <string name="sound_info_what_label">能测什么</string>
+    <string name="sound_info_what_label">测量内容</string>
     <string name="sound_info_what">A 计权声级，单位 dB(A)：按 IEC 61672 标准做 A 计权（模拟人耳：对低频和极高频不敏感，空调、车流的低频轰鸣不会把读数抬高），再做 Fast 时间计权（时间常数 125&#160;ms），每 20&#160;ms 更新一次。最小、最大取这个读数；平均是打开这一页以来的能量平均（LAeq），不是分贝数的算术平均。频谱是麦克风原始信号的 20&#160;Hz–20&#160;kHz 频谱：4096&#160;点 FFT（Hann 窗），合并成 28&#160;段，不做 A 计权，各频段按原样显示。</string>
     <string name="sound_info_range_label">范围</string>
     <string name="sound_info_range">下限是手机麦克风自身的噪声，一般在 30–40&#160;dB(A)，更安静的环境读不出来。上限是麦克风满幅（0&#160;dBFS），对应的分贝数取决于音源，再大就削波，会出现红色提示。频谱的频率分辨率约 11.7&#160;Hz（48&#160;kHz 采样）。</string>
@@ -93,6 +93,6 @@
     <string name="sound_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="sound_mic_stream_error">麦克风数据中断，读数已停&#8288;止。</string>
     <string name="sound_mic_retry">重试</string>
-    <string name="sound_info_fail_label">何时失灵</string>
+    <string name="sound_info_fail_label">失效条件</string>
     <string name="sound_info_fail">声音太大时麦克风削波，读数偏低（会出现红色提示）；手指或手机壳挡住麦克风孔；机型不支持「未处理」音源时，系统降噪和自动增益可能压低读数；通话或其他 app 占用麦克风时没有数据。</string>
 </resources>

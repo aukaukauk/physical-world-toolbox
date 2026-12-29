@@ -9,7 +9,7 @@ import dev.toolbox.core.catalog.ToolId
  * 一个工具上次用的选项：单位、模式、波形、排序这类。ViewModel 建立时读，用户每次改时写。
  *
  * 不放运行状态、音量、归零、手输的文字，也不放筛选条件（下次打开会莫名少东西）。校准、步长这些测量要用的值
- * 各有各的存储，不受「记住上次的选项」这个开关影响。
+ * 各有各的存储，不受「记住上次选项」这个开关影响。
  *
  * 读出来的值可能是旧版本存的，或者现在的硬件已经用不了：用下面几个带默认值的函数读，认不出就用默认值。
  */
@@ -107,7 +107,7 @@ interface ToolOptionStore {
 /**
  * 存在 SharedPreferences 里，键是「工具.选项」。
  *
- * @param enabled 「记住上次的选项」现在开没开。关着时不读也不写。
+ * @param enabled 「记住上次选项」现在开没开。关着时不读也不写。
  */
 class PreferencesToolOptionStore(context: Context, private val enabled: () -> Boolean) : ToolOptionStore {
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences("tool_options", Context.MODE_PRIVATE)

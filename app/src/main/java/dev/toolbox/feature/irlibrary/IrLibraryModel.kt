@@ -245,7 +245,7 @@ sealed interface SaveNotice {
  * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
  * @property editing 打开的文件在编辑：点键是选中它，不发送。
  * @property selectedKey 编辑时选中的键（下标）。
- * @property keyDeleteArmed 「删除这个键」点了一次，3 秒内再点才删。
+ * @property keyDeleteArmed 「删除此按键」点了一次，3 秒内再点才删。
  * @property writeFailed 上一次改动没写进存储。
  * @property saving 正在把自己填的码存进文件。
  * @property saveSeq 每来一条新的 [saveNotice] 加一。

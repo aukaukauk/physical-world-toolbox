@@ -461,7 +461,7 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
                     InfoSheetRow(stringResource(R.string.ui_info_error), "照度受屏幕亮度影响，结果约 ±1 档。"),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), "逆光，或场景明暗差别很大时。"),
                     // 发出类工具的另外两个小标题，这里一并展示
-                    InfoSheetRow(stringResource(R.string.ui_info_does), "（发出类工具用这个代替「能测什么」）"),
+                    InfoSheetRow(stringResource(R.string.ui_info_does), "（发出类工具用这个代替「测量内容」）"),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), "（发出类工具用这个代替「误差」）"),
                 ),
             )

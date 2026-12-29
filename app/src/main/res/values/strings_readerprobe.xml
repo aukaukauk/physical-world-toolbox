@@ -22,11 +22,11 @@
     <string name="readerprobe_line_too_old">系统版本过低</string>
     <string name="readerprobe_line_unsupported">本机不支持</string>
     <string name="readerprobe_line_failed">启动失败</string>
-    <string name="readerprobe_line_unknown">认不出的帧</string>
+    <string name="readerprobe_line_unknown">未知帧</string>
     <string name="readerprobe_failed_text">未能进入观察模式，首选可能被其他应用占\u2060用。</string>
 
     <!-- 圆环里没有读数时念给读屏 -->
-    <string name="readerprobe_status_idle">还没开始</string>
+    <string name="readerprobe_status_idle">未开始</string>
     <string name="readerprobe_status_stopped">已停止</string>
     <string name="readerprobe_status_entering">正在进入观察模式</string>
     <string name="readerprobe_status_listening">监听中</string>
@@ -37,8 +37,8 @@
     <string name="readerprobe_retry">重试</string>
 
     <!-- 读数 -->
-    <string name="readerprobe_types">在找的卡</string>
-    <string name="readerprobe_guess">可能是</string>
+    <string name="readerprobe_types">寻卡类型</string>
+    <string name="readerprobe_guess">推测用途</string>
     <string name="readerprobe_guess_access">门禁或闸机</string>
     <string name="readerprobe_guess_payment">刷卡机</string>
     <string name="readerprobe_guess_universal">通用读卡器</string>
@@ -55,5 +55,5 @@
     <string name="readerprobe_frame_wupb">WUPB</string>
     <string name="readerprobe_frame_sensf">系统码 %1$s</string>
     <string name="readerprobe_frame_ecp">苹果 ECP</string>
-    <string name="readerprobe_frame_unknown">认不出的帧</string>
+    <string name="readerprobe_frame_unknown">未知帧</string>
 </resources>

@@ -30,7 +30,7 @@
     <string name="sextant_latitude_value">%1$s%2$s</string>
     <string name="sextant_km">约\u00A0%1$s\u00A0km</string>
     <string name="sextant_reference_locating">正在定位</string>
-    <string name="sextant_reference_failed">没拿到位置</string>
+    <string name="sextant_reference_failed">定位失败</string>
 
     <string name="sextant_no_sensor">本机缺少重力传感器和加速度计，无法使\u2060用。</string>
     <string name="sextant_rationale">需要相机权限，用于对准太阳。仅显示取景画面，不保\u2060存。</string>

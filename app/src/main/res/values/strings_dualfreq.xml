@@ -6,7 +6,7 @@
     <string name="dualfreq_info_title">说明卡</string>
     <string name="dualfreq_close_info">关闭说明卡</string>
     <string name="dualfreq_info_measures">电离层页签：同一颗卫星在 L1 和 L5（Galileo 是 E1 和 E5a，北斗是 B1C 和 B2a）两个频点上的距离差，换算成信号路径上的电子总量（TEC，1\u00A0TECU 是每平方米 10¹⁶\u00A0个电子）。载波相位页签：放稳、平移、再放稳，从各颗卫星的载波相位台阶反推手机移动了多少。</string>
-    <string name="dualfreq_info_usage">电离层页签：到开阔处放着。载波相位连续满 30\u00A0秒后，选仰角最高的一颗当参考卫星，主读数是它从开始跟踪到现在的变化，图上卫星的高低就是它的仰角。「电子总量」下面的曲线，实线由载波相位算，点线由伪距算。载波相位页签：把手机平放在开阔处的桌面上，至少要 5\u00A0颗卫星的载波相位连续。点「开始测位移」后放稳 20\u00A0秒，4\u00A0秒内把它平移到新位置（不要转动），再放稳 10\u00A0秒。结果图上边是北、右边是东；再往下每颗卫星一行：右边是测到的相位台阶，等于位移在「这颗星的方向减去参考星的方向」上的分量取负号；各颗都和参考星相减，消掉手机的钟。</string>
+    <string name="dualfreq_info_usage">电离层页签：到开阔处放着。载波相位连续满 30\u00A0秒后，选仰角最高的一颗当参考卫星，主读数是它从开始跟踪到现在的变化，图上卫星的高低就是它的仰角。「电子总量」下面的曲线，实线由载波相位算，点线由伪距算。载波相位页签：把手机平放在开阔处的桌面上，至少要 5\u00A0颗卫星的载波相位连续。点「开始测量位移」后放稳 20\u00A0秒，4\u00A0秒内把它平移到新位置（不要转动），再放稳 10\u00A0秒。结果图上边是北、右边是东；再往下每颗卫星一行：右边是测到的相位台阶，等于位移在「这颗星的方向减去参考星的方向」上的分量取负号；各颗都和参考星相减，消掉手机的钟。</string>
     <string name="dualfreq_info_range">TEC 白天常见几十个 TECU，夜里几个；1\u00A0TECU 让 L1 多走约 16\u00A0cm。位移实验只在半分钟、几十厘米以内成立。</string>
     <string name="dualfreq_info_error">伪距算的 TEC 噪声十几个 TECU，还含着两个频点之间未知的硬件时延，只能看大概，「L1 延迟」和「电子总量」都会差几米、几十个 TECU；载波相位算的变化量能到零点几个 TECU。位移在开阔处、静止时误差约一两厘米，真机上会更差。</string>
     <string name="dualfreq_info_failure">手机只有单频；芯片不给载波相位（多数手机在省电的间歇跟踪下拿不到），这时电离层页签只有伪距算的估计，看不出变化量，位移测不了；室内、墙边、车里；移动时卫星信号一断（周跳）；平移时转了手机。</string>
@@ -31,7 +31,7 @@
     <string name="dualfreq_unit_m">m</string>
     <string name="dualfreq_noise_value">±%1$s</string>
     <string name="dualfreq_card_dual">双频卫星</string>
-    <string name="dualfreq_unit_satellites_short">颗，至少要 %1$d\u00A0颗</string>
+    <string name="dualfreq_unit_satellites_short">颗，至少需要 %1$d\u00A0颗</string>
     <string name="dualfreq_total">电子总量</string>
     <!-- 示意图上两路信号的名字；有参考卫星以后用它自己的频段 -->
     <string name="dualfreq_band_low">L1</string>
@@ -50,13 +50,13 @@
     <string name="dualfreq_reset">重新开始</string>
 
     <!-- 载波相位页签 -->
-    <string name="dualfreq_start">开始测位移</string>
+    <string name="dualfreq_start">开始测量位移</string>
     <string name="dualfreq_cancel">取消</string>
     <string name="dualfreq_no_phase">本机不提供载波相位，无法测量位\u2060移。</string>
     <string name="dualfreq_unit_seconds">秒</string>
     <string name="dualfreq_ready">可以开始测量位移</string>
     <string name="dualfreq_not_ready">信号连续的卫星 %1$d\u00A0颗，至少需要 %2$d\u00A0颗</string>
-    <string name="dualfreq_step_still">放稳，别动</string>
+    <string name="dualfreq_step_still">放稳，保持不动</string>
     <string name="dualfreq_step_move">平移至新位置，不要转动</string>
     <string name="dualfreq_step_still_after">再次放稳，保持不动</string>
     <string name="dualfreq_countdown_description">%1$s，还剩 %2$d\u00A0秒</string>
@@ -68,7 +68,7 @@
     <string name="dualfreq_ring_label">%1$d\u00A0cm</string>
     <string name="dualfreq_step_name_still">放稳</string>
     <string name="dualfreq_step_name_move">平移</string>
-    <string name="dualfreq_step_name_still_after">再放稳</string>
+    <string name="dualfreq_step_name_still_after">再次放稳</string>
     <string name="dualfreq_card_continuous">连续卫星</string>
     <string name="dualfreq_card_residual">残差</string>
     <string name="dualfreq_result_description">水平位移 %1$s 厘米</string>
