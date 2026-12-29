@@ -128,7 +128,7 @@ class HearingUiStateTest {
         val unplugged = separate.copy(route = OutputRoute.SPEAKER)
         assertEquals(HearingPlan.BOTH, unplugged.shownPlan)
         assertEquals(HearingPlan.SEPARATE, unplugged.resultPlan)
-        // 选了下一次双耳一起
+        // 选了下一次双耳同时
         val switched = separate.copy(plan = HearingPlan.BOTH)
         assertEquals(HearingPlan.BOTH, switched.shownPlan)
         assertEquals(HearingPlan.SEPARATE, switched.resultPlan)
@@ -259,7 +259,7 @@ class HearingUiStateTest {
 
     @Test
     fun `separate ears turn into both ears once the sound turns out to come from the speaker`() {
-        // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳一起，从 8 kHz 重新问
+        // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳同时，从 8 kHz 重新问
         val s = HearingSession().start(HearingPlan.SEPARATE, null).answer(true)
         for (route in listOf(OutputRoute.SPEAKER, OutputRoute.EARPIECE)) {
             val (next, stop) = s.onOutput(AudioOutputState.Playing(route))

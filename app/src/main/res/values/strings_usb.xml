@@ -19,14 +19,14 @@
     <string name="usb_status_loading">正在查找</string>
     <string name="usb_device_unnamed">USB 设备</string>
     <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
-    <string name="usb_none_title">插上设备</string>
+    <string name="usb_none_title">连接设备</string>
     <string name="usb_unsupported_title">本机不支持连接 USB 设\u2060备</string>
     <string name="usb_kind_board">开发板</string>
     <string name="usb_kind_board_note">收发串口数据</string>
     <string name="usb_kind_camera">摄像头</string>
-    <string name="usb_kind_camera_note">看画面</string>
+    <string name="usb_kind_camera_note">查看画面</string>
     <string name="usb_kind_other">其他设备</string>
-    <string name="usb_kind_other_note">看型号、速度和供电</string>
+    <string name="usb_kind_other_note">查看型号、速度和供电</string>
 
     <string name="usb_tab_device">设备</string>
     <string name="usb_tab_terminal">串口</string>
@@ -47,7 +47,7 @@
 
     <!-- 「设备」一栏 -->
     <string name="usb_speed">速度（推测）</string>
-    <string name="usb_max_power">最多取电</string>
+    <string name="usb_max_power">最大取电</string>
     <string name="usb_unit_mbps">Mbps</string>
     <string name="usb_unit_gbps">Gbps</string>
     <string name="usb_unit_ma">mA</string>
@@ -83,14 +83,14 @@
     <string name="usb_desc_raw_skipped">%1$d\u00A0字节 · %2$d\u00A0项未解读</string>
     <string name="usb_desc_raw_truncated">%1$d\u00A0字节 · 不完整</string>
     <string name="usb_desc_serial_chip">串口芯片</string>
-    <string name="usb_desc_chip_unsupported">%1$s（这一版不支持）</string>
+    <string name="usb_desc_chip_unsupported">%1$s（当前版本不支持）</string>
     <string name="usb_class_value">%1$s %2$s</string>
 
     <string name="usb_iface_title">接口与端点</string>
     <string name="usb_iface_header">接口 %1$d</string>
     <string name="usb_iface_header_alt">接口 %1$d · 备用设置 %2$d</string>
     <string name="usb_iface_class">%1$s（%2$s）· 子类 %3$s · 协议 %4$s</string>
-    <string name="usb_iface_no_endpoints">只用控制端点</string>
+    <string name="usb_iface_no_endpoints">仅使用控制端点</string>
     <string name="usb_ep_line">端点\u00A0%1$s · %2$s · %3$s · %4$d\u00A0字节</string>
     <string name="usb_ep_line_interval">端点\u00A0%1$s · %2$s · %3$s · %4$d\u00A0字节 · 间隔\u00A0%5$d</string>
     <string name="usb_ep_in">输入</string>
@@ -139,7 +139,7 @@
     <!-- 串口终端 -->
     <string name="usb_term_title">串口终端</string>
     <string name="usb_term_empty">尚未收到数据</string>
-    <string name="usb_term_closed">串口没有打开</string>
+    <string name="usb_term_closed">串口未打开</string>
     <string name="usb_term_need_auth">打开串口前需授权访问此设\u2060备。</string>
     <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片，目前仅支持 CDC-ACM。</string>
     <string name="usb_term_input_text">要发送的文字</string>

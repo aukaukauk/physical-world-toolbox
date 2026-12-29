@@ -39,7 +39,7 @@ data class StickView(
 /** 一个摇杆的摇杆漂移结果。[noData]：测之前从没收到过这个摇杆的数据，结果是 0。 */
 data class StickRest(val result: RestResult, val noData: Boolean, val flat: Float)
 
-/** 一次「测摇杆漂移」的结果。 */
+/** 一次「测量摇杆漂移」的结果。 */
 data class RestOutcome(val left: StickRest?, val right: StickRest?) {
     val sticks: List<StickRest> get() = listOfNotNull(left, right)
 }
@@ -70,7 +70,7 @@ data class PadView(
     val rightTrigger: TriggerView?,
     /** 按着的方向键（键码），按键和方向键轴两种来源合在一起。 */
     val dpad: Set<Int>,
-    /** 有方向键轴，或者设备声明了方向键。都没有时方向键那一行不写「没有按」。 */
+    /** 有方向键轴，或者设备声明了方向键。都没有时方向键那一行不写「未按下」。 */
     val hasDpad: Boolean,
     val rateHz: Float?,
     val axes: List<Pair<AxisInfo, Float>>,

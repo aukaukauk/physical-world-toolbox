@@ -14,7 +14,7 @@
 
     <string name="battery_level_value">%1$d%%</string>
     <string name="battery_outlook_full">%1$s后充满</string>
-    <string name="battery_outlook_empty">%1$s后用完</string>
+    <string name="battery_outlook_empty">%1$s后耗尽</string>
     <string name="battery_outlook_pending">正在估算时间</string>
     <string name="battery_outlook_steady">电量基本不变</string>
     <string name="battery_outlook_plugged">已接电源，未在充电</string>
@@ -27,8 +27,8 @@
     <string name="battery_voltage">电压</string>
     <string name="battery_voltage_value">%1$s\u00A0V</string>
     <string name="battery_unit_mah">mAh</string>
-    <string name="battery_session_charged_now">这次充入</string>
-    <string name="battery_session_drained_now">这次放出</string>
+    <string name="battery_session_charged_now">本次充入</string>
+    <string name="battery_session_drained_now">本次放出</string>
     <string name="battery_temperature">温度</string>
     <string name="battery_cycles">循环</string>
     <string name="battery_health">健康</string>
@@ -42,10 +42,10 @@
 
     <!-- 估算 -->
     <string name="battery_estimate_full">预计充满</string>
-    <string name="battery_estimate_empty">预计用完</string>
-    <string name="battery_estimate_title">充满 / 用完</string>
+    <string name="battery_estimate_empty">预计耗尽</string>
+    <string name="battery_estimate_title">充满 / 耗尽</string>
     <string name="battery_estimate_tag">估算</string>
-    <string name="battery_estimate_done">已经充满</string>
+    <string name="battery_estimate_done">已充满</string>
     <string name="battery_estimate_not_applicable">已接电源但未充电，电量基本不变，无需估\u2060算。</string>
     <string name="battery_estimate_collecting">正在采集电流，约半分钟后给出估\u2060算。</string>
     <string name="battery_estimate_waiting_level">本机不上报电流或剩余电荷，电量变化超过 2\u00A0个百分点后开始估\u2060算。</string>

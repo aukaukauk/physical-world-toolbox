@@ -93,7 +93,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /**
  * 全传感器列表页面（无状态）。
  *
- * 版式按稿子：分类色主读数区（「这台手机」、传感器个数、厂商私有和只在变化时上报的个数），
+ * 版式按稿子：分类色主读数区（「本机」、传感器个数、厂商私有和只在变化时上报的个数），
  * 下面「全部传感器」一行一个、点开是该传感器的数据源页（原始读数）。稿子之外加了搜索框、分组与排序，
  * 和「展开参数」（每行列出版本、量程、分辨率、功耗、采样间隔、FIFO、唤醒、上报方式）。
  * 列表是静态信息，不订阅传感器，所以没有稿子里的「暂停刷新」。「导出列表」把整份清单写成 CSV（[SensorListCsv]）
@@ -403,7 +403,7 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
     }
 }
 
-/** 「全部传感器」标题行：标题、「点开看原始读数」（搜索时是「找到 N 个」），右边「展开参数」。 */
+/** 「全部传感器」标题行：标题、「点击查看原始读数」（搜索时是「找到 N 个」），右边「展开参数」。 */
 @Composable
 private fun ListHeader(matches: Int, filtered: Boolean, details: Boolean, onToggleDetails: () -> Unit) {
     val colors = ToolboxTheme.colors

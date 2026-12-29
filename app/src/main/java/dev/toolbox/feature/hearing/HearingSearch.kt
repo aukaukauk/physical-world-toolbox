@@ -3,7 +3,7 @@ package dev.toolbox.feature.hearing
 import dev.toolbox.core.fixed
 import kotlin.math.roundToInt
 
-/** 一只耳朵（或双耳一起）测完的结果。 */
+/** 一只耳朵（或双耳同时）测完的结果。 */
 sealed interface HearingOutcome {
     /** 最低的 8 kHz 都没听到。 */
     data object BelowFloor : HearingOutcome

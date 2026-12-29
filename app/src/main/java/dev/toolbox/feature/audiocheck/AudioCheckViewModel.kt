@@ -54,7 +54,7 @@ data class AudioCheckUiState(
 /**
  * 硬件体检的「声音」那一栏。
  *
- * 进页面在 IO 线程上读一次系统的声学硬件信息（[AcousticHardwareReader]）。点「测频响」时：
+ * 进页面在 IO 线程上读一次系统的声学硬件信息（[AcousticHardwareReader]）。点「测量频响」时：
  * 先订阅麦克风、丢掉订阅前重放的旧帧，收到第一帧才放扫频（[CheckSweepGenerator]），录音逐帧交给
  * [MeasureSession]，收满后算出结论。麦克风打不开、录音断档、拔插耳机、被抢焦点时中止并说明原因。
  * 退到后台、离开页面由页面调用 [stop]。测成的结果存一份（[SoundCheckStore]），下次进来直接显示。

@@ -12,5 +12,5 @@
     <string name="category_sources_title">数据源</string>
     <!-- 灰色药丸的读屏说明 -->
     <string name="category_source_pending">待做</string>
-    <string name="category_source_absent">本机没有</string>
+    <string name="category_source_absent">本机不具备</string>
 </resources>

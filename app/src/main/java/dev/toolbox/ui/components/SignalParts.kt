@@ -116,7 +116,7 @@ fun GraphicPanel(
     graphic: @Composable () -> Unit,
 ) = GraphicPanel(containerColor, { value }, unit, { description }, sentence, clipContent, graphic)
 
-/** 主读数区里的一句原因：最长的「没有 SIM 卡」也放得下一行。 */
+/** 主读数区里的一句原因：最长的「无 SIM 卡」也放得下一行。 */
 private const val PANEL_SENTENCE_SCALE = 0.36f
 
 /** 装 [SignalRow] 的白卡片。 */

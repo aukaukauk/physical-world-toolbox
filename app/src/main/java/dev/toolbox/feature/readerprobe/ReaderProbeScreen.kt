@@ -86,7 +86,7 @@ fun ReaderProbeRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val hce = remember(activity) { activity?.let(::HceController) }
-    // 第一帧就是真实状态，不支持的机器不会先闪一下「还没开始」
+    // 第一帧就是真实状态，不支持的机器不会先闪一下「未开始」
     var support by remember(hce) { mutableStateOf(currentSupport(hce)) }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle

@@ -46,7 +46,7 @@ internal fun blockerText(blocker: Blocker): String = when (blocker) {
 }
 
 /**
- * 主读数区的位置换成「读不到读数」和原因：白卡片、圆角 32，
+ * 主读数区的位置换成「无法读取」和原因：白卡片、圆角 32，
  * 一眼看得出这里本该是读数。
  */
 @Composable

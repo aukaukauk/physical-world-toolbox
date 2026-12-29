@@ -47,8 +47,8 @@
     <string name="irremote_frame_millis">%1$s\u00A0ms</string>
     <string name="irremote_caption_separator">" · "</string>
     <string name="irremote_save">保存</string>
-    <string name="irremote_save_confirm">存进去</string>
-    <string name="irremote_save_title">存进文件</string>
+    <string name="irremote_save_confirm">确认保存</string>
+    <string name="irremote_save_title">保存到文件</string>
     <string name="irremote_save_close">收起</string>
     <string name="irremote_save_new">新文件</string>
     <string name="irremote_save_file_name">文件名</string>

@@ -28,7 +28,7 @@ sealed interface CheckNote {
  *
  * @property result 最近一次测成的结果，可能是以前存下来的。没测成（没录到、中止）时保留上一次的。
  * @property failure 麦克风打不开或中途断了：主读数区换成出错面板。
- * @property restored 存着的结果读完了（有没有都算）；之前还不知道测没测过，页面上不写「还没测过」。
+ * @property restored 存着的结果读完了（有没有都算）；之前还不知道测没测过，页面上不写「尚未测量」。
  * @property stopReason 声音那一路不是这边要停的原因（被抢焦点、打不开）。
  */
 data class CheckMeasure(

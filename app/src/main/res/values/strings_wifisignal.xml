@@ -15,7 +15,7 @@
     <string name="wifisignal_speed">速率</string>
     <string name="wifisignal_mhz">%1$s\u00A0MHz</string>
     <string name="wifisignal_unit_mbps">Mbps</string>
-    <string name="wifisignal_best_channel">最空信道</string>
+    <string name="wifisignal_best_channel">推荐信道</string>
 
     <string name="wifisignal_chart_description">%1$s 频段的信道占用图，%2$d\u00A0个热点</string>
 

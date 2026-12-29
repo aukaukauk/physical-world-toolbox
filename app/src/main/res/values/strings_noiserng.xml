@@ -63,7 +63,7 @@
     <string name="noiserng_tails">反面</string>
 
     <string name="noiserng_description_result">第 %1$d&#160;次，结果 %2$s</string>
-    <string name="noiserng_description_none">还没有结果</string>
+    <string name="noiserng_description_none">暂无结果</string>
     <string name="noiserng_description_lanes">14 个来源</string>
     <string name="noiserng_action_enable">开启%1$s</string>
     <string name="noiserng_action_copy">复制结果</string>

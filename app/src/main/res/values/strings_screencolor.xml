@@ -17,10 +17,10 @@
     <string name="screencolor_remove_paper">校准完成\n请移开白纸</string>
     <string name="screencolor_unreadable">光线传感器\n无读数</string>
 
-    <string name="screencolor_measure_now">直接测</string>
-    <string name="screencolor_paper_ready">贴好了</string>
-    <string name="screencolor_cleared">拿开了</string>
-    <string name="screencolor_again">再测一个</string>
+    <string name="screencolor_measure_now">直接测量</string>
+    <string name="screencolor_paper_ready">已贴好</string>
+    <string name="screencolor_cleared">已移开</string>
+    <string name="screencolor_again">继续测量</string>
     <string name="screencolor_recalibrate">重新校准</string>
     <string name="screencolor_fold">收起颜色</string>
 

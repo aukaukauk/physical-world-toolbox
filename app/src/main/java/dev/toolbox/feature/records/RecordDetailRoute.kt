@@ -487,7 +487,7 @@ private fun RenameField(
         focusManager.clearFocus()
         onSave(field.text.toString())
     }
-    // 每次点「改名」都重来一遍（[session] 变了）：取消后在输入框淡出途中又点了「改名」，
+    // 每次点「重命名」都重来一遍（[session] 变了）：取消后在输入框淡出途中又点了「重命名」，
     // 这一块不会重建，也要照样填回原标题、拿到焦点
     LaunchedEffect(session) {
         field.setTextAndPlaceCursorAtEnd(initial)

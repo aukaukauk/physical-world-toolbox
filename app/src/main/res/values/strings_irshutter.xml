@@ -38,8 +38,8 @@
     <string name="irshutter_interval_shorter">间隔缩短</string>
     <string name="irshutter_interval_longer">间隔加长</string>
     <string name="irshutter_shots_unlimited">不限</string>
-    <string name="irshutter_shots_fewer">少拍一些</string>
-    <string name="irshutter_shots_more">多拍一些</string>
+    <string name="irshutter_shots_fewer">减少张数</string>
+    <string name="irshutter_shots_more">增加张数</string>
 
     <!-- 能不能发 -->
     <string name="irshutter_block_no_emitter">本机缺少红外发射头。</string>
@@ -52,6 +52,6 @@
     <!-- 底部按钮 -->
     <string name="irshutter_start">开始间隔拍摄</string>
     <string name="irshutter_stop">停止</string>
-    <string name="irshutter_shoot_once">拍一张</string>
-    <string name="irshutter_send_once">发一次</string>
+    <string name="irshutter_shoot_once">单次拍摄</string>
+    <string name="irshutter_send_once">单次发射</string>
 </resources>

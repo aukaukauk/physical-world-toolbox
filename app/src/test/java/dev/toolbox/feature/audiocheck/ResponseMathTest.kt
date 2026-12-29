@@ -346,7 +346,7 @@ class ResponseMathTest {
         // 最高一段不出数（44.1 kHz 录音、太吵、没声）：只剩 17.5–19.6 kHz
         assertEquals(edges[38].toDouble() to edges[39].toDouble(), ResponseMath.nearUltrasoundSpan(result(top = false, nextToTop = true)))
         assertEquals(edges[39].toDouble() to edges[40].toDouble(), ResponseMath.nearUltrasoundSpan(result(top = true, nextToTop = false)))
-        // 一段都没用上（读数「测不到」）：标回按中心选中的全部频段
+        // 一段都没用上（读数「未测得」）：标回按中心选中的全部频段
         val none = result(top = false, nextToTop = false)
         assertNull(none.nearUltrasoundDb)
         assertEquals(all, ResponseMath.nearUltrasoundSpan(none))

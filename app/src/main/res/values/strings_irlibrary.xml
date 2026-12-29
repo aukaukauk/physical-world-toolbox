@@ -55,7 +55,7 @@
     <string name="irlibrary_back_finish_edit">结束编辑</string>
     <string name="irlibrary_title_field">文件名</string>
     <string name="irlibrary_key_field">键名</string>
-    <string name="irlibrary_delete_key">删除这个键</string>
+    <string name="irlibrary_delete_key">删除此按键</string>
     <string name="irlibrary_cell_select">选中</string>
     <string name="irlibrary_panel_selected_description">选中的键：%1$s</string>
     <string name="irlibrary_write_failed">修改未保存，存储空间可能不\u2060足。</string>
