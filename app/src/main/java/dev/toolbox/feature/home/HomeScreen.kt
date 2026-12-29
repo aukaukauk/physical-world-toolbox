@@ -92,6 +92,7 @@ import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.rememberGaugeGlide
+import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pageBar
@@ -415,21 +416,26 @@ private fun LiveTiles(
 ) {
     val missing = stringResource(R.string.value_missing)
     val editLabel = stringResource(R.string.home_tile_edit)
+    val transitions = LocalPageTransitions.current
     ReadingCardRow(modifier) {
         tiles.forEachIndexed { i, tile ->
             val tool = tile.tool
             // 指南针那一格下面写的是方位，转到另一个方位才变；别的几格是单位，一直不变
             val caption by rememberStructure(live, tile) { HomeFormat.liveCaption(tile, live().tiles[tile]) }
-            // 电量和电池温度打开的是同一个工具：两格都在时只有前一格参加展开转场，同一页里不能有两个一样的键
-            val shared = tool != null && tiles.indexOfFirst { it.tool == tool } == i
+            // 电量和电池温度打开的是同一个工具，同一页里不能有两个一样的键：两格都在时后一格用自己的键，点的时候说一声是哪一格
+            val route = tool?.let(Routes::tool)
+            val cardKey = if (tiles.indexOfFirst { it.tool == tool } == i) route else route?.let { "$it#$i" }
             ReadingCard(
                 label = stringResource(tile.label),
                 value = { live().tiles[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing },
                 caption = stringResource(caption),
-                onClick = { if (tool != null) onTool(tool) else onSource(SourceKey.Builtin(DataSourceId.MAGNETIC_FIELD)) },
+                onClick = {
+                    if (route != null && cardKey != null) transitions?.openFrom(route, cardKey)
+                    if (tool != null) onTool(tool) else onSource(SourceKey.Builtin(DataSourceId.MAGNETIC_FIELD))
+                },
                 onLongClick = { onEdit(i) },
                 onLongClickLabel = editLabel,
-                sharedKey = if (shared) Routes.tool(tool) else null,
+                sharedKey = cardKey,
             )
         }
     }

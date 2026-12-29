@@ -1,5 +1,7 @@
 package dev.toolbox.core.nav
 
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -23,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.ComposeNavigator
@@ -63,7 +66,7 @@ internal class PageGraphBuilder(
  * 原因是自带的那一段一次只能播一个转场：展开到一半返回时，它会换成一条快得多的曲线；上一页还没收完就打开别的，两段会混在一起。
  * 这里每一页各有各的动画（`PageLayers`），互不影响。
  *
- * 系统返回由每一页自己登记（见 `rememberNavigator`），这里不处理；没有预测性返回，也不支持对话框目的地。
+ * 系统返回由每一页自己登记（见 `rememberNavigator`），这里只在换页的空当里兜底；没有预测性返回，也不支持对话框目的地。
  */
 @Composable
 internal fun PageHost(
@@ -89,6 +92,7 @@ internal fun PageHost(
     val saveable = rememberSaveableStateHolder()
     val backStack by navigator.backStack.collectAsState()
     val visible by navController.visibleEntries.collectAsState()
+    BackBetweenPages(navController)
     val top by remember { derivedStateOf { visible.lastOrNull() } }
     val entry = top ?: return
 
@@ -121,8 +125,37 @@ internal fun PageHost(
     val resting = layers.all.filter { !it.moving && it.current == it.target }.map { it.id }
     val shownIds = layers.all.map { it.id }
     LaunchedEffect(resting, shownIds, visible) {
+        // 组合完到这里之间又按了返回：上面算的已经不是现在的样子，照着收尾会把正要播收回动画的那页提前销毁。
+        // 栈变了 visible 就会变，这一段会重新来一次
+        if (navController.currentBackStackEntry?.id != entry.id) return@LaunchedEffect
         visible.forEach { if (it.id in resting || it.id !in shownIds) navigator.onTransitionComplete(it) }
         entries.keys.retainAll { id -> id in shownIds || visible.any { it.id == id } }
+    }
+}
+
+/**
+ * 换页的空当里接住系统返回：旧页的返回处理已经停了，新页的还没登记上，这时来的返回没人接就会直接退出应用。
+ * 登记得最早，排在最后，平时轮不到它。开还是关跟着返回栈当场变，不等重组。
+ */
+@Composable
+private fun BackBetweenPages(navController: NavHostController) {
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher ?: return
+    DisposableEffect(navController, dispatcher) {
+        val callback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                navController.popBackStack()
+            }
+        }
+        // 登记时会拿现在的目的地先调一次
+        val listener = NavController.OnDestinationChangedListener { controller, _, _ ->
+            callback.isEnabled = controller.previousBackStackEntry != null
+        }
+        navController.addOnDestinationChangedListener(listener)
+        dispatcher.addCallback(callback)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+            callback.remove()
+        }
     }
 }
 
