@@ -79,6 +79,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -131,6 +132,7 @@ import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.icon
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
@@ -823,13 +825,15 @@ private fun TerminalBar(terminal: State<TerminalUi>, onClear: () -> Unit, icon: 
     }
 }
 
-/** 收发了多少。数据一直在来时只有这一行字跟着变。 */
+/** 收发了多少。数据一直在来时只有这一行字跟着变，一秒最多几次。 */
 @Composable
 private fun TerminalCounters(terminal: State<TerminalUi>, modifier: Modifier = Modifier) {
-    val received by rememberStructure(terminal) { UsbFormat.bytes(terminal.value.rxBytes) }
-    val sent by rememberStructure(terminal) { UsbFormat.bytes(terminal.value.txBytes) }
+    val resources = LocalResources.current
+    val text = rememberPacedText {
+        resources.getString(R.string.usb_term_counters, UsbFormat.bytes(terminal.value.rxBytes), UsbFormat.bytes(terminal.value.txBytes))
+    }
     Text(
-        stringResource(R.string.usb_term_counters, received, sent),
+        text(),
         style = ToolboxTheme.typography.numericCaption,
         color = ToolboxTheme.colors.inkSecondary,
         modifier = modifier,
