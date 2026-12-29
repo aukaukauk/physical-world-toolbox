@@ -1,6 +1,5 @@
 package dev.toolbox.feature.search
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
@@ -46,7 +45,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -166,13 +164,7 @@ fun SearchScreen(
             keyboard?.show()
         }
     }
-    // 输入框有焦点（键盘弹着）时，返回键先收键盘、放掉焦点，再按才退出这一页。
-    // 不只看 IME 的 inset：浮动键盘、手写工具条不占 inset，返回键会直接退出
-    var fieldFocused by remember { mutableStateOf(false) }
-    BackHandler(enabled = fieldFocused) {
-        keyboard?.hide()
-        focusManager.clearFocus()
-    }
+    // 返回：键盘弹着时系统先收键盘，再按就退出这一页，中间不为放掉焦点多占一下
     // 用手拖动列表时收起键盘，看得到更多结果
     for (s in listOf(listState, idleListState, emptyListState)) {
         LaunchedEffect(s) {
@@ -218,8 +210,7 @@ fun SearchScreen(
                 onSearchAction = { keyboard?.hide() },
                 focusRequester = focusRequester,
                 modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { fieldFocused = it.isFocused },
+                    .weight(1f),
             )
         }
         // 空输入、没有结果、有结果之间换内容：旧的先淡出，新的再淡入（contentSwap）。只按阶段换，
