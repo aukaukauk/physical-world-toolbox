@@ -2,19 +2,15 @@ package dev.toolbox.core.nav
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.toSize
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -86,8 +82,6 @@ import dev.toolbox.feature.textboard.TextBoardRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
-import dev.toolbox.ui.theme.LocalPageTransitions
-import dev.toolbox.ui.theme.PageTransitions
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
@@ -117,36 +111,19 @@ private const val ROOT_FADE_MILLIS = 220
  * 首页 → 分类页 → 工具页；工具页 ↔ 数据源详情页。
  *
  * 转场：从卡片打开的页面从卡片展开、关闭时收回卡片，其余整屏横向滑动；返回只走系统返回手势（松手后才返回）和返回键，
- * 页面不跟手（见 [PageTransitionSpec] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
- * （[PageGraphBuilder.composable]），它给每个页面套上转场需要的那一层（含页面展开完了没有的信号）。
+ * 页面不跟手（见 [PageHost] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
+ * （[PageGraphBuilder.composable]），转场需要的那几层（含页面展开完了没有的信号）由 [PageHost] 加在每一页外面。
  */
 @Composable
 fun ToolboxNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
-    val reduced = ToolboxTheme.motion.reduced
     // profile 包里把当前页面和是否在转场中交给掉帧记录（core/perf）；别的包里什么也不做
     JankTracking.TrackPageForJank(navController)
-    SharedTransitionLayout(modifier) {
-        val transitions = remember(this) { PageTransitions(this) }
-        val spec = remember(transitions, reduced) { PageTransitionSpec(transitions, reduced) }
-        CompositionLocalProvider(LocalPageTransitions provides transitions) {
-            ToolboxNavGraph(
-                navController = navController,
-                spec = spec,
-                modifier = Modifier.onSizeChanged { transitions.rootSize = it.toSize() },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransitionSpec, modifier: Modifier) {
     PageHost(
         navController = navController,
         startDestination = Routes.HOME,
-        spec = spec,
         modifier = modifier,
     ) {
         composable(Routes.HOME) { entry ->
@@ -292,7 +269,8 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 @Composable
 private fun rememberNavigator(navController: NavHostController, entry: NavBackStackEntry): AppNavigator {
     BackHandler(enabled = entry.destination.route != Routes.HOME) {
-        if (navController.currentBackStackEntry?.id == entry.id) navController.popBackStack()
+        // 正在收回的那页还登记着，连着按第二下可能落到它头上：退的总是现在最上面的那页
+        if (navController.previousBackStackEntry != null) navController.popBackStack()
     }
     return remember(entry) { NavControllerNavigator(navController, entry) }
 }

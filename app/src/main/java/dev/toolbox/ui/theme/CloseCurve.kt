@@ -42,7 +42,7 @@ internal class CloseHandOver(private val start: Float, private val startCover: F
         const val COVER_FROM = 0.15f
         const val COVER_TO = 0.6f
 
-        // 底色没盖满时卡片不画（[PageTransitions.hidesCard]），所以淡出要在盖满之后才开始
+        // 底色没盖满时下面不画卡片（见 `PageLayer.kt` 的 PageOverlay），所以淡出要在盖满之后才开始
         const val FADE_FROM = 0.62f
         const val FADE_TO = 0.88f
     }

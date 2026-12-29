@@ -11,6 +11,13 @@ sealed interface ShakeEvent {
     data object Started : ShakeEvent
 
     /**
+     * 摇动中骰子撞了一下盒壁：手甩到头、猛地往回收的那一刻。来回摇一趟两下。
+     *
+     * @property hard 甩得重。
+     */
+    data class Knock(val hard: Boolean) : ShakeEvent
+
+    /**
      * 摇完了（停下来了，或摇得太久被强制结束）。
      *
      * @property intensity 这次摇动里包络的最大值（m/s²），决定滚多久。
@@ -46,6 +53,16 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
     private var belowSince = NONE
     private var peak = 0.0
 
+    /** 重力在三轴上的分量，由读数慢慢平均出来；扣掉它剩下的就是手甩的加速度。 */
+    private var gx = 0.0
+    private var gy = 0.0
+    private var gz = 0.0
+
+    /** 找手甩的加速度的一个个峰：正往上走时 [turn] 是到现在的最高点，正往下走时是最低点。 */
+    private var rising = false
+    private var turn = 0.0
+    private var knockedAt = NONE
+
     /** 摇得太久被强制结束以后，要等手真的停下来才认下一次，免得坐车时一轮接一轮。 */
     private var latched = false
 
@@ -62,18 +79,29 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
                 val wasShaking = shaking
                 reset()
                 lastT = t
+                gx = x.toDouble()
+                gy = y.toDouble()
+                gz = z.toDouble()
                 return if (wasShaking) ShakeEvent.Cancelled else null
             }
         }
-        val d = abs(magnitude(x, y, z) - G)
+        val d = abs(magnitude(x.toDouble(), y.toDouble(), z.toDouble()) - G)
         if (lastT == NONE) {
             lastT = t
+            gx = x.toDouble()
+            gy = y.toDouble()
+            gz = z.toDouble()
             return null
         }
         val dtSeconds = (t - lastT) / NANOS_PER_SECOND
         lastT = t
         envelope += (d - envelope) * (1 - exp(-dtSeconds / TAU_SECONDS))
         val e = envelope
+        val follow = 1 - exp(-dtSeconds / GRAVITY_TAU_SECONDS)
+        gx += (x - gx) * follow
+        gy += (y - gy) * follow
+        gz += (z - gz) * follow
+        val swing = magnitude(x - gx, y - gy, z - gz)
 
         if (shaking) {
             peak = max(peak, e)
@@ -84,7 +112,7 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
                 belowSince = NONE
             }
             if (t - shakeStart >= MAX_SHAKE_NANOS) return finish(forced = true)
-            return null
+            return knock(t, swing)
         }
 
         if (latched) {
@@ -117,12 +145,35 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
                 peak = candidatePeak
                 belowSince = NONE
                 aboveSince = NONE
+                rising = false
+                turn = swing
+                knockedAt = NONE
                 return ShakeEvent.Started
             }
         } else {
             aboveSince = NONE
         }
         return null
+    }
+
+    /** 手甩的加速度 [a] 过了一个够高的峰就是撞了一下；起伏不到 [KNOCK_PROMINENCE] 的不算，马达自己的余震也就不会再引出一下。 */
+    private fun knock(t: Long, a: Double): ShakeEvent? {
+        if (!rising) {
+            turn = minOf(turn, a)
+            if (a > turn + KNOCK_PROMINENCE) {
+                rising = true
+                turn = a
+            }
+            return null
+        }
+        turn = max(turn, a)
+        if (a > turn - KNOCK_PROMINENCE) return null
+        val crest = turn
+        rising = false
+        turn = a
+        if (crest < KNOCK_ON || (knockedAt != NONE && t - knockedAt < KNOCK_GAP_NANOS)) return null
+        knockedAt = t
+        return ShakeEvent.Knock(hard = crest >= KNOCK_HARD)
     }
 
     private fun finish(forced: Boolean): ShakeEvent {
@@ -151,11 +202,24 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
         /** 包络的时间常数（秒）。 */
         const val TAU_SECONDS = 0.15
 
+        /** 平均重力方向的时间常数（秒）：比摇一趟长得多。 */
+        const val GRAVITY_TAU_SECONDS = 0.6
+
         /** 包络到这么大（m/s²）才可能算开始摇。估计用力摇时 5–15、走路 1–2。未实测；走路误触发就提到 6。 */
         const val SHAKE_ON = 4.0f
 
         /** 包络低于这么多（m/s²）才可能算摇完。和 [SHAKE_ON] 之间是回差。未实测。 */
         const val SHAKE_OFF = 2.0f
+
+        /** 峰要有这么高（m/s²）才算撞了一下，再高到下面这个数就算重的。未实测。 */
+        const val KNOCK_ON = 5.0
+        const val KNOCK_HARD = 12.0
+
+        /** 从峰上落下、从谷里升起这么多（m/s²）才认。 */
+        const val KNOCK_PROMINENCE = 2.5
+
+        /** 两下之间至少隔这么久，再密就连成一片嗡嗡声。 */
+        const val KNOCK_GAP_NANOS = 80_000_000L
 
         /** 包络在开始线上连续这么久才算开始：一下 100 ms 的猛磕，包络在线上只停约 200 ms。 */
         const val START_HOLD_NANOS = 300_000_000L
@@ -175,11 +239,6 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
         private const val NONE = Long.MIN_VALUE
         private const val NANOS_PER_SECOND = 1e9
 
-        private fun magnitude(x: Float, y: Float, z: Float): Double {
-            val xd = x.toDouble()
-            val yd = y.toDouble()
-            val zd = z.toDouble()
-            return sqrt(xd * xd + yd * yd + zd * zd)
-        }
+        private fun magnitude(x: Double, y: Double, z: Double): Double = sqrt(x * x + y * y + z * z)
     }
 }

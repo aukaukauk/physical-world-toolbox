@@ -38,7 +38,11 @@ class ShakeDetectorTest {
     private fun shake(startS: Double, durationS: Double, hz: Double = 4.0, amp: Double = 15.0, axis: Char = 'z') =
         signal(startS, durationS, axis) { s -> amp * sin(2 * PI * hz * (s - startS)) }
 
+    /** 除了 [ShakeEvent.Knock] 以外的事件。 */
     private fun run(samples: List<Sample>, detector: ShakeDetector = ShakeDetector()): List<Timed> =
+        all(samples, detector).filter { it.event !is ShakeEvent.Knock }
+
+    private fun all(samples: List<Sample>, detector: ShakeDetector = ShakeDetector()): List<Timed> =
         samples.mapNotNull { s -> detector.add(s.t, s.x, s.y, s.z)?.let { Timed((s.t - T0) / 1e9, it) } }
 
     @Test
@@ -55,6 +59,31 @@ class ShakeDetectorTest {
         val ended = events[1].event as ShakeEvent.Ended
         assertTrue(ended.toString(), ended.intensity > ShakeDetector.SHAKE_ON)
         assertTrue(events.toString(), events[1].seconds in 2.0..2.8)
+    }
+
+    @Test
+    fun `the dice knock twice per swing back and forth, while shaking only`() {
+        for (axis in listOf('x', 'z')) {
+            val events = all(still(0.0, 1.0) + shake(1.0, 2.0, amp = 25.0, axis = axis) + still(3.0, 2.0))
+            val start = events.first { it.event == ShakeEvent.Started }.seconds
+            val end = events.first { it.event is ShakeEvent.Ended }.seconds
+            val knocks = events.filter { it.event is ShakeEvent.Knock }
+            // 4 Hz 来回，每秒 8 下
+            assertEquals("$axis", (3.0 - start) * 8, knocks.size.toDouble(), 2.0)
+            assertTrue(knocks.all { it.seconds in start..end })
+            assertTrue(knocks.zipWithNext { a, b -> b.seconds - a.seconds }.all { it >= 0.08 })
+        }
+    }
+
+    @Test
+    fun `a harder shake knocks harder and the motor alone knocks nothing`() {
+        fun hard(amp: Double) = all(shake(0.0, 2.0, amp = amp)).map { it.event }.filterIsInstance<ShakeEvent.Knock>().count { it.hard }
+        assertEquals(0, hard(9.0))
+        assertTrue(hard(25.0) > 4)
+        // 摇完那一刻手停了，只剩马达 2 m/s² 的抖动：不再撞，摇动也照常结束
+        val tail = all(shake(0.0, 1.0) + signal(1.0, 1.5) { s -> 2.0 * sin(2 * PI * 23 * s) })
+        assertTrue(tail.none { it.event is ShakeEvent.Knock && it.seconds > 1.1 })
+        assertTrue(tail.any { it.event is ShakeEvent.Ended })
     }
 
     @Test

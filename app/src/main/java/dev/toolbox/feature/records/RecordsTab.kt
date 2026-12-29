@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
@@ -60,6 +61,7 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionSwapItem
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.theme.sharedCard
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -247,6 +249,7 @@ internal fun RecordListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .sharedCard(Routes.record(item.id), ToolboxTheme.shapes.card, colors.card)
             .pressable(
                 onClickLabel = openLabel,
                 onLongClickLabel = stringResource(R.string.records_select),
