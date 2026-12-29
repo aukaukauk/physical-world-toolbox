@@ -65,6 +65,53 @@ class ScopeStateReducerTest {
         assertEquals(Timebase.MS_1, s.timebase)
     }
 
+    /** 冻结以后点「继续」：[last] 是冻结前收到的最后一帧，这时手里还是它。 */
+    private fun resumed(last: ScopeFrame? = frame.copy(scale = 0.5f)): ScopeStateReducer {
+        val r = ScopeStateReducer()
+        r.reduce(last, running, Timebase.MS_5, ScopeFreeze(ScopeCapture(FloatArray(10), 48_000), frame))
+        return r
+    }
+
+    @Test
+    fun `after resuming the frozen frame stays until a new waveform comes`() {
+        val last = frame.copy(scale = 0.5f)
+        val r = resumed(last)
+        val filling = ScopeFrame(null, false, 0.05f, Timebase.MS_5, null, false)
+        for (f in listOf(last, null, filling)) {
+            val s = r.reduce(f, MicStatus.Opening, Timebase.MS_5, null)
+            assertSame(trace, s.trace)
+            assertEquals(0.1f, s.scale, 0f)
+            assertSame(readings, s.measurements)
+            assertTrue(s.canFreeze)
+            assertFalse(s.frozen)
+        }
+        // 新的波形先来，读数要再多攒几帧
+        val next = ScopeTrace(FloatArray(4) { -0.2f }, FloatArray(4) { 0.2f })
+        val drawn = r.reduce(ScopeFrame(next, true, 0.2f, Timebase.MS_5, null, false), running, Timebase.MS_5, null)
+        assertSame(next, drawn.trace)
+        assertEquals(0.2f, drawn.scale, 0f)
+        assertSame(readings, drawn.measurements)
+        val measured = readings.copy(frequencyHz = 880.0)
+        val s = r.reduce(ScopeFrame(next, true, 0.2f, Timebase.MS_5, measured, false), running, Timebase.MS_5, null)
+        assertSame(measured, s.measurements)
+        // 接上以后冻结的那一帧就不再出现
+        assertNull(r.reduce(null, running, Timebase.MS_5, null).trace)
+    }
+
+    @Test
+    fun `the frozen frame does not outlive silence, a failure or another timebase`() {
+        val silent = resumed().reduce(ScopeFrame(null, false, 0.1f, Timebase.MS_5, null, true), running, Timebase.MS_5, null)
+        assertNull(silent.trace)
+        assertNull(silent.measurements)
+        assertTrue(silent.noSignal)
+
+        val r = resumed()
+        assertNull(r.reduce(null, MicStatus.Failed(MicFailure.OPEN_FAILED), Timebase.MS_5, null).trace)
+        assertNull(r.reduce(null, MicStatus.Opening, Timebase.MS_5, null).trace)
+
+        assertNull(resumed().reduce(null, MicStatus.Opening, Timebase.MS_20, null).trace)
+    }
+
     @Test
     fun `no signal is passed through`() {
         val silent = ScopeFrame(null, false, 0.1f, Timebase.MS_5, null, true)

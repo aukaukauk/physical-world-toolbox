@@ -14,18 +14,22 @@ import dev.toolbox.core.source.Smoother
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 
 /**
  * 激光测距页面的状态，每秒最多刷新 60 次。刻度上的游标另走 [LaserDistanceViewModel.distance] 的轨迹。
  *
  * @property available 本机有没有激光测距传感器。
- * @property liveMm 平滑后的距离；测不到时为 null。锁定期间停在锁定的那个数。
+ * @property liveMm 平滑后的距离；测不到时为 null。锁定期间没有新读数，停在锁定的那个数。
  * @property heldMm 锁定的距离。
  * @property shortestMm 测到过的最短距离，按原始读数算。
  */
@@ -67,46 +71,57 @@ internal class LaserSmoother(private val tracker: LaserTracker) : Smoother<Float
 /** @param readings 传感器的原始数组；本机没有这颗传感器时为 null。 */
 class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
 
+    /** 锁定的距离。解除以后（[releasedAt] 是解除的时刻，锁定着时为 null）还留着，等新读数的那一小会儿接着写它。 */
+    private class Hold(val mm: Float, val releasedAt: Long? = null)
+
     private val available = readings != null
     private val tracker = LaserTracker()
-    private val held = MutableStateFlow<Float?>(null)
+    private val hold = MutableStateFlow<Hold?>(null)
 
     // 文字最后一位的回差，只在拼状态那一路里用
     private val steadyMillimeters = DisplayHysteresis(1f)
     private val steadyCentimeters = DisplayHysteresis(10f)
 
-    /** 每条读数都进 [LaserSmoother]，每秒最多发 60 次。锁定期间照样读着：点「继续」的那一刻就是现在的距离。 */
-    private val frames = (readings ?: emptyFlow())
-        .smoothPerFrame({ LaserSmoother(tracker) })
+    /** 每条读数都进 [LaserSmoother]，每秒最多发 60 次。锁定期间画面停着，用不到读数，传感器先关掉，解除时再打开。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val frames = hold.map { it != null && it.releasedAt == null }
+        .distinctUntilChanged()
+        .flatMapLatest { held ->
+            if (held) emptyFlow() else (readings ?: emptyFlow()).smoothPerFrame({ LaserSmoother(tracker) })
+        }
         .shareInScreen(viewModelScope)
 
-    /**
-     * 平滑后距离（mm）的轨迹；游标在每个显示帧上求值、在绘制阶段读。距离不变、锁定期间不再发（[visibleMotion]），
-     * 界面也就不重画。
-     */
+    /** 平滑后距离（mm）的轨迹；游标在每个显示帧上求值、在绘制阶段读。距离不变时不再发（[visibleMotion]），界面也就不重画。 */
     val distance: StateFlow<Trajectory<Float>?> =
-        combine(frames, held) { f, h -> (h?.let { Trajectory.constant(it) } ?: f.state.distance)?.let { SmoothedFrame(it, f.nanos) } }
-            .filterNotNull()
+        frames.mapNotNull { f -> f.state.distance?.let { SmoothedFrame<Trajectory<Float>>(it, f.nanos) } }
             .visibleMotion(TofMath::pixelsBetween)
             .stateInScreenWhenChanged<Trajectory<Float>?>(viewModelScope, null)
 
     val state: StateFlow<LaserDistanceUiState> =
-        combine(frames, held) { f, h -> build(f.state, h) }
+        combine(frames, hold) { f, h -> build(f.state, h) }
             .stateInScreenWhenChanged(viewModelScope, LaserDistanceUiState(available = available))
 
     /** 锁定现在显示的距离 / 继续测量。 */
     fun toggleHold() {
-        val next = if (held.value != null) null else state.value.liveMm ?: return
-        tracker.paused = next != null
-        held.value = next
+        val now = hold.value
+        val next = if (now != null && now.releasedAt == null) {
+            Hold(now.mm, releasedAt = System.nanoTime())
+        } else {
+            Hold(state.value.liveMm ?: return)
+        }
+        tracker.paused = next.releasedAt == null
+        hold.value = next
     }
 
     fun resetShortest() = tracker.resetShortest()
 
-    private fun build(smoothed: LaserSmoothed, heldMm: Float?): LaserDistanceUiState {
-        // 锁定期间页面只写锁定的那个数，别的跟着停住，免得界面跟着一秒醒几十次
-        if (heldMm != null) return shown(LaserSignal.OK, heldMm, heldMm)
+    private fun build(smoothed: LaserSmoothed, hold: Hold?): LaserDistanceUiState {
         val now = System.nanoTime()
+        if (hold != null) {
+            val released = hold.releasedAt
+            if (released == null) return shown(LaserSignal.OK, hold.mm, heldMm = hold.mm)
+            if (tracker.awaitingAfter(released, now)) return shown(LaserSignal.OK, hold.mm, heldMm = null)
+        }
         val signal = tracker.signal(now)
         val mm = smoothed.at(now)?.takeIf { signal == LaserSignal.OK }
         return shown(signal, mm?.let { (if (TofMath.usesCentimeters(it)) steadyMillimeters else steadyCentimeters).apply(it) }, heldMm = null)

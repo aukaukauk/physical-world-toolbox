@@ -141,6 +141,7 @@ class CompassViewModel(
 
     // 方向角（360° 周期）和磁场强度各过一个 One Euro（Smoothing.HEADING / MAGNETIC_FIELD）。每条读数都进滤波器
     // （在传感器线程上），之后每秒最多发 60 次；「变了才报」或读数停下来时也接着发，直到停稳，表盘和文字不会停在半路。
+    // 锁定期间照样读着：旋转向量在有的手机上重新打开要等约四分之一秒，留着它，点「继续」马上就是现在的方向。
     private val samples = if (headingSource == HeadingSource.NONE || magnetometer == null) {
         emptyFlow()
     } else {

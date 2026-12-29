@@ -16,11 +16,15 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreenWhenChanged
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -127,25 +131,32 @@ class SextantViewModel(
     /** 文字最后一位（0.1°）的回差，只在文字那一路（单个收集者）里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
 
-    /** 最近一帧平滑后的重力向量：没有足够的原始读数时记录用它。 */
+    /** 最近一份平滑后的重力向量：没有足够的原始读数时记录用它，重测的头一条读数来之前也先用它。 */
     @Volatile
-    private var lastGravity: FloatArray? = null
+    private var latest: SmoothedFrame<OneEuroVectorState>? = null
 
-    /** 最近一次报上去的仰角，同样只在文字那一路里读写。记下以后停在那一刻：页面用不到它，不用跟着一秒醒几十次。 */
-    private var live: Float? = null
-
-    private val frames = (source?.readings ?: emptyFlow())
-        .onEach { buffer.add(System.nanoTime(), it.values) }
-        .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+    // 记下以后画面停在记下的仰角上，用不到读数，传感器先关掉，重测时再打开。
+    // 关着的时候手里也留着最后一份：从后台回来再重测，头一条读数来之前不会闪一下「—」
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val frames = controls.map { it.recorded != null }
+        .distinctUntilChanged()
+        .flatMapLatest { recorded ->
+            if (recorded) {
+                latest?.let { flowOf(it) } ?: emptyFlow()
+            } else {
+                (source?.readings ?: emptyFlow())
+                    .onEach { buffer.add(System.nanoTime(), it.values) }
+                    .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+                    .onEach { latest = it }
+            }
+        }
 
     val state: StateFlow<SextantUiState> =
         combine(
             frames.map<SmoothedFrame<OneEuroVectorState>, SmoothedFrame<OneEuroVectorState>?> { it }.onStart { emit(null) },
             controls,
         ) { frame, c ->
-            val g = frame?.let { it.state.at(it.nanos) }
-            if (g != null) lastGravity = g
-            if (c.recorded == null || live == null) live = g?.let { SextantMath.altitude(it, c.target) }?.let(steadyText::apply)
+            val live = frame?.let { SextantMath.altitude(it.state.at(it.nanos), c.target) }?.let(steadyText::apply)
             SextantUiState(sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
         }.stateInScreenWhenChanged(
             viewModelScope,
@@ -205,7 +216,7 @@ class SextantViewModel(
     private fun steadyBefore(pressNanos: Long, target: SextantTarget): Float? {
         val to = pressNanos - PRESS_GUARD_NANOS
         return SextantMath.steadyAltitude(buffer.snapshot(), to - WINDOW_NANOS, to, target)
-            ?: lastGravity?.let { SextantMath.altitude(it, target) }
+            ?: latest?.let { SextantMath.altitude(it.state.at(it.nanos), target) }
     }
 
     private companion object {

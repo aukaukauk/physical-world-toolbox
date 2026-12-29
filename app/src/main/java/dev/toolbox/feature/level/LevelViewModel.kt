@@ -21,10 +21,13 @@ import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -169,9 +172,18 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
 
     // 一个上游、一个平滑器：气泡和文字共用同一次订阅。重力向量的三个分量各自过 One Euro（Smoothing.GRAVITY），
     // 每条读数都进滤波器（在传感器线程上，不占主线程）；之后每秒最多发 60 次。气泡和文字都从同一份平滑结果算，
-    // 不会一个快一个慢。锁定期间照样读着：点继续的那一刻就是现在的读数，不用等传感器重新打开。
-    private val samples = (source?.readings ?: emptyFlow())
-        .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+    // 不会一个快一个慢。锁定期间两样都停着，用不到读数，传感器先关掉；重力重新打开只要几十毫秒，头一条到之前画的还是锁定时的。
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val samples = controls.map { it.heldState != null }
+        .distinctUntilChanged()
+        .flatMapLatest { held ->
+            if (held) {
+                emptyFlow()
+            } else {
+                (source?.readings ?: emptyFlow())
+                    .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+            }
+        }
         .map { frame ->
             val total = TiltMath.fromGravity(frame.state.at(frame.nanos))?.total ?: Float.NaN
             mode = UprightMath.mode(total, mode)

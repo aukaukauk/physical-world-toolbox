@@ -50,7 +50,8 @@ class AttitudeViewModel(sources: DataSources) : ViewModel() {
     private val steadyRoll = DisplayHysteresis(TENTH_DEGREE)
     private val steadyHeading = DisplayHysteresis(ONE_DEGREE, period = 360f)
 
-    // 一次订阅（60 Hz）、一个平滑器：地平线和文字共用同一份平滑结果
+    // 一次订阅（60 Hz）、一个平滑器：地平线和文字共用同一份平滑结果。锁定期间照样读着：旋转向量在有的手机上
+    // 重新打开要等约四分之一秒，留着它，点「继续」马上就是现在的姿态
     private val samples = (source?.readings ?: emptyFlow())
         .smoothPerFrame({ AttitudeSmoother() })
         .shareInScreen(viewModelScope)

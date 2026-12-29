@@ -55,8 +55,8 @@ class ScopeFreeze(val capture: ScopeCapture, val frame: ScopeFrame)
  * 示波器。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）找一次触发点、取一段波形
  * （[ScopeAnalyzer]）。分析和拼界面状态都在麦克风收帧的那一条上做（[MicrophoneSource.frameDispatcher]），不占主线程。
  *
- * 冻结时不再订阅麦克风（麦克风随之关闭），留下最近 0.2 秒的采样；冻结中换时基，从这些采样重新取波形。
- * 继续时重新打开，用新的分析器从头开始。
+ * 冻结时不再订阅麦克风（麦克风随之关闭：重新打开不到 0.1 秒，感觉不到等），留下最近 0.2 秒的采样；冻结中换时基，
+ * 从这些采样重新取波形。继续时重新打开，用新的分析器从头开始；攒够一屏之前画面留在冻结的那一帧（[ScopeStateReducer]）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopeViewModel(
@@ -139,13 +139,21 @@ class ScopeViewModel(
  * - 冻结：显示留下的那一帧，不看麦克风状态。
  * - 麦克风出错：只给原因，不给波形和读数。恢复后出错前那一帧不再显示，等新的。
  * - 刚换了时基、分析还没跟上：旧时基的波形不画（横轴对不上），读数先留着。
+ * - 刚点了「继续」：麦克风重新打开、攒够一屏之前还是冻结的那一帧，波形、读数和按钮不空一下；读数要多攒几帧，跟着多留一会儿。
+ *   没有信号、出错、换了时基就不留了。
  */
 internal class ScopeStateReducer {
     private var staleFrame: ScopeFrame? = null
 
+    /** 冻结的那一帧，继续以后留到新的来为止。 */
+    private var held: ScopeFrame? = null
+
     fun reduce(frame: ScopeFrame?, status: MicStatus, timebase: Timebase, freeze: ScopeFreeze?): ScopeUiState {
         if (freeze != null) {
             val f = freeze.frame
+            held = f
+            // 冻结前收到的最后一帧，继续时手里还是它，不算新的
+            staleFrame = frame
             return ScopeUiState(
                 timebase = f.timebase,
                 trace = f.trace,
@@ -158,16 +166,24 @@ internal class ScopeStateReducer {
         val failure = (status as? MicStatus.Failed)?.reason
         if (failure != null) {
             staleFrame = frame
+            held = null
             return ScopeUiState(timebase = timebase, failure = failure)
         }
-        val fresh = frame?.takeUnless { it === staleFrame } ?: return ScopeUiState(timebase = timebase)
+        val fresh = frame?.takeUnless { it === staleFrame }
+        val settled = fresh != null && (fresh.noSignal || fresh.measurements != null)
+        if (settled || held?.timebase != timebase) held = null
+        val before = held
+        if (fresh == null || (before != null && fresh.trace == null)) {
+            if (before == null) return ScopeUiState(timebase = timebase)
+            return ScopeUiState(timebase, before.trace, before.triggered, before.scale, before.measurements)
+        }
         val current = fresh.timebase == timebase
         return ScopeUiState(
             timebase = timebase,
             trace = fresh.trace.takeIf { current },
             triggered = current && fresh.triggered,
             scale = fresh.scale,
-            measurements = fresh.measurements,
+            measurements = fresh.measurements ?: before?.measurements,
             noSignal = fresh.noSignal,
         )
     }
