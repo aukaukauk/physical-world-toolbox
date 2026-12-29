@@ -2,7 +2,6 @@ package dev.toolbox.feature.category
 
 import androidx.annotation.StringRes
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.CategoryHeader
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Tool
 import dev.toolbox.core.catalog.ToolCatalog
@@ -62,14 +61,9 @@ data class SourcePillUi(val source: DataSourceId, val status: SourcePillStatus) 
     val clickable: Boolean get() = status == SourcePillStatus.AVAILABLE
 }
 
-/**
- * 分类页的全部内容。
- *
- * @property header 头部统计（「9 个工具 · 6 个测量，3 个发出」），在界面里用字符串资源拼成文字。
- */
+/** 分类页的全部内容。 */
 data class CategoryUiState(
     val category: Category,
-    val header: CategoryHeader,
     val sections: List<CategorySectionUi>,
     val sources: List<SourcePillUi>,
 )
@@ -78,7 +72,7 @@ data class CategoryUiState(
  * 从工具目录和硬件检测结果生成分类页的全部内容。纯函数，单元测试覆盖。
  *
  * @param preferences 设置里显示哪些工具（本机缺硬件的默认不显示，用户还可以逐个关掉）。不显示的不在任何一栏里，
- *   空了的栏整栏去掉，头部的工具数只数显示出来的。本机没有的数据源跟着缺硬件的工具走。
+ *   空了的栏整栏去掉。本机没有的数据源跟着缺硬件的工具走。
  */
 fun buildCategoryUiState(
     category: Category,
@@ -87,13 +81,12 @@ fun buildCategoryUiState(
     preferences: AppPreferences = AppPreferences(),
 ): CategoryUiState {
     val allSections = catalog.sections(category)
-    val counted = catalog.showsSectionCounts(category)
-    val shown = allSections.map { section ->
+    val sections = allSections.map { section ->
         section to section.tools.map { catalog[it] }
             .filter { preferences.shows(it, hardware) }
             .map { ToolCardUi.of(it, hardware) }
     }.filter { (_, cards) -> cards.isNotEmpty() }
-    val sections = shown.map { (section, cards) -> CategorySectionUi(section.title, section.note, cards) }
+        .map { (section, cards) -> CategorySectionUi(section.title, section.note, cards) }
     val sources = catalog.sourcesBehind(category).map { id ->
         SourcePillUi(
             source = id,
@@ -106,10 +99,6 @@ fun buildCategoryUiState(
     }.filter { preferences.showUnsupported || it.status != SourcePillStatus.ABSENT }
     return CategoryUiState(
         category = category,
-        header = CategoryHeader(
-            total = sections.sumOf { it.cards.size },
-            parts = if (counted) shown.map { (section, cards) -> CategoryHeader.Part(section.countLabel!!, cards.size) } else emptyList(),
-        ),
         sections = sections,
         sources = sources,
     )

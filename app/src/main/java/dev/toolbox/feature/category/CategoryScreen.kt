@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -65,10 +64,8 @@ fun CategoryScreen(
         titleStyle = ToolboxTheme.typography.sectionLabel,
         titleColor = colors.inkSecondary,
     ) {
-        val resources = LocalResources.current
         CategoryBanner(
             title = categoryName,
-            subtitle = state.header.format { id, args -> resources.getString(id, *args) },
             color = state.category.color,
             icon = state.category.icon,
         )
