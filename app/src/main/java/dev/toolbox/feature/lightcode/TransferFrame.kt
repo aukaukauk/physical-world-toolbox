@@ -99,8 +99,11 @@ sealed interface TransferContent {
  * CRC 覆盖第 4 字节起的全部，收完后用它确认整段没有解错。纯函数。
  */
 object TransferContainer {
-    /** 1 MB，和页面上显示大小的写法一样按 1000 进位，说「最大 1 MB」时不会差出一截。 */
-    const val MAX_DATA_BYTES = 1_000_000
+    /**
+     * 5 MB，和页面上显示大小的写法一样按 1000 进位，说「最大 5 MB」时不会差出一截。
+     * 约 3500 块，离 [TransferFrame.MAX_K] 还有余量；再往上调要先看这个数。
+     */
+    const val MAX_DATA_BYTES = 5_000_000
 
     /** 文字另有上限：收到后要能放进系统剪贴板，一次放将近 1 MB 会让应用崩溃。 */
     const val MAX_TEXT_BYTES = 256_000

@@ -39,6 +39,7 @@ import dev.toolbox.core.camera.CameraConfig
 import dev.toolbox.core.camera.CameraDeviceInfo
 import dev.toolbox.core.camera.CameraFailure
 import dev.toolbox.core.camera.CameraLens
+import dev.toolbox.core.camera.CameraPace
 import dev.toolbox.core.camera.CameraPanelGate
 import dev.toolbox.core.camera.CameraSettings
 import dev.toolbox.core.camera.CameraStatus
@@ -125,7 +126,7 @@ private fun CameraColorTempRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.CAMERA)
     // 不需要取景画面，只要逐帧的颜色和拍摄参数；日光预设办法要把白平衡固定住
     val session = rememberCameraSession(
-        config = CameraConfig(lens = CameraLens.BACK, preview = false, analysis = AnalysisSize.QVGA),
+        config = CameraConfig(lens = CameraLens.BACK, preview = false, analysis = AnalysisSize.QVGA, pace = CameraPace.ADAPTIVE),
         enabled = gate.state.isReady,
         analyzer = vm.analyzer,
         settings = CameraSettings(awb = if (method == CctMethod.DAYLIGHT_PRESET) AwbSetting.DAYLIGHT else AwbSetting.AUTO),

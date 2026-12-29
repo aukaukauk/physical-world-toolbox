@@ -115,7 +115,7 @@ class ReceiveSession {
 
     /**
      * 阶段是 [ReceivePhase.SOLVING] 时调用：回代、拆容器、验校验，得到 [ReceivePhase.DONE] 或 [ReceivePhase.FAILED]。
-     * 其他阶段什么也不做。k 大时要零点几秒，调用方先把 SOLVING 发给页面再调它。
+     * 其他阶段什么也不做。k 大时要一两秒，调用方先把 SOLVING 发给页面再调它。
      */
     fun finish(nowNanos: Long): ReceiveProgress {
         val d = decoder

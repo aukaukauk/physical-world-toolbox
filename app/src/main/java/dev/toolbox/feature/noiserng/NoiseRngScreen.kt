@@ -46,6 +46,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.camera.AnalysisSize
 import dev.toolbox.core.camera.CameraConfig
 import dev.toolbox.core.camera.CameraLens
+import dev.toolbox.core.camera.CameraPace
 import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
 import dev.toolbox.core.catalog.Category
@@ -122,7 +123,7 @@ fun NoiseRngRoute(nav: AppNavigator) {
     LaunchedEffect(micGate.state.isReady) { vm.setMicPermitted(micGate.state.isReady) }
     val session = rememberCameraSession(
         // 只要亮度，不要取景；帧率固定，暗处也不降
-        config = CameraConfig(lens = CameraLens.BACK, preview = false, analysis = AnalysisSize.VGA, frameRate = 30),
+        config = CameraConfig(lens = CameraLens.BACK, preview = false, analysis = AnalysisSize.VGA, pace = CameraPace.STEADY),
         enabled = state.camera.on,
         analyzer = vm.analyzer,
     )

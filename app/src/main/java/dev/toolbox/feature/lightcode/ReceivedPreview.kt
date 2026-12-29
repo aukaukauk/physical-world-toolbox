@@ -12,7 +12,7 @@ sealed interface ReceivedPreview {
     data class Text(val text: String) : ReceivedPreview
 }
 
-/** 这份内容的预览；不能预览时为 null。纯函数，1 MB 的文件要整个扫一遍，不在主线程上调用。 */
+/** 这份内容的预览；不能预览时为 null。纯函数，几 MB 的文件要整个扫一遍，不在主线程上调用。 */
 fun receivedPreview(content: TransferContent): ReceivedPreview? = when (content) {
     is TransferContent.Text -> ReceivedPreview.Text(content.text)
     is TransferContent.File -> imageMime(content.data)?.let(ReceivedPreview::Image)

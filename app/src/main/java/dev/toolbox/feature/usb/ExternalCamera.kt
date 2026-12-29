@@ -10,11 +10,13 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.util.Range
 import android.util.Size
 import android.view.Surface
 import android.view.TextureView
@@ -40,7 +42,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.core.camera.CameraArbiter
+import dev.toolbox.core.camera.CameraPace
 import dev.toolbox.core.camera.LiveViewHost
+import dev.toolbox.core.camera.pickFrameRate
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +67,7 @@ data class PixelSize(val width: Int, val height: Int) {
  *
  * @property preview 预览用的分辨率（[PreviewSizing.choose] 选的），列不出可用分辨率时为 null。
  * @property previewFps 这个分辨率下系统给的最高帧率，没有时为 null。
+ * @property targetFps 预览时要的帧率范围（[pickFrameRate]），由相机自己定时为 null。
  * @property rotated 传感器方向是 90° 或 270°，画面要竖着放（外接相机一般是 0°）。
  */
 data class ExternalCameraInfo(
@@ -71,6 +76,7 @@ data class ExternalCameraInfo(
     val preview: PixelSize?,
     val previewFps: Int?,
     val rotated: Boolean = false,
+    val targetFps: IntRange? = null,
 )
 
 object PreviewSizing {
@@ -103,12 +109,18 @@ object ExternalCameras {
             val raw = map?.getOutputSizes(SurfaceTexture::class.java).orEmpty()
             val sizes = raw.map { PixelSize(it.width, it.height) }.distinct().sortedByDescending { it.pixels }
             val preview = PreviewSizing.choose(sizes)
+            val ranges = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty().map { it.lower..it.upper }
             val fps = preview?.let { p ->
                 runCatching { map?.getOutputMinFrameDuration(SurfaceTexture::class.java, Size(p.width, p.height)) }
                     .getOrNull()?.let(PreviewSizing::fps)
-            } ?: c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.maxOfOrNull { it.upper }
+            } ?: ranges.maxOfOrNull { it.last }
             val orientation = c.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-            ExternalCameraInfo(id, sizes, preview, fps, rotated = orientation % 180 != 0)
+            ExternalCameraInfo(
+                id, sizes, preview, fps,
+                rotated = orientation % 180 != 0,
+                // 这个分辨率出不到的帧率不要去要
+                targetFps = pickFrameRate(ranges.filter { fps == null || it.last <= fps }, CameraPace.SMOOTH),
+            )
         }
     }
 }
@@ -137,7 +149,7 @@ internal class ExternalCameraSession(private val context: Context) {
     private val _status = MutableStateFlow<PreviewStatus>(PreviewStatus.Idle)
     val status: StateFlow<PreviewStatus> = _status.asStateFlow()
 
-    private data class Target(val id: String, val size: PixelSize, val texture: SurfaceTexture)
+    private data class Target(val id: String, val size: PixelSize, val fps: IntRange?, val texture: SurfaceTexture)
 
     private var target: Target? = null
     private var generation = 0
@@ -145,8 +157,8 @@ internal class ExternalCameraSession(private val context: Context) {
     private var session: CameraCaptureSession? = null
     private var surface: Surface? = null
 
-    fun update(id: String?, size: PixelSize?, texture: SurfaceTexture?, active: Boolean) {
-        val wanted = if (active && id != null && size != null && texture != null) Target(id, size, texture) else null
+    fun update(id: String?, size: PixelSize?, fps: IntRange?, texture: SurfaceTexture?, active: Boolean) {
+        val wanted = if (active && id != null && size != null && texture != null) Target(id, size, fps, texture) else null
         if (wanted == target) return
         close()
         if (wanted != null) open(wanted)
@@ -201,7 +213,7 @@ internal class ExternalCameraSession(private val context: Context) {
         }
         try {
             m.openCamera(t.id, callback, main)
-            Log.i(TAG, "open ${t.id} ${t.size.width}x${t.size.height}")
+            Log.i(TAG, "open ${t.id} ${t.size.width}x${t.size.height} rate=${t.fps ?: "auto"}")
         } catch (e: CameraAccessException) {
             Log.w(TAG, "openCamera failed", e)
             fail(if (e.reason == CameraAccessException.CAMERA_DISABLED) PreviewFailure.DISABLED else PreviewFailure.DISCONNECTED)
@@ -226,7 +238,10 @@ internal class ExternalCameraSession(private val context: Context) {
                 }
                 session = configured
                 runCatching {
-                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply { addTarget(s) }.build()
+                    val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                        addTarget(s)
+                        t.fps?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.first, it.last)) }
+                    }.build()
                     configured.setRepeatingRequest(request, null, main)
                 }.onSuccess {
                     _status.value = PreviewStatus.Streaming
@@ -322,7 +337,7 @@ internal fun ExternalCameraPreview(
     var texture by remember { mutableStateOf<SurfaceTexture?>(null) }
     val size = camera.preview
     val run = active && started && settled && !leaving
-    SideEffect { session.update(camera.id, size, texture, run) }
+    SideEffect { session.update(camera.id, size, camera.targetFps, texture, run) }
     val current by rememberUpdatedState(session)
     val root = LocalView.current
     Box(modifier, contentAlignment = Alignment.Center) {

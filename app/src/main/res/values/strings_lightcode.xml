@@ -5,7 +5,7 @@
 
     <string name="lightcode_info_what">通过屏幕和摄像头，在两台手机之间传输文本或小文件，无需联网和配\u2060对。</string>
     <string name="lightcode_info_principle">发送端将内容分块，编码为连续变化的图案，接收端用摄像头逐帧识别。编码带有冗余，漏掉部分画面仍可还原。内容不加密，能拍到屏幕的设备均可接\u2060收。</string>
-    <string name="lightcode_info_usage">两台手机相距 20–30\u00A0cm，接收端对准发送端的屏幕并保持稳定。识别缓慢时，调低「帧数」或调高屏幕亮度。文件最大 1\u00A0MB。</string>
+    <string name="lightcode_info_usage">两台手机相距 20–30\u00A0cm，接收端对准发送端的屏幕并保持稳定。识别缓慢时，调低「帧数」或调高屏幕亮度。文件最大 5\u00A0MB。</string>
 
     <!-- 方向 -->
     <string-array name="lightcode_modes">
@@ -14,7 +14,7 @@
     </string-array>
 
     <!-- 发送：读数区 -->
-    <string name="lightcode_issue_empty_file">选择文件，最大 1\u00A0MB</string>
+    <string name="lightcode_issue_empty_file">选择文件，最大 5\u00A0MB</string>
     <string name="lightcode_issue_unreadable">无法读取文件</string>
 
     <!-- 发送：内容 -->
@@ -26,7 +26,7 @@
     <string name="lightcode_text_size">%1$s / 256\u00A0KB</string>
     <string name="lightcode_text_too_large">文本超出 256\u00A0KB 上限</string>
     <string name="lightcode_file_size">%1$s</string>
-    <string name="lightcode_file_too_large">文件超出 1\u00A0MB 上限</string>
+    <string name="lightcode_file_too_large">文件超出 5\u00A0MB 上限</string>
     <string name="lightcode_file_unreadable">无法读取文件</string>
     <string name="lightcode_file_loading">正在读取…</string>
     <string name="lightcode_file_no_picker">本机缺少文件选择器</string>
@@ -41,7 +41,6 @@
     <string name="lightcode_card_received">已收</string>
     <string name="lightcode_card_rate">速率</string>
     <string name="lightcode_card_remaining">剩余</string>
-    <string name="lightcode_seconds">%1$d\u00A0s</string>
     <string name="lightcode_kbps">%1$s\u00A0KB/s</string>
     <!-- 「96 / 178」 -->
     <string name="lightcode_blocks_ratio">%1$d / %2$d</string>

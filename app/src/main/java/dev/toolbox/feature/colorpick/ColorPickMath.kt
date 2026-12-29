@@ -4,6 +4,7 @@ import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Hsl
 import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.YuvMean
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** 取样区域的曝光情况：太暗、接近过曝时颜色不可靠。 */
@@ -23,6 +24,12 @@ internal object ColorPickMath {
 
     /** 指数平滑：新一帧占 35%，约 5 帧（不到 0.2 s）跟上变化，同时压住噪声。 */
     const val SMOOTHING = 0.35
+
+    /** [SMOOTHING] 是按隔这么久来一帧定的（每秒 30 帧）。 */
+    private const val SMOOTHING_STEP_NANOS = 1e9 / 30
+
+    /** 隔了 [nanos] 才来的一帧占多少：按时间折算，帧率高低不影响颜色跟上来的快慢。 */
+    fun smoothingWeight(nanos: Long): Double = 1 - (1 - SMOOTHING).pow(nanos.coerceAtLeast(0) / SMOOTHING_STEP_NANOS)
 
     /** 文字每秒最多更新 8 次。 */
     const val PUBLISH_INTERVAL_NANOS = 125_000_000L

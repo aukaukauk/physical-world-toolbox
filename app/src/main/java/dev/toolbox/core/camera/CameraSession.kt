@@ -96,7 +96,7 @@ class CameraSession internal constructor(private val context: Context) {
 
     private val _metadata = MutableStateFlow<FrameMetadata?>(null)
 
-    /** 最近一帧的拍摄参数（每帧都更新，约 30 次 / 秒；界面要自己节流）。 */
+    /** 最近一帧的拍摄参数（每帧都更新，最多 60 次 / 秒；界面要自己节流）。 */
     val metadata: StateFlow<FrameMetadata?> = _metadata.asStateFlow()
 
     private var config = CameraConfig()
@@ -346,7 +346,7 @@ class CameraSession internal constructor(private val context: Context) {
         }
         // 每帧的拍摄结果（曝光时间、卷帘读出时间、白平衡增益……）挂在整个会话的重复请求上
         val useCases = listOfNotNull(preview, analysis)
-        val frameRate = config.frameRate?.let { supportedFrameRate(provider, selector, useCases, it) }
+        val frameRate = supportedFrameRate(provider, selector, useCases, config.pace)
         val sessionConfig = SessionConfig.Builder(useCases)
             .apply { if (frameRate != null) setFrameRateRange(frameRate) }
             .camera2Interop { repeatingCaptureCallback = captureCallback }
@@ -397,16 +397,16 @@ class CameraSession internal constructor(private val context: Context) {
         applyTo(b)
     }
 
-    /** 这组输出能用的、最接近 [wanted] 的帧率；查不到或都不合适时为 null。 */
+    /** 这组输出能用的帧率里按 [pace] 挑的一档；查不到或都不合适时为 null，由相机自己定。 */
     private fun supportedFrameRate(
         provider: ProcessCameraProvider,
         selector: CameraSelector,
         useCases: List<UseCase>,
-        wanted: Int,
+        pace: CameraPace,
     ): Range<Int>? = try {
         val ranges = provider.getCameraInfo(selector).getSupportedFrameRateRanges(SessionConfig.Builder(useCases).build())
         Log.d(TAG, "frame rates $ranges")
-        pickFrameRate(ranges.map { it.lower..it.upper }, wanted)?.let { Range(it.first, it.last) }
+        pickFrameRate(ranges.map { it.lower..it.upper }, pace)?.let { Range(it.first, it.last) }
     } catch (e: IllegalArgumentException) {
         Log.w(TAG, "查不到帧率", e)
         null
