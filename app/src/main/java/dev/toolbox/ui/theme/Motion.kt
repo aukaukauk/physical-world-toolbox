@@ -107,6 +107,10 @@ object ToolboxSprings {
     const val SnappyDamping = 0.8f
     const val SnappyStiffness = 500f
 
+    /** 分段切换和底部导航栏的选中块：比 [SnappyDamping] 软一点、弹一点（点一下走过头约 3%），像一块有重量的东西滑过去。 */
+    const val PillDamping = 0.75f
+    const val PillStiffness = 380f
+
     /** 平顺：大块内容，卡片进出、展开收起、把别的内容顶开、列表补位。不回弹，整块内容来回晃很难看。 */
     const val SmoothDamping = 1f
     const val SmoothStiffness = 500f

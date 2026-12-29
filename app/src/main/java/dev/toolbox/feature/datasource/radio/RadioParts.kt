@@ -2,6 +2,7 @@ package dev.toolbox.feature.datasource.radio
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
@@ -24,6 +25,9 @@ import dev.toolbox.feature.datasource.text
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.SwapPane
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -95,3 +99,15 @@ internal fun SignalHead(title: String, gauge: SourceGauge, chart: SourceChart, n
 
 @Composable
 internal fun radioFacts(fields: List<RadioField>): List<Pair<String, String>> = fields.map { stringResource(it.label) to it.value.text() }
+
+/**
+ * 主区和下面跟着它的几块。看着看着断开、又连上时，读数和说明在原处淡入淡出，不硬切。
+ * [status] 只按状态的种类取（读数版式算一种），不能带读数。
+ */
+@Composable
+internal fun <S> StatusSwap(status: S, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(targetState = status, transitionSpec = { motion.contentSwap() }, label = "signal-status") { shown ->
+        SwapPane(ToolboxDimens.SectionGapCompact) { content(shown) }
+    }
+}

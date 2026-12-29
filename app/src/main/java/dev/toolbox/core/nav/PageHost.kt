@@ -1,0 +1,150 @@
+package dev.toolbox.core.nav
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.ComposeNavigator
+import androidx.navigation.compose.LocalOwnersProvider
+import androidx.navigation.createGraph
+import androidx.navigation.get
+import dev.toolbox.ui.theme.LocalPageLayer
+import dev.toolbox.ui.theme.LocalPageStage
+import dev.toolbox.ui.theme.LocalPageTransitions
+import dev.toolbox.ui.theme.PageLayer
+import dev.toolbox.ui.theme.PageOverlay
+import dev.toolbox.ui.theme.PageTransitions
+import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.pageSurface
+import dev.toolbox.ui.theme.rememberPageStage
+import androidx.navigation.compose.composable as navComposable
+
+/** 一页的内容。 */
+internal typealias PageContent = @Composable (NavBackStackEntry) -> Unit
+
+/** 导航图的声明：每个目的地用 [composable] 登记路由和内容。 */
+internal class PageGraphBuilder(
+    private val builder: NavGraphBuilder,
+    private val pages: MutableMap<String, PageContent>,
+) {
+    /** 声明一页。转场需要的那几层由 [PageHost] 加在外面，各页面自己不用写任何东西。 */
+    fun composable(route: String, arguments: List<NamedNavArgument> = emptyList(), content: PageContent) {
+        // 导航库只拿它认路由；内容由 PageHost 自己画
+        builder.navComposable(route = route, arguments = arguments) { }
+        pages[route] = content
+    }
+}
+
+/**
+ * 显示返回栈最上面的那一页，换页时播转场（规则见 `ui/theme/Transitions.kt` 开头）。页面栈、生命周期、状态保存都还是导航库的，
+ * 这里只替掉它的 `NavHost` 播转场的那一段。
+ *
+ * 原因是自带的那一段一次只能播一个转场：展开到一半返回时，它会换成一条快得多的曲线；上一页还没收完就打开别的，两段会混在一起。
+ * 这里每一页各有各的动画（`PageLayers`），互不影响。
+ *
+ * 系统返回由每一页自己登记（见 `rememberNavigator`），这里不处理；没有预测性返回，也不支持对话框目的地。
+ */
+@Composable
+internal fun PageHost(
+    navController: NavHostController,
+    startDestination: String,
+    modifier: Modifier = Modifier,
+    graph: PageGraphBuilder.() -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val viewModelStoreOwner = checkNotNull(LocalViewModelStoreOwner.current) { "PageHost 外面要有 ViewModelStoreOwner" }
+    val pages = remember(navController) { HashMap<String, PageContent>() }
+    // 必须在设导航图之前
+    navController.setViewModelStore(viewModelStoreOwner.viewModelStore)
+    navController.graph = remember(navController, startDestination) {
+        navController.createGraph(startDestination) { PageGraphBuilder(this, pages).graph() }
+    }
+    val navigator = remember(navController) { navController.navigatorProvider[ComposeNavigator::class] }
+    DisposableEffect(navController, lifecycleOwner) {
+        navController.setLifecycleOwner(lifecycleOwner)
+        onDispose { }
+    }
+
+    val saveable = rememberSaveableStateHolder()
+    val backStack by navigator.backStack.collectAsState()
+    val visible by navController.visibleEntries.collectAsState()
+    val top by remember { derivedStateOf { visible.lastOrNull() } }
+    val entry = top ?: return
+
+    val transitions = remember(navController) { PageTransitions() }
+    val layers = transitions.layers
+    // 离开的页已经不在返回栈里，但动画走完之前还要画，条目留在这里
+    val entries = remember(navController) { HashMap<String, NavBackStackEntry>() }
+    layers.mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    visible.forEach { entries[it.id] = it }
+    layers.show(entry.id, pageKey(entry), ToolboxTheme.motion.reduced) { id -> backStack.any { it.id == id } }
+
+    DisposableEffect(navigator) {
+        onDispose { visible.forEach(navigator::onTransitionComplete) }
+    }
+    CompositionLocalProvider(LocalPageTransitions provides transitions) {
+        Box(modifier.onSizeChanged { layers.root = it.toSize() }) {
+            for (layer in layers.all) {
+                key(layer.id) {
+                    entries[layer.id]?.let { shown ->
+                        LaunchedEffect(layer, layer.goal) { layers.run(layer) }
+                        PageSlot(transitions, layer, shown, saveable) { pages[shown.destination.route]?.invoke(shown) }
+                    }
+                }
+            }
+            Box(Modifier.zIndex(2f)) { PageOverlay(transitions) }
+        }
+    }
+    // 一页的动画走完了就告诉导航库：离开的那页销毁，被盖住的那页停下，留下的那页推到 RESUMED。
+    // 还有别的页在动时，跟它们有关的先不动
+    val resting = layers.all.filter { !it.moving && it.current == it.target }.map { it.id }
+    val shownIds = layers.all.map { it.id }
+    LaunchedEffect(resting, shownIds, visible) {
+        visible.forEach { if (it.id in resting || it.id !in shownIds) navigator.onTransitionComplete(it) }
+        entries.keys.retainAll { id -> id in shownIds || visible.any { it.id == id } }
+    }
+}
+
+/** 一页：给它提供生命周期、保存的状态和转场阶段，外面套上转场的画法（[pageSurface]）。 */
+@Composable
+private fun PageSlot(
+    transitions: PageTransitions,
+    layer: PageLayer,
+    entry: NavBackStackEntry,
+    saveable: SaveableStateHolder,
+    content: @Composable () -> Unit,
+) {
+    val stage = rememberPageStage(layer, entry.lifecycle)
+    CompositionLocalProvider(LocalPageLayer provides layer, LocalPageStage provides stage) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                // 最上面的一页在上，先接到点击；正在离开的页只剩画布上的图
+                .zIndex(if (transitions.layers.topId == layer.id) 1f else 0f)
+                .pageSurface(transitions, layer),
+        ) {
+            entry.LocalOwnersProvider(saveable, content)
+        }
+    }
+}

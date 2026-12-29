@@ -228,7 +228,7 @@
 
     <!-- 工具：光学 -->
     <string name="tool_light_meter">照度计</string>
-    <string name="tool_light_meter_blurb">环境光强与曝光参考</string>
+    <string name="tool_light_meter_blurb">环境照度测量</string>
     <string name="tool_color_picker">取色仪</string>
     <string name="tool_color_picker_blurb">色值与色名识别</string>
     <string name="tool_color_temperature">色温计</string>

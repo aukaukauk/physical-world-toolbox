@@ -158,6 +158,19 @@ class WifiSource(
         .shareWhileForeground(foreground, scope)
 
     /**
+     * 现在用不了的原因：Wi-Fi 关着、没连上；连着时为 null。立刻问一次系统，只有一两次跨进程调用，可以在主线程上。
+     * 页面第一帧用它定版式，等第一条读数来了再换的话整页会跳一下。
+     */
+    @Suppress("DEPRECATION") // 没有别的不要权限的办法，见类说明
+    fun blockedNow(): WifiReading? {
+        val wm = wifi ?: return null
+        val enabled = runCatching { wm.isWifiEnabled }.getOrDefault(false)
+        val connected = enabled && runCatching { wm.connectionInfo?.supplicantState }.getOrNull() == SupplicantState.COMPLETED
+        if (connected) return null
+        return WifiReading(if (enabled) WifiLink.DISCONNECTED else WifiLink.OFF, timestampNanos = SystemClock.elapsedRealtimeNanos())
+    }
+
+    /**
      * 周围的接入点（扫描结果），每秒一份快照。要精确位置权限和系统定位开关；Wi-Fi 关着时没有结果。
      *
      * - 结果：`getScanResults()` 读系统缓存（系统自己也会定期扫描，别的应用请求的扫描结果也在里面）。

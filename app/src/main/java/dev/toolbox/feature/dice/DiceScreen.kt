@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,10 @@ fun DiceRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWhenSettled()
     val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
+    // 摇的时候骰子撞盒壁，一下一下传到手上
+    LaunchedEffect(vm) {
+        vm.knocks.collect { hard -> haptics.perform(if (hard) HapticKind.KNOCK_HARD else HapticKind.KNOCK, "dice.knock") }
+    }
     val actions = remember(vm, nav) {
         DiceActions(
             onBack = nav::back,

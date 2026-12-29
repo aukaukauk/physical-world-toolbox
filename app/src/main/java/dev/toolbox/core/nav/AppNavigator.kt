@@ -88,18 +88,22 @@ interface AppNavigator {
 }
 
 /**
- * 绑定在某个导航目的地上的实现。只有这个目的地处于 RESUMED 时才响应，
- * 防止转场动画期间连点导致重复跳转或多退一页。
+ * 绑定在某个导航目的地上的实现。只有它是最上面的一页时才响应：
+ * 连点第二下时最上面已经是新的那页，不会重复跳转；上一页还在收回时，下面这页已经是最上面，可以点。
+ * 还没展开到位的页不接受点击，在 `pageSurface` 里挡掉。
  */
 internal class NavControllerNavigator(
     private val navController: NavController,
     private val entry: NavBackStackEntry,
 ) : AppNavigator {
 
-    private val active: Boolean get() = entry.lifecycle.currentState == Lifecycle.State.RESUMED
+    private val active: Boolean
+        get() = navController.currentBackStackEntry?.id == entry.id && entry.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
+    /** 页面还没展开完也能返回，和系统返回手势一样；连点第二下时这一页已经不在最上面，不会多退。 */
     override fun back() {
-        if (active && navController.previousBackStackEntry != null) navController.popBackStack()
+        if (navController.currentBackStackEntry?.id != entry.id) return
+        if (navController.previousBackStackEntry != null) navController.popBackStack()
     }
 
     override fun openCategory(category: Category) = go(Routes.category(category))

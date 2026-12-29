@@ -5,7 +5,7 @@ package dev.toolbox.ui.haptics
  * 对应的系统触感见 [platformType]（`ui/haptics/Haptics.kt`）。
  *
  * @property minIntervalNanos 同一种触感两次之间至少隔多久，更密的被压掉（[HapticResult.THROTTLED]）。
- *   只有一下一下连着走的 [STEP] 需要；「到位」的间隔另由 [ArrivalDetector] 管。
+ *   只有一下一下连着来的 [STEP]、[KNOCK] 需要；「到位」的间隔另由 [ArrivalDetector] 管。
  */
 enum class HapticKind(val minIntervalNanos: Long = 0L) {
     /** 选中项变了：分段切换、选项组、色块、底部页签。点已选中的不出。 */
@@ -28,6 +28,12 @@ enum class HapticKind(val minIntervalNanos: Long = 0L) {
 
     /** 步进：步进器每走一格。长按连发时最密 50 ms 一下。 */
     STEP(minIntervalNanos = 50_000_000L),
+
+    /** 磕碰：摇骰子时骰子撞到盒壁，轻的一下。跟着手的动作来，一下一下分得开。 */
+    KNOCK(minIntervalNanos = 60_000_000L),
+
+    /** 磕碰，重的一下。 */
+    KNOCK_HARD(minIntervalNanos = 60_000_000L),
 }
 
 /** 一次触感请求的结果，写进调试日志。 */

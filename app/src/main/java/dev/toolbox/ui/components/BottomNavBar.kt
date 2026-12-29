@@ -77,7 +77,7 @@ data class BottomNavItem(val label: String, val icon: ImageVector)
  * - 大字体下每项随文字长高。只要有一项的文字放不下图标旁边，整条栏一起换成文字在图标下面（[IconLabel]、[NavLabelLayout]），
  *   不会出现中间一项竖排、两边横排。
  *
- * 选中的胶囊也能按住左右拖，松手才换页（[segmentDrag]）。
+ * 在栏上左右拖，胶囊跟着手指走，甩一下能飞过一格，松手才换页（[segmentDrag]）。
  *
  * @param onSelect 点了某一项，或者把胶囊拖到了另一项松手；点已选中的项也会回调（页面可以用来滚回顶部）。
  */

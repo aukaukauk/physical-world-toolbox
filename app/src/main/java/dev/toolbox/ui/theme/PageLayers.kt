@@ -1,0 +1,393 @@
+package dev.toolbox.ui.theme
+
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.AnimationVector4D
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import kotlinx.coroutines.currentCoroutineContext
+import kotlin.math.abs
+
+/*
+ * 转场里的每一页各走各的：自己的框、自己的速度、自己的进度，谁也不等谁。
+ *
+ * 所以「光学」还在收回时就能点开「声学」，两张卡片同时在动；展开到一半返回，那一页从现在的位置、带着现在的速度掉头，
+ * 走的就是平常收回的那条曲线。这里只管状态（纯逻辑，有单元测试），画在 PageLayer.kt，页面栈在 `core/nav/PageHost.kt`。
+ */
+
+/** 一页是怎么打开的，返回时原路回去。 */
+internal enum class PageMove { CARD, SLIDE }
+
+/** 一页现在在做什么。[REST] 包括停着的、被上面的页面盖着的。 */
+internal enum class PageGoal { REST, OPENING, CLOSING }
+
+/**
+ * 一个框的运动。中途换目标时从当前位置、带着当前速度接着走，时间也接着上一帧算，不会顿一帧。
+ */
+internal class RectMotion(initial: Rect) {
+    /** 现在的框。每帧变，只在绘制阶段读。 */
+    var value: Rect by mutableStateOf(initial)
+        private set
+
+    private var velocity = AnimationVector4D(0f, 0f, 0f, 0f)
+    private var lastFrame = Long.MIN_VALUE
+    private var start = 0L
+    private var run: TargetBasedAnimation<Rect, AnimationVector4D>? = null
+
+    /** 接着 [other] 的位置和速度走。 */
+    fun takeOver(other: RectMotion) {
+        value = Snapshot.withoutReadObservation { other.value }
+        velocity = other.velocity
+        lastFrame = other.lastFrame
+    }
+
+    /** 换一个目标；下一次 [step] 生效。 */
+    fun redirect() {
+        run = null
+    }
+
+    /**
+     * 走到 [now] 这一帧，返回从起步算起过了多少纳秒；到位时返回 -1。
+     * [target] 在起步那一帧才取：收回时下面那页要先排好版，卡片的位置才是准的。[scale] 是系统的动画时长倍数。
+     */
+    fun step(now: Long, spec: FiniteAnimationSpec<Rect>, scale: Float = 1f, target: () -> Rect): Long {
+        val anim = run ?: TargetBasedAnimation(spec, Rect.VectorConverter, value, target(), velocity).also {
+            run = it
+            // 正在动的时候换目标：从上一帧接着算。隔了很久（前一段早停了，或者中间卡住）就从这一帧起步
+            start = if (now - lastFrame in 0..MAX_GAP_NANOS) lastFrame else now
+        }
+        lastFrame = now
+        val played = if (scale <= 0f) Long.MAX_VALUE else ((now - start) / scale.toDouble()).toLong()
+        if (anim.isFinishedFromNanos(played)) {
+            value = anim.targetValue
+            velocity = AnimationVector4D(0f, 0f, 0f, 0f)
+            lastFrame = Long.MIN_VALUE
+            run = null
+            return -1L
+        }
+        value = anim.getValueFromNanos(played)
+        velocity = anim.getVelocityVectorFromNanos(played)
+        return played
+    }
+
+    private companion object {
+        const val MAX_GAP_NANOS = 50_000_000L
+    }
+}
+
+/** 一张能打开页面的卡片：在它那一页里的位置、样子，和转场里用的那张图。由 [sharedCard] 登记。 */
+internal class PageCard {
+    var radius = 0f
+    var smoothing = 0f
+    var color = Color.Transparent
+
+    /** 在页面里的位置（页面自己的坐标，页面在动也不变）；还没排版时为 null。 */
+    var bounds: () -> Rect? = { null }
+
+    /** 卡片画成的图，转场里跟着框缩放。第一次用到时才建。 */
+    var picture: () -> GraphicsLayer? = { null }
+}
+
+/** 转场里的一页。 */
+@Stable
+class PageLayer internal constructor(internal val id: String, internal val key: String?, current: EnterExitState) {
+    internal var move = PageMove.SLIDE
+
+    /** 从哪一页打开的。框的坐标是那一页的坐标，画也画在那一页里面：连着退两层时，里面那页跟着外面那页一起缩。 */
+    internal var parentId: String? = null
+
+    internal var goal by mutableStateOf(PageGoal.REST)
+
+    /** 这一页走到了哪一步，含义和 `AnimatedVisibilityScope.transition` 的一样，给 [PageStage] 用。 */
+    internal var current by mutableStateOf(current)
+    internal var target by mutableStateOf(EnterExitState.Visible)
+
+    internal val frame = RectMotion(Rect.Zero)
+
+    /** 从哪张卡片来的：位置和样子。返回时再看一眼卡片现在在哪。 */
+    internal var cardRect = Rect.Zero
+    internal var cardRadius = 0f
+    internal var cardSmoothing = 0f
+    internal var cardColor = Color.Transparent
+
+    /** 打开了多少毫秒，决定底色退到了哪里。不是正在打开的页（返回时重建的、恢复出来的）早就露出来了。 */
+    internal var openMillis by mutableFloatStateOf(PageOpening.TOTAL_MILLIS.toFloat())
+
+    /** 动画起步时 [openMillis] 是多少；接着收到一半的那页重新展开时不是 0。 */
+    internal var openedAt = 0f
+
+    /** 已经走过一帧。打开的第一帧还要组合和排版，本来就最慢，页面留到下一帧再画（这时底色正盖着，看不见）。 */
+    internal var ready by mutableStateOf(false)
+
+    private var hand: CloseHandOver? = null
+    private var handOpacity = 1f
+
+    internal val moving: Boolean get() = goal != PageGoal.REST
+
+    internal fun wear(card: PageCard, rect: Rect) {
+        cardRect = rect
+        cardRadius = card.radius
+        cardSmoothing = card.smoothing
+        cardColor = card.color
+    }
+
+    /** 和 [other] 从同一个地方来：盖住时收掉、露出来时重建的页，要接着记得自己是从哪张卡片打开的。 */
+    internal fun comeFrom(other: PageLayer) {
+        move = other.move
+        parentId = other.parentId
+        cardRect = other.cardRect
+        cardRadius = other.cardRadius
+        cardSmoothing = other.cardSmoothing
+        cardColor = other.cardColor
+    }
+
+    /** 收回走了几成。 */
+    internal fun done(root: Size): Float = closeDone(root.height, cardRect.height, frame.value.height)
+
+    /** 开始收回：记下现在的样子，从这里接着走。 */
+    internal fun beginClose(root: Size) {
+        val cover = cover(root)
+        val opacity = opacity(root)
+        hand = CloseHandOver(done(root), cover)
+        handOpacity = opacity
+        ready = true
+        goal = PageGoal.CLOSING
+        target = EnterExitState.PostExit
+        frame.redirect()
+    }
+
+    /** 底色盖住页面的程度：1 全盖住，0 完全露出页面。 */
+    internal fun cover(root: Size): Float =
+        if (goal == PageGoal.CLOSING) hand?.cover(done(root)) ?: 0f else PageOpening.cover(openMillis)
+
+    /** 整块的不透明度：打开的头一小段淡入；收回时底色盖满以后淡出，露出卡片。 */
+    internal fun opacity(root: Size): Float {
+        if (goal != PageGoal.CLOSING) return PageOpening.opacity(openMillis)
+        val h = hand ?: return 1f
+        val done = done(root)
+        return if (h.cover(done) < 1f) 1f else handOpacity * h.left(done)
+    }
+
+    /** 盖住下面那页的程度（0 到 1），下面那页按它压暗、错开。 */
+    internal fun openness(root: Size): Float {
+        val f = frame.value
+        val share = when (move) {
+            PageMove.CARD -> if (root.height > cardRect.height) (f.height - cardRect.height) / (root.height - cardRect.height) else 1f
+            PageMove.SLIDE -> if (root.width > 0f) 1f - abs(f.left) / root.width else 1f
+        }
+        return share.coerceIn(0f, 1f)
+    }
+}
+
+/** 打开时内容怎么露出来：整块先淡入盖掉卡片上的字，然后底色退掉、露出页面。 */
+internal object PageOpening {
+    const val FADE_IN_MILLIS = 50
+    const val COVER_OUT_MILLIS = 130
+    const val TOTAL_MILLIS = FADE_IN_MILLIS + COVER_OUT_MILLIS
+
+    fun opacity(millis: Float): Float = (millis / FADE_IN_MILLIS).coerceIn(0f, 1f)
+
+    fun cover(millis: Float): Float = 1f - ((millis - FADE_IN_MILLIS) / COVER_OUT_MILLIS).coerceIn(0f, 1f)
+
+    /** 反过来：现在是这个样子，相当于打开了多少毫秒。 */
+    fun millisAt(cover: Float, opacity: Float): Float =
+        if (cover >= 1f) opacity * FADE_IN_MILLIS else FADE_IN_MILLIS + (1f - cover) * COVER_OUT_MILLIS
+}
+
+/**
+ * 一页底部的浮动栏（首页的导航栏）在转场里收起多少。栏一直画在动着的页上面，跟着上面那页打开的程度走，不另外计时：
+ * 打开时先往下滑出屏幕，返回时等页面缩小了再升回来，和页面同时到位。中途掉头、几页同时在动，都接得上。
+ */
+internal object PageBarTuck {
+    /** 上面那页打开到这个程度时，栏刚好全部滑出屏幕。 */
+    const val GONE_AT = 0.5f
+
+    /** 0 是在原位，1 是全部滑出去。越往外越慢，和页面一样不会突然起步、突然停下。 */
+    fun of(openness: Float): Float {
+        val left = 1f - (openness / GONE_AT).coerceIn(0f, 1f)
+        return 1f - left * left
+    }
+}
+
+/**
+ * 现在在屏幕上的各页。[show] 告诉它最上面换成了哪一页，[run] 播一页的动画。
+ *
+ * - 打开：新的一页从卡片展开（或从右边滑入），走完以后把被它盖住的页都收掉。
+ * - 返回：离开的那页收回卡片，下面那页马上就是最上面的一页，可以点。
+ * - 离开的那页还没走完又打开别的：各走各的。又点了同一张卡片：新的一页接着离开的那页的位置和速度重新展开。
+ */
+@Stable
+internal class PageLayers(private val findCard: (pageId: String, key: String) -> PageCard?) {
+    private val _all = mutableStateListOf<PageLayer>()
+    val all: List<PageLayer> get() = _all
+
+    /** 返回栈里每一页最近一次的样子，只为记得它从哪里来。 */
+    private val origins = HashMap<String, PageLayer>()
+
+    /** 最上面的一页；只有它能点。 */
+    var topId: String? by mutableStateOf(null)
+        private set
+
+    /** 整屏的大小（px）。 */
+    var root: Size = Size.Zero
+
+    /** 从右到左的界面里横滑反过来。 */
+    var mirrored = false
+
+    private val full: Rect get() = Rect(0f, 0f, root.width, root.height)
+    private val aside: Rect get() = if (mirrored) full.translate(-root.width, 0f) else full.translate(root.width, 0f)
+
+    fun find(id: String?): PageLayer? = _all.firstOrNull { it.id == id }
+
+    /** 正从这张卡片展开、或往它收回的那一页。 */
+    fun movingFrom(pageId: String, key: String): PageLayer? =
+        _all.firstOrNull { it.moving && it.move == PageMove.CARD && it.parentId == pageId && it.key == key }
+
+    /** 画在 [pageId] 这一页里面的、正在动的页。 */
+    inline fun forEachMovingOn(pageId: String, action: (PageLayer) -> Unit) {
+        for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
+    }
+
+    fun hasMovingOn(pageId: String): Boolean = _all.any { it.moving && it.parentId == pageId }
+
+    /** [pageId] 这一页的浮动栏收起多少（[PageBarTuck]），按盖着它的页里打开得最多的算；没有页在它上面动时为 null，栏在原位照常画。 */
+    fun barTuck(pageId: String): Float? {
+        var open = -1f
+        forEachMovingOn(pageId) { open = maxOf(open, it.openness(root)) }
+        return if (open < 0f) null else PageBarTuck.of(open)
+    }
+
+    /** 不画在别的页里面、直接画在屏幕上的：从停着的页上打开的，或者原来那页已经不在了。 */
+    fun isRoot(layer: PageLayer): Boolean = find(layer.parentId)?.moving != true
+
+    /** 最上面换成 [id] 这一页。[inStack] 判断一页还在不在返回栈里：不在就是返回。[reduced] 时直接换，没有动画。 */
+    fun show(id: String, key: String?, reduced: Boolean, inStack: (String) -> Boolean) {
+        if (id == topId) return
+        val from = find(topId)
+        topId = id
+        origins.keys.retainAll { inStack(it) }
+        if (from == null || reduced || root.width <= 0f) {
+            _all.clear()
+            _all += restored(id, key, EnterExitState.Visible)
+            return
+        }
+        Snapshot.withoutReadObservation { if (inStack(from.id)) open(id, key, from) else close(from, id, key) }
+    }
+
+    private fun restored(id: String, key: String?, current: EnterExitState): PageLayer =
+        PageLayer(id, key, current).also { layer -> origins[id]?.let(layer::comeFrom) }
+
+    private fun open(id: String, key: String?, from: PageLayer) {
+        val layer = PageLayer(id, key, EnterExitState.PreEnter)
+        layer.parentId = from.id
+        layer.openMillis = 0f
+        val card = key?.let { findCard(from.id, it) }
+        val rect = card?.bounds?.invoke()
+        val twin = key?.let { movingFrom(from.id, it) }
+        if (card != null && rect != null) {
+            layer.move = PageMove.CARD
+            layer.wear(card, rect)
+        }
+        if (twin != null && layer.move == PageMove.CARD) {
+            layer.frame.takeOver(twin.frame)
+            layer.openedAt = PageOpening.millisAt(twin.cover(root), twin.opacity(root))
+            layer.openMillis = layer.openedAt
+            _all -= twin
+        } else {
+            layer.frame.takeOver(RectMotion(if (layer.move == PageMove.CARD) layer.cardRect else aside))
+        }
+        origins[id] = layer
+        layer.goal = PageGoal.OPENING
+        from.target = EnterExitState.PostExit
+        _all += layer
+    }
+
+    private fun close(from: PageLayer, id: String, key: String?) {
+        val to = find(id) ?: restored(id, key, EnterExitState.PreEnter).also { _all.add(0, it) }
+        to.target = EnterExitState.Visible
+        if (!from.moving) from.frame.takeOver(RectMotion(full))
+        // 不知道从哪张卡片来的（进程重建后恢复、一次退了好几页）：横滑出去
+        if (from.parentId != id) {
+            from.parentId = id
+            from.move = PageMove.SLIDE
+            from.frame.takeOver(RectMotion(full))
+        }
+        from.beginClose(root)
+    }
+
+    /** 走一帧；这一页的动画走完时返回 false。 */
+    fun step(layer: PageLayer, now: Long, scale: Float): Boolean {
+        val opening = layer.goal == PageGoal.OPENING
+        val spec = when {
+            layer.move == PageMove.SLIDE -> PageMotion.SlideFrame
+            opening -> PageMotion.ContainerOpen
+            else -> PageMotion.ContainerClose
+        }
+        val played = layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
+        if (opening) layer.openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else layer.openedAt + played / 1e6f
+        layer.ready = true
+        return played >= 0
+    }
+
+    /** 收回到哪里：卡片现在的位置；卡片不在了（滚走、被隐藏）就回打开时的位置。 */
+    private fun restingPlace(layer: PageLayer): Rect {
+        if (layer.move == PageMove.SLIDE) return aside
+        val card = layer.key?.let { key -> layer.parentId?.let { findCard(it, key) } }
+        val rect = card?.bounds?.invoke()
+        if (card != null && rect != null) layer.wear(card, rect)
+        return layer.cardRect
+    }
+
+    /** 一页的动画走完了：收掉不用再画的页。 */
+    fun finish(layer: PageLayer) {
+        if (layer !in _all) return
+        when (layer.goal) {
+            PageGoal.OPENING -> {
+                layer.goal = PageGoal.REST
+                layer.current = layer.target.takeIf { it == EnterExitState.Visible } ?: layer.current
+                // 盖住的都收掉；画在它里面的（刚从它上面返回的那页）留着
+                _all.removeAll { it !== layer && !it.isInside(layer) }
+            }
+            PageGoal.CLOSING -> {
+                _all.removeAll { it === layer || it.isInside(layer) }
+                val below = find(layer.parentId)
+                if (below != null && !below.moving && below.target == EnterExitState.Visible && _all.none { it.moving && it.parentId == below.id }) {
+                    below.current = EnterExitState.Visible
+                }
+            }
+            PageGoal.REST -> Unit
+        }
+    }
+
+    private fun PageLayer.isInside(outer: PageLayer): Boolean {
+        var p = find(parentId)
+        var hops = 0
+        while (p != null && hops++ < _all.size) {
+            if (p === outer) return true
+            p = find(p.parentId)
+        }
+        return false
+    }
+
+    /** 播到 [layer] 现在的目标为止。协程取消（中途换了目标）时停在当时的位置和速度上。 */
+    suspend fun run(layer: PageLayer) {
+        if (!layer.moving) return
+        val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+        var going = true
+        while (going) going = withFrameNanos { step(layer, it, scale) }
+        finish(layer)
+    }
+}

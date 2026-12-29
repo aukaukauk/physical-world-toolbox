@@ -134,38 +134,40 @@ fun CellularDetailScreen(
         },
         wide = if (live) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
-        when (state.status) {
-            CellularStatus.ABSENT -> StatusPanel(
-                stringResource(R.string.datasource_blocked_title),
-                stringResource(R.string.datasource_cell_absent),
-            )
-            CellularStatus.AIRPLANE -> StatusPanel(
-                stringResource(R.string.datasource_cell_airplane_title),
-                stringResource(R.string.datasource_cell_airplane),
-            )
-            CellularStatus.NO_SIM -> StatusPanel(
-                stringResource(R.string.datasource_cell_no_sim_title),
-                stringResource(R.string.datasource_cell_no_sim),
-            )
-            CellularStatus.NO_SERVICE -> StatusPanel(
-                stringResource(R.string.datasource_cell_no_service_title),
-                stringResource(R.string.datasource_cell_no_service),
-            )
-            CellularStatus.LIVE -> {
-                SignalHead(title, SourceGauge.CELLULAR, chart, state.reading?.primary?.power)
-                ChartSection(chart, look, span, onSpan, title)
-            }
-        }
-        if (live) {
-            if (!permission.isReady) {
-                PermissionPrompt(
-                    state = permission,
-                    rationale = stringResource(R.string.datasource_cell_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = Category.WIRELESS.color.container,
+        StatusSwap(state.status) { status ->
+            when (status) {
+                CellularStatus.ABSENT -> StatusPanel(
+                    stringResource(R.string.datasource_blocked_title),
+                    stringResource(R.string.datasource_cell_absent),
                 )
+                CellularStatus.AIRPLANE -> StatusPanel(
+                    stringResource(R.string.datasource_cell_airplane_title),
+                    stringResource(R.string.datasource_cell_airplane),
+                )
+                CellularStatus.NO_SIM -> StatusPanel(
+                    stringResource(R.string.datasource_cell_no_sim_title),
+                    stringResource(R.string.datasource_cell_no_sim),
+                )
+                CellularStatus.NO_SERVICE -> StatusPanel(
+                    stringResource(R.string.datasource_cell_no_service_title),
+                    stringResource(R.string.datasource_cell_no_service),
+                )
+                CellularStatus.LIVE -> {
+                    SignalHead(title, SourceGauge.CELLULAR, chart, state.reading?.primary?.power)
+                    ChartSection(chart, look, span, onSpan, title)
+                }
             }
-            FactCard(radioFacts(cellularFields(state.reading, state.cells.takeIf { permission.isReady })))
+            if (status == CellularStatus.LIVE) {
+                if (!permission.isReady) {
+                    PermissionPrompt(
+                        state = permission,
+                        rationale = stringResource(R.string.datasource_cell_rationale),
+                        onAction = onPermissionAction,
+                        containerColor = Category.WIRELESS.color.container,
+                    )
+                }
+                FactCard(radioFacts(cellularFields(state.reading, state.cells.takeIf { permission.isReady })))
+            }
         }
         UsedByRow(state.tools, onTool)
     }
