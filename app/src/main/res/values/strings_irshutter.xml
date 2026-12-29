@@ -44,5 +44,6 @@
     <string name="irshutter_start">开始间隔拍摄</string>
     <string name="irshutter_stop">停止</string>
     <string name="irshutter_shoot_once">单次拍摄</string>
-    <string name="irshutter_send_once">单次发射</string>
+    <!-- 开始和停止是同一个信号 -->
+    <string name="irshutter_video">开始或停止录像</string>
 </resources>

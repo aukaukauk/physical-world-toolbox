@@ -24,7 +24,6 @@
     <string name="screencolor_recalibrate">重新校准</string>
     <string name="screencolor_fold">收起颜色</string>
 
-    <string name="screencolor_info_what">测量贴在屏幕上沿的物体颜色，不使用摄像\u2060头。</string>
-    <string name="screencolor_info_principle">屏幕发光照亮物体，屏幕下方的光线传感器接收反射光，扣除环境光后与白纸对比，得出颜\u2060色。</string>
-    <string name="screencolor_info_usage">首次使用时，按提示用一叠白纸校准；更换贴膜后需重新校准。将物体平整贴紧屏幕最上沿，测量时屏幕会变亮。透明、反光、荧光或表面不平的物体无法准确测\u2060量。</string>
+    <string name="screencolor_info_what">识别颜色，显示色值和最接近的色名。可用相机对准目标，也可将物体贴在屏幕上测\u2060量。</string>
+    <string name="screencolor_info_screen">切换到「贴屏」，将物体平整贴紧屏幕最上沿。屏幕发光照亮物体，屏幕下方的光线传感器接收反射光，扣除环境光后得出颜色。首次使用或更换贴膜后，按提示用一叠白纸校准。透明、反光、荧光或表面不平的物体无法准确测\u2060量。</string>
 </resources>

@@ -59,5 +59,7 @@
     <!-- 说明卡 -->
     <string name="altitude_info_what">将气压换算为海拔，并显示气压趋势、水的沸点和相对含氧\u2060量。</string>
     <string name="altitude_info_principle">海拔越高，气压越低：气压每降低 1\u00A0hPa，高度约上升 8\u00A0米。天气变化同样会改变气压，因此海拔需要定期校准，短时间内的高度变化则较为准\u2060确。</string>
-    <string name="altitude_info_usage">授予精确位置权限后，自动用卫星海拔校准（需要 Android\u00A014 及以上）；也可点击「校准」，输入当地的海拔或海平面气压。间隔数天后应重新校\u2060准。</string>
+    <string name="altitude_info_usage">授予精确位置权限后，自动用卫星海拔校准；也可点击「校准」，输入当地的海拔或海平面气压。间隔数天后应重新校\u2060准。</string>
+    <!-- 用不了卫星海拔的手机（没有定位芯片，或系统低于 Android 14） -->
+    <string name="altitude_info_usage_manual">点击「校准」，输入当地的海拔或海平面气压。间隔数天后应重新校\u2060准。</string>
 </resources>

@@ -250,17 +250,26 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
 
 @Composable
 private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
+    // 录像不能间隔拍：主按钮和大快门一样，点一下发一次
+    val video = state.command == ShutterCommand.VIDEO
     val category = Category.LIGHT_COLOR.color
     ToolActionRow(
         primary = {
             PrimaryActionButton(
-                text = stringResource(if (state.running) R.string.irshutter_stop else R.string.irshutter_start),
-                onClick = actions.onToggleRun,
+                text = stringResource(
+                    when {
+                        state.running -> R.string.irshutter_stop
+                        video -> R.string.irshutter_video
+                        else -> R.string.irshutter_start
+                    },
+                ),
+                onClick = if (video) actions.onShootOnce else actions.onToggleRun,
                 modifier = Modifier.fillMaxWidth(),
                 active = state.running,
                 activeContainerColor = category.container,
                 activeContentColor = ToolboxTheme.colors.ink,
-                enabled = state.canToggleRun,
+                // 正在发的零点几秒里不变灰，不然每点一下按钮都闪一次；这时点了也不会重复发
+                enabled = state.running || state.plan.first != null,
             )
         },
     )
@@ -276,7 +285,7 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val shots = state.shownShots
-    val label = stringResource(if (state.command == ShutterCommand.VIDEO) R.string.irshutter_send_once else R.string.irshutter_shoot_once)
+    val label = stringResource(if (state.command == ShutterCommand.VIDEO) R.string.irshutter_video else R.string.irshutter_shoot_once)
     val taken = shots?.let { stringResource(R.string.irshutter_taken_description, it) }
     val progress = rememberShotProgress(state)
     // 都在绘制阶段读
