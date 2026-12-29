@@ -3,7 +3,6 @@ package dev.toolbox.feature.radioclock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +62,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
@@ -73,7 +73,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -104,8 +103,6 @@ fun RadioClockRoute(nav: AppNavigator) {
             location = it.sources.location,
             hasSpeaker = it.hardware.has(Hardware.SPEAKER),
             gnssPresent = it.hardware.has(Hardware.GNSS),
-            // 硬件体检的「声音」那一栏要扬声器和麦克风，缺一样就没有
-            audioCheckAvailable = it.hardware.has(Hardware.SPEAKER) && it.hardware.has(Hardware.MICROPHONE),
             options = it.options.of(ToolId.RADIO_CLOCK),
         )
     }
@@ -117,7 +114,7 @@ fun RadioClockRoute(nav: AppNavigator) {
     val waiting by rememberStructure(state) { state.value.satelliteWaiting }
     KeepScreenOn(waiting)
 
-    // 精确位置权限只在点「用卫星校时」时才申请，进入页面不申请
+    // 精确位置权限只在点「校时」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     var awaitingPermission by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -150,7 +147,6 @@ fun RadioClockRoute(nav: AppNavigator) {
                 !awaitingPermission -> awaitingPermission = true
             }
         },
-        onAudioCheck = nav::openSoundCheck,
     )
 }
 
@@ -201,7 +197,6 @@ fun RadioClockScreen(
     onSelectTone: (alternate: Boolean) -> Unit,
     onSelectSquare: (square: Boolean) -> Unit,
     onSatellite: () -> Unit,
-    onAudioCheck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -233,8 +228,14 @@ fun RadioClockScreen(
                             activeContentColor = colors.ink,
                         )
                     },
-                    secondary = if (frame.audioCheckAvailable) {
-                        @Composable { SecondaryActionButton(stringResource(R.string.radioclock_audio_check), onAudioCheck) }
+                    // 按卫星时间校时；等定位时再点一次是取消
+                    secondary = if (frame.satelliteSupported) {
+                        @Composable {
+                            SecondaryActionButton(
+                                stringResource(if (frame.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
+                                onSatellite,
+                            )
+                        }
                     } else {
                         null
                     },
@@ -250,6 +251,11 @@ fun RadioClockScreen(
                 what = stringResource(R.string.radioclock_info_what),
                 principle = stringResource(R.string.radioclock_info_principle),
                 usage = stringResource(R.string.radioclock_info_usage),
+                more = if (frame.satelliteSupported) {
+                    listOf(InfoSection(stringResource(R.string.radioclock_satellite_apply), stringResource(R.string.radioclock_info_satellite)))
+                } else {
+                    emptyList()
+                },
             )
         },
     ) {
@@ -296,30 +302,11 @@ fun RadioClockScreen(
                 disabledIndices = locked,
             )
         }
-        // 时间来源：左边写现在用的是什么、估计差多少，右边是卫星校时
+        // 时间来源：现在用的是什么、估计差多少；校时的进展和结果也写在这里
         ControlCard(description = stringResource(R.string.radioclock_source_title)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 文字只在换了来源、校时有了进展时变
-                AnimatedContent(
-                    targetState = sourceText(frame),
-                    modifier = Modifier.weight(1f),
-                    transitionSpec = { motion.contentSwap() },
-                    label = "radioclock-source",
-                ) { text ->
-                    Text(text, style = typography.note, color = colors.inkSecondary, modifier = Modifier.leavingHidden(this))
-                }
-                if (frame.satelliteSupported) {
-                    // 白卡片上用页面底色做胶囊底，不然看不出按钮
-                    SmallPillButton(
-                        stringResource(if (frame.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
-                        onSatellite,
-                        containerColor = colors.background,
-                    )
-                }
+            // 文字只在换了来源、校时有了进展时变
+            AnimatedContent(targetState = sourceText(frame), transitionSpec = { motion.contentSwap() }, label = "radioclock-source") { text ->
+                Text(text, style = typography.note, color = colors.inkSecondary, modifier = Modifier.leavingHidden(this))
             }
         }
         ReadingCards(frame) { state.value.sentMillis }
@@ -546,7 +533,7 @@ private fun sourceText(state: RadioClockUiState): String {
 @Composable
 private fun RadioClockPreview(state: RadioClockUiState) {
     ToolboxTheme(reducedMotion = true) {
-        RadioClockScreen(rememberUpdatedState(state), {}, {}, {}, {}, {}, {}, {})
+        RadioClockScreen(rememberUpdatedState(state), {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -562,7 +549,7 @@ private const val PREVIEW_SENT_NANOS = 128_000_000_000L
 @Preview(name = "电波钟 · 待机", widthDp = 390, heightDp = 1500)
 @Composable
 private fun RadioClockStandbyPreview() = RadioClockPreview(
-    RadioClockUiState(clock = previewClock(), volume = 9 to 15, audioCheckAvailable = true),
+    RadioClockUiState(clock = previewClock(), volume = 9 to 15),
 )
 
 @Preview(name = "电波钟 · 发送中 · 网络时间", widthDp = 390, heightDp = 1500)
@@ -575,7 +562,6 @@ private fun RadioClockSendingPreview() = RadioClockPreview(
         clock = previewClock(),
         nowElapsedNanos = PREVIEW_SENT_NANOS,
         volume = 15 to 15,
-        audioCheckAvailable = true,
     ),
 )
 
@@ -614,7 +600,6 @@ private fun RadioClockNarrowPreview() = RadioClockPreview(
         satellite = SatelliteStatus.Failed(SatelliteError.INTERRUPTED),
         clock = previewClock(),
         volume = 15 to 15,
-        audioCheckAvailable = true,
     ),
 )
 

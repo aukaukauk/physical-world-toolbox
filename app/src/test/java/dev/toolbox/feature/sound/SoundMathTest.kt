@@ -131,16 +131,6 @@ class SoundMathTest {
         assertEquals(7, SoundMath.litSegments(46.2f))
     }
 
-    @Test
-    fun referenceBuckets() {
-        assertEquals(0, SoundMath.referenceBucket(25f))
-        assertEquals(1, SoundMath.referenceBucket(35f))
-        assertEquals(2, SoundMath.referenceBucket(46f))
-        assertEquals(3, SoundMath.referenceBucket(60f))
-        assertEquals(4, SoundMath.referenceBucket(70f))
-        assertEquals(5, SoundMath.referenceBucket(95f))
-    }
-
     // ---- 统计 ----
 
     @Test

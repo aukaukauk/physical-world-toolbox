@@ -49,15 +49,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 离开页面、退到后台由页面调用 [stop]（`AudioPageEffects`）。
  *
  * @param hasSpeaker 本机有声音输出；没有时页面只显示「本机不支持」。
- * @param gnssPresent 本机有卫星定位；没有时不出「用卫星校时」。
- * @param audioCheckAvailable 硬件体检有「声音」那一栏可以打开：没有时底栏不出这个按钮。
+ * @param gnssPresent 本机有卫星定位；没有时不出「校时」。
  */
 class RadioClockViewModel(
     context: Context,
     private val location: LocationSource,
     private val hasSpeaker: Boolean,
     private val gnssPresent: Boolean,
-    private val audioCheckAvailable: Boolean,
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
@@ -125,14 +123,13 @@ class RadioClockViewModel(
             reference = c.reference.kind,
             satellite = c.satellite,
             satelliteSupported = gnssPresent,
-            audioCheckAvailable = audioCheckAvailable,
             clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(tick.elapsedNanos), minuteMasks::of),
             nowElapsedNanos = c.session.wholeSecond(tick.elapsedNanos),
             volume = tick.volume,
         )
     }.stateInScreenWhenChanged(
         viewModelScope,
-        RadioClockUiState.opening(hasSpeaker, gnssPresent, audioCheckAvailable, baseReference.kind)
+        RadioClockUiState.opening(hasSpeaker, gnssPresent, baseReference.kind)
             .copy(settings = controls.value.settings),
         Dispatchers.Default,
     )

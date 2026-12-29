@@ -83,15 +83,11 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
-/**
- * 设备本体里的「硬件体检」入口。
- *
- * @param openSound 直接打开「声音」那一栏。
- */
+/** 设备本体里的「硬件体检」入口。 */
 @Composable
-fun CheckupRoute(nav: AppNavigator, openSound: Boolean = false) {
+fun CheckupRoute(nav: AppNavigator) {
     val vm = appViewModel {
-        CheckupViewModel(it.catalog, it.hardware, it.options.of(ToolId.HARDWARE_CHECK), openSound)
+        CheckupViewModel(it.catalog, it.hardware, it.options.of(ToolId.HARDWARE_CHECK))
     }
     val tab by vm.tab.collectAsStateWithLifecycle()
     // 本机有没有扬声器和麦克风在页面存在期间不变，这个分支不会来回换

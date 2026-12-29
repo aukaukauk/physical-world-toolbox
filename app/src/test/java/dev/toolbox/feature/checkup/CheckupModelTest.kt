@@ -159,14 +159,12 @@ class CheckupModelTest {
 
     // ── 硬件 / 声音 ──
 
-    private fun page(hardware: Set<Hardware>, options: ToolOptions, openSound: Boolean = false) =
-        CheckupViewModel(ToolCatalog, HardwareInventory(hardware), options, openSound)
+    private fun page(hardware: Set<Hardware>, options: ToolOptions) =
+        CheckupViewModel(ToolCatalog, HardwareInventory(hardware), options)
 
     @Test
-    fun `the last tab is remembered and a direct link does not overwrite it`() {
+    fun `the last tab is remembered`() {
         val options = MemoryToolOptions()
-        assertEquals(CheckupTab.HARDWARE, page(everything, options).tab.value)
-        assertEquals(CheckupTab.SOUND, page(everything, options, openSound = true).tab.value)
         assertEquals(CheckupTab.HARDWARE, page(everything, options).tab.value)
         page(everything, options).selectTab(CheckupTab.SOUND)
         assertEquals(CheckupTab.SOUND, page(everything, options).tab.value)
@@ -177,7 +175,7 @@ class CheckupModelTest {
         val options = MemoryToolOptions()
         page(everything, options).selectTab(CheckupTab.SOUND)
         for (lacking in listOf(Hardware.MICROPHONE, Hardware.SPEAKER)) {
-            val vm = page(everything - lacking, options, openSound = true)
+            val vm = page(everything - lacking, options)
             assertFalse(vm.hasSound)
             assertEquals(CheckupTab.HARDWARE, vm.tab.value)
         }

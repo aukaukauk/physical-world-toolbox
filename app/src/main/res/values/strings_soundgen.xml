@@ -33,22 +33,6 @@
 
     <string name="soundgen_play">播放</string>
     <string name="soundgen_stop">停止</string>
-    <string name="soundgen_export">导出 WAV</string>
-    <string name="soundgen_export_cancel">取消 %1$d%%</string>
-
-    <string name="soundgen_export_label">导出</string>
-    <string name="soundgen_export_done">已导出 %1$s（%2$s）。</string>
-    <string name="soundgen_export_saved">已保存。</string>
-    <string name="soundgen_export_save_failed">保存失败，未写入所选位置。</string>
-    <string name="soundgen_export_share_failed">缺少可接收 WAV 的应用，可改用「保存到…」。</string>
-    <string name="soundgen_export_no_space">导出失败：存储空间不足，需约 %1$s。</string>
-    <string name="soundgen_export_write_failed">导出失败：文件写入出错。</string>
-    <string name="soundgen_export_share">分享</string>
-    <string name="soundgen_export_save">保存到…</string>
-    <string name="soundgen_export_share_title">分享 WAV</string>
-    <string name="soundgen_export_name_tone">%1$s %2$s Hz %3$d 秒 %4$s</string>
-    <string name="soundgen_export_name_sweep">扫频 %1$s 20–20000 Hz %2$d 秒 %3$s</string>
-    <string name="soundgen_export_name_noise">%1$s %2$d 秒 %3$s</string>
 
     <string name="soundgen_info_what">播放单音、扫频或噪声，可用于测试音箱、耳机，或查找共振和异&#8288;响。</string>
     <string name="soundgen_info_principle">按设定的频率实时生成波形，由扬声器或耳机播放。白噪各频率的能量相同，粉噪每个八度的能量相同，布朗噪以低频为&#8288;主。</string>

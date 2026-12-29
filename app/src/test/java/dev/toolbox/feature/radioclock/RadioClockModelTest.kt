@@ -270,14 +270,12 @@ class RadioClockModelTest {
         val opening = RadioClockUiState.opening(
             supported = true,
             satelliteSupported = false,
-            audioCheckAvailable = true,
             reference = TimeKind.NETWORK,
         )
         assertEquals(TimeKind.NETWORK, opening.reference)
         assertNull(opening.shownRoute)
         assertNull(opening.clock)
         assertFalse(opening.satelliteSupported)
-        assertTrue(opening.audioCheckAvailable)
         assertEquals(OutputRoute.WIRED, opening.copy(route = OutputRoute.WIRED, routeKnown = true).shownRoute)
     }
 }

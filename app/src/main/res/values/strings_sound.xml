@@ -10,19 +10,12 @@
     <string name="sound_unit_dba">dB(A)</string>
     <string name="sound_level_description">声级 %1$s 分贝，A 计权，未校准</string>
     <string name="sound_level_description_calibrated">声级 %1$s 分贝，A 计权，已校准</string>
-    <string name="sound_ref_format">≈ %1$s</string>
-    <string name="sound_ref_0">几乎无声</string>
-    <string name="sound_ref_1">安静的卧室</string>
-    <string name="sound_ref_2">安静的办公室</string>
-    <string name="sound_ref_3">正常交谈</string>
-    <string name="sound_ref_4">繁忙的街道</string>
-    <string name="sound_ref_5">嘈杂的地铁车厢</string>
 
     <string name="sound_no_signal">未收到声音信号</string>
 
-    <string name="sound_min">最小 dB(A)</string>
-    <string name="sound_avg">平均 dB(A)</string>
-    <string name="sound_max">最大 dB(A)</string>
+    <string name="sound_min">最小</string>
+    <string name="sound_avg">平均</string>
+    <string name="sound_max">最大</string>
 
     <string name="sound_spectrum">频谱</string>
     <string name="sound_peak">峰值 %1$s</string>

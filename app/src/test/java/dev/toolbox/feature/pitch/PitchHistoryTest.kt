@@ -13,46 +13,53 @@ class PitchHistoryTest {
     private fun voiced(hz: Double) = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, 0.95f), 0.95f, 0.02)
     private val quiet = PitchFrame(PitchFrameStatus.QUIET, null, null, 0.02)
 
+    private fun CurveWindow.at(hz: Double) = CurveMath.fraction(hz, low.toFloat(), high.toFloat())
+
+    private fun window(vararg hz: Double, previous: CurveWindow = CurveWindow.SPEECH) =
+        CurveMath.window(FloatArray(hz.size) { hz[it].toFloat() }, previous)
+
     @Test
-    fun `octaves take the same height`() {
+    fun `equal steps in hertz take the same height`() {
         val speech = CurveWindow.SPEECH
-        fun at(hz: Double) = CurveMath.fraction(hz, speech.low.toFloat(), speech.high.toFloat())
-        assertEquals(0f, at(75.0), 1e-6f)
-        assertEquals(0.5f, at(150.0), 1e-6f)
-        assertEquals(1f, at(300.0), 1e-6f)
-        assertTrue(at(600.0) > 1f)
+        assertEquals(listOf(100, 150, 200, 250), CurveMath.marks(speech))
+        CurveMath.marks(speech).forEachIndexed { i, hz -> assertEquals(0.2f * (i + 1), speech.at(hz.toDouble()), 1e-6f) }
+        assertTrue(speech.at(600.0) > 1f)
     }
 
     @Test
     fun `window stays on speech, follows higher sounds and ignores strays`() {
         val speech = CurveWindow.SPEECH
-        fun window(vararg hz: Double, previous: CurveWindow = speech) = CurveMath.window(FloatArray(hz.size) { hz[it].toFloat() }, previous)
         assertEquals(speech, window(80.0, 170.0, 290.0))
         val singing = window(392.0, 587.3)
-        assertEquals(4, singing.high - singing.low)
+        assertEquals(250, singing.high - singing.low)
         // 曲线大致在中间，不贴边
-        assertEquals(0.5f, CurveMath.fraction(480.0, singing.low.toFloat(), singing.high.toFloat()), 0.15f)
-        for (hz in listOf(392.0, 587.3)) assertTrue(CurveMath.fraction(hz, singing.low.toFloat(), singing.high.toFloat()) in 0.02f..0.98f)
+        assertEquals(0.5f, singing.at(490.0), 0.15f)
+        for (hz in listOf(392.0, 587.3)) assertTrue(singing.at(hz) in 0.02f..0.98f)
         // 没有声音时不动；回到说话的范围就回到默认
         assertEquals(singing, window(Double.NaN, previous = singing))
         assertEquals(speech, window(170.0, previous = singing))
         // 200 个点里错 3 个，纵轴不动
         val mostly = DoubleArray(200) { if (it in 50..52) 3_000.0 else 170.0 }
         assertEquals(speech, window(*mostly))
-        // 最宽的情况也装得下
-        val wide = window(30.0, 4_000.0)
-        assertTrue(CurveMath.fraction(30.0, wide.low.toFloat(), wide.high.toFloat()) > 0f)
-        assertTrue(CurveMath.fraction(4_000.0, wide.low.toFloat(), wide.high.toFloat()) < 1f)
     }
 
     @Test
-    fun `marks are few round numbers inside the window`() {
-        assertEquals(listOf(100, 150, 200, 250), CurveMath.marks(CurveWindow.SPEECH))
-        for (low in -4..8) for (span in 4..16) {
-            val window = CurveWindow(low, low + span)
-            val marks = CurveMath.marks(window)
-            assertTrue("$window $marks", marks.size in 1..CurveMath.MAX_MARKS)
-            assertEquals(marks.sorted().distinct(), marks)
+    fun `window does not move while the sound still fits`() {
+        val first = window(500.0, 520.0)
+        assertEquals(first, window(500.0, first.high - 10.0, previous = first))
+        // 宽的纵轴在声音变窄之后收回来
+        val wide = window(200.0, 1_500.0)
+        assertTrue(wide.stepHz > first.stepHz)
+        assertEquals(first.stepHz, window(500.0, 520.0, previous = wide).stepHz)
+    }
+
+    @Test
+    fun `any sound the detector can report fits`() {
+        for (from in 30..4_000 step 37) for (span in listOf(0, 40, 300, 1_000, 3_900)) {
+            val window = window(from.toDouble(), (from + span).toDouble())
+            assertTrue("$window", window.at(from.toDouble()) in 0f..1f && window.at((from + span).toDouble()) in 0f..1f)
+            assertTrue("$window", window.low >= 0 && window.low % window.stepHz == 0)
+            assertEquals(CurveMath.DIVISIONS - 1, CurveMath.marks(window).size)
         }
     }
 
