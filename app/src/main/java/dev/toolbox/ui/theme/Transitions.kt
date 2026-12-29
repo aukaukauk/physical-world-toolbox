@@ -12,6 +12,7 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FloatSpringSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
@@ -19,7 +20,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -90,11 +91,18 @@ object PageMotion {
 
     /**
      * 卡片展开成页面：左右和上下各走一根弹簧，宽先到、高跟上，像把卡片拉开；不回弹（到屏幕边就停）。
-     * 收回按比例缩，见 [ZoomSpring]。
      */
     const val ContainerFastStiffness = 600f
     const val ContainerSlowStiffness = 450f
     const val ContainerOpenDamping = 1f
+
+    /**
+     * 收回卡片：四条边同一根弹簧，看着是朝卡片那一点缩过去。从静止起步、不回弹，约 0.2 秒缩掉九成，0.35 秒看着已经停住。
+     *
+     * 必须是自带的弹簧（[SpringSpec]）。展开到一半就返回时（见 `PageHost`），只有它才带着当时的速度掉头；
+     * 换成别的曲线，转场会把它改成一根很硬的默认弹簧，一下就缩没了。
+     */
+    const val ContainerCloseStiffness = 324f
 
     /** 滑动时下面那页错开的比例。 */
     const val Parallax = 0.25f
@@ -112,10 +120,11 @@ object PageMotion {
         horizontal = FloatSpringSpec(ContainerOpenDamping, ContainerFastStiffness, BoundsThreshold),
         vertical = FloatSpringSpec(ContainerOpenDamping, ContainerSlowStiffness, BoundsThreshold),
     )
-    internal val ContainerClose: FiniteAnimationSpec<Rect> = ZoomSpring
+    internal val ContainerClose: SpringSpec<Rect> =
+        spring(Spring.DampingRatioNoBouncy, ContainerCloseStiffness, Rect(CloseThreshold, CloseThreshold, CloseThreshold, CloseThreshold))
 
     /** 收回时下面那页跟着框一起变亮。 */
-    internal val Unveil: FiniteAnimationSpec<Color> = tween(CloseCurve.DURATION_MILLIS, easing = CloseCurve.easing)
+    internal val Unveil: FiniteAnimationSpec<Color> = spring(Spring.DampingRatioNoBouncy, ContainerCloseStiffness)
 
     /** 相机画面这类晚到的内容的淡入淡出；「减少动态效果」时直接切换。 */
     fun <T> contentFade(reduced: Boolean): FiniteAnimationSpec<T> =
@@ -126,6 +135,9 @@ object PageMotion {
 
 /** 容器边界差到多少像素以内算到位。 */
 private const val BoundsThreshold = 0.5f
+
+/** 收回的最后两个像素看不出来；早点算到位，下面那页早点能点。 */
+private const val CloseThreshold = 2f
 
 /**
  * 矩形的弹簧：左右两边用 [horizontal]，上下两边用 [vertical]。
@@ -244,7 +256,7 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
 
     /** 页面收到 [height] 这么高时，从整屏到卡片走完了几成。 */
     internal fun closeDone(key: String, height: Float): Float =
-        CloseCurve.done(rootSize.height, cardHeights[key] ?: 0f, height)
+        closeDone(rootSize.height, cardHeights[key] ?: 0f, height)
 
     internal fun cardColor(key: String): Color = cardColors[key] ?: Color.Transparent
 
@@ -570,8 +582,13 @@ fun Modifier.sharedPage(key: String?): Modifier =
             transitionSpec = { tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing) },
             label = "cardCover",
         ) { if (it == EnterExitState.PreEnter) 1f else 0f }
-        val cover = remember(transitions, key, transition, opening) {
-            PageCover(opening, closing = { transition.targetState == EnterExitState.PostExit }) { transitions.closeDone(key, it) }
+        // 打开的头一小段，整页淡入盖掉卡片上的字
+        val fadeIn = transition.animateFloat(
+            transitionSpec = { tween(PageFadeInMillis, easing = LinearEasing) },
+            label = "cardFade",
+        ) { if (it == EnterExitState.PreEnter) 0f else 1f }
+        val cover = remember(transitions, key, transition, opening, fadeIn) {
+            PageCover(opening, fadeIn, closing = { transition.targetState != EnterExitState.Visible }) { transitions.closeDone(key, it) }
         }
         val frame = remember { PageFrameState() }
         val active = transitions.activeKey == key
@@ -583,8 +600,8 @@ fun Modifier.sharedPage(key: String?): Modifier =
             Modifier.sharedBounds(
                 sharedContentState = rememberSharedContentState(key, transitions.contentConfig),
                 animatedVisibilityScope = page,
-                enter = fadeIn(tween(PageFadeInMillis, easing = LinearEasing)),
-                // 收起时的淡出也按框的大小算，由 pageFrame 画
+                // 淡入淡出都由 PageCover 管：交给转场的话，展开到一半返回时它会自己很快淡掉，和框对不上
+                enter = EnterTransition.None,
                 exit = ExitTransition.None,
                 boundsTransform = transitions.boundsTransform,
                 // 缩放、圆角和底色都由后面两个修饰符做，这里只把每帧的尺寸交给它们
@@ -592,6 +609,7 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 zIndexInOverlay = 1f,
                 clipInOverlayDuringTransition = NoClip,
             ).onSizeChanged { cover.height = it.height.toFloat() }
+                .graphicsLayer { alpha = if (transitions.activeKey == key) cover.pageAlpha else 1f }
                 .pageFrame(transitions, key, rampPx, frame, cover)
                 .pagePicture(moving)
         }

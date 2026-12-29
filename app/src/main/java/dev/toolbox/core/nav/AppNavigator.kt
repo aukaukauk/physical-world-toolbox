@@ -88,8 +88,8 @@ interface AppNavigator {
 }
 
 /**
- * 绑定在某个导航目的地上的实现。只有这个目的地处于 RESUMED 时才响应，
- * 防止转场动画期间连点导致重复跳转或多退一页。
+ * 绑定在某个导航目的地上的实现。打开别的页面只在这个目的地处于 RESUMED 时响应，
+ * 防止转场动画期间连点导致重复跳转。
  */
 internal class NavControllerNavigator(
     private val navController: NavController,
@@ -98,8 +98,10 @@ internal class NavControllerNavigator(
 
     private val active: Boolean get() = entry.lifecycle.currentState == Lifecycle.State.RESUMED
 
+    /** 页面还没展开完也能返回，和系统返回手势一样；连点第二下时这一页已经不在最上面，不会多退。 */
     override fun back() {
-        if (active && navController.previousBackStackEntry != null) navController.popBackStack()
+        if (navController.currentBackStackEntry?.id != entry.id) return
+        if (navController.previousBackStackEntry != null) navController.popBackStack()
     }
 
     override fun openCategory(category: Category) = go(Routes.category(category))

@@ -38,11 +38,12 @@ internal class PageFrameState {
 }
 
 /**
- * 卡片底色盖住页面的程度（1 全盖住，0 完全露出页面）。打开时跟着 [opening] 退掉；收起时（[closing]）只看框现在多高，
- * [done] 把高度换成走完了几成。只在主线程的绘制阶段读。
+ * 卡片底色盖住页面的程度（1 全盖住，0 完全露出页面）。打开时跟着 [opening] 退掉，整页跟着 [fadeIn] 淡入；
+ * 收起时（[closing]）只看框现在多高，[done] 把高度换成走完了几成。只在主线程的绘制阶段读。
  */
 internal class PageCover(
     private val opening: State<Float>,
+    private val fadeIn: State<Float>,
     private val closing: () -> Boolean,
     private val done: (Float) -> Float,
 ) : State<Float> {
@@ -50,9 +51,23 @@ internal class PageCover(
     var height: Float by mutableFloatStateOf(0f)
 
     private var lastOpening = 0f
+    private var lastAlpha = 1f
     private var handOver: CloseHandOver? = null
+    private var farthest = 0f
 
-    private fun handOver(now: Float): CloseHandOver = handOver ?: CloseHandOver(now, lastOpening).also { handOver = it }
+    /**
+     * 收起走到了几成，只进不退。转场结束的那一帧，框已经不归转场管、页面却还没拿掉，这时量到的是整屏的高度；
+     * 照着算就成了「还没开始收」，页面盖着卡片，卡片跟着少画一帧，看着就是闪一下。
+     */
+    private fun closed(): Pair<CloseHandOver, Float> {
+        val now = done(height)
+        val hand = handOver ?: CloseHandOver(now, lastOpening).also {
+            handOver = it
+            farthest = now
+        }
+        farthest = maxOf(farthest, now)
+        return hand to farthest
+    }
 
     override val value: Float
         get() {
@@ -60,16 +75,20 @@ internal class PageCover(
                 handOver = null
                 return opening.value.also { lastOpening = it }
             }
-            val now = done(height)
-            return handOver(now).cover(now)
+            val (hand, now) = closed()
+            return hand.cover(now)
         }
+
+    /** 整页的不透明度：只在打开的头一小段不是 1。收起时停在当时的值上，后面的淡出见 [fading]。 */
+    val pageAlpha: Float
+        get() = if (closing()) lastAlpha else fadeIn.value.also { lastAlpha = it }
 
     /** 收起时底色盖满以后还剩多浓；没盖满、或者不在收起时为 null，照常画页面。 */
     val fading: Float?
         get() {
-            if (!closing() || value < 1f) return null
-            val now = done(height)
-            return handOver(now).left(now)
+            if (!closing()) return null
+            val (hand, now) = closed()
+            return if (hand.cover(now) < 1f) null else hand.left(now)
         }
 }
 

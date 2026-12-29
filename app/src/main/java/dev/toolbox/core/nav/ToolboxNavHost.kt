@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.toSize
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.toolbox.core.perf.JankTracking
@@ -119,7 +118,7 @@ private const val ROOT_FADE_MILLIS = 220
  *
  * 转场：从卡片打开的页面从卡片展开、关闭时收回卡片，其余整屏横向滑动；返回只走系统返回手势（松手后才返回）和返回键，
  * 页面不跟手（见 [PageTransitionSpec] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
- * （在 PageTransitionSpec.kt），它给每个页面套上转场需要的那一层（含页面展开完了没有的信号）。
+ * （[PageGraphBuilder.composable]），它给每个页面套上转场需要的那一层（含页面展开完了没有的信号）。
  */
 @Composable
 fun ToolboxNavHost(
@@ -144,14 +143,11 @@ fun ToolboxNavHost(
 
 @Composable
 private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransitionSpec, modifier: Modifier) {
-    NavHost(
+    PageHost(
         navController = navController,
         startDestination = Routes.HOME,
+        spec = spec,
         modifier = modifier,
-        enterTransition = spec.enter,
-        exitTransition = spec.exit,
-        popEnterTransition = spec.popEnter,
-        popExitTransition = spec.popExit,
     ) {
         composable(Routes.HOME) { entry ->
             HomeRoute(nav = rememberNavigator(navController, entry))
@@ -290,8 +286,8 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 }
 
 /**
- * 这一页的导航。系统返回（手势、返回键）也从这里走：导航库自己的返回处理和 `popBackStack()` 是两条路，
- * 准备下面那页的时机不一样，收回去的尾巴看着就和点返回按钮不同。在页面内容之前登记，页面自己的返回处理排在它前面。
+ * 这一页的导航。系统返回（手势、返回键）也从这里走，和点返回按钮是同一条路。
+ * 在页面内容之前登记，页面自己的返回处理排在它前面。
  */
 @Composable
 private fun rememberNavigator(navController: NavHostController, entry: NavBackStackEntry): AppNavigator {

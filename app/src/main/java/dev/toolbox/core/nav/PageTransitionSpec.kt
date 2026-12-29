@@ -16,10 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable as navComposable
 import dev.toolbox.ui.theme.LocalPageStage
 import dev.toolbox.ui.theme.LocalPageVisibilityScope
 import dev.toolbox.ui.theme.PageMotion
@@ -29,22 +26,11 @@ import dev.toolbox.ui.theme.sharedPage
 import kotlin.math.roundToInt
 
 /**
- * 导航图里每个目的地都用这个 `composable` 声明（同名，替代 Navigation 自带的那个）：在页面外面套一层，
- * 提供 [LocalPageVisibilityScope]、[LocalPageStage]（转场走完了没有）并挂上 [sharedPage]，
- * 这样页面能从打开它的卡片展开，各页面自己不用写任何东西。
+ * 页面外面的一层：提供 [LocalPageVisibilityScope]、[LocalPageStage]（转场走完了没有）并挂上 [sharedPage]，
+ * 页面因此能从打开它的卡片展开。由 [PageGraphBuilder.composable] 给每个目的地加上。
  */
-internal fun NavGraphBuilder.composable(
-    route: String,
-    arguments: List<NamedNavArgument> = emptyList(),
-    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
-) {
-    navComposable(route = route, arguments = arguments) { entry ->
-        PageContainer(entry) { content(entry) }
-    }
-}
-
 @Composable
-private fun AnimatedContentScope.PageContainer(
+internal fun AnimatedContentScope.PageContainer(
     entry: NavBackStackEntry,
     content: @Composable AnimatedContentScope.() -> Unit,
 ) {
