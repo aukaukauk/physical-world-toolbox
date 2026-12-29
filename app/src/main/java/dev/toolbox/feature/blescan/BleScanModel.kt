@@ -184,43 +184,101 @@ const val BLE_SORT_HYSTERESIS_DB = 5
  * 信号用取整的 dBm（和表格上写的一样）。
  */
 fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
-    val rssi = HashMap<String, Int>(devices.size * 2)
-    for (d in devices) rssi[d.address] = d.rssiDbm.roundToInt()
-    val newcomers = devices.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }).map { it.address }
-    return orderWithHysteresis(previous, rssi, newcomers, hysteresisDb)
-}
-
-/** [stableSignalOrder] 的做法。[newcomers] 是全部地址、按插进去的先后（信号从强到弱）排好，上一次就在的跳过。 */
-private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, newcomers: List<String>, hysteresisDb: Int): List<String> {
-    val order = ArrayList<String>(rssi.size)
-    val known = HashSet<String>(rssi.size * 2)
-    for (a in previous) if (a in rssi && known.add(a)) order += a
-    newcomers.filter { it !in known }.forEach { address ->
-        val r = rssi.getValue(address)
-        val at = order.indexOfFirst { rssi.getValue(it) < r }
-        order.add(if (at < 0) order.size else at, address)
+    val n = devices.size
+    if (n == 0) return emptyList()
+    // 首次无历史顺序：按 RSSI 降序排好后每项均不弱于后项，无需再插队或回差交换
+    if (previous.isEmpty()) {
+        return devices.sortedWith(BLE_NEWCOMER_ORDER).map { it.address }
     }
+    val indexByAddr = HashMap<String, Int>(n * 2)
+    for (i in 0 until n) indexByAddr[devices[i].address] = i
+
+    val prevAddr = arrayOfNulls<String>(n)
+    val prevRssi = IntArray(n)
+    val seen = BooleanArray(n)
+    var prevCount = 0
+    for (a in previous) {
+        val idx = indexByAddr[a] ?: continue
+        if (seen[idx]) continue
+        seen[idx] = true
+        prevAddr[prevCount] = a
+        prevRssi[prevCount] = devices[idx].rssiDbm.roundToInt()
+        prevCount++
+    }
+
+    // 只对新出现的设备排序，并用 O(N) 双指针单调归并插到第一台比它弱的旧设备之前
+    val orderAddr: Array<String?>
+    val orderRssi: IntArray
+    val total: Int
+    if (prevCount == n) {
+        orderAddr = prevAddr
+        orderRssi = prevRssi
+        total = prevCount
+    } else {
+        val added = ArrayList<BleDevice>(n - prevCount)
+        for (i in 0 until n) if (!seen[i]) added += devices[i]
+        added.sortWith(BLE_NEWCOMER_ORDER)
+        val newCount = added.size
+        total = prevCount + newCount
+        orderAddr = arrayOfNulls(total)
+        orderRssi = IntArray(total)
+        var p = 0
+        var q = 0
+        var out = 0
+        while (q < newCount) {
+            val d = added[q++]
+            val qr = d.rssiDbm.roundToInt()
+            while (p < prevCount && prevRssi[p] >= qr) {
+                orderAddr[out] = prevAddr[p]
+                orderRssi[out] = prevRssi[p]
+                p++
+                out++
+            }
+            orderAddr[out] = d.address
+            orderRssi[out] = qr
+            out++
+        }
+        while (p < prevCount) {
+            orderAddr[out] = prevAddr[p]
+            orderRssi[out] = prevRssi[p]
+            p++
+            out++
+        }
+    }
+
+    // 回差调整全程在原生数组上完成，避免反复装箱和 HashMap 查找
+    val doubleHysteresis = 2 * hysteresisDb
     var changed = true
     while (changed) {
         changed = false
-        for (j in 1 until order.size) {
-            val r = rssi.getValue(order[j])
-            // 往前越过紧挨着的、比它弱的那一串，找最远的一台够条件的
+        for (j in 1 until total) {
+            val r = orderRssi[j]
+            if (orderRssi[j - 1] >= r) continue
             var target = -1
             var i = j - 1
-            while (i >= 0 && rssi.getValue(order[i]) < r) {
-                val margin = if (i == j - 1) hysteresisDb else 2 * hysteresisDb
-                if (r - rssi.getValue(order[i]) > margin) target = i
+            while (i >= 0 && orderRssi[i] < r) {
+                val margin = if (i == j - 1) hysteresisDb else doubleHysteresis
+                if (r - orderRssi[i] > margin) target = i
                 i--
             }
             if (target >= 0) {
-                order.add(target, order.removeAt(j))
+                val movedAddr = orderAddr[j]
+                val len = j - target
+                System.arraycopy(orderAddr, target, orderAddr, target + 1, len)
+                System.arraycopy(orderRssi, target, orderRssi, target + 1, len)
+                orderAddr[target] = movedAddr
+                orderRssi[target] = r
                 changed = true
             }
         }
     }
-    return order
+    return ArrayList<String>(total).apply {
+        for (i in 0 until total) add(orderAddr[i]!!)
+    }
 }
+
+private val BLE_NEWCOMER_ORDER: Comparator<BleDevice> =
+    compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }
 
 /**
  * 排序。每种方式最后都按信号、地址兜底，顺序每次都一样，表格不会无故换行。

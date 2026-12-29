@@ -11,7 +11,179 @@ import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.Properties
 
+import kotlin.math.abs
+import kotlin.math.floor
+
 private val precision = MathContext(9, RoundingMode.HALF_UP)
+
+/** 10^0..10^22 在 IEEE 754 Double 中均为精确值。 */
+private val POW10 = DoubleArray(23).also { p ->
+    p[0] = 1.0
+    for (i in 1 until p.size) p[i] = p[i - 1] * 10.0
+}
+
+/** 仅按字节写入 ASCII CSV 行，通过线程局部复用缓冲，避免每行构造 StringBuilder、BigDecimal 与临时数组。 */
+private class AsciiRowBuilder(initialCapacity: Int) {
+    private var buf = ByteArray(initialCapacity)
+    private val digits = ByteArray(9)
+    private var len = 0
+
+    fun reset() {
+        len = 0
+    }
+
+    private fun ensure(extra: Int) {
+        val need = len + extra
+        if (need <= buf.size) return
+        buf = buf.copyOf(maxOf(buf.size * 2, need))
+    }
+
+    fun appendByte(b: Int) {
+        ensure(1)
+        buf[len++] = b.toByte()
+    }
+
+    fun appendAscii(s: String) {
+        val n = s.length
+        ensure(n)
+        for (i in 0 until n) buf[len++] = s[i].code.toByte()
+    }
+
+    fun appendUnsignedLong(value: Long) {
+        if (value < 10L) {
+            appendByte('0'.code + value.toInt())
+            return
+        }
+        ensure(20)
+        var v = value
+        val start = len
+        while (v > 0L) {
+            val q = v / 10L
+            buf[len++] = ('0'.code + (v - q * 10L).toInt()).toByte()
+            v = q
+        }
+        var l = start
+        var r = len - 1
+        while (l < r) {
+            val t = buf[l]
+            buf[l] = buf[r]
+            buf[r] = t
+            l++
+            r--
+        }
+    }
+
+    fun appendFixed6(fracMicros: Int) {
+        ensure(6)
+        var v = fracMicros
+        for (i in 5 downTo 0) {
+            val q = v / 10
+            buf[len + i] = ('0'.code + (v - q * 10)).toByte()
+            v = q
+        }
+        len += 6
+    }
+
+    fun appendZeros(count: Int) {
+        if (count <= 0) return
+        ensure(count)
+        buf.fill('0'.code.toByte(), len, len + count)
+        len += count
+    }
+
+    /** 写入 [digits]（范围 100_000_000..999_999_999），按 [exp10] 摆小数点并去掉小数末尾 0。 */
+    fun appendSig9(digitsValue: Long, exp10: Int) {
+        val d = digits
+        var v = digitsValue.toInt()
+        for (i in 8 downTo 0) {
+            val q = v / 10
+            d[i] = ('0'.code + (v - q * 10)).toByte()
+            v = q
+        }
+        when {
+            exp10 >= 8 -> {
+                ensure(9 + (exp10 - 8))
+                System.arraycopy(d, 0, buf, len, 9)
+                len += 9
+                appendZeros(exp10 - 8)
+            }
+            exp10 >= 0 -> {
+                val intLen = exp10 + 1
+                var end = 9
+                while (end > intLen && d[end - 1] == '0'.code.toByte()) end--
+                ensure(end + 1)
+                System.arraycopy(d, 0, buf, len, intLen)
+                len += intLen
+                if (end > intLen) {
+                    buf[len++] = '.'.code.toByte()
+                    System.arraycopy(d, intLen, buf, len, end - intLen)
+                    len += end - intLen
+                }
+            }
+            else -> {
+                var end = 9
+                while (end > 1 && d[end - 1] == '0'.code.toByte()) end--
+                val leadZeros = -exp10 - 1
+                ensure(2 + leadZeros + end)
+                buf[len++] = '0'.code.toByte()
+                buf[len++] = '.'.code.toByte()
+                if (leadZeros > 0) {
+                    buf.fill('0'.code.toByte(), len, len + leadZeros)
+                    len += leadZeros
+                }
+                System.arraycopy(d, 0, buf, len, end)
+                len += end
+            }
+        }
+    }
+
+    fun toByteArray(): ByteArray = buf.copyOf(len)
+}
+
+/**
+ * 快速格式化有效数字 9 位（HALF_UP、去小数尾 0、非科学计数），与
+ * `BigDecimal.valueOf(value).round(precision).stripTrailingZeros().toPlainString()` 逐字节一致。
+ * 落在半数边界容差（1e-4）或极端指数范围时回退到 [BigDecimal]。
+ */
+private fun AsciiRowBuilder.appendFiniteDouble(value: Double) {
+    if (value == 0.0) {
+        appendByte('0'.code)
+        return
+    }
+    val neg = value < 0.0
+    val absVal = if (neg) -value else value
+    if (absVal >= 1e-12 && absVal < 1e15) {
+        val exp2 = ((absVal.toRawBits() ushr 52).toInt() and 0x7FF) - 1023
+        // log10(2) ≈ 78913 / 262144，最多偏 1，校正一次即精确
+        var exp10 = (exp2 * 78913) shr 18
+        val scaleCheck = if (exp10 >= 0) absVal / POW10[exp10] else absVal * POW10[-exp10]
+        if (scaleCheck >= 10.0) {
+            exp10++
+        } else if (scaleCheck < 1.0) {
+            exp10--
+        }
+        val shift = 8 - exp10
+        if (shift in -6..22) {
+            val scaled = if (shift >= 0) absVal * POW10[shift] else absVal / POW10[-shift]
+            if (scaled >= 100_000_000.0 && scaled < 1_000_000_000.0) {
+                val fl = floor(scaled)
+                val frac = scaled - fl
+                // 远离 0.5 舍入界时（误差上限 < 3e-7，远小于 1e-4），结果与 BigDecimal 严格一致
+                if (abs(frac - 0.5) > 1e-4) {
+                    var rounded = fl.toLong() + if (frac > 0.5) 1L else 0L
+                    if (rounded == 1_000_000_000L) {
+                        rounded = 100_000_000L
+                        exp10++
+                    }
+                    if (neg) appendByte('-'.code)
+                    appendSig9(rounded, exp10)
+                    return
+                }
+            }
+        }
+    }
+    appendAscii(BigDecimal.valueOf(value).round(precision).stripTrailingZeros().toPlainString())
+}
 
 internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     append('\uFEFF')
@@ -28,14 +200,27 @@ internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     append("\r\n")
 }.toByteArray(Charsets.UTF_8)
 
-internal fun csvRow(elapsedNanos: Long, values: DoubleArray): ByteArray = buildString {
-    append(BigDecimal.valueOf(elapsedNanos, 9).setScale(6, RoundingMode.HALF_UP).toPlainString())
-    for (value in values) {
-        append(',')
-        if (value.isFinite()) append(BigDecimal.valueOf(value).round(precision).stripTrailingZeros().toPlainString())
+private val rowBuilder = ThreadLocal.withInitial { AsciiRowBuilder(128) }
+
+internal fun csvRow(elapsedNanos: Long, values: DoubleArray): ByteArray {
+    val out = rowBuilder.get()!!
+    out.reset()
+    if (elapsedNanos in 0L..(Long.MAX_VALUE - 500L)) {
+        val micros = (elapsedNanos + 500L) / 1_000L
+        out.appendUnsignedLong(micros / 1_000_000L)
+        out.appendByte('.'.code)
+        out.appendFixed6((micros % 1_000_000L).toInt())
+    } else {
+        out.appendAscii(BigDecimal.valueOf(elapsedNanos, 9).setScale(6, RoundingMode.HALF_UP).toPlainString())
     }
-    append("\r\n")
-}.toByteArray(Charsets.UTF_8)
+    for (value in values) {
+        out.appendByte(','.code)
+        if (value.isFinite()) out.appendFiniteDouble(value)
+    }
+    out.appendByte('\r'.code)
+    out.appendByte('\n'.code)
+    return out.toByteArray()
+}
 
 internal fun saveMeta(file: File, meta: RecordMeta) {
     val p = Properties()

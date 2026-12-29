@@ -34,7 +34,13 @@ data class SweepPlan(
         require(durationFrames > 0 && lowHz > 0 && highHz > lowHz)
     }
 
-    private val ratio = highHz / lowHz
+    internal val ratio = highHz / lowHz
+
+    /** 对数扫频每步乘子 ratio^(1 / durationFrames)，热循环用乘法替代逐样本 pow。 */
+    internal val logStep = ratio.pow(1.0 / durationFrames)
+
+    /** 线性扫频每步增量。 */
+    internal val linearStep = (highHz - lowHz) / durationFrames
 
     /** 这一轮扫频走到了几成（0..1）。[frame] 早于 [startFrame] 时算 0。 */
     fun progressAt(frame: Long): Double {
@@ -81,11 +87,15 @@ class SweepGenerator(private val sampleRate: Int) : AudioGenerator {
 
     private var phase = 0.0
     private var planned: SweepSettings? = null
+    private val invRate = 1.0 / sampleRate
+    private var lastN = -1L
+    private var lastFreq = 0.0
 
     /** 下一次 [render] 从头扫起。只在音频线程上调用。 */
     fun restart() {
         plan = null
         planned = null
+        lastN = -1L
     }
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
@@ -100,11 +110,62 @@ class SweepGenerator(private val sampleRate: Int) : AudioGenerator {
             p = SweepPlan(startFrame, settings.seconds.toLong() * sampleRate, settings.mode)
             plan = p
             planned = settings
+            lastN = -1L
         }
-        for (i in 0 until frames) {
-            out[i] = sin(2 * PI * phase).toFloat()
-            phase += p.frequencyAt(startFrame + i) / sampleRate
-            if (phase >= 1.0) phase -= 1.0
+        val duration = p.durationFrames
+        val lowHz = p.lowHz
+        val twoPi = 2.0 * PI
+        var ph = phase
+        var rel = startFrame - p.startFrame
+        var n = if (rel >= 0L) rel % duration else 0L
+        var freq = lastFreq
+        var prevN = lastN
+        if (p.mode == SweepMode.LOG) {
+            val step = p.logStep
+            val ratio = p.ratio
+            val invDur = 1.0 / duration
+            for (i in 0 until frames) {
+                out[i] = sin(twoPi * ph).toFloat()
+                if (rel < 0L) {
+                    freq = lowHz
+                    prevN = 0L
+                } else {
+                    // 每 256 帧用精确 pow 重锚，其余帧用递推乘法：误差 < 3e-14，同时减少 99.6% 的 pow 调用
+                    if (n == 0L) {
+                        freq = lowHz
+                    } else if (n == prevN + 1L && (n and 255L) != 0L) {
+                        freq *= step
+                    } else {
+                        freq = lowHz * ratio.pow(n * invDur)
+                    }
+                    prevN = n
+                    n++
+                    if (n == duration) n = 0L
+                }
+                rel++
+                ph += freq * invRate
+                if (ph >= 1.0) ph -= 1.0
+            }
+        } else {
+            val step = p.linearStep
+            for (i in 0 until frames) {
+                out[i] = sin(twoPi * ph).toFloat()
+                if (rel < 0L) {
+                    freq = lowHz
+                    prevN = 0L
+                } else {
+                    freq = lowHz + step * n
+                    prevN = n
+                    n++
+                    if (n == duration) n = 0L
+                }
+                rel++
+                ph += freq * invRate
+                if (ph >= 1.0) ph -= 1.0
+            }
         }
+        phase = ph
+        lastFreq = freq
+        lastN = prevN
     }
 }

@@ -41,16 +41,23 @@ data class TerminalLine(
     val columns: Int by lazy(LazyThreadSafetyMode.NONE) { TerminalFit.width(text) }
 }
 
-/** 正在写的一行：文字、每个字的颜色和光标。命令行回显时会退格、挪光标、改掉前面的字。 */
+/** 正在写的一行：文字、每个字的颜色（原始 IntArray，不装箱）和光标。换行后清零复用，不每行新建。 */
 private class OpenLine {
-    private val chars = StringBuilder()
-    private val colors = ArrayList<Int>()
+    private val chars = StringBuilder(128)
+    private var colors = IntArray(128)
+    private var colorCount = 0
     private var cursor = 0
 
     val text: String get() = chars.toString()
 
     /** 光标到了一行的上限，再来的字该写到下一行。 */
     val full: Boolean get() = cursor >= TerminalBuffer.LINE_LIMIT
+
+    fun reset() {
+        chars.setLength(0)
+        colorCount = 0
+        cursor = 0
+    }
 
     fun put(c: Char, color: Int) {
         pad()
@@ -59,7 +66,7 @@ private class OpenLine {
             colors[cursor] = color
         } else {
             chars.append(c)
-            colors += color
+            appendColor(color)
         }
         cursor++
     }
@@ -94,33 +101,56 @@ private class OpenLine {
     fun insert(n: Int) {
         if (cursor >= chars.length) return
         chars.insert(cursor, " ".repeat(n))
-        colors.addAll(cursor, List(n) { AnsiStyle.NONE })
+        ensureColorCapacity(colorCount + n)
+        System.arraycopy(colors, cursor, colors, cursor + n, colorCount - cursor)
+        colors.fill(AnsiStyle.NONE, cursor, cursor + n)
+        colorCount += n
         if (chars.length > TerminalBuffer.LINE_LIMIT) cut(TerminalBuffer.LINE_LIMIT, chars.length)
     }
 
     fun blank(n: Int) = blank(cursor, cursor + n)
 
     fun spans(): List<ColorSpan> {
-        val out = ArrayList<ColorSpan>()
+        if (colorCount == 0) return emptyList()
+        var out: ArrayList<ColorSpan>? = null
         var start = 0
-        while (start < colors.size) {
+        while (start < colorCount) {
+            val c = colors[start]
             var end = start + 1
-            while (end < colors.size && colors[end] == colors[start]) end++
-            if (colors[start] != AnsiStyle.NONE) out += ColorSpan(start, end, colors[start])
+            while (end < colorCount && colors[end] == c) end++
+            if (c != AnsiStyle.NONE) {
+                if (out == null) out = ArrayList()
+                out += ColorSpan(start, end, c)
+            }
             start = end
         }
-        return out
+        return out ?: emptyList()
+    }
+
+    private fun appendColor(color: Int) {
+        ensureColorCapacity(colorCount + 1)
+        colors[colorCount++] = color
+    }
+
+    private fun ensureColorCapacity(needed: Int) {
+        if (needed <= colors.size) return
+        var cap = colors.size * 2
+        while (cap < needed) cap *= 2
+        colors = colors.copyOf(cap)
     }
 
     private fun pad() {
+        if (chars.length >= cursor) return
+        ensureColorCapacity(cursor)
         while (chars.length < cursor) {
             chars.append(' ')
-            colors += AnsiStyle.NONE
+            colors[colorCount++] = AnsiStyle.NONE
         }
     }
 
     private fun blank(from: Int, to: Int) {
-        for (i in from until minOf(to, chars.length)) {
+        val end = minOf(to, chars.length)
+        for (i in from until end) {
             chars[i] = ' '
             colors[i] = AnsiStyle.NONE
         }
@@ -128,10 +158,12 @@ private class OpenLine {
 
     private fun cut(from: Int, to: Int) {
         chars.delete(from, to)
-        colors.subList(from, to).clear()
+        val tail = colorCount - to
+        if (tail > 0) System.arraycopy(colors, to, colors, from, tail)
+        colorCount -= (to - from)
     }
 
-    private companion object {
+    companion object {
         /** 光标最远挪到哪：坏数据里的一个大数不该撑出一行几万个空格。 */
         const val MAX_CURSOR = 512
     }
@@ -140,7 +172,7 @@ private class OpenLine {
 /**
  * 终端的行缓冲，最多 [maxLines] 行，超出丢最早的。
  *
- * 文本模式：按 UTF-8 增量解码（一个汉字被拆在两次读取里也能拼回来，坏字节显示成 �）；
+ * 文本模式：按 UTF-8 增量解码（一个汉字被拆在两次读取里也能拼回来，坏字节显示成 ）；
  * 「\r\n」「\n」「\r」都算换行，「\r」在一次读取的末尾时等下一次看是不是紧跟「\n」；
  * 制表符跳到下一个 8 列的制表位，退格往回挪一格。还没换行的部分留在最后一行上，后面的数据接着写；
  * 写满 [LINE_LIMIT] 个字还不换行就断开，从下一行接着写，颜色照旧，退格、挪光标和擦除从此只管新的这一行。
@@ -158,9 +190,10 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     private val lines = ArrayDeque<TerminalLine>()
     private var nextId = 0L
-    private var openLine: OpenLine? = null
+    private val scratchLine = OpenLine()
+    private var lineOpen = false
 
-    /** [openLine] 上有新写的、还没抄进 [lines]。 */
+    /** 正在写的一行有新内容、还没抄进 [lines]。 */
     private var uncommitted = false
     private val scanner = AnsiScanner()
     private val style = AnsiStyle()
@@ -170,6 +203,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         .onMalformedInput(CodingErrorAction.REPLACE)
         .onUnmappableCharacter(CodingErrorAction.REPLACE)
     private var carry = ByteArray(0)
+    private var decodeOut = CharBuffer.allocate(512)
 
     fun snapshot(): List<TerminalLine> {
         if (uncommitted) commit()
@@ -194,7 +228,8 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     fun clear() {
         lines.clear()
-        openLine = null
+        lineOpen = false
+        scratchLine.reset()
         uncommitted = false
         openHex = 0
         pendingCr = false
@@ -205,13 +240,19 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     private fun receiveText(data: ByteArray) {
         openHex = 0
-        val input = ByteBuffer.wrap(carry + data)
-        val out = CharBuffer.allocate(input.remaining() + 1)
+        val bytes = if (carry.isEmpty()) data else carry + data
+        val input = ByteBuffer.wrap(bytes)
+        val needed = input.remaining() + 1
+        if (decodeOut.capacity() < needed) decodeOut = CharBuffer.allocate(needed)
+        val out = decodeOut
+        out.clear()
         decoder.decode(input, out, false)
-        carry = ByteArray(input.remaining()).also { input.get(it) }
+        carry = if (input.hasRemaining()) ByteArray(input.remaining()).also { input.get(it) } else EMPTY_BYTES
         out.flip()
-        while (out.hasRemaining()) {
-            val c = out.get()
+        val arr = out.array()
+        val limit = out.limit()
+        for (i in 0 until limit) {
+            val c = arr[i]
             // 绝大多数是普通的字，不为每个字建一个对象
             if (scanner.isPlain(c)) {
                 char(c)
@@ -224,7 +265,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
             }
         }
         // 没写完的一行等有人来看（[snapshot]）再拼成字符串：设备一直不换行时，收一截就从头拼一次会越来越慢
-        uncommitted = openLine != null
+        uncommitted = lineOpen
     }
 
     private fun char(c: Char) {
@@ -239,7 +280,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
             }
             '\n' -> endTextLine()
             '\t' -> openWithRoom().tab()
-            '\b' -> openLine?.moveBy(-1)
+            '\b' -> if (lineOpen) scratchLine.moveBy(-1)
             else -> {
                 // 表情这类一个字占两个 char 的，后一半跟着前一半，不拆到两行上
                 val line = if (c.isLowSurrogate()) open() else openWithRoom()
@@ -254,23 +295,28 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         when (final) {
             'm' -> style.apply(params)
             'C' -> open().moveBy(n)
-            'D' -> openLine?.moveBy(-n)
-            'G' -> openLine?.moveTo(n - 1)
-            'K' -> openLine?.erase(first ?: 0)
-            'P' -> openLine?.delete(n)
-            '@' -> openLine?.insert(n)
-            'X' -> openLine?.blank(n)
+            'D' -> if (lineOpen) scratchLine.moveBy(-n)
+            'G' -> if (lineOpen) scratchLine.moveTo(n - 1)
+            'K' -> if (lineOpen) scratchLine.erase(first ?: 0)
+            'P' -> if (lineOpen) scratchLine.delete(n)
+            '@' -> if (lineOpen) scratchLine.insert(n)
+            'X' -> if (lineOpen) scratchLine.blank(n)
             'J' -> if (first == 2 || first == 3) {
                 lines.clear()
-                openLine = null
+                lineOpen = false
+                scratchLine.reset()
                 uncommitted = false
             }
         }
     }
 
-    private fun open(): OpenLine = openLine ?: OpenLine().also {
-        openLine = it
-        add(LineKind.RX, "", closeOpen = false)
+    private fun open(): OpenLine {
+        if (!lineOpen) {
+            scratchLine.reset()
+            lineOpen = true
+            add(LineKind.RX, "", closeOpen = false)
+        }
+        return scratchLine
     }
 
     /**
@@ -278,15 +324,15 @@ class TerminalBuffer(private val maxLines: Int = 500) {
      * 正好写满又跟着换行的不会多出一个空行。
      */
     private fun openWithRoom(): OpenLine {
-        if (openLine?.full == true) endTextLine()
+        if (lineOpen && scratchLine.full) endTextLine()
         return open()
     }
 
     /** 把正在写的一行写回列表。 */
     private fun commit() {
         uncommitted = false
-        val open = openLine ?: return
-        lines.addLast(lines.removeLast().copy(text = open.text, spans = open.spans()))
+        if (!lineOpen) return
+        lines.addLast(lines.removeLast().copy(text = scratchLine.text, spans = scratchLine.spans()))
     }
 
     private fun resetStyle() {
@@ -296,14 +342,23 @@ class TerminalBuffer(private val maxLines: Int = 500) {
 
     /** 换行：结束当前行；连续空行也要占一行。 */
     private fun endTextLine() {
-        if (openLine == null) add(LineKind.RX, "", closeOpen = false) else commit()
-        openLine = null
+        if (!lineOpen) {
+            add(LineKind.RX, "", closeOpen = false)
+        } else {
+            commit()
+            lineOpen = false
+            scratchLine.reset()
+        }
     }
 
     private fun receiveHex(data: ByteArray) {
         if (uncommitted) commit()
-        openLine = null
+        lineOpen = false
+        scratchLine.reset()
         pendingCr = false
+        carry = EMPTY_BYTES
+        decoder.reset()
+        scanner.reset()
         var from = 0
         // 一次写满一行，不是写一个字节就换一次字符串
         while (from < data.size) {
@@ -323,7 +378,8 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     private fun add(kind: LineKind, text: String, closeOpen: Boolean, event: TerminalEvent? = null) {
         if (closeOpen) {
             if (uncommitted) commit()
-            openLine = null
+            lineOpen = false
+            scratchLine.reset()
             openHex = 0
             pendingCr = false
         }
@@ -345,6 +401,8 @@ class TerminalBuffer(private val maxLines: Int = 500) {
          * 重新排一遍，越来越慢。日志和表格的一行远到不了这么长；是 8 的倍数，断开以后制表位还对得上。
          */
         const val LINE_LIMIT = 1024
+
+        private val EMPTY_BYTES = ByteArray(0)
     }
 }
 

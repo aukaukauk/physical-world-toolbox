@@ -118,7 +118,7 @@ fun parseFlipper(lines: List<String>): ParseResult {
             if (truncated) break
             current = SignalFields(line = i + 1, name = value)
         } else {
-            current?.fields?.put(key, value)
+            current?.put(key, value)
         }
     }
     finish()
@@ -126,33 +126,53 @@ fun parseFlipper(lines: List<String>): ParseResult {
     return ParseResult.Ok(ParsedRemote(RemoteFileFormat.FLIPPER, signals, skipped, truncated))
 }
 
-/** 一个 .ir 信号读到的原始字段，读完再校验。 */
+/** 一个 .ir 信号读到的原始字段，读完再校验。直接存固定字段，避免每个信号新建 HashMap。 */
 private class SignalFields(val line: Int, val name: String) {
-    val fields = mutableMapOf<String, String>()
+    private var type: String? = null
+    private var protocol: String? = null
+    private var address: String? = null
+    private var command: String? = null
+    private var frequency: String? = null
+    private var data: String? = null
+    private var device: String? = null
+    private var subdevice: String? = null
+    private var function: String? = null
+
+    fun put(key: String, value: String) {
+        when (key) {
+            "type" -> type = value
+            "protocol" -> protocol = value
+            "address" -> address = value
+            "command" -> command = value
+            "frequency" -> frequency = value
+            "data" -> data = value
+            "device" -> device = value
+            "subdevice" -> subdevice = value
+            "function" -> function = value
+        }
+    }
 
     fun toSignal(): LibrarySignal? {
         if (name.isEmpty()) return null
-        val body = when (fields["type"]?.lowercase(Locale.ROOT)) {
+        val body = when (type?.lowercase(Locale.ROOT)) {
             "parsed" -> {
-                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
-                val address = fields["address"]?.let(::parseLeBytes) ?: return null
-                val command = fields["command"]?.let(::parseLeBytes) ?: return null
-                SignalBody.Parsed(protocol, address, command)
+                val p = protocol?.takeIf { it.isNotEmpty() } ?: return null
+                val a = address?.let(::parseLeBytes) ?: return null
+                val c = command?.let(::parseLeBytes) ?: return null
+                SignalBody.Parsed(p, a, c)
             }
             "raw" -> {
-                val carrier = fields["frequency"]?.toIntOrNull()?.takeIf { it > 0 } ?: return null
-                val tokens = fields["data"]?.split(WHITESPACE)?.filter { it.isNotEmpty() } ?: return null
-                if (tokens.isEmpty() || tokens.size > MAX_RAW_TIMINGS) return null
-                val timings = tokens.map { t -> t.toIntOrNull()?.takeIf { it > 0 } ?: return null }
+                val carrier = frequency?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+                val timings = data?.let(::parseRawTimings) ?: return null
                 SignalBody.Raw(carrier, timings)
             }
             // 本应用改过的文件里，IRDB 码表来的键（见 encodeRemoteFile）
             "irdb" -> {
-                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
-                val device = fields["device"]?.toIntOrNull() ?: return null
-                val subdevice = fields["subdevice"]?.toIntOrNull() ?: return null
-                val function = fields["function"]?.toIntOrNull() ?: return null
-                SignalBody.Irdb(protocol, device, subdevice, function)
+                val p = protocol?.takeIf { it.isNotEmpty() } ?: return null
+                val d = device?.toIntOrNull() ?: return null
+                val s = subdevice?.toIntOrNull() ?: return null
+                val f = function?.toIntOrNull() ?: return null
+                SignalBody.Irdb(p, d, s, f)
             }
             else -> return null
         }
@@ -160,14 +180,61 @@ private class SignalFields(val line: Int, val name: String) {
     }
 }
 
-private val WHITESPACE = Regex("\\s+")
-private val HEX_BYTE = Regex("[0-9A-Fa-f]{2}")
+/** 与正则 `\s` 一致的 ASCII 空白判定。 */
+private fun isAsciiSpace(c: Char): Boolean =
+    c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000B' || c == '\u000C'
+
+/** 直接扫描正整数序列，零正则、零中间子串分配。 */
+private fun parseRawTimings(text: String): List<Int>? {
+    val len = text.length
+    var i = 0
+    val out = ArrayList<Int>(64)
+    while (true) {
+        while (i < len && isAsciiSpace(text[i])) i++
+        if (i >= len) break
+        if (out.size >= MAX_RAW_TIMINGS) return null
+        if (text[i] == '+') i++
+        val start = i
+        var value = 0
+        while (i < len) {
+            val c = text[i]
+            if (isAsciiSpace(c)) break
+            val digit = c - '0'
+            if (digit !in 0..9) return null
+            if (value > (Int.MAX_VALUE - digit) / 10) return null
+            value = value * 10 + digit
+            i++
+        }
+        if (i == start || value <= 0) return null
+        out.add(value)
+    }
+    return if (out.isEmpty()) null else out
+}
+
+private fun hexNibble(c: Char): Int = when (c) {
+    in '0'..'9' -> c - '0'
+    in 'A'..'F' -> c - 'A' + 10
+    in 'a'..'f' -> c - 'a' + 10
+    else -> -1
+}
 
 /** 「EE 87 00 00」→ 0x87EE：四个两位十六进制字节，低字节在前，读成无符号 32 位。别的写法返回 null。 */
 internal fun parseLeBytes(text: String): Long? {
-    val bytes = text.split(WHITESPACE).filter { it.isNotEmpty() }
-    if (bytes.size != 4 || bytes.any { !HEX_BYTE.matches(it) }) return null
-    return bytes.foldIndexed(0L) { i, acc, b -> acc or (b.toLong(16) shl (8 * i)) }
+    val len = text.length
+    var i = 0
+    var acc = 0L
+    for (byteIndex in 0 until 4) {
+        while (i < len && isAsciiSpace(text[i])) i++
+        if (i + 2 > len) return null
+        val hi = hexNibble(text[i])
+        val lo = hexNibble(text[i + 1])
+        if (hi < 0 || lo < 0) return null
+        i += 2
+        if (i < len && !isAsciiSpace(text[i])) return null
+        acc = acc or (((hi shl 4) or lo).toLong() shl (8 * byteIndex))
+    }
+    while (i < len && isAsciiSpace(text[i])) i++
+    return if (i == len) acc else null
 }
 
 /**

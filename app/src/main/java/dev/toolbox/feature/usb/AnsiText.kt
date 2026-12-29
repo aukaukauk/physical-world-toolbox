@@ -179,24 +179,54 @@ object AnsiColors {
 
     /** 和底色 [ground] 太接近的颜色往白里提，直到对比度够 [MIN_CONTRAST]；本来就看得清的原样用。 */
     fun readable(rgb: Int, ground: Int): Int {
-        val base = luminance(ground)
-        for (step in 0..10) {
-            val c = towardsWhite(rgb, step / 10f)
-            if (contrast(luminance(c), base) >= MIN_CONTRAST) return c
+        val g = ground and 0xFFFFFF
+        val c = rgb and 0xFFFFFF
+        var cache = groundCache
+        if (cache == null || cache.ground != g) {
+            cache = GroundCache(g)
+            groundCache = cache
         }
-        return WHITE
+        val slot = (c * HASH_MULT) ushr HASH_SHIFT
+        val tag = (c.toLong() or VALID_BIT) shl 24
+        val entry = cache.slots.get(slot)
+        if ((entry and TAG_MASK) == tag) return (entry and 0xFFFFFFL).toInt()
+        val base = luminance(g)
+        var result = WHITE
+        for (step in 0..10) {
+            val mixed = towardsWhite(c, step / 10f)
+            if (contrast(luminance(mixed), base) >= MIN_CONTRAST) {
+                result = mixed
+                break
+            }
+        }
+        cache.slots.set(slot, tag or (result.toLong() and 0xFFFFFFL))
+        return result
     }
 
     fun contrast(a: Double, b: Double): Double = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
 
-    /** WCAG 的相对亮度。 */
-    fun luminance(rgb: Int): Double {
-        fun linear(v: Int): Double {
-            val s = v / 255.0
-            return if (s <= 0.04045) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * linear(rgb shr 16 and 0xFF) + 0.7152 * linear(rgb shr 8 and 0xFF) + 0.0722 * linear(rgb and 0xFF)
+    /** WCAG 的相对亮度，按 256 级查表避免逐次做三次 Math.pow。 */
+    fun luminance(rgb: Int): Double =
+        0.2126 * LINEAR_LUT[rgb shr 16 and 0xFF] +
+            0.7152 * LINEAR_LUT[rgb shr 8 and 0xFF] +
+            0.0722 * LINEAR_LUT[rgb and 0xFF]
+
+    private class GroundCache(val ground: Int) {
+        val slots = java.util.concurrent.atomic.AtomicLongArray(CACHE_SIZE)
     }
+
+    private val LINEAR_LUT = DoubleArray(256) { v ->
+        val s = v / 255.0
+        if (s <= 0.04045) s / 12.92 else Math.pow((s + 0.055) / 1.055, 2.4)
+    }
+    private const val CACHE_SIZE = 512
+    private const val HASH_MULT = 0x9E3779B1.toInt()
+    private const val HASH_SHIFT = 23
+    private const val VALID_BIT = 1L shl 24
+    private const val TAG_MASK = 0x1FFFFFFL shl 24
+
+    @Volatile
+    private var groundCache: GroundCache? = null
 
     private fun towardsWhite(rgb: Int, t: Float): Int {
         fun mix(v: Int) = (v + (255 - v) * t).toInt()

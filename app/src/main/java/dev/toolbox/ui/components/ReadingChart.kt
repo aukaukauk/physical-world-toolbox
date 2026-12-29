@@ -105,7 +105,9 @@ fun ReadingChart(
     val nameStyle = typography.segment
     val axis = remember(data, range, time.windowMillis) { AxisState() }
     val series = remember { SeriesPainter() }
+    val still = remember { StillPicture() }
     val texts = remember(measurer, axisStyle, textStyle, valueStyle, nameStyle) { MeasuredTexts(measurer) }
+    val endCache = remember(measurer, valueStyle) { EndValueCache(measurer, valueStyle) }
     val smooth = !ToolboxTheme.motion.reduced
     val plot = remember { PlotBounds() }
     val click by rememberUpdatedState(onClick)
@@ -160,8 +162,6 @@ fun ReadingChart(
                     val grid = colors.ink.copy(alpha = GRID_ALPHA)
                     val zeroLine = colors.ink.copy(alpha = ZERO_ALPHA)
                     val unitText = unit?.let { texts.get(it, textStyle) }
-                    // 坐标和单位只在纵轴范围、左边留的宽度变了时重画
-                    val still = StillPicture()
                     onDrawBehind {
                         data.version
                         val latest = data.latestTime
@@ -182,7 +182,7 @@ fun ReadingChart(
 
                         val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
                         // 坐标：没有数据时也画，数据来了图不跳
-                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left, unit = held == null)) {
+                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left, if (held == null) unit else null, time.labels, colors.ink.value)) {
                             if (ready) {
                                 scale.forEach { v, zero, t ->
                                     drawLine(if (zero) zeroLine else grid, Offset(left, y(v)), Offset(right, y(v)), hair)
@@ -239,7 +239,7 @@ fun ReadingChart(
                             for (line in lines.indices) {
                                 val name = texts.get(ends.names.getOrElse(line) { "" }, nameStyle.copy(color = lines[line].color))
                                 drawText(name, topLeft = Offset(right + 14.dp.toPx(), placed[line] - name.size.height / 2f))
-                                val value = texts.get(ends.value(line), valueStyle)
+                                val value = endCache.get(line, ends.value(line))
                                 drawText(value, topLeft = Offset(size.width - value.size.width, placed[line] - value.size.height / 2f))
                             }
                         }
@@ -262,7 +262,15 @@ fun ReadingChart(
 }
 
 /** 坐标网格画成什么样由这几样决定（画布大小、字体变了会整个重新备料）。 */
-private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float, val unit: Boolean)
+private data class GridKey(
+    val ready: Boolean,
+    val lo: Float,
+    val hi: Float,
+    val left: Float,
+    val unit: String?,
+    val labels: List<String>,
+    val ink: ULong,
+)
 
 private const val GRID_ALPHA = 0.1f
 private const val ZERO_ALPHA = 0.32f
@@ -394,6 +402,26 @@ private class MeasuredTexts(private val measurer: TextMeasurer) {
     fun get(text: String, style: TextStyle): TextLayoutResult {
         if (cache.size > 160) cache.clear()
         return cache.getOrPut(text to style) { measurer.measure(text, style, maxLines = 1, softWrap = false) }
+    }
+}
+
+/** 末端实时读数按线单独缓存最近一次：避免高频变化的读数挤爆静态刻度缓存。 */
+private class EndValueCache(private val measurer: TextMeasurer, private val style: TextStyle) {
+    private var texts = arrayOfNulls<String>(4)
+    private var layouts = arrayOfNulls<TextLayoutResult>(4)
+
+    fun get(line: Int, text: String): TextLayoutResult {
+        if (line >= texts.size) {
+            val next = maxOf(texts.size * 2, line + 1)
+            texts = texts.copyOf(next)
+            layouts = layouts.copyOf(next)
+        }
+        val cached = layouts[line]
+        if (cached != null && texts[line] == text) return cached
+        return measurer.measure(text, style, maxLines = 1, softWrap = false).also {
+            texts[line] = text
+            layouts[line] = it
+        }
     }
 }
 

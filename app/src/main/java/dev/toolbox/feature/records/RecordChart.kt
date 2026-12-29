@@ -174,17 +174,41 @@ object RecordChart {
     fun buffer(preview: RecordPreview, choice: ChartChoice, window: TimeWindow): TimeSeriesBuffer {
         val columns = choice.columns
         val lines = columns.size.coerceAtLeast(1)
-        // 每一小段最多四个采样：前面没变时平着画的两个、最低、最高；断开的多一个空的。左右边上另外加
-        val inside = (firstAt(preview, window.end + 1) - firstAt(preview, window.start)).coerceAtLeast(0)
-        val out = Samples(inside * (if (choice.gaps.isEmpty()) 4 else 5) + 4, lines)
+        val colIndices = IntArray(columns.size) { columns[it] }
+        val colCount = colIndices.size
+        val bridges = choice.bridges
+        val holds = choice.holds
+        val gaps = choice.gaps
+        val startBucket = firstAt(preview, window.start)
+        val endBucket = firstAt(preview, window.end + 1)
+        val inside = (endBucket - startBucket).coerceAtLeast(0)
+        // 无 bridges/holds/gaps 时每段最多 2 个采样；直接写入 TimeSeriesBuffer 省掉中间 Samples 数组与二次拷贝
+        val perBucket = when {
+            gaps.isNotEmpty() -> 5
+            bridges || holds -> 4
+            else -> 2
+        }
+        val capacity = (inside * perBucket + 4).coerceAtLeast(1)
+        val buffer = TimeSeriesBuffer(capacity, lines)
+        var size = 0
+
+        fun addRow(time: Long, values: FloatArray) {
+            buffer.writeTime(size, time)
+            for (i in 0 until lines) buffer.writeValue(i, size, values[i])
+            size++
+        }
+
         val lows = FloatArray(lines)
         val highs = FloatArray(lines)
         val lasts = FloatArray(lines)
         val nothing = FloatArray(lines) { Float.NaN }
-        fun read(bucket: Int) = columns.forEachIndexed { i, c ->
-            lows[i] = preview.min(c, bucket).toFloat()
-            highs[i] = preview.max(c, bucket).toFloat()
-            lasts[i] = preview.last(c, bucket)
+        fun read(bucket: Int) {
+            for (i in 0 until colCount) {
+                val c = colIndices[i]
+                lows[i] = preview.min(c, bucket).toFloat()
+                highs[i] = preview.max(c, bucket).toFloat()
+                lasts[i] = preview.last(c, bucket)
+            }
         }
         // 最低、最高里先放的和后放的。手指按上去只读得到同一时刻的头一个和最后一个，所以少放中间的
         fun first() = if (lasts.contentEquals(lows)) highs else lows
@@ -192,103 +216,108 @@ object RecordChart {
         // 刚装进去的是 [bucket] 的读数：从它最后来的那个值平着画到 [time]
         fun stay(bucket: Int, time: Long) {
             read(bucket)
-            if (!lasts.contentEquals(second())) out.add(timeOf(preview, bucket), lasts)
-            out.add(time, lasts)
+            if (!lasts.contentEquals(second())) addRow(timeOf(preview, bucket), lasts)
+            addRow(time, lasts)
         }
         // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
-        fun blank(bucket: Int) = choice.bridges && columns.all { preview.min(it, bucket).isNaN() }
+        fun blank(bucket: Int): Boolean {
+            if (!bridges) return false
+            for (i in 0 until colCount) if (!preview.min(colIndices[i], bucket).isNaN()) return false
+            return true
+        }
         // [from] 的读数之后、[to] 之前数据源断开过：从哪一刻起。读数的时刻只准到半小段，沾到一点边的不算。
         // [to] 也是读数、却还在断开的那一段里的，是断开前收到、到点才写的：接着画过去，在它后面断开
         val touch = (preview.bucketSeconds * 500).toLong().coerceAtLeast(1)
-        fun cutBetween(from: Long, to: Long, reading: Boolean = true): Long? = choice.gaps
-            .firstOrNull { (!reading || it.end <= to + touch) && minOf(to, it.end) - maxOf(from, it.fromMillis) >= touch }
-            ?.let { maxOf(from, it.fromMillis) }
+        fun cutBetween(from: Long, to: Long, reading: Boolean = true): Long? {
+            if (gaps.isEmpty()) return null
+            for (i in gaps.indices) {
+                val it = gaps[i]
+                val end = it.end
+                if ((!reading || end <= to + touch) && minOf(to, end) - maxOf(from, it.fromMillis) >= touch) {
+                    return maxOf(from, it.fromMillis)
+                }
+            }
+            return null
+        }
         // 从左边缘外面最近的一个读数开始看
-        var before = firstAt(preview, window.start) - 1
+        var before = startBucket - 1
         while (before >= 0 && (!preview.hasRows(before) || blank(before))) before--
+        var beforeTime = if (before >= 0) timeOf(preview, before) else 0L
         // 上一个读数之后别的数据源有没有来过行：来过、这一列却空着，就是一直没变
         var skipped = false
-        for (b in before + 1 until preview.usedBuckets) {
+        val used = preview.usedBuckets
+        for (b in before + 1 until used) {
             if (!preview.hasRows(b)) continue
             if (blank(b)) {
                 skipped = true
                 continue
             }
             val t = timeOf(preview, b)
-            val cut = if (before >= 0) cutBetween(timeOf(preview, before), t) else null
-            val hold = before >= 0 && (skipped || choice.holds) && t - timeOf(preview, before) >= HOLD_MILLIS
+            val cut = if (before >= 0) cutBetween(beforeTime, t) else null
+            val hold = before >= 0 && (skipped || holds) && t - beforeTime >= HOLD_MILLIS
             skipped = false
             if (t > window.end && before < 0) break
             // 左边缘外面的那一条也放进来，线从边上进来
-            if (before >= 0 && out.size == 0) {
+            if (before >= 0 && size == 0) {
                 read(before)
-                out.add(timeOf(preview, before), second())
+                addRow(beforeTime, second())
             }
             if (t > window.end) {
                 if (cut != null || hold) {
                     stay(before, minOf(cut ?: window.end, window.end))
-                    if (cut != null && cut < window.end) out.add(window.end, nothing)
+                    if (cut != null && cut < window.end) addRow(window.end, nothing)
                 } else {
-                    val from = timeOf(preview, before)
-                    val part = (window.end - from).toFloat() / (t - from)
+                    val part = (window.end - beforeTime).toFloat() / (t - beforeTime)
                     read(before)
                     val left = second().copyOf()
                     read(b)
                     val right = first()
-                    out.add(window.end, FloatArray(lines) { left[it] + (right[it] - left[it]) * part })
+                    buffer.writeTime(size, window.end)
+                    for (i in 0 until lines) buffer.writeValue(i, size, left[i] + (right[i] - left[i]) * part)
+                    size++
                 }
-                return out.toBuffer()
+                buffer.finishReplace(size)
+                return buffer
             }
             if (cut != null) {
                 stay(before, cut)
-                out.add(cut, nothing)
+                addRow(cut, nothing)
             } else if (hold) {
                 stay(before, t - 1)
             }
             read(b)
-            out.add(t, first())
-            if (!lows.contentEquals(highs)) out.add(t, second())
+            addRow(t, first())
+            if (!lows.contentEquals(highs)) addRow(t, second())
             before = b
+            beforeTime = t
         }
-        if (before < 0 || timeOf(preview, before) >= window.end) return out.toBuffer()
+        if (before < 0 || beforeTime >= window.end) {
+            buffer.finishReplace(size)
+            return buffer
+        }
         if (choice.goesOn) {
             // 后面再没有读数了，接着画平的；断了的画到断的时候为止
-            val from = timeOf(preview, before)
-            val cut = cutBetween(from, Long.MAX_VALUE, reading = false)?.takeIf { it < window.end }
-            if (out.size == 0) {
+            val cut = cutBetween(beforeTime, Long.MAX_VALUE, reading = false)?.takeIf { it < window.end }
+            if (size == 0) {
                 // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数
-                if (cut != null && cut <= window.start) return out.toBuffer()
+                if (cut != null && cut <= window.start) {
+                    buffer.finishReplace(size)
+                    return buffer
+                }
                 read(before)
-                out.add(from, second())
+                addRow(beforeTime, second())
             }
             stay(before, cut ?: window.end)
-            if (cut != null) out.add(window.end, nothing)
-        } else if (out.size > 0) {
-            out.add(window.end, nothing)
+            if (cut != null) addRow(window.end, nothing)
+        } else if (size > 0) {
+            addRow(window.end, nothing)
         }
-        return out.toBuffer()
+        buffer.finishReplace(size)
+        return buffer
     }
 
     /** 到哪一刻为止没有读数：好了以后的第一条，可能并进早它不到 [RowMixer.MIN_GAP_NANOS] 的那一行。 */
     private val RecordGap.end: Long get() = toMillis?.let { it - RowMixer.MIN_GAP_NANOS / 1_000_000 } ?: Long.MAX_VALUE
-
-    /** 先攒在普通数组里，攒完一次交给图表：往 [TimeSeriesBuffer] 里一个个加，每加一个都要通知一遍，一段有上万个。 */
-    private class Samples(capacity: Int, private val lines: Int) {
-        private val times = LongArray(capacity)
-        private val values = FloatArray(capacity * lines)
-        var size = 0
-            private set
-
-        fun add(time: Long, sample: FloatArray) {
-            times[size] = time
-            sample.copyInto(values, size * lines)
-            size++
-        }
-
-        fun toBuffer(): TimeSeriesBuffer = TimeSeriesBuffer(size.coerceAtLeast(1), lines).also { buffer ->
-            buffer.replaceAll(size, { times[it] }, { line, i -> values[i * lines + line] })
-        }
-    }
 
     /** 「1:05」「1:02:03」；[stepMillis] 不到一秒时带一位小数「0:03.5」。 */
     fun clock(millis: Long, stepMillis: Long): String {

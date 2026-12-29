@@ -6,6 +6,7 @@ import dev.toolbox.feature.soundgen.SweepMode
 import dev.toolbox.feature.soundgen.SweepPlan
 import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
@@ -28,9 +29,19 @@ class CheckSweepGenerator(private val sampleRate: Int) : AudioGenerator {
     // 起止频率是参数，扫完绕回的行为由下面自己判断结束来避开
     private val plan = SweepPlan(leadFrames, sweepFrames, SweepMode.LOG, LOW_HZ, HIGH_HZ)
     private val taperFrames: Long = (TAPER_SECONDS * sampleRate).roundToLong().coerceAtLeast(1)
+    private val invRate = 1.0 / sampleRate
+    private val invSweep = 1.0 / sweepFrames
     private var phase = 0.0
+    private var lastN = -1L
+    private var lastFreq = LOW_HZ
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
+        val twoPi = 2.0 * PI
+        val step = plan.logStep
+        val ratio = plan.ratio
+        var ph = phase
+        var freq = lastFreq
+        var prevN = lastN
         for (i in 0 until frames) {
             val frame = startFrame + i
             val n = frame - leadFrames
@@ -40,10 +51,22 @@ class CheckSweepGenerator(private val sampleRate: Int) : AudioGenerator {
             }
             val edge = min(n, sweepFrames - 1 - n)
             val taper = if (edge < taperFrames) AudioLevel.raisedCosine(edge.toDouble() / taperFrames).toDouble() else 1.0
-            out[i] = (sin(2 * PI * phase) * taper * PEAK).toFloat()
-            phase += plan.frequencyAt(frame) / sampleRate
-            if (phase >= 1.0) phase -= 1.0
+            out[i] = (sin(twoPi * ph) * taper * PEAK).toFloat()
+            // 按绝对帧号 n 每 256 帧重锚一次：与块大小完全无关，结果逐位一致
+            if (n == 0L) {
+                freq = LOW_HZ
+            } else if (n == prevN + 1L && (n and 255L) != 0L) {
+                freq *= step
+            } else {
+                freq = LOW_HZ * ratio.pow(n * invSweep)
+            }
+            prevN = n
+            ph += freq * invRate
+            if (ph >= 1.0) ph -= 1.0
         }
+        phase = ph
+        lastFreq = freq
+        lastN = prevN
     }
 
     companion object {
