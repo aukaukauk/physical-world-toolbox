@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -23,9 +25,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -102,6 +112,54 @@ fun ChoiceTiles(
             }
         }
     }
+}
+
+/**
+ * 一排带小图的方块：图在上、字在下。[glyph] 画第几块的图，大小是 [glyphSize]，颜色跟着选中变。
+ *
+ * @param descriptions 读屏念的话；为 null 时念 [labels]。光看字分不清哪块是哪块时要给。
+ */
+@Composable
+fun GlyphTiles(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    descriptions: List<String>? = null,
+    glyphSize: DpSize = DpSize(28.dp, 28.dp),
+    glyph: DrawScope.(index: Int, color: Color) -> Unit,
+) {
+    val haptic = rememberSelectionHaptic(selectedIndex, "GlyphTiles")
+    Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+        labels.forEachIndexed { index, label ->
+            ChoiceTile(
+                selected = index == selectedIndex,
+                onClick = {
+                    haptic.noteTap(index, selectedIndex)
+                    onSelect(index)
+                },
+                height = 68.dp,
+                modifier = Modifier.weight(1f).semantics { descriptions?.let { contentDescription = it[index] } },
+            ) { color ->
+                Canvas(Modifier.size(glyphSize)) { glyph(index, color) }
+                Text(label, style = ToolboxTheme.typography.label, color = color, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** 小图里的一条曲线：[f] 的横坐标 0..1，结果 −1..1。 */
+fun DrawScope.curveGlyph(color: Color, f: (Double) -> Double) {
+    val stroke = 2.5.dp.toPx()
+    val path = Path()
+    val steps = 120
+    for (i in 0..steps) {
+        val t = i.toDouble() / steps
+        val x = stroke / 2 + (size.width - stroke) * t.toFloat()
+        val y = center.y - size.height * 0.3f * f(t).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /**

@@ -33,7 +33,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,6 +40,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -59,22 +59,22 @@ import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.GlyphTiles
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.curveGlyph
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressScale
@@ -86,8 +86,10 @@ import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlinx.coroutines.flow.filter
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -138,8 +140,8 @@ fun RadioClockRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggle = vm::toggle,
         onSelectStation = vm::selectStation,
-        onSelectTone = vm::selectTone,
-        onSelectSquare = vm::selectSquare,
+        onSelectSignal = vm::selectSignal,
+        onVolume = vm::setVolume,
         onSatellite = {
             when {
                 // 正在等（再点是取消）或已经有权限：直接交给 ViewModel
@@ -194,14 +196,14 @@ fun RadioClockScreen(
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onSelectStation: (TimeStation) -> Unit,
-    onSelectTone: (alternate: Boolean) -> Unit,
-    onSelectSquare: (square: Boolean) -> Unit,
+    onSelectSignal: (alternateTone: Boolean, square: Boolean) -> Unit,
+    onVolume: (Int) -> Unit,
     onSatellite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    // 走着的秒、发了多久由写它们的那几块自己去 state 里读，别的变了才重组整页
-    val frame by rememberStructure(state) { state.value.run { copy(clock = clock?.copy(second = 0), nowElapsedNanos = 0L) } }
+    // 走着的秒由写它的那几块自己去 state 里读，别的变了才重组整页
+    val frame by rememberStructure(state) { state.value.run { copy(clock = clock?.copy(second = 0)) } }
     // 开始 / 停止发送各一下
     ToggleHaptic(on = frame.sending, origin = "radioclock")
     val category = Category.SOUND.color
@@ -289,27 +291,21 @@ fun RadioClockScreen(
             }
         }
         StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
-        val locked = if (frame.controlsLocked) setOf(0, 1) else emptySet()
-        val toneTitle = stringResource(R.string.radioclock_tone_label)
-        val waveTitle = stringResource(R.string.radioclock_wave_label)
-        // 两条一样的开关并成一排，不上下叠着
-        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            OptionGroup(
-                labels = listOf(RadioClockFormat.khz(station.audioHz(false)), RadioClockFormat.khz(station.audioHz(true))),
-                selectedIndex = if (frame.settings.alternateTone) 1 else 0,
-                onSelect = { onSelectTone(it == 1) },
-                modifier = Modifier.weight(1f).semantics { contentDescription = toneTitle },
-                disabledIndices = locked,
-            )
-            OptionGroup(
-                labels = stringArrayResource(R.array.radioclock_waves).toList(),
-                selectedIndex = if (frame.settings.square) 1 else 0,
-                onSelect = { onSelectSquare(it == 1) },
-                modifier = Modifier.weight(1f).semantics { contentDescription = waveTitle },
-                disabledIndices = locked,
-            )
+        SignalTiles(frame.settings, onSelectSignal)
+        frame.volume?.let { (level, max) ->
+            // 最大值不是正数时算不出百分比，也没有可拖的范围
+            val percent = RadioClockFormat.volumePercent(level, max) ?: return@let
+            ControlCard {
+                SliderRow(
+                    label = stringResource(R.string.radioclock_volume),
+                    value = level.coerceIn(0, max),
+                    range = 0..max,
+                    text = percent.toString(),
+                    unit = "%",
+                    onValue = onVolume,
+                )
+            }
         }
-        ReadingCards(frame) { state.value.sentMillis }
     }
 }
 
@@ -407,34 +403,25 @@ private fun ClockReading(state: RadioClockUiState, code: String, text: () -> Str
     )
 }
 
-/** 已发送多久（[sentMillis]）、媒体音量、输出三格。 */
+/**
+ * 声音频率和波形的四种组合，一排四块：图是波形，频率高的那两块波更密。收不到时挨个试，不用在两组开关里来回配。
+ */
 @Composable
-private fun ReadingCards(state: RadioClockUiState, sentMillis: () -> Long?) {
-    val resources = LocalResources.current
-    val missing = stringResource(R.string.value_missing)
-    val output = state.shownRoute?.let { stringResource(it.label) }.orEmpty()
-    ReadingCardRow {
-        ReadingCard(
-            stringResource(R.string.radioclock_card_sent),
-            {
-                sentMillis()?.let(RadioClockFormat::minutesSeconds)
-                    ?.let { (m, s) -> resources.getString(R.string.radioclock_sent_value, m, s) } ?: missing
-            },
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            stringResource(R.string.radioclock_card_volume),
-            state.volume?.let { (v, max) -> RadioClockFormat.volumePercent(v, max) }
-                ?.let { stringResource(R.string.radioclock_volume_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            stringResource(R.string.radioclock_card_output),
-            output,
-            size = ReadingCardSize.Small,
-            numeric = false,
-            valueKind = output,
-        )
+private fun SignalTiles(settings: RadioClockSettings, onSelect: (alternateTone: Boolean, square: Boolean) -> Unit) {
+    val waves = stringArrayResource(R.array.radioclock_waves)
+    val labels = List(4) { RadioClockFormat.khz(settings.station.audioHz(alternate = it >= 2)) }
+    GlyphTiles(
+        labels = labels,
+        selectedIndex = (if (settings.alternateTone) 2 else 0) + (if (settings.square) 1 else 0),
+        onSelect = { onSelect(it >= 2, it % 2 == 1) },
+        descriptions = labels.mapIndexed { i, khz -> "$khz ${waves[i % 2]}" },
+        glyphSize = DpSize(36.dp, 28.dp),
+    ) { index, color ->
+        val cycles = if (index >= 2) 2 else 3
+        curveGlyph(color) { t ->
+            val v = sin(2 * PI * cycles * t)
+            if (index % 2 == 0) v else if (v >= 0) 1.0 else -1.0
+        }
     }
 }
 
@@ -522,7 +509,7 @@ private fun satelliteText(status: SatelliteStatus): String? = when (status) {
 @Composable
 private fun RadioClockPreview(state: RadioClockUiState) {
     ToolboxTheme(reducedMotion = true) {
-        RadioClockScreen(rememberUpdatedState(state), {}, {}, {}, {}, {}, {})
+        RadioClockScreen(rememberUpdatedState(state), {}, {}, {}, { _, _ -> }, {}, {})
     }
 }
 
@@ -531,9 +518,6 @@ private const val PREVIEW_UTC_MILLIS = 1_796_451_787_000.0
 
 private fun previewClock(station: TimeStation = TimeStation.BPC): StationClock =
     StationClock.of(station, PREVIEW_UTC_MILLIS) { s, minute -> TimeCode.masks(s, minute) }
-
-/** 已发送 2 分 08 秒时的单调时钟（开始于 0）。 */
-private const val PREVIEW_SENT_NANOS = 128_000_000_000L
 
 @Preview(name = "电波钟 · 待机", widthDp = 390, heightDp = 1500)
 @Composable
@@ -549,7 +533,6 @@ private fun RadioClockSendingPreview() = RadioClockPreview(
         outputActive = true,
         reference = TimeKind.NETWORK,
         clock = previewClock(),
-        nowElapsedNanos = PREVIEW_SENT_NANOS,
         volume = 15 to 15,
     ),
 )
@@ -576,7 +559,6 @@ private fun RadioClockBluetoothPreview() = RadioClockPreview(
         reference = TimeKind.SATELLITE,
         satellite = SatelliteStatus.Done(SatelliteVerdict(accepted = true, comparedTo = TimeKind.SYSTEM, differenceMillis = 420.0)),
         clock = previewClock(TimeStation.DCF77),
-        nowElapsedNanos = PREVIEW_SENT_NANOS,
         volume = 15 to 15,
     ),
 )

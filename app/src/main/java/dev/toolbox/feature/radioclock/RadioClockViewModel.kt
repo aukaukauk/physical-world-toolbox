@@ -97,12 +97,14 @@ class RadioClockViewModel(
     /** 只在拼界面状态的那个协程里用。 */
     private val minuteMasks = MinuteMasks()
 
-    private data class Tick(val elapsedNanos: Long, val volume: Pair<Int, Int>?)
+    /** 媒体音量和它的最大值。按音量键、换耳机都会变，跟着每拍重读。 */
+    private val volume = MutableStateFlow(readVolume())
 
     /** 每 [TICK_MILLIS] 一拍：台站时间、秒号、媒体音量。页面不订阅时停。 */
-    private val ticks: Flow<Tick> = flow {
+    private val ticks: Flow<Long> = flow {
         while (true) {
-            emit(Tick(SystemClock.elapsedRealtimeNanos(), readVolume()))
+            volume.value = readVolume()
+            emit(SystemClock.elapsedRealtimeNanos())
             delay(TICK_MILLIS)
         }
     }
@@ -113,7 +115,8 @@ class RadioClockViewModel(
         output.state,
         observeOutputRoute(context),
         ticks,
-    ) { c, out, predicted, tick ->
+        volume,
+    ) { c, out, predicted, elapsedNanos, level ->
         RadioClockUiState(
             supported = hasSpeaker,
             settings = c.settings,
@@ -123,14 +126,13 @@ class RadioClockViewModel(
             reference = c.reference.kind,
             satellite = c.satellite,
             satelliteSupported = gnssPresent,
-            clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(tick.elapsedNanos), minuteMasks::of),
-            nowElapsedNanos = c.session.wholeSecond(tick.elapsedNanos),
-            volume = tick.volume,
+            clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(elapsedNanos), minuteMasks::of),
+            volume = level,
         )
     }.stateInScreenWhenChanged(
         viewModelScope,
         RadioClockUiState.opening(hasSpeaker, gnssPresent, baseReference.kind)
-            .copy(settings = controls.value.settings),
+            .copy(settings = controls.value.settings, volume = volume.value),
         Dispatchers.Default,
     )
 
@@ -226,16 +228,26 @@ class RadioClockViewModel(
         options.put(OptionKey.STATION, station)
     }
 
-    fun selectTone(alternate: Boolean) {
-        if (controls.value.session.active) return
-        controls.update { it.copy(settings = it.settings.copy(alternateTone = alternate)) }
-        options.put(OptionKey.ALTERNATE_TONE, alternate)
+    /** 换声音频率、波形。和换台一样，发送中先停下。 */
+    fun selectSignal(alternateTone: Boolean, square: Boolean) {
+        val now = controls.value.settings
+        if (now.alternateTone == alternateTone && now.square == square) return
+        stop()
+        controls.update { it.copy(settings = it.settings.copy(alternateTone = alternateTone, square = square)) }
+        options.put(OptionKey.ALTERNATE_TONE, alternateTone)
+        options.put(OptionKey.WAVEFORM, square)
     }
 
-    fun selectSquare(square: Boolean) {
-        if (controls.value.session.active) return
-        controls.update { it.copy(settings = it.settings.copy(square = square)) }
-        options.put(OptionKey.WAVEFORM, square)
+    /** 调系统的媒体音量：发出去的信号有多强就看它。系统不让调时滑块留在原处。 */
+    fun setVolume(level: Int) {
+        val am = audioManager ?: return
+        try {
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+        } catch (_: SecurityException) {
+            return
+        }
+        // 不等下一拍，滑块跟手
+        volume.value = readVolume()
     }
 
     // ── 卫星校时 ──
