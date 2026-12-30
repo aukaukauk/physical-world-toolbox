@@ -99,7 +99,7 @@ object PageMotion {
     private const val DepthStiffness = 195f
 
     /** 下面那页退到最后时缩小多少。 */
-    const val Recede = 0.07f
+    const val Recede = 0.05f
 
     /** 滑动时下面那页错开的比例。 */
     const val Parallax = 0.25f
