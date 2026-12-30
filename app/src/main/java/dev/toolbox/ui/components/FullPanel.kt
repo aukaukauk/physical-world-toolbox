@@ -75,6 +75,7 @@ import dev.toolbox.R
 import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.PageMotion
+import dev.toolbox.ui.theme.PageTransitionCount
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -384,7 +385,12 @@ fun FullPanelLayer(
             keyboard?.hide()
         }
         launch { depth.run(open, motion.panelDepth()) }
-        progress.run(open, if (open) motion.panelOpen() else motion.panelClose(), trace = "Motion.panel")
+        PageTransitionCount.begin()
+        try {
+            progress.run(open, if (open) motion.panelOpen() else motion.panelClose(), trace = "Motion.panel")
+        } finally {
+            PageTransitionCount.end()
+        }
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
     val seen = remember(panel) { booleanArrayOf(false) }

@@ -350,7 +350,7 @@ val LocalPageStage = staticCompositionLocalOf<PageStage?> { null }
 
 /**
  * 整个导航图里现在有几页在转场中（打开、收起、横滑还没走完）。每页的 [rememberPageStage] 维护：
- * 自己的转场开始时加一，走完或页面离开组合时减一。给「等转场都结束再做」的主线程重活用（相机的延后释放）。
+ * 自己的转场开始时加一，走完或页面离开组合时减一。主面板放大到全屏、收回（`FullPanelLayer`）也算一个。给「等转场都结束再做」的主线程重活用（相机的延后释放）。
  * 只在主线程读写。
  */
 object PageTransitionCount {
