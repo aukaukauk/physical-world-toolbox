@@ -1,6 +1,7 @@
 package dev.toolbox.feature.rtt
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.RttRound
@@ -80,14 +81,6 @@ data class RttSession(
         }
         return RttSession(updated, now, round.failure)
     }
-}
-
-/** 中位数；空为 null。偶数个取中间两个的平均。 */
-fun median(values: List<Double>): Double? {
-    if (values.isEmpty()) return null
-    val sorted = values.sorted()
-    val mid = sorted.size / 2
-    return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
 }
 
 /** 稳定读数：[nowMillis] 往前 [MEDIAN_WINDOW_MILLIS] 以内、最近 [MEDIAN_COUNT] 次成功测量的中位数。 */

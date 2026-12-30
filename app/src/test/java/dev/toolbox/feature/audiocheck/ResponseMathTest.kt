@@ -1,5 +1,6 @@
 package dev.toolbox.feature.audiocheck
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.feature.actimer.AudioFilters
 import dev.toolbox.feature.sound.Biquad
 import dev.toolbox.feature.sound.Fft
@@ -102,7 +103,7 @@ class ResponseMathTest {
         val db = DoubleArray(centers.size) { b ->
             20 * log10(filters.fold(1.0) { g, f -> g * f.magnitude(2 * PI * centers[b] / rate) })
         }
-        val mid = ResponseMath.median(ResponseMath.midBands(edges).map { db[it] })
+        val mid = median(ResponseMath.midBands(edges).map { db[it] })!!
         return DoubleArray(db.size) { db[it] - mid }
     }
 

@@ -95,14 +95,6 @@ object IntegrityMath {
     /** 地球平均半径（米），算球面距离用。 */
     const val EARTH_RADIUS_METERS = 6_371_000.0
 
-    /** 中位数；空列表为 null。偶数个时取中间两个的平均。 */
-    fun median(values: List<Double>): Double? {
-        if (values.isEmpty()) return null
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
-    }
-
     /**
      * 强星平均 C/N0：[visible]（已经按卫星合并过的可见卫星）里最强 [TOP_COUNT] 颗的平均，
      * 不足 [TOP_COUNT] 颗的空位按 [CN0_FLOOR] 补。

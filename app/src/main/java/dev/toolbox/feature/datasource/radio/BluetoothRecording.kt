@@ -1,6 +1,7 @@
 package dev.toolbox.feature.datasource.radio
 
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
@@ -67,11 +68,9 @@ internal object BluetoothRecording {
         out[3] = devices.count { it.name != null }.toDouble()
         out[4] = devices.count(::isIBeacon).toDouble()
         out[5] = devices.count(::isEddystone).toDouble()
-        val rssi = devices.map(::rawRssi).filter { it.isFinite() }.sorted()
-        if (rssi.isNotEmpty()) {
-            out[6] = rssi.last()
-            out[7] = median(rssi)
-        }
+        val rssi = devices.map(::rawRssi).filter { it.isFinite() }
+        out[6] = rssi.maxOrNull() ?: Double.NaN
+        out[7] = median(rssi) ?: Double.NaN
     }
 
     /** 最近一条广播的原始 RSSI；数据源没给时退回平滑值。 */
@@ -82,10 +81,4 @@ internal object BluetoothRecording {
 
     private fun isEddystone(d: BleDevice): Boolean =
         d.advertising?.serviceData?.any { eddystoneFrameOf(it) != null } == true
-
-    /** 已排好序的列表的中位数（偶数个取中间两个的平均）。 */
-    fun median(sorted: List<Double>): Double {
-        val n = sorted.size
-        return if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-    }
 }
