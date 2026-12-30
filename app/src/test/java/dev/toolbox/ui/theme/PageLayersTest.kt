@@ -3,6 +3,7 @@ package dev.toolbox.ui.theme
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -435,5 +436,31 @@ class PageLayersTest {
         assertTrue(slow[39] > steady[39] * 0.99f)
         // 60 Hz 的屏幕一帧 16.7 毫秒，不受影响
         assertTrue(heights(16_700_000L)[6] > steady[7])
+    }
+
+    @Test
+    fun `a page is painted under its cover only while opening`() {
+        push("home")
+        push("light")
+        val light = layers.find("light")!!
+        light.cardColor = Color.White
+        fun warms(hasCard: Boolean = true) = light.warmsUnder(light.cover(layers.root), light.opacity(layers.root), hasCard)
+        play(16)
+        assertTrue(light.cover(layers.root) >= 1f)
+        assertTrue(warms())
+        // 底色还没盖严、下面又没有卡片垫着：会透出来，不画
+        assertFalse(warms(hasCard = false))
+        light.cardColor = Color.White.copy(alpha = 0.5f)
+        assertFalse(warms())
+        light.cardColor = Color.White
+        play(700)
+        pop()
+        // 收回的整段里都不垫：末尾底色淡掉时露出来的是卡片，不是页面
+        var covered = 0
+        play(500) {
+            if (light.cover(layers.root) >= 1f) covered++
+            assertFalse(warms())
+        }
+        assertTrue(covered > 3)
     }
 }

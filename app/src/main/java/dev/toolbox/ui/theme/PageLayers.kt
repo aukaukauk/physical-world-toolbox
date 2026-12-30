@@ -240,6 +240,13 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
         return if (h.cover(done) < 1f) 1f else handOpacity * h.left(done)
     }
 
+    /**
+     * 还全盖着时，要不要先把页面垫在底下画一遍。只有打开时要：收回到末尾也是全盖着，那时页面不该再出现。
+     * 上面盖不严（底色淡入到一半、又没有卡片垫着，或者卡片是半透明的）时也不画，不然会透出来。
+     */
+    internal fun warmsUnder(cover: Float, opacity: Float, hasCard: Boolean): Boolean =
+        goal == PageGoal.OPENING && cover >= 1f && cardColor.alpha >= 1f && (opacity >= 1f || hasCard)
+
     /** 盖住下面那页的程度（0 到 1），下面那页按它压暗、错开。 */
     internal fun openness(root: Size): Float {
         val f = frame.value

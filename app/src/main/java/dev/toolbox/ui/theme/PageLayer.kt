@@ -197,6 +197,10 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
         translate(frame.left, frame.top)
     }) {
         rounded(transitions.canvases[layer.id].outline, layers, layer, frame) {
+            // 整页第一次上色最费时间，等露出来再画就会在半路卡一下：趁框几乎没动，先垫在最底下画，上面盖得严严实实，看不见
+            if (layer.warmsUnder(cover, opacity, hasCard = card != null)) {
+                scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
+            }
             // 底色全盖着时才可能透出下面的卡片：先画放大到框那么宽的卡片，下面铺满它的底色，不会透出别的卡片。
             // 卡片已经不在了（在页面里删掉了那条记录）就没有可露的，底色直接淡掉
             if (opacity < 1f && card != null) {
@@ -206,8 +210,7 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
                     scale(frame.width / layer.cardRect.width, pivot = Offset.Zero) { drawLayer(picture) }
                 }
             }
-            // 底色还全盖着时也画：整页第一次上色最费时间，趁这时框几乎没动做掉，等露出来再画就会在半路卡一下
-            scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
+            if (cover < 1f) scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
             val veil = if (cover < 1f) cover else opacity
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
             // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上
