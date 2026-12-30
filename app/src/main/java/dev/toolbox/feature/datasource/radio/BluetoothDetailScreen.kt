@@ -209,13 +209,13 @@ private fun BluetoothTable(state: BluetoothDetailUiState) {
         state.scan == BleScanState.WAITING -> stringResource(R.string.bt_waiting)
         state.scan == BleScanState.FAILED ->
             state.failureCode?.let { stringResource(R.string.bt_failed_code, it) } ?: stringResource(R.string.bt_failed)
-        state.scan == BleScanState.SCANNING -> stringResource(R.string.bt_empty)
-        else -> stringResource(R.string.bt_starting)
+        // 在扫、还没收到时空着
+        else -> null
     }
     val footer = if (state.rows.isEmpty()) null else stringResource(R.string.bt_footer, state.rows.size, state.total)
     val unnamed = stringResource(R.string.bt_unnamed)
     val ble = stringResource(R.string.bt_type_ble)
-    SignalTable(BT_COLUMNS, headers, footer, emptyText) {
+    SignalTable(BT_COLUMNS, headers, footer, emptyText = emptyText) {
         state.rows.forEach { row ->
             // 键是完整地址：重新排序时行跟着设备走，不是同一个位置换内容
             key(row.key) {

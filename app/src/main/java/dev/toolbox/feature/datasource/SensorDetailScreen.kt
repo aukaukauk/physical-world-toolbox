@@ -156,7 +156,6 @@ private data class SensorFrame(
     val gauge: SourceGauge,
     val blocker: Blocker?,
     val valueCount: Int,
-    val waiting: Boolean,
     val tools: List<ToolChip>,
 ) {
     constructor(state: SensorDetailUiState) : this(
@@ -166,7 +165,6 @@ private data class SensorFrame(
         gauge = state.gauge,
         blocker = state.blocker,
         valueCount = state.reading?.values?.size ?: 0,
-        waiting = state.waiting,
         tools = state.tools,
     )
 
@@ -267,7 +265,6 @@ private fun SensorDetailContent(
                 )
                 is SensorPanel.Blocked -> StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(shown.blocker))
                 SensorPanel.Readings -> Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
-                    val waitingText = stringResource(if (frame.waiting) R.string.datasource_waiting else R.string.ui_chart_no_data)
                     if (look == null) {
                         LanesPanel(
                             category = category,
@@ -275,12 +272,11 @@ private fun SensorDetailContent(
                             meanings = layout.cellMeanings,
                             minSpan = (layout.axis as? ChartRange.Auto)?.minSpan ?: 0f,
                             buffer = chart.buffer,
-                            waitingText = waitingText,
                         )
                     } else {
                         SensorHead(state, chart, layout, frame.gauge, title, category)
                         SensorParts(state, chart, layout, look)
-                        ChartSection(chart, look, span, onSpan, title, waitingText)
+                        ChartSection(chart, look, span, onSpan, title)
                     }
                 }
             }
@@ -427,7 +423,6 @@ private fun previewState(
     values: FloatArray?,
     status: SensorStatus? = SensorStatus.Listening,
     rate: Float? = 50f,
-    waited: Boolean = false,
 ): SensorDetailUiState {
     val type = info?.type ?: (key as? SourceKey.Sensor)?.type ?: key.builtinId?.let { SensorTypes.typeOf(it) } ?: -1
     val typeInfo = SensorTypes.of(type, info?.stringType.orEmpty())
@@ -448,7 +443,7 @@ private fun previewState(
         showIdentity = key !is SourceKey.Builtin,
     )
     val reading = values?.let { SensorReading(it, 0L, SensorAccuracy.HIGH, rate) }
-    return static.reduce(status, reading, waited)
+    return static.reduce(status, reading)
 }
 
 /** 预览用的 10 秒历史：[axes] 个分量，每 83 ms 一个点。 */
@@ -675,7 +670,7 @@ private fun UnknownTypePreview() = SensorPreview(
     ),
 )
 
-@Preview(name = "数据源 · 环境温度（等待读数）", widthDp = 390, heightDp = 1000)
+@Preview(name = "数据源 · 环境温度（还没有读数）", widthDp = 390, heightDp = 1000)
 @Composable
 private fun WaitingPreview() = SensorPreview(
     previewState(
@@ -685,7 +680,6 @@ private fun WaitingPreview() = SensorPreview(
             stringType = "android.sensor.ambient_temperature",
         ),
         values = null,
-        waited = true,
     ),
 )
 

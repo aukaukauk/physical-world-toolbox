@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -29,6 +30,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
@@ -55,7 +57,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -381,6 +385,88 @@ fun OptionGroup(
 }
 
 /**
+ * 画成一张白卡片的图标选项组（节拍器的细分）：一排图标直接摆在卡片上，选中的一格深底白字；
+ * 点、拖、触感和 [OptionGroup] 一样。旁边可以并排放别的小卡片。
+ *
+ * @param icons 每格的图标，按 [IconCardSize] 显示；[labels] 和它一一对应，只给读屏念。
+ */
+@Composable
+fun IconOptionCard(
+    icons: List<ImageVector>,
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SegmentRow(
+        labels = labels,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        disabledIndices = emptySet(),
+        textStyle = ToolboxTheme.typography.segment,
+        role = Role.RadioButton,
+        hapticOrigin = "IconOptionCard",
+        icons = icons,
+        look = SegmentLook(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile, IconCardInset, IconCardCell, IconCardSize),
+    )
+}
+
+/**
+ * 几个各自开关的图标按钮排在一张白卡片里（节拍器的声音、振动），开着的深底白字。和 [IconOptionCard] 一样高，并排放。
+ * 不带触感：要不要振由页面定。
+ */
+@Composable
+fun IconToggleCard(
+    icons: List<ImageVector>,
+    labels: List<String>,
+    checked: List<Boolean>,
+    onToggle: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val shape = ToolboxTheme.shapes.tile
+    Row(
+        modifier = modifier.background(colors.card, shape).padding(IconCardInset),
+        horizontalArrangement = Arrangement.spacedBy(SegmentFit.HalfGap * 2),
+    ) {
+        icons.forEachIndexed { i, icon ->
+            val on = animateFloatAsState(if (checked[i]) 1f else 0f, motion.controlColor(), label = "icon-toggle")
+            val painter = rememberVectorPainter(icon)
+            Box(
+                modifier = Modifier
+                    .toggleable(
+                        value = checked[i],
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = PressScaleIndication,
+                        role = Role.Switch,
+                        onValueChange = { onToggle(i) },
+                    )
+                    .semantics { contentDescription = labels[i] }
+                    .size(48.dp, IconCardCell)
+                    .clip(shape)
+                    .drawBehind { drawRect(colors.inkFill, alpha = on.value) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(IconToggleSize).drawBehind {
+                        with(painter) { draw(size, colorFilter = ColorFilter.tint(lerp(colors.ink, colors.onInk, on.value))) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private val IconCardInset = 8.dp
+private val IconCardCell = 56.dp
+
+/** 音符这类横着排开的图形要大一些才看得清。 */
+private val IconCardSize = 40.dp
+private val IconToggleSize = 26.dp
+
+/**
  * 选项多、一排等宽格子装不下时用的选项组（记录详情页切换看哪一列）：画法和 [OptionGroup] 一样，
  * 但每格按文字的宽度、文字不折行，一排放不下就横向滚动；放得下时把多出来的宽度平分给各格，铺满底槽。
  *
@@ -702,10 +788,10 @@ internal fun SegmentRow(
     hapticOrigin: String,
     sharedSelectionHaptic: SelectionHaptic? = null,
     icons: List<ImageVector>? = null,
+    look: SegmentLook = SegmentLook(ToolboxTheme.colors.track, ToolboxTheme.shapes.pill),
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    val shape = ToolboxTheme.shapes.pill
     // 选中项真的变了才振（点已选中的、页面没接受的都不振）。调用方给了就用调用方的（见 SegmentedToggle 的说明）
     val selectionHaptic = sharedSelectionHaptic ?: rememberSelectionHaptic(selectedIndex, hapticOrigin)
     val haptics = LocalToolboxHaptics.current
@@ -750,9 +836,9 @@ internal fun SegmentRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.track, shape)
+                .background(look.container, look.shape)
                 // 选中块画在底槽上、各格文字下面，位置在绘制阶段读
-                .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
+                .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, look.shape) }
                 .segmentDrag(
                     state = indicator,
                     spans = spans,
@@ -800,16 +886,17 @@ internal fun SegmentRow(
                         )
                         // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
                         .padding(
-                            start = if (index == 0) SegmentFit.TrackInset else SegmentFit.HalfGap,
-                            end = if (index == labels.lastIndex) SegmentFit.TrackInset else SegmentFit.HalfGap,
-                            top = SegmentFit.TrackInset,
-                            bottom = SegmentFit.TrackInset,
+                            start = if (index == 0) look.inset else SegmentFit.HalfGap,
+                            end = if (index == labels.lastIndex) look.inset else SegmentFit.HalfGap,
+                            top = look.inset,
+                            bottom = look.inset,
                         )
                         // 胶囊的矩形，选中块按它走
                         .onPlaced { spans.record(index, it) }
                         .pressScale(interaction, still)
-                        .heightIn(min = 40.dp)
-                        .padding(horizontal = SegmentFit.CapsulePadding, vertical = 6.dp),
+                        .heightIn(min = look.cellHeight)
+                        // 图标不会折行，窄的时候让它占满一格
+                        .padding(horizontal = if (icons == null) SegmentFit.CapsulePadding else 0.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (icons == null) {
@@ -818,7 +905,7 @@ internal fun SegmentRow(
                         val painter = rememberVectorPainter(icons[index])
                         Box(
                             Modifier
-                                .size(SegmentIconSize)
+                                .size(look.iconSize)
                                 .semantics { contentDescription = label }
                                 .drawBehind { with(painter) { draw(size, colorFilter = ColorFilter.tint(fg())) } },
                         )
@@ -829,7 +916,19 @@ internal fun SegmentRow(
     }
 }
 
-private val SegmentIconSize = 22.dp
+/**
+ * [SegmentRow] 的底和格子。默认是浅灰的胶囊底槽、40 高的格子、22 的图标。
+ *
+ * @property shape 底和选中块的形状。
+ * @property inset 首尾两格的外侧和上下留多少。
+ */
+internal class SegmentLook(
+    val container: Color,
+    val shape: Shape,
+    val inset: Dp = SegmentFit.TrackInset,
+    val cellHeight: Dp = 40.dp,
+    val iconSize: Dp = 22.dp,
+)
 
 /** 断行迭代器在当前文字上的全部断点（含开头和末尾）。 */
 private fun BreakIterator.boundaries(): IntArray {

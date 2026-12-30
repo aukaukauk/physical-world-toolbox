@@ -244,9 +244,8 @@ class DetailModelTest {
     @Test
     fun `a listening sensor shows its reading and fields`() {
         val s = static(DataSourceId.ACCELEROMETER.key, info(1))
-        val state = s.reduce(SensorStatus.Listening, reading(0.3f, 0.2f, 9.8f), waitedLong = false)
+        val state = s.reduce(SensorStatus.Listening, reading(0.3f, 0.2f, 9.8f))
         assertTrue(state.readable)
-        assertFalse(state.waiting)
         assertEquals(listOf(0.3f, 0.2f, 9.8f), state.reading!!.values)
         assertEquals(DetailTitle.Res(R.string.source_accelerometer), state.title)
         assertTrue(state.fields.isNotEmpty())
@@ -256,27 +255,18 @@ class DetailModelTest {
     fun `a blocked sensor hides any reading`() {
         val step = static(DataSourceId.STEP_COUNTER.key, info(19, mode = ReportingMode.ON_CHANGE))
         val state = step.reduce(
-            SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), reading(12f), waitedLong = true,
+            SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), reading(12f),
         )
         assertEquals(Blocker.NeedsPermission(R.string.permission_activity_recognition, requested = true), state.blocker)
         assertNull(state.reading)
-        assertFalse(state.waiting)
         // 硬件信息照样有
         assertTrue(state.fields.any { it.kind == InfoKind.NAME })
     }
 
     @Test
-    fun `waiting only shows while registered`() {
-        val temp = static(SourceKey.Sensor(13, "Ambient Temperature", "AOSP", false), info(13, mode = ReportingMode.ON_CHANGE))
-        assertTrue(temp.reduce(SensorStatus.Listening, null, waitedLong = true).waiting)
-        assertFalse(temp.reduce(SensorStatus.Idle, null, waitedLong = true).waiting)
-        assertFalse(temp.reduce(SensorStatus.Listening, null, waitedLong = false).waiting)
-    }
-
-    @Test
     fun `a missing sensor is absent without fields`() {
         val s = static(SourceKey.Sensor(65_600, "Gone", "V", false), null)
-        val state = s.reduce(null, null, false)
+        val state = s.reduce(null, null)
         assertFalse(state.present)
         assertEquals(Blocker.Absent, state.blocker)
         assertTrue(state.fields.isEmpty())

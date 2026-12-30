@@ -26,7 +26,6 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.abs
@@ -78,6 +76,7 @@ class ChartEnds(val names: List<String>, val value: (line: Int) -> String)
  * - **按住**（或者横着划）停在那一刻：画一条竖线、每条线上一个点，上面写「3.8 秒前」，见 [ChartHold]。竖着划照常滚动页面。
  * - **点一下**调 [onClick]（打开横屏大图）；为 null 时手指一放上去就停住，不等。
  * - [ends] 不为 null 时在右边留一栏，写每条线的名字和当前值，靠得太近时上下错开。
+ * - 没有数据时只画坐标。[emptyText] 不为 null 时在中间写原因（记录读不出来）。
  * - 数据在绘制阶段读，来一条只重画这一块；刻度的字量过的留着用。
  *
  * 读屏把整张图当一个元素，念 [contentDescription]。
@@ -93,7 +92,7 @@ fun ReadingChart(
     unit: String? = null,
     hold: ChartHold? = null,
     ends: ChartEnds? = null,
-    emptyText: String? = stringResource(R.string.ui_chart_no_data),
+    emptyText: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = ToolboxTheme.colors

@@ -694,7 +694,6 @@ private fun TecTile(iono: TecSnapshot) {
             windowMillis = TecTracker.CHART_WINDOW_NANOS / 1_000_000L,
             range = ChartRange.Auto(minSpan = CHART_MIN_SPAN_TECU),
             // 还没有点时留着同样大的空白，不写占位的话
-            emptyText = null,
             height = 96.dp,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

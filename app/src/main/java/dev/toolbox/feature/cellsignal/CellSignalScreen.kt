@@ -326,7 +326,6 @@ private fun HistoryCard(state: State<CellSignalUiState>) {
             windowMillis = HISTORY_WINDOW_MILLIS,
             range = ChartRange.Fixed(span.lo, span.hi),
             yLabels = { signed(it.toInt()) },
-            emptyText = null,
             height = 80.dp,
         )
         Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {

@@ -60,6 +60,20 @@ class PageLayersTest {
     }
 
     @Test
+    fun `the page below is held still until everything on it has landed`() {
+        push("home")
+        assertFalse(layers.anyMovingOn("home"))
+        push("light"); play(700)
+        assertFalse(layers.anyMovingOn("light"))
+        pop()
+        assertTrue(layers.anyMovingOn("home"))
+        play(160)
+        assertTrue(layers.anyMovingOn("home"))
+        play(700)
+        assertFalse(layers.anyMovingOn("home"))
+    }
+
+    @Test
     fun `a page opened while another closes leaves that one alone`() {
         // 只收回「光学」时每一帧的高度
         push("home"); push("light"); play(700); pop()

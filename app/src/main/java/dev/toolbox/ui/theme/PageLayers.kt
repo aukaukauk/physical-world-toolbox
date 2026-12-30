@@ -275,6 +275,12 @@ internal class PageLayers(
         for (i in all.indices) all[i].let { if (it.moving && it.parentId == pageId) action(it) }
     }
 
+    /** 有没有页正从 [pageId] 这一页打开、或往它收回。 */
+    fun anyMovingOn(pageId: String): Boolean {
+        forEachMovingOn(pageId) { return true }
+        return false
+    }
+
     /** 有几页正从被 [pageId] 这一页的浮动栏压着的卡片展开、或往那里收回，见 [PageBarFade]。 */
     fun countUnderBar(pageId: String): Int {
         var count = 0

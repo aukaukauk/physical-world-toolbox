@@ -95,7 +95,6 @@ private data class MicFrame(
     val failure: MicFailure?,
     val hasReading: Boolean,
     val silent: Boolean,
-    val waiting: Boolean,
     val fields: List<InfoField>,
     val tools: List<ToolChip>,
 ) {
@@ -104,7 +103,6 @@ private data class MicFrame(
         failure = state.failure,
         hasReading = state.live != null,
         silent = state.silent,
-        waiting = state.waiting,
         fields = micInfoFields(state),
         tools = state.tools,
     )
@@ -197,10 +195,7 @@ fun MicDetailScreen(
                         label = stringResource(R.string.ui_note_caution),
                     )
                 }
-                ChartSection(
-                    chart, look, span, onSpan, title,
-                    stringResource(if (frame.waiting) R.string.datasource_microphone_waiting else R.string.ui_chart_no_data),
-                )
+                ChartSection(chart, look, span, onSpan, title)
             }
         }
         // 还没打开过麦克风时，只列已经知道的几项，不列一排「—」

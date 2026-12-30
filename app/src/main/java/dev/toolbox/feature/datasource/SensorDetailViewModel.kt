@@ -37,19 +37,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
-/** 注册后这么久还没有任何读数，就说明「已注册，等待读数变化」，不让读数区一直空着。 */
-internal const val WAITING_AFTER_MILLIS = 1_500L
 
 /**
  * 一个系统传感器的数据源页（除麦克风以外全部传感器，含厂商私有）。按键构造，一个页面一份。
@@ -253,7 +248,7 @@ class SensorDetailViewModel(
     private var lastSeen: LiveFrame? = null
 
     val state: StateFlow<SensorDetailUiState> = if (source == null) {
-        flowOf(static.reduce(null, null, false))
+        flowOf(static.reduce(null, null))
     } else {
         // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
@@ -268,13 +263,13 @@ class SensorDetailViewModel(
             .map<LiveFrame, LiveFrame?> { it }
             .onStart { emit(lastSeen) }
         val memo = InfoFieldsMemo()
-        combine(source.status, live, waitedLong(source)) { status, frame, waited ->
-            SensorPicture(static.reduce(status, frame?.reading, waited, frame?.panel, memo))
+        combine(source.status, live) { status, frame ->
+            SensorPicture(static.reduce(status, frame?.reading, frame?.panel, memo))
         }
             .distinctUntilChanged { old, new -> old.looksLike(new) }
             .map { it.state }
     }
-        .stateInScreenWhenChanged(viewModelScope, static.reduce(source?.status?.value, null, false))
+        .stateInScreenWhenChanged(viewModelScope, static.reduce(source?.status?.value, null))
 
     /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
     private val spans = SpanHistory(layout.chartAxes.coerceAtLeast(1))
@@ -334,24 +329,5 @@ class SensorDetailViewModel(
 
     override fun onCleared() {
         recorder.close()
-    }
-
-    /**
-     * 注册上以后 [WAITING_AFTER_MILLIS] 内一条读数都没有 → true；之后来了读数 → false。
-     * 「变化时」的传感器在读数不变时可能一直不报，页面据此写「已注册，等待读数变化」，而不是空着。
-     */
-    private fun waitedLong(source: SensorSource): Flow<Boolean> = source.status.flatMapLatest { status ->
-        if (status !is SensorStatus.Listening) {
-            flowOf(false)
-        } else {
-            flow {
-                emit(false)
-                if (withTimeoutOrNull(WAITING_AFTER_MILLIS) { readings.first() } == null) {
-                    emit(true)
-                    readings.first()
-                    emit(false)
-                }
-            }
-        }
     }
 }

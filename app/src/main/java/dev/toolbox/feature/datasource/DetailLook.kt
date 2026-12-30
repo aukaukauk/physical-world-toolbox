@@ -274,7 +274,6 @@ internal fun ChartSection(
     span: HistorySpan,
     onSpan: (HistorySpan) -> Unit,
     title: String,
-    emptyText: String = stringResource(R.string.ui_chart_no_data),
 ) {
     Box(
         Modifier
@@ -293,7 +292,6 @@ internal fun ChartSection(
                 .height(248.dp),
             unit = look.unit,
             hold = chart.hold,
-            emptyText = emptyText,
             onClick = { chart.wide = true },
         )
     }

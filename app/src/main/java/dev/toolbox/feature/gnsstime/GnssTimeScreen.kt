@@ -388,7 +388,6 @@ private fun DriftTile(reading: () -> GnssTimeReading) {
             modifier = Modifier.fillMaxWidth(),
             windowMillis = CHART_WINDOW_MILLIS,
             range = ChartRange.Auto(minSpan = 4f),
-            emptyText = null,
             height = 72.dp,
         )
     }

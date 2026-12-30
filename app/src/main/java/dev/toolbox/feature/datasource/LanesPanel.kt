@@ -39,10 +39,10 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * 一个分量一行（厂商私有的原始数组、方向、事件）：左边是第几个（知道含义的写含义），中间是最近 10 秒的走势、末端一个圆点，
  * 右边是现在的值。各行的纵轴各按自己的大小来，行与行之间不能比高低。
  *
- * @param values 最近一条读数；还没有时传空的，写一行「等待读数」。各行的数字自己去读，读数来了只更新变了的那几个。
+ * @param values 最近一条读数；还没有时传空的，面板空着。各行的数字自己去读，读数来了只更新变了的那几个。
  */
 @Composable
-internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings: List<Int>, minSpan: Float, buffer: TimeSeriesBuffer, waitingText: String) {
+internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings: List<Int>, minSpan: Float, buffer: TimeSeriesBuffer) {
     val count by rememberStructure(values) { values().size }
     val missing = stringResource(R.string.value_missing)
     val colors = ToolboxTheme.colors
@@ -55,9 +55,6 @@ internal fun LanesPanel(category: Category, values: () -> List<Float>, meanings:
             .background(category.color.container, ToolboxTheme.shapes.panel)
             .padding(start = 22.dp, end = 22.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        if (count == 0) {
-            Text(waitingText, Modifier.padding(vertical = 34.dp), style = typography.segment, color = category.color.onContainerSecondary)
-        }
         for (lane in 0 until minOf(count, SensorLayouts.MAX_LANES)) {
             Row(
                 Modifier

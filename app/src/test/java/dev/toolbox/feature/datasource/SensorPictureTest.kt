@@ -50,7 +50,6 @@ class SensorPictureTest {
     fun `everything besides the reading is compared as is`() {
         val a = state(accelerometer, SourceGauge.ACCELERATION, listOf(0f, 0f, 9.8f))
         assertTrue(same(a, a.copy()))
-        assertFalse(same(a, a.copy(waiting = true)))
         assertFalse(same(a, a.copy(blocker = Blocker.RegisterFailed)))
         assertFalse(same(a, a.copy(fields = listOf(InfoField(InfoKind.RATE, InfoValue.Text("50"))))))
         assertFalse(same(a, a.copy(reading = null)))

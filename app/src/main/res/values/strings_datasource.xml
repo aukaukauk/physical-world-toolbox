@@ -15,7 +15,6 @@
     <string name="datasource_seconds_ago">%1$s 秒前</string>
     <string name="datasource_minutes_ago">%1$s 分钟前</string>
     <string name="datasource_minutes_seconds_ago">%1$d 分 %2$d 秒前</string>
-    <string name="datasource_waiting">已注册，等待读数变化</string>
 
     <!-- 参照 -->
     <string name="datasource_proximity_reference">多数手机只报告远和近两个值。这台手机上 %1$s 表示远，0 表示有东西贴近听筒。</string>
@@ -75,7 +74,6 @@
 
     <!-- 麦克风 -->
     <string name="datasource_microphone_rationale">需要麦克风权限，用于读取电平。仅在本页和录制时采集，不录\u2060音。</string>
-    <string name="datasource_microphone_waiting">正在等待麦克风数据</string>
     <string name="datasource_microphone_silent">收到的采样全是 0：这是数字静音，不是环境安静。模拟器的麦克风、或者麦克风被系统或其他应用静音时会这样。</string>
     <string name="datasource_microphone_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
     <string name="datasource_microphone_stream_error">麦克风的数据中途断了，读数已停止。</string>

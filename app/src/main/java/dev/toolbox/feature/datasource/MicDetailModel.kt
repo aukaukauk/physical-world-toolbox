@@ -47,7 +47,6 @@ fun micLiveStep(previous: MicLive?, samples: FloatArray, timestampNanos: Long): 
  * @property failure 打不开或中途断了；页面说明原因并给「重试」。
  * @property sourceName 实际打开的音源名称（「未处理」「语音识别」）；打开之前为 null。
  * @property sampleRateHz 实际采样率；打开之前为 null。
- * @property waiting 已经在开 / 已经打开，但还没有收到数据。
  */
 data class MicDetailUiState(
     val present: Boolean = true,
@@ -55,7 +54,6 @@ data class MicDetailUiState(
     val failure: MicFailure? = null,
     val sourceName: String? = null,
     val sampleRateHz: Int? = null,
-    val waiting: Boolean = false,
     val tools: List<ToolChip> = emptyList(),
 ) {
     /** 收到的采样全是 0（模拟器的麦克风就是这样）。 */
@@ -76,7 +74,6 @@ fun micDetailState(base: MicDetailUiState, active: Boolean, live: MicLive?, stat
         failure = if (active) failure else null,
         sourceName = running?.sourceName,
         sampleRateHz = running?.sampleRateHz,
-        waiting = active && failure == null && shown == null,
     )
 }
 

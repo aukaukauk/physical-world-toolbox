@@ -306,11 +306,6 @@ private fun GnssTable(state: GnssMeasurementsDetailUiState) {
         stringResource(R.string.gnss_raw_col_rate),
         stringResource(R.string.gnss_raw_col_phase),
     )
-    val emptyText = when {
-        state.rows.isNotEmpty() -> null
-        state.status == GnssRawStatus.RUNNING -> stringResource(R.string.gnss_raw_empty)
-        else -> stringResource(R.string.gnss_raw_starting)
-    }
     val footer = if (state.rows.isEmpty()) {
         null
     } else {
@@ -323,7 +318,7 @@ private fun GnssTable(state: GnssMeasurementsDetailUiState) {
             stringResource(R.string.gnss_raw_footer_legend, head, legend)
         }
     }
-    SignalTable(GNSS_COLUMNS, headers, footer, emptyText) {
+    SignalTable(GNSS_COLUMNS, headers, footer) {
         state.rows.forEach { row ->
             // 键是星座 + 编号 + 频段：重新排序时行跟着这一条观测量走
             key(row.key) {

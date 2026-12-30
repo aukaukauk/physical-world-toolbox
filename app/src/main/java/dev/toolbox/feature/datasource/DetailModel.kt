@@ -291,7 +291,6 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
  * @property present 本机有没有这个传感器。
  * @property info 系统报告的硬件信息；本机没有时为 null。
  * @property blocker 读不到读数的原因；能读时为 null。
- * @property waiting 已经注册、但好一会儿没有收到任何读数（「变化时」的传感器读数一直不变）。
  * @property reading 最近一条读数；还没有时为 null。离开页面再回来时保留上一次的，直到新读数到来。
  * @property panel 主读数区（大数字、三轴数值、小仪表）用的平滑后的分量（见 [smoothingFor]）；
  *   这种传感器不平滑、或者还没有读数时为 null，主读数区用原始读数。图表总是原始读数。
@@ -304,7 +303,6 @@ data class SensorDetailUiState(
     val typeNumber: Int = 0,
     val gauge: SourceGauge = SourceGauge.of(typeNumber),
     val blocker: Blocker? = null,
-    val waiting: Boolean = false,
     val reading: LiveReading? = null,
     val panel: List<Float>? = null,
     val fields: List<InfoField> = emptyList(),
@@ -362,7 +360,6 @@ class InfoFieldsMemo {
 fun SensorStatic.reduce(
     status: SensorStatus?,
     reading: SensorReading?,
-    waitedLong: Boolean,
     panel: List<Float>? = null,
     memo: InfoFieldsMemo = InfoFieldsMemo(),
 ): SensorDetailUiState {
@@ -376,7 +373,6 @@ fun SensorStatic.reduce(
         typeNumber = type,
         gauge = SourceGauge.of(type, info?.stringType.orEmpty()),
         blocker = blocker,
-        waiting = blocker == null && waitedLong && status is SensorStatus.Listening,
         reading = live,
         panel = panel?.takeIf { live != null },
         fields = info?.let { memo.of(this, it, live) }.orEmpty(),
