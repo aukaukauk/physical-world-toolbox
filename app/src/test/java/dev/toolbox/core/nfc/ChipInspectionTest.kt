@@ -410,3 +410,12 @@ class ChipInspectionTest {
         assertEquals(1, tag.reconnects)
     }
 }
+
+/** 把一串（起始页, 读回）拼成内存；读回为 null 表示那次读失败。 */
+private fun assemblePageDump(totalPages: Int, reads: List<Pair<Int, ByteArray?>>): PageDump {
+    val builder = PageDumpBuilder(totalPages)
+    for ((address, bytes) in reads) {
+        if (!builder.add(address, bytes)) break
+    }
+    return builder.build()
+}
