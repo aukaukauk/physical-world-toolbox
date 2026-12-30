@@ -49,7 +49,6 @@ import dev.toolbox.feature.sound.SoundRecording
 import dev.toolbox.feature.spectrum.SpectrumAnalyzer
 import dev.toolbox.feature.spectrum.SpectrumRecordRows
 import dev.toolbox.feature.spectrum.SpectrumRecording
-import dev.toolbox.feature.spectrum.SpectrumSettings
 import dev.toolbox.feature.speed.SpeedRecording
 import dev.toolbox.feature.vibration.VibrationAnalyzer
 import dev.toolbox.feature.vibration.VibrationRecording
@@ -242,10 +241,9 @@ class ToolRecordings(
         return flow {
             val analyzer = SpectrumAnalyzer()
             val rows = SpectrumRecordRows()
-            val shown = SpectrumSettings()
             mic.readings.collect { frame ->
                 val offset = SoundMath.splOffset(frame.audioSource) + sound.offset(frame.audioSource)
-                analyzer.process(frame.samples, frame.sampleRateHz, offset, shown.axis, shown.averaging, frame.timestampNanos) ?: return@collect
+                analyzer.process(frame.samples, frame.sampleRateHz, offset, frame.timestampNanos) ?: return@collect
                 val ready = rows.add(
                     analyzer.lastFramePower, frame.samples.size, frame.sampleRateHz, analyzer.currentBinHz, offset, analyzer.lastFrameClipped,
                 )

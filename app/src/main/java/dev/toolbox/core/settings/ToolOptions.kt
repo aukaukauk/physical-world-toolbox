@@ -61,8 +61,6 @@ object OptionKey {
     const val SWEEP_MODE = "sweep_mode"
     const val SWEEP_SECONDS = "sweep_seconds"
     const val NOISE = "noise"
-    const val AXIS = "axis"
-    const val AVERAGING = "averaging"
     const val TIMEBASE = "timebase"
     const val REFERENCE = "reference"
     const val BPM = "bpm"

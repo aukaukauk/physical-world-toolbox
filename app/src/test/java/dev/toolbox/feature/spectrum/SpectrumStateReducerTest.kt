@@ -11,13 +11,11 @@ import org.junit.Test
 class SpectrumStateReducerTest {
 
     private val running = MicStatus.Running(MicAudioSource.UNPROCESSED, 44_100, "未处理")
-    private val settings = SpectrumSettings(axis = FrequencyAxis.LINEAR)
+    private val settings = SpectrumSettings(SpectrumView.SPECTROGRAM)
 
     private fun frame(nyquist: Float = 22_050f) = SpectrumFrame(
-        axis = FrequencyAxis.LINEAR,
-        averaging = Averaging.LIVE,
         bandDb = FloatArray(SpectrumMath.BANDS) { 40f },
-        holdDb = null,
+        markDb = null,
         peak = SpectrumPeak(1000f, 60f),
         peakBand = 1,
         spectrogram = null,

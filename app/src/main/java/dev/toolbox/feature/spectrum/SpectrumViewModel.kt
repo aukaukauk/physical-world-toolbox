@@ -41,8 +41,6 @@ import kotlinx.coroutines.launch
 /** 用户选的显示方式。 */
 data class SpectrumSettings(
     val view: SpectrumView = SpectrumView.BARS,
-    val axis: FrequencyAxis = FrequencyAxis.LOG,
-    val averaging: Averaging = Averaging.LIVE,
 )
 
 /**
@@ -81,13 +79,13 @@ data class SpectrumUiState(
 
 /** 除了柱子和频谱图里的数，两帧是不是一样；柱子、频谱图只比有没有。 */
 private fun SpectrumFrame.readsLike(other: SpectrumFrame): Boolean =
-    axis == other.axis && averaging == other.averaging && peak == other.peak && binHz == other.binHz && nyquistHz == other.nyquistHz &&
+    peak == other.peak && binHz == other.binHz && nyquistHz == other.nyquistHz &&
         noSignal == other.noSignal && clipping == other.clipping &&
-        (bandDb != null) == (other.bandDb != null) && (holdDb != null) == (other.holdDb != null) &&
+        (bandDb != null) == (other.bandDb != null) &&
         (spectrogram != null) == (other.spectrogram != null)
 
 /**
- * 两张图各自要画的。柱子每帧都变，频谱图每 0.2 秒多一行，页面上的字又是另一种节奏，所以分开给：看着哪张图就只收哪一份。
+ * 两张图各自要画的。柱子每帧都变，频谱图隔一帧多一行，页面上的字又是另一种节奏，所以分开给：看着哪张图就只收哪一份。
  *
  * @property bars 最近一帧有柱子的；没有柱子可画（还没攒够、没有信号、麦克风出错）时为 null。
  * @property spectrogram 最近的频谱图；没有时为 null。
@@ -112,15 +110,7 @@ class SpectrumViewModel(
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel(), RecordingPage {
     private val active = MutableStateFlow(false)
-    private val settings = MutableStateFlow(
-        SpectrumSettings().let {
-            SpectrumSettings(
-                view = options.choice(OptionKey.VIEW, it.view),
-                axis = options.choice(OptionKey.AXIS, it.axis),
-                averaging = options.choice(OptionKey.AVERAGING, it.averaging),
-            )
-        },
-    )
+    private val settings = MutableStateFlow(SpectrumSettings(options.choice(OptionKey.VIEW, SpectrumView.BARS)))
 
     /**
      * 录制器。时间戳用麦克风帧自带的 `elapsedRealtimeNanos`，所以时钟也用它。
@@ -159,18 +149,6 @@ class SpectrumViewModel(
         options.put(OptionKey.VIEW, v)
     }
 
-    fun selectAxis(index: Int) {
-        val a = FrequencyAxis.entries.getOrNull(index) ?: return
-        settings.update { it.copy(axis = a) }
-        options.put(OptionKey.AXIS, a)
-    }
-
-    fun selectAveraging(index: Int) {
-        val a = Averaging.entries.getOrNull(index) ?: return
-        settings.update { it.copy(averaging = a) }
-        options.put(OptionKey.AVERAGING, a)
-    }
-
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
         if (recorder.state.value.isActive) {
@@ -195,17 +173,16 @@ class SpectrumViewModel(
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
 
     /**
-     * 一次订阅：新的分析器；显示方式和偏移每帧读一次。每次（重新）开始先发一个 null。
-     * 平均、频谱图、录制的摘要都按帧累计，所以在这里攒：每一帧都经过，合并到界面之后就不一定了。
+     * 一次订阅：新的分析器；偏移每帧读一次。每次（重新）开始先发一个 null。
+     * 最大值、频谱图、录制的摘要都按帧累计，所以在这里攒：每一帧都经过，合并到界面之后就不一定了。
      */
     private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame?> = flow {
         emit(null)
         val analyzer = SpectrumAnalyzer()
         val rows = SpectrumRecordRows()
         mic.readings.collect { frame ->
-            val s = settings.value
             val offset = SoundMath.splOffset(frame.audioSource) + calibration.offset(frame.audioSource)
-            val result = analyzer.process(frame.samples, frame.sampleRateHz, offset, s.axis, s.averaging, frame.timestampNanos)
+            val result = analyzer.process(frame.samples, frame.sampleRateHz, offset, frame.timestampNanos)
                 ?: return@collect
             if (recorder.isRecording) {
                 val ready = rows.add(

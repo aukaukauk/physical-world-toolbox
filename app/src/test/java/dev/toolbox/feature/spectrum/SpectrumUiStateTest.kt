@@ -12,16 +12,14 @@ class SpectrumUiStateTest {
 
     private fun frame(
         bandDb: FloatArray? = bands(40f),
-        holdDb: FloatArray? = null,
+        markDb: FloatArray? = bandDb,
         peak: SpectrumPeak? = SpectrumPeak(1000f, 60f),
         spectrogram: Spectrogram? = null,
         noSignal: Boolean = false,
         clipping: Boolean = false,
     ) = SpectrumFrame(
-        axis = FrequencyAxis.LOG,
-        averaging = Averaging.LIVE,
         bandDb = bandDb,
-        holdDb = holdDb,
+        markDb = markDb,
         peak = peak,
         peakBand = 22,
         spectrogram = spectrogram,
@@ -31,7 +29,7 @@ class SpectrumUiStateTest {
         clipping = clipping,
     )
 
-    private fun rows(db: Float) = Spectrogram(FrequencyAxis.LOG, listOf(bands(db)))
+    private fun rows(db: Float) = Spectrogram(listOf(bands(db)))
 
     @Test
     fun `new bars and new rows alone read the same`() {
@@ -48,7 +46,6 @@ class SpectrumUiStateTest {
             old.copy(frame = frame(peak = SpectrumPeak(1000f, 60.1f))),
             old.copy(frame = frame(peak = null)),
             old.copy(frame = frame(bandDb = null)),
-            old.copy(frame = frame(holdDb = bands(50f))),
             old.copy(frame = frame(spectrogram = rows(40f))),
             old.copy(frame = frame(noSignal = true)),
             old.copy(frame = frame(clipping = true)),
