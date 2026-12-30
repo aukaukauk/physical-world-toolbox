@@ -5,13 +5,10 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,12 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -52,7 +51,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.appViewModelWithSavedState
@@ -86,7 +88,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.ToolboxIcons
-import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.scrollEdgeFade
@@ -96,6 +97,9 @@ import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pageBar
+import dev.toolbox.ui.theme.rememberPagesStill
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
@@ -105,13 +109,13 @@ fun HomeRoute(nav: AppNavigator) {
         HomeViewModel(container.catalog, container.sources, container.settings.preferences, saved)
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val live = vm.live.collectAsStateWithLifecycle()
+    val live = collectWhileStill(vm.live)
     // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）。录着的时候每秒变一次，由写它的那几处自己读，整页不跟着重组
     val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.live, it.background) }
     val records = recordsVm.state.collectAsStateWithLifecycle()
 
-    // 查权限要问好几次系统，只有「数据源」页签用得上，别的页签不查
-    if (state.tab == HomeTab.SOURCES) {
+    // 查权限要问好几次系统，只有「数据源」页签用得上，那一页还没搭时不查
+    if (state.tab == HomeTab.SOURCES || state.sources.rows.isNotEmpty()) {
         val allowed = allowedPermissions()
         LaunchedEffect(allowed) { vm.setAllowed(allowed) }
     }
@@ -127,21 +131,9 @@ fun HomeRoute(nav: AppNavigator) {
     val selecting = state.tab == HomeTab.RECORDS && picking
     BackHandler(enabled = selecting) { recordsVm.clearSelection() }
 
-    HomeScreen(
-        state = state,
-        live = { live.value },
-        onSelectTab = {
-            recordsVm.clearSelection()
-            vm.selectTab(it)
-        },
-        onTool = nav::openTool,
-        onCategory = nav::openCategory,
-        onSource = nav::openDataSource,
-        onSearch = nav::openSearch,
-        onSettings = nav::openSettings,
-        onEditTile = nav::openHomeTiles,
-        records = { records.value },
-        recordsActions = RecordsActions(
+    // 换页签时这一份不变，记录那一页不用跟着重组
+    val recordsActions = remember(nav, recordsVm, context) {
+        RecordsActions(
             onOpen = nav::openRecord,
             onToggle = recordsVm::toggle,
             onCancelSelection = recordsVm::clearSelection,
@@ -157,7 +149,25 @@ fun HomeRoute(nav: AppNavigator) {
             onDeleteSelected = { deleting = true },
             onNew = nav::openNewRecording,
             onStop = recordsVm::stop,
-        ),
+        )
+    }
+
+    HomeScreen(
+        state = state,
+        live = { live.value },
+        onSelectTab = {
+            recordsVm.clearSelection()
+            vm.selectTab(it)
+        },
+        onTool = nav::openTool,
+        onCategory = nav::openCategory,
+        onSource = nav::openDataSource,
+        onSearch = nav::openSearch,
+        onSettings = nav::openSettings,
+        onEditTile = nav::openHomeTiles,
+        onPrepare = vm::prepare,
+        records = { records.value },
+        recordsActions = recordsActions,
         overlay = {
             val count by rememberStructure(records) { records.value.selected.size }
             DeleteSheet(
@@ -172,6 +182,35 @@ fun HomeRoute(nav: AppNavigator) {
         },
     )
 }
+
+/**
+ * 首页的读数。有页面在展开、收回时不刷新，停在最后的样子：读数一变就要重新排版、重画小仪表，会拖慢正在走的动画。
+ * 停稳后传感器是一个个重新来数的，刚接上的 [REJOIN_MILLIS] 里还没来的先留着旧读数，不会空一下。
+ */
+@Composable
+private fun collectWhileStill(live: StateFlow<HomeLive>): State<HomeLive> {
+    val shown = remember(live) { mutableStateOf(live.value) }
+    CollectWhileStill(live, shown)
+    return shown
+}
+
+/** 单独一块：停稳、动起来时只有它重组，首页不跟着。 */
+@Composable
+private fun CollectWhileStill(live: StateFlow<HomeLive>, shown: MutableState<HomeLive>) {
+    val still by rememberPagesStill()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (still) {
+        LaunchedEffect(live, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val last = shown.value
+                withTimeoutOrNull(REJOIN_MILLIS) { live.collect { shown.value = it.over(last) } }
+                live.collect { shown.value = it }
+            }
+        }
+    }
+}
+
+private const val REJOIN_MILLIS = 600L
 
 /** 要权限的数据源里现在能读的。只看有没有权限（回到前台时重查），首页从不申请。 */
 @Composable
@@ -191,6 +230,7 @@ private fun allowedPermissions(): Set<AppPermission> {
  *
  * @param live 实时读数。传函数而不是值：由写数字、画仪表的地方自己读，标题、色块、列表不动。
  * @param onEditTile 长按第几格常用读数：去设置里换这一格。
+ * @param onPrepare 首页闲着，要先搭好这个页签：它的数据可以准备了。
  * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。传函数，同 [live]：只有那一页的列表跟着变。
  * @param overlay 盖在整页（连同导航栏）上面的卡片。
  */
@@ -205,6 +245,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onSettings: () -> Unit = {},
     onEditTile: (slot: Int) -> Unit = {},
+    onPrepare: (HomeTab) -> Unit = {},
     records: () -> RecordsUi = { RecordsUi() },
     recordsActions: RecordsActions = RecordsActions(),
     overlay: @Composable () -> Unit = {},
@@ -212,9 +253,22 @@ fun HomeScreen(
     val tab = state.tab
     // 每个页签一个滚动位置，切回来时停在原处
     val listStates = HomeTab.entries.map { rememberLazyListState() }
-    // 小仪表：读数一秒来十次，中间每帧往读数靠，都走到了就停；不在这个页签、页面不可见时也停
+    // 小仪表：读数一秒来十次，中间每帧往读数靠，都走到了就停；不在这个页签、页面不可见、有页面在动时也停
+    val still by rememberPagesStill()
     val gauges = remember(state.sources) { state.sources.rows.associate { it.key to it.gauge } }
-    val glide = rememberGaugeGlide(running = tab == HomeTab.SOURCES, gauges = gauges) { live().sources }
+    val tabs = updateTransition(tab, label = "home-tab")
+    val source by rememberUpdatedState(live)
+    val toolsLive = remember(tabs) { TabReadings(HomeLive(), { tabs.targetState == HomeTab.TOOLS }, { it.tiles.isNotEmpty() }) { source() } }
+    val sourcesLive = remember(tabs) { TabReadings(HomeLive(), { tabs.targetState == HomeTab.SOURCES }, { it.sources.isNotEmpty() }) { source() } }
+    val recordsUi by rememberUpdatedState(records)
+    // 藏着时不跟着变（录着的时候每秒变一次）；清单还没读出来时要等它
+    val shownRecords = remember(tabs) {
+        var loading = true
+        TabReadings(RecordsUi(), { loading || tabs.targetState == HomeTab.RECORDS }, { true }) {
+            recordsUi().also { loading = it.tab == RecordsTabState.Loading }
+        }
+    }
+    val glide = rememberGaugeGlide(running = { tabs.targetState == HomeTab.SOURCES && still }, gauges = gauges) { sourcesLive().sources }
 
     // 顶部状态栏那一条不放内容（列表在它下面收住，滚动时不压住时间和电量），收住的地方是柔和过渡、不是一条直线；
     // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
@@ -226,12 +280,11 @@ fun HomeScreen(
         end = insets.calculateEndPadding(direction) + ToolboxDimens.ScreenPadding,
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
-    val motion = ToolboxTheme.motion
-    // 每个列表停没停在最顶上：只在「是 / 否」变的时候通知，滚动时不让首页重组
-    val atTop = listStates.map { s ->
-        remember(s) { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
-    }
-    val tabs = updateTransition(tab, label = "home-tab")
+    val liveTiles = state.liveTiles
+    val categories = state.categories
+    val sources = state.sources
+    val slots = remember { HomeTab.entries.map { TabSlot() } }
+    PrepareTabs(slots, idle = { still }, busy = { tabs.isRunning || listStates.any { it.isScrollInProgress } }, onPrepare)
 
     BoxWithConstraints(
         Modifier
@@ -240,56 +293,42 @@ fun HomeScreen(
     ) {
         // 「工具」页签一屏放下：列表里能放内容的高度（去掉状态栏和上下内边距），色块按它伸缩
         val fitHeight = maxHeight - insets.calculateTopPadding() - padding.calculateTopPadding() - padding.calculateBottomPadding()
-        // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
-        // 过渡由各项自己做（animateEnterExit），外层不做：标题和搜索入口在两个列表里位置相同时原地不动，
-        // 不会跟着正文闪一下
-        tabs.AnimatedContent(
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None using null },
-            contentKey = { it },
-        ) { shown ->
-            val listState = listStates[shown.ordinal]
-            val swap = remember(motion) { motion.contentSwap() }
-            val bodyMotion = Modifier.animateEnterExit(swap.targetContentEnter, swap.initialContentExit, "home-tab-body")
-            // 切换前的页签（过渡结束前一直是它）
-            val from = tabs.currentState
-            val to = tabs.targetState
-            // 标题和搜索入口只有在涉及的列表标题区一样、都停在最顶上时才原地不动（两份叠在一起看不出来）；
-            // 否则（换到「记录」、某个列表滚下去了）跟正文一起淡出淡入，不会在新内容上留下一个旧标题
-            val headerStill = remember(from, to) {
-                Snapshot.withoutReadObservation {
-                    HomeTabMotion.headerStill(listOf(from, to, shown)) { atTop[it.ordinal].value }
-                }
-            }
-            val headerMotion = if (headerStill) Modifier else bodyMotion
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .leavingHidden(this)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    // 标题、搜索入口跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
-                    .scrollEdgeFade(listState, ToolboxTheme.colors.background),
-                contentPadding = padding,
-            ) {
-                if (shown == HomeTab.TOOLS) {
-                    // 整页是一项：标题、搜索入口的位置和别的页签一样，色块的高度要看前面几块占了多少才能定
-                    item(key = "tools") {
-                        ToolsPage(state, live, onTool, onSource, onEditTile, onCategory, onSearch, onSettings, fitHeight, TabMotion(headerMotion, bodyMotion))
-                    }
-                } else {
-                    item(key = "title") {
-                        TitleRow(
-                            title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_tab_sources),
-                            onSearch = onSearch,
-                            onSettings = onSettings,
-                            modifier = headerMotion,
-                        )
-                    }
-                    when (shown) {
-                        HomeTab.TOOLS -> Unit
-                        HomeTab.SOURCES -> sourcesTab(state.sources, live, glide, onSource, bodyMotion)
-                        HomeTab.RECORDS -> recordsTab(records(), recordsActions, bodyMotion)
+        // 切换页签：每个页签一个列表（各自的滚动位置），旧的淡出、新的淡入。搭过的都留着，见 [KeptTab]
+        Box(Modifier.fillMaxSize()) {
+            HomeTab.entries.forEach { shown ->
+                key(shown) {
+                    // 下面这一份只带着用得到的东西：换页签时别的都没变，三页都不用重组
+                    val listState = listStates[shown.ordinal]
+                    KeptTab(tabs, shown, slots[shown.ordinal]) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                // 标题、搜索入口跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
+                                .scrollEdgeFade(listState, ToolboxTheme.colors.background),
+                            contentPadding = padding,
+                        ) {
+                            if (shown == HomeTab.TOOLS) {
+                                // 整页是一项：色块的高度要看前面几块占了多少才能定
+                                item(key = "tools") {
+                                    ToolsPage(liveTiles, categories, toolsLive, onTool, onSource, onEditTile, onCategory, onSearch, onSettings, fitHeight)
+                                }
+                            } else {
+                                item(key = "title") {
+                                    TitleRow(
+                                        title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_tab_sources),
+                                        onSearch = onSearch,
+                                        onSettings = onSettings,
+                                    )
+                                }
+                                if (shown == HomeTab.SOURCES) {
+                                    sourcesTab(sources, sourcesLive, glide, onSource)
+                                } else {
+                                    recordsTab(shownRecords(), recordsActions)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -361,7 +400,8 @@ private fun SearchBar(onSearch: () -> Unit, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun ToolsPage(
-    state: HomeUiState,
+    liveTiles: List<LiveTile>,
+    categories: List<CategoryTileUi>,
     live: () -> HomeLive,
     onTool: (ToolId) -> Unit,
     onSource: (SourceKey) -> Unit,
@@ -370,19 +410,16 @@ private fun ToolsPage(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     fitHeight: Dp,
-    motion: TabMotion,
 ) {
-    val headerMotion = motion.header
-    val bodyMotion = motion.body
     Layout(
         content = {
-            TitleRow(stringResource(R.string.home_title), onSearch = null, onSettings = onSettings, modifier = headerMotion)
-            SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
-            if (state.liveTiles.isNotEmpty()) {
-                LiveTiles(state.liveTiles, live, onTool, onSource, onEditTile, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
+            TitleRow(stringResource(R.string.home_title), onSearch = null, onSettings = onSettings)
+            SearchBar(onSearch, Modifier.padding(top = ToolboxDimens.HomeSectionGap))
+            if (liveTiles.isNotEmpty()) {
+                LiveTiles(liveTiles, live, onTool, onSource, onEditTile, Modifier.padding(top = ToolboxDimens.HomeSectionGap))
             }
             // 色块放在最后一个：下面的排法按这个顺序找它
-            CategoryGrid(state.categories, onCategory, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
+            CategoryGrid(categories, onCategory, Modifier.padding(top = ToolboxDimens.HomeSectionGap))
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -400,9 +437,6 @@ private fun ToolsPage(
         }
     }
 }
-
-/** 切换页签时的过渡：[header] 给标题和搜索入口，[body] 给正文。 */
-private class TabMotion(val header: Modifier, val body: Modifier)
 
 /** 三格常用读数。数字由卡片自己从 [live] 里读，读数变了这一排不重组。点一下打开对应的工具，长按去换读数。 */
 @Composable

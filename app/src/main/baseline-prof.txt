@@ -39,3 +39,8 @@ HPLdev/toolbox/core/nfc/hce/**->**(**)**
 Ldev/toolbox/core/nfc/hce/**;
 HPLdev/toolbox/core/gatt/**->**(**)**
 Ldev/toolbox/core/gatt/**;
+# 首页的页签、分类页的卡片：上次生成以后改过，重新生成后可以去掉。
+HSPLdev/toolbox/feature/home/**->**(**)**
+Ldev/toolbox/feature/home/**;
+HSPLdev/toolbox/ui/components/ToolTile**->**(**)**
+Ldev/toolbox/ui/components/ToolTile**;

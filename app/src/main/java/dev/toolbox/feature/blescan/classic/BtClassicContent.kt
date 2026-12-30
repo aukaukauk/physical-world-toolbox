@@ -2,6 +2,7 @@ package dev.toolbox.feature.blescan.classic
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
@@ -84,6 +85,9 @@ internal fun DeviceIcons(icons: List<BtIcon>) {
     val slides = rememberRowMotion()
     val slide = ToolboxTheme.motion.layoutChange(SlotThreshold)
     val empty = ToolboxTheme.colors.card
+    val free = List(BT_ICONS) { i ->
+        animateFloatAsState(if (i < icons.size) 0f else 1f, ToolboxTheme.motion.itemFade(), label = "bt-icon-free")
+    }
     Layout(
         content = {
             icons.forEachIndexed { i, icon ->
@@ -104,10 +108,12 @@ internal fun DeviceIcons(icons: List<BtIcon>) {
             .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding)
             .drawBehind {
                 val cell = GlyphSize.toPx()
-                for (i in icons.size until BT_ICONS) {
+                for (i in 0 until BT_ICONS) {
+                    val alpha = 0.34f * free[i].value
+                    if (alpha == 0f) continue
                     val x = cell / 2 + i % ICON_COLUMNS * (size.width - cell) / (ICON_COLUMNS - 1)
                     val y = cell / 2 + i / ICON_COLUMNS * (size.height - cell)
-                    drawCircle(empty, 9.dp.toPx(), Offset(x, y), alpha = 0.34f)
+                    drawCircle(empty, 9.dp.toPx(), Offset(x, y), alpha = alpha)
                 }
             },
     ) { measurables, constraints ->

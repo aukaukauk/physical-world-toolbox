@@ -40,6 +40,8 @@ class PanelMotionTest {
             job = scope.launch { panel.run(open, if (open) motion.panelOpen() else motion.panelClose()) }
         }
 
+        // 头两帧站着不动，从开动算起
+        repeat(2) { assertEquals(0f, frame()) }
         for (open in listOf(false, true, false)) {
             var before = panel.value.width
             var step = 0f

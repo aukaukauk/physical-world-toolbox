@@ -12,12 +12,20 @@ import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.Ndef
 import android.nfc.tech.NdefFormatable
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import dev.toolbox.ui.theme.PageTransitionCount
 import java.io.IOException
 
 enum class NfcAvailability { UNSUPPORTED, DISABLED, READY }
 
-/** 每个前台读卡页面持有一个实例，在主线程随页面进入和离开调用 [start]、[stop]。 */
+/**
+ * 每个前台读卡页面持有一个实例，在主线程随页面进入和离开调用 [start]、[stop]。
+ *
+ * 关读卡模式要等系统的 NFC 服务答复，主线程会停几十毫秒，正好卡在收起页面的动画上。所以 [stop] 只是马上不再理会读到的卡，
+ * 真正关掉等页面都不动了再做；这之前又有页面要读卡，就直接换成它的回调，不先关再开。
+ */
 class NfcReader(private val activity: Activity) {
     private val adapter = if (activity.packageManager.hasSystemFeature(PackageManager.FEATURE_NFC)) {
         activity.getSystemService(NfcManager::class.java)?.defaultAdapter
@@ -37,18 +45,49 @@ class NfcReader(private val activity: Activity) {
     /** 前台独占标签分发，每次发现标签都在系统读卡回调线程通知调用方。再次调用会替换回调。 */
     fun start(onTag: (Tag) -> Unit) {
         val nfc = adapter ?: return
-        nfc.enableReaderMode(activity, onTag, TECH_ALL, null)
+        closing?.let(handler::removeCallbacks)
+        closing = null
+        val mine = Any()
+        round = mine
+        nfc.enableReaderMode(activity, { tag -> if (round === mine) onTag(tag) }, TECH_ALL, null)
         started = true
     }
 
     fun stop() {
-        if (started) {
-            adapter?.disableReaderMode(activity)
-            started = false
-        }
+        if (!started) return
+        started = false
+        round = null
+        val nfc = adapter ?: return
+        closing?.let(handler::removeCallbacks)
+        closing = object : Runnable {
+            private var waited = 0L
+
+            override fun run() {
+                if (PageTransitionCount.running > 0 && waited < CLOSE_WAIT_MILLIS) {
+                    waited += CLOSE_CHECK_MILLIS
+                    handler.postDelayed(this, CLOSE_CHECK_MILLIS)
+                    return
+                }
+                closing = null
+                // 等的时候应用退到后台、页面销毁了：读卡模式跟着界面一起停，不用再关
+                if (!activity.isDestroyed) nfc.disableReaderMode(activity)
+            }
+        }.also { handler.postDelayed(it, CLOSE_CHECK_MILLIS) }
     }
 
     private companion object {
+        val handler by lazy { Handler(Looper.getMainLooper()) }
+
+        /** 排着的关闭。读卡模式整个界面只有一份，所以各页共用。只在主线程上用。 */
+        var closing: Runnable? = null
+
+        /** 现在哪一轮读到的卡算数，读卡线程也会看。 */
+        @Volatile
+        var round: Any? = null
+
+        const val CLOSE_CHECK_MILLIS = 100L
+        const val CLOSE_WAIT_MILLIS = 1_500L
+
         /** 四种标签技术都轮询。保留系统的 NDEF 探测，让回调中的标签可以通过 Ndef.get 读写。 */
         const val TECH_ALL = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
             NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V

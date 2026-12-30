@@ -1,5 +1,7 @@
 package dev.toolbox.feature.datasource.radio
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
@@ -83,6 +86,8 @@ internal fun SignalTable(
         Column(
             modifier = modifier
                 .fillMaxWidth()
+                // 第一批行来了、行数变了，卡片平滑地变高，不把下面的一下顶开
+                .animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold))
                 .columnFontFitWidth(fit)
                 .background(colors.card, ToolboxTheme.shapes.tile)
                 .padding(horizontal = 16.dp, vertical = 14.dp),

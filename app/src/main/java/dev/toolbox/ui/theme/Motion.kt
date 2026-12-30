@@ -225,6 +225,10 @@ class ToolboxMotion(
     /** 和 [valueOut] 成对：新的再淡入。 */
     fun <T> valueIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeIn, ToolboxEasing.EaseOut)
 
+    /** 同一个位置换内容时新的那份：等旧的淡出一大半再淡入，和 [contentSwap] 一个节奏。旧的用 [valueOut]。 */
+    fun <T> contentIn(): FiniteAnimationSpec<T> =
+        if (reduced) snap() else tween(ToolboxDurations.ContentFadeIn, delayMillis = ToolboxDurations.ContentFadeLag, easing = ToolboxEasing.EaseOut)
+
     /** 等着的读数到了（原来是空白或「—」）：立刻淡入，前面没有 [valueOut]。 */
     fun <T> readingIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingIn, ToolboxEasing.EaseOut)
 

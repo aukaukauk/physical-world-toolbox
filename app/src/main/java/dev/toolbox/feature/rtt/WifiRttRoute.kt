@@ -2,6 +2,7 @@ package dev.toolbox.feature.rtt
 
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,16 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -370,7 +370,12 @@ private fun AccessPointRow(row: RttApRow, separated: Boolean, onSelect: (String)
     val selectLabel = stringResource(R.string.rtt_row_select)
     val divider = colors.background
     // 选中的一行用分类色衬底；所有行留一样的内边距，选中时版式不跳
-    val highlight = if (row.focused) Category.WIRELESS.color.container else Color.Transparent
+    val container = Category.WIRELESS.color.container
+    val highlight by animateColorAsState(
+        if (row.focused) container else container.copy(alpha = 0f),
+        ToolboxTheme.motion.stateChange(),
+        label = "rtt-focus",
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()

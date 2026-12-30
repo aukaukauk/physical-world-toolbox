@@ -165,6 +165,9 @@ private fun Lanes(
         }
     }
 
+    // 一个源开始有数据、停了：名字和格子淡过去
+    val awake = lanes.map { animateFloatAsState(if (it.active) 1f else 0f, ToolboxTheme.motion.stateChange(), label = "noiserng-lane") }
+
     val description = stringResource(R.string.noiserng_description_lanes)
     val laneActions = laneActions(state, onLane)
     val currentLane by rememberUpdatedState(onLane)
@@ -185,7 +188,7 @@ private fun Lanes(
     ) {
         clipRect {
             drawRect(container)
-            drawLanes(FusionGeometry(size.width, density), palette, system.value, flow, lanes)
+            drawLanes(FusionGeometry(size.width, density), palette, system.value, flow, lanes) { awake[it].value }
         }
         corners.draw(this, panel, outside)
     }

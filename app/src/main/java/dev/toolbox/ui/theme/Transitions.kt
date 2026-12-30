@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.core.perf.RefreshBoost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -177,10 +179,10 @@ internal class FrameSpring<T>(
             targetValue: AnimationVector4D,
             initialVelocity: AnimationVector4D,
         ) = AnimationVector4D(
-            place.getValueFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
-            place.getValueFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
-            width.getValueFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
-            shape.getValueFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+            place.valueAt(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            place.valueAt(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            width.valueAt(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            shape.valueAt(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
         )
 
         override fun getVelocityFromNanos(
@@ -209,6 +211,18 @@ internal class FrameSpring<T>(
         )
     }
 }
+
+/**
+ * 弹簧在 [nanos] 这一刻的值。系统的弹簧只算到整毫秒，而 90 Hz 的一帧是 11.1 毫秒：展开最快时一毫秒要走十几个像素，
+ * 每帧的距离就忽大忽小。剩下的零头按当时的速度补上。
+ */
+private fun FloatSpringSpec.valueAt(nanos: Long, from: Float, to: Float, velocity: Float): Float {
+    val rest = nanos % NANOS_PER_MILLI
+    val whole = getValueFromNanos(nanos - rest, from, to, velocity)
+    return if (rest == 0L) whole else whole + getVelocityFromNanos(nanos - rest, from, to, velocity) * (rest / 1e9f)
+}
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 /** 框在动画里的四个数：中心 x、中心 y、宽、高宽比。 */
 internal val FrameVector: TwoWayConverter<Rect, AnimationVector4D> = TwoWayConverter(
@@ -269,11 +283,11 @@ private val ScreenCorners = intArrayOf(
  * 转场的公共状态：屏幕上的各页（[PageLayers]）和它们里面登记过的卡片。由导航图创建，通过 [LocalPageTransitions] 提供。
  */
 @Stable
-class PageTransitions {
+class PageTransitions(keepsWhenCovered: (key: String?) -> Boolean = { false }) {
     /** 登记过的卡片：页面 id → 键 → 卡片（后登记的在后面）。只在主线程读写。 */
     private val cards = HashMap<String, HashMap<String, ArrayList<PageCard>>>()
 
-    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, findCard = ::card)
+    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, keepsWhenCovered = keepsWhenCovered, findCard = ::card)
     internal val canvases = PageCanvases()
 
     /** 页面的底色，垫在退后的页下面。 */
@@ -283,7 +297,7 @@ class PageTransitions {
     internal val bars = HashMap<String, PageBar>()
 
     /** [pageId] 这一页里键是 [key] 的卡片。两页上可以有同键的卡片（首页的读数和分类页的磁贴），所以要带上是哪一页。 */
-    internal fun card(pageId: String, key: String): PageCard? = cards[pageId]?.get(key)?.lastOrNull()
+    internal fun card(pageId: String, key: String): PageCard? = cards[pageId]?.get(key)?.lastOrNull { it.shown() }
 
     /**
      * 一页里有两张卡片打开同一个 [route] 时用（首页的电量和电池温度）：键不能重复，后一张用自己的 [cardKey] 登记，
@@ -307,6 +321,9 @@ class PageTransitions {
 
 /** 包住导航图的转场状态；导航图外面（组件展示页、预览）为 null，这时 [sharedCard] 什么也不做。 */
 val LocalPageTransitions = staticCompositionLocalOf<PageTransitions?> { null }
+
+/** 这里面的 [sharedCard] 露没露着。留着但没放出来的内容（首页没切到的页签）提供 false。 */
+val LocalCardsShown = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 /** 当前是哪一页，由导航图给每个页面提供。 */
 val LocalPageLayer = staticCompositionLocalOf<PageLayer?> { null }
@@ -336,7 +353,7 @@ val LocalPageStage = staticCompositionLocalOf<PageStage?> { null }
 
 /**
  * 整个导航图里现在有几页在转场中（打开、收起、横滑还没走完）。每页的 [rememberPageStage] 维护：
- * 自己的转场开始时加一，走完或页面离开组合时减一。给「等转场都结束再做」的主线程重活用（相机的延后释放）。
+ * 自己的转场开始时加一，走完或页面离开组合时减一。主面板放大到全屏、收回（`FullPanelLayer`）也算一个。给「等转场都结束再做」的主线程重活用（相机的延后释放）。
  * 只在主线程读写。
  */
 object PageTransitionCount {
@@ -346,10 +363,12 @@ object PageTransitionCount {
 
     internal fun begin() {
         running++
+        RefreshBoost.motions(running)
     }
 
     internal fun end() {
         if (running > 0) running--
+        RefreshBoost.motions(running)
     }
 }
 
@@ -469,6 +488,16 @@ fun rememberPageSettled(): State<Boolean> {
 fun rememberPageLeaving(): State<Boolean> {
     val stage = LocalPageStage.current
     return remember(stage) { stage?.leavingState ?: AlwaysFalse }
+}
+
+/**
+ * 现在一页都没在动。和 [rememberPageSettled] 不同，它会变回 false：给盖在下面、转场里一直露着的页（首页）用，
+ * 打开和收回的途中不刷新读数，画面停在最后的样子，停稳了再接着刷新。导航图外面一直是 true。
+ */
+@Composable
+fun rememberPagesStill(): State<Boolean> {
+    val transitions = LocalPageTransitions.current ?: return remember { AlwaysTrue }
+    return remember(transitions) { derivedStateOf { transitions.layers.all.none { it.moving } } }
 }
 
 /**

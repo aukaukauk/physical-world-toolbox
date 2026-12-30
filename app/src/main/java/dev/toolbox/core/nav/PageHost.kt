@@ -98,7 +98,7 @@ internal fun PageHost(
     val entry = top ?: return
     BackBetweenPages(navController, entry.id)
 
-    val transitions = remember(navController) { PageTransitions() }
+    val transitions = remember(navController) { PageTransitions(::keepsWhenCovered) }
     val layers = transitions.layers
     // 离开的页已经不在返回栈里，但动画走完之前还要画，条目留在这里
     val entries = remember(navController) { HashMap<String, NavBackStackEntry>() }
@@ -122,7 +122,7 @@ internal fun PageHost(
             for (layer in layers.all) {
                 key(layer.id) {
                     entries[layer.id]?.let { shown ->
-                        LaunchedEffect(layer, layer.goal) { layers.run(layer) }
+                        LaunchedEffect(layer, layer.goal) { if (layer.moving) layers.run(layer) }
                         PageSlot(transitions, layer, shown, saveable) { pages[shown.destination.route]?.invoke(shown) }
                     }
                 }
@@ -189,6 +189,10 @@ private class BackGap(private val navController: NavHostController) : OnBackPres
     }
 }
 
+/** 首页和分类页：总在返回路上，搭起来又最费时间，盖住了也留着。工具页不留，相机、传感器要跟着页面一起关。 */
+private fun keepsWhenCovered(key: String?): Boolean =
+    key == Routes.HOME || key?.startsWith(Routes.CATEGORY.substringBefore('{')) == true
+
 /** 一页：给它提供生命周期、保存的状态和转场阶段，外面套上转场的画法（[pageSurface]）。 */
 @Composable
 private fun PageSlot(
@@ -207,7 +211,11 @@ private fun PageSlot(
                 .zIndex(if (transitions.layers.topId == layer.id) 1f else 0f)
                 .pageSurface(transitions, layer),
         ) {
-            entry.LocalOwnersProvider(saveable, content)
+            if (layer.staged) {
+                StagedPage(layer) { entry.LocalOwnersProvider(saveable, content) }
+            } else {
+                entry.LocalOwnersProvider(saveable, content)
+            }
         }
     }
 }

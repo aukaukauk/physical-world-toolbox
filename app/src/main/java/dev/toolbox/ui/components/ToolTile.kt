@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -9,20 +10,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.toolbox.ui.theme.LocalReducedMotion
-import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
@@ -112,17 +115,54 @@ fun ToolTile(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            FlowRow(
-                modifier = Modifier.padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                nameText()
-                if (!available && statusLabel != null) StatusTag(statusLabel)
+            if (available || statusLabel == null) {
+                Box(Modifier.padding(bottom = 6.dp)) { nameText() }
+            } else {
+                NameWithTag(Modifier.padding(bottom = 6.dp)) {
+                    nameText()
+                    StatusTag(statusLabel)
+                }
             }
             detail?.invoke()
         }
+    }
+}
+
+/**
+ * 名字后面跟状态标签，一行放不下时标签换到下面。不用 `FlowRow`：它报的固有高度不算换行，[TileGrid] 会按矮的那个高度排，一行两张就不一样高。
+ */
+@Composable
+private fun NameWithTag(modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier, NameWithTagPolicy)
+}
+
+private object NameWithTagPolicy : MeasurePolicy {
+    private val Gap = 6.dp
+    private val LineGap = 4.dp
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val (name, tag) = measurables.map { it.measure(loose) }
+        val gap = Gap.roundToPx()
+        if (name.width + gap + tag.width <= constraints.maxWidth) {
+            val height = maxOf(name.height, tag.height)
+            return layout(name.width + gap + tag.width, height) {
+                name.placeRelative(0, (height - name.height) / 2)
+                tag.placeRelative(name.width + gap, (height - tag.height) / 2)
+            }
+        }
+        val below = name.height + LineGap.roundToPx()
+        return layout(maxOf(name.width, tag.width), below + tag.height) {
+            name.placeRelative(0, 0)
+            tag.placeRelative(0, below)
+        }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int {
+        val (name, tag) = measurables
+        val heights = measurables.map { it.maxIntrinsicHeight(width) }
+        val oneLine = name.maxIntrinsicWidth(Constraints.Infinity) + Gap.roundToPx() + tag.maxIntrinsicWidth(Constraints.Infinity) <= width
+        return if (oneLine) heights.max() else heights.sum() + LineGap.roundToPx()
     }
 }
 
@@ -145,8 +185,10 @@ private data object WideCell : TileGridScope {
 }
 
 /**
- * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行的高度取各格 **实际测量** 的最高值
- * （和 [ReadingCardRow] 一样，不靠固有高度，换行的文字不会被裁）。最后一行不满时右边留空。
+ * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行取最高的那格。最后一行不满时右边留空。
+ *
+ * 高度先问各格的固有高度，再按它量一次，内容只组合一份：分类页十几张卡，像 [ReadingCardRow] 那样组合两份的话，
+ * 打开时要多卡一两帧。量的时候只给下限不给上限，固有高度报小了也不会裁掉字。所以格子里不能放 `BoxWithConstraints` 这类问不了固有高度的布局。
  *
  * [widenLast]：最后一行只剩一格时（两列里放单数张卡），让它横跨整行，不在半行里孤零零地放一张。
  * 这一格的 [TileGridScope.isWide] 为 true，内容要换成横排的版式（[ToolTile] 的 `wide`），不要把竖排的卡片硬拉宽。
@@ -185,26 +227,17 @@ fun TileGrid(
 
 @Composable
 private fun EqualHeightRow(spacing: Dp, columns: Int, content: @Composable () -> Unit) {
-    SubcomposeLayout { constraints ->
+    Layout(content) { measurables, constraints ->
         val gap = spacing.roundToPx()
         val width = constraints.maxWidth
         val cell = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
-        val height = subcompose(GridSlot.Measure) {
-            // 只量高度的那份：关掉动画，看不见的副本不白跑
-            CompositionLocalProvider(
-                LocalReducedMotion provides true,
-                LocalToolboxMotion provides ToolboxMotion(reduced = true),
-                content = content,
-            )
-        }.maxOfOrNull { it.measure(Constraints(minWidth = cell, maxWidth = cell)).height } ?: 0
-        val placeables = subcompose(GridSlot.Place, content).map { it.measure(Constraints.fixed(cell, height)) }
-        layout(width, height) {
+        val tallest = if (measurables.size > 1) measurables.maxOf { it.maxIntrinsicHeight(cell) } else 0
+        val placeables = measurables.map { it.measure(Constraints(minWidth = cell, maxWidth = cell, minHeight = tallest)) }
+        layout(width, placeables.maxOfOrNull { it.height } ?: 0) {
             placeables.forEachIndexed { i, p -> p.placeRelative(i * (cell + gap), 0) }
         }
     }
 }
-
-private enum class GridSlot { Measure, Place }
 
 @Preview(name = "工具卡 v2", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Preview(name = "工具卡 v2 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)

@@ -3,6 +3,7 @@ package dev.toolbox.core.camera
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import dev.toolbox.core.perf.RefreshBoost
 
 /**
  * 进程内的相机 / 闪光灯协调：同一时刻只让一方用。
@@ -51,16 +52,20 @@ internal object CameraArbiter {
             sessions += owner
             torches.toList().also { torches.clear() }
         }
+        RefreshBoost.camera(true)
         toPreempt.forEach {
             Log.i(TAG, "相机会话打开，关掉手电")
             it.preemptByCamera()
         }
     }
 
-    @Synchronized
     fun sessionClosed(owner: Any) {
-        // 本来就没开着的（没打开过、已经报过关）不算：不然会凭空多出一段「相机在关」
-        if (sessions.remove(owner)) closedAt = SystemClock.uptimeMillis()
+        val none = synchronized(this) {
+            // 本来就没开着的（没打开过、已经报过关）不算：不然会凭空多出一段「相机在关」
+            if (sessions.remove(owner)) closedAt = SystemClock.uptimeMillis()
+            sessions.isEmpty()
+        }
+        if (none) RefreshBoost.camera(false)
     }
 
     /** [CameraReleaseQueue] 每次变动后报一下还有没有排着的。 */

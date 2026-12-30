@@ -39,4 +39,15 @@ class PreferredDisplayModeTest {
         assertEquals(2, choosePreferredDisplayMode(pixel90, current = mode(1, 60f))?.id)
         assertNull(choosePreferredDisplayMode(listOf(mode(1, 60f)), current = mode(1, 60f)))
     }
+
+    @Test
+    fun `animations ask for the highest rate not above 120 Hz`() {
+        assertEquals(120f, boostRefreshRate(listOf(120f, 90f, 60f, 30f)))
+        assertEquals(120.00001f, boostRefreshRate(listOf(60f, 120.00001f, 185f)))
+        assertEquals(90f, boostRefreshRate(listOf(60f, 90f)))
+        // 只有一档就没得选
+        assertNull(boostRefreshRate(listOf(60f)))
+        assertNull(boostRefreshRate(listOf(60f, 60.000004f)))
+        assertNull(boostRefreshRate(emptyList()))
+    }
 }

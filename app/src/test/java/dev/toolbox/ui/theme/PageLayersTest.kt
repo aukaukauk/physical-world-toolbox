@@ -3,6 +3,7 @@ package dev.toolbox.ui.theme
 import androidx.compose.animation.EnterExitState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -17,7 +18,9 @@ class PageLayersTest {
     private val inner = Rect(40f, 700f, 540f, 900f)
     private val cards = mutableMapOf(("home" to "light") to left, ("home" to "sound") to right, ("light" to "lux") to inner)
     private var bar: Rect? = null
-    private val layers = PageLayers(findBar = { bar }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r } } } }
+    private var cardColor = Color.White
+    private var kept = emptySet<String>()
+    private val layers = PageLayers(findBar = { bar }, keepsWhenCovered = { it in kept }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r }; it.color = cardColor } } }
         .also { it.root = Size(1120f, 2436f) }
     private val stack = mutableListOf<String>()
     private var now = 1_000_000_000L
@@ -88,6 +91,7 @@ class PageLayersTest {
         push("light"); play(700); pop()
         play(160)
         push("sound")
+        layers.find("sound")!!.built = true
         val together = ArrayList<Float>()
         play(240) { together += height("light") }
         assertEquals(alone, together)
@@ -102,7 +106,8 @@ class PageLayersTest {
         fun closeTime(openFor: Int): Int {
             push("home")
             push("light")
-            play(openFor)
+            // 头两帧站着不动，从开动算起
+            play(openFor + 16)
             pop()
             var peak = 0f
             var peakAt = 0
@@ -354,6 +359,94 @@ class PageLayersTest {
         assertFalse(layers.find("lux")!!.ready)
     }
 
+    /** 别的页还在动时打开：框照常展开，内容没搭好就一直由底色盖着，搭好再垫着画两帧才露出来。 */
+    @Test
+    fun `a page opened while another moves stays covered until it is built`() {
+        push("home"); push("light")
+        assertFalse(layers.find("light")!!.staged)
+        play(700); pop(); play(40); push("sound")
+        val sound = layers.find("sound")!!
+        assertTrue(sound.staged)
+        assertFalse(sound.built)
+        play(900) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        assertEquals(layers.root.height, sound.frame.value.height, 0.5f)
+        assertEquals(PageGoal.OPENING, sound.goal)
+        sound.built = true
+        play(16) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        play(40)
+        assertTrue(sound.cover(layers.root) in 0.05f..0.95f)
+        play(100)
+        assertEquals(PageGoal.REST, sound.goal)
+        assertEquals(listOf("sound"), layers.all.map { it.id })
+    }
+
+    @Test
+    fun `leaving a page before it is built never uncovers it`() {
+        push("home"); push("light"); play(700); pop(); play(40); push("sound"); play(80)
+        val sound = layers.find("sound")!!
+        pop()
+        play(800) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        assertEquals(listOf("home"), layers.all.map { it.id })
+    }
+
+    /** 底色已经退掉一部分的那种重新展开，或者底色是透明的卡片，盖不住没搭好的页面。 */
+    @Test
+    fun `a page that cannot be covered is built at once`() {
+        push("home"); push("light"); play(700)
+        pop(); play(56); push("light again", "light")
+        assertFalse(layers.find("light again")!!.staged)
+        cardColor = Color.Transparent
+        push("lux")
+        assertFalse(layers.find("lux")!!.staged)
+    }
+
+    /** 首页、分类页盖住了也留着：返回时还是原来那一页，不重新搭；从退后的样子回来。 */
+    @Test
+    fun `kept pages stay under the one on top`() {
+        kept = setOf("home", "light")
+        push("home"); push("light"); play(700)
+        val home = layers.find("home")!!
+        assertTrue(home.covered)
+        assertFalse(home.moving)
+        assertFalse(layers.anyMovingOn("home"))
+        push("lux"); play(700)
+        val light = layers.find("light")!!
+        assertEquals(listOf("home", "light", "lux"), layers.all.map { it.id })
+        assertEquals(listOf(true, true, false), layers.all.map { it.covered })
+        // 不会被当成还在转场
+        assertTrue(layers.all.all { it.current == it.target })
+        pop(); play(80); pop(); play(40)
+        assertTrue(layers.find("light") === light && layers.find("home") === home)
+        assertFalse(home.covered)
+        assertTrue(home.depth.value > 0f)
+        assertEquals(PageMove.CARD, light.move)
+        play(900)
+        assertEquals(listOf("home"), layers.all.map { it.id })
+        assertEquals(EnterExitState.Visible, home.current)
+        assertEquals(0f, home.depth.value, 0f)
+    }
+
+    @Test
+    fun `a kept page that left the stack goes away`() {
+        kept = setOf("home", "light")
+        push("home"); push("light"); play(700); push("lux"); play(700)
+        // 一帧里退两层：两页都收回自己的来处
+        stack.removeAt(stack.lastIndex); pop()
+        assertEquals(listOf("light", "lux"), layers.all.filter { it.goal == PageGoal.CLOSING }.map { it.id })
+        play(900)
+        assertEquals(listOf("home"), layers.all.map { it.id })
+    }
+
+    /** 转场走完前又打开了别的页，正在收回的那页不留。 */
+    @Test
+    fun `a closing page is not kept`() {
+        kept = setOf("home", "light", "sound")
+        push("home"); push("light"); play(700); pop(); play(40); push("sound")
+        layers.find("sound")!!.built = true
+        play(900)
+        assertEquals(listOf("home", "sound"), layers.all.map { it.id })
+    }
+
     @Test
     fun `two quick backs close one page inside the other`() {
         push("home"); push("light"); play(700); push("lux"); play(700)
@@ -408,5 +501,97 @@ class PageLayersTest {
         var last = Rect.Zero
         play(700) { layers.find("light")?.let { last = it.frame.value } }
         assertEquals(moved.top, last.top, 3f)
+    }
+
+    @Test
+    fun `a slow frame delays the motion instead of making it jump`() {
+        fun heights(late: Long): List<Float> {
+            layers.show("reset", null, reduced = true) { true }
+            stack.clear()
+            layers.show("home", "home", reduced = true) { true }
+            stack += "home"
+            push("light")
+            val all = ArrayList<Float>()
+            for (i in 0 until 40) {
+                now += if (i == 6) late else 8_000_000L
+                layers.step(layers.find("light")!!, now, 1f)
+                all += height("light")
+            }
+            return all
+        }
+        val steady = heights(8_000_000L)
+        val slow = heights(45_000_000L)
+        // 晚了 45 毫秒的那一帧只走 20 毫秒的路，后面照原来的速度接着走
+        assertEquals(steady.take(6), slow.take(6))
+        val step = slow[6] - slow[5]
+        assertTrue("$step", step < (steady[8] - steady[5]) * 1.01f)
+        assertTrue(slow[39] > steady[39] * 0.99f)
+        // 60 Hz 的屏幕一帧 16.7 毫秒，不受影响
+        assertTrue(heights(16_700_000L)[6] > steady[7])
+    }
+
+    @Test
+    fun `a page is painted under its cover only while opening`() {
+        push("home")
+        push("light")
+        val light = layers.find("light")!!
+        light.cardColor = Color.White
+        fun warms(hasCard: Boolean = true) = light.warmsUnder(light.cover(layers.root), light.opacity(layers.root), hasCard)
+        play(16)
+        assertTrue(light.cover(layers.root) >= 1f)
+        assertTrue(warms())
+        // 底色还没盖严、下面又没有卡片垫着：会透出来，不画
+        assertFalse(warms(hasCard = false))
+        light.cardColor = Color.White.copy(alpha = 0.5f)
+        assertFalse(warms())
+        light.cardColor = Color.White
+        play(700)
+        pop()
+        // 收回的整段里都不垫：末尾底色淡掉时露出来的是卡片，不是页面
+        var covered = 0
+        play(500) {
+            if (light.cover(layers.root) >= 1f) covered++
+            assertFalse(warms())
+        }
+        assertTrue(covered > 3)
+    }
+
+    @Test
+    fun `a page stands still until frames are on time again`() {
+        push("home"); play(16)
+        // 第一帧做了很多活，下一帧晚到：这段时间里一直停在卡片上
+        fun frame(ms: Double) {
+            now += (ms * 1e6).toLong()
+            layers.step(layers.find("light")!!, now, 1f)
+        }
+        push("light")
+        val card = layers.find("light")!!.frame.value
+        frame(8.3); frame(25.0)
+        assertEquals(card, layers.find("light")!!.frame.value)
+        frame(8.3)
+        val first = layers.find("light")!!.frame.value
+        assertTrue(first.height > card.height)
+        // 走的是正常的一步，没有把等的时间补上
+        frame(8.3)
+        assertTrue(layers.find("light")!!.frame.value.height > first.height)
+        assertTrue(first.height - card.height < layers.root.height / 10)
+    }
+
+    @Test
+    fun `a slow screen or endless late frames do not keep a page waiting`() {
+        fun framesToStart(gaps: List<Double>): Int {
+            val m = RectMotion(Rect(0f, 0f, 100f, 100f))
+            var t = 1_000_000_000L
+            gaps.forEachIndexed { i, ms ->
+                t += (ms * 1e6).toLong()
+                m.step(t, PageMotion.ContainerOpen) { Rect(0f, 0f, 1000f, 2000f) }
+                if (m.value.height > 100f) return i
+            }
+            return -1
+        }
+        assertEquals(2, framesToStart(List(20) { 8.3 }))
+        assertEquals(2, framesToStart(List(20) { 11.1 }))
+        assertEquals(2, framesToStart(List(20) { 16.7 }))
+        assertTrue(framesToStart(List(20) { 20.0 + it % 2 * 12 }) in 1..5)
     }
 }

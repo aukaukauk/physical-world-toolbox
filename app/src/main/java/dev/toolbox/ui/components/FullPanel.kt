@@ -75,6 +75,7 @@ import dev.toolbox.R
 import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.PageMotion
+import dev.toolbox.ui.theme.PageTransitionCount
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -107,9 +108,9 @@ internal class PanelMotion(open: Boolean) :
     /** 整块长到几成。面板本来就和屏幕差不多宽，主要是在变高，所以看形状。 */
     val grown: Float get() = value.shape.coerceIn(0f, 1f)
 
-    suspend fun run(open: Boolean, spec: FiniteAnimationSpec<FrameShare>) {
+    suspend fun run(open: Boolean, spec: FiniteAnimationSpec<FrameShare>, trace: String? = null) {
         moving = true
-        moveTo(if (open) FrameShare.Full else FrameShare.Closed, spec)
+        moveTo(if (open) FrameShare.Full else FrameShare.Closed, spec, trace)
         // 中途换了方向的话走不到这里，由接着走的那一段来收
         moving = false
     }
@@ -384,7 +385,12 @@ fun FullPanelLayer(
             keyboard?.hide()
         }
         launch { depth.run(open, motion.panelDepth()) }
-        progress.run(open, if (open) motion.panelOpen() else motion.panelClose())
+        PageTransitionCount.begin()
+        try {
+            progress.run(open, if (open) motion.panelOpen() else motion.panelClose(), trace = "Motion.panel")
+        } finally {
+            PageTransitionCount.end()
+        }
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
     val seen = remember(panel) { booleanArrayOf(false) }

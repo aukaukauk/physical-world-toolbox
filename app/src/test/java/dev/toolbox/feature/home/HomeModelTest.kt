@@ -30,11 +30,6 @@ class HomeModelTest {
     }
 
     @Test
-    fun `search bar shows only on tools`() {
-        assertEquals(listOf(HomeTab.TOOLS), HomeTab.entries.filter { it.showsSearchBar })
-    }
-
-    @Test
     fun `saved tab name is restored, unknown names fall back to tools`() {
         HomeTab.entries.forEach { assertEquals(it, HomeTab.parse(it.name)) }
         assertEquals(HomeTab.TOOLS, HomeTab.parse(null))

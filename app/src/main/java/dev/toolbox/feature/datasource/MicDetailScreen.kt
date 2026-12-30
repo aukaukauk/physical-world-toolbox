@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +33,11 @@ import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -181,19 +184,21 @@ fun MicDetailScreen(
             }
             else -> {
                 val missing = stringResource(R.string.value_missing)
-                HeadPanel(
-                    title = title,
-                    category = Category.SOUND,
-                    gauge = SourceGauge.SOUND,
-                    value = { (chart.held(0) ?: state.value.live?.levelDbfs)?.let { DetailFormat.value(it, LEVEL_STYLE) } ?: missing },
-                    unit = stringResource(R.string.unit_dbfs),
-                    gaugeValues = { state.value.live?.let { floatArrayOf(it.levelDbfs) } },
-                )
-                if (frame.silent) {
-                    NoteBar(
-                        stringResource(R.string.datasource_microphone_silent),
-                        label = stringResource(R.string.ui_note_caution),
+                Column {
+                    HeadPanel(
+                        title = title,
+                        category = Category.SOUND,
+                        gauge = SourceGauge.SOUND,
+                        value = { (chart.held(0) ?: state.value.live?.levelDbfs)?.let { DetailFormat.value(it, LEVEL_STYLE) } ?: missing },
+                        unit = stringResource(R.string.unit_dbfs),
+                        gaugeValues = { state.value.live?.let { floatArrayOf(it.levelDbfs) } },
                     )
+                    ExpandingBelow(frame.silent, gap = ToolboxDimens.SectionGapCompact) {
+                        NoteBar(
+                            stringResource(R.string.datasource_microphone_silent),
+                            label = stringResource(R.string.ui_note_caution),
+                        )
+                    }
                 }
                 ChartSection(chart, look, span, onSpan, title)
             }

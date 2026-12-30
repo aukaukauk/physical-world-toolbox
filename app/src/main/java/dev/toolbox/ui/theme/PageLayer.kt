@@ -44,6 +44,7 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -119,6 +120,7 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
         }
         .graphicsLayer()
         .drawWithContent {
+            if (layer.covered) return@drawWithContent
             val target = canvas.picture
             if (layer.moving && target != null) {
                 if (layer.ready) target.record { this@drawWithContent.drawContent() }
@@ -129,6 +131,7 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
         // 上面每帧重画的只有这一层的外壳，页面自己不重画。退后时先画成一张图再缩，不然每一帧都要按新的大小重画一遍字
         .graphicsLayer { compositingStrategy = if (layer.depth.active && !layer.moving) LayerStrategy.Offscreen else LayerStrategy.Auto }
         .onPlaced { canvas.coordinates = it }
+        .then(if (layer.covered) Modifier.clearAndSetSemantics { } else Modifier)
 }
 
 /**
@@ -197,6 +200,10 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
         translate(frame.left, frame.top)
     }) {
         rounded(transitions.canvases[layer.id].outline, layers, layer, frame) {
+            // 整页第一次上色最费时间，等露出来再画就会在半路卡一下：趁框几乎没动，先垫在最底下画，上面盖得严严实实，看不见
+            if (layer.warmsUnder(cover, opacity, hasCard = card != null)) {
+                scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
+            }
             // 底色全盖着时才可能透出下面的卡片：先画放大到框那么宽的卡片，下面铺满它的底色，不会透出别的卡片。
             // 卡片已经不在了（在页面里删掉了那条记录）就没有可露的，底色直接淡掉
             if (opacity < 1f && card != null) {
@@ -359,6 +366,7 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
         // 第一次放好时登记：一张卡片从头到尾都在同一页里，这两样不会变
         transitions = currentValueOf(LocalPageTransitions)
         pageId = currentValueOf(LocalPageLayer)?.id
+        card.shown = currentValueOf(LocalCardsShown)
         describe()
         register()
     }

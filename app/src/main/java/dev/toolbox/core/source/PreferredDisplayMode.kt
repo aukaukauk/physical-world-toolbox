@@ -25,3 +25,9 @@ fun choosePreferredDisplayMode(
         ?: return null
     return best.takeIf { it.refreshHz > current.refreshHz + HZ_TOLERANCE }
 }
+
+/** 动画要用的刷新率：[rates] 里不超过 [capHz] 的最高一档。只有一档、没得选时返回 null。 */
+fun boostRefreshRate(rates: List<Float>, capHz: Int = PREFERRED_DISPLAY_HZ): Float? {
+    val best = rates.filter { it <= capHz + HZ_TOLERANCE }.maxOrNull() ?: return null
+    return best.takeIf { rates.any { it < best - HZ_TOLERANCE } }
+}

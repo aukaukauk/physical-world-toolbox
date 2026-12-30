@@ -39,6 +39,9 @@ adb -s <序列号> shell dumpsys package dev.toolbox | Select-String "status="  
 - **手动场景**：装 `profile` 包后用 `.\tools\perf\frames.ps1 -Serial <序列号> -Action reset` → 手动操作 → `-Action dump` 看 `gfxinfo`。
 - **应用内掉帧日志**：`profile` 包离开页面或退后台会打印 `adb -s <序列号> logcat -s ToolboxJank`（含 `jankInTransition` 与 `cameraRelease` 统计）；`debug` / `release` 包中 `BuildConfig.JANK_STATS = false` 不采集。
 
+- **动画途中掉没掉帧**：`benchmarkRelease` 包把换页、面板收放标成 `Motion.page`、`Motion.panel`（`traceMotion`）。用 Perfetto 抓 `view`、`gfx` 和 `android.surfaceflinger.frametimeline`，只看这几段里相邻两帧上屏隔了多久；动画没开始、已经停下时帧本来就少，不算。
+- **先看屏幕此刻是多少赫兹**：系统会自己降档。取景画面每秒 60 帧，整块屏就可能降到 60 Hz，动画帧帧准时也显得不顺，`RefreshBoost` 管的就是这个。有的系统把普通应用限在 90 Hz，那是系统的设定，不去绕。
+
 ## 逐页巡检
 
 每一页「打开时」和「停稳后」各用多少 CPU、每秒画几帧，一条命令走完全部页面（约 15 分钟）：
@@ -82,6 +85,16 @@ Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放
 - **停得下来**：弹簧、惯性这类自己往前走的动画，要有「和目标差得看不出来就停」的判断，否则传感器的一点噪声会让它一直空走。挪得很慢的小图形（数据源列表里的小仪表）隔一帧画一次，看不出差别。
 - **看不出变化就不发**：给界面的读数用 `stateInScreenWhenChanged`；慢的刷新用定时节拍，不等屏幕的帧。录制、统计照旧吃每一条原始读数，不受影响。
 - 相机、视频这类普通 View 放进页面时，外面包一层 `LiveViewHost`。
+
+## 换页时主线程留给动画
+
+- 从停着开始的动画先把第一帧原地画好，等帧又准时了再开动（`FrameMotion.waiting`，平时约两帧）：新页面的组合、排版、第一次上色都在这一帧里做完，底色还全盖着，看不见。途中有一帧还是晚了，动画整段顺延，不跳。
+- 要画很久的静态图在后台线程画好再换上（光码传输的圆孔遮罩）。
+- 盖在下面、转场里一直露着的首页，有页面在动时不刷新读数和小仪表（`rememberPagesStill`），停稳了再接着刷；读数一变就要排版、重画图形，会拖慢正在走的动画。
+- 要等系统服务答复的收尾（关相机、关 NFC 读卡），等 `PageTransitionCount` 归零再做，不放在 `onDispose` 里当场做。屏幕常亮的开关也是：改窗口标志会让系统重新安排窗口（`KeepScreenOn` 已经处理）。
+- 别的页还在动时打开的新页面，分几帧搭好、量好再露出来（`StagedPage`），这之前底色一直盖着。
+- 首页、分类页被盖住时留着不拆，退回来不用重新搭。首页的三个页签也都留着，闲下来时一行一行先搭好（`KeptTab`、`PrepareTabs`）；藏着的页签不跟读数。
+- 一屏有十几个的格子不要用 `SubcomposeLayout` 组合两份来量高度，问固有高度就够了（`TileGrid`）。
 
 ## 锁定以后硬件关不关
 

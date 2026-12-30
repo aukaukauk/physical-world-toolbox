@@ -149,4 +149,15 @@ class PageMotionTest {
         // 刚掉头的一瞬间还在往外走，不会原地急停
         assertTrue(back.getValueFromNanos(5_000_000L).right > a.getValueFromNanos(at).right)
     }
+
+    @Test
+    fun `frames that are not whole milliseconds apart still move evenly`() {
+        val a = run(PageMotion.ContainerOpen, Rect(40f, 900f, 540f, 1180f), Rect(0f, 0f, 1120f, 2436f))
+        val frame = 11_111_111L
+        val heights = (0..40).map { a.getValueFromNanos(it * frame).height }
+        val steps = heights.zipWithNext { x, y -> y - x }
+        // 每帧走的距离一路变大、再一路变小，中间没有来回跳
+        val turns = steps.zipWithNext { x, y -> y - x }.filter { kotlin.math.abs(it) > 0.5f }.zipWithNext { x, y -> x > 0 != y > 0 }.count { it }
+        assertTrue("$steps", turns <= 1)
+    }
 }

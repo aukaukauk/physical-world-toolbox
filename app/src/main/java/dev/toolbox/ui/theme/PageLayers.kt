@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
+import dev.toolbox.core.perf.traceMotion
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
 
@@ -39,6 +40,8 @@ internal enum class PageGoal { REST, OPENING, CLOSING }
 
 /**
  * 一段能打断的运动。中途换目标时从当前位置、带着当前速度接着走，时间也接着上一帧算，不会顿一帧。
+ *
+ * 有一帧画得久了，下一帧也只往前走 [MAX_STEP_NANOS]，晚多少就整段推迟多少：看着是慢了一点点，而不是停一下再跳过去一截。
  */
 internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val converter: TwoWayConverter<T, V>) {
     /** 现在的值。每帧变，只在绘制阶段读。 */
@@ -50,6 +53,15 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
     private var lastFrame = Long.MIN_VALUE
     private var start = 0L
     private var run: TargetBasedAnimation<T, V>? = null
+
+    /**
+     * 第一帧画好了，还没开动。从停着开始的一段都先这样站一下：新的一页组合、排版、第一次上色都挤在这一帧，
+     * 边做边走的话，头两步就是一顿一跳。等到帧又准时了再走，平时多等两帧，看不出来。
+     */
+    internal var waiting = false
+        private set
+    private var firstFrame = 0L
+    private var lastGap = 0L
 
     /** 接着 [other] 的位置和速度走。 */
     fun takeOver(other: FrameMotion<T, V>) {
@@ -71,8 +83,20 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
         val anim = run ?: TargetBasedAnimation(spec, converter, value, target(), velocity).also {
             run = it
             // 正在动的时候换目标：从上一帧接着算。隔了很久（前一段早停了，或者中间卡住）就从这一帧起步
-            start = if (now - lastFrame in 0..MAX_GAP_NANOS) lastFrame else now
+            waiting = now - lastFrame !in 0..MAX_GAP_NANOS && scale > 0f
+            start = if (waiting) now else lastFrame
+            firstFrame = now
+            lastGap = 0L
         }
+        if (waiting && now > lastFrame) {
+            val gap = now - lastFrame
+            // 第二帧不算：第一帧的活有一部分在渲染线程上，晚不晚要再看一帧才知道
+            val steady = lastGap > 0L && (gap <= ON_TIME_NANOS || abs(gap - lastGap) <= EVEN_NANOS)
+            if (steady || now - firstFrame >= MAX_WAIT_NANOS) waiting = false
+            start = if (waiting) now else lastFrame
+            lastGap = gap
+        }
+        if (lastFrame != Long.MIN_VALUE && now - lastFrame > MAX_STEP_NANOS && start < now) start += now - lastFrame - MAX_STEP_NANOS
         lastFrame = now
         val played = if (scale <= 0f) Long.MAX_VALUE else ((now - start) / scale.toDouble()).toLong()
         if (anim.isFinishedFromNanos(played)) {
@@ -88,15 +112,35 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
     }
 
     /** 一直走到 [target]。协程取消时停在当时的位置和速度上，再调一次就从那里接着走。 */
-    suspend fun moveTo(target: T, spec: FiniteAnimationSpec<T>) {
+    suspend fun moveTo(target: T, spec: FiniteAnimationSpec<T>, trace: String? = null) {
         redirect()
         val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-        var going = true
-        while (going) going = withFrameNanos { step(it, spec, scale) { target } } >= 0
+        play(trace) { withFrameNanos { step(it, spec, scale) { target } } >= 0 }
+    }
+
+    /** 一帧帧走到 [frame] 返回 false。[trace] 是时间线上的名字，从真正开动算起。 */
+    suspend fun play(trace: String?, frame: suspend () -> Boolean) {
+        var going = frame()
+        while (going && waiting) going = frame()
+        if (trace == null) {
+            while (going) going = frame()
+        } else {
+            traceMotion(trace) { while (going) going = frame() }
+        }
     }
 
     private companion object {
         const val MAX_GAP_NANOS = 50_000_000L
+
+        /** 一帧最多走多久。比 60 Hz 的一帧长一点，正常的帧都不受影响。 */
+        const val MAX_STEP_NANOS = 20_000_000L
+
+        /** 隔这么久以内算准时：90 Hz、120 Hz 都在里面。更慢的屏幕看相邻两帧隔得一不一样。 */
+        const val ON_TIME_NANOS = 12_500_000L
+        const val EVEN_NANOS = 2_000_000L
+
+        /** 一直不准时也不能不走。 */
+        const val MAX_WAIT_NANOS = 80_000_000L
     }
 }
 
@@ -138,6 +182,9 @@ internal class PageCard {
     var radius = 0f
     var smoothing = 0f
     var color = Color.Transparent
+
+    /** 露没露着。藏着的（首页没切到的页签里的）不算，页面不从它展开、也不收回到它那里。 */
+    var shown: () -> Boolean = { true }
 
     /** 在页面里的位置（页面自己的坐标，页面在动也不变）；还没排版时为 null。 */
     var bounds: () -> Rect? = { null }
@@ -183,10 +230,58 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     /** 已经走过一帧。打开的第一帧还要组合和排版，本来就最慢，页面留到下一帧再画（这时底色正盖着，看不见）。 */
     internal var ready by mutableStateOf(false)
 
+    /**
+     * 内容分几帧搭（见 `core/nav/StagedPage.kt`）：打开时还有别的页在动，一口气搭完会让那一页停住。
+     * 底色先展开，内容在它下面搭，搭好、垫在底下画过了再露出来。
+     */
+    internal var staged = false
+
+    /** 内容搭好了。 */
+    internal var built by mutableStateOf(true)
+
+    /** 被上面的页完全盖住也不拆，见 [PageLayers]。 */
+    internal var keeps = false
+
+    /** 正完全盖着：留着组合和排版，不画，读屏也读不到；生命周期由导航库停下，不收数据。 */
+    internal var covered by mutableStateOf(false)
+
+    /** 搭好以后还要在底色下面画几帧，第一次上色最费时间。 */
+    private var hiddenFrames = 0
+    private var lastStep = 0L
+
+    /** 框已经展开到位，只等内容露出来。 */
+    internal var landed = false
+
     private var hand: CloseHandOver? = null
     private var handOpacity = 1f
 
     internal val moving: Boolean get() = goal != PageGoal.REST
+
+    internal fun stage() {
+        staged = true
+        built = false
+        hiddenFrames = HIDDEN_FRAMES
+    }
+
+    /** 底色退到哪里了。[played] 是动画走了多少纳秒，-1 是走完了。返回露全了没有。 */
+    internal fun reveal(now: Long, played: Long): Boolean {
+        if (!staged) {
+            openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else openedAt + played / 1e6f
+        } else {
+            // 时间自己攒：没搭好时停在底色盖满的那一刻
+            val passed = if (lastStep == 0L || played == 0L) 0f else ((now - lastStep) / 1e6f).coerceIn(0f, MAX_REVEAL_STEP_MILLIS)
+            lastStep = now
+            val hidden = !built || hiddenFrames > 0
+            if (built && hiddenFrames > 0) hiddenFrames--
+            openMillis = (openMillis + passed).coerceAtMost((if (hidden) PageOpening.FADE_IN_MILLIS else PageOpening.TOTAL_MILLIS).toFloat())
+        }
+        return openMillis >= PageOpening.TOTAL_MILLIS
+    }
+
+    private companion object {
+        const val HIDDEN_FRAMES = 2
+        const val MAX_REVEAL_STEP_MILLIS = 20f
+    }
 
     internal fun wear(card: PageCard, rect: Rect, bar: Rect?) {
         cardRect = rect
@@ -233,6 +328,13 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
         val done = done(root)
         return if (h.cover(done) < 1f) 1f else handOpacity * h.left(done)
     }
+
+    /**
+     * 还全盖着时，要不要先把页面垫在底下画一遍。只有打开时要：收回到末尾也是全盖着，那时页面不该再出现。
+     * 上面盖不严（底色淡入到一半、又没有卡片垫着，或者卡片是半透明的）时也不画，不然会透出来。
+     */
+    internal fun warmsUnder(cover: Float, opacity: Float, hasCard: Boolean): Boolean =
+        goal == PageGoal.OPENING && cover >= 1f && cardColor.alpha >= 1f && (opacity >= 1f || hasCard)
 
     /** 盖住下面那页的程度（0 到 1），下面那页按它压暗、错开。 */
     internal fun openness(root: Size): Float {
@@ -288,12 +390,15 @@ internal object PageBarFade {
  *
  * - 打开：新的一页从卡片展开（或从右边滑入），走完以后把被它盖住的页都收掉。
  * - 返回：离开的那页收回卡片，下面那页马上就是最上面的一页，可以点。
+ * - [keepsWhenCovered] 的页（首页、分类页）盖住了也留着：返回时不用重新搭，连着退几层也不卡。
  * - 离开的那页还没走完又打开别的：各走各的。又点了同一张卡片：新的一页接着离开的那页的位置和速度重新展开。
  */
 @Stable
 internal class PageLayers(
     /** 一页的浮动栏（连同阴影）占的地方，没有时为 null。 */
     private val findBar: (pageId: String) -> Rect? = { null },
+    /** 这个键的页被盖住时留着不拆。只给下面没有相机、麦克风这类东西的页用。 */
+    private val keepsWhenCovered: (key: String?) -> Boolean = { false },
     private val findCard: (pageId: String, key: String) -> PageCard?,
 ) {
     private val _all = mutableStateListOf<PageLayer>()
@@ -411,16 +516,23 @@ internal class PageLayers(
             }
             close(leaving, id, key)
         }
+        // 一次退了好几页，中间留着的已经不在返回栈里
+        _all.removeAll { it.covered && !inStack(it.id) }
     }
 
     private fun restored(id: String, key: String?, current: EnterExitState): PageLayer =
-        PageLayer(id, origins[id]?.key ?: key, current).also { layer -> origins[id]?.let(layer::comeFrom) }
+        PageLayer(id, origins[id]?.key ?: key, current).also { layer ->
+            layer.keeps = keepsWhenCovered(key)
+            origins[id]?.let(layer::comeFrom)
+        }
 
     private fun open(id: String, pageKey: String?, from: PageLayer) {
         val key = picked?.takeIf { it.first == pageKey && findCard(from.id, it.second) != null }?.second ?: pageKey
         picked = null
+        val busy = _all.any { it.moving }
         val layer = PageLayer(id, key, EnterExitState.PreEnter)
         layer.parentId = from.id
+        layer.keeps = keepsWhenCovered(pageKey)
         layer.openMillis = 0f
         val card = key?.let { findCard(from.id, it) }
         val rect = card?.bounds?.invoke()
@@ -441,6 +553,8 @@ internal class PageLayers(
         } else {
             layer.frame.takeOver(RectMotion(if (layer.move == PageMove.CARD) layer.cardRect else aside))
         }
+        // 底色盖得严才行，不然会透出还没搭好的页面
+        if (busy && layer.move == PageMove.CARD && layer.cardColor.alpha >= 1f && layer.cover(root) >= 1f) layer.stage()
         origins[id] = layer
         layer.goal = PageGoal.OPENING
         from.target = EnterExitState.PostExit
@@ -458,8 +572,9 @@ internal class PageLayers(
             from.move = PageMove.SLIDE
             from.frame.takeOver(RectMotion(full))
         }
-        // 被盖住时收掉的那页重新建出来：它还退在后面，从那里回来
-        if (known == null && from.move == PageMove.CARD) to.depth = PageDepth(back = true)
+        // 被盖住时收掉的那页重新建出来，或者留着的那页重新露出来：它还退在后面，从那里回来
+        if (known == null || known.covered) to.depth = PageDepth(back = from.move == PageMove.CARD)
+        to.covered = false
         from.beginClose(root)
     }
 
@@ -471,11 +586,12 @@ internal class PageLayers(
             opening -> PageMotion.ContainerOpen
             else -> PageMotion.ContainerClose
         }
-        val played = layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
-        if (opening) layer.openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else layer.openedAt + played / 1e6f
+        val played = if (opening && layer.landed) -1L else layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
+        layer.landed = opening && played < 0
+        val hidden = opening && !layer.reveal(now, played) && layer.staged
         layer.ready = true
         find(layer.parentId)?.let { it.depth.step(now, back = isCovered(it.id), scale) }
-        return played >= 0
+        return played >= 0 || hidden
     }
 
     /** 有页正从 [pageId] 这一页的卡片展开。 */
@@ -502,7 +618,12 @@ internal class PageLayers(
                 layer.goal = PageGoal.REST
                 layer.current = layer.target.takeIf { it == EnterExitState.Visible } ?: layer.current
                 // 盖住的都收掉；画在它里面的（刚从它上面返回的那页）留着
-                _all.removeAll { it !== layer && !it.isInside(layer) }
+                _all.removeAll { it !== layer && !it.isInside(layer) && !(it.keeps && it.goal == PageGoal.REST) }
+                _all.forEach {
+                    if (it === layer || it.isInside(layer)) return@forEach
+                    it.covered = true
+                    it.current = EnterExitState.PostExit
+                }
             }
             PageGoal.CLOSING -> {
                 _all.removeAll { it === layer || it.isInside(layer) }
@@ -531,8 +652,7 @@ internal class PageLayers(
     suspend fun run(layer: PageLayer) {
         if (!layer.moving) return
         val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-        var going = true
-        while (going) going = withFrameNanos { step(layer, it, scale) }
+        layer.frame.play("Motion.page") { withFrameNanos { step(layer, it, scale) } }
         finish(layer)
     }
 }
