@@ -1,6 +1,7 @@
 package dev.toolbox.feature.integrity
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.gnss.Satellite
 import kotlin.math.abs
 import kotlin.math.asin
@@ -140,12 +141,8 @@ object IntegrityMath {
 
     // ── 格式。Locale.ROOT，负号用 U+2212 ──
 
-    /** AGC 读数：一位小数，「−2.1」。 */
-    fun formatDb(v: Double): String {
-        val text = fixed(v, 1)
-        // 四舍五入后是 0 的负数不带负号
-        return if (text == "-0.0") "0.0" else text.replace('-', '−')
-    }
+    /** AGC 读数：一位小数，「−2.1」；四舍五入后是 0 的负数不带负号。 */
+    fun formatDb(v: Double): String = fixedMinus(v, 1)
 
     /** 「降了 / 掉了多少」：一位小数的正数。 */
     fun formatDrop(v: Double): String = fixed(abs(v), 1)

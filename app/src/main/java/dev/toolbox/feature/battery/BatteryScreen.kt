@@ -37,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.source.battery.BatteryHealth
 import dev.toolbox.core.source.battery.BatteryPlugged
@@ -552,13 +553,13 @@ private fun sessionItems(stats: SessionStats, resources: Resources): List<KeyVal
 
 /** 本页的数字写法：负号用 U+2212，四舍五入后为 0 的不带负号。 */
 internal object BatteryFormat {
-    fun watts(w: Float): String = SourceFormat.number(w, 2)
-    fun milliAmps(ma: Float): String = SourceFormat.number(ma, 0)
-    fun volts(v: Float): String = SourceFormat.number(v, 2)
-    fun celsius(c: Float): String = SourceFormat.number(c, 1)
-    fun chargerWatts(w: Float): String = SourceFormat.number(w, if (w < 10f) 1 else 0)
-    fun milliAmpHours(mah: Double): String = SourceFormat.number(mah.toFloat(), if (mah < 10.0) 1 else 0)
-    fun wattHours(wh: Double): String = SourceFormat.number(wh.toFloat(), if (wh < 1.0) 3 else 2)
+    fun watts(w: Float): String = fixedMinus(w, 2)
+    fun milliAmps(ma: Float): String = fixedMinus(ma, 0)
+    fun volts(v: Float): String = fixedMinus(v, 2)
+    fun celsius(c: Float): String = fixedMinus(c, 1)
+    fun chargerWatts(w: Float): String = fixedMinus(w, if (w < 10f) 1 else 0)
+    fun milliAmpHours(mah: Double): String = fixedMinus(mah.toFloat(), if (mah < 10.0) 1 else 0)
+    fun wattHours(wh: Double): String = fixedMinus(wh.toFloat(), if (wh < 1.0) 3 else 2)
 
     /** 电量变化带正负号（「+3」「−1」「0」）。 */
     fun signedInt(v: Int): String = when {

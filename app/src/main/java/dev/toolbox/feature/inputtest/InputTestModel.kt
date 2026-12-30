@@ -3,10 +3,9 @@ package dev.toolbox.feature.inputtest
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import dev.toolbox.core.fixed as plainDecimals
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
@@ -149,8 +148,6 @@ private const val HAT_THRESHOLD = 0.5f
 
 /** 页面上的数字格式。都用 `Locale.ROOT`，负号是 U+2212。 */
 object InputTestFormat {
-    private const val MINUS = '−'
-
     /** 轴值：`+0.012`、`−0.004`；四舍五入为 0 时写 `0.000`，不带符号。 */
     fun signed3(v: Float): String {
         val text = fixed(v, 3)
@@ -158,12 +155,7 @@ object InputTestFormat {
     }
 
     /** 不带正号的定点数（范围、死区、偏移、扳机值）。负数用 U+2212，四舍五入为 0 时不带负号。 */
-    fun fixed(v: Float, decimals: Int): String {
-        if (!v.isFinite()) return NO_READING_TEXT
-        val digits = plainDecimals(abs(v), decimals)
-        val zero = digits.all { it == '0' || it == '.' }
-        return if (v < 0 && !zero) MINUS + digits else digits
-    }
+    fun fixed(v: Float, decimals: Int): String = if (v.isFinite()) fixedMinus(v, decimals) else NO_READING_TEXT
 
     /** 百分数一位小数，不带「%」：0.041 → `4.1`。 */
     fun percent1(fraction: Float): String = fixed(fraction * 100f, 1)

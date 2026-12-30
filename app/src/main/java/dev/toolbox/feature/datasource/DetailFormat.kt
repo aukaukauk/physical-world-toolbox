@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.ui.components.ReadingUnits
 import dev.toolbox.core.fixed
 import dev.toolbox.core.source.HistorySpan
@@ -37,7 +38,7 @@ object DetailFormat {
         if (abs(value) >= EXPONENT_ABOVE) return smart(value)
         val d = style.decimals ?: return smart(value)
         val decimals = if (style.extraDecimalBelowTen && abs(value) < 10f) d + 1 else d
-        return SourceFormat.number(value, decimals)
+        return fixedMinus(value, decimals)
     }
 
     /** 带正负号的分量（「+0.21」「−9.80」「0.00」），主读数区右边的 X / Y / Z 用。 */
@@ -100,17 +101,17 @@ object DetailFormat {
         var mantissa = value / 10.0.pow(exp)
         var e = exp
         // 舍入后可能变成 10.00
-        if (abs(SourceFormat.number(mantissa.toFloat(), 2).trimStart(SourceFormat.MINUS).toFloat()) >= 10f) {
+        if (abs(fixedMinus(mantissa.toFloat(), 2).trimStart(SourceFormat.MINUS).toFloat()) >= 10f) {
             mantissa /= 10.0
             e += 1
         }
-        return SourceFormat.number(mantissa.toFloat(), 2) + "e" + withMinus(e.toString())
+        return fixedMinus(mantissa.toFloat(), 2) + "e" + withMinus(e.toString())
     }
 
     /** 实际采样率：10 Hz 以上取整，以下留一位（「50」「4.5」）。 */
     fun rate(hz: Float): String? {
         if (!hz.isFinite() || hz <= 0f) return null
-        return if (hz >= 10f) hz.roundToLong().toString() else SourceFormat.number(hz, 1)
+        return if (hz >= 10f) hz.roundToLong().toString() else fixedMinus(hz, 1)
     }
 
     /**
@@ -124,7 +125,7 @@ object DetailFormat {
         val whole = (millis + 500) / 1000
         return when {
             span == HistorySpan.TEN_SECONDS && millis < 50 -> now
-            span == HistorySpan.TEN_SECONDS -> String.format(Locale.ROOT, seconds, SourceFormat.number(millis / 1000f, 1))
+            span == HistorySpan.TEN_SECONDS -> String.format(Locale.ROOT, seconds, fixedMinus(millis / 1000f, 1))
             whole == 0L -> now
             whole < 60 -> String.format(Locale.ROOT, seconds, whole.toString())
             else -> String.format(Locale.ROOT, minutes, whole / 60, whole % 60)

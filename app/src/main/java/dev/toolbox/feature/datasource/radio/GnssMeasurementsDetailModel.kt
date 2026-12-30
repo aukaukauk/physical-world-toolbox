@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource.radio
 
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.gnss.AdrState
 import dev.toolbox.core.source.gnss.CONSTELLATION_ORDER
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
@@ -14,7 +15,6 @@ import dev.toolbox.core.source.gnss.satelliteLabel
 import dev.toolbox.core.source.gnss.sortedByCn0
 import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.feature.datasource.NumberStyle
-import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.ToolChip
 
 /** 表格最多显示几条（按 C/N0 从高到低的前几条）。 */
@@ -76,13 +76,13 @@ fun gnssRow(o: GnssObservation): GnssRow = GnssRow(
     cn0 = DetailFormat.value(o.cn0DbHz.toFloat(), ONE_DECIMAL) ?: "",
     rate = DetailFormat.signed(o.pseudorangeRateMps.toFloat(), ONE_DECIMAL) ?: "",
     adr = adrStateOf(o.adrState),
-    pseudorange = o.pseudorangeMeters?.let { SourceFormat.number((it / METERS_PER_KM).toFloat(), 0) },
+    pseudorange = o.pseudorangeMeters?.let { fixedMinus((it / METERS_PER_KM).toFloat(), 0) },
 )
 
 private const val METERS_PER_KM = 1_000.0
 
 /** AGC 一位小数，用正式负号（「−2.1」）。 */
-fun agcText(db: Double): String = SourceFormat.number(db.toFloat(), 1)
+fun agcText(db: Double): String = fixedMinus(db.toFloat(), 1)
 
 /**
  * 这一历元里出现的星座，按图例顺序；不在 [CONSTELLATION_ORDER] 里的（不认识的）不列。

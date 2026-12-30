@@ -7,13 +7,13 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
-import dev.toolbox.feature.datasource.SourceFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -161,7 +161,7 @@ object HomeFormat {
 
     /** 照度：原型照度计的写法，1 万以上写成「12.3k」，以下取整。 */
     fun lux(value: Float): String =
-        if (value >= 10_000f) SourceFormat.number(value / 1000f, 1) + "k" else value.roundToInt().toString()
+        if (value >= 10_000f) fixedMinus(value / 1000f, 1) + "k" else value.roundToInt().toString()
 
     /**
      * 倾角：一位小数加度号。取整方式和水平仪的读数一样（先乘 10 四舍五入），
@@ -178,9 +178,9 @@ object HomeFormat {
         LiveTile.LIGHT -> lux(value)
         LiveTile.LEVEL -> tilt(value)
         LiveTile.COMPASS -> heading(value)
-        LiveTile.G_FORCE -> SourceFormat.number(value, 2)
-        LiveTile.PRESSURE, LiveTile.MAGNETIC, LiveTile.BATTERY_LEVEL -> SourceFormat.number(value, 0)
-        LiveTile.BATTERY_TEMPERATURE -> SourceFormat.number(value, 1)
+        LiveTile.G_FORCE -> fixedMinus(value, 2)
+        LiveTile.PRESSURE, LiveTile.MAGNETIC, LiveTile.BATTERY_LEVEL -> fixedMinus(value, 0)
+        LiveTile.BATTERY_TEMPERATURE -> fixedMinus(value, 1)
     }
 
     /**

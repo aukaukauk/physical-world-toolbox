@@ -1,6 +1,6 @@
 package dev.toolbox.feature.attitude
 
-import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
@@ -81,11 +81,7 @@ object AttitudeMath {
     fun isNearVertical(pitch: Float): Boolean = abs(pitch) > NEAR_VERTICAL_DEGREES
 
     /** 角度，一位小数，带「°」，负号用 U+2212；取整后是 0 时不带负号。 */
-    fun formatAngle(degrees: Float): String {
-        val s = fixed(degrees, 1)
-        val text = if (s == "-0.0") "0.0" else s.replace('-', '−')
-        return "$text°"
-    }
+    fun formatAngle(degrees: Float): String = "${fixedMinus(degrees, 1)}°"
 
     /** 航向，整数度，0…359。 */
     fun formatHeading(degrees: Float): String {

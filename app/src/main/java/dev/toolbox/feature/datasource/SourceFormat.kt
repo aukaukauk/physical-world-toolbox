@@ -1,7 +1,7 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlin.math.abs
@@ -37,15 +37,7 @@ object SourceFormat {
     /** 一个读数，按数据源的精度格式化。光线低于 10 lux 时多留一位小数，否则看不出变化。 */
     fun format(id: DataSourceId, value: Float): String {
         val d = if (id == DataSourceId.LIGHT && abs(value) < 10f) 1 else decimals(id)
-        return number(value, d)
-    }
-
-    /** 固定小数位数，用正式负号，「−0.00」写成「0.00」。 */
-    fun number(value: Float, decimals: Int): String {
-        val text = fixed(value, decimals)
-        if (text[0] != '-') return text
-        val isZero = text.none { it != '-' && it != '0' && it != '.' }
-        return if (isZero) text.substring(1) else MINUS + text.substring(1)
+        return fixedMinus(value, d)
     }
 
     /**

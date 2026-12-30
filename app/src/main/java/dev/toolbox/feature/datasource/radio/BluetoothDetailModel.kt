@@ -1,10 +1,10 @@
 package dev.toolbox.feature.datasource.radio
 
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.ToolChip
 import kotlin.math.roundToInt
 
@@ -57,7 +57,7 @@ fun btRow(device: BleDevice): BtRow = BtRow(
 )
 
 /** RSSI 取整，用正式负号（「−48」）。 */
-fun rssiText(dbm: Float): String = SourceFormat.number(dbm.roundToInt().toFloat(), 0)
+fun rssiText(dbm: Float): String = fixedMinus(dbm.roundToInt().toFloat(), 0)
 
 /**
  * 一份扫描快照 → 页面状态。设备已经按信号排好（[dev.toolbox.core.source.bluetooth.rankByRssi]），
