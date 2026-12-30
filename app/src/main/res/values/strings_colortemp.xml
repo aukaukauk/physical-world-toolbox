@@ -34,8 +34,8 @@
     <string name="colortemp_source_current_description">%1$s，约 %2$s\u00A0K，当前读数在这一档</string>
     <string name="colortemp_info_what">测量环境光源的色温。数值越低，光线越暖；数值越高，光线越\u2060冷。</string>
     <string name="colortemp_info_principle">后置摄像头分析画面的白平衡，换算为色温，误差约 ±300\u00A0K。</string>
-    <string name="colortemp_info_usage">手机背面朝向光源，画面中避免出现大面积的鲜艳物体。多种光源混合或彩色灯光下，色温没有参考意\u2060义。</string>
+    <string name="colortemp_info_usage">手机背面朝向光源，画面中避免出现大面积的鲜艳物体。多种光源混合或彩色灯光下，色温没有参考意义。点击读数可全屏查\u2060看。</string>
     <string name="colortemp_sensor_info_principle">手机背面的色温传感器测量光线的颜色，换算为色温。厂商未公布误差，读数仅供参\u2060考。</string>
-    <string name="colortemp_sensor_info_usage">手机背面朝向光源，不要遮挡传感器。多种光源混合或彩色灯光下，色温没有参考意\u2060义。</string>
+    <string name="colortemp_sensor_info_usage">手机背面朝向光源，不要遮挡传感器。多种光源混合或彩色灯光下，色温没有参考意义。点击读数可全屏查\u2060看。</string>
 
 </resources>
