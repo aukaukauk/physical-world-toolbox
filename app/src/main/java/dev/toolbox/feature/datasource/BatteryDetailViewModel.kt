@@ -16,6 +16,7 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 
 /**
  * 电池数据源页。有人收集 [state] / [history] 时才订阅电池（[stateInScreen]），页面展开完才收集
@@ -104,7 +104,7 @@ class BatteryDetailViewModel(
             .onEach(::take)
             // 页面上不写读数的时间，只有时间不一样的不用再画
             .distinctUntilChanged { old, new -> old == new.copy(timestampNanos = old.timestampNanos) }
-            .onStart<BatteryReading?> { emit(null) }
+            .startingWithLast()
             .map { r -> base.copy(reading = r) }
     }
         .flowOn(Dispatchers.Default)

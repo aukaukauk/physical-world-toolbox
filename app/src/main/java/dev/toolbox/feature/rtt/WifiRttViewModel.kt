@@ -8,6 +8,7 @@ import dev.toolbox.core.source.wifi.WifiRttRanger
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,13 +77,13 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         flowOf(null)
     } else {
         active.flatMapLatest { on ->
-            if (on) wifi.scans(flowOf(false), rescans).map<WifiScanSnapshot, WifiScanSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
-        }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+            if (on) wifi.scans(flowOf(false), rescans) else flowOf(null)
+        }.startingWithLast().shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
     }
 
     private val available = active.flatMapLatest { on ->
-        if (on && supported) ranger.availability().map<Boolean, Boolean?> { it }.onStart { emit(null) } else flowOf(null)
-    }
+        if (on && supported) ranger.availability() else flowOf(null)
+    }.startingWithLast()
 
     /** 这一轮要测的接入点；不在测、测不了时为空（测距循环等着，不发请求）。 */
     private val targets = combine(scans, available, focusChoice) { scan, avail, choice ->

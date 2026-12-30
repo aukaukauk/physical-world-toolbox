@@ -13,6 +13,7 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -125,9 +125,11 @@ class CellSignalViewModel(
         recorder.close()
     }
 
-    /** 每秒取一次最近的主读数，攒成 60 秒的曲线（只给界面，不进记录）。 */
+    private val series = SignalSeries()
+
+    /** 每秒取一次最近的主读数，攒成 60 秒的曲线（只给界面，不进记录）。离开一会儿再回来接着画，中间断开。 */
     private val history: Flow<List<SeriesPoint>> = flow {
-        val series = SignalSeries()
+        series.add(SystemClock.elapsedRealtimeNanos(), null)
         while (true) {
             val r = signal.value
             val live = r?.state == CellState.IN_SERVICE
@@ -138,8 +140,8 @@ class CellSignalViewModel(
     }
 
     private val cells: Flow<SimCellsSnapshot?> = active.flatMapLatest { on ->
-        if (on && cellular != null) cellular.simCells.map<SimCellsSnapshot, SimCellsSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
-    }.onEach { latestCells = it }
+        if (on && cellular != null) cellular.simCells else flowOf(null)
+    }.startingWithLast().onEach { latestCells = it }
 
     val state: StateFlow<CellSignalUiState> = if (cellular == null) {
         flowOf(CellSignalUiState(present = false))

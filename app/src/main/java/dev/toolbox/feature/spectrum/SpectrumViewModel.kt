@@ -18,6 +18,7 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.onBeat
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.feature.sound.SoundMath
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -168,17 +168,18 @@ class SpectrumViewModel(
     }
 
     // 存的偏移读出来之后才订阅，电平不会先跳一下未校准的值
-    private val frames: Flow<SpectrumFrame?> = combine(active, calibration.loaded) { on, loaded -> on && loaded }
+    private val frames: Flow<SpectrumFrame> = combine(active, calibration.loaded) { on, loaded -> on && loaded }
         .distinctUntilChanged()
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
 
+    /** 离开一会儿再回来接着用，频谱图不清空；中间断了多久它自己看时间戳处理。只在分析那条流里用。 */
+    private val analyzer = SpectrumAnalyzer()
+
     /**
-     * 一次订阅：新的分析器；偏移每帧读一次。每次（重新）开始先发一个 null。
+     * 偏移每帧读一次。
      * 最大值、频谱图、录制的摘要都按帧累计，所以在这里攒：每一帧都经过，合并到界面之后就不一定了。
      */
-    private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame?> = flow {
-        emit(null)
-        val analyzer = SpectrumAnalyzer()
+    private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame> = flow {
         val rows = SpectrumRecordRows()
         mic.readings.collect { frame ->
             val offset = SoundMath.splOffset(frame.audioSource) + calibration.offset(frame.audioSource)
@@ -198,7 +199,8 @@ class SpectrumViewModel(
                 // 没在录时不攒，下一次开始录时从一整行开始
                 rows.reset()
             }
-            emit(result)
+            // 刚开始还没攒够一次变换：先不发，页面上接着是上一份
+            if (result.bandDb != null || result.noSignal) emit(result)
         }
     }
 
@@ -214,7 +216,7 @@ class SpectrumViewModel(
         microphone?.info?.sampleRateHz?.takeIf { it > 0 }?.let { it / 2f } ?: SpectrumUiState.DEFAULT_NYQUIST_HZ
 
     val state: StateFlow<SpectrumUiState> = combine(
-        frames.onStart { emit(null) },
+        frames.startingWithLast(),
         microphone?.status ?: flowOf(MicStatus.Idle),
         settings,
         calibration.offsets,

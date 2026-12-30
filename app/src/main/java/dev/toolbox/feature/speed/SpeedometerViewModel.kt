@@ -20,6 +20,7 @@ import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
@@ -34,9 +35,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /**
@@ -137,10 +136,8 @@ class SpeedometerViewModel(
                         recorder.append(fixRow, f.timestampNanos)
                     }
                 }
-                .map<GnssLocation, GnssLocation?> { it }
-                .onStart { emit(null) }
         }
-    }
+    }.startingWithLast()
 
     // 气压 → 高度 → 最近 4 秒的斜率。每条读数都进估计器（在传感器线程上，窗口里只有两百来条），录制用的是算出来的原数。
     // 往页面传的只看写出来的那一位小数：写出来的没变就不传，变了每秒最多传 10 次。原数的后几位一直在动，照着传的话
@@ -156,10 +153,14 @@ class SpeedometerViewModel(
             .onEach { lastVerticalMps = it }
             .distinctUntilChangedBy { it?.let(SpeedMath::formatVertical) }
             .perFrame(TimerFrameClock, maxHz = LIST_REFRESH_HZ)
-            .onStart { emit(null) }
+            .startingWithLast()
     } ?: flowOf(null)
 
+    /** 这一次从什么时候开始等定位。多久没有定位从这里算起：离开一会儿再回来，还没轮到新的定位，不算信号断了。 */
+    private var watchedFrom = 0L
+
     private val ticks: Flow<Long> = flow {
+        watchedFrom = SystemClock.elapsedRealtimeNanos()
         while (true) {
             val now = SystemClock.elapsedRealtimeNanos()
             // 信号断了（或者还没定位）：这一秒补一行定位留空的
@@ -174,7 +175,7 @@ class SpeedometerViewModel(
 
     val state: StateFlow<SpeedometerUiState> =
         combine(fixes, vertical, ticks, controls) { fix, v, now, c ->
-            val lost = fix?.let { SpeedLogic.lostSeconds(it.timestampNanos, now) } ?: 0
+            val lost = fix?.let { SpeedLogic.lostSeconds(maxOf(it.timestampNanos, watchedFrom), now) } ?: 0
             val fresh = fix != null && lost == 0
             val (max, avg) = synchronized(stats) { stats.maxMetersPerSecond to stats.averageMetersPerSecond }
             baseState.copy(

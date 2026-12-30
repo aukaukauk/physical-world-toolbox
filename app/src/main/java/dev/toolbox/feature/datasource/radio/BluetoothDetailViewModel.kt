@@ -14,6 +14,7 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 
 /**
  * 蓝牙数据源页。权限到位（页面调 [setActive]）才订阅，订阅期间数据源做低延迟 BLE 扫描；
@@ -105,8 +105,8 @@ class BluetoothDetailViewModel(
         flowOf(base)
     } else {
         active.flatMapLatest { on ->
-            if (!on) flowOf(null) else source.readings.onEach { record(it) }.onStart<BleScanSnapshot?> { emit(null) }
-        }.map { s -> if (s == null) base.copy(scan = offNow()) else bluetoothDetailState(base, s) }
+            if (!on) flowOf(null) else source.readings.onEach { record(it) }
+        }.startingWithLast().map { s -> if (s == null) base.copy(scan = offNow()) else bluetoothDetailState(base, s) }
     }
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)

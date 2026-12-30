@@ -20,6 +20,7 @@ import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.core.source.location.LocationSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.gps.GlobePlace
 import dev.toolbox.feature.integrity.IntegrityEvent
@@ -41,7 +42,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -190,31 +190,24 @@ class SkyViewViewModel(
                         recorder.append(snapshotRow, s.timestampNanos)
                     }
                 }
-                .map<GnssSnapshot, GnssSnapshot?> { it }
-                .onStart { emit(null) }
         } else {
             flowOf(null)
         }
-    }
+    }.startingWithLast()
 
     private val fixes: Flow<LocationFix?> = active.flatMapLatest { on ->
         if (on) {
             location.gnssFixes
                 .onEach { lastFix = it }
-                .map<LocationFix, LocationFix?> { it }
-                .onStart { emit(null) }
         } else {
             flowOf(null)
         }
-    }
+    }.startingWithLast()
 
     /** 卫星定位可能要等几分钟：地球先转到系统记得的大致位置。 */
     private val approximate: Flow<LocationFix?> = active.flatMapLatest { on ->
-        flow {
-            emit(null)
-            if (on) emit(location.currentApproximate())
-        }
-    }
+        flow { emit(if (on) location.currentApproximate() else null) }
+    }.startingWithLast()
 
     val state: StateFlow<SkyViewUiState> =
         combine(snapshots, fixes, approximate) { s, f, a -> buildSkyState(s, f, gnssPresent, a) }

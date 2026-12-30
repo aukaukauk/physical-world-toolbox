@@ -21,6 +21,7 @@ import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,7 +32,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -166,7 +166,7 @@ class CompassViewModel(
     /** 文字状态：和表盘同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<CompassUiState> =
         combine(
-            samples.map<SmoothedFrame<CompassSmoothed>, SmoothedFrame<CompassSmoothed>?> { it }.onStart { emit(null) },
+            samples.startingWithLast(),
             controls,
         ) { s, c ->
             c.heldState?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)

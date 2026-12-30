@@ -18,6 +18,7 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /** 水平仪读的是哪个传感器。 */
@@ -205,8 +205,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     /** 文字：和气泡同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<LevelUiState> =
         combine(
-            samples.map<Sample, Sample?> { it }
-                .onStart { emit(null) },
+            samples.startingWithLast(),
             controls,
         ) { s, c -> c.heldState ?: textOf(s, c) }
             .stateInScreenWhenChanged(viewModelScope, LevelUiState(sensor = sensorKind))

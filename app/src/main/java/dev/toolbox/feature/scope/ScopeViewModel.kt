@@ -9,6 +9,7 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onStart
 
 /**
  * 示波器的界面状态（纯数据）。
@@ -83,9 +83,8 @@ class ScopeViewModel(
     private val timebase = MutableStateFlow(options.choice(OptionKey.TIMEBASE, Timebase.MS_5))
     private val freeze = MutableStateFlow<ScopeFreeze?>(null)
 
-    /** 当前这次订阅的分析器，冻结时从它拷采样。 */
-    @Volatile
-    private var analyzer: ScopeAnalyzer? = null
+    /** 离开一会儿、冻结以后再继续都接着用，读数和量程不清空；中间断了多久它自己看时间戳处理。 */
+    private val analyzer = ScopeAnalyzer()
 
     /** 上一次锁定留下的，刚继续就又锁定时要用（[freezeOf]）。只在主线程上读写。 */
     private var resumed: ScopeFreeze? = null
@@ -119,23 +118,22 @@ class ScopeViewModel(
             freeze.value = null
             return
         }
-        freeze.value = freezeOf(state.value, resumed) { analyzer?.capture() } ?: return
+        freeze.value = freezeOf(state.value, resumed) { analyzer.capture() } ?: return
         resumed = null
     }
 
     private val listening = combine(active, freeze) { on, frozen -> on && frozen == null }.distinctUntilChanged()
 
-    /** 每帧一个结果；每次（重新）开始先发一个 null，免得接着显示上一次的波形。 */
-    private val frames: Flow<ScopeFrame?> = listening
+    /** 每帧一个结果。 */
+    private val frames: Flow<ScopeFrame> = listening
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
 
-    private fun analysis(mic: MicrophoneSource): Flow<ScopeFrame?> = flow {
-        emit(null)
-        val a = ScopeAnalyzer()
-        analyzer = a
+    private fun analysis(mic: MicrophoneSource): Flow<ScopeFrame> = flow {
         mic.readings.collect { frame ->
-            a.timebase = timebase.value
-            a.process(frame.samples, frame.sampleRateHz, frame.timestampNanos)?.let { emit(it) }
+            analyzer.timebase = timebase.value
+            val result = analyzer.process(frame.samples, frame.sampleRateHz, frame.timestampNanos) ?: return@collect
+            // 刚开始还没攒够一屏：先不发，页面上接着是上一份
+            if (result.trace != null || result.noSignal) emit(result)
         }
     }
 
@@ -143,7 +141,7 @@ class ScopeViewModel(
 
     /** 每一帧都要进分析的缓冲，所以一路算到这里都不等主线程；界面自己来取最新的一份，取得慢也不会让麦克风丢帧。 */
     val state: StateFlow<ScopeUiState> = combine(
-        frames.onStart { emit(null) },
+        frames.startingWithLast(),
         microphone?.status ?: flowOf(MicStatus.Idle),
         timebase,
         freeze,

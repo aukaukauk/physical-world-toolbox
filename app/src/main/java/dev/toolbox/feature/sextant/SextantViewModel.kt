@@ -15,6 +15,7 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,7 +28,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -153,7 +153,7 @@ class SextantViewModel(
 
     val state: StateFlow<SextantUiState> =
         combine(
-            frames.map<SmoothedFrame<OneEuroVectorState>, SmoothedFrame<OneEuroVectorState>?> { it }.onStart { emit(null) },
+            frames.startingWithLast(),
             controls,
         ) { frame, c ->
             val live = frame?.let { SextantMath.altitude(it.state.at(it.nanos), c.target) }?.let(steadyText::apply)

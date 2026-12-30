@@ -15,6 +15,7 @@ import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.RecentRows
 import dev.toolbox.feature.datasource.SourceCsvExporter
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 
 /**
  * Wi-Fi 数据源页。不需要运行时权限，页面展开完开始收集就订阅；数据源每秒读两次当前连接。
@@ -99,8 +99,7 @@ class WifiDetailViewModel(
             .onEach(::take)
             // 页面上不写读数的时间，只有时间不一样的不用再画
             .distinctUntilChanged { old, new -> old == new.copy(timestampNanos = old.timestampNanos) }
-            .map<_, WifiReading?> { it }
-            .onStart { emit(wifi.blockedNow()) }
+            .startingWithLast(wifi::blockedNow)
             .map { r -> base.copy(reading = r) }
     }
         .stateInScreen(viewModelScope, base)

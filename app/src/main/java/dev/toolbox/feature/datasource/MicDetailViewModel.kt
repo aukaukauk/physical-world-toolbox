@@ -21,6 +21,7 @@ import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.recordInto
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
@@ -136,12 +137,11 @@ class MicDetailViewModel(
             } else {
                 microphone.readings
                     .onEach(::take)
-                    // 一开始先发一个 null：还没收到第一帧时，下面也拼得出「在等数据」的状态
                     .scan<AudioFrame, MicLive?>(null) { prev, frame -> micLiveStep(prev, frame.samples, frame.timestampNanos) }
                     // 锁屏、切到别的应用以后，这些帧只有录制还要（上面的 take），不用更新没人看的界面状态
-                    .filter { it == null || DisplayFrameClock.foreground?.value != false }
+                    .filter { it != null && DisplayFrameClock.foreground?.value != false }
             }
-        }
+        }.startingWithLast()
         // 和曲线（recordInto）用同一种节拍：音频 20 ms 一帧，来得比拍子慢时两边都一到就发，来得比拍子快（90 Hz 屏隔一帧
         // 刷新）时都等同一拍，数字和曲线总是画进同一帧
         combine(active, live, microphone.status) { on, l, status -> micDetailState(base, on, l, status) }.perFrame()

@@ -137,13 +137,28 @@ class GnssTimeViewModel(
 
     private val readings: Flow<GnssTimeReading> = active.flatMapLatest { on ->
         val source = measurements
+        if (!on) lastShown = null
         if (!on || source == null) flowOf(GnssTimeReading()) else session(source)
     }.flowOn(Dispatchers.Default)
+
+    /** 最近一份有时间的读数，和它是什么时候的。只在 [readings] 里读写。 */
+    private var lastShown: Pair<GnssTimeReading, Long>? = null
+
+    /** 离开一会儿再回来要重新对时，头几秒接着写离开前的结果，时钟照走；过了 [KEEP_SECONDS] 秒还没对上才写在等。 */
+    private fun shown(engine: GnssTimeEngine, now: Long): GnssTimeReading {
+        val reading = engine.reading(now)
+        if (reading.phase != TimePhase.WAITING) {
+            lastShown = reading to now
+            return reading
+        }
+        val (last, at) = lastShown?.takeIf { reading.waitedSeconds < KEEP_SECONDS } ?: return reading
+        return last.copy(satelliteUnixMillis = last.satelliteUnixMillis?.plus((now - at) / 1_000_000L))
+    }
 
     private fun session(source: GnssMeasurementSource): Flow<GnssTimeReading> = flow {
         val engine = GnssTimeEngine(SystemClock.elapsedRealtimeNanos(), ::zoneOffsetSeconds)
         clockAnchor = null
-        emit(engine.reading(SystemClock.elapsedRealtimeNanos()))
+        emit(shown(engine, SystemClock.elapsedRealtimeNanos()))
         merge(
             source.listReadings.map { TimeEvent.Epoch(it) },
             location.gnssLocations.map { TimeEvent.Fix(it) },
@@ -183,7 +198,7 @@ class GnssTimeViewModel(
             // 主线程这时可能刚改过（开始嘀声、改走耳机）：只在没被改过时写
             if (step.autoStop != flag) autoStop.compareAndSet(flag, step.autoStop)
             clockAnchor = engine.anchor
-            emit(engine.reading(now))
+            emit(shown(engine, now))
         }
     }
 
@@ -273,5 +288,6 @@ class GnssTimeViewModel(
         const val MIN_TICK_MILLIS = 50L
         const val NETWORK_MILLIS = 10_000L
         const val TICK_LEVEL_DB = -12.0
+        const val KEEP_SECONDS = 5
     }
 }

@@ -10,13 +10,12 @@ import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /**
@@ -64,7 +63,7 @@ class AttitudeViewModel(sources: DataSources) : ViewModel() {
 
     val state: StateFlow<AttitudeUiState> =
         combine(
-            samples.map<SmoothedFrame<AttitudeSmoothed>, SmoothedFrame<AttitudeSmoothed>?> { it }.onStart { emit(null) },
+            samples.startingWithLast(),
             controls,
         ) { s, c -> c.heldState ?: textOf(s?.let { it.state.at(it.nanos) }) }
             .stateInScreenWhenChanged(viewModelScope, AttitudeUiState(available = source != null))

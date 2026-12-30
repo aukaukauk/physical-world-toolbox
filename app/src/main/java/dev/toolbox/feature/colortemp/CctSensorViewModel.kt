@@ -22,6 +22,7 @@ import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.Smoother
 import dev.toolbox.core.source.smoothPerFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -36,7 +37,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -131,8 +131,7 @@ internal fun backCctState(sensor: SensorSource): Flow<ColorTempUiState> = combin
         emitAll(sensor.readings.mapNotNull { r -> reader.read(r.values)?.let { CctInput(back = it) } })
     }
         .smoothPerFrame({ CctSmoother() })
-        .map<SmoothedFrame<CctSmoothed>, SmoothedFrame<CctSmoothed>?> { it }
-        .onStart { emit(null) },
+        .startingWithLast(),
     sensor.status.map { (it as? SensorStatus.Unavailable)?.reason },
 ) { frame, trouble ->
     ColorTempUiState(
@@ -209,8 +208,7 @@ class CctSensorViewModel(
             )
                 .smoothPerFrame({ CctSmoother() })
                 // 一条读数都还没来时也要给页面一份，读不到数的原因才写得出来
-                .map<SmoothedFrame<CctSmoothed>, SmoothedFrame<CctSmoothed>?> { it }
-                .onStart { emit(null) },
+                .startingWithLast(),
             trouble,
         ) { frame, t ->
             val now = frame?.let { it.state.at(it.nanos) }

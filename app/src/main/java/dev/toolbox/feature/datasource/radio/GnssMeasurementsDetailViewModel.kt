@@ -18,6 +18,7 @@ import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.RinexObsWriter
 import dev.toolbox.core.source.gnss.RinexStats
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +35,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /** 表格每秒最多换两次：GNSS 多数是每秒一个历元，个别芯片更快，再快也看不清。 */
@@ -174,9 +174,8 @@ class GnssMeasurementsDetailViewModel(
                 source.readings
                     .onEach { record(it) }
                     .perFrame(maxHz = TABLE_MAX_HZ)
-                    .onStart<GnssMeasurementSnapshot?> { emit(null) }
             }
-        }.map { s -> gnssMeasurementsDetailState(base, s) }
+        }.startingWithLast().map { s -> gnssMeasurementsDetailState(base, s) }
     }
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)

@@ -17,6 +17,7 @@ import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.RecentRows
 import dev.toolbox.feature.datasource.SourceCsvExporter
@@ -147,14 +148,15 @@ class CellularDetailViewModel(
     val state: StateFlow<CellularDetailUiState> = if (cellular == null) {
         flowOf(base)
     } else {
-        val signal = cellular.readings.map<_, CellularReading?> { it }.onStart { emit(cellular.blockedNow()) }
+        val signal = cellular.readings.startingWithLast(cellular::blockedNow)
         // 只在有权限、且页面在显示读数时读小区信息；飞行模式、没有卡、无服务时不去请求
         val live = signal.map { cellularStatus(true, it?.state) == CellularStatus.LIVE }
         val cells = combine(active, live) { on, l -> on && l }
             .distinctUntilChanged()
             .flatMapLatest { on ->
-                if (on) cellular.cellInfo.map<_, CellInfoSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
+                if (on) cellular.cellInfo else flowOf(null)
             }
+            .startingWithLast()
             .onEach { latestCells = it }
         // 录制和导出另订阅一次信号（数据源是共享的热流，只注册一次）：每条读数都要经过，不能被 combine 合并掉
         val recorded = cellular.readings.onEach(::take).map { }.onStart { emit(Unit) }

@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 不为 0，页面在精度一格写「信号丢失」）。
  * @property lostSeconds 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒为 0。
  * @property usedSatellites 参与定位的卫星数（同一颗星的多个频点算一颗）；还没收到卫星状态为 null。
- * @property firstFixNanos 本次打开后首次定位用时：从开始请求定位到第一个定位结果的时刻。
+ * @property firstFixNanos 打开这一页后首次定位用时：从开始请求定位到第一个定位结果的时刻。
  * @property copied 刚复制了坐标：按钮暂时显示「已复制」。
  */
 data class GpsUiState(
@@ -80,13 +80,18 @@ class GpsViewModel(
     }
 
     /** 定位和卫星颗数。锁定时照样收：点「继续」马上就是现在的位置，不用重新等卫星。 */
-    private val readings: Flow<GpsUiState> = active.flatMapLatest { on -> if (on) measure() else flowOf(GpsUiState()) }
+    private val readings: Flow<GpsUiState> = active.flatMapLatest { on ->
+        if (!on) now = GpsUiState()
+        if (on) measure() else flowOf(now)
+    }
 
-    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。 */
+    /** 手里的读数。离开一会儿再回来先接着写它，不清空闪一下。只在 [readings] 里读写。 */
+    private var now = GpsUiState()
+
+    /** 开着定位的一段。多久没有定位从这一段开始算起：回来时还没轮到新的定位，不算信号断了。 */
     private fun measure(): Flow<GpsUiState> = flow {
         val start = SystemClock.elapsedRealtimeNanos()
         var clock = start
-        var now = GpsUiState()
         emit(now)
         merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
             when (event) {
@@ -101,7 +106,7 @@ class GpsViewModel(
                 }
                 is Long -> clock = event
             }
-            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(it.timestampNanos, clock) } ?: 0))
+            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(maxOf(it.timestampNanos, start), clock) } ?: 0))
         }
     }
 
