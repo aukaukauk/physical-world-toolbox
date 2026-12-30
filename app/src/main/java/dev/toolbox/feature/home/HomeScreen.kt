@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.appViewModelWithSavedState
@@ -96,6 +100,9 @@ import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pageBar
+import dev.toolbox.ui.theme.rememberPagesStill
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
@@ -105,7 +112,7 @@ fun HomeRoute(nav: AppNavigator) {
         HomeViewModel(container.catalog, container.sources, container.settings.preferences, saved)
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val live = vm.live.collectAsStateWithLifecycle()
+    val live = collectWhileStill(vm.live)
     // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）。录着的时候每秒变一次，由写它的那几处自己读，整页不跟着重组
     val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.live, it.background) }
     val records = recordsVm.state.collectAsStateWithLifecycle()
@@ -173,6 +180,29 @@ fun HomeRoute(nav: AppNavigator) {
     )
 }
 
+/**
+ * 首页的读数。有页面在展开、收回时不刷新，停在最后的样子：读数一变就要重新排版、重画小仪表，会拖慢正在走的动画。
+ * 停稳后传感器是一个个重新来数的，刚接上的 [REJOIN_MILLIS] 里还没来的先留着旧读数，不会空一下。
+ */
+@Composable
+private fun collectWhileStill(live: StateFlow<HomeLive>): State<HomeLive> {
+    val still by rememberPagesStill()
+    val shown = remember(live) { mutableStateOf(live.value) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    if (still) {
+        LaunchedEffect(live, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val last = shown.value
+                withTimeoutOrNull(REJOIN_MILLIS) { live.collect { shown.value = it.over(last) } }
+                live.collect { shown.value = it }
+            }
+        }
+    }
+    return shown
+}
+
+private const val REJOIN_MILLIS = 600L
+
 /** 要权限的数据源里现在能读的。只看有没有权限（回到前台时重查），首页从不申请。 */
 @Composable
 private fun allowedPermissions(): Set<AppPermission> {
@@ -212,9 +242,10 @@ fun HomeScreen(
     val tab = state.tab
     // 每个页签一个滚动位置，切回来时停在原处
     val listStates = HomeTab.entries.map { rememberLazyListState() }
-    // 小仪表：读数一秒来十次，中间每帧往读数靠，都走到了就停；不在这个页签、页面不可见时也停
+    // 小仪表：读数一秒来十次，中间每帧往读数靠，都走到了就停；不在这个页签、页面不可见、有页面在动时也停
+    val still by rememberPagesStill()
     val gauges = remember(state.sources) { state.sources.rows.associate { it.key to it.gauge } }
-    val glide = rememberGaugeGlide(running = tab == HomeTab.SOURCES, gauges = gauges) { live().sources }
+    val glide = rememberGaugeGlide(running = tab == HomeTab.SOURCES && still, gauges = gauges) { live().sources }
 
     // 顶部状态栏那一条不放内容（列表在它下面收住，滚动时不压住时间和电量），收住的地方是柔和过渡、不是一条直线；
     // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面

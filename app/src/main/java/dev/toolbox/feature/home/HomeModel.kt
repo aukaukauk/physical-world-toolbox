@@ -150,7 +150,10 @@ data class HomeUiState(
 data class HomeLive(
     val tiles: Map<LiveTile, Float> = emptyMap(),
     val sources: Map<SourceKey, FloatArray> = emptyMap(),
-)
+) {
+    /** 这一份里还没有的，先用 [last] 里的。 */
+    fun over(last: HomeLive) = HomeLive(last.tiles + tiles, last.sources + sources)
+}
 
 /** 首页读数的文字格式。纯函数，单元测试覆盖。设置里挑读数的那一页也用它，两处显示同样的数字。 */
 object HomeFormat {

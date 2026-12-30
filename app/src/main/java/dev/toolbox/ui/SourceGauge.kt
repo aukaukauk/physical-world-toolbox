@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -581,7 +582,8 @@ fun <K : Any> rememberGaugeGlide(
     gauges: Map<K, SourceGauge> = emptyMap(),
     values: () -> Map<K, FloatArray>,
 ): GaugeGlide<K> {
-    val glide = remember(gauges) { GaugeGlide(gauges) }
+    // 一开始就停在现在的读数上：还没轮到它走的时候（页面正在收回）也有图可看
+    val glide = remember(gauges) { GaugeGlide(gauges).also { it.step(Snapshot.withoutReadObservation(values), 0f) } }
     val current by rememberUpdatedState(values)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val instant = ToolboxTheme.motion.reduced

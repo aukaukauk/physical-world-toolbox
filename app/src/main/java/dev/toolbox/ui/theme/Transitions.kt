@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -484,6 +485,16 @@ fun rememberPageSettled(): State<Boolean> {
 fun rememberPageLeaving(): State<Boolean> {
     val stage = LocalPageStage.current
     return remember(stage) { stage?.leavingState ?: AlwaysFalse }
+}
+
+/**
+ * 现在一页都没在动。和 [rememberPageSettled] 不同，它会变回 false：给盖在下面、转场里一直露着的页（首页）用，
+ * 打开和收回的途中不刷新读数，画面停在最后的样子，停稳了再接着刷新。导航图外面一直是 true。
+ */
+@Composable
+fun rememberPagesStill(): State<Boolean> {
+    val transitions = LocalPageTransitions.current ?: return remember { AlwaysTrue }
+    return remember(transitions) { derivedStateOf { transitions.layers.all.none { it.moving } } }
 }
 
 /**
