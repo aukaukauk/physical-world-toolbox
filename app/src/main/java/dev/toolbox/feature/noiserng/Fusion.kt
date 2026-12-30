@@ -1,13 +1,24 @@
 package dev.toolbox.feature.noiserng
 
 /**
- * 一次计算的每一步，页面照着画。数字和硬币才留；密码和密钥算完就丢，格子上不能画出它们。
+ * 一次计算的每一步，页面照着画。数字和硬币留的是真的；密码和密钥只留 [standIn]。
  *
  * @property stages 依次倒进 0、1、2……个源以后的哈希，顺序是 [NoiseSource]，最后一个就是哈希。
  * @property key 密钥：哈希异或系统随机数。
  */
 class FusionTrace(val stages: List<Bits256>, val key: Bits256) {
     val hash: Bits256 get() = stages.last()
+
+    /**
+     * 画面上的替身：哪些源倒进去过还是真的，每一步的位和密钥都换成 [random] 另外给的，和真的毫无关系。
+     * 只盖一份掩码不行：头一个源没数据时，盖过的第一步就是掩码本身。
+     */
+    fun standIn(random: () -> Bits256): FusionTrace {
+        val drawn = ArrayList<Bits256>(stages.size)
+        drawn += stages.first()
+        for (i in 1 until stages.size) drawn += if (stages[i] == stages[i - 1]) drawn.last() else random()
+        return FusionTrace(drawn, random())
+    }
 }
 
 /** 密钥 = Toeplitz(种子, 各块) ⊕ 系统随机数。 */

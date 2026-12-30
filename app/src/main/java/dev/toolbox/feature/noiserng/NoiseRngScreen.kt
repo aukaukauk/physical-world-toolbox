@@ -237,7 +237,7 @@ fun NoiseRngScreen(
                     onClick = {
                         when {
                             state.pending -> skip.requested = true
-                            working -> player.launchIn(scope) { rest() }
+                            working -> player.launchIn(scope) { rest(state.result) }
                             else -> actions.onGenerate()
                         }
                     },
@@ -324,7 +324,10 @@ private class SkipRequest {
 private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): SkipRequest {
     val scope = rememberCoroutineScope()
     val skip = remember { SkipRequest() }
-    var seen by remember { mutableIntStateOf(state.drawCount) }
+    var seen by remember(player) {
+        player.start(state.result)
+        mutableIntStateOf(state.drawCount)
+    }
     val mode = state.settings.mode
     var shownMode by remember { mutableStateOf(mode) }
     LaunchedEffect(state.pending, state.drawCount, mode) {
@@ -332,11 +335,12 @@ private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): Skip
         val switched = mode != shownMode
         seen = state.drawCount
         shownMode = mode
+        val result = state.result
         when {
             state.pending -> if (player.step != FusionStep.GATHER) player.launchIn(scope) { gather() }
             // 采集时换了用法，结果是别的用法的：只进历史
-            fresh && !skip.requested && state.result?.number == state.drawCount -> player.launchIn(scope) { play() }
-            fresh || switched -> player.launchIn(scope) { rest() }
+            fresh && !skip.requested && result?.number == state.drawCount -> player.launchIn(scope) { play(result) }
+            fresh || switched -> player.launchIn(scope) { rest(result) }
         }
         if (!state.pending) skip.requested = false
     }
@@ -519,7 +523,7 @@ private object PreviewData {
         val trace = trace()
         return DrawResult(
             number, request, NoiseDraws.decode(request, trace.key.toBigInteger()), trusted, NoiseSource.entries.toSet(),
-            trace.takeUnless { request.mode.secret },
+            if (request.mode.secret) trace.standIn(::bits256) else trace,
         )
     }
 
@@ -598,6 +602,24 @@ private fun NoiseManyPreview() {
 private fun NoisePasswordPreview() {
     val settings = NoiseSettings(mode = NoiseMode.PASSWORD)
     NoisePreview(PreviewData.state(settings, PreviewData.result(1, settings.request)))
+}
+
+@Preview(name = "密码，压缩", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoisePasswordCompressPreview() = PasswordStep(1.55f, FusionStep.COMPRESS)
+
+@Preview(name = "密码，取余", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoisePasswordReducePreview() = PasswordStep(3.5f, FusionStep.REDUCE)
+
+@Preview(name = "密码，写出结果", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoisePasswordShowPreview() = PasswordStep(4.65f, FusionStep.SHOW)
+
+@Composable
+private fun PasswordStep(time: Float, step: FusionStep) {
+    val settings = NoiseSettings(mode = NoiseMode.PASSWORD)
+    NoisePreview(PreviewData.state(settings, PreviewData.result(1, settings.request)), time, step)
 }
 
 @Preview(name = "密钥", widthDp = 390, heightDp = 844)

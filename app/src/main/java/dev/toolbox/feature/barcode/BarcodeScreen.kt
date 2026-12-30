@@ -9,15 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -29,6 +28,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -39,9 +39,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -65,6 +68,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
@@ -95,9 +99,6 @@ import dev.toolbox.ui.theme.ToolboxTheme
 fun BarcodeRoute(nav: AppNavigator) {
     val vm = appViewModel { BarcodeViewModel(options = it.options.of(ToolId.BARCODE)) }
     val state by vm.state.collectAsStateWithLifecycle()
-
-    // 只有全屏时调亮；编辑时不晃眼
-    WindowBrightness(1f.takeIf { state.fullscreen })
 
     BarcodeScreen(
         state = state,
@@ -165,6 +166,7 @@ fun BarcodeScreen(
     val summary = BarcodeMath.summary(state.shown, result)
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     val full = rememberFullPanel(state.fullscreen, actions.onFullscreen)
+    val codeSpot = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val missing = stringResource(R.string.value_missing)
     // 换类型时码区高度、内容卡高度、纠错等级卡都平滑过渡，不硬切
     val motion = ToolboxTheme.motion
@@ -202,8 +204,8 @@ fun BarcodeScreen(
                 usage = stringResource(R.string.barcode_info_usage),
             )
             // 白底不跟主题：扫码要最大对比
-            FullPanelLayer(full, Color.White, available = state.valid) {
-                if (grid != null) FullscreenCode(grid, inputs.kind, screen, description)
+            FullPanelLayer(full, Color.White, available = state.valid, carried = true) {
+                if (grid != null) FullscreenCode(grid, inputs.kind, screen, full, { codeSpot[0] }, description)
             }
         },
     ) {
@@ -242,7 +244,11 @@ fun BarcodeScreen(
                             ModuleGridCanvas(
                                 grid = shownGrid,
                                 quiet = BarcodeLayout.quietFor(shownKind),
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onPlaced { codeSpot[0] = it }
+                                    // 全屏那一层在时由它画，同一个码不出现两份
+                                    .drawWithContent { if (!full.visible) drawContent() },
                                 contentDescription = description,
                                 background = Color.Transparent,
                             )
@@ -565,24 +571,30 @@ private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, sc
 
 // ── 全屏 ──
 
-/** 全屏的码。一维码沿屏幕长边排（竖屏时从上往下），线宽不超过标称的两倍；不转屏。 */
+/** 全屏的码。长满以后才把屏幕调到最亮：途中改窗口亮度会顿一下，看着像闪。收完了再调回来。 */
 @Composable
-private fun FullscreenCode(grid: ModuleGrid, kind: CodeKind, screen: ScreenSpec, contentDescription: String?) {
+private fun FullscreenCode(
+    grid: ModuleGrid,
+    kind: CodeKind,
+    screen: ScreenSpec,
+    panel: FullPanel,
+    spot: () -> LayoutCoordinates?,
+    contentDescription: String?,
+) {
+    var lit by remember { mutableStateOf(false) }
+    if (panel.covered) SideEffect { lit = true }
+    WindowBrightness(1f.takeIf { lit })
     val linear = !kind.isQr
-    ModuleGridCanvas(
+    CarriedCode(
         grid = grid,
         quiet = BarcodeLayout.quietFor(kind),
-        modifier = Modifier
-            .fillMaxSize()
-            // 不含输入法区域：万一键盘还在，码也不被挤小；也更接近规格格里按整个窗口估算的「全屏时每格」
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-            .padding(FullscreenMargin),
+        panel = panel,
+        spot = spot,
+        // 只让开开孔。系统栏和键盘正在收，跟着它们算的话码会在途中跳
+        area = WindowInsets.displayCutout.add(WindowInsets(FullscreenMargin, FullscreenMargin, FullscreenMargin, FullscreenMargin)).asPaddingValues(),
         contentDescription = contentDescription,
-        alongLongEdge = true,
         maxModulePx = if (linear) BarcodeLayout.linearMaxPx(screen.longEdgeDpi) else Int.MAX_VALUE,
         barLengthPx = if (linear) BarcodeLayout.barLengthPx(screen.shortEdgePx.toFloat(), screen.shortEdgeDpi) else null,
-        // 白底由全屏那一层画
-        background = Color.Transparent,
     )
 }
 
