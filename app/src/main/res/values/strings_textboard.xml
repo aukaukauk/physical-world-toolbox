@@ -18,7 +18,6 @@
     <string name="textboard_palette_yellow">黄底深色字</string>
     <string name="textboard_palette_dark">深色底白字</string>
     <string name="textboard_palette_dark_yellow">深色底黄字</string>
-    <string name="textboard_exit_show">返回编辑</string>
 
     <!-- 常用语 -->
     <string name="textboard_phrases">常用语</string>

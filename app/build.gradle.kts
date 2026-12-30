@@ -25,8 +25,8 @@ android {
         applicationId = "dev.toolbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 49
-        versionName = "0.9.48"
+        versionCode = 50
+        versionName = "0.9.49"
         // 应用内掉帧记录（core/perf/JankTracking），只在 profile 包里打开；别的包里是常量 false，R8 把整段去掉
         buildConfigField("boolean", "JANK_STATS", "false")
     }

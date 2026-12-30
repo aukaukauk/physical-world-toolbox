@@ -28,6 +28,6 @@
 
     <string name="light_info_what">测量环境光的强度，单位为 lx。</string>
     <string name="light_info_principle">光线传感器测量照到手机上的光线，换算为照度。传感器未经逐台校准，与专业照度计相差 20% 以上较为常\u2060见。</string>
-    <string name="light_info_usage">屏幕朝向光源，不要遮挡屏幕顶部的传感器。在暗处测量时调低屏幕亮度，减少屏幕光线的干\u2060扰。</string>
-    <string name="light_both_info_usage">将所选的「前置」或「后置」传感器朝向光源，不要遮挡。两者朝向不同，读数不同属于正常现象。在暗处测量时调低屏幕亮度，减少屏幕光线的干\u2060扰。</string>
+    <string name="light_info_usage">屏幕朝向光源，不要遮挡屏幕顶部的传感器。在暗处测量时调低屏幕亮度，减少屏幕光线的干扰。点击读数可全屏查\u2060看。</string>
+    <string name="light_both_info_usage">将所选的「前置」或「后置」传感器朝向光源，不要遮挡。两者朝向不同，读数不同属于正常现象。在暗处测量时调低屏幕亮度，减少屏幕光线的干扰。点击读数可全屏查\u2060看。</string>
 </resources>
