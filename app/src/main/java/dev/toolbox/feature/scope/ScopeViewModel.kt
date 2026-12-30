@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.onStart
  * @property trace 要画的波形；还没有、没有信号、刚换了时基还没跟上时为 null。
  * @property triggered 波形是从上升沿开始画的；为 false 是自由运行。
  * @property scale 纵向量程（每格 FS），[trace] 不为 null 时才有意义。
- * @property measurements 峰峰值、RMS、频率；还没有时为 null。
+ * @property measurements 峰峰值、RMS；还没有时为 null。
  * @property noSignal 麦克风送来的是数字静音。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
  * @property frozen 冻结了：麦克风已经关掉，显示的是冻结那一刻留下的采样。

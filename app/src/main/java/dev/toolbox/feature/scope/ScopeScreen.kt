@@ -126,7 +126,7 @@ private data class ScopeLook(val frozen: Boolean, val canFreeze: Boolean, val fa
 }
 
 /**
- * 示波器页面（无状态）：主读数区（波形、横轴，异常时中间写一句状态）、三格读数（峰峰值、频率、RMS）、时基选择。
+ * 示波器页面（无状态）：主读数区（波形、横轴，异常时中间写一句状态）、两格读数（峰峰值、RMS）、时基选择。
  * 平时不画纵轴刻度；点波形全屏看，全屏时波形沿屏幕长边横着画，带纵轴刻度和横轴。
  *
  * 页面这一层只取决定版式的几样（[ScopeLook]），变了才重组；波形画的时候、读数写的时候各自去读 [state]，变了只更新自己那一块。
@@ -218,18 +218,12 @@ fun ScopeScreen(
             modifier = Modifier.semantics { contentDescription = timebaseTitle },
         )
         val missing = stringResource(R.string.value_missing)
-        val resources = LocalResources.current
-        // 约 0.2 秒汇总一次，中间那几帧只换了波形，三张卡不用动
+        // 约 0.2 秒汇总一次，中间那几帧只换了波形，两张卡不用动
         val measured = rememberStructure(state) { state.value.measurements }
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.scope_peak_to_peak),
                 value = { measured.value?.let { ScopeMath.formatPeakToPeak(it.peakToPeak) } ?: missing },
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                label = stringResource(R.string.scope_frequency),
-                value = { measured.value?.frequencyHz?.let { frequencyText(it, resources) } ?: missing },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
@@ -239,12 +233,6 @@ fun ScopeScreen(
             )
         }
     }
-}
-
-/** 频率，带单位。 */
-private fun frequencyText(hz: Double, resources: Resources): String {
-    val (text, khz) = ScopeMath.formatFrequency(hz)
-    return resources.getString(if (khz) R.string.scope_khz else R.string.scope_hz, text)
 }
 
 /** 波形现在是什么状态（字符串资源）。 */
@@ -594,7 +582,7 @@ private val sampleState = ScopeUiState(
     trace = sampleTrace(),
     triggered = true,
     scale = 0.2f,
-    measurements = ScopeMeasurements(peakToPeak = 0.82f, rmsDbfs = -10.3f, frequencyHz = 220.4, triggered = true),
+    measurements = ScopeMeasurements(peakToPeak = 0.82f, rmsDbfs = -10.3f, triggered = true),
 )
 
 @Composable
@@ -638,6 +626,6 @@ private fun ScopePermissionPreview() =
 private fun ScopeNarrowPreview() = ScopePreview(
     sampleState.copy(
         timebase = Timebase.MS_1,
-        measurements = ScopeMeasurements(peakToPeak = 0.0123f, rmsDbfs = -45.6f, frequencyHz = 12_345.0, triggered = true),
+        measurements = ScopeMeasurements(peakToPeak = 0.0123f, rmsDbfs = -45.6f, triggered = true),
     ),
 )

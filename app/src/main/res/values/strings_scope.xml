@@ -21,10 +21,7 @@
     <string name="scope_axis_end">%1$d&#160;ms</string>
 
     <string name="scope_peak_to_peak">峰&#8288;峰&#8288;值 (FS)</string>
-    <string name="scope_frequency">频率</string>
     <string name="scope_rms">RMS (dBFS)</string>
-    <string name="scope_hz">%1$s&#160;Hz</string>
-    <string name="scope_khz">%1$s&#160;kHz</string>
 
     <string name="scope_timebase_title">时基</string>
     <string name="scope_timebase_option">%1$d&#160;ms/格</string>
@@ -36,9 +33,9 @@
     <string name="scope_frozen">已&#8288;锁&#8288;定&#160;· 点&#8288;击&#8288;继&#8288;续</string>
 
     <!-- 说明卡 -->
-    <string name="scope_info_what">显示声音的波形，以及频率和均方根&#8288;值。</string>
-    <string name="scope_info_principle">麦克风采集声音，按时间顺序绘制波形。每次从波形的上升沿开始绘制，周期性的声音因此看起来静止。人声和乐器的频率为基频，环境噪声没有固定频率，不显示读数。幅度为相对值，不同手机之间不能比&#8288;较。</string>
-    <string name="scope_info_usage">通过「时基」调整显示的时长：低频声音选择较长的时基，高频声音选择较短的时基。点击「锁定」保留当前波&#8288;形。</string>
+    <string name="scope_info_what">显示声音的波形，以及峰峰值和均方根&#8288;值。</string>
+    <string name="scope_info_principle">麦克风采集声音，按时间顺序绘制波形。每次从波形的上升沿开始绘制，周期性的声音因此看起来静止。幅度为相对值，不同手机之间不能比&#8288;较。</string>
+    <string name="scope_info_usage">通过「时基」调整显示的时长：低频声音选择较长的时基，高频声音选择较短的时基。点击波形可全屏查看，点击「锁定」保留当前波&#8288;形。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="scope_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>

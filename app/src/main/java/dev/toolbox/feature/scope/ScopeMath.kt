@@ -8,7 +8,6 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** 时基：每格多少毫秒。横向 [ScopeMath.DIVISIONS_X] 格，所以 1 / 5 / 20 ms 每格对应 4 / 20 / 80 ms 的时间窗。 */
@@ -45,18 +44,16 @@ class ScopeTrace(val min: FloatArray, val max: FloatArray) {
  * @property triggered 找到了上升沿触发点；为 false 时是「自由运行」：直接显示最新的一段。
  * @property peakToPeak 时间窗里的峰峰值（FS）。
  * @property meanSquare 整个缓冲去掉直流后的均方（满幅方波 = 1），RMS 用。
- * @property frequencyHz 按缓冲里相邻上升沿的间隔算的频率；上升沿不到三个或间隔不均匀时为 null。
  */
 data class ScopeSnapshot(
     val trace: ScopeTrace,
     val triggered: Boolean,
     val peakToPeak: Float,
     val meanSquare: Double,
-    val frequencyHz: Double?,
 )
 
 /**
- * 示波器的纯计算：触发、取一段波形、峰峰值、RMS、频率、纵向量程和刻度。不碰 Android，全部有单元测试。
+ * 示波器的纯计算：触发、取一段波形、峰峰值、RMS、纵向量程和刻度。不碰 Android，全部有单元测试。
  *
  * **触发（上升沿，带回差）**：电平是缓冲的均值（交流耦合）。信号先低于「电平 − 回差」才算准备好，之后第一次
  * 回到电平以上就是一个上升沿，位置在前后两个采样之间线性插值，精确到小数个采样：1 ms / 格时一个采样是 1/48 格，
@@ -82,9 +79,6 @@ object ScopeMath {
 
     /** 幅度（FS）低于它不触发（约 −80 dBFS，接近 16 位采样的噪声）。 */
     const val MIN_TRIGGER_AMPLITUDE = 1e-4f
-
-    /** 频率：相邻上升沿的间隔都在中值的这个比例以内，才算规则。 */
-    const val FREQUENCY_TOLERANCE = 0.05
 
     /** 纵向每格可选的量程（FS），1-2-5 序列。最大一档 1 FS / 格（半屏 2 FS）：去掉直流后接近满幅、又带直流偏置的信号峰值可以超过 1 FS。 */
     val SCALE_STEPS: FloatArray = floatArrayOf(
@@ -127,22 +121,6 @@ object ScopeMath {
         return n
     }
 
-    /**
-     * 由上升沿算频率：至少三个上升沿，相邻间隔都在中值的 ±[FREQUENCY_TOLERANCE] 以内；否则 null
-     * （有泛音时一个周期里触发了两次，间隔一长一短，宁可不给数）。
-     */
-    fun frequencyFromCrossings(crossings: DoubleArray, n: Int, sampleRateHz: Int): Double? {
-        if (n < 3 || sampleRateHz <= 0) return null
-        val intervals = DoubleArray(n - 1) { crossings[it + 1] - crossings[it] }
-        val sorted = intervals.sortedArray()
-        val median = sorted[sorted.size / 2]
-        if (median <= 0.0) return null
-        for (d in intervals) if (abs(d - median) > FREQUENCY_TOLERANCE * median) return null
-        val span = crossings[n - 1] - crossings[0]
-        if (span <= 0.0) return null
-        return sampleRateHz * (n - 1) / span
-    }
-
     /** 在小数位置 [t] 处线性插值。 */
     fun interpolate(x: FloatArray, count: Int, t: Double): Float {
         if (count <= 0) return 0f
@@ -154,7 +132,7 @@ object ScopeMath {
     }
 
     /**
-     * 分析一个缓冲：找触发点，取出时间窗里的波形，算峰峰值、RMS 和频率。
+     * 分析一个缓冲：找触发点，取出时间窗里的波形，算峰峰值和 RMS。
      * 缓冲比时间窗还短时返回 null。
      *
      * @param crossings 放上升沿的数组，可以复用；不够大时多出来的上升沿忽略。
@@ -231,7 +209,6 @@ object ScopeMath {
             triggered = triggered,
             peakToPeak = (highest - lowest).coerceAtLeast(0f),
             meanSquare = meanSquare,
-            frequencyHz = if (canTrigger) frequencyFromCrossings(crossings, n, sampleRateHz) else null,
         )
     }
 
@@ -275,14 +252,6 @@ object ScopeMath {
 
     /** dBFS，一位小数，负号用「−」。 */
     fun formatDb(db: Float): String = fixed(db, 1).replace('-', '−')
-
-    /** 频率：100 Hz 以下一位小数，1 kHz 以下取整，再往上换成 kHz（三位有效数字）。返回数字和是不是 kHz。 */
-    fun formatFrequency(hz: Double): Pair<String, Boolean> = when {
-        hz < 100.0 -> fixed(hz, 1) to false
-        hz < 1000.0 -> hz.roundToInt().toString() to false
-        hz < 10_000.0 -> fixed(hz / 1000.0, 2) to true
-        else -> fixed(hz / 1000.0, 1) to true
-    }
 
     /** 均方根（FS），测试用。 */
     internal fun rms(meanSquare: Double): Double = sqrt(meanSquare)
