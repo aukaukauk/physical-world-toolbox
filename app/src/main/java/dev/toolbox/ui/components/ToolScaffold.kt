@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.offset
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.pageBar
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
@@ -371,8 +372,9 @@ private fun ScrollingBody(
         AnimatedVisibility(
             visibleState = barVisibility,
             // 按钮顶边外面的阴影算进这一层的边界：升起、落下时淡入淡出，阴影不会被裁掉、停稳了才出现。
-            // 左右和下面本来就有 20 的留白，不用再留
-            modifier = Modifier.haloRoom(horizontal = 0.dp),
+            // 左右和下面本来就有 20 的留白，不用再留。
+            // 被它压着的卡片（GPS 的「卫星」）打开的页面收回来时，落到它下面，不会盖着它再突然退下去
+            modifier = Modifier.pageBar().haloRoom(horizontal = 0.dp),
             enter = motion.barEnter(),
             exit = motion.barExit(),
             label = "bottom-bar",

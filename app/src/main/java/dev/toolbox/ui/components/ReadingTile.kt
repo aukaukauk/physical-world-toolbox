@@ -26,6 +26,7 @@ import dev.toolbox.R
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.sharedCard
 
 /** 白色拼块的底：占满一行，圆角 28。 */
 @Composable
@@ -39,6 +40,7 @@ fun Modifier.whiteTile(): Modifier = this
  * @param value 已格式化好的读数；为 null 时先空着，等久了写「—」。
  * @param sentence 不为 null 时不写读数，写这一句话（「信号丢失」）。
  * @param onClick 不为 null 时整块可以点，右边多一个箭头。
+ * @param sharedKey 点了打开一页时传那一页的路由：页面从这一块展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
 fun ReadingTile(
@@ -48,11 +50,13 @@ fun ReadingTile(
     modifier: Modifier = Modifier,
     sentence: String? = null,
     onClick: (() -> Unit)? = null,
+    sharedKey: String? = null,
 ) {
     val typography = ToolboxTheme.typography
+    val card = Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.tile, ToolboxTheme.colors.card)
     Row(
         modifier = modifier
-            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) card.pressable(onClick = onClick) else Modifier)
             .whiteTile()
             .semantics(mergeDescendants = true) { }
             .padding(horizontal = 18.dp, vertical = 14.dp),

@@ -37,6 +37,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
@@ -255,6 +256,7 @@ private fun GpsReadings(state: State<GpsUiState>, frame: GpsFrame, ready: Boolea
                 },
                 unit = null,
                 onClick = onSkyView,
+                sharedKey = Routes.SKY_VIEW,
             )
         }
         add {

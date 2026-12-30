@@ -336,7 +336,8 @@ private fun LazyListScope.idleContent(
 }
 
 /**
- * 一条结果。可点的是白底（和首页数据源行一样，圆角 18）；不可点的是浅灰底、右边白底状态标签，读屏把整行合成一项、念出原因。
+ * 一条结果。可点的是白底（和首页数据源行一样，圆角 18），点开的页面从右边滑入；
+ * 不可点的是浅灰底、右边白底状态标签，读屏把整行合成一项、念出原因。
  */
 @Composable
 private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
