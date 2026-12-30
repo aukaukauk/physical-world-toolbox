@@ -317,4 +317,12 @@ class SoundMathTest {
         assertTrue(SoundMath.hasSignal(lsb * lsb))
         assertTrue(SoundMath.hasSignal(0.01))
     }
+
+    @Test
+    fun peakAtTheEdgeOfTheRangeIsNotPulledOutOfIt() {
+        // 15 Hz 的隆隆声最强，可搜索从 20 Hz 起：最高的是范围里第一个 bin，它左边更高，不是峰
+        val binHz = 48_000f / 4096
+        val power = PowerSpectrum(4096).compute(sine(15.0, 0.5, 4096))
+        assertEquals(2 * binHz, SoundMath.interpolatedPeakHz(power, 2, binHz), 1e-3f)
+    }
 }

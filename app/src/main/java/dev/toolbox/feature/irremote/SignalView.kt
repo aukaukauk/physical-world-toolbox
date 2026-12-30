@@ -130,13 +130,13 @@ fun codeSegments(code: IrCode, pattern: IrPattern): List<WaveSegment> {
                 Part(SegmentKind.EXTENDED, a ushr 5, 8),
             ),
         )
-        // RC5：每位 1778 µs，第一个起始位只发后半位；起始 = 起始位后半 + 场位
+        // RC5：每位 1778 µs，第一个起始位只发后半位；起始 = 起始位后半 + 场位（命令的第 7 位反着编在这里）
         IrProtocol.RC5 -> timedSegments(
             listOf(
                 SegmentKind.START to null to 889 + 1_778,
                 SegmentKind.TOGGLE to null to 1_778,
                 SegmentKind.ADDRESS to a to 5 * 1_778,
-                SegmentKind.COMMAND to (c and 0x3F) to 6 * 1_778,
+                SegmentKind.COMMAND to c to 6 * 1_778,
             ),
         )
         // RC6 模式 0：前导 2664 亮 + 888 灭，起始位和 3 位模式各 888，翻转位 1776，地址、命令各 8 位

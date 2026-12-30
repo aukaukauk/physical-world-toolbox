@@ -290,6 +290,8 @@ internal class LivePicture(private val paint: (Canvas) -> Unit) {
     /** 内容变了：下一帧画之前重录。 */
     fun invalidate() {
         dirty = true
+        // 还没画过（只用来量高度的那一份永远不画），或者被系统清掉了：下次画它时 drawTo 会录，不用请一帧
+        if (!node.hasDisplayList()) return
         val frames = frames ?: return
         // 在屏幕外面等着的，可能刚被挪回来（上面的内容一下子收起来了）又没有别的东西在动：自己请一帧
         if (queued && !onScreen && isOnScreen()) frames.wake() else frames.request(this)

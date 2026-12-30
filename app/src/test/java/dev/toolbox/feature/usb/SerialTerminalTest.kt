@@ -427,4 +427,21 @@ class SerialTerminalTest {
     private companion object {
         const val LIMIT = TerminalBuffer.LINE_LIMIT
     }
+
+    @Test
+    fun dropsHalfReceivedTextWhenSwitchingToHexOrReopening() {
+        // 半个汉字、半截颜色码
+        for (half in listOf(bytes(0xE4, 0xBD), bytes(0x1B, 0x5B, 0x33))) {
+            val hex = TerminalBuffer(64)
+            hex.receive(half, TerminalMode.TEXT)
+            hex.receive(bytes(0x01), TerminalMode.HEX)
+            hex.receive("OK".toByteArray(), TerminalMode.TEXT)
+            assertEquals("OK", hex.snapshot().last().text)
+            val reopened = TerminalBuffer(64)
+            reopened.receive(half, TerminalMode.TEXT)
+            reopened.info(TerminalEvent.OPENED)
+            reopened.receive("OK".toByteArray(), TerminalMode.TEXT)
+            assertEquals("OK", reopened.snapshot().last().text)
+        }
+    }
 }

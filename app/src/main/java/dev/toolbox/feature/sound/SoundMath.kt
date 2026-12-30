@@ -229,9 +229,10 @@ object SoundMath {
         return interpolatedPeakHz(binPower, best, binHz)
     }
 
-    /** 抛物线插值：在对数功率上用 k−1、k、k+1 三点拟合，返回顶点频率。 */
+    /** 抛物线插值：在对数功率上用 k−1、k、k+1 三点拟合，返回顶点频率。[k] 比哪一边低就不是峰（峰在搜索范围外面），不插值。 */
     fun interpolatedPeakHz(binPower: DoubleArray, k: Int, binHz: Float): Float {
         if (k <= 0 || k >= binPower.size - 1) return k * binHz
+        if (binPower[k] < maxOf(binPower[k - 1], binPower[k + 1])) return k * binHz
         val a = ln(binPower[k - 1])
         val b = ln(binPower[k])
         val c = ln(binPower[k + 1])

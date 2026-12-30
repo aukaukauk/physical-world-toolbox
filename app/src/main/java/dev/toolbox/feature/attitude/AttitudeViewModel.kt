@@ -47,7 +47,7 @@ class AttitudeViewModel(sources: DataSources) : ViewModel() {
     private val controls = MutableStateFlow(Controls())
 
     private val steadyPitch = DisplayHysteresis(TENTH_DEGREE)
-    private val steadyRoll = DisplayHysteresis(TENTH_DEGREE)
+    private val steadyRoll = DisplayHysteresis(TENTH_DEGREE, period = 360f)
     private val steadyHeading = DisplayHysteresis(ONE_DEGREE, period = 360f)
 
     // 一次订阅（60 Hz）、一个平滑器：地平线和文字共用同一份平滑结果。锁定期间照样读着：旋转向量在有的手机上
@@ -87,7 +87,8 @@ class AttitudeViewModel(sources: DataSources) : ViewModel() {
         if (a == null) return AttitudeUiState(available = source != null)
         val pitch = steadyPitch.apply(a.pitch)
         val vertical = AttitudeMath.isNearVertical(a.pitch)
-        val roll = steadyRoll.apply(a.roll)
+        // 倒扣着时在 ±180° 两边来回，按一圈算才不会正负号乱跳；显示还是 −180 到 180
+        val roll = steadyRoll.apply(a.roll).let { if (it > 180f) it - 360f else it }
         val heading = a.heading?.takeUnless { vertical }?.let(steadyHeading::apply)
         return AttitudeUiState(available = source != null, attitude = Attitude(pitch, roll, heading))
     }

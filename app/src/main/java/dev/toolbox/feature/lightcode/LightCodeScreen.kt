@@ -413,7 +413,8 @@ fun LightCodeScreen(
 @Composable
 private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
     val colors = ToolboxTheme.colors
-    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, contentPadding = PaddingValues(CODE_PADDING)) {
+    val background = Category.LIGHT_COLOR.color.container
+    InstrumentPanel(containerColor = background, contentPadding = PaddingValues(CODE_PADDING)) {
         // 一共几块；还没有码时为 null
         val latest by rememberStructure(frame) { frame.value?.k }
         val latestIssue = sendIssue(send)
@@ -432,7 +433,7 @@ private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
                     if (send.playing) R.string.lightcode_playing_description else R.string.lightcode_code_description,
                     blocks,
                 )
-                DotCodeCanvas({ frame.value?.colors }, CODE_PADDING, description, Modifier.fillMaxSize())
+                DotCodeCanvas({ frame.value?.colors }, CODE_PADDING, background, description, Modifier.fillMaxSize())
             } else if (issue != null) {
                 Text(issue, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, textAlign = TextAlign.Center)
             }

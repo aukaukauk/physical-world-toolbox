@@ -36,6 +36,7 @@ import dev.toolbox.feature.datasource.PartValue
 import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.referenceRow
+import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
@@ -122,7 +123,7 @@ fun BluetoothDetailScreen(
         onBack = onBack,
         category = Category.WIRELESS,
         info = listOf(referenceRow(stringResource(R.string.source_bluetooth_reference))),
-        bottomBar = if (ready) {
+        bottomBar = if (showSourceBar(ready, recording)) {
             {
                 RadioActionBar(
                     recording = recording,

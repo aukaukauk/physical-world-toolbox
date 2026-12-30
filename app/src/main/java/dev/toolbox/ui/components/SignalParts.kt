@@ -165,14 +165,12 @@ class SlidingListScope internal constructor(internal val scope: CoroutineScope) 
 }
 
 /**
- * [SlidingSignalList] 的一行，放在 `key(…)` 里面。第一次出现时淡入；上面的行增删、变高变矮以后滑到新位置。
- *
- * @param slot 这一行排第几个。排第几个变了的行不滑：直接放到新位置，重新淡入。不传就是换到哪儿都滑过去。
+ * [SlidingSignalList] 的一行，放在 `key(…)` 里面。第一次出现时淡入；换了名次，或者上面的行增删、变高变矮以后，
+ * 滑到新位置。
  */
 @Composable
-fun SlidingListScope.SlidingRow(slot: Int = 0, content: @Composable () -> Unit) {
+fun SlidingListScope.SlidingRow(content: @Composable () -> Unit) {
     val slide = if (ToolboxTheme.motion.reduced) null else remember(this) { RowSlide(this) }
-    if (slide != null) SideEffect { slide.slot = slot }
     Box(if (slide == null) Modifier else Modifier.layoutId(slide)) { content() }
 }
 
@@ -200,13 +198,9 @@ private object SlidingListPolicy : MeasurePolicy {
 
 /** 一行的滑动和淡入，由 [SlidingListPolicy] 在放这一行的时候推动。只在主线程用。 */
 private class RowSlide(private val list: SlidingListScope) {
-    /** 排第几个，见 [SlidingRow]。 */
-    var slot = 0
-
-    /** 上一次放在哪儿、多大、排第几个；[size] 为 null 是还没放过。 */
+    /** 上一次放在哪儿、多大；[size] 为 null 是还没放过。 */
     private var y = 0
     private var size: IntSize? = null
-    private var placedSlot = 0
 
     private var fade = Animatable(0f)
     private var fading: Job? = null
@@ -220,12 +214,11 @@ private class RowSlide(private val list: SlidingListScope) {
 
     fun moveTo(y: Int, size: IntSize) {
         val before = this.size
-        val fresh = before == null || slot != placedSlot
+        val fresh = before == null
         if (!fresh && y == this.y && size == before) return
         val from = this.y
         this.y = y
         this.size = size
-        placedSlot = slot
         if (fresh) appear(y, size.height)
         // 自己的大小变了（多一行说明）时直接到位；放的时候读状态不能让布局盯上
         val slides = !fresh && size == before && Snapshot.withoutReadObservation { list.slides }

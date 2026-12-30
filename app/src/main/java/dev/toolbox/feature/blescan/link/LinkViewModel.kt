@@ -133,13 +133,19 @@ class LinkViewModel(
             }
             if (session.get() !== s) return@launch
             s.connected = true
+            // 刚连上就断了：上面的监听那时还不管断开，状态也不会再发一遍
+            val now = s.link.state.value
+            if (now is GattConnectionState.Disconnected && now.reason != null) {
+                finish(s, linkLost(now))
+                return@launch
+            }
             onConnected(s, services)
         }
     }
 
     private suspend fun onConnected(s: Session, services: List<GattServiceInfo>) {
         val order = displayOrder(services)
-        mutableState.update { old ->
+        update(s) { old ->
             // 重新连上同一台设备：服务没变时留着刚才看的那一个和已经读到的值
             val same = old.services == services
             old.copy(
