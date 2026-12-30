@@ -47,6 +47,7 @@ import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.source.HISTORY_CAPACITY
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
+import dev.toolbox.ui.GaugeMath
 import dev.toolbox.ui.LiveGauge
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
@@ -59,10 +60,10 @@ import dev.toolbox.ui.components.ChartTime
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.FactSheet
+import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingChart
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -74,6 +75,7 @@ import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.sideways
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.rememberGaugeGlide
 import dev.toolbox.ui.setFrom
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -231,7 +233,22 @@ internal fun HeadPanel(
             // 主区有最小高度，数字缩小时不会变矮；缩小的数字仍在竖直正中
             keepHeight = false,
         )
-        LiveGauge(gauge, gaugeValues, disc = ToolboxTheme.colors.card.copy(alpha = 0.5f), modifier = Modifier.size(HEAD_GAUGE_DP.dp))
+        // 隔一阵才报一次的，中间自己走过去；一秒报几十次的直接跟着读数
+        val drawn = if (gauge.sparse) {
+            val glide = rememberGaugeGlide(running = true, remember(gauge) { mapOf(Unit to gauge) }) {
+                gaugeValues()?.let { mapOf(Unit to it) }.orEmpty()
+            }
+            remember(glide) { { glide.at(Unit) } }
+        } else {
+            gaugeValues
+        }
+        LiveGauge(
+            gauge,
+            drawn,
+            disc = ToolboxTheme.colors.card.copy(alpha = 0.5f),
+            modifier = Modifier.size(HEAD_GAUGE_DP.dp),
+            present = { GaugeMath.drawable(gaugeValues()) != null },
+        )
     }
 }
 
@@ -256,7 +273,7 @@ internal fun PartCards(parts: List<PartValue>) {
                     if (part.line != null) ChartLineSwatch(part.line)
                     Text(part.name, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary, maxLines = 1)
                 }
-                NumericText(rememberPacedText(source = part.value), style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
+                FadingNumber(part.value, style = ToolboxTheme.typography.readingStat, color = ToolboxTheme.colors.ink)
             }
         }
     }

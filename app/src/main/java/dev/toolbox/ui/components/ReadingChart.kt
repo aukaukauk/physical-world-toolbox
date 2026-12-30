@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -109,6 +110,9 @@ fun ReadingChart(
     val plot = remember { PlotBounds() }
     val click by rememberUpdatedState(onClick)
     val tappable = onClick != null
+    // 第一批数据来了：刻度和曲线淡入，左边给刻度让出的宽度慢慢撑开
+    val presence = key(data) { rememberPresence(!data.isEmpty) }
+    val arrival = key(data) { rememberArrival(!data.isEmpty) }
     Box(
         modifier = modifier
             .clearAndSetSemantics {
@@ -171,7 +175,9 @@ fun ReadingChart(
                             scale.update(axis.lo, axis.hi)
                             plot.gutter = maxOf(plot.gutter, scale.width)
                         }
-                        val left = maxOf(plot.gutter, 20.dp.toPx()) + gap
+                        val narrow = 20.dp.toPx()
+                        val left = narrow + (maxOf(plot.gutter, narrow) - narrow) * arrival.value + gap
+                        val shown = presence.value
                         val right = size.width - endsWidth - endInset
                         plot.left = left
                         plot.right = right
@@ -181,11 +187,11 @@ fun ReadingChart(
 
                         val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
                         // 坐标：没有数据时也画，数据来了图不跳
-                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left, unit = held == null)) {
+                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left, unit = held == null, shown)) {
                             if (ready) {
                                 scale.forEach { v, zero, t ->
-                                    drawLine(if (zero) zeroLine else grid, Offset(left, y(v)), Offset(right, y(v)), hair)
-                                    drawText(t, topLeft = Offset(left - gap - t.size.width, y(v) - t.size.height / 2f))
+                                    drawLine(if (zero) zeroLine else grid, Offset(left, y(v)), Offset(right, y(v)), hair, alpha = shown)
+                                    drawText(t, topLeft = Offset(left - gap - t.size.width, y(v) - t.size.height / 2f), alpha = shown)
                                 }
                             }
                             val n = time.labels.lastIndex.coerceAtLeast(1)
@@ -208,7 +214,7 @@ fun ReadingChart(
                         val mapping = PlotMapping(latest - time.windowMillis, time.windowMillis, left, right - left, axis.lo, axis.hi, top, bottom)
                         for (line in lines.indices) {
                             if (line >= data.lineCount) continue
-                            series.draw(this, data, line, first, mapping, lines[line], left, right + 1f)
+                            series.draw(this, data, line, first, mapping, lines[line].faded(shown), left, right + 1f)
                         }
 
                         val at = held ?: (data.size - 1)
@@ -261,7 +267,7 @@ fun ReadingChart(
 }
 
 /** 坐标网格画成什么样由这几样决定（画布大小、字体变了会整个重新备料）。 */
-private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float, val unit: Boolean)
+private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float, val unit: Boolean, val shown: Float)
 
 private const val GRID_ALPHA = 0.1f
 private const val ZERO_ALPHA = 0.32f

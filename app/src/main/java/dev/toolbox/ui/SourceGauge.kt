@@ -1,6 +1,7 @@
 package dev.toolbox.ui
 
 import android.hardware.Sensor
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -41,6 +43,7 @@ import dev.toolbox.core.source.MOTION_PX_PER_DP
 import dev.toolbox.core.source.VISIBLE_STEP_PIXELS
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.drawCapsule
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -72,6 +75,9 @@ enum class SourceGauge {
     /** 其余的单个数（温度、湿度、铰链角度）：不动。 */
     VALUE,
     ;
+
+    /** 读数隔一阵才变一次的（计步、接近、电量、信号、卫星数）：变的时候图形要自己走过去。 */
+    val sparse: Boolean get() = this in setOf(PROXIMITY, STEPS, BATTERY, CELLULAR, WIFI, SATELLITES)
 
     companion object {
         fun of(id: DataSourceId): SourceGauge = when (id) {
@@ -125,28 +131,54 @@ enum class SourceGauge {
 }
 
 /**
- * 画一个小仪表。[values] 在绘制阶段读，读数来了只重画这一块；没有读数时（null）画静止的样子。装饰，读屏跳过。
+ * 画一个小仪表。[values] 在绘制阶段读，读数来了只重画这一块；没有读数时（null）画静止的样子，
+ * 第一个读数来了从静止的样子走过去，读数没了再走回来。装饰，读屏跳过。
  *
+ * @param present 有没有读数，在绘制以外读；默认看 [values]。
  * @param disc 圆底的颜色：列表里是分类色，彩色主区上是半透明的白。
  */
 @Composable
-fun LiveGauge(gauge: SourceGauge, values: () -> FloatArray?, disc: Color, modifier: Modifier = Modifier) {
+fun LiveGauge(
+    gauge: SourceGauge,
+    values: () -> FloatArray?,
+    disc: Color,
+    modifier: Modifier = Modifier,
+    present: () -> Boolean = { GaugeMath.drawable(values()) != null },
+) {
     val pen = GaugePen(ink = ToolboxTheme.colors.ink, light = ToolboxTheme.colors.card)
     val path = remember { Path() }
+    val last = remember(gauge) { LastReading() }
+    val currentPresent by rememberUpdatedState(present)
+    val here by rememberStructure(gauge) { currentPresent() }
+    val part = animateFloatAsState(if (here) 1f else 0f, ToolboxTheme.motion.arrive(), label = "gauge")
     LiveCanvas(modifier.size(42.dp).clearAndSetSemantics { }) {
         drawCircle(disc)
-        drawGauge(gauge, GaugeMath.drawable(values()), pen, path)
+        GaugeMath.drawable(values())?.let { last.values = it }
+        drawGauge(gauge, last.values.takeIf { part.value > 0f }, part.value, pen, path)
     }
+}
+
+/** 最近一次的读数：读数没了以后，图形从它走回静止的样子。只在绘制时用。 */
+private class LastReading {
+    var values: FloatArray? = null
 }
 
 private class GaugePen(val ink: Color, val light: Color)
 
-/** 画布按 48 × 48 的稿子画，圆心在正中。画法变了，[GaugeMath.motion] 要跟着改。 */
-private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePen, path: Path) {
+/**
+ * 画布按 48 × 48 的稿子画，圆心在正中。画法变了，[GaugeMath.motion] 要跟着改。
+ *
+ * @param part 从静止的样子往读数 [v] 走了几成，1 就是读数的样子。
+ */
+private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, part: Float, pen: GaugePen, path: Path) {
     val u = size.minDimension / 48f
     val ink = pen.ink
     val faint = ink.copy(alpha = 0.28f)
     fun at(x: Float, y: Float) = Offset(center.x + x * u, center.y + y * u)
+    /** 静止时是 [rest]，有读数时是 [live]，中间按 [part]。 */
+    fun from(rest: Float, live: (FloatArray) -> Float) = if (v == null) rest else rest + (live(v) - rest) * part
+    /** 同上，方向（度）走近的那一边。 */
+    fun turnFrom(rest: Float, live: (FloatArray) -> Float) = if (v == null) rest else GaugeMath.turn(rest, live(v), part)
     fun polar(degrees: Float, r: Float) = at(r * cos(degrees * RAD), r * sin(degrees * RAD))
     fun line(a: Offset, b: Offset, width: Float = 2.4f, color: Color = ink) = drawCapsule(color, a, b, width * u)
     fun ring(r: Float, width: Float, color: Color) = drawCircle(color, r * u, style = Stroke(width * u))
@@ -156,17 +188,18 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
     when (gauge) {
         SourceGauge.ACCELERATION -> {
             // 圆心挂着的小球，往重力的方向坠；平放时停在正中
-            val b = if (v == null || v.size < 3) Offset(6f, 12f) else GaugeMath.fall(v[0], v[1], reach = 13.4f)
+            val rest = Offset(6f, 12f)
+            val b = if (v == null || v.size < 3) rest else lerp(rest, GaugeMath.fall(v[0], v[1], reach = 13.4f), part)
             ring(9f, 1.6f, faint)
             line(center, at(b.x, b.y))
             drawCircle(ink, 5f * u, at(b.x, b.y))
         }
         SourceGauge.ROTATION -> {
             ring(14f, 3.4f, ink.copy(alpha = 0.22f))
-            arc(14f, -90f, GaugeMath.spin(v), 3.4f, ink)
+            arc(14f, -90f, from(GaugeMath.spin(null), GaugeMath::spin), 3.4f, ink)
             drawCircle(ink, 3.2f * u)
         }
-        SourceGauge.MAGNETIC -> rotate(if (v == null || v.size < 3) 32f else atan2(v[0], v[1]) / RAD) {
+        SourceGauge.MAGNETIC -> rotate(turnFrom(32f) { if (it.size < 3) 32f else atan2(it[0], it[1]) / RAD }) {
             fun half(tip: Float) = path.apply {
                 reset()
                 moveTo(center.x, center.y + tip * u)
@@ -179,24 +212,24 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         }
         SourceGauge.LIGHT -> {
             // 太阳：越亮，长起来的光芒越多
-            val lit = if (v == null) 5f else GaugeMath.lightRays(v[0])
+            val lit = from(5f) { GaugeMath.lightRays(it[0]) }
             drawCircle(ink, 6f * u)
             for (k in 0..7) line(polar(k * 45f, 10f), polar(k * 45f, 12f + 3.5f * (lit - k).coerceIn(0f, 1f)))
         }
         SourceGauge.COLOR_TEMPERATURE -> {
             // 温度计：色温越高，柱子越高
-            val level = GaugeMath.colorTemperature(v)
+            val level = from(GaugeMath.colorTemperature(null), GaugeMath::colorTemperature)
             drawRoundRect(ink, at(-4.5f, -15f), Size(9 * u, 24 * u), CornerRadius(4.5f * u), style = Stroke(2.2f * u))
             drawCircle(ink, 7f * u, at(0f, 8.5f))
             line(at(0f, 4f), at(0f, 1f - 11f * level), 3.4f)
         }
         SourceGauge.PRESSURE -> {
             arc(14f, 150f, 240f, 3f, faint)
-            line(center, polar(150f + 240f * (if (v == null) 0.6f else GaugeMath.fraction(v[0], 950f, 1050f)), 11.5f), 3f)
+            line(center, polar(150f + 240f * from(0.6f) { GaugeMath.fraction(it[0], 950f, 1050f) }, 11.5f), 3f)
             drawCircle(ink, 3.4f * u)
         }
         SourceGauge.SOUND -> {
-            val level = if (v == null) 0.8f else GaugeMath.fraction(v[0], -80f, -10f)
+            val level = from(0.8f) { GaugeMath.fraction(it[0], -80f, -10f) }
             SOUND_BARS.forEachIndexed { k, h ->
                 val x = (k - 2) * 6.4f
                 val half = 0.4f + h * 0.94f * level
@@ -206,25 +239,29 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         SourceGauge.SATELLITES -> {
             ring(14f, 1.6f, faint)
             ring(6.5f, 1.6f, faint)
-            val seen = if (v == null) 6f else v[0]
-            SATELLITES.forEachIndexed { k, (angle, r) -> drawCircle(if (k < seen) ink else faint, 2.7f * u, polar(angle, r)) }
+            // 静止时六颗都亮，来了读数以后没收到的那几颗暗下去
+            SATELLITES.forEachIndexed { k, (angle, r) ->
+                val lit = from(1f) { if (k < it[0]) 1f else 0f }
+                drawCircle(ink.copy(alpha = 0.28f + 0.72f * lit), 2.7f * u, polar(angle, r))
+            }
         }
         SourceGauge.CELLULAR -> {
-            val bars = if (v == null) 0f else GaugeMath.fraction(v[0], -120f, -80f) * 4f
+            val bars = from(0f) { GaugeMath.fraction(it[0], -120f, -80f) * 4f }
             for (k in 0..3) {
                 val x = -10.5f + k * 7
                 line(at(x, 10f), at(x, 4f - k * 5.2f), 4f, lit(ink, bars - k))
             }
         }
         SourceGauge.WIFI -> {
-            val arcs = if (v == null) 0f else GaugeMath.fraction(v[0], -90f, -50f) * 3f
+            val arcs = from(0f) { GaugeMath.fraction(it[0], -90f, -50f) * 3f }
             val base = at(0f, 10f)
             drawCircle(ink, 2.8f * u, base)
             for (k in 0..2) arc(8f + 6.5f * k, 225f, 90f, 3.2f, lit(ink, arcs - k), base)
         }
         SourceGauge.LINEAR -> {
-            val (dir, length) = GaugeMath.push(v)
-            rotate(dir) {
+            val (dir, long) = GaugeMath.push(null)
+            val length = from(long) { GaugeMath.push(it).second }
+            rotate(turnFrom(dir) { GaugeMath.push(it).first }) {
                 val tip = -10f + length
                 line(at(-11f, 0f), at(tip - 1f, 0f), 3f)
                 line(at(tip - 7f, -6f), at(tip, 0f), 3f)
@@ -233,39 +270,40 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
         }
         SourceGauge.GRAVITY -> {
             // 指向地面的箭头；平放时地面在屏幕背后，箭头缩短
-            val (angle, half) = GaugeMath.plumb(v)
-            rotate(angle) {
+            val (angle, long) = GaugeMath.plumb(null)
+            val half = from(long) { GaugeMath.plumb(it).second }
+            rotate(turnFrom(angle) { GaugeMath.plumb(it).first }) {
                 line(at(0f, -half), at(0f, half - 1f), 3f)
                 line(at(-6f, half - 7f), at(0f, half), 3f)
                 line(at(6f, half - 7f), at(0f, half), 3f)
             }
         }
-        SourceGauge.ORIENTATION -> rotate(if (v == null) 24f else GaugeMath.yaw(v)) {
+        SourceGauge.ORIENTATION -> rotate(turnFrom(24f, GaugeMath::yaw)) {
             drawRoundRect(ink, at(-7f, -12f), Size(14 * u, 24 * u), CornerRadius(3.5f * u), style = Stroke(2.4f * u, join = StrokeJoin.Round))
             line(at(-2f, -8f), at(2f, -8f), 2f)
         }
         SourceGauge.PROXIMITY -> {
             // 左边是手机，右边是挡在前面的东西
-            val x = if (v == null) 10f else -3f + 13f * GaugeMath.fraction(v[0], 0f, 5f)
+            val x = from(10f) { -3f + 13f * GaugeMath.fraction(it[0], 0f, 5f) }
             line(at(-10f, -10f), at(-10f, 10f), 4f)
             line(at(x, -6f), at(x, 6f), 4f)
             for (k in 0..2) if (-4f + k * 4 < x - 3f) drawCircle(ink.copy(alpha = 0.4f), 1.6f * u, at(-4f + k * 4, 0f))
         }
         SourceGauge.LASER -> {
             // 左边发出一束光，打在右边的面上；越远光束越长
-            val x = -2f + 14f * GaugeMath.laser(v)
+            val x = -2f + 14f * from(GaugeMath.laser(null), GaugeMath::laser)
             drawCircle(ink, 4.4f * u, at(-10f, 0f))
             line(at(-10f, 0f), at(x, 0f), 2f)
             line(at(x, -8f), at(x, 8f), 4f)
         }
         SourceGauge.STEPS -> {
             // 每走一步换一只脚在前
-            val lead = GaugeMath.stride(v)
+            val lead = from(GaugeMath.stride(null), GaugeMath::stride)
             drawOval(ink, at(-10f, -3f - 9f * lead), Size(8 * u, 13 * u))
             drawOval(ink, at(2f, -12f + 9f * lead), Size(8 * u, 13 * u))
         }
         SourceGauge.BATTERY -> {
-            val level = if (v == null) 0f else GaugeMath.fraction(v[0], 0f, 100f)
+            val level = from(0f) { GaugeMath.fraction(it[0], 0f, 100f) }
             drawRoundRect(ink, at(-8f, -10f), Size(16 * u, 23 * u), CornerRadius(4f * u), style = Stroke(2.4f * u))
             line(at(-3f, -14f), at(3f, -14f), 3f)
             val h = 16f * level
@@ -309,6 +347,9 @@ internal object GaugeMath {
     fun drawable(v: FloatArray?): FloatArray? = v?.takeIf { it.isNotEmpty() && it.all { x -> x.isFinite() } }
 
     fun fraction(v: Float, lo: Float, hi: Float): Float = ((v - lo) / (hi - lo)).coerceIn(0f, 1f)
+
+    /** 从 [from] 转到 [to]（度），走近的那一边，转了 [part] 成时在哪。 */
+    fun turn(from: Float, to: Float, part: Float): Float = from + ((to - from + 180f).mod(360f) - 180f) * part
 
     /**
      * 重力往屏幕的哪边拉（稿子的单位，x 往右、y 往下），竖着拿手机时是正下方 [reach] 远。
@@ -467,6 +508,12 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
 
     /** 有读数的格子多了、少了就加一：没有读数的格子靠它知道读数来了。 */
     private var members by mutableIntStateOf(0)
+
+    /** [key] 有没有读数。不算画过，不影响认哪些格子在屏幕外。 */
+    fun has(key: K): Boolean {
+        members
+        return key in spots
+    }
 
     /** 走完最近这一步，剩下的路里最长的一条还有几个像素。 */
     private var farthest = 0f

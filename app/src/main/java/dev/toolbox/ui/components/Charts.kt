@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -52,6 +52,9 @@ data class ChartLine(
     val width: Dp = 2.dp,
     val dotted: Boolean = false,
 )
+
+/** 同一种线，淡到 [alpha]：曲线刚有数据时淡入用。 */
+internal fun ChartLine.faded(alpha: Float): ChartLine = if (alpha >= 1f) this else copy(color = color.copy(alpha = color.alpha * alpha))
 
 /** 原型里用到的几种线。 */
 object ChartLines {
@@ -90,7 +93,7 @@ object ChartLines {
  * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
  * - [fill] 不为 null 时把第一条线下面填到底边，断开的地方不填；用在铺满整宽、贴着面板底边的曲线上。
- * - 缓冲为空时空着，不写提示。
+ * - 缓冲为空时空着，不写提示；第一批数据来了整张图淡入，曲线本身照原样画。
  * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块（[liveDrawWithCache]），线用 [LineMesh] 画。
  *   刻度数字只在纵轴范围变了时重新格式化、重新量。
  *
@@ -118,6 +121,7 @@ fun TimeSeriesChart(
     // 自适应纵轴上一帧画到哪（见 settleAutoRange）。换了缓冲、范围规则或参考线就从头来
     val axis = remember(data, range, referenceLines) { AxisState() }
     val smoothAxis = !ToolboxTheme.motion.reduced
+    val presence = key(data) { rememberPresence(!data.isEmpty) }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -146,6 +150,7 @@ fun TimeSeriesChart(
                         if (!axis.update(data, first, lines.size, range, referenceLines, latest, smoothAxis)) return@onDrawBehind
                         val lo = axis.lo
                         val hi = axis.hi
+                        val shown = presence.value
 
                         var left = 0f
                         if (labels != null) {
@@ -165,19 +170,19 @@ fun TimeSeriesChart(
                         )
 
                         if (labels != null || referenceLines.isNotEmpty()) {
-                            still.draw(this, lo to hi) {
-                                labels?.draw(this, left - labelGap)
+                            still.draw(this, Triple(lo, hi, shown)) {
+                                labels?.draw(this, left - labelGap, shown)
                                 referenceLines.forEach { r ->
                                     if (r.isFinite() && r in lo..hi) {
-                                        drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = referenceWidth)
+                                        drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = referenceWidth, alpha = shown)
                                     }
                                 }
                             }
                         }
                         for (line in order) {
                             if (line >= data.lineCount) continue
-                            if (fill != null && line == 0) series.fill(this, data, line, first, plot, fill, size.height)
-                            series.draw(this, data, line, first, plot, lines[line], -bleed, size.width + bleed)
+                            if (fill != null && line == 0) series.fill(this, data, line, first, plot, fill.copy(alpha = fill.alpha * shown), size.height)
+                            series.draw(this, data, line, first, plot, lines[line].faded(shown), -bleed, size.width + bleed)
                         }
                     }
                 },
@@ -258,14 +263,14 @@ private class YAxisLabels(
     }
 
     /** 右对齐到 [right]，上、中、下三个分别贴顶、居中、贴底。 */
-    fun draw(scope: DrawScope, right: Float) = with(scope) {
+    fun draw(scope: DrawScope, right: Float, alpha: Float) = with(scope) {
         layouts.forEachIndexed { i, layout ->
             val yCenter = when (i) {
                 0 -> layout.size.height / 2f
                 1 -> size.height / 2f
                 else -> size.height - layout.size.height / 2f
             }
-            drawText(layout, topLeft = Offset(right - layout.size.width, yCenter - layout.size.height / 2f))
+            drawText(layout, topLeft = Offset(right - layout.size.width, yCenter - layout.size.height / 2f), alpha = alpha)
         }
     }
 }

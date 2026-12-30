@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -342,18 +343,20 @@ private fun SpectrumBars(state: State<VibrationUiState>, modifier: Modifier) {
     val top by rememberStructure(state) { VibrationMath.formatWholeHz(state.value.nyquistHz) }
     val description = stringResource(R.string.vibration_spectrum_description, top)
     val gliding = rememberGlidingBars(bars, GlidePace.EVEN, { state.value.spectrum }) { data, i -> data.bars.getOrElse(i) { 0f } }
+    // 哪根是主频：换到另一根时颜色也走过去
+    val marks = rememberGlidingBars(bars, GlidePace.EVEN, { state.value.spectrum }) { data, i -> if (i == data.peakBar) 1f else 0f }
     val brush = remember { BarBrush() }
     LiveCanvas(modifier.semantics { contentDescription = description }) {
-        val peak = state.value.spectrum?.peakBar ?: -1
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (bars - 1)) / bars
         val minH = 4.dp.toPx()
         brush.corners(top = 3.dp.toPx(), bottom = 2.dp.toPx())
         val heights = gliding.read()
+        val marked = marks.read()
         for (i in 0 until bars) {
             val h = (heights[i] * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
-            brush.draw(this, x, size.height - h, x + w, size.height, if (i == peak) colors.card else colors.ink)
+            brush.draw(this, x, size.height - h, x + w, size.height, lerp(colors.ink, colors.card, marked[i]))
         }
     }
 }

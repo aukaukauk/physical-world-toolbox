@@ -87,8 +87,10 @@ import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.faded
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.resolveRange
 import dev.toolbox.ui.components.settleAutoRange
@@ -379,12 +381,14 @@ private fun TrendChart(trend: State<TrendSnapshot>, description: String) {
     val line = ChartLines.primary
     val smoothAxis = !ToolboxTheme.motion.reduced
     val curve = remember { TrendCurve() }
+    val here by rememberStructure(trend) { !trend.value.isEmpty }
+    val presence = rememberPresence(here)
     Spacer(
         Modifier
             .fillMaxWidth()
             .height(72.dp)
             .clearAndSetSemantics { contentDescription = description }
-            .liveDraw { curve.draw(this, trend.value, line, smoothAxis) },
+            .liveDraw { curve.draw(this, trend.value, line.faded(presence.value), smoothAxis) },
     )
 }
 

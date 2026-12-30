@@ -10,6 +10,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -307,8 +310,11 @@ private fun ProbeCards(state: ReaderProbeUiState) {
     // 还在听、帧还不够算时先空着，不闪一下「—」。占位的空格和等会儿出现的字一样高（汉字用全角空格），卡片不会跳
     val counting = state.listening && !summary.quiet
     val missing = stringResource(R.string.value_missing)
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
-        RowsCard {
+    // 收起的过程中画最后一次的
+    val kinds = rememberLastNonNull(summary.kinds.takeIf { it.isNotEmpty() }).orEmpty()
+    val resize = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold))
+    Column {
+        RowsCard(resize) {
             ValueRow(stringResource(R.string.readerprobe_guess), summary.guess?.let { stringResource(guessName(it)) } ?: if (counting) "\u3000" else missing)
             ValueRow(
                 stringResource(R.string.readerprobe_period),
@@ -317,9 +323,9 @@ private fun ProbeCards(state: ReaderProbeUiState) {
             // 有的芯片不报场强，那就没有这一行
             summary.gain?.let { ValueRow(stringResource(R.string.readerprobe_gain), it.toString()) }
         }
-        if (summary.kinds.isNotEmpty()) {
-            RowsCard(description = stringResource(R.string.readerprobe_frames_description)) {
-                summary.kinds.forEach { FrameKindRow(it) }
+        ExpandingBelow(summary.kinds.isNotEmpty(), gap = ToolboxDimens.SectionGapCompact) {
+            RowsCard(resize, description = stringResource(R.string.readerprobe_frames_description)) {
+                kinds.forEach { FrameKindRow(it) }
             }
         }
     }

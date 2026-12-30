@@ -50,6 +50,7 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeyValue
@@ -70,6 +71,7 @@ import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.components.whiteTile
@@ -279,8 +281,10 @@ private fun LevelTile(state: State<BatteryUiState>) {
                 unitStyle = typography.cardTitle,
                 modifier = Modifier.padding(end = 12.dp),
             )
-            Text(outlook, style = typography.label, color = colors.inkSecondary)
+            FadingText(outlook.ifEmpty { null }, typography.label, color = colors.inkSecondary)
         }
+        // 第一次读到电量时从头填到位
+        val arrival = rememberArrival(level != null)
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -291,7 +295,7 @@ private fun LevelTile(state: State<BatteryUiState>) {
             // 电量很低时也留一个圆头的宽度
             val percent = level ?: 0
             if (percent > 0) {
-                val width = (size.width * percent / 100f).coerceIn(size.height, size.width)
+                val width = (size.width * percent / 100f * arrival.value).coerceIn(size.height, size.width)
                 drawRoundRect(category, size = Size(width, size.height), cornerRadius = corner)
             }
         }

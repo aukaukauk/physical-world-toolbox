@@ -1,5 +1,7 @@
 package dev.toolbox.feature.datasource
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -8,9 +10,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -336,7 +340,8 @@ private fun SensorHead(
             main?.let { DetailFormat.value(it, layout.number) } ?: missing
         },
         unit = layout.unit?.let { stringResource(it) },
-        gaugeValues = { state.value.panelValues?.toFloatArray() },
+        // 色温太暗、激光不可信时没有主读数，小仪表也当没有
+        gaugeValues = { state.value.panelValues?.takeIf { panelValue(layout, it) != null }?.toFloatArray() },
     )
 }
 
@@ -372,7 +377,8 @@ private fun SensorFacts(layout: SensorLayout, fields: State<List<InfoField>>, st
         val number = extraNumber(layout, extra)
         name to if (number == null) missing else if (unit == null) number else quantityText(number, unit)
     }
-    FactCard(facts + extras)
+    // 这几项要有了读数才知道有几个
+    FactCard(facts + extras, Modifier.animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold)))
 }
 
 /** 说明卡：参照、厂商私有和不认识的类型的说法，再加资料卡里没有的硬件信息 [rest]。 */

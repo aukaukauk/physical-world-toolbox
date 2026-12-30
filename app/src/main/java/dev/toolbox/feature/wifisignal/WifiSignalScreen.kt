@@ -204,14 +204,11 @@ private fun ListContent(
         label = "wifi-channel",
     ) { ready ->
         if (ready) {
-            // 第一次收到当前连接时频段才定下来，直接到位，不滑过去
-            key(state.reading != null) {
-                SegmentedToggle(
-                    labels = state.bands.map { stringResource(bandLabel(it.band)) },
-                    selectedIndex = state.bands.indexOfFirst { it.band == state.band }.coerceAtLeast(0),
-                    onSelect = { onSelectBand(state.bands[it].band) },
-                )
-            }
+            SegmentedToggle(
+                labels = state.bands.map { stringResource(bandLabel(it.band)) },
+                selectedIndex = state.bands.indexOfFirst { it.band == state.band }.coerceAtLeast(0),
+                onSelect = { onSelectBand(state.bands[it].band) },
+            )
         } else {
             PermissionPrompt(
                 state = permission,

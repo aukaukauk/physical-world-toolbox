@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
 import kotlin.math.abs
@@ -69,20 +70,23 @@ internal class FusionGeometry(private val width: Float, private val dp: Float) {
     }
 }
 
-/** 两边的 14 个源：名字和噪声格。[system] 是系统随机数有多浓，0..1。 */
-internal fun DrawScope.drawLanes(geometry: FusionGeometry, palette: FusionPalette, system: Float, flow: NoiseFlow, lanes: List<LaneLook>) {
+/** 两边的 14 个源：名字和噪声格。[system] 是系统随机数有多浓，[awake] 是第几个源亮了几成，都是 0..1。 */
+internal fun DrawScope.drawLanes(
+    geometry: FusionGeometry,
+    palette: FusionPalette,
+    system: Float,
+    flow: NoiseFlow,
+    lanes: List<LaneLook>,
+    awake: (Int) -> Float,
+) {
     flow.frame
-    lanes.forEachIndexed { i, look -> drawLane(geometry, palette, flow, i, look, if (i == NoiseFlow.SYSTEM) 0.45f + 0.55f * system else 1f) }
+    lanes.forEachIndexed { i, look -> drawLane(geometry, palette, flow, i, look, awake(i), if (i == NoiseFlow.SYSTEM) 0.45f + 0.55f * system else 1f) }
 }
 
-private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: NoiseFlow, lane: Int, look: LaneLook, level: Float) {
+private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: NoiseFlow, lane: Int, look: LaneLook, awake: Float, level: Float) {
     val x = g.laneX(lane)
     val y = g.laneY(lane)
-    val alpha = when {
-        !look.active -> 0.32f
-        look.strong -> 1f
-        else -> 0.72f
-    }
+    val alpha = lerp(0.32f, if (look.strong) 1f else 0.72f, awake)
     val label = look.label.size
     drawText(look.label, palette.deep, Offset(x - label.width / 2f, y - 6.dp.toPx() - label.height / 2f), alpha)
     val size = 8.dp.toPx()
@@ -100,11 +104,12 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
             val at = Offset(left, top)
             val bit = flow.cell(lane, k)
             val color = if (bit == true && lane != NoiseFlow.SYSTEM) palette.bit else Color.White
-            val strength = when {
-                !look.active || bit == null && lane != NoiseFlow.SYSTEM -> 0.28f
+            val lit = when {
+                bit == null && lane != NoiseFlow.SYSTEM -> 0.28f
                 bit == true || lane == NoiseFlow.SYSTEM -> 1f
                 else -> 0.75f
             }
+            val strength = lerp(0.28f, lit, awake)
             drawRoundRect(color, at, Size(size, size), corner, alpha = strength * level * if (look.strong) 1f else 0.55f)
         }
     }

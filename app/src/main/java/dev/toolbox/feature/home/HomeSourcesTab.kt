@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -34,10 +35,11 @@ import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.GaugeGlide
 import dev.toolbox.ui.LiveGauge
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.rememberPacedText
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -147,7 +149,13 @@ private fun SourceCell(
         horizontalArrangement = Arrangement.spacedBy(11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LiveGauge(row.gauge, { glide.at(row.key) }, disc = row.category.color.container, modifier = Modifier.size(42.dp))
+        LiveGauge(
+            row.gauge,
+            { glide.at(row.key)?.takeIf { row.main(it) != null } },
+            disc = row.category.color.container,
+            modifier = Modifier.size(42.dp),
+            present = { glide.has(row.key) && live().sources[row.key]?.let(row::main) != null },
+        )
         Column(Modifier.weight(1f)) {
             Text(title, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             CellReading(row, live)
@@ -162,8 +170,8 @@ private fun CellReading(row: HomeSourceRow, live: () -> HomeLive) {
     // 「°」紧贴数字、和数字一样大；别的单位小一号，隔开一点
     val hugs = unit != null && DetailFormat.unitHugsNumber(unit)
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        NumericText(
-            rememberPacedText { row.text(live().sources[row.key])?.let { if (hugs) it + unit else it } ?: missing },
+        FadingNumber(
+            { row.text(live().sources[row.key])?.let { if (hugs) it + unit else it } ?: missing },
             Modifier
                 .alignByBaseline()
                 .weight(1f, fill = false),
@@ -173,10 +181,13 @@ private fun CellReading(row: HomeSourceRow, live: () -> HomeLive) {
         if (unit != null && !hugs) {
             // 没有读数时不写单位
             val present by rememberStructure(row, live) { live().sources[row.key]?.let(row::main) != null }
+            val shown = rememberPresence(present)
             if (present) {
                 Text(
                     unit,
-                    Modifier.alignByBaseline(),
+                    Modifier
+                        .alignByBaseline()
+                        .graphicsLayer { alpha = shown.value },
                     style = ToolboxTheme.typography.label,
                     color = ToolboxTheme.colors.inkSecondary,
                     maxLines = 1,

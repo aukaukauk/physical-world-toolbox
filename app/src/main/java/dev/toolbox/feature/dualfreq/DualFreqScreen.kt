@@ -458,6 +458,8 @@ private fun SignalPicture(row: TecRow?) {
     val highText = row?.highBand ?: stringResource(R.string.dualfreq_band_high)
     val low = remember(measurer, style, lowText) { measurer.measure(lowText, style) }
     val high = remember(measurer, style, highText) { measurer.measure(highText, style) }
+    val lowLabel = rememberValueSwap(lowText, low)
+    val highLabel = rememberValueSwap(highText, high)
     val path = remember { Path() }
     LiveCanvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
         val radius = 420.dp.toPx()
@@ -490,8 +492,8 @@ private fun SignalPicture(row: TecRow?) {
         drawCircle(colors.inkFill, radius, earth)
         drawPositionMark(colors, phone)
         drawSpacecraft(colors, satellite, tilt = (90f - elevation.value) * SPACECRAFT_TILT)
-        drawCentered(high, middle + normal * 36.dp.toPx())
-        drawCentered(low, middle - normal * 24.dp.toPx())
+        drawCentered(highLabel.shown, middle + normal * 36.dp.toPx(), highLabel.alpha())
+        drawCentered(lowLabel.shown, middle - normal * 24.dp.toPx(), lowLabel.alpha())
     }
 }
 
@@ -588,8 +590,8 @@ private fun stepNameOf(step: ShiftStep): Int = when (step) {
     ShiftStep.STILL_BEFORE, ShiftStep.IDLE, ShiftStep.RESULT, ShiftStep.FAILED -> R.string.dualfreq_step_name_still
 }
 
-private fun DrawScope.drawCentered(text: TextLayoutResult, at: Offset) =
-    drawText(text, topLeft = Offset(at.x - text.size.width / 2f, at.y - text.size.height / 2f))
+private fun DrawScope.drawCentered(text: TextLayoutResult, at: Offset, alpha: Float = 1f) =
+    drawText(text, topLeft = Offset(at.x - text.size.width / 2f, at.y - text.size.height / 2f), alpha = alpha)
 
 private val PICTURE_HEIGHT = 196.dp
 

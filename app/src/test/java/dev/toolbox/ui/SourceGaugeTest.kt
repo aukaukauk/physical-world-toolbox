@@ -61,6 +61,14 @@ class SourceGaugeTest {
     }
 
     @Test
+    fun `the first reading turns the needle the short way round`() {
+        assertEquals(32f, GaugeMath.turn(32f, -170f, 0f), 0f)
+        assertEquals(190f, GaugeMath.turn(32f, -170f, 1f), 1e-3f)
+        assertEquals(111f, GaugeMath.turn(32f, -170f, 0.5f), 1e-3f)
+        assertEquals(-10f, GaugeMath.turn(10f, 330f, 0.5f), 1e-3f)
+    }
+
+    @Test
     fun `gauges glide to the reading and then rest`() {
         val glide = GaugeGlide<String>()
         assertNull(glide.at("a"))

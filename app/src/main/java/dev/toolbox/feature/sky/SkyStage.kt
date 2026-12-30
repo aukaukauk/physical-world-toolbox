@@ -79,6 +79,7 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
     val painter = rememberGlobePainter(category.container)
     // 弱的先画，强的压在上面
     val sorted = rememberStructure(state) { state.value.satellites.filter { it.hasPosition }.sortedBy { it.cn0DbHz } }
+    val fades = rememberSatelliteFades(sorted)
     val markerPath = remember { Path() }
     val vector = remember { FloatArray(3) }
     // 地球的下半截、快落到地平线的卫星会画到图外面去：先画成方的，再用页面的底色把四个角盖圆
@@ -128,7 +129,7 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
                     }
                 }
 
-                val satellites = sorted.value
+                val satellites = fades.shown
                 val place = if (p > 0f) globe.place else null
                 val mark = if (p > 0f) globe.mark.value.coerceIn(0f, 1f) else 0f
                 val me = place?.let { view.project(it.latitude, it.longitude) }?.let { (x, y) -> Offset(o.x + x * r, o.y + y * r) }
@@ -154,7 +155,7 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
                     for (sat in satellites) {
                         if (!sat.usedInFix) continue
                         val (at, seen) = placed(sat.azimuthDegrees, sat.elevationDegrees)
-                        val alpha = 0.75f * p * mark * seen * shares[sat.constellation.ordinal].value
+                        val alpha = 0.75f * p * mark * seen * fades.alpha(sat) * shares[sat.constellation.ordinal].value
                         if (alpha > 0f) drawCapsule(colors.card.copy(alpha = alpha), me, at, 1.5.dp.toPx())
                     }
                 }
@@ -164,7 +165,7 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
                         val share = shares[sat.constellation.ordinal].value
                         if ((share >= 0.5f) != (front == 1)) continue
                         val (at, seen) = placed(sat.azimuthDegrees, sat.elevationDegrees)
-                        val visible = known * seen
+                        val visible = known * seen * fades.alpha(sat)
                         if (visible <= 0f) continue
                         val diameter = SkyMath.markerDiameterDp(sat.cn0DbHz).dp.toPx() * scale
                         // 周围留一圈底色，叠在一起也分得开
