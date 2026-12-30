@@ -44,9 +44,6 @@ sealed interface ViewfinderOverlay {
     /** 什么都不叠。 */
     data object None : ViewfinderOverlay
 
-    /** 中心十字：两条 24 dp 的白线，对准用。 */
-    data object Crosshair : ViewfinderOverlay
-
     /**
      * 取样圈（取色）：中心 56 dp 的圆，4 dp 白边，里面填当前取到的颜色。
      * [color] 在绘制阶段读，取色每秒变好几次也只重绘这一层。
@@ -60,7 +57,7 @@ sealed interface ViewfinderOverlay {
  *
  * - [content] 放真正的相机预览（`core/camera` 的 CameraPreview），铺满整个框。画面出来之前（页面打开的转场里、
  *   相机打开中）CameraPreview 自己盖着 [CameraViewfinderPlaceholder]，看起来是同一个取景框，不会闪。
- * - [overlay] 画在预览上面：十字或取样圈。
+ * - [overlay] 画在预览上面：取样圈。要等画面出来才显示的（[Crosshair]）放在 CameraPreview 的 marks 里。
  * - [label] 左上角的小字，只写需要说明的状态（例如「已锁定」「预览已关闭」）；平常不写，画面本身就说明了。11 / 700，onViewfinder 色（4.6:1）。
  * - [outside] 取景框外面的颜色，一般就是主读数区的底色，外面是一整块纯色时都要给：相机画面每秒换几十次，按平滑圆角裁
  *   每次都要在 CPU 上重画一张蒙版；给了就改成画完用这个颜色把四个角盖圆（[SmoothCornerCovers]），看起来一样。不给时照旧裁。
@@ -102,12 +99,6 @@ fun CameraViewfinder(
         content()
         when (overlay) {
             ViewfinderOverlay.None -> Unit
-            ViewfinderOverlay.Crosshair -> Canvas(Modifier.matchParentSize()) {
-                val half = 12.dp.toPx()
-                val w = 2.dp.toPx()
-                drawLine(colors.onInk, Offset(center.x - half, center.y), Offset(center.x + half, center.y), w, StrokeCap.Round)
-                drawLine(colors.onInk, Offset(center.x, center.y - half), Offset(center.x, center.y + half), w, StrokeCap.Round)
-            }
             is ViewfinderOverlay.SampleRing -> LiveCanvas(Modifier.matchParentSize()) {
                 val r = 28.dp.toPx()
                 val border = 4.dp.toPx()
@@ -125,6 +116,18 @@ fun CameraViewfinder(
                     .padding(start = 14.dp, top = 12.dp),
             )
         }
+    }
+}
+
+/** 中心十字：两条 24 dp 的白线，对准用。 */
+@Composable
+fun Crosshair(modifier: Modifier = Modifier) {
+    val color = ToolboxTheme.colors.onInk
+    Canvas(modifier) {
+        val half = 12.dp.toPx()
+        val w = 2.dp.toPx()
+        drawLine(color, Offset(center.x - half, center.y), Offset(center.x + half, center.y), w, StrokeCap.Round)
+        drawLine(color, Offset(center.x, center.y - half), Offset(center.x, center.y + half), w, StrokeCap.Round)
     }
 }
 
@@ -207,7 +210,7 @@ private fun CameraViewfinderPreview() {
             }
             InstrumentPanel(light.container) {
                 StatusChip("检测到闪烁")
-                CameraViewfinder(height = 200.dp, label = "已锁定", overlay = ViewfinderOverlay.Crosshair)
+                CameraViewfinder(height = 200.dp, label = "已锁定") { Crosshair(Modifier.matchParentSize()) }
             }
             InstrumentPanel(light.container) {
                 CameraViewfinder(height = 200.dp) {

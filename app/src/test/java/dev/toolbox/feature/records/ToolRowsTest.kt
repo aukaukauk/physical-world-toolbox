@@ -76,9 +76,11 @@ class ToolRowsTest {
                 MotionSample(reading(at, 0f, 0f, (PI / 2).toFloat()), fromGyroscope = true),
             )
         }
-        val angles = rows(ToolRows.gyroAngle(turning.asFlow())).map { it[0] }
-        assertEquals(0.0, angles.first(), 1e-6)
-        assertEquals(90.0, angles.last(), 1.0)
+        val angles = rows(ToolRows.gyroAngle(turning.asFlow()))
+        assertEquals(0.0, angles.first()[2], 1e-6)
+        assertEquals(0.0, angles.last()[0], 1.0)
+        assertEquals(0.0, angles.last()[1], 1.0)
+        assertEquals(90.0, angles.last()[2], 1.0)
     }
 
     @Test fun stepsAreCountedFromTheStart() = runBlocking {

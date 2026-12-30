@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,9 +118,11 @@ fun rememberCameraSession(
  * - 页面开始离开时占位淡回来盖住画面，收起转场里看到的是安静的占位；退后台再回来、切换镜头时也是一样。
  *   占位盖满以后预览控件设为不可见：TextureView 不可见时不再接收新画面、不再参与合成，
  *   收起转场里缩放、裁切的页面不用每帧重新合成相机画面。离开被打断时立即恢复可见，画面出来后占位照常淡出。
+ *
+ * @param marks 叠在画面上的标记（瞄准用的十字）。占位完全淡出以后才淡入，不和占位的相机图形叠在一起。
  */
 @Composable
-fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
+fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier, marks: @Composable BoxScope.() -> Unit = {}) {
     val settled by rememberPageSettled()
     val leaving = rememberPageLeaving()
     val reduced = ToolboxTheme.motion.reduced
@@ -159,14 +162,20 @@ fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
             )
         }
         val cover = remember { Animatable(1f) }
+        val marked = remember { Animatable(0f) }
         LaunchedEffect(cover, reduced) {
             snapshotFlow { streaming.value to leaving.value }.collectLatest { (live, away) ->
                 if (!away) hidden.value = false
-                cover.animateTo(if (live && !away) 0f else 1f, PageMotion.contentFade(reduced))
+                val open = live && !away
+                // 占位淡回来时标记先撤掉
+                if (!open) marked.snapTo(0f)
+                cover.animateTo(if (open) 0f else 1f, PageMotion.contentFade(reduced))
+                if (open) marked.animateTo(1f, PageMotion.contentFade(reduced))
                 // 走到这里说明占位已经盖满、这期间离开没被打断（被打断时上面的动画会被取消）
                 if (away) hidden.value = true
             }
         }
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = marked.value }, content = marks)
         CameraViewfinderPlaceholder(Modifier.matchParentSize().graphicsLayer { alpha = cover.value })
     }
 }

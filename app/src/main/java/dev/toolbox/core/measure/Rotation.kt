@@ -57,15 +57,23 @@ class Rotation(val w: Double, val x: Double, val y: Double, val z: Double) {
         }
 
         /**
-         * 从 [from] 到 [to] 在水平面里转了多少度（−180 到 180，从上往下看逆时针为正）。
-         * 只算绕竖直轴的那部分：中途拿起来、歪一下再放平，都不影响。
+         * 从 [from] 到 [to] 绕机身的 [axis] 转了多少度（−180 到 180，轴朝着自己看时逆时针为正）。轴的位置按 [from] 那一刻算。
+         * 只算绕这根轴的那部分：中途拿起来、往别处歪一下再放回来，都不影响。
          */
-        fun turnDegrees(from: Rotation, to: Rotation): Float {
-            val r = to * from.inverse()
-            val half = if (r.w < 0) atan2(-r.z, -r.w) else atan2(r.z, r.w)
+        fun turnDegrees(from: Rotation, to: Rotation, axis: TurnAxis): Float {
+            val r = from.inverse() * to
+            val along = Vector(r.x, r.y, r.z).dot(axis.direction)
+            val half = if (r.w < 0) atan2(-along, -r.w) else atan2(along, r.w)
             return Math.toDegrees(2 * half).toFloat()
         }
     }
+}
+
+/** 机身的三根轴，竖着拿手机时：[X] 朝右，[Y] 朝上，[Z] 从屏幕朝外。 */
+enum class TurnAxis(val direction: Vector) {
+    X(Vector(1.0, 0.0, 0.0)),
+    Y(Vector(0.0, 1.0, 0.0)),
+    Z(Vector(0.0, 0.0, 1.0)),
 }
 
 /** 三个分量的向量（双精度，算姿态用）。 */

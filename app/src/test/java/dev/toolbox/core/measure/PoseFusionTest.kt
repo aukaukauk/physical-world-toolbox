@@ -106,20 +106,34 @@ class PoseFusionTest {
     private fun Pose.isBefore(nanos: Long) = isSettled(nanos + 30_000_000L)
 
     @Test
-    fun `only the turn in the horizontal plane counts`() {
+    fun `only the turn about the chosen axis counts`() {
         val phone = Phone()
         phone.move(1.0)
         val from = phone.pose.rotation
         phone.move(1.0) { deg(z = 90.0) }
         // 拿起来歪 50°、再放平
         phone.move(0.5) { deg(x = 100.0) }
-        assertEquals(90f, Rotation.turnDegrees(from, phone.pose.rotation), 3f)
+        assertEquals(90f, Rotation.turnDegrees(from, phone.pose.rotation, TurnAxis.Z), 3f)
         phone.move(0.5) { deg(x = -100.0) }
         phone.move(1.0)
-        assertEquals(90f, Rotation.turnDegrees(from, phone.pose.rotation), 0.5f)
+        assertEquals(90f, Rotation.turnDegrees(from, phone.pose.rotation, TurnAxis.Z), 0.5f)
         phone.move(2.0) { deg(z = -90.0) }
         phone.move(1.0)
-        assertEquals(-90f, Rotation.turnDegrees(from, phone.pose.rotation), 0.5f)
+        assertEquals(-90f, Rotation.turnDegrees(from, phone.pose.rotation, TurnAxis.Z), 0.5f)
+    }
+
+    @Test
+    fun `an upright phone can turn about each of its own axes`() {
+        for (axis in TurnAxis.entries) {
+            val phone = Phone(truth = Rotation.ofVector(deg(x = 90.0)))
+            phone.move(1.0)
+            val from = phone.pose.rotation
+            phone.move(1.0) { deg(axis.direction.x * 60, axis.direction.y * 60, axis.direction.z * 60) }
+            phone.move(1.0)
+            for (other in TurnAxis.entries) {
+                assertEquals("$axis $other", if (other == axis) 60f else 0f, Rotation.turnDegrees(from, phone.pose.rotation, other), 0.6f)
+            }
+        }
     }
 
     @Test
@@ -128,7 +142,7 @@ class PoseFusionTest {
         phone.move(1.5)
         val from = phone.pose.rotation
         phone.move(20.0)
-        assertEquals(0f, Rotation.turnDegrees(from, phone.pose.rotation), 0.1f)
+        assertEquals(0f, Rotation.turnDegrees(from, phone.pose.rotation, TurnAxis.Z), 0.1f)
     }
 
     @Test
@@ -137,7 +151,7 @@ class PoseFusionTest {
         phone.move(1.0)
         val from = phone.pose.rotation
         phone.move(10.0) { deg(z = 0.5) }
-        assertEquals(5f, Rotation.turnDegrees(from, phone.pose.rotation), 0.2f)
+        assertEquals(5f, Rotation.turnDegrees(from, phone.pose.rotation, TurnAxis.Z), 0.2f)
     }
 
     @Test
@@ -152,7 +166,7 @@ class PoseFusionTest {
         phone.nanos += 2_000_000_000L
         phone.move(0.5)
         assertEquals(before.generation + 1, phone.pose.generation)
-        assertEquals(0f, Rotation.turnDegrees(Rotation.IDENTITY, phone.pose.rotation), 0.5f)
+        assertEquals(0f, Rotation.turnDegrees(Rotation.IDENTITY, phone.pose.rotation, TurnAxis.Z), 0.5f)
     }
 
     @Test

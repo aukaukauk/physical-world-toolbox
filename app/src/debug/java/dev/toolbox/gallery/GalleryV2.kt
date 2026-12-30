@@ -46,6 +46,7 @@ import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.Crosshair
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
@@ -301,7 +302,7 @@ internal fun V2Sections() {
         }
         InstrumentPanel(cats.light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusChip("检测到 100 Hz 闪烁")
-            CameraViewfinder(height = 200.dp, overlay = ViewfinderOverlay.Crosshair)
+            CameraViewfinder(height = 200.dp) { Crosshair(Modifier.matchParentSize()) }
             HeroReading("100.2", "Hz", style = type.readingPanelCompact)
         }
     }
