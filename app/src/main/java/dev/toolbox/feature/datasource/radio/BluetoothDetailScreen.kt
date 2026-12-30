@@ -209,8 +209,8 @@ private fun BluetoothTable(state: BluetoothDetailUiState) {
         state.scan == BleScanState.WAITING -> stringResource(R.string.bt_waiting)
         state.scan == BleScanState.FAILED ->
             state.failureCode?.let { stringResource(R.string.bt_failed_code, it) } ?: stringResource(R.string.bt_failed)
-        state.scan == BleScanState.SCANNING -> stringResource(R.string.bt_empty)
-        else -> stringResource(R.string.bt_starting)
+        // 在扫、还没收到时空着
+        else -> null
     }
     val footer = if (state.rows.isEmpty()) null else stringResource(R.string.bt_footer, state.rows.size, state.total)
     val unnamed = stringResource(R.string.bt_unnamed)

@@ -310,7 +310,6 @@ private fun HistoryCard(focus: RttFocus?) {
             referenceLines = listOf(0f),
             yLabels = { formatMeters(it.toDouble()) ?: "" },
             // 还没有点时留着同样大的空白，不写占位的话
-            emptyText = null,
             height = 90.dp,
         )
         Row(

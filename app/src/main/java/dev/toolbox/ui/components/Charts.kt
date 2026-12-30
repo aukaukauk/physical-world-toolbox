@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextLayoutResult
@@ -34,12 +33,10 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.floor
@@ -93,7 +90,7 @@ object ChartLines {
  * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
  * - [fill] 不为 null 时把第一条线下面填到底边，断开的地方不填；用在铺满整宽、贴着面板底边的曲线上。
- * - 缓冲为空时在中间显示 [emptyText]；折行时每行居中、各行长度平均。
+ * - 缓冲为空时空着，不写提示。
  * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块（[liveDrawWithCache]），线用 [LineMesh] 画。
  *   刻度数字只在纵轴范围变了时重新格式化、重新量。
  *
@@ -109,7 +106,6 @@ fun TimeSeriesChart(
     range: ChartRange = ChartRange.Auto(),
     referenceLines: List<Float> = emptyList(),
     yLabels: ((Float) -> String)? = null,
-    emptyText: String? = stringResource(R.string.ui_chart_no_data),
     height: Dp = 110.dp,
     fill: Color? = null,
 ) {
@@ -186,10 +182,6 @@ fun TimeSeriesChart(
                     }
                 },
         )
-        if (data.isEmpty && emptyText != null) {
-            // 外层只把文字块居中；折成两行时文字本身也要居中，各行长度平均，不剩一个字贴在左边
-            Text(emptyText, style = typography.label.headingLineBreak(), color = colors.inkSecondary, textAlign = TextAlign.Center)
-        }
     }
 }
 

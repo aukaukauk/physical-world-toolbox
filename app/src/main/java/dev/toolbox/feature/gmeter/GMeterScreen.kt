@@ -49,7 +49,6 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
-import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -189,16 +188,12 @@ private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () ->
     val typography = ToolboxTheme.typography
     val resources = LocalResources.current
     val total = { state.value.total?.let(GMeterMath::format) }
-    // 读数通常马上就来，等久了才在大字的位置写「正在采集」
-    val collecting = stringResource(R.string.gmeter_collecting).takeIf { rememberLongWait(!present) }
     InstrumentPanel(Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FadingReading(
             value = total,
             unit = stringResource(R.string.gmeter_unit),
             style = typography.readingPanelCompact,
             unitStyle = typography.unitLarge,
-            sentence = collecting,
-            sentenceScale = SENTENCE_SCALE,
             modifier = Modifier
                 .fillMaxWidth()
                 .spoken {
@@ -271,9 +266,6 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
         )
     }
 }
-
-/** 和振动分析的「正在采集」一样大。 */
-private const val SENTENCE_SCALE = 0.42f
 
 private val DialMaxSize = 300.dp
 private val DialBall = 14.dp

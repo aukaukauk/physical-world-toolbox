@@ -284,7 +284,7 @@ private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: State
 private val PanelHeight = 230.dp
 
 /**
- * 音名和频率，底边对齐。没有读数时先空着；等久了音名写「—」，频率的位置说明原因（声音太小、没有明确的音高……）。
+ * 音名和频率，底边对齐。没有读数时先空着；等久了音名写「—」，不写原因（读屏照样念）。
  * 「听到了 ↔ 没听到」之间淡入淡出，一直有声时换音名直接换。
  */
 @Composable
@@ -299,7 +299,7 @@ private fun NoteReading(state: State<PitchUiState>) {
     val hz = rememberLiveReading(missing = null) { state.value.reading?.let { hertz(PitchMath.formatHz(it.frequencyHz)) } }
     val heard = !note.absent
     val status by rememberStructure(state) { state.value.status }
-    // 为什么没有读数，只在没有读数时显示
+    // 为什么没有读数，只给读屏念
     val statusText = stringResource(
         when (status) {
             PitchStatus.QUIET -> R.string.pitch_status_quiet
@@ -310,13 +310,12 @@ private fun NoteReading(state: State<PitchUiState>) {
     )
     val longWait = rememberLongWait(!heard)
     val line = when {
-        heard -> NoteLine(note.text, hz.text, "")
-        // 没有信号时不写字，只留「—」（读屏照样念原因）
-        longWait -> NoteLine({ missing }, null, if (status == PitchStatus.NO_SIGNAL) "" else statusText)
-        else -> NoteLine({ "" }, null, "")
+        heard -> NoteLine(note.text, hz.text)
+        longWait -> NoteLine({ missing }, null)
+        else -> NoteLine({ "" }, null)
     }
-    val swap = rememberValueSwap(if (heard) PitchStatus.PITCHED else status.takeIf { longWait }, line, waiting = !heard)
-    val (shownNote, shownHz, shownStatus) = swap.shown
+    val swap = rememberValueSwap(heard to longWait, line, waiting = !heard)
+    val (shownNote, shownHz) = swap.shown
     Row(
         Modifier
             .fillMaxWidth()
@@ -354,14 +353,6 @@ private fun NoteReading(state: State<PitchUiState>) {
                 modifier = Modifier.alignByBaseline(),
                 autoShrink = false,
             )
-        } else {
-            // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度
-            Text(
-                text = shownStatus,
-                style = typography.bodyStrong,
-                color = Category.SOUND.color.onContainerSecondary,
-                modifier = Modifier.alignByBaseline(),
-            )
         }
     }
 }
@@ -379,8 +370,8 @@ private fun CentsAxis() {
     }
 }
 
-/** 主读数区那一行写什么：音名和频率（写的时候才读），或者「—」和原因；[hz] 为 null 时写 [status]。 */
-private data class NoteLine(val note: () -> String, val hz: (() -> String)?, val status: String)
+/** 主读数区那一行写什么：音名和频率（写的时候才读）；没有读数时 [hz] 为 null，音名写「—」或者空着。 */
+private data class NoteLine(val note: () -> String, val hz: (() -> String)?)
 
 /** 主读数区的位置上放什么。 */
 private sealed interface PanelSlot {

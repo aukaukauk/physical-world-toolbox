@@ -61,7 +61,7 @@ private val TableGap = 6.dp
 
 /**
  * 信号表格（DataBt / DataGnss 稿）：白色大卡片，表头一行 11 sp 次要色，每行上面一条 2 dp 的底色分隔线，
- * 最后一行灰色小字说明显示了几条、怎么排的。没有行时（[rows] 为空）在行的位置写 [emptyText]。
+ * 最后一行灰色小字说明显示了几条、怎么排的。没有行时（[rows] 为空）只有表头；读不到有原因的，用 [emptyText] 写在行的位置。
  *
  * 同一列的数字格（[NumberCell]）字号一致：哪一格放不下缩小了，下一帧整列跟着缩到同样大（[ColumnFontFit]）。
  * 整列字号只缩不放，直到表格宽度或字体设置变化。
@@ -73,7 +73,7 @@ internal fun SignalTable(
     columns: List<TableColumn>,
     headers: List<String>,
     footer: String?,
-    emptyText: String?,
+    emptyText: String? = null,
     modifier: Modifier = Modifier,
     rows: @Composable ColumnScope.() -> Unit,
 ) {

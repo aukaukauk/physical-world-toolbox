@@ -42,7 +42,6 @@ class MicDetailModelTest {
         assertEquals("未处理", state.sourceName)
         assertEquals(48_000, state.sampleRateHz)
         assertEquals(live, state.live)
-        assertFalse(state.waiting)
     }
 
     @Test
@@ -52,7 +51,6 @@ class MicDetailModelTest {
         assertNull(state.live)
         assertEquals(MicFailure.STREAM_ERROR, state.failure)
         assertNull(state.sourceName)
-        assertFalse(state.waiting)
     }
 
     @Test
@@ -60,12 +58,6 @@ class MicDetailModelTest {
         val state = micDetailState(MicDetailUiState(), active = false, live = micLiveStep(null, quiet, 0L), status = MicStatus.Idle)
         assertNull(state.live)
         assertNull(state.failure)
-        assertFalse(state.waiting)
-    }
-
-    @Test
-    fun `opening without frames is waiting`() {
-        assertTrue(micDetailState(MicDetailUiState(), active = true, live = null, status = MicStatus.Opening).waiting)
     }
 
     @Test

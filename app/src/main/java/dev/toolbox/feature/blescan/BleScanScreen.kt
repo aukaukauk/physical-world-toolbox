@@ -1043,7 +1043,6 @@ private fun HistoryCard(detail: BleDetail) {
             windowMillis = BLE_HISTORY_WINDOW_MILLIS,
             range = ChartRange.Fixed(span.lo, span.hi),
             yLabels = { signed(it.roundToInt()) },
-            emptyText = null,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.blescan_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)

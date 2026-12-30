@@ -237,7 +237,6 @@ private fun PowerCurve(chart: TimeSeriesBuffer) {
         contentDescription = stringResource(R.string.battery_chart_description),
         windowMillis = window,
         range = CurveRange,
-        emptyText = null,
         height = 130.dp,
         fill = ToolboxTheme.colors.card.copy(alpha = 0.5f),
     )
