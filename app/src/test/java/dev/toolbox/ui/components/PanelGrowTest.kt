@@ -46,4 +46,10 @@ class PanelGrowTest {
         assertEquals(1f, PanelGrow.contentScale(Size(1200f, 2500f), full), 0f)
         assertEquals(1f, PanelGrow.contentScale(Size.Zero, Size.Zero), 0f)
     }
+
+    @Test
+    fun `横过来的内容里，手机的顶边在左，右边在上`() {
+        assertEquals(-1f to 0f, physicalToSideways(0f, 1f))
+        assertEquals(0f to 1f, physicalToSideways(1f, 0f).let { (x, y) -> x + 0f to y })
+    }
 }

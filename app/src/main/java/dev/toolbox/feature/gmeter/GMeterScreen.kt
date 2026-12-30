@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +53,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.fullUnitStyle
 import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.physicalToSideways
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberPresence
@@ -142,10 +143,15 @@ fun GMeterScreen(
         },
         overlay = {
             FullPanelLayer(full, category.container, available = frame.present) {
-                // 不横过来：小球要和手机真的往哪边加速对得上
-                FullDial(below = { TotalReading(state, fullReadingStyle(104.dp), fullUnitStyle()) }) {
-                    BigDial(ball, live = frame.present, Modifier.padding(horizontal = 14.dp), ToolboxTheme.typography.readingInline)
-                }
+                FullDial(
+                    // 表盘横过来还是同一个圆，小球照样按手机真的往哪边加速走
+                    dial = {
+                        // 窗口本来就是横的时候内容不转
+                        val turned = LocalWindowInfo.current.containerSize.run { width < height }
+                        BigDial({ ball()?.let { (x, y) -> if (turned) physicalToSideways(x, y) else x to y } }, live = frame.present, Modifier, ToolboxTheme.typography.readingInline)
+                    },
+                    reading = { TotalReading(state, fullReadingStyle(140.dp), fullUnitStyle()) },
+                )
             }
         },
     ) {
