@@ -5,6 +5,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.cellular.CellMode
 import dev.toolbox.core.source.cellular.CellRat
+import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
@@ -94,11 +95,24 @@ internal object CellRecording {
      * 不在服务中时只有「服务状态」「卡槽」两列可能有值。
      */
     fun row(reading: CellularReading, cells: SimCellsSnapshot?): DoubleArray {
-        val out = DoubleArray(COLUMNS.size) { Double.NaN }
+        val out = DoubleArray(COLUMNS.size)
+        val signal = fillSignal(reading, out) ?: return out
+        servingCell(reading, signal.rat, cells)?.let { cell ->
+            out[PCI] = cell.pci.nan()
+            out[CHANNEL] = cell.channel.nan()
+        }
+        return out
+    }
+
+    /**
+     * 小区以外的那些列，其余填 NaN；数据源详情页的录制也用。返回主信号，不在服务中时为 null：
+     * 这时的制式、指标和小区身份都是之前的，不写。
+     */
+    fun fillSignal(reading: CellularReading, out: DoubleArray): CellSignal? {
+        out.fill(Double.NaN)
         out[SERVICE] = serviceCode(reading.state)
         out[SLOT] = reading.slotIndex?.let { it + 1.0 } ?: Double.NaN
-        val live = reading.state == CellState.IN_SERVICE
-        val signal = reading.primary?.takeIf { live } ?: return out
+        val signal = reading.primary?.takeIf { reading.state == CellState.IN_SERVICE } ?: return null
         out[MODE] = modeCode(reading.mode)
         val p = signal.power.nan()
         val q = signal.quality.nan()
@@ -122,11 +136,7 @@ internal object CellRecording {
             CellRat.GSM -> out[GSM_RSSI] = p
             CellRat.CDMA -> out[CDMA_RSSI] = p
         }
-        servingCell(reading, signal.rat, cells)?.let { cell ->
-            out[PCI] = cell.pci.nan()
-            out[CHANNEL] = cell.channel.nan()
-        }
-        return out
+        return signal
     }
 
     /**
