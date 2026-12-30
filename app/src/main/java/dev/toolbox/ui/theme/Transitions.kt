@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.core.perf.RefreshBoost
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -177,10 +178,10 @@ internal class FrameSpring<T>(
             targetValue: AnimationVector4D,
             initialVelocity: AnimationVector4D,
         ) = AnimationVector4D(
-            place.getValueFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
-            place.getValueFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
-            width.getValueFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
-            shape.getValueFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+            place.valueAt(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            place.valueAt(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            width.valueAt(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            shape.valueAt(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
         )
 
         override fun getVelocityFromNanos(
@@ -209,6 +210,18 @@ internal class FrameSpring<T>(
         )
     }
 }
+
+/**
+ * 弹簧在 [nanos] 这一刻的值。系统的弹簧只算到整毫秒，而 90 Hz 的一帧是 11.1 毫秒：展开最快时一毫秒要走十几个像素，
+ * 每帧的距离就忽大忽小。剩下的零头按当时的速度补上。
+ */
+private fun FloatSpringSpec.valueAt(nanos: Long, from: Float, to: Float, velocity: Float): Float {
+    val rest = nanos % NANOS_PER_MILLI
+    val whole = getValueFromNanos(nanos - rest, from, to, velocity)
+    return if (rest == 0L) whole else whole + getVelocityFromNanos(nanos - rest, from, to, velocity) * (rest / 1e9f)
+}
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 /** 框在动画里的四个数：中心 x、中心 y、宽、高宽比。 */
 internal val FrameVector: TwoWayConverter<Rect, AnimationVector4D> = TwoWayConverter(
@@ -346,10 +359,12 @@ object PageTransitionCount {
 
     internal fun begin() {
         running++
+        RefreshBoost.motions(running)
     }
 
     internal fun end() {
         if (running > 0) running--
+        RefreshBoost.motions(running)
     }
 }
 

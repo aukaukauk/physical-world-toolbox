@@ -24,6 +24,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.nav.ToolboxRoot
 import dev.toolbox.core.perf.JankTracking
+import dev.toolbox.core.perf.RefreshBoost
 import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
 import dev.toolbox.ui.theme.Appearance
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
         CameraReleaseQueue.install(this)
         requestPreferredDisplayMode()
         watchDisplayChanges()
+        RefreshBoost.install(this)
         // 首页第一帧之后，在后台线程把 CameraX 和闪光灯信息准备好（打开相机类工具时不用再等）
         val hardware = container.hardware
         CameraWarmup.start(this, hasCamera = hardware.has(Hardware.CAMERA), hasFlash = hardware.has(Hardware.FLASH))
@@ -78,6 +80,14 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
         ExternalInputTap.dispatchMotion(event) || super.dispatchGenericMotionEvent(event)
+
+    // 相机开着时，手一碰屏幕就先把刷新率要上来，跟着的动画才赶得上（见 RefreshBoost）
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> RefreshBoost.touch()
+        }
+        return super.dispatchTouchEvent(event)
+    }
 
     override fun onDestroy() {
         displayListener?.let { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(it) }

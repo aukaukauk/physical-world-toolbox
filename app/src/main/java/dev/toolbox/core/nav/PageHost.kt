@@ -33,6 +33,7 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.LocalOwnersProvider
 import androidx.navigation.createGraph
 import androidx.navigation.get
+import dev.toolbox.core.perf.traceMotion
 import dev.toolbox.ui.theme.LocalPageLayer
 import dev.toolbox.ui.theme.LocalPageStage
 import dev.toolbox.ui.theme.LocalPageTransitions
@@ -122,7 +123,7 @@ internal fun PageHost(
             for (layer in layers.all) {
                 key(layer.id) {
                     entries[layer.id]?.let { shown ->
-                        LaunchedEffect(layer, layer.goal) { layers.run(layer) }
+                        LaunchedEffect(layer, layer.goal) { if (layer.moving) traceMotion("Motion.page") { layers.run(layer) } }
                         PageSlot(transitions, layer, shown, saveable) { pages[shown.destination.route]?.invoke(shown) }
                     }
                 }

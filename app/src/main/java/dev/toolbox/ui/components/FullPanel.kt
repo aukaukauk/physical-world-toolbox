@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.core.perf.traceMotion
 import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.PageMotion
@@ -384,7 +385,7 @@ fun FullPanelLayer(
             keyboard?.hide()
         }
         launch { depth.run(open, motion.panelDepth()) }
-        progress.run(open, if (open) motion.panelOpen() else motion.panelClose())
+        traceMotion("Motion.panel") { progress.run(open, if (open) motion.panelOpen() else motion.panelClose()) }
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
     val seen = remember(panel) { booleanArrayOf(false) }

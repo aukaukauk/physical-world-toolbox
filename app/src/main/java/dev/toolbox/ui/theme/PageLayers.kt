@@ -39,6 +39,8 @@ internal enum class PageGoal { REST, OPENING, CLOSING }
 
 /**
  * 一段能打断的运动。中途换目标时从当前位置、带着当前速度接着走，时间也接着上一帧算，不会顿一帧。
+ *
+ * 有一帧画得久了，下一帧也只往前走 [MAX_STEP_NANOS]，晚多少就整段推迟多少：看着是慢了一点点，而不是停一下再跳过去一截。
  */
 internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val converter: TwoWayConverter<T, V>) {
     /** 现在的值。每帧变，只在绘制阶段读。 */
@@ -73,6 +75,7 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
             // 正在动的时候换目标：从上一帧接着算。隔了很久（前一段早停了，或者中间卡住）就从这一帧起步
             start = if (now - lastFrame in 0..MAX_GAP_NANOS) lastFrame else now
         }
+        if (lastFrame != Long.MIN_VALUE && now - lastFrame > MAX_STEP_NANOS && start < now) start += now - lastFrame - MAX_STEP_NANOS
         lastFrame = now
         val played = if (scale <= 0f) Long.MAX_VALUE else ((now - start) / scale.toDouble()).toLong()
         if (anim.isFinishedFromNanos(played)) {
@@ -97,6 +100,9 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
 
     private companion object {
         const val MAX_GAP_NANOS = 50_000_000L
+
+        /** 一帧最多走多久。比 60 Hz 的一帧长一点，正常的帧都不受影响。 */
+        const val MAX_STEP_NANOS = 20_000_000L
     }
 }
 

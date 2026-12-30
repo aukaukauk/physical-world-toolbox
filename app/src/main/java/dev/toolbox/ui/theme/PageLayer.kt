@@ -206,7 +206,8 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
                     scale(frame.width / layer.cardRect.width, pivot = Offset.Zero) { drawLayer(picture) }
                 }
             }
-            if (cover < 1f) scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
+            // 底色还全盖着时也画：整页第一次上色最费时间，趁这时框几乎没动做掉，等露出来再画就会在半路卡一下
+            scale(frame.width / layers.root.width, pivot = Offset.Zero) { page(transitions, layer) }
             val veil = if (cover < 1f) cover else opacity
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
             // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上

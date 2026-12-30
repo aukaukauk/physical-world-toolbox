@@ -409,4 +409,31 @@ class PageLayersTest {
         play(700) { layers.find("light")?.let { last = it.frame.value } }
         assertEquals(moved.top, last.top, 3f)
     }
+
+    @Test
+    fun `a slow frame delays the motion instead of making it jump`() {
+        fun heights(late: Long): List<Float> {
+            layers.show("reset", null, reduced = true) { true }
+            stack.clear()
+            layers.show("home", "home", reduced = true) { true }
+            stack += "home"
+            push("light")
+            val all = ArrayList<Float>()
+            for (i in 0 until 40) {
+                now += if (i == 6) late else 8_000_000L
+                layers.step(layers.find("light")!!, now, 1f)
+                all += height("light")
+            }
+            return all
+        }
+        val steady = heights(8_000_000L)
+        val slow = heights(45_000_000L)
+        // 晚了 45 毫秒的那一帧只走 20 毫秒的路，后面照原来的速度接着走
+        assertEquals(steady.take(6), slow.take(6))
+        val step = slow[6] - slow[5]
+        assertTrue("$step", step < (steady[8] - steady[5]) * 1.01f)
+        assertTrue(slow[39] > steady[39] * 0.99f)
+        // 60 Hz 的屏幕一帧 16.7 毫秒，不受影响
+        assertTrue(heights(16_700_000L)[6] > steady[7])
+    }
 }
