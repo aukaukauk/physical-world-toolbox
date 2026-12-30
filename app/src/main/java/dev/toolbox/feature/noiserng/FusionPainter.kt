@@ -9,17 +9,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 
 /** 方格用的颜色，从分类色里调出来。[bit] 是 1 的格子，[deep] 是字和框。 */
@@ -72,7 +69,7 @@ internal class FusionGeometry(private val width: Float, private val dp: Float) {
     }
 }
 
-/** 两边的 14 个源：名字和噪声格。正在倒进去的流得最快。[system] 是系统随机数有多浓，0..1。 */
+/** 两边的 14 个源：名字和噪声格。[system] 是系统随机数有多浓，0..1。 */
 internal fun DrawScope.drawLanes(geometry: FusionGeometry, palette: FusionPalette, system: Float, flow: NoiseFlow, lanes: List<LaneLook>) {
     flow.frame
     lanes.forEachIndexed { i, look -> drawLane(geometry, palette, flow, i, look, if (i == NoiseFlow.SYSTEM) 0.45f + 0.55f * system else 1f) }
@@ -114,113 +111,117 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
 }
 
 /**
- * 画密钥的 256 格，画布正好是方格那么大。先后是：倒进各个源（[waves]）、异或上系统随机数，
- * 最后翻成 [dots]，或者中间让出 [window] 行写字。没有结果、正在采集时是空格子，采集时有光从两边往里走。
+ * 画 256 格，画布正好是方格那么大。采集时是闪动的噪声；采完从上往下一行行停在 [bits] 上，
+ * 最后翻成 [dots]，或者中间让出 [window] 行写字。没有结果时是空格子。
  *
- * @param trace 还没有结果时为 null，和 [waves] 一起。
+ * @param bits 还没有结果时为 null。
  */
 internal fun DrawScope.drawCells(
     palette: FusionPalette,
     player: FusionPlayer,
     flow: NoiseFlow,
-    trace: FusionTrace?,
-    waves: FusionWaves?,
+    bits: Bits256?,
     dots: BooleanArray?,
     window: Int,
 ) {
-    val gathering = player.step == FusionStep.GATHER
-    val clock = player.time
-    // 采集时画的还是上次的结果，淡到全空
-    val t = if (gathering) FusionPlayer.REST else clock
-    val strength = player.strength * if (gathering) (1 - clock).coerceIn(0f, 1f) else 1f
-    val glow = when {
-        gathering -> clock * player.strength
-        clock < 2f -> (1 - (clock - 1) / 0.2f) * player.strength
-        else -> 0f
-    }.coerceIn(0f, 1f)
-    if (glow > 0f) flow.frame
-    val pitch = size.width / 16
+    val level = player.strength
+    val gather = if (player.step == FusionStep.GATHER) player.time.coerceIn(0f, 1f) else null
+    // 采集一开始，上次的结果淡掉，噪声同时出来
+    val noise = level * (gather ?: if (player.step == FusionStep.SETTLE) 1f else 0f)
+    val result = level * (1 - (gather ?: 0f))
+    // 停着的时候画的就是最后一刻
+    val millis = if (player.step == FusionStep.SETTLE) (player.time - 1) * RowLock.MILLIS else RowLock.MILLIS.toFloat()
+    if (noise > 0f) flow.frame
+    val pitch = size.width / ResultDots.SIDE
     val cell = pitch * CELL_SHARE
-    val look = CellLook()
     for (k in 0 until ToeplitzHash.OUT_BITS) {
-        val col = k % 16
-        val row = k / 16
+        val col = k % ResultDots.SIDE
+        val row = k / ResultDots.SIDE
         val center = Offset((col + 0.5f) * pitch, (row + 0.5f) * pitch)
-        val empty = EMPTY_ALPHA + if (glow > 0f) glow * gatherGlow(col, row, flow.seconds) else 0f
-        if (strength < 1f) drawCell(Color.White, center, cell, cell, empty * (1 - strength))
-        if (strength <= 0f) continue
-        when {
-            trace == null || waves == null || t <= 1f -> look.set(false, written = 0f)
-            t < 2f -> waves.read(k, t - 1, look)
-            t < 3f -> look.turn(trace.hash[k], trace.key[k], ((t - 2) - corner(col, row) * 0.6f) / 0.4f)
-            else -> look.set(trace.key[k])
-        }
-        var side = cell * (1 - 0.22f * look.dip)
-        if (t > SHOW_FROM) {
-            // 从中心往外翻
-            if (dots != null && look.written > 0f) look.show(dots[k], ((t - SHOW_FROM) - hypot(col - 7.5f, row - 7.5f) / 10.6f * 0.45f) / 0.5f)
-            val away = abs(row - 7.5f) * 2
-            if (away < window) {
-                side *= 1 - smooth(((t - SHOW_FROM) - away / 16 * 0.3f) / 0.4f)
-                if (side <= 0f) continue
+        // 淡到一半时露出空格子
+        val empty = if (player.step == FusionStep.SETTLE) 1 - level else 1 - noise - result
+        if (empty > 0f) drawCell(Color.White, center, cell, EMPTY_ALPHA * empty)
+        if (bits == null) {
+            if (result > 0f) drawCell(Color.White, center, cell, EMPTY_ALPHA * result)
+        } else if (result > 0f) {
+            val locked = RowLock.locked(row, millis)
+            if (locked > 0f) {
+                val alpha = result * RowLock.easeOut(locked)
+                val side = cell * RowLock.size(locked)
+                when {
+                    dots != null -> {
+                        val shown = RowLock.shown(col, row, millis)
+                        drawBit(palette, center, side, bits[k], landedAlpha(bits[k]), dots[k], if (dots[k]) 1f else EMPTY_ALPHA, shown, alpha)
+                    }
+                    abs(row - (ResultDots.SIDE - 1) / 2f) * 2 < window ->
+                        drawCell(palette.of(bits[k]), center, side * (1 - RowLock.cleared(row, millis)), alpha * landedAlpha(bits[k]))
+                    else -> drawCell(palette.of(bits[k]), center, side, alpha * landedAlpha(bits[k]))
+                }
             }
         }
-        val alpha = empty + ((if (look.bit) 1f else 0.92f) - empty) * look.written
-        drawCell(if (look.bit) palette.bit else Color.White, center, side * max(0.08f, look.width), side, alpha * strength)
+        val loose = if (gather == null) noise * (1 - RowLock.locked(row, millis)) else noise
+        if (loose > 0f) drawNoise(palette, flow.grid, k, center, cell * RowLock.NOISE_SIZE, loose)
     }
 }
 
-/** 采集时空格子上往里走的光：两边同时进来，在中间碰上。 */
-private fun gatherGlow(col: Int, row: Int, seconds: Float): Float {
-    if (seconds <= 0f) return 0f
-    val inward = min(col, 15 - col) + abs(row - 7.5f) * 0.25f
-    val wave = cos(2 * PI.toFloat() * (seconds * 1.2f - inward / 11f)).coerceAtLeast(0f)
-    return 0.4f * wave * wave
+/** 一格噪声：上一位退下去，下一位换上来。 */
+private fun DrawScope.drawNoise(palette: FusionPalette, grid: NoiseGrid, k: Int, center: Offset, side: Float, alpha: Float) {
+    val now = grid.now(k) ?: return drawCell(Color.White, center, side, EMPTY_ALPHA * alpha)
+    val next = grid.next(k) ?: now
+    drawBit(palette, center, side, now, noiseAlpha(now), next, noiseAlpha(next), grid.change(k), alpha)
 }
 
-private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+/** 从一位换成另一位；两位一样时只画一次，不会在换到一半时变淡。 */
+private fun DrawScope.drawBit(
+    palette: FusionPalette,
+    center: Offset,
+    side: Float,
+    from: Boolean,
+    fromAlpha: Float,
+    to: Boolean,
+    toAlpha: Float,
+    progress: Float,
+    alpha: Float,
+) {
+    if (from == to) {
+        drawCell(palette.of(to), center, side, alpha * (fromAlpha + (toAlpha - fromAlpha) * progress))
+    } else {
+        drawCell(palette.of(from), center, side, alpha * fromAlpha * (1 - progress))
+        drawCell(palette.of(to), center, side, alpha * toAlpha * progress)
+    }
+}
 
-private fun DrawScope.drawCell(color: Color, center: Offset, width: Float, height: Float, alpha: Float) = drawRoundRect(
-    color = color,
-    topLeft = Offset(center.x - width / 2, center.y - height / 2),
-    size = Size(width, height),
-    cornerRadius = CornerRadius(min(3.dp.toPx(), min(width, height) / 2)),
-    alpha = alpha,
-)
+private fun FusionPalette.of(bit: Boolean): Color = if (bit) this.bit else Color.White
 
-/** 写成字的结果，一个字一个字地出来；下次采集、换结果时整个淡掉。画在正中间。 */
+private fun landedAlpha(bit: Boolean) = if (bit) 1f else 0.92f
+
+private fun noiseAlpha(bit: Boolean) = if (bit) 0.55f else 0.7f
+
+private fun DrawScope.drawCell(color: Color, center: Offset, side: Float, alpha: Float) {
+    if (side <= 0f || alpha <= 0f) return
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(center.x - side / 2, center.y - side / 2),
+        size = Size(side, side),
+        cornerRadius = CornerRadius(min(3.dp.toPx(), side / 2)),
+        alpha = alpha.coerceAtMost(1f),
+    )
+}
+
+/** 写成字的结果，格子让开以后出来；下次采集、换结果时淡掉。画在正中间。 */
 internal fun DrawScope.drawWritten(text: TextLayoutResult, player: FusionPlayer, color: Color) {
-    val at = Offset((size.width - text.size.width) / 2f, (size.height - text.size.height) / 2f)
-    if (player.step == FusionStep.GATHER) {
-        drawText(text, color, at, ((1 - player.time) * player.strength).coerceIn(0f, 1f))
-        return
+    val shown = when (player.step) {
+        FusionStep.GATHER -> 1 - player.time
+        FusionStep.SETTLE -> RowLock.written((player.time - 1) * RowLock.MILLIS)
+        null -> 1f
     }
-    val time = player.time
-    if (time <= TEXT_FROM) return
-    if (time >= FusionPlayer.REST) {
-        drawText(text, color, at, player.strength)
-        return
-    }
-    val count = text.layoutInput.text.length
-    for (i in 0 until count) {
-        val alpha = smooth((time - TEXT_FROM - i.toFloat() / count * TEXT_SPREAD) / (FusionPlayer.REST - TEXT_FROM - TEXT_SPREAD))
-        if (alpha <= 0f) break
-        val box = text.getBoundingBox(i)
-        if (box.width <= 0f) continue
-        clipRect(at.x + box.left, at.y + box.top, at.x + box.right, at.y + box.bottom) { drawText(text, color, at, alpha * player.strength) }
-    }
+    val alpha = (shown * player.strength).coerceIn(0f, 1f)
+    if (alpha <= 0f) return
+    // 只在出来时稍微放大，淡掉时大小不变
+    val scale = if (player.step == FusionStep.SETTLE) 0.94f + 0.06f * shown else 1f
+    scale(scale) { drawText(text, color, Offset((size.width - text.size.width) / 2f, (size.height - text.size.height) / 2f), alpha) }
 }
-
-/** 离右下角（系统随机数那边）多远，0..1。 */
-private fun corner(col: Int, row: Int): Float = (hypot(15f - col, 15f - row) / 21.3f).coerceIn(0f, 1f)
 
 /** 格子占格距的多少，其余是缝。 */
 private const val CELL_SHARE = 11f / 13
 private const val EMPTY_ALPHA = 0.28f
-
-/** 从什么时候起翻成结果。 */
-private const val SHOW_FROM = FusionPlayer.REST - 1
-
-/** 窗口开了一半，第一个字才出来；到最后一个字一共错开多久。 */
-private const val TEXT_FROM = SHOW_FROM + 0.3f
-private const val TEXT_SPREAD = 0.42f

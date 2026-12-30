@@ -11,7 +11,7 @@ class NoiseRngReducerTest {
     private val on = SwitchControl(present = true, wanted = true, permitted = true)
 
     private fun result(number: Int, request: DrawRequest, values: List<Long>) =
-        DrawResult(number, request, values, trusted = emptySet(), mixed = emptySet(), trace = FusionTrace(listOf(Bits256.ZERO), Bits256.ZERO))
+        DrawResult(number, request, values, trusted = emptySet(), mixed = emptySet(), cells = Bits256.ZERO)
 
     private fun reduce(
         settings: NoiseSettings = NoiseSettings(),

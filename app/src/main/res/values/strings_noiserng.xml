@@ -14,8 +14,7 @@
     </string-array>
     <string-array name="noiserng_steps">
         <item>采集</item>
-        <item>压缩</item>
-        <item>混入</item>
+        <item>计算</item>
     </string-array>
 
     <!-- 源的短名，顺序和 NoiseSource 一样，最后一个是系统随机数 -->

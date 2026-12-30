@@ -495,14 +495,11 @@ private object PreviewData {
 
     val traces = MutableStateFlow(NoiseTraces(NoiseSource.entries.map { BooleanArray(NoiseParams.TRACE) { random.nextBoolean() } }))
 
-    /** 假的过程：每一步都是随机的格子，只有取余是真算的。 */
-    fun trace() = FusionTrace(listOf(Bits256.ZERO) + List(NoiseSource.entries.size) { bits256() }, bits256())
-
     fun result(number: Int, request: DrawRequest, trusted: Set<NoiseSource> = NoiseSource.counted.toSet()): DrawResult {
-        val trace = trace()
+        val key = bits256()
         return DrawResult(
-            number, request, NoiseDraws.decode(request, trace.key.toBigInteger()), trusted, NoiseSource.entries.toSet(),
-            if (request.mode.secret) trace.standIn(::bits256) else trace,
+            number, request, NoiseDraws.decode(request, key.toBigInteger()), trusted, NoiseSource.entries.toSet(),
+            if (request.mode.secret) bits256() else key,
         )
     }
 
@@ -549,17 +546,13 @@ private fun NoiseWaitingPreview() = NoisePreview(PreviewData.state(Whole, null, 
 @Composable
 private fun NoiseGatherPreview() = NoisePreview(PreviewData.state(Whole, null, pending = true), 1f, FusionStep.GATHER)
 
-@Preview(name = "压缩", widthDp = 390, heightDp = 844)
+@Preview(name = "停到一半", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseCompressPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.35f, FusionStep.COMPRESS)
-
-@Preview(name = "混入", widthDp = 390, heightDp = 844)
-@Composable
-private fun NoiseMixPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 2.5f, FusionStep.MIX)
+private fun NoiseSettlePreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.35f, FusionStep.SETTLE)
 
 @Preview(name = "翻成结果", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseShowPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 3.4f, FusionStep.SHOW)
+private fun NoiseShowPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.8f, FusionStep.SETTLE)
 
 @Preview(name = "噪声不够", widthDp = 390, heightDp = 844)
 @Composable
@@ -579,13 +572,13 @@ private fun NoisePasswordPreview() {
     NoisePreview(PreviewData.state(settings, PreviewData.result(1, settings.request)))
 }
 
-@Preview(name = "密码，压缩", widthDp = 390, heightDp = 844)
+@Preview(name = "密码，停到一半", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoisePasswordCompressPreview() = PasswordStep(1.55f, FusionStep.COMPRESS)
+private fun NoisePasswordSettlePreview() = PasswordStep(1.35f, FusionStep.SETTLE)
 
 @Preview(name = "密码，写出结果", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoisePasswordShowPreview() = PasswordStep(3.65f, FusionStep.SHOW)
+private fun NoisePasswordShowPreview() = PasswordStep(1.8f, FusionStep.SETTLE)
 
 @Composable
 private fun PasswordStep(time: Float, step: FusionStep) {

@@ -13,11 +13,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
-/** 先后放的几段：采集、压缩、混入，最后格子翻成结果（取余就在这一下里）。 */
-enum class FusionStep { GATHER, COMPRESS, MIX, SHOW }
+/** 先后放的两段：采集时格子里全是闪动的噪声；数据采完就一行行停住，出结果（[RowLock]）。 */
+enum class FusionStep { GATHER, SETTLE }
 
 /**
- * 计算过程放到哪儿了，和格子上现在画的是哪一次的结果。[time] 从 0 到 4，每一段占 1；停在 4 就是结果。只管动画，不管算。
+ * 计算过程放到哪儿了，和格子上现在画的是哪一次的结果。[time] 从 0 到 2，每一段占 1；停在 2 就是结果。只管动画，不管算。
  *
  * 同一时刻只放一段：[launchIn] 开新的一段前，先等旧的停下。
  *
@@ -67,7 +67,7 @@ class FusionPlayer(
         if (level.value < 1f) level.animateTo(1f, motion.valueIn())
     }
 
-    /** 不管停在哪儿，都平平地淡到采集时的空格子。 */
+    /** 不管停在哪儿，都平平地淡到闪动的噪声。 */
     private suspend fun clear() {
         if (step == null && level.value == 1f) {
             step = FusionStep.GATHER
@@ -81,16 +81,13 @@ class FusionPlayer(
         if (left > 0f) clock.animateTo(1f, motion.walkthrough((left * CLEAR_MILLIS).toInt()))
     }
 
-    /** 数据采完了：从压缩一路放到 [result]。中途被停掉时停在原地，由接着放的那一段收拾。 */
+    /** 数据采完了：一行行停住，直到 [result]。中途被停掉时停在原地，由接着放的那一段收拾。 */
     suspend fun play(result: DrawResult) {
         // 采得太快，上次的可能还没淡完
         gather()
         shown = result
-        for (s in FusionStep.entries.drop(1)) {
-            step = s
-            clock.snapTo(s.ordinal.toFloat())
-            clock.animateTo(s.ordinal + 1f, motion.walkthrough(DURATIONS[s.ordinal - 1]))
-        }
+        step = FusionStep.SETTLE
+        clock.animateTo(REST, motion.walkthrough(RowLock.MILLIS))
         step = null
     }
 
@@ -105,19 +102,16 @@ class FusionPlayer(
     }
 
     companion object {
-        const val REST = 4f
-        private const val CLEAR_MILLIS = 300
+        const val REST = 2f
+        private const val CLEAR_MILLIS = 200
 
-        /** 从压缩起，每一段放多久。 */
-        private val DURATIONS = intArrayOf(1_100, 450, 700)
-
-        /** 出结果以后噪声格最多还要流这么久：压缩、异或两段，加上开始放之前的零头。 */
-        val FLOW_NANOS = (DURATIONS[0] + DURATIONS[1] + 500) * 1_000_000L
+        /** 出结果以后噪声最多还要闪这么久：停完最后一行，加上开始放之前的零头。 */
+        const val FLOW_NANOS = (RowLock.MILLIS + 300) * 1_000_000L
     }
 }
 
 /**
- * 每个源旁边往方格里流的那几个噪声格。流动时每进来一格取一位真的数据，流过去的路上不变色；停下时走完这一格，不停在半路。
+ * 会动的噪声：每个源旁边往方格里流的那几格，和方格里闪动的 [grid]。流动时每进来一格取一位真的数据，流过去的路上不变色；停下时走完这一格，不停在半路。
  * 只在主线程上用。
  */
 @Stable
@@ -130,9 +124,8 @@ class NoiseFlow {
     var frame by mutableIntStateOf(0)
         private set
 
-    /** 流了多少秒。跟着 [frame] 变，不是状态。 */
-    var seconds = 0f
-        private set
+    /** 方格里的噪声。跟着 [frame] 变，不是状态。 */
+    internal val grid = NoiseGrid()
 
     /** 都停在整格上，没有露半格的。 */
     val settled: Boolean get() = offset.all { it == 0f }
@@ -148,13 +141,14 @@ class NoiseFlow {
                 push(i, traces)
             }
         }
-        this.seconds += seconds
+        grid.advance(seconds, traces)
         frame++
     }
 
     /** 还空着的先填满，免得页面刚打开（或者关了动画）时什么都没有。 */
     fun fill(traces: NoiseTraces) {
-        var changed = false
+        var changed = !grid.filled
+        grid.fill(traces)
         for (i in 0 until LANES) {
             if (cells[i][0] != null || (traces.bits.getOrNull(i)?.isEmpty() ?: true)) continue
             repeat(CELLS) { push(i, traces) }
