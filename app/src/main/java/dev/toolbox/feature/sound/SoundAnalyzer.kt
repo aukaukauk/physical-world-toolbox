@@ -1,6 +1,7 @@
 package dev.toolbox.feature.sound
 
 import androidx.compose.runtime.Immutable
+import dev.toolbox.core.audio.SampleRing
 import dev.toolbox.core.source.audio.MicAudioSource
 import kotlin.math.min
 
@@ -97,9 +98,7 @@ class SoundAnalyzer {
     private val power = DoubleArray(SoundMath.FFT_SIZE / 2)
     private val edges = SoundMath.logBandEdges()
     private val bands = DoubleArray(SoundMath.SPECTRUM_BANDS)
-    private val ring = FloatArray(SoundMath.FFT_SIZE)
-    private var ringPos = 0
-    private var ringFilled = 0
+    private val ring = SampleRing(SoundMath.FFT_SIZE)
     private val fftInput = FloatArray(SoundMath.FFT_SIZE)
     private var lastSpectrum = SpectrumBars.EMPTY
 
@@ -206,7 +205,7 @@ class SoundAnalyzer {
         fastMeanSquare = e
         val tracked = lowest <= highest
         stats.add(weightedSum, n, if (tracked) lowest else Double.NaN, if (tracked) highest else Double.NaN)
-        pushToRing(samples)
+        ring.push(samples)
         if (spectrumWanted) lastSpectrum = computeSpectrum()
         return measurement(levelMeanSquare = e, clipping)
     }
@@ -224,27 +223,10 @@ class SoundAnalyzer {
         )
     }
 
-    private fun pushToRing(samples: FloatArray) {
-        val size = ring.size
-        // 只有最后 size 个采样留得下来
-        var from = (samples.size - size).coerceAtLeast(0)
-        var remaining = samples.size - from
-        while (remaining > 0) {
-            val chunk = min(remaining, size - ringPos)
-            System.arraycopy(samples, from, ring, ringPos, chunk)
-            ringPos = (ringPos + chunk) % size
-            ringFilled = min(size, ringFilled + chunk)
-            from += chunk
-            remaining -= chunk
-        }
-    }
-
     private fun computeSpectrum(): SpectrumBars {
         val n = ring.size
-        if (ringFilled < n) return SpectrumBars.EMPTY
-        // 环形缓冲按时间顺序展开：从最旧的（ringPos）到末尾，再接上开头
-        System.arraycopy(ring, ringPos, fftInput, 0, n - ringPos)
-        System.arraycopy(ring, 0, fftInput, n - ringPos, ringPos)
+        if (ring.filled < n) return SpectrumBars.EMPTY
+        ring.copyTo(fftInput)
         spectrum.compute(fftInput, power)
         val binHz = sampleRate.toFloat() / n
         SoundMath.aggregateBands(power, binHz, edges, bands)
@@ -271,8 +253,7 @@ class SoundAnalyzer {
     /** 采样不连续：滤波、时间计权、频谱缓冲从头起步，削波的计时清零。统计保留。 */
     private fun restart() {
         restartWeighting()
-        ringPos = 0
-        ringFilled = 0
+        ring.clear()
         lastSpectrum = SpectrumBars.EMPTY
         samplesSinceClip = clipHoldSamples
     }
