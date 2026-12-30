@@ -84,6 +84,7 @@ import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.InputError
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -608,17 +609,6 @@ private fun FieldInputs(custom: CustomCodeInput, actions: IrRemoteActions) {
             }
         },
     ) { InputError(it) }
-}
-
-/** 输入框下面的一行出错说明，出来时读屏会念。 */
-@Composable
-private fun InputError(text: String) {
-    Text(
-        text,
-        style = ToolboxTheme.typography.label,
-        color = ToolboxTheme.colors.alert,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
 }
 
 private val FieldResult.isError: Boolean get() = this is FieldResult.Invalid || this is FieldResult.OutOfRange

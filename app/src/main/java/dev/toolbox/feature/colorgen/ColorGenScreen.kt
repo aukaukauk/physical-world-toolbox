@@ -82,6 +82,7 @@ import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.InputError
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -394,12 +395,12 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
                     }
                 }
             },
-        ) { InputHint(stringResource(R.string.colorgen_channel_invalid, it.name)) }
+        ) { InputError(stringResource(R.string.colorgen_channel_invalid, it.name)) }
         FollowedBy(
             value = R.string.colorgen_hex_invalid.takeIf { hexInvalid },
             gap = HINT_GAP,
             above = { HexField(state = hexField, color = color, invalid = hexInvalid, onInvalid = { hexInvalid = it }, onColor = onColor) },
-        ) { InputHint(stringResource(it)) }
+        ) { InputError(stringResource(it)) }
     }
 }
 
@@ -543,16 +544,6 @@ private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modif
             },
         )
     }
-}
-
-@Composable
-private fun InputHint(text: String) {
-    Text(
-        text,
-        style = ToolboxTheme.typography.label,
-        color = ToolboxTheme.colors.alert,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
 }
 
 private val HINT_GAP = 6.dp

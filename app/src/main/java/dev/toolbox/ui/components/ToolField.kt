@@ -28,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -141,6 +143,17 @@ private fun ToolFieldPreview() {
             }
         }
     }
+}
+
+/** 输入框下面的一行出错说明，出来时读屏会念。 */
+@Composable
+internal fun InputError(text: String) {
+    Text(
+        text,
+        style = ToolboxTheme.typography.label,
+        color = ToolboxTheme.colors.alert,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** 边输入边整理：打字、粘贴后的内容换成 [clean] 的结果（只留能用的字符、限制长度），没变就不动。 */
