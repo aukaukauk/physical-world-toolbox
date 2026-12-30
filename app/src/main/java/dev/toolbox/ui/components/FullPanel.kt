@@ -105,7 +105,7 @@ import kotlinx.coroutines.launch
  * 里面用 [FullContent] 排内容。大图里不需要、下面又还在的那一份用 [FullPanel.still] 拿数据，被盖住时就不白画。
  *
  * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏，和卡片展开成页面同一套弹簧（`ui/theme/Transitions.kt`），下面那页也一样退后；面板原来的内容录成一张图先淡出。
- * 横着的内容等长到位了才搭好、淡入：搭一次要好几帧的时间，放在点下去的那一刻或者途中都会顿一下。
+ * 横着的内容等快长到位、看不出在动了才搭好、淡入：搭一次要好几帧的时间，放在点下去的那一刻或者途中都会顿一下。
  */
 
 /** 面板长到哪了：位置、宽、形状各走了几成，0 是原来的框，1 是整屏。 */
@@ -329,6 +329,9 @@ internal object PanelGrow {
     private const val CONTENT_FROM = 0.3f
     private const val CONTENT_FULL = 0.75f
 
+    /** 长到几成开始搭横着的内容：弹簧最后一截走得很慢，这时已经看不出在动，再等只会让内容晚出来。 */
+    const val BUILD_FROM = 0.98f
+
     /** 面板原来的内容还剩多浓：先淡掉。 */
     fun panelAlpha(progress: Float): Float = (1f - progress / PANEL_GONE).coerceIn(0f, 1f)
 
@@ -412,10 +415,10 @@ fun FullPanelLayer(
     KeepScreenOn(open && keepScreenOn)
     if (!open && !panel.visible) return
 
-    // 内容等框长到位才搭。自己从面板上走过来的要从头就在
+    // 内容等框差不多长到位才搭。自己从面板上走过来的要从头就在
     var built by remember(panel) { mutableStateOf(carried || panel.isFull) }
     LaunchedEffect(panel) {
-        snapshotFlow { panel.isFull }.first { it }
+        snapshotFlow { panel.grown >= PanelGrow.BUILD_FROM }.first { it }
         built = true
     }
     val arrival = animateFloatAsState(if (built) 1f else 0f, motion.readingIn(), label = "full-content")

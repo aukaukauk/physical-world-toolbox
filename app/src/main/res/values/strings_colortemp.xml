@@ -15,8 +15,8 @@
     <string name="colortemp_waiting">正在测量…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
     <string name="colortemp_unsupported">本机摄像头缺少色彩标定和日光白平衡，无法使用。</string>
-    <string name="colortemp_too_dark">太暗</string>
-    <string name="colortemp_dark">光线过暗，无读数</string>
+    <string name="colortemp_too_dark">环境过暗</string>
+    <string name="colortemp_dark">环境过暗，无读数</string>
     <string name="colortemp_bright">光线过亮，读数不可靠</string>
     <string name="colortemp_out_of_range">超出 2000–10000\u00A0K 量程，仅供参\u2060考</string>
     <string name="colortemp_off_locus">偏离白光，仅供参考</string>

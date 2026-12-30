@@ -283,7 +283,7 @@ private val ScaleHeight = 132.dp
 /** 全屏里底下不留边。 */
 private val FullScaleHeight = 104.dp
 private const val FULL_SCALE = 1.5f
-private const val FULL_SENTENCE_SCALE = 0.3f
+private const val FULL_SENTENCE_SCALE = 0.32f
 
 /** 刻度两头留的边，和那条粗线的高度、粗细，游标多大。 */
 private val ScaleInset = 28.dp
