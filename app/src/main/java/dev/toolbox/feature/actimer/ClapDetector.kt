@@ -181,7 +181,6 @@ class ClapDetector(val sampleRateHz: Int) {
         const val DEFAULT_THRESHOLD_DB = 20.0
         const val MIN_THRESHOLD_DB = 6.0
         const val MAX_THRESHOLD_DB = 40.0
-        const val THRESHOLD_STEP_DB = 2.0
 
         const val HIGH_PASS_HZ = 200.0
         const val WINDOW_SECONDS = 0.001
