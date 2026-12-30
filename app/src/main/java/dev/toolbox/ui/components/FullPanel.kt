@@ -1,0 +1,394 @@
+package dev.toolbox.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.toolbox.R
+import dev.toolbox.ui.theme.PageMotion
+import dev.toolbox.ui.theme.SmoothCornerShape
+import dev.toolbox.ui.theme.SmoothRoundRectPath
+import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.clipRounded
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/*
+ * 主读数区点开成全屏，各页同一套。
+ *
+ * 点主读数区，它从原来的位置长大、铺满屏幕，里面换成横过来的大图（[sideways]），点任意处或按返回缩回原位。
+ * 不加按钮，也不写提示。不转 Activity，所以正在测的、正在录的都不会断。
+ *
+ * 用法：[rememberFullPanel] 记住开没开；主读数区加 [opensFull]；`ToolScaffold` 的 `overlay` 里放 [FullPanelLayer]，
+ * 里面用 [FullContent] 排内容。大图里不需要、下面又还在的那一份用 [FullPanel.still] 拿数据，被盖住时就不白画。
+ *
+ * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏；面板原来的内容录成一张图先淡出，横着的内容再淡入。
+ */
+
+/** 一块面板的全屏：开没开、长到哪了。 */
+@Stable
+class FullPanel internal constructor(open: MutableState<Boolean>) {
+    internal var wanted: Boolean by open
+        private set
+
+    /** 长到哪了：0 是面板原来的框，1 是整屏。全屏那一层第一次组合时才有。 */
+    internal var progress: Animatable<Float, *>? by mutableStateOf(null)
+
+    /** 全屏那一层在不在。它不在时面板照常画自己。 */
+    internal val visible: Boolean by derivedStateOf { progress != null && (target || (progress?.value ?: 0f) > 0f) }
+
+    /** 全屏那一层现在想开着：[wanted]，并且面板上有读数。 */
+    internal var target: Boolean by mutableStateOf(false)
+
+    /** 整个盖住了，不在动。 */
+    val covered: Boolean by derivedStateOf { target && progress?.let { it.value >= 1f && !it.isRunning } == true }
+
+    /** 页面上的那块面板。 */
+    internal var source: FullPanelSource? = null
+
+    /** 面板不见了（出错、权限被收回）时，按它最后的位置收。 */
+    internal var lastFrame: Rect? = null
+
+    fun open() {
+        wanted = true
+    }
+
+    fun close() {
+        wanted = false
+    }
+}
+
+/** [initial] 只给预览用：一开始就是全屏。旋转、进程重建后还是原来的样子。 */
+@Composable
+fun rememberFullPanel(vararg keys: Any?, initial: Boolean = false): FullPanel {
+    val open = rememberSaveable(*keys) { mutableStateOf(initial) }
+    return remember(open) { FullPanel(open) }
+}
+
+/** 数据：整个被全屏盖住时停在最后一份，不跟着更新；一开始收回就接上最新的。给页面上那块面板用。 */
+@Composable
+fun <T> FullPanel.still(source: State<T>): State<T> = remember(this, source) { StillState(source) { covered } }
+
+/** 同上。 */
+@Composable
+fun <T> FullPanel.still(source: StateFlow<T>): StateFlow<T> =
+    if (covered) remember(source) { MutableStateFlow(source.value) } else source
+
+private class StillState<T>(private val source: State<T>, private val hold: () -> Boolean) : State<T> {
+    private var last: T = Snapshot.withoutReadObservation { source.value }
+
+    override val value: T
+        get() {
+            if (!hold()) last = source.value
+            return last
+        }
+}
+
+/**
+ * 点这块面板打开全屏。放在面板修饰符链的最前面，连底色和圆角一起参与变换。
+ *
+ * @param shape 面板的形状，全屏的框从它的圆角开始变。
+ * @param color 面板的底色。
+ */
+@Composable
+fun Modifier.opensFull(panel: FullPanel, shape: Shape, color: Color): Modifier =
+    this
+        .fullPanelSource(panel, shape, color)
+        .pressable(onClickLabel = stringResource(R.string.ui_full_open), onClick = panel::open)
+
+/** 同 [opensFull]，但点击由面板里面的东西自己处理（图表按住要能读数）。 */
+internal fun Modifier.fullPanelSource(panel: FullPanel, shape: Shape, color: Color): Modifier =
+    this then FullPanelElement(panel, shape, color)
+
+private data class FullPanelElement(
+    private val panel: FullPanel,
+    private val shape: Shape,
+    private val color: Color,
+) : ModifierNodeElement<FullPanelSource>() {
+    override fun create() = FullPanelSource(panel, shape, color)
+
+    override fun update(node: FullPanelSource) = node.update(panel, shape, color)
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "fullPanelSource"
+    }
+}
+
+/** 登记面板在哪；全屏那一层在时自己不画，长大、缩小的途中录成图交给它画。 */
+internal class FullPanelSource(private var panel: FullPanel, private var shape: Shape, color: Color) :
+    Modifier.Node(),
+    DrawModifierNode,
+    LayoutAwareModifierNode {
+
+    var color: Color = color
+        private set
+    val smoothing: Float get() = (shape as? SmoothCornerShape)?.smoothing ?: 0f
+    var picture: GraphicsLayer? = null
+        private set
+    private var coordinates: LayoutCoordinates? = null
+
+    override fun onAttach() {
+        panel.source = this
+    }
+
+    override fun onDetach() {
+        if (panel.source === this) panel.source = null
+        coordinates = null
+        release()
+    }
+
+    fun update(panel: FullPanel, shape: Shape, color: Color) {
+        if (panel !== this.panel) {
+            if (this.panel.source === this) this.panel.source = null
+            this.panel = panel
+            panel.source = this
+        }
+        this.shape = shape
+        this.color = color
+        invalidateDraw()
+    }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        this.coordinates = coordinates
+    }
+
+    /** 在全屏那一层的坐标里，面板的框。 */
+    fun frameIn(layer: LayoutCoordinates): Rect? =
+        coordinates?.takeIf { it.isAttached && layer.isAttached }?.let { layer.localBoundingBoxOf(it, clipBounds = false) }
+
+    fun radius(size: Size): Float = (shape as? CornerBasedShape)?.topStart?.toPx(size, requireDensity()) ?: 0f
+
+    private fun release() {
+        picture?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        picture = null
+    }
+
+    override fun ContentDrawScope.draw() {
+        if (!panel.visible) {
+            release()
+            drawContent()
+        } else if (!panel.covered) {
+            val target = picture ?: requireGraphicsContext().createGraphicsLayer().also { picture = it }
+            target.record { this@draw.drawContent() }
+        }
+    }
+}
+
+/** 长大、缩小的途中各样东西在哪、多浓。[progress] 0 是面板原来的样子，1 是全屏。纯函数，单元测试覆盖。 */
+internal object PanelGrow {
+    private const val PANEL_GONE = 0.35f
+    private const val CONTENT_FROM = 0.3f
+    private const val CONTENT_FULL = 0.75f
+
+    /** 面板原来的内容还剩多浓：先淡掉。 */
+    fun panelAlpha(progress: Float): Float = (1f - progress / PANEL_GONE).coerceIn(0f, 1f)
+
+    /** 横着的内容多浓：面板的内容快没了才开始出现。 */
+    fun contentAlpha(progress: Float): Float = ((progress - CONTENT_FROM) / (CONTENT_FULL - CONTENT_FROM)).coerceIn(0f, 1f)
+
+    /** 圆角：比整屏小 [ramp] 以上时是面板的圆角，越接近整屏越小，铺满时是直角。 */
+    fun radius(panelRadius: Float, frame: Size, full: Size, ramp: Float): Float {
+        val shrink = maxOf(full.width - frame.width, full.height - frame.height, 0f)
+        return panelRadius * (shrink / ramp).coerceIn(0f, 1f)
+    }
+
+    /** 横着的内容缩到框里放得下整个，不被框切掉一截；铺满时是原大。 */
+    fun contentScale(frame: Size, full: Size): Float =
+        if (full.width <= 0f || full.height <= 0f) 1f else minOf(frame.width / full.width, frame.height / full.height).coerceIn(0f, 1f)
+}
+
+private val CornerRamp = 64.dp
+
+/**
+ * 全屏那一层，放在 `ToolScaffold` 的 `overlay` 里。没打开时什么也不组合。打开时隐藏系统栏。
+ *
+ * @param container 铺满以后的底色，一般和面板一样是分类色。
+ * @param available 面板上有读数。变成 false（出错、没有权限）时自己收回去，错误在页面上处理。
+ * @param keepScreenOn 看着时保持亮屏。已经停住、或者页面自己管着的传 false。
+ * @param tapToClose 点任意处收回。里面有东西要点、要按住的传 false，由它自己给返回按钮。
+ */
+@Composable
+fun FullPanelLayer(
+    panel: FullPanel,
+    container: Color,
+    available: Boolean = true,
+    keepScreenOn: Boolean = true,
+    tapToClose: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val open = panel.wanted && available
+    val progress = remember(panel) {
+        // 重建后还开着、或者预览里一开始就开着的，直接就是全屏
+        Animatable(if (open) 1f else 0f).also {
+            panel.target = open
+            panel.progress = it
+        }
+    }
+    val motion = ToolboxTheme.motion
+    // 和这次组合一起生效：页面上那块停手、这一层接过去，要在同一帧
+    SideEffect { panel.target = open }
+    LaunchedEffect(panel, open) {
+        progress.animateTo(if (open) 1f else 0f, if (open) motion.panelOpen() else motion.panelClose())
+    }
+    // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
+    val seen = remember(panel) { booleanArrayOf(false) }
+    LaunchedEffect(panel, available) {
+        if (available) seen[0] = true else if (seen[0]) panel.close()
+    }
+    BackHandler(enabled = open, onBack = panel::close)
+    ImmersiveMode(open)
+    KeepScreenOn(open && keepScreenOn)
+    if (!open && !panel.visible) return
+
+    val outline = remember { SmoothRoundRectPath() }
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val close = stringResource(R.string.ui_full_close)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(
+                if (tapToClose) {
+                    Modifier.clickable(
+                        interactionSource = null,
+                        indication = null,
+                        enabled = open,
+                        role = Role.Button,
+                        onClickLabel = close,
+                        onClick = panel::close,
+                    )
+                } else if (open) {
+                    // 下面的页面还在，空白处的点击不能漏下去
+                    Modifier.pointerInput(Unit) { detectTapGestures { } }
+                } else {
+                    Modifier
+                },
+            )
+            .onPlaced { place[0] = it }
+            .drawWithContent {
+                val p = progress.value.coerceIn(0f, 1f)
+                if (p >= 1f) {
+                    drawRect(container)
+                    drawContent()
+                    return@drawWithContent
+                }
+                if (!panel.visible) return@drawWithContent
+                val source = panel.source
+                val from = panel.from(place[0], size)
+                val frame = lerp(from, Rect(Offset.Zero, size), p)
+                val color = lerp(source?.color ?: container, container, p)
+                val radius = PanelGrow.radius(source?.radius(from.size) ?: 0f, frame.size, size, CornerRamp.toPx())
+                drawRect(PageMotion.Veil, alpha = p)
+                translate(frame.left, frame.top) {
+                    clipRounded(outline, frame.size, radius, source?.smoothing ?: 0f) { drawRect(color, size = frame.size) }
+                }
+                // 里面的东西四边都留了白，碰不到圆角，按矩形裁就行
+                clipRect(frame.left, frame.top, frame.right, frame.bottom) {
+                    val alpha = PanelGrow.panelAlpha(p)
+                    source?.picture?.takeIf { alpha > 0f }?.let { picture ->
+                        picture.alpha = alpha
+                        translate(frame.center.x - from.width / 2f, frame.center.y - from.height / 2f) { drawLayer(picture) }
+                    }
+                    this@drawWithContent.drawContent()
+                }
+            },
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = progress.value.coerceIn(0f, 1f)
+                    if (p < 1f) {
+                        val frame = lerp(panel.from(place[0], size), Rect(Offset.Zero, size), p)
+                        val scale = PanelGrow.contentScale(frame.size, size)
+                        alpha = PanelGrow.contentAlpha(p)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = frame.center.x - size.width / 2f
+                        translationY = frame.center.y - size.height / 2f
+                    }
+                },
+            content = content,
+        )
+    }
+}
+
+/** 从哪长出来、往哪缩回去：面板现在的框；面板不在了用最后一次的，从来没有过就用屏幕正中的一点。 */
+private fun FullPanel.from(layer: LayoutCoordinates?, full: Size): Rect {
+    val now = layer?.let { source?.frameIn(it) }
+    if (now != null) lastFrame = now
+    return now ?: lastFrame ?: Rect(Offset(full.width / 2f, full.height / 2f), 0f)
+}
+
+/** 全屏里横着排的一列：让开摄像头开孔，左右留 40、上下留 26。 */
+@Composable
+fun FullContent(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier
+        .fillMaxSize()
+        // 这里还是竖着的方向：屏幕的上下是横过来以后的左右
+        .windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets(left = 26.dp, top = 40.dp, right = 26.dp, bottom = 40.dp)))
+        .sideways(),
+    content = content,
+)
+
+/** 全屏里的大数字，高 [size]。按屏幕的尺寸定，不跟系统字号放大，否则竖直方向放不下。 */
+@Composable
+fun fullReadingStyle(size: Dp): TextStyle =
+    ToolboxTheme.typography.readingHero.copy(fontSize = with(LocalDensity.current) { size.toSp() })
+
+/** 全屏里跟在大数字后面的单位。 */
+@Composable
+fun fullUnitStyle(): TextStyle = ToolboxTheme.typography.unitLarge.copy(fontSize = with(LocalDensity.current) { 34.dp.toSp() })

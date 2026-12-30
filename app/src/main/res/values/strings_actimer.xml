@@ -28,5 +28,5 @@
 
     <string name="actimer_info_what">用两次响声计时：第一声开始，第二声停&#8288;止。</string>
     <string name="actimer_info_principle">麦克风持续监听，响度超过阈值即判定为一次响声。时间按录音的采样点计算，不受系统延迟影响。声音传播 1&#160;米约需 2.9&#160;ms，两个声源与手机的距离应尽量相&#8288;同。</string>
-    <string name="actimer_info_usage">点击「开始监听」，再依次发出两次响声，如击掌、物体落地。环境嘈杂时调高「触发阈值」，避免误触&#8288;发。</string>
+    <string name="actimer_info_usage">点击「开始监听」，再依次发出两次响声，如击掌、物体落地。环境嘈杂时调高「触发阈值」，避免误触发。点击读数可全屏查&#8288;看。</string>
 </resources>

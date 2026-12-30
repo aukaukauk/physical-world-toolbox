@@ -30,5 +30,5 @@
     <!-- 没有气压计的手机：不提垂直速度 -->
     <string name="speed_info_what_flat">显示移动速\u2060度。</string>
     <string name="speed_info_principle_flat">移动速度由卫星信号的多普勒频移测得，信号良好时误差约 0.5\u00A0km/h\u2060。</string>
-    <string name="speed_info_usage">在室外使用，需要精确位置权限。静止或步行时读数会小幅波动，隧道和地下没有读数。点击「清零」重新统计最高和平均速\u2060度。</string>
+    <string name="speed_info_usage">在室外使用，需要精确位置权限。静止或步行时读数会小幅波动，隧道和地下没有读数。点击「清零」重新统计最高和平均速度。点击表盘可全屏查\u2060看。</string>
 </resources>

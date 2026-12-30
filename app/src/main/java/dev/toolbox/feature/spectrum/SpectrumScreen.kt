@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,9 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
@@ -66,11 +70,14 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -142,6 +149,7 @@ private data class SpectrumLayout(
  * @param plots 两张图要画的，看着哪张收哪张。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun SpectrumScreen(
@@ -157,11 +165,19 @@ fun SpectrumScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val resources = LocalResources.current
     val layout by rememberStructure(state) { SpectrumLayout(state.value) }
+    val failure = layout.failure
+    val slot = when {
+        !permission.isReady -> PanelSlot.Permission(permission)
+        failure != null -> PanelSlot.Failure(failure)
+        else -> PanelSlot.Reading
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_spectrum),
         onBack = onBack,
@@ -190,14 +206,9 @@ fun SpectrumScreen(
                 principle = stringResource(R.string.spectrum_info_principle),
                 usage = stringResource(R.string.spectrum_info_usage),
             )
+            FullPanelLayer(full, category.container, available = slot == PanelSlot.Reading) { SpectrumFull(state, layout, plots) }
         },
     ) {
-        val failure = layout.failure
-        val slot = when {
-            !permission.isReady -> PanelSlot.Permission(permission)
-            failure != null -> PanelSlot.Failure(failure)
-            else -> PanelSlot.Reading
-        }
         // 权限提示、出错面板、图表区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
         PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "spectrum-panel") { shown ->
             when (shown) {
@@ -208,7 +219,7 @@ fun SpectrumScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> SpectrumPanel(state, layout, plots)
+                PanelSlot.Reading -> SpectrumPanel(state, layout, plots, full)
             }
         }
         val viewTitle = stringResource(R.string.spectrum_view_title)
@@ -264,11 +275,17 @@ private fun Resources.plotDescription(mode: String, frame: SpectrumFrame?): Stri
  * 削波时在图的左上角挂「音量过大」，不另起一行，主读数区不跳；没有信号时只是没有柱子，不另外提示。
  */
 @Composable
-private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots) {
+private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots, full: FullPanel) {
     val category = Category.SOUND.color
     val resources = LocalResources.current
     val view = layout.settings.view
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val bars = full.still(plots.bars)
+    val spectrogram = full.still(plots.spectrogram)
+    InstrumentPanel(
+        category.container,
+        Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         val mode = stringResource(if (view == SpectrumView.SPECTROGRAM) R.string.spectrum_mode_recent else R.string.spectrum_view_bars)
         val plot = Modifier
             .fillMaxWidth()
@@ -284,7 +301,7 @@ private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout,
                 label = "spectrum-view",
             ) { shown ->
                 val pane = plot.leavingHidden(this)
-                if (shown == SpectrumView.SPECTROGRAM) SpectrogramPlot(plots.spectrogram, pane) else BarsPlot(plots.bars, pane)
+                if (shown == SpectrumView.SPECTROGRAM) SpectrogramPlot(spectrogram, pane) else BarsPlot(bars, pane)
             }
             val clipping = layout.clipping
             val chip = rememberPresence(clipping)
@@ -297,6 +314,23 @@ private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout,
             )
         }
         AxisLabels(layout.nyquistHz)
+    }
+}
+
+/** 横过来的大图：现在看着的那张图和频率刻度。 */
+@Composable
+private fun SpectrumFull(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots) {
+    val resources = LocalResources.current
+    val spectrogram = layout.settings.view == SpectrumView.SPECTROGRAM
+    val mode = stringResource(if (spectrogram) R.string.spectrum_mode_recent else R.string.spectrum_view_bars)
+    FullContent {
+        val plot = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .spoken { resources.plotDescription(mode, state.value.frame) }
+        if (spectrogram) SpectrogramPlot(plots.spectrogram, plot) else BarsPlot(plots.bars, plot)
+        Spacer(Modifier.height(12.dp))
+        AxisLabels(layout.nyquistHz, wide = true)
     }
 }
 
@@ -383,11 +417,11 @@ private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, modifier: Modi
  * 放不下的中间刻度不画：从右往左摆，最后一个一定画，前面的和右边已画的那个之间留不出 4 dp 就跳过。
  */
 @Composable
-private fun AxisLabels(nyquistHz: Float) {
+private fun AxisLabels(nyquistHz: Float, wide: Boolean = false) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
     val style = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-    val marks = SpectrumMath.axisMarks(nyquistHz)
+    val marks = SpectrumMath.axisMarks(nyquistHz, wide)
     val texts = marks.mapIndexed { i, hz ->
         val number = SpectrumMath.axisNumber(hz)
         when {
@@ -501,18 +535,23 @@ private fun SpectrumPreview(
     state: SpectrumUiState,
     permission: PermissionUiState = granted,
     recording: RecorderState = RecorderState.Idle,
+    fullscreen: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
         val plots = remember(state) {
             SpectrumPlots(MutableStateFlow(state.frame?.takeIf { it.bandDb != null }), MutableStateFlow(state.frame?.spectrogram))
         }
-        SpectrumScreen(rememberUpdatedState(state), plots, permission, {}, {}, {}, {}, recording = recording)
+        SpectrumScreen(rememberUpdatedState(state), plots, permission, {}, {}, {}, {}, recording = recording, fullscreen = fullscreen)
     }
 }
 
 @Preview(name = "频谱分析仪 · 柱状", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumBarsPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame()))
+
+@Preview(name = "频谱分析仪 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun SpectrumFullPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame()), fullscreen = true)
 
 @Preview(name = "频谱分析仪 · 录制中", widthDp = 390, heightDp = 844)
 @Composable

@@ -1,15 +1,14 @@
 package dev.toolbox.feature.vibration
 
 import android.content.res.Resources
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -26,6 +24,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,7 +32,6 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
@@ -42,6 +40,9 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
@@ -54,16 +55,20 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlinx.coroutines.flow.collectLatest
 
 /** 振动频谱 / 转速入口。签名固定，导航图直接调用。 */
 @Composable
@@ -112,6 +117,7 @@ private data class VibrationLayout(
  * @param state 每次分析换一份（每秒四次）。读数在写数字的地方才读，页面本身只看 [VibrationLayout]。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun VibrationScreen(
@@ -124,7 +130,9 @@ fun VibrationScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
@@ -161,6 +169,7 @@ fun VibrationScreen(
                 principle = stringResource(R.string.vibration_info_principle),
                 usage = stringResource(R.string.vibration_info_usage),
             )
+            FullPanelLayer(full, category.container, available = layout.available) { VibrationFull(state) }
         },
     ) {
         if (!layout.available) {
@@ -169,7 +178,7 @@ fun VibrationScreen(
             }
             return@ToolScaffold
         }
-        SpectrumPanel(state)
+        SpectrumPanel(full.still(state), full)
         RateToggle(layout, onSelectMode, locked = recordingActive)
         ReadingCardRow {
             ReadingCard(
@@ -208,47 +217,69 @@ private fun Resources.noDominant(state: VibrationUiState): NoDominant? {
 
 /** 主读数区：主频大字，下面是频谱柱和坐标。没有主频时原因写在大字的位置上。 */
 @Composable
-private fun SpectrumPanel(state: State<VibrationUiState>) {
+private fun SpectrumPanel(state: State<VibrationUiState>, full: FullPanel) {
     val category = Category.MOTION.color
     val typography = ToolboxTheme.typography
+    InstrumentPanel(
+        category.container,
+        Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Dominant(state, typography.readingPanelCompact, typography.unitLarge)
+        SpectrumBars(state, Modifier.fillMaxWidth().height(170.dp))
+        SpectrumAxis(state, parts = 2)
+    }
+}
+
+/** 横过来的大图：一样的几样，频谱柱占满剩下的地方。 */
+@Composable
+private fun VibrationFull(state: State<VibrationUiState>) = FullContent {
+    Dominant(state, fullReadingStyle(92.dp), fullUnitStyle())
+    Spacer(Modifier.height(12.dp))
+    SpectrumBars(state, Modifier.fillMaxWidth().weight(1f))
+    Spacer(Modifier.height(12.dp))
+    SpectrumAxis(state, parts = 4)
+}
+
+/** 主频，或者没有主频的原因。 */
+@Composable
+private fun Dominant(state: State<VibrationUiState>, style: TextStyle, unitStyle: TextStyle) {
     val resources = LocalResources.current
     val reason by rememberStructure(state, resources) { resources.noDominant(state.value) }
-    val halfText by rememberStructure(state) { VibrationMath.formatWholeHz(state.value.nyquistHz / 2) }
-    val nyquistText by rememberStructure(state) { VibrationMath.formatWholeHz(state.value.nyquistHz) }
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val why = reason
-        FadingReading(
-            value = { state.value.spectrum?.dominantHz?.let(VibrationMath::formatHz) },
-            unit = stringResource(R.string.vibration_unit),
-            style = typography.readingPanelCompact,
-            unitStyle = typography.unitLarge,
-            sentence = why?.sentence,
-            sentenceScale = SENTENCE_SCALE,
-            modifier = if (why != null) {
-                Modifier.clearAndSetSemantics {
-                    contentDescription = why.description
-                    liveRegion = LiveRegionMode.Polite
-                }
-            } else {
-                Modifier.spoken {
-                    state.value.spectrum?.dominantHz?.let {
-                        resources.getString(R.string.vibration_reading_description, VibrationMath.formatHz(it), VibrationMath.rpm(it))
-                    }.orEmpty()
-                }
-            },
-        )
-        val spectrumDescription = stringResource(R.string.vibration_spectrum_description, nyquistText)
-        SpectrumBars(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(170.dp)
-                .semantics { contentDescription = spectrumDescription },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            NumericText(stringResource(R.string.vibration_axis_zero), style = typography.numericAxis, color = category.onContainerSecondary)
-            NumericText(halfText, style = typography.numericAxis, color = category.onContainerSecondary)
-            NumericText(stringResource(R.string.vibration_hz, nyquistText), style = typography.numericAxis, color = category.onContainerSecondary)
+    val why = reason
+    FadingReading(
+        value = { state.value.spectrum?.dominantHz?.let(VibrationMath::formatHz) },
+        unit = stringResource(R.string.vibration_unit),
+        style = style,
+        unitStyle = unitStyle,
+        sentence = why?.sentence,
+        sentenceScale = SENTENCE_SCALE,
+        modifier = if (why != null) {
+            Modifier.clearAndSetSemantics {
+                contentDescription = why.description
+                liveRegion = LiveRegionMode.Polite
+            }
+        } else {
+            Modifier.spoken {
+                state.value.spectrum?.dominantHz?.let {
+                    resources.getString(R.string.vibration_reading_description, VibrationMath.formatHz(it), VibrationMath.rpm(it))
+                }.orEmpty()
+            }
+        },
+    )
+}
+
+/** 频谱柱下面的刻度：从 0 到上限平均分成 [parts] 段，最后一个带单位。 */
+@Composable
+private fun SpectrumAxis(state: State<VibrationUiState>, parts: Int) {
+    val typography = ToolboxTheme.typography
+    val color = Category.MOTION.color.onContainerSecondary
+    val marks by rememberStructure(state, parts) { List(parts) { VibrationMath.formatWholeHz(state.value.nyquistHz * (it + 1) / parts) } }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        NumericText(stringResource(R.string.vibration_axis_zero), style = typography.numericAxis, color = color)
+        marks.forEachIndexed { i, mark ->
+            val text = if (i == marks.lastIndex) stringResource(R.string.vibration_hz, mark) else mark
+            NumericText(text, style = typography.numericAxis, color = color)
         }
     }
 }
@@ -308,9 +339,11 @@ private fun RateToggle(layout: VibrationLayout, onSelectMode: (SamplingMode) -> 
 private fun SpectrumBars(state: State<VibrationUiState>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val bars = VibrationMath.BARS
+    val top by rememberStructure(state) { VibrationMath.formatWholeHz(state.value.nyquistHz) }
+    val description = stringResource(R.string.vibration_spectrum_description, top)
     val gliding = rememberGlidingBars(bars, GlidePace.EVEN, { state.value.spectrum }) { data, i -> data.bars.getOrElse(i) { 0f } }
     val brush = remember { BarBrush() }
-    LiveCanvas(modifier) {
+    LiveCanvas(modifier.semantics { contentDescription = description }) {
         val peak = state.value.spectrum?.peakBar ?: -1
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (bars - 1)) / bars
@@ -341,9 +374,9 @@ private fun sampleSpectrum(rate: Double = 199.2, dominant: Double? = 49.6, rms: 
 }
 
 @Composable
-private fun VibrationPreviewFrame(state: VibrationUiState, recording: RecorderState = RecorderState.Idle) {
+private fun VibrationPreviewFrame(state: VibrationUiState, recording: RecorderState = RecorderState.Idle, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        VibrationScreen(rememberUpdatedState(state), onBack = {}, onSelectMode = {}, onRecord = {}, onRawData = {}, recording = recording)
+        VibrationScreen(rememberUpdatedState(state), onBack = {}, onSelectMode = {}, onRecord = {}, onRawData = {}, recording = recording, fullscreen = fullscreen)
     }
 }
 
@@ -351,6 +384,11 @@ private fun VibrationPreviewFrame(state: VibrationUiState, recording: RecorderSt
 @Composable
 private fun VibrationDetectedPreview() =
     VibrationPreviewFrame(VibrationUiState(highRateHz = 416, spectrum = sampleSpectrum(), progress = 1f))
+
+@Preview(name = "全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun VibrationFullPreview() =
+    VibrationPreviewFrame(VibrationUiState(highRateHz = 416, spectrum = sampleSpectrum(), progress = 1f), fullscreen = true)
 
 @Preview(name = "测到主频 · 录制中", widthDp = 390, heightDp = 1000)
 @Composable

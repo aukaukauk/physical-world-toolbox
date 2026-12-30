@@ -35,7 +35,7 @@
     <!-- 说明卡 -->
     <string name="pitch_info_what">识别声音的音高，显示音名、频率和偏&#8288;差。</string>
     <string name="pitch_info_principle">麦克风采集声音，分析波形的重复周期得出基频，再对应到十二平均律中最接近的音名。偏差以音分表示，一个半音为 100&#160;音&#8288;分。</string>
-    <string name="pitch_info_usage">靠近声源，保持单一、持续的声音。偏差为正表示偏高，为负表示偏低。和弦、多人说话或环境嘈杂时无法识&#8288;别。</string>
+    <string name="pitch_info_usage">靠近声源，保持单一、持续的声音。偏差为正表示偏高，为负表示偏低。和弦、多人说话或环境嘈杂时无法识别。点击读数可全屏查&#8288;看。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="pitch_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>

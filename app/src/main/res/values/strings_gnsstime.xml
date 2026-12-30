@@ -7,7 +7,7 @@
     <string name="gnsstime_show_info">查看说明卡</string>
     <string name="gnsstime_info_what">接收卫星时间，并显示手机时钟快或慢多\u2060少。</string>
     <string name="gnsstime_info_principle">导航卫星搭载原子钟，定位芯片解出卫星时间，减去闰秒后得到 UTC。误差主要来自芯片与手机时钟的对齐，约为几毫秒至几十毫\u2060秒。</string>
-    <string name="gnsstime_info_usage">在室外或窗边等待定位成功。「整秒嘀声」在每个卫星整秒响一次，仅由手机扬声器播\u2060放。</string>
+    <string name="gnsstime_info_usage">在室外或窗边等待定位成功。「整秒嘀声」在每个卫星整秒响一次，仅由手机扬声器播放。点击表盘可全屏查\u2060看。</string>
 
     <!-- 主读数区 -->
     <string name="gnsstime_unit_ms">ms</string>

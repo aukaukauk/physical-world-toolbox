@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -49,6 +50,9 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingNumber
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -60,13 +64,18 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingValue
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -130,7 +139,9 @@ fun AcousticTimerScreen(
     onThresholdDown: () -> Unit,
     onThresholdUp: () -> Unit,
     onRetry: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
@@ -170,6 +181,7 @@ fun AcousticTimerScreen(
                 principle = stringResource(R.string.actimer_info_principle),
                 usage = stringResource(R.string.actimer_info_usage),
             )
+            FullPanelLayer(full, category.container, available = permission.isReady && steady.failure == null, keepScreenOn = false) { TimerFull(state) }
         },
     ) {
         MicPanelSwitch(
@@ -179,7 +191,7 @@ fun AcousticTimerScreen(
             onPermissionAction = onPermissionAction,
             onRetry = onRetry,
             label = "actimer-panel",
-        ) { TimerPanel(state) }
+        ) { TimerPanel(full.still(state), full) }
         ThresholdCard(
             state = state,
             thresholdDb = steady.thresholdDb,
@@ -192,7 +204,24 @@ fun AcousticTimerScreen(
 
 /** 主读数区：只有大读数，不挂状态标签、不写提示。 */
 @Composable
-private fun TimerPanel(state: State<AcousticTimerUiState>) {
+private fun TimerPanel(state: State<AcousticTimerUiState>, full: FullPanel) {
+    val container = Category.SOUND.color.container
+    InstrumentPanel(container, Modifier.opensFull(full, ToolboxTheme.shapes.panel, container)) {
+        Seconds(state, ToolboxTheme.typography.readingPanel, ToolboxTheme.typography.unitLarge)
+    }
+}
+
+/** 横过来的大图：只有铺满的读数。 */
+@Composable
+private fun TimerFull(state: State<AcousticTimerUiState>) = FullContent {
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Seconds(state, fullReadingStyle(196.dp), fullUnitStyle())
+    }
+}
+
+/** 正在走的，或者量到的时间。 */
+@Composable
+private fun Seconds(state: State<AcousticTimerUiState>, style: TextStyle, unitStyle: TextStyle) {
     val missing = stringResource(R.string.value_missing)
     val resources = LocalResources.current
     val value = {
@@ -201,16 +230,15 @@ private fun TimerPanel(state: State<AcousticTimerUiState>) {
         val seconds = s.displaySeconds ?: if (s.listening && phase != null && phase != TimerPhase.CALIBRATING) 0.0 else null
         seconds?.let { formatFixed(it, 3) } ?: missing
     }
-    InstrumentPanel(Category.SOUND.color.container) {
-        HeroReading(
-            value = value,
-            // 秒表：每一位都要走
-            pace = DigitPace.DIRECT,
-            unit = stringResource(R.string.actimer_unit_seconds),
-            style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.spoken(clear = false) { resources.getString(R.string.actimer_reading_description, value()) },
-        )
-    }
+    HeroReading(
+        value = value,
+        // 秒表：每一位都要走
+        pace = DigitPace.DIRECT,
+        unit = stringResource(R.string.actimer_unit_seconds),
+        style = style,
+        unitStyle = unitStyle,
+        modifier = Modifier.spoken(clear = false) { resources.getString(R.string.actimer_reading_description, value()) },
+    )
 }
 
 /**
@@ -383,9 +411,9 @@ private val sampleHistory = listOf(
 )
 
 @Composable
-private fun TimerPreview(state: AcousticTimerUiState, permission: PermissionUiState = granted) {
+private fun TimerPreview(state: AcousticTimerUiState, permission: PermissionUiState = granted, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        AcousticTimerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, {})
+        AcousticTimerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, {}, fullscreen = fullscreen)
     }
 }
 
@@ -397,6 +425,16 @@ private fun TimerTimingPreview() = TimerPreview(
         snapshot = TimerSnapshot(TimerPhase.TIMING, 0.732, levelDbfs = -48f, ambientDbfs = -62f, triggerDbfs = -42f),
         history = sampleHistory,
     ),
+)
+
+@Preview(name = "声学秒表 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun TimerFullPreview() = TimerPreview(
+    AcousticTimerUiState(
+        listening = true,
+        snapshot = TimerSnapshot(TimerPhase.TIMING, 12.483, levelDbfs = -48f, ambientDbfs = -62f, triggerDbfs = -42f),
+    ),
+    fullscreen = true,
 )
 
 @Preview(name = "声学秒表 · 上次结果", widthDp = 390, heightDp = 844)
