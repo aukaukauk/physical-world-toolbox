@@ -5,6 +5,8 @@ import dev.toolbox.core.ir.IrEncoder
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.feature.irremote.IrEmitter
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,12 +23,11 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class IrLibraryViewModelTest {
@@ -256,8 +257,8 @@ class IrLibraryViewModelTest {
         vm.closeRemote()
         assertEquals("TV", vm.state.value.lastSent?.remoteTitle)
         vm.openRemote(vm.state.value.remotes.single().id)
-        vm.deleteRemote()
-        vm.deleteRemote()
+        vm.askDelete(DeleteTarget.REMOTE)
+        vm.delete()
         assertNull(vm.state.value.lastSent)
     }
 
@@ -300,16 +301,18 @@ class IrLibraryViewModelTest {
     }
 
     @Test
-    fun `deleting a remote needs a second tap within three seconds`() = runTest(dispatcher) {
+    fun `deleting a remote asks first`() = runTest(dispatcher) {
         val store = MemoryStore()
         val vm = viewModel(FakeEmitter(scheduler), store)
         val id = vm.importAndOpen()
-        vm.deleteRemote()
-        assertTrue(vm.state.value.deleteArmed)
-        advanceTimeBy(3_001)
-        assertFalse(vm.state.value.deleteArmed)
-        vm.deleteRemote()
-        vm.deleteRemote()
+        vm.delete()
+        vm.askDelete(DeleteTarget.REMOTE)
+        assertEquals(DeleteTarget.REMOTE, vm.state.value.asking)
+        vm.askDelete(null)
+        vm.delete()
+        assertNotNull(vm.state.value.open)
+        vm.askDelete(DeleteTarget.REMOTE)
+        vm.delete()
         val s = vm.state.value
         assertNull(s.open)
         assertTrue(s.remotes.isEmpty())
@@ -325,8 +328,8 @@ class IrLibraryViewModelTest {
         vm.openRemote("a")
         val open = vm.state.value.open
         assertTrue(open?.lost == true)
-        vm.deleteRemote()
-        vm.deleteRemote()
+        vm.askDelete(DeleteTarget.REMOTE)
+        vm.delete()
         assertTrue(vm.state.value.remotes.isEmpty())
     }
 
@@ -430,16 +433,16 @@ class IrLibraryViewModelTest {
     }
 
     @Test
-    fun `deleting a key needs a second tap and keeps at least one key`() = runTest(dispatcher) {
+    fun `deleting a key asks first and keeps at least one key`() = runTest(dispatcher) {
         val store = MemoryStore()
         val vm = viewModel(FakeEmitter(scheduler), store)
         val id = vm.importAndOpen()
         vm.startEditing()
         vm.tapSignal(1)
-        vm.deleteSelectedKey()
-        assertTrue(vm.state.value.keyDeleteArmed)
+        vm.askDelete(DeleteTarget.KEY)
+        assertEquals(DeleteTarget.KEY, vm.state.value.asking)
         assertEquals(4, vm.state.value.open?.signals?.size)
-        vm.deleteSelectedKey()
+        vm.delete()
         advanceTimeBy(1)
         assertEquals(listOf("Power", "Rc5", "Odd"), vm.state.value.open?.signals?.map { it.name })
         assertEquals(1, vm.state.value.selectedKey)
@@ -447,22 +450,19 @@ class IrLibraryViewModelTest {
         val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
         assertEquals(3, saved.size)
 
-        // 等确认过期，第二次点不删
-        vm.deleteSelectedKey()
-        advanceTimeBy(DELETE_CONFIRM_MILLIS + 1)
-        assertFalse(vm.state.value.keyDeleteArmed)
-        vm.deleteSelectedKey()
+        // 问了又取消，不删
+        vm.askDelete(DeleteTarget.KEY)
+        vm.askDelete(null)
+        vm.delete()
         assertEquals(3, vm.state.value.open?.signals?.size)
 
         // 删到只剩一个就不能再删
-        repeat(2) {
-            vm.deleteSelectedKey()
-            vm.deleteSelectedKey()
+        repeat(3) {
+            vm.askDelete(DeleteTarget.KEY)
+            vm.delete()
         }
-        vm.deleteSelectedKey()
-        vm.deleteSelectedKey()
         assertEquals(1, vm.state.value.open?.signals?.size)
-        assertFalse(vm.state.value.keyDeleteArmed)
+        assertNull(vm.state.value.asking)
     }
 
     // ── 从「手动」存键 ──

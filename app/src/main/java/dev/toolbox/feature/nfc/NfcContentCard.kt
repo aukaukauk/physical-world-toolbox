@@ -2,32 +2,15 @@ package dev.toolbox.feature.nfc
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -35,8 +18,8 @@ import dev.toolbox.R
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -179,41 +162,16 @@ internal fun ContentField(
     multiLine: Boolean = false,
     autoCorrect: Boolean = false,
     paste: Boolean = true,
-) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = if (secret) remember { TextFieldState(initial) } else rememberTextFieldState(initial)
-    val update by rememberUpdatedState(onText)
-    val focus = LocalFocusManager.current
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.background, ToolboxTheme.shapes.card),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = if (paste) PasteClearWidth else 18.dp, top = 15.dp, bottom = 15.dp)) {
-            if (field.text.isEmpty()) {
-                Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
-            }
-            BasicTextField(
-                state = field,
-                textStyle = typography.bodyStrong.copy(color = colors.ink),
-                lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = autoCorrect,
-                    keyboardType = keyboardType,
-                    imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
-                ),
-                onKeyboardAction = if (multiLine) null else KeyboardActionHandler { focus.clearFocus() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = name },
-            )
-        }
-        if (paste) PasteClearButton(field, Modifier.align(Alignment.TopEnd), singleLine = !multiLine)
-    }
-}
+) = ToolField(
+    field = rememberFieldText(initial, saveable = !secret, onText = onText),
+    description = name,
+    hint = hint,
+    lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
+    keyboard = KeyboardOptions(
+        autoCorrectEnabled = autoCorrect,
+        keyboardType = keyboardType,
+        imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
+    ),
+    containerColor = ToolboxTheme.colors.background,
+    paste = paste,
+)

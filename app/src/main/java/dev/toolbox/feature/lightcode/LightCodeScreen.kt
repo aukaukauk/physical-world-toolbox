@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -44,7 +42,6 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +51,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -97,8 +93,6 @@ import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -108,6 +102,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
@@ -561,37 +556,17 @@ private fun FileRow(send: SendUiState, actions: LightCodeActions) {
 /** 白卡片里各块的间距，和 [ControlCard] 自己的一样。 */
 private val CARD_GAP = 10.dp
 
-/**
- * 多行文字框：浅灰底、自绘占位字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。
- * 不进 saved state：文字最多几百 KB，写进系统保存的状态里会超出上限；转屏时 ViewModel 还在，初值照样取得回来。
- */
+/** 要发的文字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。 */
 @Composable
-private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val description = stringResource(R.string.lightcode_text_field)
-    Box(
-        modifier
-            .background(colors.track, ToolboxTheme.shapes.card),
-    ) {
-        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
-        if (field.text.isEmpty()) {
-            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            textStyle = typography.cardTitle.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd))
-    }
-}
+private fun TextFieldBox(field: TextFieldState, modifier: Modifier) = ToolField(
+    field = field,
+    description = stringResource(R.string.lightcode_text_field),
+    modifier = modifier,
+    hint = SendUiState.SAMPLE_TEXT,
+    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+    keyboard = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
+    containerColor = ToolboxTheme.colors.background,
+)
 
 // ── 接收 ──
 

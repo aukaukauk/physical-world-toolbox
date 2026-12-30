@@ -36,6 +36,7 @@ import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.DeleteConfirm
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -88,7 +89,7 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
     // 文件读不出来时不能编辑，只能在这里删掉
     if (open.lost) {
         ControlCard {
-            DeleteFileButton(state.deleteArmed, actions.onDeleteRemote)
+            DeleteFileButton(actions)
         }
     }
 }
@@ -158,26 +159,31 @@ private fun EditCard(state: IrLibraryUiState, open: OpenRemote, actions: IrLibra
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SmallPillButton(
-                text = stringResource(if (state.keyDeleteArmed) R.string.irlibrary_delete_confirm else R.string.irlibrary_delete_key),
-                onClick = actions.onDeleteKey,
+                text = stringResource(R.string.irlibrary_delete_key),
+                onClick = { actions.onAskDelete(DeleteTarget.KEY) },
                 enabled = selected != null && open.signals.size > 1,
-                containerColor = if (state.keyDeleteArmed) colors.alert.copy(alpha = 0.14f) else colors.track,
+                containerColor = colors.track,
             )
-            DeleteFileButton(state.deleteArmed, actions.onDeleteRemote)
+            DeleteFileButton(actions)
         }
     }
 }
 
-/** 「删除文件」：点一次变成「确认删除」，3 秒内再点才删。 */
 @Composable
-private fun DeleteFileButton(armed: Boolean, onDelete: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    SmallPillButton(
-        text = stringResource(if (armed) R.string.irlibrary_delete_confirm else R.string.irlibrary_delete),
-        onClick = onDelete,
-        containerColor = if (armed) colors.alert.copy(alpha = 0.14f) else colors.track,
-    )
-}
+private fun DeleteFileButton(actions: IrLibraryActions) =
+    SmallPillButton(stringResource(R.string.irlibrary_delete), { actions.onAskDelete(DeleteTarget.REMOTE) }, containerColor = ToolboxTheme.colors.track)
+
+/** 删文件、删键前再问一次。放在红外发射页的弹层里。 */
+@Composable
+internal fun LibraryDeleteConfirm(state: IrLibraryUiState, actions: IrLibraryActions) = DeleteConfirm(
+    visible = state.asking != null,
+    question = when (state.asking) {
+        DeleteTarget.KEY -> stringResource(R.string.irlibrary_delete_key_question, state.selected?.name.orEmpty())
+        else -> stringResource(R.string.irlibrary_delete_question, state.open?.title.orEmpty())
+    },
+    onDelete = actions.onDelete,
+    onDismiss = { actions.onAskDelete(null) },
+)
 
 /** 两列的按键格，一个信号一格。平时点一下发一次；编辑时点一下选中。 */
 @Composable

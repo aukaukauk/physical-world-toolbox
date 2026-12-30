@@ -35,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -430,38 +429,6 @@ internal fun WideFrame(
     }
 }
 
-/** 资料卡：一行一项，名字在左、值在右。 */
-@Composable
-internal fun FactCard(facts: List<Pair<String, String>>, modifier: Modifier = Modifier) {
-    if (facts.isEmpty()) return
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-    ) {
-        facts.forEach { (name, value) ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 38.dp)
-                    .padding(vertical = 6.dp)
-                    .semantics(mergeDescendants = true) { },
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(name, style = ToolboxTheme.typography.segment, color = ToolboxTheme.colors.inkSecondary)
-                Text(
-                    value,
-                    Modifier.weight(1f),
-                    style = ToolboxTheme.typography.segment,
-                    color = ToolboxTheme.colors.ink,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun factsOf(fields: List<InfoField>): List<Pair<String, String>> = fields.map { stringResource(it.kind.label) to it.value.text() }

@@ -1,9 +1,7 @@
 package dev.toolbox.feature.altitude
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -11,13 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -83,6 +77,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.faded
@@ -494,11 +489,8 @@ private fun CalibrationSheet(
 /** 已知海拔的输入框和「校准」。 */
 @Composable
 private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val field = rememberTextFieldState()
     val focus = LocalFocusManager.current
-    val fieldDescription = stringResource(R.string.altitude_known_field)
     val apply = {
         onCalibrate(AltitudeLogic.parseAltitude(field.text.toString()))
         focus.clearFocus()
@@ -508,30 +500,15 @@ private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .background(colors.trackOnInk, ToolboxTheme.shapes.pill)
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (field.text.isEmpty()) {
-                Text(stringResource(R.string.altitude_known_hint), style = typography.bodyStrong, color = colors.onInk)
-            }
-            BasicTextField(
-                state = field,
-                inputTransformation = AltitudeInputTransformation,
-                textStyle = typography.bodyStrong.copy(color = colors.onInk),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.onInk),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                onKeyboardAction = { apply() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = fieldDescription },
-            )
-        }
+        ToolField(
+            field = field,
+            description = stringResource(R.string.altitude_known_field),
+            modifier = Modifier.weight(1f),
+            hint = stringResource(R.string.altitude_known_hint),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            transformation = AltitudeInputTransformation,
+            onDone = apply,
+        )
         SheetButton(
             text = stringResource(R.string.altitude_known_apply),
             onClick = apply,

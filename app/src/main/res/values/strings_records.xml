@@ -138,8 +138,6 @@
     <string name="records_delete">删除记录</string>
     <!-- 不叫 _title：以 _title 结尾的字符串都会进搜索的读音检查（CatalogSearchTest），这句不需要被搜到 -->
     <string name="records_delete_confirm_question">删除此记录？</string>
-    <string name="records_delete_confirm">删除</string>
-    <string name="records_delete_cancel">取消</string>
     <string name="records_delete_failed">删除失败</string>
 
     <string name="records_missing_title">未找到此记录</string>

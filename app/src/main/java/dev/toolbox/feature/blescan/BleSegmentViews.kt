@@ -2,22 +2,16 @@ package dev.toolbox.feature.blescan
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -41,24 +35,15 @@ internal fun SegmentCard(items: List<SegmentItem>) {
 @Composable
 private fun SegmentRow(item: SegmentItem) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ListRow(
+        title = stringResource(segmentRes(item.kind)),
+        // 十六进制常常很长，全部列出来
+        caption = listOfNotNull(item.note, item.hex).joinToString("\n"),
+        titleLines = 2,
+        captionLines = Int.MAX_VALUE,
+        leading = { Box(Modifier.size(8.dp, 34.dp).background(colors.track, ToolboxTheme.shapes.pill)) },
     ) {
-        Box(Modifier.size(8.dp, 34.dp).background(colors.track, ToolboxTheme.shapes.pill))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(stringResource(segmentRes(item.kind)), style = typography.cardTitle, color = colors.ink)
-            if (item.note != null) Text(item.note, style = typography.label, color = colors.inkSecondary)
-            // 会换行的 Text：NumericText 只有一行，长的后半段会看不到
-            if (item.hex != null) Text(item.hex, style = typography.numericCaption, color = colors.inkSecondary)
-        }
-        if (item.type != null) NumericText(item.type, style = typography.numericLabel, color = colors.inkSecondary, autoShrink = false)
+        if (item.type != null) NumericText(item.type, style = ToolboxTheme.typography.numericLabel, color = colors.inkSecondary, autoShrink = false)
     }
 }
 

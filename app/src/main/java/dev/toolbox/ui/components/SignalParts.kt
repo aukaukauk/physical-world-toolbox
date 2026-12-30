@@ -4,18 +4,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -26,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,7 +41,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -328,29 +321,20 @@ private fun SignalRowBody(
     modifier: Modifier,
     side: String?,
     captionLines: Int,
+) = ListRowBody(
+    title, caption, modifier.padding(horizontal = RowInset),
+    silent = true, captionLines = captionLines, leading = { SignalLevel(level) },
 ) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        SignalLevel(level)
-        Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (caption != null) {
-                Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = captionLines, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (side != null) {
-            NumericText(side, style = typography.numericLabel, color = colors.inkSecondary, autoShrink = false, modifier = Modifier.clearAndSetSemantics { })
-        }
-        NumericText(value, style = typography.readingStat, color = colors.ink, autoShrink = false, modifier = Modifier.clearAndSetSemantics { })
+    if (side != null) {
+        NumericText(
+            side,
+            Modifier.clearAndSetSemantics { },
+            style = ToolboxTheme.typography.numericLabel,
+            color = ToolboxTheme.colors.inkSecondary,
+            autoShrink = false,
+        )
     }
+    RowReading(value)
 }
 
 /** 竖着的强度条。最弱也画成一个圆点；新的高度用很短的过渡接上，只重画。滚到窗口外面的行直接画新的高度。 */

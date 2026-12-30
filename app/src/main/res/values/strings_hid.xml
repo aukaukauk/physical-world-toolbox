@@ -122,7 +122,7 @@
     <string name="hid_script_done">完成</string>
     <string name="hid_script_more">更多</string>
     <string name="hid_script_export">导出文件</string>
-    <string name="hid_script_delete">删除</string>
+    <string name="hid_script_delete_question">删除此脚本？</string>
     <string name="hid_script_close">关闭</string>
     <string name="hid_script_not_text">不是文本文件，无法导入。</string>
     <string name="hid_script_too_big">文件超过 256\u00A0KB 上限，无法导\u2060入。</string>

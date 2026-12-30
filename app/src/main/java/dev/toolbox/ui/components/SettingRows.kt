@@ -112,6 +112,24 @@ fun LinkRow(
     RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
 }
 
+/** 菜单里点了就做的一项，没有箭头。[value] 是右边的小字（「移除」）。 */
+@Composable
+fun MenuRow(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, value: String? = null, onClick: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .pressable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 50.dp)
+            .padding(horizontal = RowPadding),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = ToolboxTheme.typography.cardTitle, color = if (enabled) colors.ink else colors.inkSecondary)
+        if (value != null) RowValue(value, numeric = false, description = null)
+    }
+}
+
 /** 只有名称和值的一行，不能点。 */
 @Composable
 fun ValueRow(title: String, value: String, modifier: Modifier = Modifier, note: String? = null, numeric: Boolean = false) =
@@ -294,7 +312,7 @@ internal object SwitchSettle {
 
 private val SwitchWidth = 56.dp
 private val SwitchHeight = 34.dp
-private val RowPadding = 20.dp
+private val RowPadding = RowInset
 private val RowMinHeight = 54.dp
 
 /** 右边的值最宽多少，再长换行，不挤掉左边的名称。 */

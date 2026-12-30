@@ -2,11 +2,8 @@ package dev.toolbox.feature.nfc
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -24,11 +20,11 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nfc.type2Password
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolSheet
-import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
@@ -83,21 +79,8 @@ internal fun ManageSheet(visible: Boolean, tag: ReadOutcome.Tag?, actions: NfcAc
 }
 
 @Composable
-private fun ActionList(items: List<TagAction>, onSelect: (TagAction) -> Unit) {
-    Column(Modifier.whiteTile().padding(vertical = 6.dp)) {
-        items.forEach { action ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .pressable(onClick = { onSelect(action) })
-                    .heightIn(min = 50.dp)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(stringResource(actionName(action)), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-            }
-        }
-    }
+private fun ActionList(items: List<TagAction>, onSelect: (TagAction) -> Unit) = SettingGroup {
+    items.forEach { action -> MenuRow(stringResource(actionName(action))) { onSelect(action) } }
 }
 
 /** 不能撤销的事：说清后果，再点一次才算数。 */

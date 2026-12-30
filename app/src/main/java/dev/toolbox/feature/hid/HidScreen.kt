@@ -25,20 +25,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -86,6 +82,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.feature.irlibrary.ContentImportDocument
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DeleteConfirm
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSection
@@ -96,8 +93,6 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReasonPanel
@@ -105,8 +100,10 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
@@ -343,7 +340,17 @@ fun HidScreen(
                 onDiscoverable = actions.onRequestDiscoverable,
                 onDismiss = actions.onStop,
             )
-            ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onDismiss = { sheet = null })
+            var askingDelete by remember { mutableStateOf(false) }
+            ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onAskDelete = { askingDelete = true }, onDismiss = { sheet = null })
+            DeleteConfirm(
+                visible = askingDelete && scripts.editing != null,
+                question = stringResource(R.string.hid_script_delete_question),
+                onDelete = {
+                    askingDelete = false
+                    scriptActions.onDelete()
+                },
+                onDismiss = { askingDelete = false },
+            )
             TouchpadFullscreen(state.fullscreen, actions.touchpad, onExit = { actions.onFullscreen(false) })
         },
     ) {
@@ -770,40 +777,15 @@ private fun TypingButton(typing: Boolean, sent: () -> Int, total: Int, enabled: 
 
 /** 要发的文字：多行，占满给它的地方，再长就在框里滚。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
 @Composable
-private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit, modifier: Modifier = Modifier) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(initial)
-    val update by rememberUpdatedState(onText)
-    val description = stringResource(R.string.hid_typing_field)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(colors.card, ToolboxTheme.shapes.tile),
-    ) {
-        val inset = Modifier.padding(start = 20.dp, end = PasteClearWidth, top = 18.dp, bottom = 18.dp)
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.hid_typing_hint), style = typography.unitMedium, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            readOnly = readOnly,
-            textStyle = typography.unitMedium.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-            // 点框里哪儿都能开始写
-            modifier = Modifier
-                .fillMaxSize()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 62.dp, enabled = !readOnly)
-    }
-}
+private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit, modifier: Modifier = Modifier) = ToolField(
+    field = rememberFieldText(initial, onText = onText),
+    description = stringResource(R.string.hid_typing_field),
+    modifier = modifier,
+    hint = stringResource(R.string.hid_typing_hint),
+    lineLimits = TextFieldLineLimits.MultiLine(),
+    keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+    readOnly = readOnly,
+)
 
 // ── 预览 ──
 

@@ -72,6 +72,7 @@ import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
 import dev.toolbox.feature.irlibrary.IrNameField
+import dev.toolbox.feature.irlibrary.LibraryDeleteConfirm
 import dev.toolbox.feature.irlibrary.MAX_SIGNAL_NAME
 import dev.toolbox.feature.irlibrary.MAX_TITLE
 import dev.toolbox.feature.irlibrary.SaveFailure
@@ -86,8 +87,6 @@ import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -97,8 +96,10 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -248,6 +249,7 @@ fun IrRemoteScreen(
                 principle = stringResource(R.string.irremote_info_principle),
                 usage = stringResource(R.string.irremote_info_usage),
             )
+            LibraryDeleteConfirm(library, libraryActions)
         },
     ) {
         if (!state.hasEmitter) {
@@ -770,42 +772,19 @@ private object DecInput : InputTransformation {
 // ── Pronto ──
 
 @Composable
-private fun ProntoField(text: String, onText: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val field = rememberTextFieldState(text)
-    val update by rememberUpdatedState(onText)
-    val description = stringResource(R.string.irremote_pronto_field)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.card, ToolboxTheme.shapes.card),
-    ) {
-        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.irremote_pronto_hint), style = ToolboxTheme.typography.body, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            inputTransformation = ProntoInput,
-            textStyle = ToolboxTheme.typography.numericLabel.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 48.dp, transformation = ProntoInput)
-    }
-}
+private fun ProntoField(text: String, onText: (String) -> Unit) = ToolField(
+    field = rememberFieldText(text, onText = onText),
+    description = stringResource(R.string.irremote_pronto_field),
+    hint = stringResource(R.string.irremote_pronto_hint),
+    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+    keyboard = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Characters,
+        autoCorrectEnabled = false,
+        keyboardType = KeyboardType.Ascii,
+    ),
+    transformation = ProntoInput,
+    textStyle = ToolboxTheme.typography.numericLabel,
+)
 
 /** Pronto 输入：只留十六进制数字和空白，转大写。其余字符（逗号、引号）换成空格，粘贴来的码也能读。 */
 private object ProntoInput : InputTransformation {

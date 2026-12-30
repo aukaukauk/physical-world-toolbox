@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -28,14 +26,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -53,13 +49,12 @@ import dev.toolbox.feature.blescan.link.ValueKind
 import dev.toolbox.feature.blescan.link.ValueView
 import dev.toolbox.feature.blescan.link.bitColumns
 import dev.toolbox.feature.blescan.link.traceRange
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.LiveCanvas
-import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
+import dev.toolbox.ui.components.RowReading
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.drawPositionMark
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.io.IOException
@@ -177,7 +172,7 @@ private fun BitGrid(value: BleBytes?) {
 
 /** 特征的一行：左边的条变深表示正在看它，右边是值。 */
 @Composable
-internal fun ValueRow(
+internal fun CharacteristicRow(
     title: String,
     caption: String,
     view: ValueView?,
@@ -187,41 +182,27 @@ internal fun ValueRow(
     onClick: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .pressable(onClickLabel = onClickLabel, onClick = onClick)
-            .semantics { contentDescription = description }
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ListRow(
+        title = title,
+        caption = caption,
+        description = description,
+        onClickLabel = onClickLabel,
+        onClick = onClick,
+        leading = { Box(Modifier.size(12.dp, 36.dp).background(if (selected) colors.ink else colors.track, ToolboxTheme.shapes.pill)) },
     ) {
-        Box(Modifier.size(12.dp, 36.dp).background(if (selected) colors.ink else colors.track, ToolboxTheme.shapes.pill))
-        Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (view != null) {
-            if (view.kind == ValueKind.NUMBER) {
-                Row(Modifier.clearAndSetSemantics { }) {
-                    NumericText(view.main, Modifier.alignByBaseline(), style = typography.readingStat, color = colors.ink, autoShrink = false)
-                    if (!view.unit.isNullOrEmpty()) {
-                        Text("\u00A0" + view.unit, Modifier.alignByBaseline(), style = typography.label, color = colors.ink)
-                    }
-                }
-            } else {
-                Text(
-                    view.main,
-                    style = typography.numericLabel,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.widthIn(max = 132.dp).clearAndSetSemantics { },
-                )
-            }
+        if (view == null) return@ListRow
+        if (view.kind == ValueKind.NUMBER) {
+            RowReading(view.main, view.unit)
+        } else {
+            Text(
+                view.main,
+                style = ToolboxTheme.typography.numericLabel,
+                color = colors.inkSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.widthIn(max = 132.dp).clearAndSetSemantics { },
+            )
         }
     }
 }
@@ -244,88 +225,23 @@ internal fun DetailLines(lines: List<Pair<String, String>>) {
     }
 }
 
-/** 白卡片里「名称 — 内容」的一行；[onClick] 不为 null 时整行可以点，[checked] 不为 null 时读屏念开关。 */
-@Composable
-internal fun FactRow(label: String, value: String, checked: Boolean? = null, onClick: (() -> Unit)? = null) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val state = if (checked == null) {
-        Modifier.semantics(mergeDescendants = true) {}
-    } else {
-        Modifier.semantics(mergeDescendants = true) {
-            role = Role.Switch
-            toggleableState = ToggleableState(checked)
-        }
-    }
-    Row(
-        Modifier
-            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
-            .then(state)
-            .fillMaxWidth()
-            .heightIn(min = 46.dp)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(label, Modifier.weight(1f), style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        NumericText(value, style = typography.numericLabel, color = colors.inkSecondary, autoShrink = false)
-    }
-}
 
-/** 装 [FactRow]、[MenuRow] 的白卡片。 */
-@Composable
-internal fun RowsTile(content: @Composable () -> Unit) {
-    Column(Modifier.whiteTile().padding(vertical = 6.dp)) { content() }
-}
 
-/** 卡片菜单里能点的一项。 */
-@Composable
-internal fun MenuRow(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .pressable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 50.dp)
-            .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(text, style = ToolboxTheme.typography.cardTitle, color = if (enabled) colors.ink else colors.inkSecondary)
-    }
-}
 
 // ── 输入 ──
 
-/** 一个输入框：浅灰底。[lead] 写在框里的左边，说明填的是什么；为空时只有 [name] 念给读屏。 */
+/** 弹层白卡片里的输入框，见 [ToolField]。[lead] 写在框里的左边，说明填的是什么；为空时只有 [name] 念给读屏。 */
 @Composable
-internal fun SheetField(field: TextFieldState, name: String, lead: String? = null, hint: String = "", keyboardType: KeyboardType = KeyboardType.Ascii) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val focus = LocalFocusManager.current
-    Box(Modifier.fillMaxWidth().background(colors.background, ToolboxTheme.shapes.card), contentAlignment = Alignment.CenterStart) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = PasteClearWidth, top = 15.dp, bottom = 15.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (lead != null) {
-                Text(lead, Modifier.alignByBaseline().clearAndSetSemantics { }, style = typography.bodyStrong, color = colors.inkSecondary)
-            }
-            Box(Modifier.weight(1f).alignByBaseline()) {
-                if (field.text.isEmpty()) Text(hint, style = typography.bodyStrong, color = colors.inkSecondary)
-                BasicTextField(
-                    state = field,
-                    textStyle = typography.bodyStrong.copy(color = colors.ink),
-                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
-                    cursorBrush = SolidColor(colors.ink),
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboardType, imeAction = ImeAction.Done),
-                    onKeyboardAction = KeyboardActionHandler { focus.clearFocus() },
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = name },
-                )
-            }
-        }
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd))
-    }
-}
+internal fun SheetField(field: TextFieldState, name: String, lead: String? = null, hint: String = "", keyboardType: KeyboardType = KeyboardType.Ascii) = ToolField(
+    field = field,
+    description = name,
+    hint = hint,
+    lead = lead,
+    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 4),
+    keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = keyboardType, imeAction = ImeAction.Done),
+    containerColor = ToolboxTheme.colors.background,
+    onDone = LocalFocusManager.current::clearFocus,
+)
 
 /** 几格并排，每格自己开关，可以同时选好几格。 */
 @Composable

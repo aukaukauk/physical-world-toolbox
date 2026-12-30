@@ -18,6 +18,8 @@ import dev.toolbox.core.nfc.transit.TransitNotice
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -49,11 +51,11 @@ internal fun TransitCardView(card: TransitCard, showBalance: Boolean) {
         card.facts.forEach { add(factName(it.key) to factText(it)) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
-        RowsCard { rows.forEach { (label, value) -> ValueRow(label, value) } }
+        FactCard { rows.forEach { (label, value) -> FactLine(label, value) } }
         val hasTransactions = TransitField.TRANSACTIONS in card.scheme.fields
         if (hasTransactions && card.transactions.isNotEmpty()) {
             val year = LocalDate.now().year
-            RowsCard(description = stringResource(R.string.nfc_transit_tx_title)) {
+            FactCard(description = stringResource(R.string.nfc_transit_tx_title)) {
                 card.transactions.forEach { TransactionRow(it, currency, year) }
             }
         }

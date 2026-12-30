@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,39 +14,29 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
@@ -75,8 +64,6 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PickerItem
 import dev.toolbox.ui.components.PickerSheet
@@ -85,9 +72,11 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberValueSwap
@@ -419,11 +408,7 @@ private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActi
     }
 }
 
-/**
- * 输入框：白底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。
- * [saveable] 为 false 时内容不进 saved state（密码不该随进程回收写进系统保存的状态里）；
- * 转屏时 ViewModel 还在，初值照样能从它那里取回。
- */
+/** 一类码的输入框，见 [ToolField]。[saveable] 为 false 时内容不进 saved state（密码）。 */
 @Composable
 private fun CodeField(
     initial: String,
@@ -434,44 +419,14 @@ private fun CodeField(
     onText: (String) -> Unit,
     transformation: InputTransformation? = null,
     saveable: Boolean = true,
-) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = if (saveable) rememberTextFieldState(initial) else remember { TextFieldState(initial) }
-    val update by rememberUpdatedState(onText)
-    val focus = LocalFocusManager.current
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    BasicTextField(
-        state = field,
-        inputTransformation = transformation,
-        textStyle = typography.cardTitle.copy(color = colors.ink),
-        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-        cursorBrush = SolidColor(colors.ink),
-        keyboardOptions = keyboard,
-        onKeyboardAction = if (singleLine) KeyboardActionHandler { focus.clearFocus() } else null,
-        // 整块白底都算输入框，点哪都能开始打字
-        decorator = { inner ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(colors.card, ToolboxTheme.shapes.card)
-                    .heightIn(min = 52.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Box(Modifier.fillMaxWidth().padding(start = FieldPadding, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)) {
-                    if (field.text.isEmpty()) Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
-                    inner()
-                }
-                PasteClearButton(field, Modifier.align(Alignment.TopEnd), singleLine = singleLine, transformation = transformation)
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-    )
-}
+) = ToolField(
+    field = rememberFieldText(initial, saveable, onText),
+    description = description,
+    hint = hint,
+    lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+    keyboard = keyboard,
+    transformation = transformation,
+)
 
 /** EAN-13 输入框只留数字（全角转半角），最多 13 位。 */
 private object EanInputTransformation : InputTransformation {

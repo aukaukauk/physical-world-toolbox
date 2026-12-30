@@ -25,6 +25,7 @@ import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.components.ChartLines
+import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled

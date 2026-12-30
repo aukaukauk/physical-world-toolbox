@@ -44,9 +44,9 @@ import dev.toolbox.feature.blescan.BleScanScreen
 import dev.toolbox.feature.blescan.BleScanUiState
 import dev.toolbox.feature.blescan.BleTab
 import dev.toolbox.feature.blescan.CountGraphicHeight
-import dev.toolbox.feature.blescan.WhiteCard
 import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
@@ -273,7 +273,7 @@ private fun FactCards(detail: BtDetail) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceClassCard(classes: List<BtServiceClass>) {
-    WhiteCard(description = stringResource(R.string.btclassic_classes_description)) {
+    ControlCard(description = stringResource(R.string.btclassic_classes_description)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -289,7 +289,7 @@ private fun ServiceCard(services: List<BtService>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val dividerColor = colors.background
-    WhiteCard(description = stringResource(R.string.btclassic_services_description)) {
+    ControlCard(description = stringResource(R.string.btclassic_services_description)) {
         services.forEachIndexed { index, service ->
             val divider = index > 0
             Column(

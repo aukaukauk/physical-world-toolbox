@@ -74,9 +74,9 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PlainHeroReading
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -85,6 +85,7 @@ import dev.toolbox.ui.components.ReadingList
 import dev.toolbox.ui.components.ReadingRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.RowReading
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
@@ -709,7 +710,7 @@ private fun TecTile(iono: TecSnapshot) {
 private fun SatellitesCard(iono: TecSnapshot) {
     val description = stringResource(R.string.dualfreq_sats_description)
     // 滑到一半的行伸到卡片外面的那截裁掉
-    Column(Modifier.whiteTile().clipToBounds().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
+    Column(Modifier.whiteTile().clipToBounds().semantics { contentDescription = description }.padding(vertical = 8.dp)) {
         val rowMotion = rememberRowMotion()
         // 按仰角排序，仰角慢慢变时偶尔两行换位：滑到新位置，不闪
         LookaheadScope {
@@ -732,7 +733,7 @@ private fun ListFooter(shown: Int, total: Int) {
         stringResource(R.string.dualfreq_sats_footer_capped, shown, total),
         style = ToolboxTheme.typography.label,
         color = ToolboxTheme.colors.inkSecondary,
-        modifier = Modifier.padding(vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
     )
 }
 
@@ -769,34 +770,8 @@ private fun duration(seconds: Long): String {
 
 /** 列表里的一行：左两行字、右一个数带单位；整行一个读屏描述。 */
 @Composable
-private fun RowLine(title: String, caption: String, value: String, unit: String?, description: String) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clearAndSetSemantics { contentDescription = description }
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = typography.bodyStrong, color = colors.ink)
-            Text(caption, style = typography.label, color = colors.inkSecondary)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            NumericText(
-                value,
-                style = typography.readingRow,
-                color = colors.ink,
-                autoShrink = false,
-                modifier = Modifier.alignByBaseline(),
-            )
-            if (unit != null) Text(unit, style = typography.label, color = colors.ink, modifier = Modifier.alignByBaseline())
-        }
-    }
-}
+private fun RowLine(title: String, caption: String, value: String, unit: String?, description: String) =
+    ListRow(title, caption, description = description, captionLines = 2) { RowReading(value, unit) }
 
 // ── 载波相位页签 ──
 
@@ -847,7 +822,7 @@ private fun ShiftSections(state: DualFreqUiState) {
 @Composable
 private fun StepsCard(outcome: ShiftOutcome) {
     val description = stringResource(R.string.dualfreq_steps_description)
-    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
+    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(vertical = 8.dp)) {
         val shown = visibleSteps(outcome.rows)
         shown.forEach { row ->
             key(row.key) {

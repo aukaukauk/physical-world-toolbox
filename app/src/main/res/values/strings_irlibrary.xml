@@ -47,7 +47,8 @@
     <string name="irlibrary_panel_idle_description">文件里的键还没有发送过</string>
     <string name="irlibrary_panel_sent_description">最近发送：%1$s 的 %2$s</string>
     <string name="irlibrary_delete">删除文件</string>
-    <string name="irlibrary_delete_confirm">确认删除</string>
+    <string name="irlibrary_delete_question">删除文件「%1$s」？</string>
+    <string name="irlibrary_delete_key_question">删除按键「%1$s」？</string>
 
     <!-- 编辑 -->
     <string name="irlibrary_edit">编辑</string>

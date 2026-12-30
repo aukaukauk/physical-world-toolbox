@@ -26,10 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +37,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +44,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -129,6 +122,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
+import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
@@ -764,7 +758,7 @@ private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleSca
         closeContentDescription = stringResource(R.string.blescan_close_filter),
     ) {
         ControlCard {
-            SearchField(filter.query, actions.onQuery)
+            SearchField(filter.query, actions.onQuery, stringResource(R.string.blescan_search_hint), containerColor = ToolboxTheme.colors.background)
             Described(stringResource(R.string.blescan_tr_group_label)) {
                 ScrollingOptionGroup(
                     labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
@@ -816,40 +810,6 @@ private fun Described(description: String, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** 搜索框：边输入边筛选。 */
-@Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(query)
-    val latest by rememberUpdatedState(onQuery)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { latest(it) }
-    }
-    val description = stringResource(R.string.blescan_search_description)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .background(colors.track, ToolboxTheme.shapes.card)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.blescan_search_hint), style = typography.bodyStrong, color = colors.inkSecondary)
-        }
-        BasicTextField(
-            state = field,
-            textStyle = typography.bodyStrong.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = description },
-        )
-    }
-}
 
 /**
  * 设备表。没有行、也没有要说的原因（刚开始、还没收到、按了停止）时整块不画；
@@ -1003,7 +963,7 @@ private fun DetailPanel(detail: BleDetail, recognized: String?) {
         HeroReading(
             value = value,
             unit = stringResource(R.string.unit_dbm),
-            style = typography.readingPanel,
+            style = typography.readingHero,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
         val name = device.name ?: stringResource(R.string.blescan_unnamed)
@@ -1099,21 +1059,6 @@ internal fun ItemBlock(title: String, tag: String?, lines: List<String>, divider
         // 十六进制、UUID 这类长串用会换行的 Text（同一个等宽数字样式）：NumericText 是单行裁切，窄屏或大字号下后半段会看不到
         lines.forEach { Text(it, style = typography.numericCaption, color = colors.inkSecondary) }
     }
-}
-
-// ── 共用 ──
-
-/** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。[description] 是读屏念的卡片名。 */
-@Composable
-internal fun WhiteCard(description: String? = null, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
 }
 
 // ── 预览 ──

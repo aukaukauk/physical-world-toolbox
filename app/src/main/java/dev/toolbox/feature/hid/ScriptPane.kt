@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,25 +37,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.feature.blescan.MenuRow
-import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.ListRow
+import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolSheet
@@ -218,32 +216,16 @@ internal fun ScriptList(scripts: ScriptsUiState, enabled: Boolean, onSelect: (St
 @Composable
 private fun ScriptRow(script: HidScript, chosen: Boolean, enabled: Boolean, onEdit: () -> Unit, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val caption = singleAction(script.lines) ?: stringResource(R.string.hid_script_lines, script.lines.size)
     val description = stringResource(R.string.hid_host_description, script.name, caption)
-    Row(
-        modifier = Modifier
-            .pressable(enabled = enabled, onClick = onClick)
-            .semantics {
-                contentDescription = description
-                selected = chosen
-            }
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(script.name, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+    ListRow(script.name, caption, Modifier.semantics { selected = chosen }, description, enabled = enabled, onClick = onClick) {
         if (chosen) {
             Box(
                 Modifier
                     .pressable(enabled = enabled, onClickLabel = stringResource(R.string.hid_script_edit), onClick = onEdit)
                     .size(width = 56.dp, height = 48.dp),
                 contentAlignment = Alignment.CenterEnd,
-            ) { Text(stringResource(R.string.hid_script_edit_short), style = typography.bodyStrong, color = if (enabled) colors.inkFill else colors.inkSecondary.copy(alpha = 0.6f)) }
+            ) { Text(stringResource(R.string.hid_script_edit_short), style = ToolboxTheme.typography.bodyStrong, color = if (enabled) colors.inkFill else colors.inkSecondary.copy(alpha = 0.6f)) }
         }
     }
 }
@@ -327,7 +309,7 @@ private fun DraftName(initial: String, onName: (String) -> Unit) {
 internal enum class ScriptSheet(@StringRes val title: Int) { ADD(R.string.hid_script_add), MORE(R.string.hid_script_more) }
 
 @Composable
-internal fun ScriptMenu(open: ScriptSheet?, draftName: String, actions: ScriptActions, onDismiss: () -> Unit) {
+internal fun ScriptMenu(open: ScriptSheet?, draftName: String, actions: ScriptActions, onAskDelete: () -> Unit, onDismiss: () -> Unit) {
     // 收起的过程中照旧画刚才那一种
     val shown = rememberLastNonNull(open) ?: return
     ToolSheet(
@@ -337,7 +319,7 @@ internal fun ScriptMenu(open: ScriptSheet?, draftName: String, actions: ScriptAc
         title = stringResource(shown.title),
         closeContentDescription = stringResource(R.string.hid_script_close),
     ) {
-        RowsTile {
+        SettingGroup {
             when (shown) {
                 ScriptSheet.ADD -> {
                     MenuRow(stringResource(R.string.hid_script_write)) { onDismiss(); actions.onNew() }
@@ -346,7 +328,7 @@ internal fun ScriptMenu(open: ScriptSheet?, draftName: String, actions: ScriptAc
                 ScriptSheet.MORE -> {
                     val name = cleanScriptName(draftName).ifEmpty { stringResource(R.string.hid_script_untitled) }
                     MenuRow(stringResource(R.string.hid_script_export)) { onDismiss(); actions.onExport(name) }
-                    MenuRow(stringResource(R.string.hid_script_delete)) { onDismiss(); actions.onDelete() }
+                    MenuRow(stringResource(R.string.ui_delete)) { onDismiss(); onAskDelete() }
                 }
             }
         }

@@ -2,14 +2,7 @@ package dev.toolbox.feature.sensorlist
 
 import android.hardware.Sensor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,42 +10,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -69,22 +48,20 @@ import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SheetButton
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
-import dev.toolbox.ui.components.ToolboxIcons
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
@@ -180,7 +157,7 @@ fun SensorListScreen(
             )
             return@ToolScaffold
         }
-        SearchField(query, onQuery)
+        SearchField(query, onQuery, stringResource(R.string.sensorlist_search_hint))
         if (shown.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.sensorlist_no_match_title),
@@ -195,7 +172,7 @@ fun SensorListScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.card)
+                        .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
                         .animateContentSize(ToolboxTheme.motion.layoutChange())
                         .padding(vertical = 8.dp),
                 ) {
@@ -279,117 +256,28 @@ private val SensorKind.shade: Float
         SensorKind.UNKNOWN -> 0.1f
     }
 
-// ── 搜索 ──
-
-/** 搜索框：白底胶囊，单行，键盘上的「搜索」收起键盘。有字时右边一个「清除」。 */
-@Composable
-private fun SearchField(text: String, onText: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(text)
-    val update by rememberUpdatedState(onText)
-    val focus = LocalFocusManager.current
-    val description = stringResource(R.string.sensorlist_search_description)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .background(colors.card, ToolboxTheme.shapes.pill)
-            .padding(start = 18.dp, end = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(ToolboxIcons.Search, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
-        Box(
-            Modifier
-                .weight(1f)
-                .padding(vertical = 12.dp),
-        ) {
-            if (field.text.isEmpty()) {
-                Text(stringResource(R.string.sensorlist_search_hint), style = typography.segment, color = colors.inkSecondary)
-            }
-            BasicTextField(
-                state = field,
-                textStyle = typography.segment.copy(color = colors.ink),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                onKeyboardAction = { focus.clearFocus() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = description },
-            )
-        }
-        // 「清除」有字时从右边展开出来、清空后收回，输入框的宽度跟着平滑地变
-        val motion = ToolboxTheme.motion
-        AnimatedVisibility(visible = field.text.isNotEmpty(), enter = sideEnter(motion), exit = sideExit(motion)) {
-            SmallPillButton(
-                text = stringResource(R.string.sensorlist_search_clear),
-                onClick = {
-                    field.clearText()
-                    focus.clearFocus()
-                },
-                containerColor = colors.track,
-            )
-        }
-    }
-}
-
-/**
- * 一行里横着插进来的小按钮出现：宽度从右边展开（[ToolboxMotion.layoutChange]）并淡入（[ToolboxMotion.itemFade]）。
- * [ToolboxMotion.expandEnter] 的横向版本；「减少动态效果」时没有动画。
- */
-private fun sideEnter(motion: ToolboxMotion): EnterTransition =
-    if (motion.reduced) {
-        EnterTransition.None
-    } else {
-        expandHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), expandFrom = Alignment.Start) + fadeIn(motion.itemFade())
-    }
-
-/** [sideEnter] 的反过程：淡出并收起宽度。 */
-private fun sideExit(motion: ToolboxMotion): ExitTransition =
-    if (motion.reduced) {
-        ExitTransition.None
-    } else {
-        shrinkHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Start) + fadeOut(motion.itemFade())
-    }
-
 // ── 一行 ──
 
 /** 一行：图标、名称、型号，右边是采样率。厂商传感器的名字常是一长串不带空格的 `xxx.sensor.yyy`，在「.」「_」后面断行。 */
 @Composable
-private fun SensorRow(entry: SensorEntry, title: String?, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressable(onClickLabel = stringResource(R.string.sensorlist_open_specs), onClick = onClick)
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun SensorRow(entry: SensorEntry, title: String?, onClick: () -> Unit) = ListRow(
+    title = TitleFit.breakable(SensorListLogic.displayName(entry, title)),
+    caption = SensorListLogic.subtitle(entry, title),
+    titleLines = 2,
+    onClickLabel = stringResource(R.string.sensorlist_open_specs),
+    onClick = onClick,
+    leading = {
         Box(
             Modifier
                 .size(38.dp)
                 .background(Category.DEVICE.color.container, ToolboxTheme.shapes.pill),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(entry.icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))
+            Icon(entry.icon, contentDescription = null, tint = ToolboxTheme.colors.ink, modifier = Modifier.size(20.dp))
         }
-        Column(Modifier.weight(1f)) {
-            Text(TitleFit.breakable(SensorListLogic.displayName(entry, title)), style = typography.segment, color = colors.ink)
-            val subtitle = SensorListLogic.subtitle(entry, title)
-            if (subtitle.isNotEmpty()) {
-                Text(subtitle, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Text(rateText(entry.info), style = typography.bodyStrong, color = colors.ink, maxLines = 1, softWrap = false)
-    }
+    },
+) {
+    Text(rateText(entry.info), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink, maxLines = 1, softWrap = false)
 }
 
 /** 数据源有自己的图标；它们的未校准、游戏版本用同一个，其余是芯片。 */

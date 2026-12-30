@@ -30,6 +30,8 @@
     <string name="ui_held">已锁定\u00A0· 点击继续</string>
     <string name="ui_hold_release">继续</string>
     <string name="ui_retry">重试</string>
+    <string name="ui_delete">删除</string>
+    <string name="ui_delete_cancel">取消</string>
 
     <!-- 输入框右边的小图标 -->
     <string name="ui_field_paste">粘贴</string>

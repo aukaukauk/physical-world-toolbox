@@ -22,7 +22,9 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BlePacket
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.whiteTile
@@ -86,7 +88,7 @@ internal fun DeviceSheet(
         val segments = remember(device.advertising) { detail.segments }
         PanelSwap(target = page, key = { it }, label = "ble-device-sheet") { shown ->
             when (shown) {
-                DeviceSheetPage.MENU -> RowsTile {
+                DeviceSheetPage.MENU -> SettingGroup {
                     fun item(action: () -> Unit): () -> Unit = {
                         action()
                         onDismiss()

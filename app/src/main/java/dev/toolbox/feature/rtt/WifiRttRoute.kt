@@ -2,13 +2,9 @@ package dev.toolbox.feature.rtt
 
 import android.os.Build
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,23 +15,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -58,6 +47,7 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
@@ -66,12 +56,13 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RowReading
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -236,7 +227,7 @@ private fun HeroPanel(state: WifiRttUiState) {
         HeroReading(
             value = value,
             unit = stringResource(R.string.rtt_unit_m),
-            style = ToolboxTheme.typography.readingPanel,
+            style = ToolboxTheme.typography.readingHero,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
     }
@@ -330,11 +321,13 @@ private const val HISTORY_CAPACITY = 128
 /** 周围的路由器（不写标题）：支持测距的在前，可以点选；末尾一行写还有几个不支持的没列出。 */
 @Composable
 private fun AccessPointCard(rows: List<RttApRow>, hiddenUnsupported: Int, onSelect: (String) -> Unit) {
-    ControlCard(description = stringResource(R.string.rtt_list_title)) {
-        rows.forEachIndexed { index, row -> key(row.bssid) { AccessPointRow(row, separated = index > 0, onSelect = onSelect) } }
+    val list = stringResource(R.string.rtt_list_title)
+    SignalList(Modifier.semantics { contentDescription = list }) {
+        rows.forEach { row -> key(row.bssid) { AccessPointRow(row, onSelect) } }
         if (hiddenUnsupported > 0) {
             Text(
                 stringResource(R.string.rtt_list_more, hiddenUnsupported),
+                Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                 style = ToolboxTheme.typography.label,
                 color = ToolboxTheme.colors.inkSecondary,
             )
@@ -343,9 +336,8 @@ private fun AccessPointCard(rows: List<RttApRow>, hiddenUnsupported: Int, onSele
 }
 
 @Composable
-private fun AccessPointRow(row: RttApRow, separated: Boolean, onSelect: (String) -> Unit) {
+private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val name = row.ssid ?: stringResource(R.string.rtt_hidden_ap)
     val details = listOfNotNull(
@@ -368,52 +360,24 @@ private fun AccessPointRow(row: RttApRow, separated: Boolean, onSelect: (String)
         right,
         listOfNotNull(details, stringResource(R.string.rtt_row_focused).takeIf { row.focused }, bssid).joinToString("，"),
     )
-    val selectLabel = stringResource(R.string.rtt_row_select)
-    val divider = colors.background
-    // 选中的一行用分类色衬底；所有行留一样的内边距，选中时版式不跳
-    val container = Category.WIRELESS.color.container
-    val highlight by animateColorAsState(
-        if (row.focused) container else container.copy(alpha = 0f),
-        ToolboxTheme.motion.stateChange(),
-        label = "rtt-focus",
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .padding(top = 4.dp)
-            .heightIn(min = 48.dp)
-            .then(if (row.supported) Modifier.pressable(onClickLabel = selectLabel) { onSelect(row.bssid) } else Modifier)
-            .background(highlight, ToolboxTheme.shapes.row)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .clearAndSetSemantics {
-                contentDescription = description
-                selected = row.focused
-                if (row.supported) {
-                    role = Role.Button
-                    onClick(selectLabel) { onSelect(row.bssid); true }
-                }
-            },
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ListRow(
+        title = name,
+        caption = details + "\n" + bssid,
+        description = description,
+        captionLines = 3,
+        enabled = row.supported,
+        // 选中的一行用分类色衬底
+        selected = row.focused,
+        selectedColor = Category.WIRELESS.color.container,
+        onClickLabel = stringResource(R.string.rtt_row_select),
+        onClick = if (row.supported) ({ onSelect(row.bssid) }) else null,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                style = typography.segment,
-                color = if (row.supported) colors.ink else colors.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            NumericText(
-                text = right,
-                style = typography.numericLabel,
-                color = if (row.ranging == RowRanging.OK) colors.ink else colors.inkSecondary,
-                autoShrink = false,
-            )
+        val distance = formatMeters(row.distanceM).takeIf { row.supported && row.ranging == RowRanging.OK }
+        if (distance != null) {
+            RowReading(distance, stringResource(R.string.rtt_unit_m))
+        } else {
+            Text(right, Modifier.clearAndSetSemantics { }, style = ToolboxTheme.typography.bodyStrong, color = colors.inkSecondary)
         }
-        Text(details, style = typography.label, color = colors.inkSecondary)
-        NumericText(bssid, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
     }
 }
 

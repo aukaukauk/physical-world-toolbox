@@ -1,6 +1,5 @@
 package dev.toolbox.feature.nfc
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -27,6 +26,8 @@ import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.protectionOf
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.JetBrainsMono
 import dev.toolbox.ui.theme.NoLigatures
@@ -39,15 +40,15 @@ internal fun ChipDetails(facts: TagFacts, chip: ChipFacts?) {
     val missing = stringResource(R.string.value_missing)
     val shown = rememberLastNonNull(chip)
     Column {
-        RowsCard(description = stringResource(R.string.nfc_chip_check_description)) {
-            ValueRow(stringResource(R.string.nfc_key_techs), facts.techs.joinToString("\u00A0· ").ifEmpty { missing })
-            facts.atqaSak?.let { ValueRow(stringResource(R.string.nfc_key_atqa_sak), it) }
+        FactCard(description = stringResource(R.string.nfc_chip_check_description)) {
+            FactLine(stringResource(R.string.nfc_key_techs), facts.techs.joinToString("\u00A0· ").ifEmpty { missing })
+            facts.atqaSak?.let { FactLine(stringResource(R.string.nfc_key_atqa_sak), it) }
             facts.classic?.let {
-                ValueRow(stringResource(R.string.nfc_key_storage), stringResource(R.string.nfc_storage_value, it.sectorCount, it.blockCount, it.sizeBytes))
+                FactLine(stringResource(R.string.nfc_key_storage), stringResource(R.string.nfc_storage_value, it.sectorCount, it.blockCount, it.sizeBytes))
             }
             Column {
-                ValueRow(stringResource(R.string.nfc_key_ndef), facts.ndefType ?: stringResource(R.string.nfc_ndef_none))
-                ExpandingBelow(visible = chip?.hasCheckRows == true, gap = 18.dp) { shown?.let { ChipCheckRows(it) } }
+                FactLine(stringResource(R.string.nfc_key_ndef), facts.ndefType ?: stringResource(R.string.nfc_ndef_none))
+                ExpandingBelow(visible = chip?.hasCheckRows == true, gap = 0.dp) { shown?.let { ChipCheckRows(it) } }
             }
         }
         ExpandingBelow(visible = chip?.memory != null, gap = ToolboxDimens.SectionGapCompact) { shown?.memory?.let { MemoryCard(it) } }
@@ -58,20 +59,20 @@ internal fun ChipDetails(facts: TagFacts, chip: ChipFacts?) {
 @Composable
 private fun ChipCheckRows(chip: ChipFacts) {
     val missing = stringResource(R.string.value_missing)
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column {
         chip.felica?.let { felica ->
-            ValueRow(
+            FactLine(
                 stringResource(R.string.nfc_chip_key_system_codes),
                 felica.systemCodes.joinToString(stringResource(R.string.nfc_chip_list_separator)).ifEmpty { missing },
             )
-            ValueRow(stringResource(R.string.nfc_chip_key_pmm), felica.pmm ?: missing)
+            FactLine(stringResource(R.string.nfc_chip_key_pmm), felica.pmm ?: missing)
         }
-        chip.signature?.let { ValueRow(stringResource(R.string.nfc_chip_key_signature), signatureText(it)) }
-        chip.counter?.let { ValueRow(stringResource(R.string.nfc_chip_key_counter), counterText(it)) }
-        chip.protection?.let { ValueRow(stringResource(R.string.nfc_chip_key_protection), protectionText(it)) }
+        chip.signature?.let { FactLine(stringResource(R.string.nfc_chip_key_signature), signatureText(it)) }
+        chip.counter?.let { FactLine(stringResource(R.string.nfc_chip_key_counter), counterText(it)) }
+        chip.protection?.let { FactLine(stringResource(R.string.nfc_chip_key_protection), protectionText(it)) }
         chip.lockBytes?.let {
             val locked = stringResource(if (chip.locked == true) R.string.nfc_chip_lock_locked else R.string.nfc_chip_lock_open)
-            ValueRow(stringResource(R.string.nfc_chip_key_lock), "$it\u00A0· $locked")
+            FactLine(stringResource(R.string.nfc_chip_key_lock), "$it\u00A0· $locked")
         }
     }
 }

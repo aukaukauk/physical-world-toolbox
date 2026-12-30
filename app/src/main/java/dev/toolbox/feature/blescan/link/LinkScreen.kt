@@ -47,7 +47,7 @@ import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.feature.blescan.DetailLines
 import dev.toolbox.feature.blescan.MessagePanel
 import dev.toolbox.feature.blescan.ValueGraphic
-import dev.toolbox.feature.blescan.ValueRow
+import dev.toolbox.feature.blescan.CharacteristicRow
 import dev.toolbox.feature.blescan.shareTextFile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
@@ -301,7 +301,7 @@ private fun CharacteristicRow(state: State<LinkUiState>, item: CharKey, onSelect
     val title = char.label ?: characteristicTitle(info.uuid)
     val caption = (listOf(serviceName(service)) + propertyNames(info)).joinToString(" · ")
     val value = view?.let { it.main + it.unit.orEmpty() } ?: stringResource(R.string.blelink_no_value)
-    ValueRow(
+    CharacteristicRow(
         title = title,
         caption = caption,
         view = view,

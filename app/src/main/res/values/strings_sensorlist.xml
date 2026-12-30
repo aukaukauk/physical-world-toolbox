@@ -11,8 +11,6 @@
     <string name="sensorlist_count_description">共 %1$d 个传感器：%2$s</string>
 
     <string name="sensorlist_search_hint">名称、型号、厂商</string>
-    <string name="sensorlist_search_description">搜索传感器</string>
-    <string name="sensorlist_search_clear">清除</string>
 
     <string name="sensorlist_tag_dynamic">外接</string>
 

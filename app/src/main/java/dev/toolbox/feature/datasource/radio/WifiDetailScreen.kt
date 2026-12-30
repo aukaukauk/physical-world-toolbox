@@ -22,7 +22,6 @@ import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.ChartSection
-import dev.toolbox.feature.datasource.FactCard
 import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
@@ -37,6 +36,7 @@ import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.sourceBarActions
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
+import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled

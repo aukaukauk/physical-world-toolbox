@@ -58,7 +58,7 @@ private fun DetailPanel(detail: ApDetail) {
         HeroReading(
             value = value,
             unit = stringResource(R.string.unit_dbm),
-            style = typography.readingPanel,
+            style = typography.readingHero,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
         Text(
