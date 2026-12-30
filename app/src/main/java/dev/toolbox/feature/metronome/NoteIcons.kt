@@ -7,7 +7,7 @@ import dev.toolbox.ui.components.icon
 /**
  * 细分的音符图标，画布 40 × 40。一拍里有几下就画几个符头，几条横梁按拍号的单位：
  * 四分音符为一拍时依次是四分、八分、三连音、十六分；八分音符为一拍时各多一条，一个的画符尾。
- * 几个图标的符头在同一高度，摆成一排时对得齐，所以三连音的「3」不参与居中。
+ * 三连音不写「3」：几格就是一拍响 1 到 4 下，数符头就分得清，写了反而比旁边几格高出一截。
  */
 internal object NoteIcons {
     private val quarter by lazy { Division.entries.map { note(it, beams = if (it == Division.NONE) 0 else if (it == Division.FOUR) 2 else 1) } }
@@ -34,7 +34,6 @@ internal object NoteIcons {
         } else if (beams > 0) {
             flag(stems.first() - STEM / 2)
         }
-        if (n == 3) three(stems[1] - 2.4f)
     }
 
     /** 斜着的椭圆符头，[cx] 是中心。 */
@@ -63,17 +62,8 @@ internal object NoteIcons {
         close()
     }
 
-    /** 三连音上面的小「3」。 */
-    private fun IconScope.three(cx: Float) = stroke(1.4f) {
-        moveTo(cx - 1.8f, 2.6f)
-        lineTo(cx + 1.7f, 2.6f)
-        lineTo(cx - 0.2f, 5f)
-        curveTo(cx + 2.8f, 4.9f, cx + 2.8f, 8.6f, cx, 8.6f)
-        curveTo(cx - 0.8f, 8.6f, cx - 1.5f, 8.3f, cx - 1.9f, 7.7f)
-    }
-
-    private const val TOP = 11f
-    private const val BOTTOM = 32.5f
+    private const val TOP = 9.25f
+    private const val BOTTOM = 30.75f
     private const val HEAD_X = 4.2f
     private const val HEAD_Y = 3f
     private const val HEAD_TILT = -20f
