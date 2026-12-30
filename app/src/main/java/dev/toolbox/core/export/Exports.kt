@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -30,12 +31,13 @@ object Exports {
      * 放了超过 [KEEP_MILLIS] 的旧导出顺手删掉（分享出去的文件接收方当时就读完了）。
      *
      * @param fileName 文件名（带扩展名），用 [exportFileName] 生成。
+     * @param apart 名字是别人起的，会重：单独放一个目录，不覆盖先来的同名文件，看到的名字也不变。
      */
-    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis()): File {
+    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis(), apart: Boolean = false): File {
         val dir = File(context.cacheDir, DIR)
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建导出目录")
-        dir.listFiles()?.forEach { old -> if (nowMillis - old.lastModified() > KEEP_MILLIS) old.delete() }
-        return File(dir, fileName)
+        dir.listFiles()?.forEach { old -> if (nowMillis - old.lastModified() > KEEP_MILLIS) old.deleteRecursively() }
+        return File(if (apart) Files.createTempDirectory(dir.toPath(), "in").toFile() else dir, fileName)
     }
 
     /** [file]（必须是 [newFile] 给的位置）给别的应用用的地址。 */

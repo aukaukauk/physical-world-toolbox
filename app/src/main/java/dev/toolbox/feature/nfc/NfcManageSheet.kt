@@ -50,7 +50,7 @@ internal fun ManageSheet(visible: Boolean, tag: ReadOutcome.Tag?, actions: NfcAc
     ) {
         if (tag == null) return@ToolSheet
         fun arm(job: TagJob, password: ByteArray = ByteArray(0)) {
-            actions.onManage(job, password)
+            actions.onManage(tag.facts.uid, job, password)
             onDismiss()
         }
         PanelSwap(target = current, key = { it }, label = "nfc-manage") { shown ->

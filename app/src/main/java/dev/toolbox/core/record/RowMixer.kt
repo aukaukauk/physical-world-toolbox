@@ -144,11 +144,12 @@ class RowMixer(
     /** 第 [source] 个数据源断了：来新读数之前它那几格空着。 */
     fun lost(source: Int) = windows[source].lost()
 
-    /** 到点了：写一行。一个读数都没有时不写。 */
+    /** 到点了：写一行。一个读数都没有时不写；来过读数、只是都没有值的（丢了定位），写一行空的，曲线在这里断开。 */
     fun tick(timestampNanos: Long) {
+        val received = collected
         collected = false
         windows.forEachIndexed { i, window -> window.take(row, offsets[i]) }
-        if (row.any { !it.isNaN() }) write(timestampNanos, row)
+        if (received || row.any { !it.isNaN() }) write(timestampNanos, row)
         row.fill(Double.NaN)
     }
 

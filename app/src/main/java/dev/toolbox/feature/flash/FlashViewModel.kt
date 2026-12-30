@@ -304,7 +304,7 @@ class FlashViewModel(
                 withContext(NonCancellable) {
                     // 已经被 halt() 收回时灯由那边管，这里不能再去关（可能关掉新一轮刚点亮的灯）
                     if (synchronized(gate) { round == mine }) {
-                        torch.setOn(false)
+                        if (s.source == FlashSource.LAMP) torch.setOn(false)
                         _lit.value = false
                         _mark.value = -1
                         _state.update { it.copy(running = false) }

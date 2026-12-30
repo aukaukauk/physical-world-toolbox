@@ -64,7 +64,7 @@ class AndroidTransferFiles(context: Context) : ReceivedFileStore {
     }
 
     override fun write(name: String, data: ByteArray): File =
-        Exports.newFile(app, safeFileName(name)).also { it.writeBytes(data) }
+        Exports.newFile(app, safeFileName(name), apart = true).also { it.writeBytes(data) }
 
     fun copyTo(file: File, target: Uri) = Exports.copyTo(app.contentResolver, file, target)
 

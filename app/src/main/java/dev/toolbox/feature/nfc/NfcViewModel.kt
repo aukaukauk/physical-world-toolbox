@@ -71,9 +71,13 @@ class NfcController(
         if (_state.value.read.offersBankRead) arm(Armed(TagJob.BANK))
     }
 
-    /** 对刚读到的标签做一件事；[password] 只有设密码、取消密码时用。 */
-    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) {
+    /**
+     * 对刚读到的标签做一件事；[password] 只有设密码、取消密码时用。
+     * [uid] 是点确认的人看着的那一张。这期间读到了另一张就不做：锁定不能撤销，不能落到没看过的标签上。
+     */
+    fun armManage(uid: String, job: TagJob, password: ByteArray = ByteArray(0)) {
         val tag = _state.value.read as? ReadOutcome.Tag ?: return
+        if (tag.facts.uid != uid) return
         arm(Armed(job, tag.records, password, tag.facts.uid))
     }
 
@@ -195,14 +199,16 @@ class NfcController(
         }
         finish(job)
         val done = JobOutcome(job.job, problem)
-        // 标签被改过了，刚才读到的不再作数；复制动的是另一张
-        val changed = sameTagOnly && problem == null
+        // 标签被改过了，刚才读到的不再作数；复制动的是另一张。写入页写的可能正是读取页上的那一张，没核对上的也已经写进去了
         val writeTab = job.job == TagJob.WRITE
+        val written = problem == null || problem == JobProblem.Mismatch || problem == JobProblem.Unverified
+        fun changed(read: ReadOutcome?) =
+            if (writeTab) written && (read as? ReadOutcome.Tag)?.facts?.uid == tag.uidHex else sameTagOnly && problem == null
         _state.update {
             it.copy(
                 // 写到一半换了页签，结果不写到别的页签上
                 done = if (writeTab == (it.mode == NfcMode.WRITE)) done else it.done,
-                read = if (changed) null else it.read,
+                read = if (changed(it.read)) null else it.read,
                 finished = it.finished + 1,
                 haptic = done.haptic(),
             )
@@ -261,7 +267,7 @@ class NfcViewModel(
 
     fun onTag(tag: NfcTagHandle) = tags.onTag(tag)
     fun armBankRead() = tags.armBankRead()
-    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) = tags.armManage(job, password)
+    fun armManage(uid: String, job: TagJob, password: ByteArray) = tags.armManage(uid, job, password)
     fun cancel() = tags.disarm()
 
     fun armWrite() {
