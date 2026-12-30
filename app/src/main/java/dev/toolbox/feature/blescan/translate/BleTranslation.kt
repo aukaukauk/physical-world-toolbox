@@ -125,13 +125,13 @@ private val byCompany: Map<Int, (BleBytes) -> List<BleTranslation>> = mapOf(
 )
 
 /** 服务数据按 16 位服务 UUID 分派。 */
-private val byServiceData: Map<Int, (BleBytes, BleAdData) -> BleTranslation?> = mapOf(
-    0xFE2C to { d, _ -> fastPair(d) },
-    0xFCD2 to { d, _ -> btHome(d) },
-    0xFE95 to { d, _ -> miBeacon(d) },
-    0xFD6F to { _, _ -> exposureNotification() },
-    0xFEAA to { d, _ -> eddystone(d) },
-    0xFFFA to { d, _ -> remoteId(d) },
+private val byServiceData: Map<Long, (BleBytes) -> BleTranslation?> = mapOf(
+    0xFE2CL to ::fastPair,
+    0xFCD2L to ::btHome,
+    0xFE95L to ::miBeacon,
+    0xFD6FL to { _ -> exposureNotification() },
+    0xFEAAL to ::eddystone,
+    0xFFFAL to ::remoteId,
 )
 
 /**
@@ -156,10 +156,8 @@ fun translate(ad: BleAdData, periodicIntervalMillis: Int? = null, deviceName: St
         found += runCatching { decode(m.data) }.getOrDefault(emptyList())
     }
     for (s in ad.serviceData) {
-        val short = bleShortUuid(s.uuid) ?: continue
-        if (short > 0xFFFF) continue
-        val decode = byServiceData[short.toInt()] ?: continue
-        runCatching { decode(s.data, ad) }.getOrNull()?.let { found += it }
+        val decode = bleShortUuid(s.uuid)?.let { byServiceData[it] } ?: continue
+        runCatching { decode(s.data) }.getOrNull()?.let { found += it }
     }
     return found.distinctBy { it.kind }.sortedBy { it.kind.ordinal }
 }
@@ -231,6 +229,12 @@ fun formatDecimal(value: Double, decimals: Int): String {
     val rounded = (abs(value) * scale).roundToLong() / scale
     val text = fixed(rounded, d)
     return if (value < 0 && rounded != 0.0) "−$text" else text
+}
+
+/** UTF-8 解成文字，去掉首尾空白和 `\u0000`；空串为 null。 */
+internal fun utf8(b: BleBytes): String? {
+    val bytes = ByteArray(b.size) { b[it].toByte() }
+    return String(bytes, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }.ifEmpty { null }
 }
 
 /** 小端无符号整数：从 [at] 起 [count] 字节。 */

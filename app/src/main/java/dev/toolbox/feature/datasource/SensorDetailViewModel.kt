@@ -77,25 +77,7 @@ class SensorDetailViewModel(
 
     private val typeInfo: SensorTypeInfo? = if (source != null) source.typeInfo else SensorTypes[type]
 
-    val static: SensorStatic = run {
-        val layout = SensorLayouts.of(canonical, type, typeInfo, source?.info?.maximumRange)
-        SensorStatic(
-            title = titleOf(canonical, typeInfo, source?.info?.stringType.orEmpty()),
-            layout = layout,
-            info = source?.info,
-            type = type,
-            kind = sensorKindOf(type, typeInfo),
-            basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
-            permission = typeInfo?.permission,
-            tools = if (layout.showTools) {
-                val users = canonical.builtinId?.let(catalog::usingSource) ?: typeInfo?.tools?.map { catalog[it] }.orEmpty()
-                toolChips(users) { sources.hardware.supports(it) }
-            } else {
-                emptyList()
-            },
-            showIdentity = canonical !is SourceKey.Builtin,
-        )
-    }
+    private val static = sensorStatic(canonical, type, typeInfo, source?.info, catalog) { sources.hardware.supports(it) }
 
     private val layout = static.layout
 

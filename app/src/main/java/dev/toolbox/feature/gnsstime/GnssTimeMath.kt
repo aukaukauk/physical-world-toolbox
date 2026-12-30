@@ -158,9 +158,6 @@ object GnssTimeMath {
     fun tickExpired(lastPairedNanos: Long?, nowNanos: Long): Boolean =
         lastPairedNanos == null || nowNanos - lastPairedNanos > TICK_EXPIRE_NANOS
 
-    /** 差得正好约 1 秒（±50 ms）：可能是闰秒变了而手机没有报告闰秒。 */
-    fun suspectLeapMismatch(offsetNanos: Long): Boolean = abs(abs(offsetNanos) - NANOS_PER_SECOND) < JUMP_NANOS
-
     /**
      * 钟差读数的说法，和主读数的取整一致（[GnssTimeFormat.offset]）：按显示的分辨率四舍五入后是 0 时不说快慢，
      * 不是 0 但没超出抖动时也不说。分辨率在已对上时是 1 毫秒，粗略模式和没配对时是 0.1 秒；抖动也比分辨率大时
@@ -334,7 +331,4 @@ object GnssTimeFormat {
         val m = a / 60 % 60
         return if (m == 0) "UTC$sign$h" else String.format(Locale.ROOT, "UTC%s%d:%02d", sign, h, m)
     }
-
-    /** 周内秒，取整到秒。 */
-    fun tow(seconds: Double): String = floor(seconds).toLong().toString()
 }

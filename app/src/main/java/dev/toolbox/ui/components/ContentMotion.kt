@@ -236,18 +236,9 @@ fun FadingText(
     style: TextStyle,
     modifier: Modifier = Modifier,
     color: Color = ToolboxTheme.colors.ink,
-    textAlign: TextAlign = TextAlign.Unspecified,
-    maxLines: Int = Int.MAX_VALUE,
 ) {
     val swap = rememberValueSwap(text, text.orEmpty())
-    Text(
-        text = swap.shown,
-        style = style,
-        color = color,
-        textAlign = textAlign,
-        maxLines = maxLines,
-        modifier = modifier.graphicsLayer { alpha = swap.alpha() },
-    )
+    Text(swap.shown, modifier.graphicsLayer { alpha = swap.alpha() }, color = color, style = style)
 }
 
 private const val LONG_WAIT_MILLIS = 1_500L

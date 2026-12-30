@@ -1,7 +1,5 @@
 package dev.toolbox.feature.irlibrary
 
-import java.util.Locale
-
 // 码库的索引：导入了哪些遥控器。存成和 .ir 一样的「键: 值」行，值里没有换行，所以不用转义。
 
 /** 最多保存多少个遥控器。 */
@@ -45,7 +43,7 @@ data class LibraryIndex(val remotes: List<RemoteEntry> = emptyList()) {
 fun cleanTitle(text: String): String? = oneLine(text).take(MAX_TITLE).trim().takeIf { it.isNotEmpty() }
 
 /** 值里不能有换行：换成空格。 */
-private fun oneLine(value: String): String = value.replace('\r', ' ').replace('\n', ' ').trim()
+internal fun oneLine(value: String): String = value.replace('\r', ' ').replace('\n', ' ').trim()
 
 fun encodeIndex(index: LibraryIndex): String = buildString {
     append("Filetype: ").append(INDEX_FILETYPE).append('\n')
@@ -79,11 +77,7 @@ fun decodeIndex(text: String): LibraryIndex {
     }
 
     for (line in splitLines(text)) {
-        if (line.isEmpty()) continue
-        val colon = line.indexOf(':')
-        if (colon < 0) continue
-        val key = line.substring(0, colon).trim().lowercase(Locale.ROOT)
-        val value = line.substring(colon + 1).trim()
+        val (key, value) = keyValue(line) ?: continue
         when (key) {
             "remote" -> {
                 flushRemote()
@@ -100,10 +94,9 @@ fun decodeIndex(text: String): LibraryIndex {
 
 /** 「Samsung TV.ir」→「Samsung TV」：去掉扩展名，最多 [MAX_TITLE] 个字符；取不到名字时为 null。 */
 fun titleFromFileName(name: String?): String? {
-    val trimmed = name?.let(::oneLine)?.takeIf { it.isNotEmpty() } ?: return null
+    val trimmed = oneLine(name ?: return null)
     val dot = trimmed.lastIndexOf('.')
-    val base = (if (dot > 0) trimmed.substring(0, dot) else trimmed).trim()
-    return base.take(MAX_TITLE).trim().takeIf { it.isNotEmpty() }
+    return cleanTitle(if (dot > 0) trimmed.substring(0, dot) else trimmed)
 }
 
 /** 新遥控器的编号：导入时刻毫秒数的 36 进制，和已有的重了就在后面加字母。 */

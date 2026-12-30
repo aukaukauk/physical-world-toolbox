@@ -127,6 +127,11 @@ private fun currentRoute(audioManager: AudioManager): OutputRoute {
         val devices = runCatching { audioManager.getAudioDevicesForAttributes(attributes) }.getOrNull()
         devices?.firstOrNull()?.let { return OutputRoute.fromDeviceType(it.type) }
     }
-    val outputs = runCatching { audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull().orEmpty()
+    return guessRoute(audioManager)
+}
+
+/** 问不到声音实际走哪时，按连着的输出设备猜。 */
+internal fun guessRoute(audioManager: AudioManager?): OutputRoute {
+    val outputs = runCatching { audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull().orEmpty()
     return OutputRoute.guess(outputs.map { it.type })
 }

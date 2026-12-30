@@ -1,7 +1,9 @@
 package dev.toolbox.feature.gps
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GpsFormatTest {
@@ -13,14 +15,6 @@ class GpsFormatTest {
         assertEquals("13", GpsFormat.accuracy(12.6f))
         assertNull(GpsFormat.accuracy(-1f))
         assertNull(GpsFormat.accuracy(Float.NaN))
-    }
-
-    @Test
-    fun `altitude uses a real minus sign and drops it for zero`() {
-        assertEquals("52.4", GpsFormat.altitude(52.44))
-        assertEquals("−3.0", GpsFormat.altitude(-3.04))
-        assertEquals("0.0", GpsFormat.altitude(-0.04))
-        assertNull(GpsFormat.altitude(Double.NaN))
     }
 
     @Test
@@ -47,9 +41,8 @@ class GpsFormatTest {
 
     @Test
     fun `signal counts as lost after five seconds without a fix`() {
-        assertEquals(0, GpsLogic.lostSeconds(0L, 4_900_000_000L))
-        assertEquals(5, GpsLogic.lostSeconds(0L, 5_000_000_000L))
-        assertEquals(12, GpsLogic.lostSeconds(1_000_000_000L, 13_500_000_000L))
+        assertFalse(GpsLogic.isLost(0L, 4_900_000_000L))
+        assertTrue(GpsLogic.isLost(0L, 5_000_000_000L))
     }
 
     @Test

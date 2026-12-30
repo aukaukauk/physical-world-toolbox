@@ -19,8 +19,6 @@ enum class AppPermission(
     @StringRes val label: Int,
     val manifestPermissions: List<String>,
     val supportedInThisVersion: Boolean,
-    /** 通用的用途说明，工具没有更具体的说法时传给 `PermissionPrompt(rationale = …)`；没有为 null。 */
-    @StringRes val defaultRationale: Int? = null,
 ) {
     MICROPHONE(R.string.permission_microphone, listOf(Manifest.permission.RECORD_AUDIO), true),
 
@@ -47,7 +45,6 @@ enum class AppPermission(
         R.string.permission_camera,
         listOf(Manifest.permission.CAMERA),
         true,
-        defaultRationale = R.string.permission_camera_rationale,
     ),
 
     /**
@@ -73,8 +70,6 @@ enum class AppPermission(
         gattPermissions(Build.VERSION.SDK_INT),
         true,
     ),
-
-    PHONE_STATE(R.string.permission_phone_state, listOf(Manifest.permission.READ_PHONE_STATE), false),
 
     /** 身体活动：计步工具读计步器、步伐检测要它（Android 10 起是运行时权限）。 */
     ACTIVITY_RECOGNITION(

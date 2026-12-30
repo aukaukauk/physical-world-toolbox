@@ -101,7 +101,7 @@ class SoundCheckUi(
 @Composable
 fun rememberSoundCheck(nav: AppNavigator, shown: Boolean): SoundCheckUi {
     val context = LocalContext.current.applicationContext
-    val vm = appViewModel { AudioCheckViewModel(context, it.sources.microphone, FileSoundCheckStore(context)) }
+    val vm = appViewModel { AudioCheckViewModel(context, it.sources.microphone, SoundCheckStore(context)) }
     // 转场走完再订阅（输出路由的监听也在这时才注册）；转场期间是初始状态
     val settled by vm.state.collectAsStateWhenSettled()
     // 存着的结果不等转场，跟页面一起出现

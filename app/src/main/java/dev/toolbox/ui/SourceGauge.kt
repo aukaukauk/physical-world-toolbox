@@ -439,8 +439,8 @@ internal object GaugeMath {
             // 不挪位置，是一格从淡变实：一格算挪 20，深浅还没差到一级（1/255）就会重画
             SourceGauge.CELLULAR -> moved(20f * 4f) { fraction(it[0], -120f, -80f) }
             SourceGauge.WIFI -> moved(20f * 3f) { fraction(it[0], -90f, -50f) }
-            SourceGauge.LINEAR -> arrow(13.5f, push(from), push(to))
-            SourceGauge.GRAVITY -> arrow(13.5f, plumb(from), plumb(to))
+            SourceGauge.LINEAR -> arrow(push(from), push(to))
+            SourceGauge.GRAVITY -> arrow(plumb(from), plumb(to))
             SourceGauge.ORIENTATION -> 15.5f * turned(yaw(from), yaw(to))
             SourceGauge.PROXIMITY -> {
                 fun dots(v: FloatArray) = (0..2).count { -4f + it * 4 < -6f + 13f * fraction(v[0], 0f, 5f) }
@@ -471,9 +471,9 @@ internal object GaugeMath {
         return (if (d > 180f) 360f - d else d) * RAD
     }
 
-    /** 从正中指出去的箭头（方向、长短）：尖上转过的弧长，加上伸缩的。[reach] 是尖离中心最远多少。 */
-    private fun arrow(reach: Float, a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
-        reach * turned(a.first, b.first) + abs(a.second - b.second)
+    /** 从正中指出去的箭头（方向、长短）：尖上转过的弧长，加上伸缩的。尖离中心最远 13.5。 */
+    private fun arrow(a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
+        13.5f * turned(a.first, b.first) + abs(a.second - b.second)
 
     /** 有没有读数都画一个样子的。 */
     private val STILL = setOf(SourceGauge.BLUETOOTH, SourceGauge.VENDOR, SourceGauge.EVENT, SourceGauge.VALUE)

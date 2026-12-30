@@ -1,14 +1,5 @@
 package dev.toolbox.core.source
 
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
-
 /** 数据源页曲线的默认时间窗：最近 10 秒。 */
 const val HISTORY_WINDOW_NANOS: Long = 10_000_000_000L
 
@@ -39,9 +30,9 @@ const val HISTORY_CAPACITY: Int = 2 * HISTORY_BUCKETS + 8
  * - 每个点存前 [axes] 个分量；读数分量不足的位置存 NaN，曲线在那里断开。另存一份前三个分量的合成值
  *   （[HistorySnapshot.magnitudeAt]），在原始读数上算，抽稀时和分量一样取最低、最高，所以合成值的包络是准的。
  *
- * 不是线程安全的：[historySnapshots] 在两个协程里写和取快照，自己加了锁。
+ * 不是线程安全的：写和取快照在两个协程里时用 [SpanHistory]，它加了锁。
  *
- * **放在哪一层**：缓冲由页面的 ViewModel 持有（通过 [historySnapshots]），不放在数据源里。
+ * **放在哪一层**：缓冲由页面的 ViewModel 持有（通过 [SpanHistory]），不放在数据源里。
  * 数据源是全 app 共享、退后台就停的热流，只保留最后一条（replay = 1）；如果在数据源层存历史，
  * 每个被订阅过的传感器都要一直占着缓冲，而全传感器列表上可能有几十个。历史只在数据源页打开时有用，
  * 跟着 ViewModel 走，离开页面即释放；不同页面要的轴数、时间窗也可能不同。
@@ -138,36 +129,13 @@ class RollingHistory(
         return true
     }
 
-    /**
-     * 当前内容的不可变拷贝。
-     *
-     * @param endNanos 窗口右边缘，默认是最新一个点；界面按帧刷新时可以传当前时间
-     *   （`SystemClock.elapsedRealtimeNanos()`，和传感器时间戳同一基准），让「变化时」的曲线也往左滚。
-     * @param select 只要哪几个分量，按这个顺序成为快照的第 0、1… 个分量（超出 [axes] 的是 NaN）；null 是全部。
-     *   厂商私有传感器有几十个通道、页面只画一个时用，每帧少复制几十倍。合成值照旧是原始前三个分量的。
-     */
-    fun snapshot(endNanos: Long = latestNanos ?: 0L, select: IntArray? = null): HistorySnapshot {
-        val outAxes = select?.size ?: axes
-        if (count == 0 || outAxes == 0) return HistorySnapshot.empty(outAxes.coerceAtLeast(1), windowNanos)
-        val outStride = outAxes + 1
-        val outTimes = LongArray(count)
-        val outData = FloatArray(count * outStride)
-        for (i in 0 until count) {
-            val s = slot(i)
-            outTimes[i] = times[s]
-            val from = s * stride
-            val to = i * outStride
-            if (select == null) {
-                System.arraycopy(data, from, outData, to, stride)
-            } else {
-                for (k in select.indices) {
-                    val a = select[k]
-                    outData[to + k] = if (a in 0 until axes) data[from + a] else Float.NaN
-                }
-                outData[to + outAxes] = data[from + axes]
-            }
-        }
-        return HistorySnapshot(outAxes, windowNanos, endNanos, outTimes, outData)
+    /** 当前内容的不可变拷贝，窗口右边缘是最新一个点。 */
+    fun snapshot(): HistorySnapshot {
+        val latest = latestNanos ?: return HistorySnapshot.empty(axes, windowNanos)
+        val outTimes = LongArray(count) { times[slot(it)] }
+        val outData = FloatArray(count * stride)
+        for (i in 0 until count) System.arraycopy(data, slot(i) * stride, outData, i * stride, stride)
+        return HistorySnapshot(axes, windowNanos, latest, outTimes, outData)
     }
 
     fun clear() {
@@ -219,7 +187,7 @@ private fun finiteMax(a: Float, b: Float): Float = when {
  * [RollingHistory] 的一次快照，不可变，可以直接交给界面在绘制阶段读。
  *
  * 第 i 个点的时间是 [timeAt]，第 a 个分量是 [valueAt]（可能是 NaN，表示这条读数没有这个分量）。
- * 第 0 个点可能在窗口左边（见 [RollingHistory]），[xFraction] 会小于 0，画的时候裁掉即可。
+ * 第 0 个点可能在窗口左边（见 [RollingHistory]），画的时候裁掉即可。
  */
 class HistorySnapshot internal constructor(
     val axes: Int,
@@ -247,13 +215,6 @@ class HistorySnapshot internal constructor(
     fun magnitudeAt(i: Int): Float = data[i * stride + axes]
 
     /**
-     * 第 i 个点在横轴上的位置：0 是窗口左边缘，1 是右边缘。
-     * @param endNanos 右边缘对应的时间，默认是快照时的 [HistorySnapshot.endNanos]。
-     */
-    fun xFraction(i: Int, endNanos: Long = this.endNanos): Float =
-        1f - (endNanos - times[i]).toFloat() / windowNanos
-
-    /**
      * 窗口内（含左边那一个点）某个分量的有限值范围，给纵轴定刻度；没有有限值时为 null。
      * [axis] 为 null 时取全部分量的范围。
      */
@@ -276,70 +237,5 @@ class HistorySnapshot internal constructor(
     companion object {
         fun empty(axes: Int, windowNanos: Long = HISTORY_WINDOW_NANOS) =
             HistorySnapshot(axes, windowNanos, 0L, LongArray(0), FloatArray(0))
-    }
-}
-
-/**
- * ViewModel 里的标准写法：把一个传感器的读数流变成滚动历史的快照流。
- *
- * - 每个收集者有自己的缓冲。先发一个空快照。
- * - **每条读数都写进缓冲**（上游在自己的协程里逐条收，抽稀见 [RollingHistory]），
- *   **快照每帧最多复制一份**（[perFrame]）：读数来得比帧快时，一帧只复制一次；停下来时最后一条也一定发出去。
- * - [select] 变了（页面换了要画的通道）立即按新的分量出一份快照，不等下一条读数。
- *
- * ```
- * val history: StateFlow<HistorySnapshot> = source.readings
- *     .historySnapshots(axes = 3)
- *     .flowOn(Dispatchers.Default)
- *     .stateInScreen(viewModelScope, HistorySnapshot.empty(3))
- * ```
- *
- * @param select 见 [RollingHistory.snapshot]；默认一直是全部分量。
- * @param clock 等帧的办法，测试里换成虚拟时间。
- */
-fun Flow<SensorReading>.historySnapshots(
-    axes: Int,
-    windowNanos: Long = HISTORY_WINDOW_NANOS,
-    capacity: Int = HISTORY_CAPACITY,
-    select: Flow<IntArray?> = flowOf(null),
-    clock: FrameClock = DisplayFrameClock,
-): Flow<HistorySnapshot> {
-    val upstream = this
-    return channelFlow {
-        // 每个收集者一份缓冲。写（这里逐条收）和取快照（下面每帧一次）在两个协程里，用锁隔开；
-        // 锁里只做 O(分量数) 的写入或一次数组复制，不挂起。
-        val history = RollingHistory(axes, windowNanos, capacity)
-        val lock = Any()
-        // 缓冲改过几次。只在锁里改；快照记下自己是第几次的，发出去以后才算送到
-        val version = MutableStateFlow(0L)
-        var picked: IntArray? = null
-        var delivered = 0L
-        suspend fun sendSnapshot() {
-            var v = 0L
-            val snap = synchronized(lock) {
-                v = version.value
-                history.snapshot(select = picked)
-            }
-            send(snap)
-            delivered = v
-        }
-        send(HistorySnapshot.empty(axes, windowNanos))
-        val snapshots = launch {
-            select.collectLatest { s ->
-                picked = s
-                // perFrame 让快照每帧最多复制一次；还没有读数（0）不占帧，第一条读数立即出快照。
-                // 换了分量时这里重新开始，立即按新分量出一份
-                version.filter { it > 0 }.perFrame(clock).collect { sendSnapshot() }
-            }
-        }
-        upstream.collect { reading ->
-            synchronized(lock) {
-                history.add(reading.timestampNanos, reading.values)
-                version.value += 1
-            }
-        }
-        // 上游结束（读不到数、被注销）时一起结束；还在等帧的最后几条读数补发一份，不丢
-        snapshots.cancelAndJoin()
-        if (version.value > delivered) sendSnapshot()
     }
 }

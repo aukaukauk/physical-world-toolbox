@@ -31,9 +31,6 @@ class TagContentController(private val hub: HceHub, scope: CoroutineScope) {
         scope.launch { hub.reads.collect { n -> _state.update { it.copy(reads = n) } } }
     }
 
-    /** 现在是否真的在应答。 */
-    val isEngaged: Boolean get() = engaged != null
-
     fun selectKind(kind: ContentKind) {
         if (_state.value.kind == kind) return
         stop()
@@ -41,11 +38,8 @@ class TagContentController(private val hub: HceHub, scope: CoroutineScope) {
     }
 
     fun setInput(input: ContentInput, value: String) {
-        if (_state.value.inputs[input] == value) return
-        changeInputs(_state.value.inputs.with(input, value))
-    }
-
-    private fun changeInputs(inputs: ContentInputs) {
+        val inputs = _state.value.inputs.with(input, value)
+        if (inputs == _state.value.inputs) return
         stop()
         _state.update { it.copy(inputs = inputs, draft = contentDraft(it.kind, inputs)) }
     }

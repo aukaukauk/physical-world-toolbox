@@ -64,7 +64,6 @@ data class SkyViewUiState(
     val gnssPresent: Boolean = true,
 ) {
     val visibleCount: Int get() = satellites.size
-    val searching: Boolean get() = gnssPresent && satellites.isEmpty()
 
     /** 只看 [only] 时剩下的卫星；为 null 时是全部。 */
     fun shown(only: Constellation?): List<Satellite> = if (only == null) satellites else groups[only].orEmpty()

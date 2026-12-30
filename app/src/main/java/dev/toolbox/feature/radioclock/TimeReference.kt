@@ -2,8 +2,8 @@ package dev.toolbox.feature.radioclock
 
 import kotlin.math.abs
 
-/** 时间从哪来。优先级：卫星 > 网络 > 系统。 */
-enum class TimeKind { SYSTEM, NETWORK, SATELLITE }
+/** 卫星时间跟谁比。 */
+enum class TimeKind { SYSTEM, NETWORK }
 
 /**
  * 一个冻结的时间来源：开机时刻（`elapsedRealtime` 的 0 点）对应的 UTC 毫秒。
@@ -11,7 +11,7 @@ enum class TimeKind { SYSTEM, NETWORK, SATELLITE }
  *
  * 用 `Double` 的毫秒：现在的 UTC 毫秒数约 1.8 × 10¹²，这个量级上的分辨率约 0.0002 ms，够用。
  */
-data class TimeReference(val baseMillis: Double, val kind: TimeKind) {
+data class TimeReference(val baseMillis: Double) {
 
     /** 单调时钟 [elapsedNanos]（`SystemClock.elapsedRealtimeNanos()`）那一刻的 UTC 毫秒。 */
     fun utcMillisAt(elapsedNanos: Long): Double = baseMillis + elapsedNanos / 1e6
@@ -19,10 +19,6 @@ data class TimeReference(val baseMillis: Double, val kind: TimeKind) {
     companion object {
         /** 同一时刻读到的 UTC 毫秒和单调时钟，换成开机时刻的 UTC 毫秒。 */
         fun base(utcMillis: Long, elapsedNanos: Long): Double = utcMillis - elapsedNanos / 1e6
-
-        /** 选用哪个来源：有卫星用卫星，没有用网络，都没有用系统时钟。 */
-        fun pick(satellite: TimeReference?, network: TimeReference?, system: TimeReference): TimeReference =
-            satellite ?: network ?: system
 
         /**
          * 几次卫星定位（各自的 UTC 时间和单调时钟时刻）换成开机时刻的 UTC 毫秒，取中位数；一次都没有时为 null。

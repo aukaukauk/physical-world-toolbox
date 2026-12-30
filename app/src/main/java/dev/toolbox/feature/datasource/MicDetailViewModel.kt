@@ -1,21 +1,15 @@
 package dev.toolbox.feature.datasource
 
-import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
-import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
-import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -56,7 +50,7 @@ class MicDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel(), RecordingPage {
+) : SourceDetailViewModel(DataSourceId.MICROPHONE, MicRecording.COLUMNS, records, appScope) {
 
     private val base = MicDetailUiState(
         present = microphone != null,
@@ -65,14 +59,6 @@ class MicDetailViewModel(
 
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
-
-    /** 录制器。音频帧的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
-
-    /** 「导出 CSV」：最近 10 秒的电平，每帧一行，列和录制的一样（[MicRecording]）。 */
-    val exporter = SourceCsvExporter(viewModelScope)
-    private val recent = RecentRows(MicRecording.COLUMNS.size)
-    private val row = DoubleArray(MicRecording.COLUMNS.size)
 
     fun setActive(value: Boolean) {
         active.value = value
@@ -92,26 +78,6 @@ class MicDetailViewModel(
         if (recorder.isRecording) recorder.append(row, frame.timestampNanos)
     }
 
-    /** 开始 / 停止录制。[title] 是页面标题（「麦克风」）。 */
-    fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
-            recorder.start(
-                tool = null,
-                toolName = title,
-                columns = MicRecording.COLUMNS,
-                sourceKey = DataSourceId.MICROPHONE.key.encode(),
-            )
-        }
-    }
-
-    fun dismissRecording() = recorder.dismiss()
-
-    fun export(context: Context, title: String) = exporter.export(context, title, MicRecording.COLUMNS, recent.snapshot())
-
-    fun dismissExport() = exporter.dismiss()
-
     init {
         // 麦克风打不开、中途断了（被别的应用占用）：停止并保存
         microphone?.let { mic ->
@@ -122,10 +88,6 @@ class MicDetailViewModel(
     }
 
     override val pipeline: Flow<*> get() = state
-
-    override fun onCleared() {
-        recorder.close()
-    }
 
     val state: StateFlow<MicDetailUiState> = if (microphone == null) {
         flowOf(base)
@@ -147,18 +109,6 @@ class MicDetailViewModel(
         combine(active, live, microphone.status) { on, l, status -> micDetailState(base, on, l, status) }.perFrame()
     }
         .stateInScreenWhenChanged(viewModelScope, base, microphone?.frameDispatcher ?: Dispatchers.Default)
-
-    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
-
-    /** 图表看多长。 */
-    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
-
-    fun selectSpan(value: HistorySpan) {
-        _chartSpan.value = value
-    }
-
-    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
-    private val spans = SpanHistory(axes = 1)
 
     /** 电平（dBFS）的历史。出了问题时断开，不把断流前后连成一条线。 */
     val history: StateFlow<HistorySnapshot> = if (microphone == null) {

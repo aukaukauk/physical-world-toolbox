@@ -3,7 +3,7 @@ package dev.toolbox.feature.irlibrary
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
-import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.feature.irremote.IrEmitter
 import dev.toolbox.feature.irremote.SerialQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,22 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
-
-/** 页面用到的红外发射头。真机上是 [IrTransmitter]，测试里传假的。 */
-interface LibraryEmitter {
-    val hasEmitter: Boolean
-    val carrierRanges: List<IntRange>
-
-    /** 阻塞到这一段发完；系统拒绝时抛 [RuntimeException]。 */
-    suspend fun transmit(pattern: IrPattern)
-}
-
-/** 系统的消费红外：有没有发射头、频段只在构造时读一次，「本机不支持」第一帧就是真的。 */
-class SystemLibraryEmitter(private val transmitter: IrTransmitter) : LibraryEmitter {
-    override val hasEmitter: Boolean = transmitter.hasEmitter
-    override val carrierRanges: List<IntRange> = transmitter.carrierRanges
-    override suspend fun transmit(pattern: IrPattern) = transmitter.transmit(pattern)
-}
 
 /** 删除要点两次：第一次进入待确认，这么久之内再点才删。 */
 const val DELETE_CONFIRM_MILLIS = 3_000L
@@ -82,7 +66,7 @@ fun readImport(document: ImportDocument): ImportRead = try {
  * @param io 读写文件、解析和把每个键编一遍的线程。
  */
 class IrLibraryViewModel(
-    private val emitter: LibraryEmitter,
+    private val emitter: IrEmitter,
     private val store: IrLibraryStore,
     private val wallMillis: () -> Long,
     private val untitled: (Int) -> String,
@@ -271,12 +255,8 @@ class IrLibraryViewModel(
         val s = _state.value
         val open = s.open ?: return
         if (!s.deleteArmed) {
-            armJob?.cancel()
             _state.update { it.copy(deleteArmed = true, keyDeleteArmed = false) }
-            armJob = viewModelScope.launch {
-                delay(DELETE_CONFIRM_MILLIS)
-                _state.update { it.copy(deleteArmed = false) }
-            }
+            disarmLater()
             return
         }
         armJob?.cancel()
@@ -301,6 +281,15 @@ class IrLibraryViewModel(
             } catch (_: RuntimeException) {
                 // 删不掉的原文只占一点空间，索引里已经没有它了
             }
+        }
+    }
+
+    /** 过 [DELETE_CONFIRM_MILLIS] 没有再点：「删除文件」「删除此按键」都回到没点过的样子。 */
+    private fun disarmLater() {
+        armJob?.cancel()
+        armJob = viewModelScope.launch {
+            delay(DELETE_CONFIRM_MILLIS)
+            _state.update { it.copy(deleteArmed = false, keyDeleteArmed = false) }
         }
     }
 
@@ -372,15 +361,12 @@ class IrLibraryViewModel(
         val open = s.open ?: return
         val index = s.selectedKey ?: return
         if (!s.editing || open.signals.size <= 1 || index !in open.signals.indices) return
-        armJob?.cancel()
         if (!s.keyDeleteArmed) {
             _state.update { it.copy(keyDeleteArmed = true, deleteArmed = false) }
-            armJob = viewModelScope.launch {
-                delay(DELETE_CONFIRM_MILLIS)
-                _state.update { it.copy(keyDeleteArmed = false) }
-            }
+            disarmLater()
             return
         }
+        armJob?.cancel()
         val signals = open.signals.toMutableList().also { it.removeAt(index) }
         val entry = open.entry.copy(count = signals.size, protocol = dominantProtocol(signals.map { it.signal }))
         _state.update {
@@ -449,31 +435,25 @@ class IrLibraryViewModel(
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
             loadJob.join()
-            val notice = trySave(signal, target)
+            val notice = when (target) {
+                is SaveTarget.New -> saveNew(target.title, signal)
+                is SaveTarget.Existing -> appendSignal(target.id, signal)
+            }
             _state.update { it.copy(saving = false, saveNotice = notice, saveSeq = it.saveSeq + 1) }
             if (notice is SaveNotice.Saved) onSaved(notice.remoteId)
         }
     }
 
-    private suspend fun trySave(signal: LibrarySignal, target: SaveTarget): SaveNotice = when (target) {
-        is SaveTarget.New -> {
-            val index = _state.value.index
-            if (index.remotes.size >= MAX_REMOTES) {
-                SaveNotice.Failed(SaveFailure.FULL)
-            } else {
-                val id = newRemoteId(wallMillis(), index.remotes.map { it.id }.toSet())
-                val title = cleanTitle(target.title) ?: untitled(index.remotes.size + 1)
-                if (!writeSignals(id, listOf(signal))) {
-                    SaveNotice.Failed(SaveFailure.SAVE_FAILED)
-                } else {
-                    val entry = RemoteEntry(id, title, fileName = "", count = 1, protocol = dominantProtocol(listOf(signal)))
-                    _state.update { it.copy(index = it.index.withRemote(entry)) }
-                    persist()
-                    SaveNotice.Saved(id, title, signal.name)
-                }
-            }
-        }
-        is SaveTarget.Existing -> appendSignal(target.id, signal)
+    private suspend fun saveNew(newTitle: String, signal: LibrarySignal): SaveNotice {
+        val remotes = _state.value.remotes
+        if (remotes.size >= MAX_REMOTES) return SaveNotice.Failed(SaveFailure.FULL)
+        val id = newRemoteId(wallMillis(), remotes.map { it.id }.toSet())
+        val title = cleanTitle(newTitle) ?: untitled(remotes.size + 1)
+        if (!writeSignals(id, listOf(signal))) return SaveNotice.Failed(SaveFailure.SAVE_FAILED)
+        val entry = RemoteEntry(id, title, fileName = "", count = 1, protocol = dominantProtocol(listOf(signal)))
+        _state.update { it.copy(index = it.index.withRemote(entry)) }
+        persist()
+        return SaveNotice.Saved(id, title, signal.name)
     }
 
     private suspend fun appendSignal(id: String, signal: LibrarySignal): SaveNotice {

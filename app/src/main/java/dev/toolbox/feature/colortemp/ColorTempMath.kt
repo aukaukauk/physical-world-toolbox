@@ -1,7 +1,6 @@
 package dev.toolbox.feature.colortemp
 
 import dev.toolbox.core.camera.ColorCalibration
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.pow

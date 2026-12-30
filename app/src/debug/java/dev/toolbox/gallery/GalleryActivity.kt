@@ -50,7 +50,6 @@ import dev.toolbox.ui.components.InfoButton
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
-import dev.toolbox.ui.components.LiveDot
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -187,7 +186,7 @@ private fun GalleryScreen(
             ColorSwatch("alert", colors.alert, colors.onAlert)
             ColorSwatch("viewfinder / onViewfinder", colors.viewfinder, colors.onViewfinder)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                listOf(colors.seriesX, colors.seriesY, colors.seriesZ, colors.referenceBand, colors.trackOnInk).forEach {
+                listOf(colors.seriesX, colors.seriesY, colors.seriesZ, colors.trackOnInk).forEach {
                     Box(
                         Modifier
                             .weight(1f)
@@ -197,9 +196,9 @@ private fun GalleryScreen(
                     )
                 }
             }
-            Text("图形色：seriesX · seriesY · seriesZ · referenceBand · trackOnInk", style = type.label, color = colors.inkSecondary)
+            Text("图形色：seriesX · seriesY · seriesZ · trackOnInk", style = type.label, color = colors.inkSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(colors.meterOff, colors.guide, colors.scaleTrack, colors.barInactive).forEach {
+                listOf(colors.meterOff, colors.scaleTrack, colors.barInactive).forEach {
                     Box(
                         Modifier
                             .weight(1f)
@@ -212,7 +211,7 @@ private fun GalleryScreen(
                     )
                 }
             }
-            Text("图形色：meterOff · guide · scaleTrack · barInactive", style = type.label, color = colors.inkSecondary)
+            Text("图形色：meterOff · scaleTrack · barInactive", style = type.label, color = colors.inkSecondary)
         }
 
         Section("分类色") {
@@ -279,14 +278,13 @@ private fun GalleryScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShapeSample("card 22", ToolboxTheme.shapes.card)
                 ShapeSample("row 18", ToolboxTheme.shapes.row)
-                ShapeSample("pillActive 20", ToolboxTheme.shapes.pillActive)
                 ShapeSample("pill", ToolboxTheme.shapes.pill)
+                ShapeSample("dataPanel 32", ToolboxTheme.shapes.dataPanel)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShapeSample("dataPanel 32", ToolboxTheme.shapes.dataPanel)
                 ShapeSample("viewfinder 26", ToolboxTheme.shapes.viewfinder)
                 ShapeSample("swatch 14", ToolboxTheme.shapes.swatch)
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(2f))
             }
         }
 
@@ -299,7 +297,6 @@ private fun GalleryScreen(
                     ToolboxIcons.Close, {}, "关闭",
                     containerColor = cats.sound.container, size = 44.dp,
                 )
-                CircleIconButton(ToolboxIcons.Info, {}, "不可用", enabled = false)
             }
         }
 
@@ -312,10 +309,7 @@ private fun GalleryScreen(
         }
 
         Section("状态标签") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusChip("未校准 · 相对值")
-                StatusChip("需要麦克风权限", tone = ChipTone.Track)
-            }
+            StatusChip("未校准 · 相对值")
             StatusChip("附近有磁干扰，方向不可信", tone = ChipTone.Alert)
         }
 
@@ -397,13 +391,8 @@ private fun GalleryScreen(
         }
 
         Section("小节标签") {
-            SectionLabel("常用 · 实时读数", live = true)
             SectionLabel("这台手机上的数据源，原始读数，不做解读")
-            SectionTitle("测量", tag = "需要麦克风权限")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiveDot()
-                Text("LiveDot 单独使用", style = type.label, color = colors.inkSecondary)
-            }
+            SectionTitle("测量")
         }
 
         Section("工具页骨架 + 说明卡") {

@@ -37,7 +37,6 @@ data class TimerRecord(val number: Int, val seconds: Double)
  * @property snapshot 监听中最近一帧的结果；没在监听、或者第一帧还没来时为 null。
  * @property history 这次打开页面以来的计时，最新的在前，最多 [AcousticTimerViewModel.MAX_HISTORY] 条。
  * @property track 最近几秒的声音；停下以后留着最后的样子，误触发了可以回头看。
- * @property notice 最近一次计时为什么作废了；开始新的计时后清掉。
  * @property failure 监听中麦克风打不开或断了。
  */
 data class AcousticTimerUiState(
@@ -48,7 +47,6 @@ data class AcousticTimerUiState(
     val snapshot: TimerSnapshot? = null,
     val track: SoundTrack = snapshot?.track ?: SoundTrack.EMPTY,
     val history: List<TimerRecord> = emptyList(),
-    val notice: TimerNotice? = null,
     val failure: MicFailure? = null,
 ) {
     val phase: TimerPhase? get() = snapshot?.phase
@@ -97,7 +95,6 @@ class AcousticTimerViewModel(
     )
     private val mode = MutableStateFlow(options.choice(OptionKey.MODE, TimerMode.SINGLE))
     private val history = MutableStateFlow<List<TimerRecord>>(emptyList())
-    private val notice = MutableStateFlow<TimerNotice?>(null)
 
     /** 处理线程每帧读一次。 */
     @Volatile
@@ -120,7 +117,6 @@ class AcousticTimerViewModel(
         if (running.value) {
             stop()
         } else if (microphone != null) {
-            notice.value = null
             running.value = true
         }
     }
@@ -137,7 +133,6 @@ class AcousticTimerViewModel(
     /** 清空历史（监听中也可以清；正在走的那次不受影响）。 */
     fun clear() {
         history.value = emptyList()
-        notice.value = null
     }
 
     fun setMode(index: Int) {
@@ -153,18 +148,13 @@ class AcousticTimerViewModel(
         options.put(OptionKey.THRESHOLD, v)
     }
 
-    /** 处理线程上调用：完成的计时进历史，作废的原因记下来。 */
+    /** 处理线程上调用：完成的计时进历史。 */
     private fun record(s: TimerSnapshot) {
         lastTrack = s.track
         if (s.completed.isNotEmpty()) {
             history.update { list ->
                 s.completed.fold(list) { all, done -> listOf(TimerRecord((all.firstOrNull()?.number ?: 0) + 1, done)) + all.take(MAX_HISTORY - 1) }
             }
-            notice.value = null
-        } else if (s.notice != null) {
-            notice.value = s.notice
-        } else if (s.phase == TimerPhase.TIMING) {
-            notice.value = null
         }
     }
 
@@ -189,9 +179,8 @@ class AcousticTimerViewModel(
         snapshots,
         controls,
         history,
-        notice,
         microphone?.status ?: flowOf(MicStatus.Idle),
-    ) { snapshot, control, h, n, status ->
+    ) { snapshot, control, h, status ->
         val listening = control.permitted && control.running
         val failure = if (listening) (status as? MicStatus.Failed)?.reason else null
         AcousticTimerUiState(
@@ -202,7 +191,6 @@ class AcousticTimerViewModel(
             snapshot = if (listening && failure == null) snapshot else null,
             track = lastTrack,
             history = h,
-            notice = n,
             failure = failure,
         )
     }

@@ -203,7 +203,7 @@ class PollingTrackerTest {
 
     @Test fun `median of even and odd counts`() {
         assertNull(PollingTracker.median(emptyList()))
-        assertEquals(140, PollingTracker.median(listOf(160, 120, 140)))
-        assertEquals(130, PollingTracker.median(listOf(120, 140)))
+        assertEquals(140L, PollingTracker.median(listOf(160L, 120L, 140L)))
+        assertEquals(130L, PollingTracker.median(listOf(120L, 140L)))
     }
 }

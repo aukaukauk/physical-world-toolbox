@@ -38,7 +38,5 @@
     <string name="pitch_info_usage">靠近声源，保持单一、持续的声音。偏差为正表示偏高，为负表示偏低。和弦、多人说话或环境嘈杂时无法识别。点击读数可全屏查&#8288;看。</string>
 
     <!-- 麦克风打不开或中途断了 -->
-    <string name="pitch_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="pitch_mic_stream_error">麦克风数据中断，读数已停&#8288;止。</string>
-    <string name="pitch_mic_retry">重试</string>
 </resources>

@@ -65,18 +65,12 @@ object RawConstellation {
 object RawState {
     const val CODE_LOCK = 1
     const val BIT_SYNC = 2
-    const val SUBFRAME_SYNC = 4
     const val TOW_DECODED = 8
     const val MSEC_AMBIGUOUS = 16
-    const val SYMBOL_SYNC = 32
     const val GLO_STRING_SYNC = 64
     const val GLO_TOD_DECODED = 128
-    const val BDS_D2_BIT_SYNC = 256
-    const val BDS_D2_SUBFRAME_SYNC = 512
     const val GAL_E1BC_CODE_LOCK = 1024
     const val GAL_E1C_2ND_CODE_LOCK = 2048
-    const val GAL_E1B_PAGE_SYNC = 4096
-    const val SBAS_SYNC = 8192
     const val TOW_KNOWN = 16384
     const val GLO_TOD_KNOWN = 32768
     const val SECOND_CODE_LOCK = 65536

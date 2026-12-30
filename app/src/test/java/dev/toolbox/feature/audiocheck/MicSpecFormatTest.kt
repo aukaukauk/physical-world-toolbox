@@ -83,14 +83,8 @@ class MicSpecFormatTest {
     }
 
     @Test
-    fun `built-in microphones are counted, a missing or empty list counts as unknown`() {
-        val list = listOf(spec(), spec(), spec(AudioDeviceInfo.TYPE_WIRED_HEADSET))
-        assertEquals(2, MicSpecFormat.builtInCount(list))
-        assertEquals(0, MicSpecFormat.builtInCount(listOf(spec(AudioDeviceInfo.TYPE_TELEPHONY))))
-        assertNull(MicSpecFormat.builtInCount(emptyList()))
-        assertNull(MicSpecFormat.builtInCount(null))
-        val hardware = AcousticHardware(list, null, null, null, null, null, lowLatency = false, proAudio = false)
-        assertEquals(2, hardware.builtInMicCount)
+    fun `an unreadable or empty microphone list counts as missing`() {
+        val hardware = AcousticHardware(listOf(spec()), null, null, null, null, null, lowLatency = false, proAudio = false)
         assertFalse(hardware.microphonesMissing)
         assertTrue(hardware.copy(microphones = emptyList()).microphonesMissing)
         assertTrue(hardware.copy(microphones = null).microphonesMissing)

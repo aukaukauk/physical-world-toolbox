@@ -280,7 +280,10 @@ object CellularMath {
     /**
      * EARFCN（下行）→ LTE 频段号，按 3GPP TS 36.101 的下行 EARFCN 表。表外返回 null。
      */
-    fun lteBandOf(earfcn: Int): Int? = LTE_DL_EARFCN.firstOrNull { earfcn in it.second }?.first
+    fun lteBandOf(earfcn: Int): Int? = lteBandRange(earfcn)?.first
+
+    /** 同 [lteBandOf]，连这个频段的下行 EARFCN 范围一起给。 */
+    internal fun lteBandRange(earfcn: Int): Pair<Int, IntRange>? = LTE_DL_EARFCN.firstOrNull { earfcn in it.second }
 
     /** （频段号，下行 EARFCN 范围），3GPP TS 36.101 表 5.7.3-1。 */
     private val LTE_DL_EARFCN: List<Pair<Int, IntRange>> = listOf(

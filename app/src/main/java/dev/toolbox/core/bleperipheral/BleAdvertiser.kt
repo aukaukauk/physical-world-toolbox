@@ -66,7 +66,7 @@ class BleAdvertiser(
         mutableState.value = track.state
         val cb = SetCallback(track.generation)
         callback = cb
-        val response = if (spec.includeName || !spec.response.isEmpty) spec.response.toAdvertiseData(spec.includeName) else null
+        val response = if (spec.includeName || spec.response != BleAdData()) spec.response.toAdvertiseData(spec.includeName) else null
         val failure = guarded { advertiser.startAdvertisingSet(params.build(), spec.data.toAdvertiseData(), response, null, null, cb) }
         if (failure != null) {
             callback = null
@@ -89,11 +89,8 @@ class BleAdvertiser(
         finish(AdvertiserState.Idle)
     }
 
-    override fun onBluetoothOff() {
-        // 蓝牙关掉时系统已经收回了所有广播组；这里再停一次多半会抛 IllegalStateException，guarded 接住
-        release()
-        finish(AdvertiserState.Idle)
-    }
+    // 蓝牙关掉时系统已经收回了所有广播组；这里再停一次多半会抛 IllegalStateException，guarded 接住
+    override fun onBluetoothOff() = stop()
 
     /** 这一组结束：旧回调从此作废。 */
     private fun finish(state: AdvertiserState) {

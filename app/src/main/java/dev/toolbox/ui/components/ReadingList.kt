@@ -63,13 +63,12 @@ fun ReadingRow(
     numeric: Boolean = true,
     valueKind: Any? = value.isEmpty(),
     first: Boolean = false,
-    enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val swap = rememberValueSwap(valueKind, RowValue(value, unit, numeric), waiting = value.isEmpty() || isMissingReading(value))
-    ListLine(label, first, modifier.then(if (onClick != null) Modifier.pressable(enabled = enabled, onClick = onClick) else Modifier)) {
+    ListLine(label, first, modifier.then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)) {
         val shown = swap.shown
         Row(
             modifier = Modifier

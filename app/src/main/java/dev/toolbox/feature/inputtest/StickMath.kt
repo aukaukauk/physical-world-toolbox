@@ -5,7 +5,6 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
 
 /** 摇杆的一个位置（系统换算后的 −1..1，Y 向下为正）。 */
 data class StickPoint(val x: Float, val y: Float)
@@ -15,8 +14,8 @@ data class StickPoint(val x: Float, val y: Float)
  */
 data class Roundness(val error: Float?, val missingSectors: Int)
 
-/** 摇杆漂移：采样的平均位置、平均位置离中心多远、各采样离平均位置最远多少、中途有没有被推动。 */
-data class RestResult(val meanX: Float, val meanY: Float, val offset: Float, val jitter: Float, val moved: Boolean)
+/** 摇杆漂移：采样的平均位置、平均位置离中心多远、中途有没有被推动。 */
+data class RestResult(val meanX: Float, val meanY: Float, val offset: Float, val moved: Boolean)
 
 /** 轨迹的拷贝（从旧到新），交给界面画折线。轨迹没变过时 [StickTracker.trail] 给的是同一个对象，变没变只比对象。 */
 class StickTrail(val xs: FloatArray, val ys: FloatArray) {
@@ -64,9 +63,7 @@ object StickMath {
         }
         val mx = (sx / samples.size).toFloat()
         val my = (sy / samples.size).toFloat()
-        var jitter = 0f
-        for (p in samples) jitter = max(jitter, hypot(p.x - mx, p.y - my))
-        return RestResult(mx, my, hypot(mx, my), jitter, moved)
+        return RestResult(mx, my, hypot(mx, my), moved)
     }
 }
 
@@ -97,8 +94,6 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
     /** 收到过数据没有。 */
     var hasData = false
         private set
-
-    val trailSize: Int get() = count
 
     fun add(x: Float, y: Float) {
         this.x = x

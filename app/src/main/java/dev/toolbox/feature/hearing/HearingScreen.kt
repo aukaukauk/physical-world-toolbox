@@ -74,7 +74,7 @@ fun HearingTestRoute(nav: AppNavigator) {
     val vm = appViewModel { HearingViewModel(context, it.hardware.has(Hardware.SPEAKER), options = it.options.of(ToolId.HEARING_TEST)) }
     // 转场走完再订阅：输出路由的监听不在页面展开的中途注册（转场中画初始状态，布局和之后一样）
     val state by vm.state.collectAsStateWhenSettled()
-    AudioPageEffects(playing = state.playing, onStop = vm::abort)
+    AudioPageEffects(playing = state.outputActive, onStop = vm::abort)
     HearingScreen(
         state = state,
         onBack = nav::back,
@@ -100,7 +100,7 @@ fun HearingScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     // 开始 / 停止出声各一下；题与题之间输出不停，不会每题都振
-    ToggleHaptic(on = state.playing, origin = "hearing")
+    ToggleHaptic(on = state.outputActive, origin = "hearing")
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography

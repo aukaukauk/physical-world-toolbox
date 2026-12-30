@@ -2,7 +2,6 @@ package dev.toolbox.feature.datasource
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,8 +43,6 @@ internal fun BatteryDetailRoute(nav: AppNavigator) {
     val span by vm.chartSpan.collectAsStateWithLifecycle()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val export = rememberSourceExport(vm.exporter)
-    val context = LocalContext.current
-    val title = stringResource(DataSourceId.BATTERY.title)
     BatteryDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -55,13 +52,7 @@ internal fun BatteryDetailRoute(nav: AppNavigator) {
         onTool = nav::openTool,
         recording = recording,
         export = export,
-        actions = SourceBarActions(
-            onRecord = { vm.toggleRecording(title) },
-            onOpenRecord = nav::openRecord,
-            onDismissRecording = vm::dismissRecording,
-            onExport = { vm.export(context, title) },
-            onDismissExport = vm::dismissExport,
-        ),
+        actions = sourceBarActions(vm, stringResource(DataSourceId.BATTERY.title), nav),
     )
 }
 

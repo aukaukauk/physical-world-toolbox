@@ -314,12 +314,7 @@ private class PlotBounds {
 /** 时间上离 [t] 最近、至少有一条线有数的采样；一个都没有时是 −1。 */
 internal fun nearestIndex(data: TimeSeriesBuffer, t: Long): Int {
     if (data.size == 0) return ChartHold.NONE
-    var lo = 0
-    var hi = data.size - 1
-    while (lo < hi) {
-        val mid = (lo + hi) ushr 1
-        if (data.timeAt(mid) < t) lo = mid + 1 else hi = mid
-    }
+    var lo = firstNotBefore(data, t)
     if (lo > 0 && t - data.timeAt(lo - 1) <= data.timeAt(lo) - t) lo--
     fun ok(i: Int) = (0 until data.lineCount).any { data.valueAt(it, i).isFinite() }
     for (d in 0 until data.size) {

@@ -6,7 +6,6 @@ import dev.toolbox.core.source.bluetooth.BleManufacturerData
 import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
 import dev.toolbox.core.source.bluetooth.bleUuid16
-import dev.toolbox.core.source.bluetooth.parseBleAdvertising
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,53 +50,6 @@ class AdvertiseModelTest {
         assertEquals(2, advertisedUuidWidth(bleUuid16(0x181A)))
         assertEquals(4, advertisedUuidWidth(bleUuid16(0x12345678)))
         assertEquals(16, advertisedUuidWidth(long1))
-    }
-
-    @Test
-    fun `encoding starts with the manufacturer segment for an iBeacon`() {
-        val out = encodeBleAdvertising(iBeacon)
-        assertEquals(27, out.size)
-        assertArrayEquals(byteArrayOf(0x1A, 0xFF.toByte(), 0x4C, 0x00), out.copyOfRange(0, 4))
-    }
-
-    @Test
-    fun `encoding starts with the 16-bit uuid list for Eddystone`() {
-        val out = encodeBleAdvertising(eddystone)
-        assertEquals(28, out.size)
-        assertArrayEquals(byteArrayOf(0x03, 0x03, 0xAA.toByte(), 0xFE.toByte()), out.copyOfRange(0, 4))
-        // 后面是服务数据：长度 0x17、类型 0x16、UUID 小端
-        assertArrayEquals(byteArrayOf(0x17, 0x16, 0xAA.toByte(), 0xFE.toByte()), out.copyOfRange(4, 8))
-    }
-
-    @Test
-    fun `encoding and the existing parser are inverses`() {
-        val long = "6f1c2a4e-90b3-4d57-a2e8-5b27b7d9f065"
-        val samples = listOf(
-            BleAdData(manufacturerData = listOf(BleManufacturerData(0x004C, bytes(0x02, 0x15, 1, 2, 3)))),
-            eddystone.copy(serviceData = listOf(BleServiceData(EDDYSTONE_UUID, bytes(0x00, 0xEE, 1, 2, 3)))),
-            BleAdData(manufacturerData = listOf(BleManufacturerData(0xFFFF, bytes(0x3A, 0x9F, 0x11, 0xC0)))),
-            BleAdData(
-                serviceUuids = listOf(bleUuid16(0x181A), long),
-                serviceData = listOf(BleServiceData(bleUuid16(0xFCD2), bytes(0x40, 0x00, 0x01)), BleServiceData(long, bytes(9))),
-                manufacturerData = listOf(BleManufacturerData(0x0059, bytes(1, 2))),
-            ),
-        )
-        for (ad in samples) {
-            val parsed = parseBleAdvertising(encodeBleAdvertising(ad))!!
-            assertEquals(ad.serviceUuids, parsed.serviceUuids)
-            assertEquals(ad.serviceData, parsed.serviceData)
-            assertEquals(ad.manufacturerData, parsed.manufacturerData)
-        }
-    }
-
-    @Test
-    fun `128-bit uuids go on air in little-endian order`() {
-        val ad = BleAdData(serviceUuids = listOf("00112233-4455-6677-8899-aabbccddeeff"))
-        val out = encodeBleAdvertising(ad)
-        assertEquals(18, out.size)
-        assertEquals(0x07, out[1].toInt())
-        assertEquals(0xFF.toByte(), out[2])
-        assertEquals(0x00.toByte(), out[17])
     }
 
     @Test
@@ -215,7 +167,7 @@ class AdvertiseModelTest {
     fun `content that does not fit moves to the scan response, then gets dropped`() {
         val one = packAdvertising(iBeacon, connectable = true)
         assertEquals(iBeacon, one.data)
-        assertTrue(one.response.isEmpty)
+        assertEquals(BleAdData(), one.response)
         val both = packAdvertising(BleAdData(serviceUuids = eddystone.serviceUuids, manufacturerData = iBeacon.manufacturerData, serviceData = eddystone.serviceData), connectable = true)
         assertEquals(iBeacon.manufacturerData, both.data.manufacturerData)
         assertEquals(eddystone.serviceData, both.response.serviceData)
@@ -224,7 +176,7 @@ class AdvertiseModelTest {
         assertTrue(legacyAdvertisingSize(both.response, connectable = false) <= LEGACY_ADVERTISING_MAX_BYTES)
         // 第二包留给手机名称时放不下的就丢掉
         val named = packAdvertising(BleAdData(manufacturerData = iBeacon.manufacturerData, serviceData = eddystone.serviceData), connectable = true, includeName = true)
-        assertTrue(named.response.isEmpty)
+        assertEquals(BleAdData(), named.response)
         assertEquals(1, named.dropped)
     }
 }

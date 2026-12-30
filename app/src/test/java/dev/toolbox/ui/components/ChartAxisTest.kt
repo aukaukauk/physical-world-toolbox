@@ -53,9 +53,9 @@ class ChartAxisTest {
     fun `holding picks the closest sample that has a value`() {
         val data = TimeSeriesBuffer(capacity = 8, lineCount = 2)
         assertEquals(ChartHold.NONE, nearestIndex(data, 5))
-        data.add(0, floatArrayOf(1f, 1f))
-        data.add(100, floatArrayOf(Float.NaN, Float.NaN))
-        data.add(200, floatArrayOf(Float.NaN, 2f))
+        data.add(0, 1f, 1f)
+        data.add(100, Float.NaN, Float.NaN)
+        data.add(200, Float.NaN, 2f)
         assertEquals(0, nearestIndex(data, -50))
         assertEquals(0, nearestIndex(data, 40))
         assertEquals(2, nearestIndex(data, 160))

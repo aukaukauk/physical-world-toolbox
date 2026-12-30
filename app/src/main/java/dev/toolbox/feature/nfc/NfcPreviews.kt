@@ -36,7 +36,6 @@ private val previewTag = NfcTagSummary(
     typeLabel = "NTAG213",
     atqaHex = "4400",
     sakHex = "00",
-    maxTransceiveLength = 253,
     mifareClassic = null,
     ultralight = null,
     ndef = NdefInfo("org.nfcforum.ndef.type2", 137, isWritable = true, canMakeReadOnly = true, message = listOf(uriRecord("https://example.com"))),

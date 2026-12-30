@@ -4,13 +4,14 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import dev.toolbox.core.Phrase
+import java.util.Locale
 
-/**
- * 带占位符的字符串资源，给一直在变的读数拼「峰值 98 Hz」「+4 dB」这类字用：`phrase(数字)`，数字先自己格式化好。
- *
- * 写出来和 `resources.getString(id, …)` 一样。后者每次都走 `String.format`，读数一秒变几十次时要占主线程的百分之五到十。
- */
+/** 带占位符（`%s`）的文案，参数是已经格式化好的字：`phrase("98")` 写成「98 Hz」。 */
+internal class Phrase(private val pattern: String) {
+    operator fun invoke(vararg args: String): String = String.format(Locale.ROOT, pattern, *args)
+}
+
+/** 给一直在变的读数拼「峰值 98 Hz」「+4 dB」这类字：字在组合外面才拼，不带着页面重组。 */
 @Composable
 internal fun rememberPhrase(@StringRes id: Int): Phrase {
     val pattern = stringResource(id)

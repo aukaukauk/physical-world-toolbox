@@ -138,7 +138,7 @@ class PollingTracker {
         return ProbeSummary(
             types = types,
             periodMicros = period,
-            gain = median(recent.map { it.gain }.filter { it >= 0 }),
+            gain = median(recent.map { it.gain.toLong() }.filter { it >= 0 })?.toInt(),
             quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false,
             kinds = kinds(recent),
             total = total,
@@ -175,23 +175,15 @@ class PollingTracker {
         internal fun cycleStarts(recent: List<PollFrame>): List<Int> {
             val fieldOn = recent.indices.filter { recent[it].type == PollFrame.FIELD_ON }
             if (fieldOn.size >= 3) return fieldOn
-            val anchor = CARD_TYPES
-                .map { t -> t to recent.count { it.type == t } }
-                .filter { it.second > 0 }
-                // maxBy 遇到并列取第一个，正好是 A、B、F 的先后
-                .maxByOrNull { it.second }
-                ?.first
-                ?: return emptyList()
+            // maxBy 遇到并列取第一个，正好是 A、B、F 的先后
+            val anchor = CARD_TYPES.maxBy { t -> recent.count { it.type == t } }
             return recent.indices.filter { recent[it].type == anchor }
         }
 
         /** 相邻起点的时间差去掉 ≤ 0 和 > 2 秒的，取最后 15 个的中位数；不足 3 个时为 null。 */
         internal fun cyclePeriodMicros(startTimes: List<Long>): Long? {
             val gaps = startTimes.zipWithNext { a, b -> b - a }.filter { it in 1..MAX_CYCLE_MICROS }.takeLast(PERIOD_SAMPLES)
-            if (gaps.size < MIN_PERIOD_SAMPLES) return null
-            val sorted = gaps.sorted()
-            val mid = sorted.size / 2
-            return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
+            return if (gaps.size < MIN_PERIOD_SAMPLES) null else median(gaps)
         }
 
         /** 每一种寻卡帧留一个，顺序固定，免得列表跟着轮询来回换位置。场开关不是寻卡帧，不列。 */
@@ -216,7 +208,7 @@ class PollingTracker {
             else -> ReaderGuess.ACCESS
         }
 
-        internal fun median(values: List<Int>): Int? {
+        internal fun median(values: List<Long>): Long? {
             if (values.isEmpty()) return null
             val sorted = values.sorted()
             val mid = sorted.size / 2

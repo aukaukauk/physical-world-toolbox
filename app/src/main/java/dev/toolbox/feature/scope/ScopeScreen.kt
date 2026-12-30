@@ -48,11 +48,12 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.feature.actimer.MicPanelSlot
+import dev.toolbox.feature.actimer.MicPanelSwitch
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
@@ -61,7 +62,6 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LineMesh
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -91,7 +91,6 @@ fun ScopeRoute(nav: AppNavigator) {
     val state = vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
-    // 全屏看波形时隐藏系统栏；离开页面时恢复
     ScopeScreen(
         state = state,
         permission = gate.state,
@@ -135,12 +134,7 @@ fun ScopeScreen(
     val look by rememberStructure(state) { ScopeLook(state.value) }
     val frozen = look.frozen
     val full = rememberFullPanel(initial = fullscreen)
-    val failure = look.failure
-    val slot = when {
-        !permission.isReady && !frozen -> PanelSlot.Permission(permission)
-        failure != null -> PanelSlot.Failure(failure)
-        else -> PanelSlot.Reading
-    }
+    val slot = MicPanelSlot.of(permission, look.failure, held = frozen)
     ToolScaffold(
         title = stringResource(R.string.tool_oscilloscope),
         onBack = onBack,
@@ -175,22 +169,17 @@ fun ScopeScreen(
                 principle = stringResource(R.string.scope_info_principle),
                 usage = stringResource(R.string.scope_info_usage),
             )
-            FullPanelLayer(full, category.container, available = slot == PanelSlot.Reading, keepScreenOn = !frozen) { ScopeFull(state) }
+            FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading, keepScreenOn = !frozen) { ScopeFull(state) }
         },
     ) {
-        // 权限提示、出错面板、波形区之间按种类换（淡出淡入、高度过渡）；波形和读数变化不触发过渡
-        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "scope-panel") { shown ->
-            when (shown) {
-                is PanelSlot.Permission -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(R.string.scope_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
-                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> ScopePanel(full.still(state), full)
-            }
-        }
+        MicPanelSwitch(
+            slot = slot,
+            rationale = stringResource(R.string.scope_rationale),
+            streamError = R.string.scope_mic_stream_error,
+            onPermissionAction = onPermissionAction,
+            onRetry = onRetry,
+            label = "scope-panel",
+        ) { ScopePanel(full.still(state), full) }
         val timebaseTitle = stringResource(R.string.scope_timebase_title)
         OptionGroup(
             labels = Timebase.entries.map { stringResource(R.string.scope_timebase_option, it.millisPerDivision) },
@@ -387,13 +376,6 @@ private fun VerticalAxis(labels: List<String>, showScale: Boolean, style: TextSt
     }
 }
 
-/** 主读数区的位置上放什么。 */
-private sealed interface PanelSlot {
-    data class Permission(val permission: PermissionUiState) : PanelSlot
-    data class Failure(val failure: MicFailure) : PanelSlot
-    data object Reading : PanelSlot
-}
-
 /** 波形区的高度。 */
 private val WaveformHeight = 200.dp
 
@@ -480,32 +462,6 @@ private class WaveLine {
     }
 }
 
-/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。 */
-@Composable
-private fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
-    InstrumentPanel(
-        containerColor = Category.SOUND.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.scope_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.scope_mic_stream_error
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.scope_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
 // ── 预览 ──
 
 private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Granted)
@@ -524,7 +480,7 @@ private val sampleState = ScopeUiState(
     trace = sampleTrace(),
     triggered = true,
     scale = 0.2f,
-    measurements = ScopeMeasurements(peakToPeak = 0.82f, rmsDbfs = -10.3f, triggered = true),
+    measurements = ScopeMeasurements(peakToPeak = 0.82f, rmsDbfs = -10.3f),
 )
 
 @Composable
@@ -568,6 +524,6 @@ private fun ScopePermissionPreview() =
 private fun ScopeNarrowPreview() = ScopePreview(
     sampleState.copy(
         timebase = Timebase.MS_1,
-        measurements = ScopeMeasurements(peakToPeak = 0.0123f, rmsDbfs = -45.6f, triggered = true),
+        measurements = ScopeMeasurements(peakToPeak = 0.0123f, rmsDbfs = -45.6f),
     ),
 )

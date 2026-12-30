@@ -9,13 +9,8 @@ import kotlin.math.min
  *
  * @property peakToPeak 时间窗里的峰峰值（FS），这段时间的平均。
  * @property rmsDbfs 均方根（dBFS，满幅方波 = 0 dBFS），这段时间的能量平均。
- * @property triggered 这段时间里一半以上的帧触发了。
  */
-data class ScopeMeasurements(
-    val peakToPeak: Float,
-    val rmsDbfs: Float,
-    val triggered: Boolean,
-)
+data class ScopeMeasurements(val peakToPeak: Float, val rmsDbfs: Float)
 
 /**
  * 一帧（20 ms）的结果。
@@ -68,7 +63,6 @@ class ScopeAnalyzer {
     private var blockFrames = 0
     private var blockPeakToPeak = 0.0
     private var blockMeanSquare = 0.0
-    private var blockTriggered = 0
     private var measurements: ScopeMeasurements? = null
 
     @Synchronized
@@ -119,11 +113,8 @@ class ScopeAnalyzer {
     @Synchronized
     fun capture(): ScopeCapture? {
         if (ringFilled == 0 || sampleRate <= 0) return null
-        val out = FloatArray(ringFilled)
-        val size = ring.size
-        val start = if (ringFilled < size) 0 else ringPos
-        for (i in 0 until ringFilled) out[i] = ring[(start + i) % size]
-        return ScopeCapture(out, sampleRate)
+        val count = copyLinear()
+        return ScopeCapture(linear.copyOf(count), sampleRate)
     }
 
     private fun configure(rate: Int) {
@@ -175,12 +166,10 @@ class ScopeAnalyzer {
         blockFrames++
         blockPeakToPeak += s.peakToPeak
         blockMeanSquare += s.meanSquare
-        if (s.triggered) blockTriggered++
         if (blockFrames >= BLOCK_FRAMES) {
             measurements = ScopeMeasurements(
                 peakToPeak = (blockPeakToPeak / blockFrames).toFloat(),
-                rmsDbfs = ScopeMath.meanSquareToDbfs(blockMeanSquare / blockFrames),
-                triggered = blockTriggered * 2 > blockFrames,
+                rmsDbfs = SoundMath.meanSquareToDbfs(blockMeanSquare / blockFrames),
             )
             resetBlock()
         }
@@ -190,7 +179,6 @@ class ScopeAnalyzer {
         blockFrames = 0
         blockPeakToPeak = 0.0
         blockMeanSquare = 0.0
-        blockTriggered = 0
     }
 
     companion object {
@@ -209,11 +197,7 @@ class ScopeAnalyzer {
                 triggered = s.triggered,
                 scale = ScopeMath.fitScale(s.trace.peakAbs()),
                 timebase = timebase,
-                measurements = ScopeMeasurements(
-                    peakToPeak = s.peakToPeak,
-                    rmsDbfs = ScopeMath.meanSquareToDbfs(s.meanSquare),
-                    triggered = s.triggered,
-                ),
+                measurements = ScopeMeasurements(s.peakToPeak, SoundMath.meanSquareToDbfs(s.meanSquare)),
                 noSignal = false,
             )
         }

@@ -128,10 +128,10 @@ internal fun <T : Any> rememberGlidingBars(
     return bars
 }
 
-/** 同上，高度已经算好、一直是同一个数组的。 */
+/** 同上，高度已经算好、一直是同一个数组的，升降一样快。 */
 @Composable
-internal fun rememberGlidingBars(heights: FloatArray, pace: GlidePace = GlidePace.EVEN): GlidingBars =
-    rememberGlidingBars(heights.size, pace, { heights }) { data, i -> data[i] }
+internal fun rememberGlidingBars(heights: FloatArray): GlidingBars =
+    rememberGlidingBars(heights.size, GlidePace.EVEN, { heights }) { data, i -> data[i] }
 
 /**
  * 一个位置（0 到 1）平滑地追着 [target] 走，在绘制阶段读。null 是现在没有读数：停在原处，由调用方淡出。

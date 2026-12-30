@@ -10,16 +10,17 @@ import android.location.LocationManager
 import android.location.altitude.AltitudeConverter
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
-import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -31,6 +32,12 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+
+private fun Context.granted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+/** 有没有精确位置权限。卫星、Wi-Fi 扫描、小区信息都要它。 */
+internal fun Context.hasFineLocation(): Boolean = granted(Manifest.permission.ACCESS_FINE_LOCATION)
 
 /** 一次定位结果。 */
 data class LocationFix(
@@ -144,7 +151,7 @@ data class GnssLocation(
  * 以后的 GNSS 状态（卫星列表）是 [dev.toolbox.core.source.gnss.GnssStatusSource]，和它并列，不放在这里。
  *
  * 没有权限时：[currentApproximate] 返回 null；[gnssFixes] 不发出读数。订阅前先过权限闸门。
- * 系统定位开关关着时同理，页面用 [isLocationEnabled] 或权限闸门里的状态提示用户。
+ * 系统定位开关关着时同理，页面用权限闸门里的状态提示用户。
  */
 class LocationSource(
     private val context: Context,
@@ -153,13 +160,8 @@ class LocationSource(
 ) {
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
-    fun isLocationEnabled(): Boolean = manager?.let { LocationManagerCompat.isLocationEnabled(it) } == true
-
-    private fun granted(permission: String) =
-        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-
-    private val hasFine get() = granted(Manifest.permission.ACCESS_FINE_LOCATION)
-    private val hasAny get() = hasFine || granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    private val hasFine get() = context.hasFineLocation()
+    private val hasAny get() = hasFine || context.granted(Manifest.permission.ACCESS_COARSE_LOCATION)
 
     /**
      * 一次性拿一个大致位置：先用几分钟内的缓存，没有就等一次新定位，超时后退回到任意旧缓存。
@@ -169,11 +171,11 @@ class LocationSource(
      * （超时也重新计）。在后台调用时挂起到回到前台为止。调用方取消协程同样会注销监听。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    suspend fun currentApproximate(timeoutMillis: Long = 15_000, maxAgeMillis: Long = 10 * 60_000): LocationFix? =
+    suspend fun currentApproximate(): LocationFix? =
         foreground
             .transformLatest { inForeground ->
                 if (inForeground) {
-                    emit(currentApproximateNow(timeoutMillis, maxAgeMillis))
+                    emit(currentApproximateNow())
                 } else {
                     Log.i(TAG, "currentApproximate: 退到后台，等回到前台再定位")
                 }
@@ -181,7 +183,7 @@ class LocationSource(
             .first()
 
     @SuppressLint("MissingPermission")
-    private suspend fun currentApproximateNow(timeoutMillis: Long, maxAgeMillis: Long): LocationFix? {
+    private suspend fun currentApproximateNow(): LocationFix? {
         val lm = manager ?: return null
         if (!hasAny) return null
         val providers = approximateProviders(lm)
@@ -189,40 +191,47 @@ class LocationSource(
         val cached = providers.mapNotNull { provider ->
             runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
         }.maxByOrNull { it.elapsedRealtimeNanos }
-        val ageMillis = cached?.let { (android.os.SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
-        if (cached != null && ageMillis != null && ageMillis <= maxAgeMillis) return LocationFix.from(cached)
+        if (cached != null) {
+            val ageMillis = (SystemClock.elapsedRealtimeNanos() - cached.elapsedRealtimeNanos) / 1_000_000
+            if (ageMillis <= CACHE_MAX_AGE_MILLIS) return LocationFix.from(cached)
+        }
 
         if (providers.isEmpty()) return cached?.let(LocationFix::from)
         // 各提供者同时请求，谁先给结果用谁：有的机型网络定位不可用，有的室内卫星定位很慢
-        val fresh = withTimeoutOrNull(timeoutMillis) {
+        val fresh = withTimeoutOrNull(APPROXIMATE_TIMEOUT_MILLIS) {
             providers.map { singleUpdates(lm, it) }.merge().firstOrNull()
         }
         return fresh?.let(LocationFix::from) ?: cached?.let(LocationFix::from)
     }
 
-    /** 卫星定位结果，每秒一次。需要精确位置权限。 */
+    /** 向 GPS 提供者请求，每秒一次；没有权限、没有 GPS 提供者时直接结束。[name] 只用来打日志。 */
     @SuppressLint("MissingPermission")
-    val gnssFixes: SharedFlow<LocationFix> = callbackFlow {
+    private fun gpsUpdates(name: String): Flow<Location> = callbackFlow {
         val lm = manager
         if (lm == null || !hasFine || !lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-            Log.i(TAG, "gnssFixes: 无权限或无 GPS，不注册")
+            Log.i(TAG, "$name: 无权限或无 GPS，不注册")
             close()
             return@callbackFlow
         }
-        val listener = LocationListener { trySend(LocationFix.from(it)) }
+        // 系统回调给的对象之后可能被改写，复制一份再交给下游
+        val listener = LocationListener { trySend(Location(it)) }
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
         } catch (e: SecurityException) {
-            Log.w(TAG, "gnssFixes: 注册被拒绝", e)
+            Log.w(TAG, "$name: 注册被拒绝", e)
             close()
             return@callbackFlow
         }
-        Log.i(TAG, "register gnssFixes")
+        Log.i(TAG, "register $name")
         awaitClose {
             lm.removeUpdates(listener)
-            Log.i(TAG, "unregister gnssFixes")
+            Log.i(TAG, "unregister $name")
         }
-    }.shareWhileForeground(foreground, scope)
+    }
+
+    /** 卫星定位结果，每秒一次。需要精确位置权限。 */
+    val gnssFixes: SharedFlow<LocationFix> =
+        gpsUpdates("gnssFixes").map(LocationFix::from).shareWhileForeground(foreground, scope)
 
     /**
      * 卫星定位的完整结果（[GnssLocation]），每秒一次。需要精确位置权限；没有权限、没有 GPS 提供者时流直接结束，不抛异常。
@@ -233,29 +242,8 @@ class LocationSource(
      *
      * 日志标签 `LocationSource` 打印每次注册和注销。
      */
-    @SuppressLint("MissingPermission")
-    val gnssLocations: SharedFlow<GnssLocation> = callbackFlow {
-        val lm = manager
-        if (lm == null || !hasFine || !lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
-            Log.i(TAG, "gnssLocations: 无权限或无 GPS，不注册")
-            close()
-            return@callbackFlow
-        }
-        // 系统回调给的对象之后可能被改写，复制一份再交给下游
-        val listener = LocationListener { trySend(Location(it)) }
-        try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "gnssLocations: 注册被拒绝", e)
-            close()
-            return@callbackFlow
-        }
-        Log.i(TAG, "register gnssLocations")
-        awaitClose {
-            lm.removeUpdates(listener)
-            Log.i(TAG, "unregister gnssLocations")
-        }
-    }.map(::toGnssLocation)
+    val gnssLocations: SharedFlow<GnssLocation> = gpsUpdates("gnssLocations")
+        .map(::toGnssLocation)
         .flowOn(Dispatchers.IO)
         .shareWhileForeground(foreground, scope)
 
@@ -307,6 +295,10 @@ class LocationSource(
 
     private companion object {
         const val TAG = "LocationSource"
+
+        /** 大致位置：缓存多旧以内直接用、等新定位最多等多久。 */
+        const val CACHE_MAX_AGE_MILLIS = 10 * 60_000L
+        const val APPROXIMATE_TIMEOUT_MILLIS = 15_000L
     }
 }
 

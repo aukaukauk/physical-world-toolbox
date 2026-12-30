@@ -32,75 +32,51 @@ class UsbDescriptorParserTest {
     fun parsesDeviceDescriptor() {
         val d = UsbDescriptorParser.parse(bytes(*full)).device!!
         assertEquals(0x0200, d.usbVersion)
-        assertEquals(0xEF, d.deviceClass)
-        assertEquals(0x02, d.deviceSubclass)
-        assertEquals(0x01, d.deviceProtocol)
         assertEquals(64, d.maxPacketSize0)
-        assertEquals(0x2E8A, d.vendorId)
-        assertEquals(0x000A, d.productId)
         assertEquals(0x0100, d.deviceVersion)
-        assertEquals(1, d.manufacturerIndex)
-        assertEquals(2, d.productIndex)
-        assertEquals(3, d.serialIndex)
-        assertEquals(1, d.configurationCount)
     }
 
     @Test
-    fun parsesConfigurationInterfacesAndEndpoints() {
+    fun parsesConfigurationAndEndpoints() {
         val parsed = UsbDescriptorParser.parse(bytes(*full))
         assertFalse(parsed.truncated)
         assertEquals(0, parsed.skipped)
         assertEquals(93, parsed.byteCount)
         val c = parsed.configurations.single()
-        assertEquals(75, c.totalLength)
-        assertEquals(2, c.interfaceCount)
-        assertEquals(1, c.value)
-        assertFalse(c.selfPowered)
-        assertFalse(c.remoteWakeup)
         assertEquals(500, c.maxPowerMilliAmps(superSpeed = false))
         assertEquals(2000, c.maxPowerMilliAmps(superSpeed = true))
 
-        val association = c.associations.single()
-        assertEquals(0, association.firstInterface)
-        assertEquals(2, association.interfaceCount)
-        assertEquals(0x02, association.functionClass)
-
-        assertEquals(2, c.interfaces.size)
-        val ctrl = c.interfaces[0]
-        assertEquals(0x02, ctrl.interfaceClass)
-        assertEquals(0x02, ctrl.interfaceSubclass)
-        assertEquals(4, ctrl.nameIndex)
-        assertEquals(listOf(0x00, 0x01, 0x02, 0x06), ctrl.functional.map { it.subtype })
-        assertEquals(listOf(0x00, 0x01), ctrl.functional.last().payload)
-        val ep = ctrl.endpoints.single()
-        assertEquals(0x81, ep.address)
+        assertEquals(listOf(0x81, 0x02, 0x82), parsed.endpoints.map { it.address })
+        val ep = parsed.endpoints.first()
         assertTrue(ep.isIn)
-        assertEquals(1, ep.number)
         assertEquals(EndpointType.INTERRUPT, ep.type)
         assertEquals(8, ep.packetSize)
         assertEquals(16, ep.interval)
+        assertTrue(parsed.endpoints.drop(1).all { it.type == EndpointType.BULK && it.packetSize == 64 })
+    }
 
-        val dataIf = c.interfaces[1]
-        assertEquals(0x0A, dataIf.interfaceClass)
-        assertEquals(listOf(0x02, 0x82), dataIf.endpoints.map { it.address })
-        assertTrue(dataIf.endpoints.all { it.type == EndpointType.BULK && it.packetSize == 64 })
-        assertEquals(3, parsed.endpoints.size)
+    @Test
+    fun endpointsBelongToTheConfigurationBeforeThem() {
+        // 第二个配置里接口之前的端点没有归属
+        val parsed = UsbDescriptorParser.parse(bytes(*(device + config + control + notify + config + bulkOut + data + bulkOut + bulkIn)))
+        assertEquals(listOf(listOf(0x81), listOf(0x02, 0x82)), parsed.configurations.map { c -> c.endpoints.map { it.address } })
+        assertEquals(listOf(0x81), parsed.endpoints.map { it.address })
+        assertEquals(1, parsed.skipped)
     }
 
     @Test
     fun stopsAtTruncatedDescriptorAndKeepsWhatWasRead() {
-        // 控制接口后面的头描述符说有 5 字节，只剩 3 字节
-        val parsed = UsbDescriptorParser.parse(bytes(*(device + config + control + intArrayOf(0x05, 0x24, 0x00))))
+        // 端点后面的头描述符说有 5 字节，只剩 3 字节
+        val parsed = UsbDescriptorParser.parse(bytes(*(device + config + control + notify + intArrayOf(0x05, 0x24, 0x00))))
         assertTrue(parsed.truncated)
-        assertEquals(1, parsed.configurations.single().interfaces.size)
-        assertTrue(parsed.configurations.single().interfaces.single().functional.isEmpty())
+        assertEquals(1, parsed.endpoints.size)
     }
 
     @Test
     fun lengthBelowTwoIsTruncation() {
         val parsed = UsbDescriptorParser.parse(bytes(*(device + intArrayOf(0x01, 0x01))))
         assertTrue(parsed.truncated)
-        assertEquals(0x2E8A, parsed.device?.vendorId)
+        assertEquals(0x0200, parsed.device?.usbVersion)
         assertTrue(parsed.configurations.isEmpty())
     }
 
@@ -111,7 +87,7 @@ class UsbDescriptorParserTest {
         val parsed = UsbDescriptorParser.parse(bytes(*(device + config + notify + control + hid + notify)))
         assertEquals(2, parsed.skipped)
         assertFalse(parsed.truncated)
-        assertEquals(1, parsed.configurations.single().interfaces.single().endpoints.size)
+        assertEquals(1, parsed.endpoints.size)
     }
 
     @Test
@@ -132,19 +108,6 @@ class UsbDescriptorParserTest {
     }
 
     @Test
-    fun parsesStringDescriptor() {
-        val pico = bytes(0x0A, 0x03, 0x50, 0x00, 0x69, 0x00, 0x63, 0x00, 0x6F, 0x00)
-        assertEquals("Pico", UsbDescriptorParser.parseString(pico))
-        // 控制传输只读回来 6 字节
-        assertEquals("Pi", UsbDescriptorParser.parseString(pico, 6))
-        assertEquals("温度", UsbDescriptorParser.parseString(bytes(0x06, 0x03, 0x29, 0x6E, 0xA6, 0x5E)))
-        assertNull(UsbDescriptorParser.parseString(bytes(0x0A, 0x02, 0x50, 0x00)))
-        assertNull(UsbDescriptorParser.parseString(bytes(0x02, 0x03)))
-        assertNull(UsbDescriptorParser.parseString(bytes(0x04, 0x03, 0x20, 0x00)))
-        assertNull(UsbDescriptorParser.parseString(bytes(0x04)))
-    }
-
-    @Test
     fun formatsVersions() {
         assertEquals("2.0", UsbVersions.usb(0x0200))
         assertEquals("1.1", UsbVersions.usb(0x0110))
@@ -162,7 +125,6 @@ class UsbDescriptorParserTest {
     @Test
     fun endpointPacketSizeAndExtraTransactions() {
         val ep = EndpointDescriptor(address = 0x83, attributes = 0x01, maxPacketSize = 0x1400, interval = 1)
-        assertEquals(3, ep.number)
         assertTrue(ep.isIn)
         assertEquals(EndpointType.ISOCHRONOUS, ep.type)
         assertEquals(1024, ep.packetSize)
@@ -172,7 +134,7 @@ class UsbDescriptorParserTest {
 
     private fun bulk(size: Int) = EndpointDescriptor(0x82, 0x02, size, 0)
     private fun interrupt(size: Int) = EndpointDescriptor(0x81, 0x03, size, 10)
-    private fun dev(version: Int, ep0: Int) = DeviceDescriptor(version, 0, 0, 0, ep0, 0, 0, 0, 0, 0, 0, 1)
+    private fun dev(version: Int, ep0: Int) = DeviceDescriptor(version, ep0, deviceVersion = 0)
 
     @Test
     fun guessesSpeedFromPacketSizes() {

@@ -1,7 +1,6 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
@@ -13,7 +12,7 @@ import dev.toolbox.core.record.totalBytes
 import java.time.ZoneId
 
 /**
- * 「记录」页签的一行（纯数据，[RecordsModel.items] 生成）。
+ * 「记录」页签的一行（纯数据，[RecordsModel.item] 生成）。
  *
  * @property origin 从哪里录的：工具、数据源，或者不知道（显示「未知工具」）。
  * @property category 分类色；不知道来源时为 null（浅灰底）。
@@ -25,14 +24,12 @@ import java.time.ZoneId
 data class RecordListItem(
     val id: String,
     val title: String,
-    val tool: ToolId?,
     val origin: RecordOrigin,
     val category: Category?,
     val status: RecordStatus,
     val time: RecordTime,
     val durationText: String?,
     val sizeText: String,
-    val rowsText: String,
     val attachmentKind: String? = null,
     val stoppable: Boolean = false,
 ) {
@@ -85,13 +82,11 @@ object RecordsModel {
 
     /** @param live 正在录的那几条的 id。 */
     fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId, live: Set<String> = emptySet()): RecordsTabState.Ready {
-        val items = items(metas, nowMillis, zone).map { if (it.id in live && !it.selectable) it.copy(stoppable = true) else it }
+        val items = metas.map { item(it, nowMillis, zone, live = it.id in live) }
         return RecordsTabState.Ready(items, RecordFormat.bytes(metas.sumOf { it.totalBytes }))
     }
 
-    fun items(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId): List<RecordListItem> = metas.map { item(it, nowMillis, zone) }
-
-    fun item(meta: RecordMeta, nowMillis: Long, zone: ZoneId): RecordListItem {
+    fun item(meta: RecordMeta, nowMillis: Long, zone: ZoneId, live: Boolean = false): RecordListItem {
         val status = meta.status
         val duration = when (status) {
             RecordStatus.RECORDING -> nowMillis - meta.startedAtEpochMillis
@@ -101,15 +96,14 @@ object RecordsModel {
         return RecordListItem(
             id = meta.id,
             title = meta.title,
-            tool = meta.tool,
             origin = origin,
             category = RecordOrigins.category(origin),
             status = status,
             time = RecordTime.of(meta.startedAtEpochMillis, nowMillis, zone),
             durationText = duration?.let(RecordFormat::duration),
             sizeText = RecordFormat.bytes(meta.totalBytes),
-            rowsText = RecordFormat.rows(meta.rowCount),
             attachmentKind = meta.attachment?.kind,
+            stoppable = live && status == RecordStatus.RECORDING,
         )
     }
 }

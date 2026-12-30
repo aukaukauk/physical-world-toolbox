@@ -86,31 +86,9 @@ object ColorMath {
         return Hsl(h.mod(360.0), s.coerceIn(0.0, 1.0), l)
     }
 
-    fun hslToRgb(hsl: Hsl): Rgb {
-        val h = hsl.h.mod(360.0)
-        val s = hsl.s.coerceIn(0.0, 1.0)
-        val l = hsl.l.coerceIn(0.0, 1.0)
-        val c = (1 - abs(2 * l - 1)) * s
-        val x = c * (1 - abs((h / 60).mod(2.0) - 1))
-        val m = l - c / 2
-        val (r, g, b) = when {
-            h < 60 -> Triple(c, x, 0.0)
-            h < 120 -> Triple(x, c, 0.0)
-            h < 180 -> Triple(0.0, c, x)
-            h < 240 -> Triple(0.0, x, c)
-            h < 300 -> Triple(x, 0.0, c)
-            else -> Triple(c, 0.0, x)
-        }
-        return Rgb(channel((r + m) * 255), channel((g + m) * 255), channel((b + m) * 255))
-    }
-
     /** sRGB 编码值（0..1）→ 线性（IEC 61966-2-1）。 */
     fun srgbToLinear(c: Double): Double =
         if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-
-    /** 线性 → sRGB 编码值（0..1）。 */
-    fun linearToSrgb(c: Double): Double =
-        if (c <= 0.0031308) c * 12.92 else 1.055 * c.pow(1 / 2.4) - 0.055
 
     /** WCAG 的相对亮度，0（黑）..1（白）。 */
     fun relativeLuminance(c: Rgb): Double {

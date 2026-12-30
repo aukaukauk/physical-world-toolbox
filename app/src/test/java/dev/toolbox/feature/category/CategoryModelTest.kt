@@ -1,6 +1,5 @@
 package dev.toolbox.feature.category
 
-import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
@@ -78,27 +77,12 @@ class CategoryModelTest {
         Category.entries.forEach { c ->
             val s = state(c)
             assertEquals(ToolCatalog.sections(c).map { it.title }, s.sections.map { it.title })
-            assertEquals(ToolCatalog.sections(c).map { it.note }, s.sections.map { it.note })
             assertEquals(
                 ToolCatalog.inCategory(c).map { it.id }.sorted(),
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
         assertEquals(listOf(10, 9, 7, 7, 8, 4, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
-    }
-
-    @Test
-    fun `sound sections carry the prototype notes`() {
-        val (measure, emit) = state(Category.SOUND).sections
-        assertEquals(R.string.section_measure, measure.title)
-        assertEquals(R.string.section_note_sound_measure, measure.note)
-        assertEquals(R.string.section_emit, emit.title)
-        assertEquals(R.string.section_note_no_permission, emit.note)
-        // 「导航」一栏有的要权限有的不要，不标；「卫星」一栏都要定位权限
-        assertEquals(
-            listOf(null, R.string.section_note_location),
-            state(Category.POSITION).sections.map { it.note },
-        )
     }
 
     // ── 工具卡 ──

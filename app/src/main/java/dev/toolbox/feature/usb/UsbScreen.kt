@@ -936,7 +936,6 @@ private fun serialProblem(status: SerialStatus): String? = when (status) {
             CdcAcmPort.Failure.NO_LAYOUT -> R.string.usb_term_failed_layout
             CdcAcmPort.Failure.OPEN -> R.string.usb_term_failed_open
             CdcAcmPort.Failure.CLAIM -> R.string.usb_term_failed_claim
-            CdcAcmPort.Failure.LINE_CODING -> R.string.usb_term_failed_coding
         },
     )
     SerialStatus.Lost -> stringResource(R.string.usb_term_lost)
@@ -1206,8 +1205,11 @@ private fun SerialSettingsCard(
         Text(stringResource(R.string.usb_term_frame), style = typography.label, color = colors.inkSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LineCoding.FRAMES.forEach { frame ->
-                val selected = frame.dataBits == coding.dataBits && frame.parity == coding.parity && frame.stopBits == coding.stopBits
-                ChoiceChip(frame.frameLabel, selected = selected, onClick = { onCoding(frame.copy(baudRate = coding.baudRate)) })
+                ChoiceChip(
+                    frame.frameLabel,
+                    selected = frame.frameLabel == coding.frameLabel,
+                    onClick = { onCoding(frame.copy(baudRate = coding.baudRate)) },
+                )
             }
         }
         Text(stringResource(R.string.usb_term_mode), style = typography.label, color = colors.inkSecondary)
@@ -1349,12 +1351,10 @@ private val previewSerial = UsbDeviceSnapshot(
     vendorId = 0x2E8A,
     productId = 0x000A,
     deviceClass = 0xEF,
-    deviceSubclass = 0x02,
-    deviceProtocol = 0x01,
     manufacturer = "Raspberry Pi",
     product = "Pico",
     version = "1.00",
-    configurations = listOf(UsbConfigInfo(1, 250, selfPowered = false, remoteWakeup = true, interfaceCount = 2)),
+    configurations = listOf(UsbConfigInfo(250, selfPowered = false, remoteWakeup = true)),
     interfaces = listOf(
         UsbInterfaceInfo(0, 0, 0x02, 0x02, 0x00, "Board CDC", listOf(EndpointDescriptor(0x81, 0x03, 8, 16))),
         UsbInterfaceInfo(
@@ -1370,10 +1370,8 @@ private val previewCh340 = UsbDeviceSnapshot(
     vendorId = 0x1A86,
     productId = 0x7523,
     deviceClass = 0xFF,
-    deviceSubclass = 0,
-    deviceProtocol = 0,
     product = "USB Serial",
-    configurations = listOf(UsbConfigInfo(1, 98, selfPowered = false, remoteWakeup = false, interfaceCount = 1)),
+    configurations = listOf(UsbConfigInfo(98, selfPowered = false, remoteWakeup = false)),
     interfaces = listOf(
         UsbInterfaceInfo(
             0, 0, 0xFF, 0x01, 0x02, null,
@@ -1424,7 +1422,7 @@ private val previewWebcam = previewCh340.copy(
     productId = 0x2247,
     deviceClass = 0xEF,
     product = "USB Camera",
-    configurations = listOf(UsbConfigInfo(1, 500, selfPowered = false, remoteWakeup = false, interfaceCount = 2)),
+    configurations = listOf(UsbConfigInfo(500, selfPowered = false, remoteWakeup = false)),
     interfaces = listOf(
         UsbInterfaceInfo(0, 0, 0x0E, 0x01, 0x00, null, listOf(EndpointDescriptor(0x83, 0x03, 16, 6))),
         UsbInterfaceInfo(1, 0, 0x0E, 0x02, 0x00, null),

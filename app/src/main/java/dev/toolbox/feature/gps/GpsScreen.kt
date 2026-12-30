@@ -43,6 +43,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.location.GnssLocation
+import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSheet
@@ -239,7 +240,7 @@ private fun GpsReadings(state: State<GpsUiState>, frame: GpsFrame, ready: Boolea
         add {
             ReadingTile(
                 label = stringResource(if (onlyEllipsoid) R.string.gps_altitude_ellipsoid else R.string.gps_altitude),
-                value = { state.fix(ready)?.let { it.mslAltitudeMeters ?: it.altitudeMeters }?.let(GpsFormat::altitude) },
+                value = { state.fix(ready)?.let { it.mslAltitudeMeters ?: it.altitudeMeters }?.let(BaroMath::formatAltitude) },
                 unit = meters,
             )
         }
@@ -270,7 +271,7 @@ private fun GpsReadings(state: State<GpsUiState>, frame: GpsFrame, ready: Boolea
             )
         }
         if (!onlyEllipsoid) {
-            add { ReadingTile(stringResource(R.string.gps_altitude_ellipsoid), { state.fix(ready)?.altitudeMeters?.let(GpsFormat::altitude) }, meters) }
+            add { ReadingTile(stringResource(R.string.gps_altitude_ellipsoid), { state.fix(ready)?.altitudeMeters?.let(BaroMath::formatAltitude) }, meters) }
         }
         add {
             ReadingTile(
@@ -450,7 +451,7 @@ private fun GpsSearchingPreview() = GpsPreview(GpsUiState(usedSatellites = 0, vi
 
 @Preview(name = "GPS · 信号丢失", widthDp = 390, heightDp = 844)
 @Composable
-private fun GpsLostPreview() = GpsPreview(GpsUiState(fix = previewFix, lostSeconds = 14, usedSatellites = 0, visibleSatellites = 3))
+private fun GpsLostPreview() = GpsPreview(GpsUiState(fix = previewFix, lost = true, usedSatellites = 0, visibleSatellites = 3))
 
 @Preview(name = "GPS · 没有卫星定位", widthDp = 390, heightDp = 844)
 @Composable

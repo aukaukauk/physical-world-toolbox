@@ -412,7 +412,6 @@ class NfcControllerTest {
             typeLabel = "NTAG215",
             atqaHex = "4400",
             sakHex = "00",
-            maxTransceiveLength = null,
             mifareClassic = null,
             ultralight = null,
             ndef = ndef,

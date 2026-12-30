@@ -90,7 +90,7 @@ data class UsbUiState(
 ) {
     val device: UsbDeviceSnapshot? get() = devices.firstOrNull { it.name == selected }
 
-    val chip: SerialChip? get() = device?.let(SerialChips::identify)
+    val chip: SerialChip? get() = device?.let { SerialChips.identify(it.vendorId, it.productId, it.interfaces) }
 
     val camera: ExternalCameraInfo? get() = cameras.firstOrNull { it.id == selectedCamera } ?: cameras.firstOrNull()
 

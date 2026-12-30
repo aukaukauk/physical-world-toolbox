@@ -260,11 +260,10 @@ class GamepadTrackerTest {
             t += 8
             pad.onSample(t, sample(z = (i % 50) / 50f, lt = (i % 20) / 20f))
         }
-        assertEquals(101, left.trailSize)
         assertEquals(circle.xs.toList(), left.trail().xs.toList())
         assertEquals(0f, left.x, 0f)
         assertTrue(left.hasData)
-        assertEquals(512, pad.right!!.trailSize)
+        assertEquals(512, pad.right!!.trail().size)
     }
 
     @Test
@@ -273,7 +272,7 @@ class GamepadTrackerTest {
         pad.onSample(0, sample(x = 0.6f, lt = 0.4f))
         pad.clearTrails()
         val left = pad.left!!
-        assertEquals(0, left.trailSize)
+        assertEquals(0, left.trail().size)
         assertEquals(0.6f, left.x, 0f)
         assertEquals(0.4f, pad.trigger(left = true, nowMillis = 0)!!.seenMax!!, 0f)
     }

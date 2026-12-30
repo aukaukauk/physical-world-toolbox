@@ -1,8 +1,6 @@
 package dev.toolbox.feature.readerprobe
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderProbeModelsTest {
@@ -62,12 +60,5 @@ class ReaderProbeModelsTest {
             ReaderProbeUiState(listening = true, phase = ProbePhase.LISTENING, summary = ProbeSummary(total = 3, quiet = true)).status,
         )
         assertEquals(ProbeStatus.FAILED, ReaderProbeUiState(phase = ProbePhase.FAILED).status)
-    }
-
-    @Test fun `active only once observe mode is really on`() {
-        assertFalse(ReaderProbeUiState(listening = true, phase = ProbePhase.ENTERING).active)
-        assertTrue(ReaderProbeUiState(listening = true, phase = ProbePhase.LISTENING).active)
-        assertFalse(ReaderProbeUiState(phase = ProbePhase.FAILED).active)
-        assertTrue(ReaderProbeUiState(phase = ProbePhase.FAILED).failed)
     }
 }

@@ -2,14 +2,10 @@ package dev.toolbox.core.nfc
 
 import android.nfc.FormatException
 import android.nfc.Tag
-import android.nfc.tech.IsoDep
 import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
-import android.nfc.tech.NfcB
-import android.nfc.tech.NfcF
-import android.nfc.tech.NfcV
 import java.io.IOException
 
 /**
@@ -54,16 +50,6 @@ fun Tag.summarize(): NfcTagSummary {
         typeLabel = classicName ?: model ?: tagFamilyLabel(techs, sak, atqa),
         atqaHex = atqa?.tagHex(),
         sakHex = sak?.let { byteArrayOf(it.toByte()).tagHex() },
-        // 多协议卡优先给出发送 APDU 的上限；这些 Android 查询不需要连接标签。
-        maxTransceiveLength = tagField {
-            IsoDep.get(this)?.maxTransceiveLength
-                ?: classic?.maxTransceiveLength
-                ?: ultralight?.maxTransceiveLength
-                ?: nfcA?.maxTransceiveLength
-                ?: NfcB.get(this)?.maxTransceiveLength
-                ?: NfcF.get(this)?.maxTransceiveLength
-                ?: NfcV.get(this)?.maxTransceiveLength
-        }?.takeIf { it > 0 },
         mifareClassic = classic?.let { MifareClassicInfo(it.sectorCount, it.blockCount, it.size) },
         ultralight = model?.let { UltralightInfo(it, version?.tagHex()) },
         ndef = ndefInfo,

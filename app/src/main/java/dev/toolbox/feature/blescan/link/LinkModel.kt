@@ -61,7 +61,8 @@ fun linkLost(state: GattConnectionState.Disconnected): LinkDrop = state.status?.
 fun connectFailure(failure: Throwable, state: GattConnectionState): LinkDrop = when {
     failure is TimeoutCancellationException -> LinkDrop(DropKind.TIMEOUT)
     failure is SecurityException -> LinkDrop(DropKind.NO_PERMISSION)
-    else -> (state as? GattConnectionState.Disconnected)?.status?.let(::dropForStatus) ?: LinkDrop(DropKind.OTHER)
+    state is GattConnectionState.Disconnected -> linkLost(state)
+    else -> LinkDrop(DropKind.OTHER)
 }
 
 // ── 特征 ──
@@ -98,7 +99,7 @@ fun shortId(uuid: UUID): String = uuid.shortOrNull()?.let { "0x%04X".format(Loca
 fun wrappedId(uuid: UUID): String = shortId(uuid).let { if (it.length > 20) it.substring(0, 19) + "\n" + it.substring(19) else it }
 
 /** 行里没有名称时用的短写法：标准短号，或者 128 位 UUID 的前 8 位。 */
-fun briefId(uuid: UUID): String = uuid.shortOrNull()?.let { "0x%04X".format(Locale.ROOT, it) } ?: uuid.toString().take(8).uppercase(Locale.ROOT)
+fun briefId(uuid: UUID): String = shortId(uuid).take(8)
 
 fun serviceName(uuid: UUID): String = GattNames.service(uuid)?.let { it.chinese ?: it.english } ?: briefId(uuid)
 
@@ -327,39 +328,6 @@ data class LogEntry(
 
 /** 日志最多留这么多条，导出的也是它。 */
 const val LOG_KEEP = 2_000
-
-/**
- * 只往后加的日志。[add] 加一条，给出最近的 [keep] 条（旧的在前）；给出去的每一份以后都不会再变。
- *
- * 通知快的设备一秒能来上百条，每来一条都把前面两千条抄一遍太多了：给出去的几份共用同一个数组，各记自己从哪儿到哪儿，
- * 后加的写在它们看不到的地方；数组满了才换一个，那时抄一次。
- *
- * 不是线程安全的，加的时候要排好队；给出去的列表可以拿到别的线程上读。
- */
-class LinkLog(private val keep: Int = LOG_KEEP) {
-    private var entries = arrayOfNulls<LogEntry>(2 * keep)
-    private var end = 0
-
-    fun add(entry: LogEntry): List<LogEntry> {
-        if (end == entries.size) {
-            val next = arrayOfNulls<LogEntry>(2 * keep)
-            entries.copyInto(next, 0, end - (keep - 1), end)
-            entries = next
-            end = keep - 1
-        }
-        entries[end++] = entry
-        return Part(entries, maxOf(0, end - keep), end)
-    }
-
-    private class Part(private val entries: Array<LogEntry?>, private val from: Int, to: Int) : AbstractList<LogEntry>(), RandomAccess {
-        override val size: Int = to - from
-
-        override fun get(index: Int): LogEntry {
-            if (index !in 0 until size) throw IndexOutOfBoundsException("$index / $size")
-            return checkNotNull(entries[from + index])
-        }
-    }
-}
 
 // ── 页面状态 ──
 

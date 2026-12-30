@@ -21,13 +21,6 @@ sealed interface NoiseInput {
 }
 
 /**
- * 引擎的一次快照（不可变）。
- *
- * @property running 收到过数据的源。
- */
-class NoiseSnapshot(val present: Set<NoiseSource>, val running: Set<NoiseSource>)
-
-/**
  * 引擎现在还要什么。各源的块都满了就什么也不要，外面照着把传感器、相机、麦克风停掉；抽走一次又全都要。
  *
  * @property sources 还要数据的源。
@@ -279,7 +272,7 @@ internal class SourcePipeline(val source: NoiseSource, resolution: Float) {
  * 页面一打开就在攒，按下以后只要再采 [NoiseParams.MIN_GATHER_NANOS]。每次抽取把攒的全部取走，两次抽取不共用一个符号。
  * 攒满以后再来的数据用不上，[demand] 里就没有那个源了，等抽走一次再要；接着送也可以，只是白算。
  *
- * 不是线程安全的，也不挂起：页面把所有调用放在同一个单线程调度器上，天然串行。[demand]、[snapshots] 可以在别处收。
+ * 不是线程安全的，也不挂起：页面把所有调用放在同一个单线程调度器上，天然串行。[demand]、[running] 可以在别处收。
  *
  * @param sources 本机有的源和各自系统报的分辨率（只有运动传感器用）。
  * @param hash 公开种子的哈希，第一次抽取时才读。
@@ -312,12 +305,12 @@ class NoiseEngine(
     /** 还要什么，变了才换一份。 */
     val demand: StateFlow<NoiseDemand> = _demand.asStateFlow()
 
-    private val _snapshots = MutableStateFlow(NoiseSnapshot(pipelines.keys, emptySet()))
+    private val _running = MutableStateFlow(emptySet<NoiseSource>())
 
-    /** 给界面的快照，收到过数据的源变了才换一份。 */
-    val snapshots: StateFlow<NoiseSnapshot> = _snapshots.asStateFlow()
+    /** 收到过数据的源，变了才换一份。 */
+    val running: StateFlow<Set<NoiseSource>> = _running.asStateFlow()
 
-    /** 上次公布的 [demand] 和 [snapshots] 里有哪些源，一个源一位。 */
+    /** 上次公布的 [demand] 和 [running] 里有哪些源，一个源一位。 */
     private var wantedBits = 0
     private var runningBits = 0
 
@@ -337,7 +330,7 @@ class NoiseEngine(
         }
         if (running != runningBits) {
             runningBits = running
-            _snapshots.value = NoiseSnapshot(pipelines.keys, sourcesIn(running))
+            _running.value = sourcesIn(running)
         }
     }
 
@@ -387,7 +380,8 @@ class NoiseEngine(
         return true
     }
 
-    private val trustedSources: Set<NoiseSource> get() = pipelines.filterValues { it.trusted }.keys
+    /** 现在有可信块的源。 */
+    internal val trustedSources: Set<NoiseSource> get() = pipelines.filterValues { it.trusted }.keys
 
     private fun step(nowNanos: Long) {
         val filling = all.any { it.filling }
@@ -446,9 +440,6 @@ class NoiseEngine(
 
     /** [source] 重新开始以来取了多少个符号（测试用）。 */
     internal fun symbols(source: NoiseSource): Long = pipelines.getValue(source).symbolCount
-
-    /** 现在有可信块的源（测试用）。 */
-    internal fun trustedNow(): Set<NoiseSource> = trustedSources
 
     /** 离开时清零：各源攒着的块、历史。 */
     fun wipe() {

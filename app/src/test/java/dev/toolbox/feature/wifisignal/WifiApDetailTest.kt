@@ -11,7 +11,6 @@ import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,7 +22,7 @@ class WifiApDetailTest {
 
     private val home5 = WifiAccessPoint(
         "a4:2b:b0:12:34:56", "Home-5G", -58, 5180, centerMhz = 5210, width = WifiChannelWidth.MHZ_80,
-        beacon = WifiBeacon(countryCode = "CN", vendorOuis = listOf(0x0050F3, 0x00904C, 0x001018)),
+        beacon = WifiBeacon(countryCode = "CN"),
     )
     private val home24 = WifiAccessPoint("a4:2b:b0:12:34:57", "Home", -49, 2437, beacon = WifiBeacon())
     private val guest = WifiAccessPoint("a6:2b:b0:12:34:56", "Guest", -60, 5180, beacon = WifiBeacon())
@@ -33,31 +32,16 @@ class WifiApDetailTest {
 
     @Test
     fun `detail of the connected router`() {
-        val d = apDetail(home5, all, "A4:2B:B0:12:34:56", table, sdkInt = 34)
-        assertEquals(ApDetailStatus.CONNECTED, d.status)
+        val d = apDetail(home5, all, "A4:2B:B0:12:34:56", table)
         assertEquals(ApVendor(ApVendorKind.FOUND, "TP-Link", "A4:2B:B0"), d.vendor)
-        // 第一个认得的厂商标记
-        assertEquals("Broadcom", d.chipset)
-        assertFalse(d.osTooOld)
         // 同一台路由器的其他网络：按频率排，2.4 GHz 在前
         assertEquals(listOf(home24, guest), d.siblings)
     }
 
     @Test
     fun `detail of a nearby network`() {
-        val d = apDetail(stranger, all, "a4:2b:b0:12:34:56", table, sdkInt = 34)
-        assertEquals(ApDetailStatus.NEARBY, d.status)
-        assertNull(d.chipset)
+        val d = apDetail(stranger, all, "a4:2b:b0:12:34:56", table)
         assertTrue(d.siblings.isEmpty())
-    }
-
-    @Test
-    fun `old system without elements is flagged`() {
-        val bare = stranger.copy(beacon = null)
-        assertTrue(apDetail(bare, all, null, table, sdkInt = 29).osTooOld)
-        // 新系统上没有元素只是路由器什么都没报
-        assertFalse(apDetail(bare, all, null, table, sdkInt = 30).osTooOld)
-        assertFalse(apDetail(stranger, all, null, table, sdkInt = 29).osTooOld)
     }
 
     @Test
@@ -66,7 +50,7 @@ class WifiApDetailTest {
         assertEquals(ApVendor(ApVendorKind.LOCAL, null, "A6:00:00"), vendorOf("a6:00:00:12:34:56", table))
         assertEquals(ApVendor(ApVendorKind.NOT_IN_TABLE, null, "3C:84:6A"), vendorOf("3c:84:6a:00:00:01", table))
         // 厂商表还没读好：不说「未收录」
-        assertNull(apDetail(home5, all, null, oui = null, sdkInt = 34).vendor)
+        assertNull(apDetail(home5, all, null, oui = null).vendor)
         assertNull(vendorOf("bad", table))
     }
 
@@ -80,13 +64,6 @@ class WifiApDetailTest {
     }
 
     @Test
-    fun `chip marks`() {
-        assertEquals("Qualcomm", ChipMarks.name(0x8CFDF0))
-        assertEquals("MediaTek", ChipMarks.name(0x000C43))
-        assertNull(ChipMarks.name(0x506F9A))
-    }
-
-    @Test
     fun `utilization percent`() {
         assertEquals(50, utilizationPercent(128 / 255f))
         assertEquals(0, utilizationPercent(-1f))
@@ -97,45 +74,42 @@ class WifiApDetailTest {
 
     @Test
     fun `nothing selected means no detail`() {
-        assertNull(detailFor(null, all, null, table, 34, last = null))
+        assertNull(detailFor(null, all, null, table, last = null))
     }
 
     @Test
     fun `selection matches regardless of case`() {
-        val d = detailFor("A4:2B:B0:12:34:56", all, null, table, 34, last = null)
+        val d = detailFor("A4:2B:B0:12:34:56", all, null, table, last = null)
         assertEquals(home5, d!!.ap)
-        assertEquals(ApDetailStatus.NEARBY, d.status)
     }
 
     @Test
     fun `a network that vanished before the vendor table was read still gets its vendor`() {
-        val first = detailFor(home5.bssid, all, home5.bssid, oui = null, 34, last = null)
-        val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, oui = null, 34, last = first)
+        val first = detailFor(home5.bssid, all, home5.bssid, oui = null, last = null)
+        val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, oui = null, last = first)
         assertNull(gone!!.vendor)
-        val later = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, 34, last = gone)
-        assertEquals(ApDetailStatus.GONE, later!!.status)
-        assertEquals("TP-Link", later.vendor?.name)
+        val later = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, last = gone)
+        assertEquals("TP-Link", later!!.vendor?.name)
     }
 
     @Test
-    fun `a vanished network keeps its last data marked gone`() {
-        val first = detailFor(home5.bssid, all, home5.bssid, table, 34, last = null)
-        val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, 34, last = first)
-        assertNotNull(gone)
-        assertEquals(ApDetailStatus.GONE, gone!!.status)
-        assertEquals(home5, gone.ap)
+    fun `a vanished network keeps its last data`() {
+        val first = detailFor(home5.bssid, all, home5.bssid, table, last = null)
+        val gone = detailFor(home5.bssid, listOf(stranger), home5.bssid, table, last = first)
+        assertEquals(home5, gone!!.ap)
         assertEquals(first!!.siblings, gone.siblings)
         // 又扫到了：换回新数据
-        val back = detailFor(home5.bssid, all, home5.bssid, table, 34, last = gone)
-        assertEquals(ApDetailStatus.CONNECTED, back!!.status)
+        val seen = home5.copy(rssiDbm = -50)
+        val back = detailFor(home5.bssid, listOf(seen, stranger), home5.bssid, table, last = gone)
+        assertEquals(seen, back!!.ap)
     }
 
     @Test
     fun `a vanished network with no earlier detail shows nothing`() {
-        assertNull(detailFor(home5.bssid, listOf(stranger), null, table, 34, last = null))
+        assertNull(detailFor(home5.bssid, listOf(stranger), null, table, last = null))
         // 上一份是别的热点的详情，不拿来顶
-        val other = detailFor(stranger.bssid, all, null, table, 34, last = null)
-        assertNull(detailFor(home5.bssid, listOf(stranger), null, table, 34, last = other))
+        val other = detailFor(stranger.bssid, all, null, table, last = null)
+        assertNull(detailFor(home5.bssid, listOf(stranger), null, table, last = other))
     }
 
     // ── 接进页面状态 ──
@@ -149,29 +123,26 @@ class WifiApDetailTest {
         WifiScanSnapshot(state, aps, if (aps.isEmpty()) null else 95 * sec, WifiScanStatus(), 100 * sec)
 
     @Test
-    fun `page state carries advice for the chart band`() {
+    fun `page state names the emptiest channel of the chart band`() {
         val state = buildWifiState(true, reading, snapshot(all), continuous = false, bandChoice = null)
         assertEquals(WifiBand.GHZ_5, state.band)
-        val advice = state.advice!!
-        // 国家码 CN：没有 100–144
-        assertEquals(3, advice.candidates.size)
-        assertEquals("36–48", advice.current!!.label)
+        assertEquals("36–48", state.bestChannel)
         val on24 = buildWifiState(true, reading, snapshot(all), continuous = false, bandChoice = WifiBand.GHZ_2_4)
-        assertNull(on24.advice!!.current)
-        assertNull(buildWifiState(true, reading, snapshot(all), continuous = false, bandChoice = WifiBand.GHZ_6).advice)
+        assertEquals("11", on24.bestChannel)
+        assertNull(buildWifiState(true, reading, snapshot(all), continuous = false, bandChoice = WifiBand.GHZ_6).bestChannel)
     }
 
     @Test
     fun `no scan results means no advice`() {
-        assertNull(buildWifiState(true, reading, null, continuous = false, bandChoice = null).advice)
-        assertNull(buildWifiState(true, reading, snapshot(emptyList()), continuous = false, bandChoice = null).advice)
+        assertNull(buildWifiState(true, reading, null, continuous = false, bandChoice = null).bestChannel)
+        assertNull(buildWifiState(true, reading, snapshot(emptyList()), continuous = false, bandChoice = null).bestChannel)
         val off = buildWifiState(true, reading, snapshot(all, WifiScanState.WIFI_OFF), continuous = false, bandChoice = null)
-        assertNull(off.advice)
+        assertNull(off.bestChannel)
     }
 
     @Test
     fun `page state carries the selected detail`() {
-        val state = buildWifiState(true, reading, snapshot(all), false, null, selectedBssid = guest.bssid, oui = table, sdkInt = 34)
+        val state = buildWifiState(true, reading, snapshot(all), false, null, selectedBssid = guest.bssid, oui = table)
         val d = state.detail!!
         assertEquals(guest, d.ap)
         assertEquals(ApVendorKind.GUESSED, d.vendor!!.kind)
@@ -182,13 +153,12 @@ class WifiApDetailTest {
 
     @Test
     fun `detail survives the scan being blocked`() {
-        val before = buildWifiState(true, reading, snapshot(all), false, null, selectedBssid = guest.bssid, oui = table, sdkInt = 34)
+        val before = buildWifiState(true, reading, snapshot(all), false, null, selectedBssid = guest.bssid, oui = table)
         val after = buildWifiState(
             true, reading, snapshot(emptyList(), WifiScanState.LOCATION_OFF), false, null,
-            selectedBssid = guest.bssid, lastDetail = before.detail, oui = table, sdkInt = 34,
+            selectedBssid = guest.bssid, lastDetail = before.detail, oui = table,
         )
         val detail = after.detail!!
-        assertEquals(ApDetailStatus.GONE, detail.status)
         assertEquals(guest, detail.ap)
     }
 
@@ -198,8 +168,7 @@ class WifiApDetailTest {
     fun `the connected router shows the live signal`() {
         // 连接信息每半秒一次是 −52；扫描缓存里还是 −58
         val live = reading.copy(rssiDbm = -52)
-        val d = buildWifiState(true, live, snapshot(all), false, null, selectedBssid = home5.bssid, oui = table, sdkInt = 34).detail!!
-        assertEquals(ApDetailStatus.CONNECTED, d.status)
+        val d = buildWifiState(true, live, snapshot(all), false, null, selectedBssid = home5.bssid, oui = table).detail!!
         assertEquals(-52, d.liveRssiDbm)
         assertEquals(-52, d.rssiDbm)
         // 扫描结果那一条不动
@@ -211,9 +180,8 @@ class WifiApDetailTest {
         val seen = guest.copy(lastSeenNanos = 40 * sec)
         val d = buildWifiState(
             true, reading.copy(rssiDbm = -52), snapshot(listOf(home5, seen)), false, null,
-            selectedBssid = guest.bssid, oui = table, sdkInt = 34,
+            selectedBssid = guest.bssid, oui = table,
         ).detail!!
-        assertEquals(ApDetailStatus.NEARBY, d.status)
         assertNull(d.liveRssiDbm)
         assertEquals(-60, d.rssiDbm)
         // 快照是第 100 秒的
@@ -225,16 +193,15 @@ class WifiApDetailTest {
         val seen = home5.copy(lastSeenNanos = 95 * sec)
         val first = buildWifiState(
             true, reading.copy(rssiDbm = -52), snapshot(listOf(seen, stranger)), false, null,
-            selectedBssid = home5.bssid, oui = table, sdkInt = 34,
+            selectedBssid = home5.bssid, oui = table,
         )
         assertEquals(-52, first.detail!!.rssiDbm)
         val later = buildWifiState(
             true, reading.copy(rssiDbm = -50), snapshot(listOf(stranger)).copy(timestampNanos = 130 * sec), false, null,
-            selectedBssid = home5.bssid, lastDetail = first.detail, oui = table, sdkInt = 34,
+            selectedBssid = home5.bssid, lastDetail = first.detail, oui = table,
         )
         val d = later.detail!!
-        assertEquals(ApDetailStatus.GONE, d.status)
-        // 标签说的是「显示的是上次的」：不混进实时信号，写明多旧
+        // 不混进实时信号，写明多旧
         assertNull(d.liveRssiDbm)
         assertEquals(-58, d.rssiDbm)
         assertEquals(35L, d.ageSeconds)

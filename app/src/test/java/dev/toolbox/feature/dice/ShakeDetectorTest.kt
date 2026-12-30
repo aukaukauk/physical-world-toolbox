@@ -114,7 +114,7 @@ class ShakeDetectorTest {
         assertTrue(events[1].event is ShakeEvent.Ended)
         val shakeLength = events[1].seconds - events[0].seconds
         assertEquals(10.0, shakeLength, 2.0 / RATE_HZ)
-        assertFalse(detector.isShaking)
+        assertFalse(detector.shaking)
         // 停下来以后再摇，又能认了
         val again = run(still(12.0, 1.0) + shake(13.0, 1.0) + still(14.0, 1.0), detector)
         assertEquals(again.toString(), listOf(ShakeEvent.Started::class, ShakeEvent.Ended::class), again.map { it.event::class })
@@ -150,7 +150,7 @@ class ShakeDetectorTest {
         assertEquals(listOf(ShakeEvent.Started), first.map { it.event })
         val after = run(still(3.0, 1.0), detector)
         assertEquals(listOf(ShakeEvent.Cancelled), after.map { it.event })
-        assertFalse(detector.isShaking)
+        assertFalse(detector.shaking)
     }
 
     @Test
@@ -158,11 +158,11 @@ class ShakeDetectorTest {
         val detector = ShakeDetector()
         val samples = still(0.0, 0.5) + shake(0.5, 1.0)
         run(samples, detector)
-        assertTrue(detector.isShaking)
+        assertTrue(detector.shaking)
         val last = samples.last()
         // 同一时间戳原样再来一条：跳过，不影响
         assertEquals(null, detector.add(last.t, last.x, last.y, last.z))
-        assertTrue(detector.isShaking)
+        assertTrue(detector.shaking)
         assertEquals(ShakeEvent.Cancelled, detector.add(last.t - 1_000_000L, 0f, 0f, ShakeDetector.G.toFloat()))
     }
 

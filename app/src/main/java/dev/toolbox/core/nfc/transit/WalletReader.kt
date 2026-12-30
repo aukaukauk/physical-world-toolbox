@@ -87,7 +87,7 @@ internal object WalletReader {
         }
 
         val info = try {
-            variant.readInfo(apdu, opened)
+            early ?: variant.readInfo(apdu)
         } catch (_: ApduLostException) {
             // 余额不合常理又没读到卡信息：一项能显示的都没有，按卡被拿开处理
             if (balance.minor == null) return TransitResult.Lost(scheme)
@@ -252,6 +252,13 @@ private fun mergeRecords(records: List<WalletRecord>): List<TransitTransaction> 
         .map { it.transaction }
         .sortedWith(compareBy<TransitTransaction, LocalDateTime?>(nullsLast(reverseOrder())) { it.time ?: it.date?.atStartOfDay() })
 }
+
+internal fun ByteArray.u8(offset: Int): Int = this[offset].toInt() and 0xFF
+
+/** 高字节在前的 16 位无符号数。 */
+internal fun ByteArray.uint16BeAt(offset: Int): Int = (u8(offset) shl 8) or u8(offset + 1)
+
+internal fun Int.hex4(): String = toString(16).uppercase().padStart(4, '0')
 
 internal fun ByteArray.uint32At(offset: Int): Long {
     var value = 0L

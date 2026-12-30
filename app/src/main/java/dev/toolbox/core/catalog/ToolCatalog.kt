@@ -26,14 +26,11 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
  * 分类页上的一栏（新稿）。
  *
  * @property title 栏标题：测量、实验、测距、发出、红外、角度、随机、显示、工具，射频按技术分栏
- *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；
- *   定位的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
- * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；定位分导航、卫星。
  * @property tools 按显示顺序。
  */
 data class ToolSection(
     @StringRes val title: Int,
-    @StringRes val note: Int?,
     val tools: List<ToolId>,
 )
 
@@ -339,14 +336,14 @@ object ToolCatalog {
     private val sectionTable: Map<Category, List<ToolSection>> = mapOf(
         LIGHT_COLOR to listOf(
             ToolSection(
-                R.string.section_measure, R.string.section_note_light_measure,
+                R.string.section_measure,
                 listOf(
                     ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE,
                     ToolId.LASER_DISTANCE,
                 ),
             ),
             ToolSection(
-                R.string.section_emit, R.string.section_note_no_permission,
+                R.string.section_emit,
                 listOf(
                     ToolId.FLASH, ToolId.COLOR_GENERATOR, ToolId.BARCODE,
                     ToolId.LIGHT_CODE,
@@ -357,14 +354,14 @@ object ToolCatalog {
         ),
         SOUND to listOf(
             ToolSection(
-                R.string.section_measure, R.string.section_note_sound_measure,
+                R.string.section_measure,
                 listOf(
                     ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM,
                     ToolId.ACOUSTIC_STOPWATCH,
                 ),
             ),
             ToolSection(
-                R.string.section_emit, R.string.section_note_no_permission,
+                R.string.section_emit,
                 listOf(
                     ToolId.SOUND_GENERATOR, ToolId.METRONOME, ToolId.HEARING_TEST, ToolId.RADIO_CLOCK,
                 ),
@@ -372,14 +369,14 @@ object ToolCatalog {
         ),
         MOTION to listOf(
             ToolSection(
-                R.string.section_measure, R.string.section_note_motion_measure,
+                R.string.section_measure,
                 listOf(
                     ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ),
             ),
             // 六分仪的相机和位置都是用到时才申请，进页面不要权限
             ToolSection(
-                R.string.section_angle, R.string.section_note_no_permission,
+                R.string.section_angle,
                 listOf(
                     ToolId.LEVEL, ToolId.GYRO_ANGLE, ToolId.SEXTANT,
                 ),
@@ -387,13 +384,13 @@ object ToolCatalog {
         ),
         POSITION to listOf(
             ToolSection(
-                R.string.section_navigation, null,
+                R.string.section_navigation,
                 listOf(
                     ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.GPS, ToolId.SPEEDOMETER,
                 ),
             ),
             ToolSection(
-                R.string.section_satellite, R.string.section_note_location,
+                R.string.section_satellite,
                 listOf(
                     ToolId.SKY_VIEW, ToolId.GNSS_TIME, ToolId.DUAL_FREQ,
                 ),
@@ -401,25 +398,25 @@ object ToolCatalog {
         ),
         WIRELESS to listOf(
             ToolSection(
-                R.string.section_cell_wifi, R.string.section_note_location,
+                R.string.section_cell_wifi,
                 listOf(
                     ToolId.CELLULAR, ToolId.WIFI_SIGNAL,
                 ),
             ),
             ToolSection(
-                R.string.section_bluetooth, R.string.section_note_bluetooth,
+                R.string.section_bluetooth,
                 listOf(
                     ToolId.BLE_SCAN, ToolId.BLE_FINDER, ToolId.BLUETOOTH_HID,
                 ),
             ),
             ToolSection(
-                R.string.section_ranging, R.string.section_note_wireless_ranging,
+                R.string.section_ranging,
                 listOf(
                     ToolId.WIFI_RTT,
                 ),
             ),
             ToolSection(
-                R.string.section_nfc, R.string.section_note_no_permission,
+                R.string.section_nfc,
                 listOf(
                     ToolId.NFC, ToolId.READER_PROBE,
                 ),
@@ -427,21 +424,21 @@ object ToolCatalog {
         ),
         OTHER to listOf(
             ToolSection(
-                R.string.section_measure, R.string.section_note_no_permission,
+                R.string.section_measure,
                 listOf(
                     ToolId.RULER,
                 ),
             ),
             // 随机数的相机、麦克风是可选的，进页面不要权限
             ToolSection(
-                R.string.section_random, R.string.section_note_no_permission,
+                R.string.section_random,
                 listOf(
                     ToolId.DICE, ToolId.NOISE_RNG,
                 ),
             ),
             // 几个人凑在一起时用的
             ToolSection(
-                R.string.section_display, R.string.section_note_no_permission,
+                R.string.section_display,
                 listOf(
                     ToolId.TEXT_BOARD,
                 ),
@@ -449,7 +446,7 @@ object ToolCatalog {
         ),
         DEVICE to listOf(
             ToolSection(
-                R.string.section_tools, R.string.section_note_no_permission,
+                R.string.section_tools,
                 listOf(
                     ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.INPUT_TEST,
                 ),

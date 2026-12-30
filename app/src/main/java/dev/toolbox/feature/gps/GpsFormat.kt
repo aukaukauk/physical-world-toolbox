@@ -1,6 +1,7 @@
 package dev.toolbox.feature.gps
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.HeadingMath
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -8,7 +9,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * GPS 页的读数格式。纯函数，单元测试覆盖。负号用「−」（U+2212）；非有限值返回 null，界面显示「—」。
+ * GPS 页的读数格式。纯函数，单元测试覆盖。非有限值返回 null，界面显示「—」。
  */
 object GpsFormat {
 
@@ -16,12 +17,6 @@ object GpsFormat {
     fun accuracy(meters: Float): String? {
         if (!meters.isFinite() || meters < 0f) return null
         return if (meters < 10f) fixed(meters, 1) else meters.roundToInt().toString()
-    }
-
-    /** 海拔：一位小数，负数用「−」。 */
-    fun altitude(meters: Double): String? {
-        if (!meters.isFinite()) return null
-        return minus(fixed(meters, 1))
     }
 
     /** 方向：整度，0–359。 */
@@ -32,8 +27,7 @@ object GpsFormat {
     }
 
     /** 八方位的第几个：0 是北，顺时针，每个占 45°。 */
-    fun octant(degrees: Float): Int? =
-        if (!degrees.isFinite()) null else (((degrees / 45f).roundToInt() % 8) + 8) % 8
+    fun octant(degrees: Float): Int? = if (degrees.isFinite()) HeadingMath.octant(degrees) else null
 
     /** m/s → km/h，一位小数。 */
     fun kmh(metersPerSecond: Float): String? =
@@ -53,8 +47,4 @@ object GpsFormat {
         val s = nanos / 1e9
         return if (s < 100.0) fixed(s, 1) else s.roundToInt().toString()
     }
-
-    /** 把 ASCII 负号换成「−」；四舍五入成 0 的负数（「-0.0」）去掉负号。 */
-    fun minus(text: String): String =
-        if (text.startsWith('-') && text.all { it == '-' || it == '0' || it == '.' }) text.drop(1) else text.replace('-', '−')
 }

@@ -181,4 +181,25 @@ class GnssMeasurementMathTest {
         assertNull(agcL1Db(emptyList(), listOf(obs(gps, 1, 1575.42))))
         assertNull(agcL1Db(listOf(GnssAgc(gps, mhz(1176.45), 1.0)), emptyList()))
     }
+
+    @Test
+    fun `agcL5 reads the epoch list from Android 13 on`() {
+        val agc = listOf(
+            GnssAgc(gps, mhz(1575.42), -1.0),
+            GnssAgc(gps, mhz(1176.45), -3.0),
+            GnssAgc(gal, mhz(1176.45), -5.0),
+        )
+        // 有 GPS 的就只取 GPS 的
+        assertEquals(-3.0, agcL5Db(agc, emptyList())!!, 1e-9)
+        // 没有 GPS 时取这一档上其他星座的
+        assertEquals(-5.0, agcL5Db(agc.drop(2), emptyList())!!, 1e-9)
+        assertNull(agcL5Db(agc.take(1), emptyList()))
+    }
+
+    @Test
+    fun `agcL5 falls back to per-observation values before Android 13`() {
+        val observations = listOf(obs(gps, 1, 1575.42, agc = -1.0), obs(gps, 2, 1176.45, agc = -2.0), obs(gps, 3, 1176.45, agc = -4.0))
+        assertEquals(-3.0, agcL5Db(emptyList(), observations)!!, 1e-9)
+        assertNull(agcL5Db(emptyList(), listOf(obs(gps, 1, 1176.45))))
+    }
 }

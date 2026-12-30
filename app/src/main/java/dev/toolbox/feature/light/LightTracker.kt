@@ -58,17 +58,6 @@ class LightTracker {
 
     fun average(nowNanos: Long): Float? = if (silent(nowNanos)) null else stats.average(nowNanos)
 
-    /**
-     * 一直没有新读数的话，从 [nowNanos] 起再过多少纳秒，这里的数字写成 [text] 会和这时不一样；不会再变时为 null。
-     * 会自己变的有两样：平均按时间加权，读数不变它也在走；换过去的一面过了 [HOLD_NANOS] 还不来读数，旧数字要收掉。
-     */
-    fun nanosToNextChange(nowNanos: Long, text: (Float) -> String): Long? {
-        if (silent(nowNanos)) return null
-        val silence = switchedNanos?.let { it + HOLD_NANOS + 1 - nowNanos }
-        val average = stats.nanosToNewAverage(nowNanos, text)
-        return if (silence == null || average == null) silence ?: average else minOf(silence, average)
-    }
-
     companion object {
         const val HOLD_NANOS = 500_000_000L
     }

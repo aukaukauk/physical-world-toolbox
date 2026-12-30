@@ -153,10 +153,8 @@ object InputTestFormat {
 
     /** 轴值：`+0.012`、`−0.004`；四舍五入为 0 时写 `0.000`，不带符号。 */
     fun signed3(v: Float): String {
-        if (!v.isFinite()) return NO_READING_TEXT
-        val digits = plainDecimals(abs(v), 3)
-        if (digits == "0.000") return digits
-        return (if (v < 0) MINUS else '+') + digits
+        val text = fixed(v, 3)
+        return if (v > 0 && v.isFinite() && text != "0.000") "+$text" else text
     }
 
     /** 不带正号的定点数（范围、死区、偏移、扳机值）。负数用 U+2212，四舍五入为 0 时不带负号。 */

@@ -55,9 +55,6 @@ object PitchMath {
     fun formatHz(hz: Double): String =
         if (hz < 1000.0) fixed(hz, 1) else hz.roundToInt().toString()
 
-    /** 显示频率的最后一位代表多少：1 kHz 以下 0.1 Hz，以上 1 Hz（和 [formatHz] 一致）。 */
-    fun hzDisplayStep(hz: Double): Float = if (hz < 1000.0) 0.1f else 1f
-
     /** 清晰度（0..1）→「92%」。 */
     fun formatClarity(clarity: Float): String = "${(clarity * 100f).roundToInt().coerceIn(0, 100)}%"
 

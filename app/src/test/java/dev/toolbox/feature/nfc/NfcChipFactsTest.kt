@@ -140,18 +140,16 @@ class NfcChipFactsTest {
     }
 
     @Test
-    fun `memory reports size unreadable start and password note`() {
+    fun `memory reports page count and unreadable start`() {
         val pages = List(45) { if (it < 0x2A) page(0, 0, 0, 0) else null }
         val facts = chipFacts(inspection(dump = PageDump(pages, 0x2A)))
         val memory = facts?.memory
         assertEquals(45, memory?.pages)
-        assertEquals(180, memory?.bytes)
         assertEquals("2A", memory?.firstUnreadable)
-        assertEquals(false, memory?.hasPasswordPages)
 
         val all = chipFacts(inspection(dump = PageDump(List(45) { page(0, 0, 0, 0) }, null)))?.memory
+        assertEquals(45, all?.pages)
         assertNull(all?.firstUnreadable)
-        assertEquals(true, all?.hasPasswordPages)
     }
 
     @Test

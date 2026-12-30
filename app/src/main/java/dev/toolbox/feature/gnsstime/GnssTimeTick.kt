@@ -2,20 +2,8 @@ package dev.toolbox.feature.gnsstime
 
 import dev.toolbox.core.audio.AudioOutputState
 
-/** 嘀声为什么被页面自己停了；用户再开始、或离开定位时清掉。 */
-enum class AutoStop {
-    /** 太久没有能排嘀声的卫星时间（已对上而且芯片配对过）。 */
-    EXPIRED,
-
-    /** 声音改走了耳机、蓝牙或别的外接设备：它们的延迟让嘀声对不准。 */
-    EXTERNAL,
-}
-
 /** 处理完一个事件后嘀声要做的事。 */
 enum class TickAction { NONE, RETIME, STOP }
-
-/** [TickAction] 加上处理完之后的 [AutoStop] 标志。 */
-data class TickStep(val action: TickAction, val autoStop: AutoStop?)
 
 /** 嘀声的接线逻辑（纯函数）：ViewModel 只照着执行，单元测试覆盖。 */
 object GnssTimeTick {
@@ -39,16 +27,14 @@ object GnssTimeTick {
         hasPlan: Boolean,
         lastPairedNanos: Long?,
         nowNanos: Long,
-        autoStop: AutoStop?,
-    ): TickStep = when {
-        // 没在放：重新对上能排嘀声的卫星时间后，「卫星时间丢了，嘀声已停」就不再成立
-        !ticking -> TickStep(TickAction.NONE, if (pairedEpoch && autoStop == AutoStop.EXPIRED) null else autoStop)
-        GnssTimeMath.tickExpired(lastPairedNanos, nowNanos) -> TickStep(TickAction.STOP, AutoStop.EXPIRED)
+    ): TickAction = when {
+        !ticking -> TickAction.NONE
+        GnssTimeMath.tickExpired(lastPairedNanos, nowNanos) -> TickAction.STOP
         // 每个配对过的已对上历元都重排；每秒的刷新只在还没排过时补排（音频时钟刚有时）
-        pairedEpoch || (timerTick && !hasPlan) -> TickStep(TickAction.RETIME, autoStop)
-        else -> TickStep(TickAction.NONE, autoStop)
+        pairedEpoch || (timerTick && !hasPlan) -> TickAction.RETIME
+        else -> TickAction.NONE
     }
 
-    /** 正在出声而实际路由是外接设备（途中插了耳机、连了蓝牙）：该停。 */
+    /** 正在出声而实际路由是外接设备（途中插了耳机、连了蓝牙）：它们的延迟让嘀声对不准，该停。 */
     fun stopForRoute(state: AudioOutputState): Boolean = state is AudioOutputState.Playing && state.route.external
 }

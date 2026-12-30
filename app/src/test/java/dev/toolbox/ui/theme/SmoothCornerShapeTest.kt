@@ -238,7 +238,6 @@ class SmoothCornerShapeTest {
             "tile" to (s.tile to 28f),
             "card" to (s.card to 22f),
             "row" to (s.row to 18f),
-            "pillActive" to (s.pillActive to 20f),
             "dataPanel" to (s.dataPanel to 32f),
             "viewfinder" to (s.viewfinder to 26f),
             "swatch" to (s.swatch to 14f),

@@ -40,27 +40,6 @@ class CdcAcmTest {
         )
     }
 
-    @Test
-    fun decodesWhatItEncodes() {
-        LineCoding.FRAMES.forEach { frame ->
-            LineCoding.BAUD_RATES.forEach { baud ->
-                val coding = frame.copy(baudRate = baud)
-                assertEquals(coding, LineCoding.decode(coding.encode()))
-            }
-        }
-    }
-
-    @Test
-    fun rejectsBadReplies() {
-        assertNull(LineCoding.decode(bytes(0x00, 0xC2, 0x01)))
-        assertNull(LineCoding.decode(bytes(0x00, 0xC2, 0x01, 0x00, 0x05, 0x00, 0x08)))
-        assertNull(LineCoding.decode(bytes(0x00, 0xC2, 0x01, 0x00, 0x00, 0x07, 0x08)))
-        assertNull(LineCoding.decode(bytes(0x00, 0xC2, 0x01, 0x00, 0x00, 0x00, 0x09)))
-        assertNull(LineCoding.decode(bytes(0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08)))
-        // 最高位置位的波特率是负数
-        assertNull(LineCoding.decode(bytes(0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x08)))
-    }
-
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidDataBits() {
         LineCoding(dataBits = 9)
@@ -86,11 +65,6 @@ class CdcAcmTest {
         assertEquals(2, set.index)
         assertEquals(7, set.length)
         assertEquals(ControlRequest(0x21, 0x20, 0, 2, LineCoding().encode()), set)
-
-        val get = CdcAcm.getLineCoding(0)
-        assertEquals(0xA1, get.requestType)
-        assertEquals(0x21, get.request)
-        assertEquals(7, get.length)
     }
 
     @Test
@@ -104,14 +78,6 @@ class CdcAcmTest {
         assertEquals(4, off.index)
         assertNull(off.data)
         assertEquals(0, off.length)
-    }
-
-    @Test
-    fun breakDurationIsClamped() {
-        assertEquals(0x23, CdcAcm.sendBreak(0, 250).request)
-        assertEquals(250, CdcAcm.sendBreak(0, 250).value)
-        assertEquals(0xFFFF, CdcAcm.sendBreak(0, 100_000).value)
-        assertEquals(0, CdcAcm.sendBreak(0, -5).value)
     }
 
     @Test
@@ -134,7 +100,6 @@ class CdcAcmTest {
         assertEquals(0, layout.dataAlternateSetting)
         assertEquals(0x82, layout.bulkIn.address)
         assertEquals(0x02, layout.bulkOut.address)
-        assertEquals(0x81, layout.notify?.address)
     }
 
     @Test
@@ -168,7 +133,7 @@ class CdcAcmTest {
     @Test
     fun controlWithoutNotifyEndpointIsFine() {
         val bare = UsbInterfaceInfo(0, 0, CdcAcm.CLASS_COMM, CdcAcm.SUBCLASS_ACM, 0)
-        assertNull(CdcAcm.layout(listOf(bare, data(1)))!!.notify)
+        assertEquals(1, CdcAcm.layout(listOf(bare, data(1)))?.dataInterface)
     }
 
     // ── 写入分块 ──
@@ -176,17 +141,11 @@ class CdcAcmTest {
     @Test
     fun splitsWritesIntoChunks() {
         assertTrue(CdcAcm.chunks(ByteArray(0)).isEmpty())
-        val data = ByteArray(10) { it.toByte() }
-        val chunks = CdcAcm.chunks(data, chunk = 4)
-        assertEquals(listOf(4, 4, 2), chunks.map { it.size })
+        val data = ByteArray(CdcAcm.WRITE_CHUNK * 2 + 2) { it.toByte() }
+        val chunks = CdcAcm.chunks(data)
+        assertEquals(listOf(CdcAcm.WRITE_CHUNK, CdcAcm.WRITE_CHUNK, 2), chunks.map { it.size })
         assertArrayEquals(data, chunks.reduce { acc, b -> acc + b })
         assertEquals(1, CdcAcm.chunks(ByteArray(CdcAcm.WRITE_CHUNK)).size)
-        assertEquals(2, CdcAcm.chunks(ByteArray(CdcAcm.WRITE_CHUNK + 1)).size)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun chunkSizeMustBePositive() {
-        CdcAcm.chunks(ByteArray(3), chunk = 0)
     }
 
     // ── 串口芯片 ──

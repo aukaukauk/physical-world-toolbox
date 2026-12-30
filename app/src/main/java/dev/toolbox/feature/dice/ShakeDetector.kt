@@ -48,7 +48,9 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
     private var aboveSince = NONE
     private var candidatePeak = 0.0
 
-    private var shaking = false
+    /** 正在一次摇动中（已报过 [ShakeEvent.Started]、还没报结束）。 */
+    var shaking = false
+        private set
     private var shakeStart = 0L
     private var belowSince = NONE
     private var peak = 0.0
@@ -66,33 +68,22 @@ class ShakeDetector(private val quietUntilNanos: () -> Long = { Long.MIN_VALUE }
     /** 摇得太久被强制结束以后，要等手真的停下来才认下一次，免得坐车时一轮接一轮。 */
     private var latched = false
 
-    /** 正在一次摇动中（已报过 [ShakeEvent.Started]、还没报结束）。 */
-    val isShaking: Boolean get() = shaking
-
     /** 喂一条读数（时间戳纳秒，三轴 m/s²），有事件就返回。 */
     fun add(timestampNanos: Long, x: Float, y: Float, z: Float): ShakeEvent? {
         val t = timestampNanos
-        if (lastT != NONE) {
-            // 换精度时数据流会把上一条原样再发一次：跳过
-            if (t == lastT) return null
-            if (t < lastT || t - lastT > GAP_NANOS) {
-                val wasShaking = shaking
-                reset()
-                lastT = t
-                gx = x.toDouble()
-                gy = y.toDouble()
-                gz = z.toDouble()
-                return if (wasShaking) ShakeEvent.Cancelled else null
-            }
-        }
-        val d = abs(magnitude(x.toDouble(), y.toDouble(), z.toDouble()) - G)
-        if (lastT == NONE) {
+        // 换精度时数据流会把上一条原样再发一次：跳过
+        if (t == lastT) return null
+        // 第一条，或者断过：从这一条重新开始
+        if (lastT == NONE || t < lastT || t - lastT > GAP_NANOS) {
+            val wasShaking = shaking
+            reset()
             lastT = t
             gx = x.toDouble()
             gy = y.toDouble()
             gz = z.toDouble()
-            return null
+            return if (wasShaking) ShakeEvent.Cancelled else null
         }
+        val d = abs(magnitude(x.toDouble(), y.toDouble(), z.toDouble()) - G)
         val dtSeconds = (t - lastT) / NANOS_PER_SECOND
         lastT = t
         envelope += (d - envelope) * (1 - exp(-dtSeconds / TAU_SECONDS))

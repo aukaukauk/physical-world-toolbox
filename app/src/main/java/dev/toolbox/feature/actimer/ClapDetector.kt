@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  *
  * 有状态、不是线程安全的。
  */
-class ClapDetector(val sampleRateHz: Int) {
+class ClapDetector(sampleRateHz: Int) {
     /** 触发阈值：比环境声高多少 dB。可以随时改，下一次 [process] 起生效。 */
     var thresholdDb: Double = DEFAULT_THRESHOLD_DB
 
@@ -54,14 +54,11 @@ class ClapDetector(val sampleRateHz: Int) {
     private var quietRun = 0
     private var lastOnset = Long.MIN_VALUE / 2
 
-    /** 上次 [reset] 之后收到的第一个采样的序号；找起点不越过它（之前的历史不属于这一段连续采样）。 */
+    /** 收到的第一个采样的序号；找起点不越过它（再往前没有历史）。 */
     private var firstIndex = Long.MIN_VALUE
 
     /** 环境声已经听够了（[CALIBRATION_SECONDS] 的有声的块；数字静音不算），可以触发。 */
     val ready: Boolean get() = ambient.blocks >= calibrationBlocks
-
-    /** 现在正处在一声里（还没落下去）。 */
-    val sounding: Boolean get() = inEvent
 
     /** 环境声的均方（滤波后）；还没听够时为 NaN。 */
     val ambientMeanSquare: Double get() = if (ready) 10.0.pow(ambientDb / 10) else Double.NaN
@@ -70,7 +67,7 @@ class ClapDetector(val sampleRateHz: Int) {
     val triggerMeanSquare: Double
         get() = if (ready) max(10.0.pow((ambientDb + thresholdDb) / 10), ABSOLUTE_FLOOR) else Double.NaN
 
-    /** 最近一次 [process] 那一帧里 1 ms 均方的最大值，界面的电平条用。 */
+    /** 最近一次 [process] 那一帧里 1 ms 均方的最大值，声音轨迹用。 */
     var framePeakMeanSquare: Double = 0.0
         private set
 
@@ -81,7 +78,7 @@ class ClapDetector(val sampleRateHz: Int) {
 
     /**
      * 处理一帧。[start] 是这一帧第一个采样的序号（[SampleClock.frameStart]），必须和上一帧首尾相接；
-     * 不连续时先 [reset]。检测到的起点放在 [events]。
+     * 不连续时换一个新的检测器。检测到的起点放在 [events]。
      */
     fun process(samples: FloatArray, start: Long) {
         eventCount = 0
@@ -138,25 +135,6 @@ class ClapDetector(val sampleRateHz: Int) {
                 if (quietRun >= releaseSamples && index - lastOnset >= minIntervalSamples) inEvent = false
             }
         }
-    }
-
-    /** 采样不连续之后从头起步：滤波器、环境声、防抖都重来。阈值保留。 */
-    fun reset() {
-        highPass.reset()
-        squares.fill(0.0)
-        squarePos = 0
-        windowSum = 0.0
-        history.fill(0f)
-        blockSum = 0.0
-        blockCount = 0
-        blockHeard = false
-        ambient.reset()
-        inEvent = false
-        quietRun = 0
-        lastOnset = Long.MIN_VALUE / 2
-        firstIndex = Long.MIN_VALUE
-        eventCount = 0
-        framePeakMeanSquare = 0.0
     }
 
     private fun updateAmbient(meanSquare: Double) {

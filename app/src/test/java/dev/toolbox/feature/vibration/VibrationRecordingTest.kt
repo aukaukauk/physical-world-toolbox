@@ -28,7 +28,7 @@ class VibrationRecordingTest {
 
     @Test
     fun rowCarriesTheSummary() {
-        val s = VibrationSpectrum(200.0, 100.0, 0.39, FloatArray(VibrationMath.BARS), 49.6, 0.042, 0.11, 0.03)
+        val s = VibrationSpectrum(200.0, 100.0, FloatArray(VibrationMath.BARS), 49.6, 0.042, 0.11, 0.03)
         val row = DoubleArray(VibrationRecording.COLUMNS.size)
         VibrationRecording.fill(s, row)
         assertEquals(listOf(49.6, 0.03, 0.042, 0.11, 200.0), row.toList())
@@ -36,7 +36,7 @@ class VibrationRecordingTest {
 
     @Test
     fun noDominantLeavesThoseCellsEmptyButKeepsRms() {
-        val s = VibrationSpectrum(200.0, 100.0, 0.39, FloatArray(VibrationMath.BARS), null, 0.001, 0.004)
+        val s = VibrationSpectrum(200.0, 100.0, FloatArray(VibrationMath.BARS), null, 0.001, 0.004)
         val row = DoubleArray(VibrationRecording.COLUMNS.size)
         VibrationRecording.fill(s, row)
         assertTrue(row[0].isNaN())

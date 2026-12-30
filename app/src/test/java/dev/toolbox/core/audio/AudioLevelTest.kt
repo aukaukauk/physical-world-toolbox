@@ -10,25 +10,16 @@ import kotlin.math.abs
 class AudioLevelTest {
 
     @Test
-    fun `db and gain convert both ways`() {
+    fun `db converts to gain`() {
         assertEquals(1f, AudioLevel.dbToGain(0.0), 1e-6f)
         assertEquals(0.5012f, AudioLevel.dbToGain(-6.0), 1e-4f)
         assertEquals(0.2512f, AudioLevel.dbToGain(-12.0), 1e-4f)
-        assertEquals(-12.0, AudioLevel.gainToDb(AudioLevel.dbToGain(-12.0).toDouble()), 1e-4)
         // 低于范围当作静音
         assertEquals(0f, AudioLevel.dbToGain(AudioLevel.MIN_DB - 2.0), 0f)
-        assertEquals(Double.NEGATIVE_INFINITY, AudioLevel.gainToDb(0.0), 0.0)
     }
 
     @Test
-    fun `level steps snap to the grid and stay in range`() {
-        assertEquals(-9, AudioLevel.stepDb(-12, up = true))
-        assertEquals(-15, AudioLevel.stepDb(-12, up = false))
-        assertEquals(0, AudioLevel.stepDb(0, up = true))
-        assertEquals(AudioLevel.MIN_DB, AudioLevel.stepDb(AudioLevel.MIN_DB, up = false))
-        // 不在格点上：先对齐到最近的格点
-        assertEquals(-9, AudioLevel.stepDb(-10, up = true))
-        assertEquals(-12, AudioLevel.stepDb(-10, up = false))
+    fun `level is shown with the unit and a real minus sign`() {
         assertEquals("−12 dB", AudioLevel.formatDb(-12))
         assertEquals("0 dB", AudioLevel.formatDb(0))
     }

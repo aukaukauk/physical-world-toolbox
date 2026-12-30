@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,13 +41,14 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.feature.actimer.MicPanelSlot
+import dev.toolbox.feature.actimer.MicPanelSwitch
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
@@ -60,8 +60,6 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -95,7 +93,6 @@ import kotlinx.coroutines.flow.StateFlow
 fun SpectrumRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val vm = recordingViewModel {
-        // 声级计页的校准只读：这里只调 load() 和 offset()，不写
         SpectrumViewModel(
             it.sources.microphone,
             SoundCalibration(PreferencesCalibrationStore(appContext)),
@@ -127,13 +124,13 @@ fun SpectrumRoute(nav: AppNavigator) {
 
 /** 决定版式的那几样，变了才重组；读数和图不在里面。 */
 private data class SpectrumLayout(
-    val settings: SpectrumSettings,
+    val view: SpectrumView,
     val failure: MicFailure?,
     val nyquistHz: Float,
     val clipping: Boolean,
 ) {
     constructor(state: SpectrumUiState) : this(
-        settings = state.settings,
+        view = state.view,
         failure = state.failure,
         nyquistHz = state.nyquistHz,
         clipping = state.frame?.clipping == true,
@@ -172,12 +169,7 @@ fun SpectrumScreen(
     val category = Category.SOUND.color
     val resources = LocalResources.current
     val layout by rememberStructure(state) { SpectrumLayout(state.value) }
-    val failure = layout.failure
-    val slot = when {
-        !permission.isReady -> PanelSlot.Permission(permission)
-        failure != null -> PanelSlot.Failure(failure)
-        else -> PanelSlot.Reading
-    }
+    val slot = MicPanelSlot.of(permission, layout.failure)
     ToolScaffold(
         title = stringResource(R.string.tool_spectrum),
         onBack = onBack,
@@ -192,7 +184,7 @@ fun SpectrumScreen(
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
                 // 没有权限、麦克风打不开时不能开始（在录时总能停）
-                enabled = permission.isReady && layout.failure == null,
+                enabled = slot == MicPanelSlot.Reading,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -206,26 +198,21 @@ fun SpectrumScreen(
                 principle = stringResource(R.string.spectrum_info_principle),
                 usage = stringResource(R.string.spectrum_info_usage),
             )
-            FullPanelLayer(full, category.container, available = slot == PanelSlot.Reading) { SpectrumFull(state, layout, plots) }
+            FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading) { SpectrumFull(state, layout, plots) }
         },
     ) {
-        // 权限提示、出错面板、图表区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "spectrum-panel") { shown ->
-            when (shown) {
-                is PanelSlot.Permission -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(R.string.spectrum_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
-                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> SpectrumPanel(state, layout, plots, full)
-            }
-        }
+        MicPanelSwitch(
+            slot = slot,
+            rationale = stringResource(R.string.spectrum_rationale),
+            streamError = R.string.spectrum_mic_stream_error,
+            onPermissionAction = onPermissionAction,
+            onRetry = onRetry,
+            label = "spectrum-panel",
+        ) { SpectrumPanel(state, layout, plots, full) }
         val viewTitle = stringResource(R.string.spectrum_view_title)
         OptionGroup(
             labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
-            selectedIndex = layout.settings.view.ordinal,
+            selectedIndex = layout.view.ordinal,
             onSelect = onSelectView,
             modifier = Modifier.semantics { contentDescription = viewTitle },
         )
@@ -278,7 +265,7 @@ private fun Resources.plotDescription(mode: String, frame: SpectrumFrame?): Stri
 private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots, full: FullPanel) {
     val category = Category.SOUND.color
     val resources = LocalResources.current
-    val view = layout.settings.view
+    val view = layout.view
     val bars = full.still(plots.bars)
     val spectrogram = full.still(plots.spectrogram)
     InstrumentPanel(
@@ -321,7 +308,7 @@ private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout,
 @Composable
 private fun SpectrumFull(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots) {
     val resources = LocalResources.current
-    val spectrogram = layout.settings.view == SpectrumView.SPECTROGRAM
+    val spectrogram = layout.view == SpectrumView.SPECTROGRAM
     val mode = stringResource(if (spectrogram) R.string.spectrum_mode_recent else R.string.spectrum_view_bars)
     FullContent {
         val plot = Modifier
@@ -332,13 +319,6 @@ private fun SpectrumFull(state: State<SpectrumUiState>, layout: SpectrumLayout, 
         Spacer(Modifier.height(12.dp))
         AxisLabels(layout.nyquistHz, wide = true)
     }
-}
-
-/** 主读数区的位置上放什么。 */
-private sealed interface PanelSlot {
-    data class Permission(val permission: PermissionUiState) : PanelSlot
-    data class Failure(val failure: MicFailure) : PanelSlot
-    data object Reading : PanelSlot
 }
 
 /**
@@ -459,32 +439,6 @@ private fun AxisLabels(nyquistHz: Float, wide: Boolean = false) {
     }
 }
 
-/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。 */
-@Composable
-private fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
-    InstrumentPanel(
-        containerColor = Category.SOUND.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.spectrum_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.spectrum_mic_stream_error
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.spectrum_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
 // ── 预览 ──
 
 private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Granted)
@@ -524,7 +478,6 @@ private fun sampleFrame(clipping: Boolean = false) = SpectrumFrame(
     peak = SpectrumPeak(441.2f, 78.4f),
     peakBand = 16,
     spectrogram = sampleSpectrogram(),
-    binHz = 48_000f / 4096,
     nyquistHz = 24_000f,
     noSignal = false,
     clipping = clipping,
@@ -567,13 +520,13 @@ private fun SpectrumClippingPreview() = SpectrumPreview(SpectrumUiState(frame = 
 @Preview(name = "频谱分析仪 · 频谱图", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumSpectrogramPreview() = SpectrumPreview(
-    SpectrumUiState(settings = SpectrumSettings(view = SpectrumView.SPECTROGRAM), frame = sampleFrame()),
+    SpectrumUiState(view = SpectrumView.SPECTROGRAM, frame = sampleFrame()),
 )
 
 @Preview(name = "频谱分析仪 · 没有信号", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumNoSignalPreview() = SpectrumPreview(
-    SpectrumUiState(frame = SpectrumFrame(null, null, null, -1, null, 48_000f / 4096, 24_000f, noSignal = true, clipping = false)),
+    SpectrumUiState(frame = SpectrumFrame(null, null, null, -1, null, 24_000f, noSignal = true, clipping = false)),
 )
 
 @Preview(name = "频谱分析仪 · 麦克风打不开", widthDp = 390, heightDp = 844)

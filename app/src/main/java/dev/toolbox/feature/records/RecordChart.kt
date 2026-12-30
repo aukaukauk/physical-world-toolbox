@@ -174,8 +174,6 @@ object RecordChart {
     fun buffer(preview: RecordPreview, choice: ChartChoice, window: TimeWindow): TimeSeriesBuffer {
         val columns = choice.columns
         val lines = columns.size.coerceAtLeast(1)
-        val colIndices = IntArray(columns.size) { columns[it] }
-        val colCount = colIndices.size
         val bridges = choice.bridges
         val holds = choice.holds
         val gaps = choice.gaps
@@ -198,14 +196,14 @@ object RecordChart {
             for (i in 0 until lines) buffer.writeValue(i, size, values[i])
             size++
         }
+        fun done() = buffer.apply { finishReplace(size) }
 
         val lows = FloatArray(lines)
         val highs = FloatArray(lines)
         val lasts = FloatArray(lines)
         val nothing = FloatArray(lines) { Float.NaN }
         fun read(bucket: Int) {
-            for (i in 0 until colCount) {
-                val c = colIndices[i]
+            columns.forEachIndexed { i, c ->
                 lows[i] = preview.min(c, bucket).toFloat()
                 highs[i] = preview.max(c, bucket).toFloat()
                 lasts[i] = preview.last(c, bucket)
@@ -221,24 +219,15 @@ object RecordChart {
             addRow(time, lasts)
         }
         // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
-        fun blank(bucket: Int): Boolean {
-            if (!bridges) return false
-            for (i in 0 until colCount) if (!preview.min(colIndices[i], bucket).isNaN()) return false
-            return true
-        }
+        fun blank(bucket: Int) = bridges && columns.all { preview.min(it, bucket).isNaN() }
         // [from] 的读数之后、[to] 之前数据源断开过：从哪一刻起。读数的时刻只准到半小段，沾到一点边的不算。
         // [to] 也是读数、却还在断开的那一段里的，是断开前收到、到点才写的：接着画过去，在它后面断开
         val touch = (preview.bucketSeconds * 500).toLong().coerceAtLeast(1)
         fun cutBetween(from: Long, to: Long, reading: Boolean = true): Long? {
-            if (gaps.isEmpty()) return null
-            for (i in gaps.indices) {
-                val it = gaps[i]
-                val end = it.end
-                if ((!reading || end <= to + touch) && minOf(to, end) - maxOf(from, it.fromMillis) >= touch) {
-                    return maxOf(from, it.fromMillis)
-                }
+            val gap = gaps.firstOrNull {
+                (!reading || it.end <= to + touch) && minOf(to, it.end) - maxOf(from, it.fromMillis) >= touch
             }
-            return null
+            return gap?.let { maxOf(from, it.fromMillis) }
         }
         // 从左边缘外面最近的一个读数开始看
         var before = startBucket - 1
@@ -273,12 +262,9 @@ object RecordChart {
                     val left = second().copyOf()
                     read(b)
                     val right = first()
-                    buffer.writeTime(size, window.end)
-                    for (i in 0 until lines) buffer.writeValue(i, size, left[i] + (right[i] - left[i]) * part)
-                    size++
+                    addRow(window.end, FloatArray(lines) { left[it] + (right[it] - left[it]) * part })
                 }
-                buffer.finishReplace(size)
-                return buffer
+                return done()
             }
             if (cut != null) {
                 stay(before, cut)
@@ -292,19 +278,13 @@ object RecordChart {
             before = b
             beforeTime = t
         }
-        if (before < 0 || beforeTime >= window.end) {
-            buffer.finishReplace(size)
-            return buffer
-        }
+        if (before < 0 || beforeTime >= window.end) return done()
         if (choice.goesOn) {
             // 后面再没有读数了，接着画平的；断了的画到断的时候为止
             val cut = cutBetween(beforeTime, Long.MAX_VALUE, reading = false)?.takeIf { it < window.end }
             if (size == 0) {
                 // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数
-                if (cut != null && cut <= window.start) {
-                    buffer.finishReplace(size)
-                    return buffer
-                }
+                if (cut != null && cut <= window.start) return done()
                 read(before)
                 addRow(beforeTime, second())
             }
@@ -313,8 +293,7 @@ object RecordChart {
         } else if (size > 0) {
             addRow(window.end, nothing)
         }
-        buffer.finishReplace(size)
-        return buffer
+        return done()
     }
 
     /** 到哪一刻为止没有读数：好了以后的第一条，可能并进早它不到 [RowMixer.MIN_GAP_NANOS] 的那一行。 */

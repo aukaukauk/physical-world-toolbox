@@ -28,9 +28,6 @@ class PitchHistory {
     private val trace = FloatArray(TRACE_POINTS) { Float.NaN }
     private var traceHead = 0
 
-    /** [trace] 里的点从小到大排好，纵轴按它取。 */
-    private val traceSorted = SortedWindow(TRACE_POINTS)
-
     private val recent = ArrayDeque<Double>(3)
     private var unvoicedSeconds = 0.0
 
@@ -38,34 +35,26 @@ class PitchHistory {
 
     fun update(frame: PitchFrame): PitchHistorySnapshot {
         val hz = frame.estimate?.frequencyHz?.takeIf { frame.status == PitchFrameStatus.PITCHED }
-        val point = if (hz != null) onVoiced(hz) else onUnvoiced(frame.seconds)
-        push(point?.toFloat() ?: Float.NaN)
+        if (hz == null) unvoicedSeconds += frame.seconds
+        // 曲线的末尾接上一个点，最老的那个出去
+        trace[traceHead] = if (hz != null) onVoiced(hz).toFloat() else Float.NaN
+        traceHead = (traceHead + 1) % TRACE_POINTS
         return snapshot()
     }
 
     /** 当前的输出（清空后、暂停时给界面用）。 */
     fun snapshot(): PitchHistorySnapshot {
-        window = CurveMath.window(traceSorted.values, traceSorted.size, window)
-        val curve = if (traceSorted.size == 0) PitchCurve.EMPTY else PitchCurve(ordered())
-        return PitchHistorySnapshot(curve, window)
+        window = CurveMath.window(trace, window)
+        val curve = PitchCurve(ordered())
+        return PitchHistorySnapshot(if (curve.traced) curve else PitchCurve.EMPTY, window)
     }
 
     fun clear() {
         trace.fill(Float.NaN)
         traceHead = 0
-        traceSorted.clear()
         recent.clear()
         unvoicedSeconds = 0.0
         window = CurveWindow.SPEECH
-    }
-
-    /** 曲线的末尾接上一个点，最老的那个出去。 */
-    private fun push(point: Float) {
-        val gone = trace[traceHead]
-        if (!gone.isNaN()) traceSorted.remove(gone.toDouble())
-        if (!point.isNaN()) traceSorted.add(point.toDouble())
-        trace[traceHead] = point
-        traceHead = (traceHead + 1) % TRACE_POINTS
     }
 
     /** 环形缓冲按时间顺序展开。 */
@@ -84,20 +73,9 @@ class PitchHistory {
         return median(recent)
     }
 
-    private fun onUnvoiced(seconds: Double): Double? {
-        unvoicedSeconds += seconds
-        return null
-    }
-
-    private fun median(values: ArrayDeque<Double>): Double = when (values.size) {
-        1 -> values[0]
-        2 -> (values[0] + values[1]) / 2
-        else -> {
-            val a = values[0]
-            val b = values[1]
-            val c = values[2]
-            maxOf(minOf(a, b), minOf(maxOf(a, b), c))
-        }
+    private fun median(values: List<Double>): Double {
+        val sorted = values.sorted()
+        return (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
     }
 
     companion object {

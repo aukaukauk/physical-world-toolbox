@@ -395,7 +395,6 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
                     Channel.entries.forEach { ch ->
                         ChannelField(
-                            label = ch.name,
                             description = descriptions[ch.ordinal],
                             state = fields[ch.ordinal],
                             color = color,
@@ -420,7 +419,6 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
 /** 一个通道的数字框：只收数字，0–255 立即生效；越界不改颜色，按完成 / 下一项时留在框里。 */
 @Composable
 private fun ChannelField(
-    label: String,
     description: String,
     state: TextFieldState,
     color: Rgb,
@@ -447,7 +445,7 @@ private fun ChannelField(
             (ColorGenMath.channelInput(text) as? ChannelInput.Value)?.value?.takeIf { it != currentValue }?.let(update)
         }
     }
-    InputBox(label = label, invalid = invalid, modifier = modifier) { decorator ->
+    InputBox(label = channel.name, invalid = invalid, modifier = modifier) { decorator ->
         BasicTextField(
             state = state,
             inputTransformation = ChannelInputTransformation,

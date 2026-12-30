@@ -163,22 +163,4 @@ class DataSources(
         is SourceKey.Builtin -> get(key.id)
         is SourceKey.Sensor -> sensor(key)
     }
-
-    /** 本机实际有的数据层数据源，按数据层顺序。 */
-    val available: List<DataSourceId> get() = hardware.dataLayer
-
-    companion object {
-        /** v0.0.1 起有详情页的九种传感器。 */
-        val SENSOR_SOURCES: List<DataSourceId> = listOf(
-            DataSourceId.ACCELEROMETER,
-            DataSourceId.LINEAR_ACCELERATION,
-            DataSourceId.GRAVITY,
-            DataSourceId.GYROSCOPE,
-            DataSourceId.ROTATION_VECTOR,
-            DataSourceId.MAGNETIC_FIELD,
-            DataSourceId.LIGHT,
-            DataSourceId.PRESSURE,
-            DataSourceId.PROXIMITY,
-        )
-    }
 }

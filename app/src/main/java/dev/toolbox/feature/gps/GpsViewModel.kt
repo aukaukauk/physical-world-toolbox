@@ -31,8 +31,8 @@ import kotlinx.coroutines.launch
 /**
  * GPS 的界面状态（纯数据）。
  *
- * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 不为 0，页面在精度一格写「信号丢失」）。
- * @property lostSeconds 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒为 0。
+ * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次。
+ * @property lost 定位过，但 [GpsViewModel.STALE_NANOS] 没有新定位了：页面在精度一格写「信号丢失」。
  * @property usedSatellites 参与定位的卫星数（同一颗星的多个频点算一颗）；还没收到卫星状态为 null。
  * @property firstFixNanos 本次打开后首次定位用时：从开始请求定位到第一个定位结果的时刻。
  * @property copied 刚复制了坐标：按钮暂时显示「已复制」。
@@ -40,16 +40,14 @@ import kotlinx.coroutines.launch
 data class GpsUiState(
     val gnssPresent: Boolean = true,
     val fix: GnssLocation? = null,
-    val lostSeconds: Int = 0,
+    val lost: Boolean = false,
     val usedSatellites: Int? = null,
     val visibleSatellites: Int? = null,
     val firstFixNanos: Long? = null,
     val format: CoordinateFormat = CoordinateFormat.DECIMAL,
     val held: Boolean = false,
     val copied: Boolean = false,
-) {
-    val lost: Boolean get() = fix != null && lostSeconds > 0
-}
+)
 
 /**
  * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销。
@@ -101,7 +99,7 @@ class GpsViewModel(
                 }
                 is Long -> clock = event
             }
-            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(it.timestampNanos, clock) } ?: 0))
+            emit(now.copy(lost = now.fix?.let { GpsLogic.isLost(it.timestampNanos, clock) } == true))
         }
     }
 
@@ -149,18 +147,15 @@ class GpsViewModel(
         const val TICK_MILLIS = 1_000L
         const val HINT_MILLIS = 2_000L
 
-        /** 超过这么多秒没有新定位就算信号丢了（GNSS 每秒一次）。 */
-        const val STALE_SECONDS = 5
+        /** 这么久没有新定位就算信号丢了（GNSS 每秒一次）。 */
+        const val STALE_NANOS = 5_000_000_000L
     }
 }
 
 /** GPS 页的小判断，纯函数，单元测试覆盖。 */
 object GpsLogic {
-    /** 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒返回 0（还算新鲜）。 */
-    fun lostSeconds(fixNanos: Long, nowNanos: Long): Int {
-        val age = ((nowNanos - fixNanos) / 1_000_000_000L).toInt()
-        return if (age >= GpsViewModel.STALE_SECONDS) age else 0
-    }
+    /** 信号丢了：最近一次定位离现在有 [GpsViewModel.STALE_NANOS] 了。 */
+    fun isLost(fixNanos: Long, nowNanos: Long): Boolean = nowNanos - fixNanos >= GpsViewModel.STALE_NANOS
 
     /**
      * 首次定位用时：从开始请求定位（[startNanos]）到这个结果的时刻。结果早于开始时刻（共享流重放的旧结果，

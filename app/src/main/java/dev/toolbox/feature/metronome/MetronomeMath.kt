@@ -187,11 +187,6 @@ class TapTempo {
         return MetronomeMath.clampBpm((60e9 / median).roundToInt())
     }
 
-    /** 已经点了几次（这一轮）。 */
-    val count: Int get() = taps.size
-
-    fun reset() = taps.clear()
-
     companion object {
         const val RESET_NANOS = 2_000_000_000L
         const val MAX_TAPS = 5

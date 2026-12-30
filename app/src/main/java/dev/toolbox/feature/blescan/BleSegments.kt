@@ -1,5 +1,6 @@
 package dev.toolbox.feature.blescan
 
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BLE_AD_BROKEN
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleAdSegment
@@ -97,7 +98,7 @@ private fun decoded(s: BleAdSegment): String? {
     ad.manufacturerData.firstOrNull()?.let { return named(BleNames.company(it.companyId), companyIdText(it.companyId)) }
     ad.serviceData.firstOrNull()?.let { return serviceText(it.uuid) }
     if (ad.serviceUuids.isNotEmpty()) return ad.serviceUuids.joinToString("、", transform = ::serviceText)
-    ad.txPowerDbm?.let { return "${it.toString().replace('-', '−')}\u00A0dBm" }
+    ad.txPowerDbm?.let { return "${signed(it)}\u00A0dBm" }
     ad.appearance?.let { return BleNames.appearance(it) }
     return ad.localName ?: ad.broadcastName
 }

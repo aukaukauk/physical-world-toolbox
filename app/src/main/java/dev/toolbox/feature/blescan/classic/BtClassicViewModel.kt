@@ -143,7 +143,6 @@ class BtClassicViewModel(
                 // 没在扫描时（比如系统设置页在发现）的广播不收，免得没点开始列表就自己长出来
                 if (s.running) s.copy(devices = s.devices.seen(event.device, s.round)) else s
             }
-            BtEvent.DiscoveryStarted -> Unit
             BtEvent.DiscoveryFinished -> roundEnded.trySend(Unit)
             is BtEvent.Adapter -> onBluetooth(event.on)
             is BtEvent.Name -> patch(BtSighting(event.address, name = event.name))

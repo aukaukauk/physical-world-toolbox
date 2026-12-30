@@ -29,12 +29,10 @@ import kotlinx.coroutines.launch
  * 计步页的状态。
  *
  * @property available 本机有计步器（目录要求有，正常进不来没有的情况；这里兜底）。
- * @property hasDetector 本机还有步伐检测（步频更及时）。
  * @property failure 权限到位、已经订阅，计步器却注册不上（或还没拿到权限的旧状态）：给「重试」。
  */
 data class PedometerUiState(
     val available: Boolean = true,
-    val hasDetector: Boolean = false,
     val snapshot: StepSnapshot = StepSnapshot(),
     val strideCm: Int = StepTracker.DEFAULT_STRIDE_CM,
     val failure: Boolean = false,
@@ -107,12 +105,11 @@ class PedometerViewModel(
             val snap = synchronized(lock) { tracker.snapshot(clock()) }
             PedometerUiState(
                 available = counter != null,
-                hasDetector = detector != null,
                 snapshot = snap,
                 strideCm = s,
                 failure = a && status is SensorStatus.Unavailable && !snap.hasReading,
             )
-        }.stateInScreen(viewModelScope, PedometerUiState(available = counter != null, hasDetector = detector != null))
+        }.stateInScreen(viewModelScope, PedometerUiState(available = counter != null))
 
     fun setActive(ready: Boolean) {
         active.value = ready

@@ -74,11 +74,8 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
-    val title = when (val t = titleSource) {
-        is DetailTitle.Res -> stringResource(t.id)
-        is DetailTitle.Raw -> t.text
-    }
-    SensorDetailContent(
+    val title = titleSource.text()
+    SensorDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
         span = span,
@@ -97,54 +94,6 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
         ),
         permission = gate?.state,
         onPermissionAction = { gate?.performNextAction() },
-    )
-}
-
-/**
- * 传感器数据源页。一套布局按 [SensorLayout] 取舍：
- *
- * 1. 彩色主区：大读数和小仪表；厂商私有这类没有主读数的一个分量一行。读不到时换成原因；要申请的权限还没拿到时换成权限提示。
- * 2. 三轴的一排 X / Y / Z 小卡。按住图表时，大读数和小卡都是那一刻的值。
- * 3. 图表和看多长；点图表横屏全屏。
- * 4. 资料卡：型号、厂商、采样率、量程、分辨率。其余的硬件信息和参照在右上角的说明卡里。
- * 5. 用到它的工具。
- * 6. 底部录制 / 导出 CSV（能读时才有；读不到了但录制还没收尾时也留着）。有了第一条读数才能开始录制
- *    （列按读数的数组长度定，见 [SensorRecording]）。
- *
- * @param history 图表快照，在图表里收集，快照来了只重画图表。
- * @param category 用哪个分类的颜色。
- * @param recording 录制器的状态。
- * @param export 「导出 CSV」的状态。
- * @param permission 本应用会为这个传感器申请的权限的闸门状态（计步器、步伐检测）；不需要申请时为 null。
- */
-@Composable
-fun SensorDetailScreen(
-    state: SensorDetailUiState,
-    history: Flow<HistorySnapshot>,
-    onBack: () -> Unit,
-    onTool: (ToolId) -> Unit,
-    category: Category,
-    span: HistorySpan = HistorySpan.TEN_SECONDS,
-    onSpan: (HistorySpan) -> Unit = {},
-    recording: RecorderState = RecorderState.Idle,
-    export: SourceExportState = SourceExportState.Idle,
-    actions: SourceBarActions = SourceBarActions.Noop,
-    permission: PermissionUiState? = null,
-    onPermissionAction: () -> Unit = {},
-) {
-    SensorDetailContent(
-        state = rememberUpdatedState(state),
-        history = history,
-        span = span,
-        onSpan = onSpan,
-        onBack = onBack,
-        onTool = onTool,
-        category = category,
-        recording = recording,
-        export = export,
-        actions = actions,
-        permission = permission,
-        onPermissionAction = onPermissionAction,
     )
 }
 
@@ -189,23 +138,37 @@ private sealed interface SensorPanel {
 }
 
 /**
- * [SensorDetailScreen] 的实际内容。[state] 不在这一层读：整页只读派生出来的 [SensorFrame]，
- * 每条读数只让真正显示读数的几块重组。
+ * 传感器数据源页。一套布局按 [SensorLayout] 取舍：
+ *
+ * 1. 彩色主区：大读数和小仪表；厂商私有这类没有主读数的一个分量一行。读不到时换成原因；要申请的权限还没拿到时换成权限提示。
+ * 2. 三轴的一排 X / Y / Z 小卡。按住图表时，大读数和小卡都是那一刻的值。
+ * 3. 图表和看多长；点图表横屏全屏。
+ * 4. 资料卡：型号、厂商、采样率、量程、分辨率。其余的硬件信息和参照在右上角的说明卡里。
+ * 5. 用到它的工具。
+ * 6. 底部录制 / 导出 CSV（能读时才有；读不到了但录制还没收尾时也留着）。有了第一条读数才能开始录制
+ *    （列按读数的数组长度定，见 [SensorRecording]）。
+ *
+ * @param state 不在这一层读：整页只读派生出来的 [SensorFrame]，每条读数只让真正显示读数的几块重组。
+ * @param history 图表快照，在图表里收集，快照来了只重画图表。
+ * @param category 用哪个分类的颜色。
+ * @param recording 录制器的状态。
+ * @param export 「导出 CSV」的状态。
+ * @param permission 本应用会为这个传感器申请的权限的闸门状态（计步器、步伐检测）；不需要申请时为 null。
  */
 @Composable
-private fun SensorDetailContent(
+private fun SensorDetailScreen(
     state: State<SensorDetailUiState>,
     history: Flow<HistorySnapshot>,
-    span: HistorySpan,
-    onSpan: (HistorySpan) -> Unit,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
     category: Category,
-    recording: RecorderState,
-    export: SourceExportState,
-    actions: SourceBarActions,
-    permission: PermissionUiState?,
-    onPermissionAction: () -> Unit,
+    span: HistorySpan = HistorySpan.TEN_SECONDS,
+    onSpan: (HistorySpan) -> Unit = {},
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
+    permission: PermissionUiState? = null,
+    onPermissionAction: () -> Unit = {},
 ) {
     val frame by rememberStructure(state) { SensorFrame(state.value) }
     val layout = frame.layout
@@ -214,10 +177,7 @@ private fun SensorDetailContent(
         val onCard = cardFields(fields.value, raw = !layout.showTools).map { it.kind }.toSet()
         fields.value.filter { it.kind !in onCard }
     }
-    val title = when (val t = frame.title) {
-        is DetailTitle.Res -> stringResource(t.id)
-        is DetailTitle.Raw -> t.text
-    }
+    val title = frame.title.text()
     val needsPrompt = permission != null && !permission.isReady
     val blocker = frame.blocker
     val readable = blocker == null && !needsPrompt
@@ -432,24 +392,8 @@ private fun previewState(
 ): SensorDetailUiState {
     val type = info?.type ?: (key as? SourceKey.Sensor)?.type ?: key.builtinId?.let { SensorTypes.typeOf(it) } ?: -1
     val typeInfo = SensorTypes.of(type, info?.stringType.orEmpty())
-    val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
-    val static = SensorStatic(
-        title = titleOf(key, typeInfo, info?.stringType.orEmpty()),
-        layout = layout,
-        info = info,
-        type = type,
-        kind = sensorKindOf(type, typeInfo),
-        basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
-        permission = typeInfo?.permission,
-        tools = if (layout.showTools) {
-            toolChips(key.builtinId?.let(ToolCatalog::usingSource) ?: typeInfo?.tools?.map { ToolCatalog[it] }.orEmpty()) { true }
-        } else {
-            emptyList()
-        },
-        showIdentity = key !is SourceKey.Builtin,
-    )
     val reading = values?.let { SensorReading(it, 0L, SensorAccuracy.HIGH, rate) }
-    return static.reduce(status, reading)
+    return sensorStatic(key, type, typeInfo, info, ToolCatalog) { true }.reduce(status, reading)
 }
 
 /** 预览用的 10 秒历史：[axes] 个分量，每 83 ms 一个点。 */
@@ -472,7 +416,7 @@ private fun SensorPreview(
 ) {
     ToolboxTheme(reducedMotion = true) {
         SensorDetailScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             history = history,
             onBack = {},
             onTool = {},

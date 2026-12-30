@@ -211,13 +211,6 @@ class BtClassicModelTest {
     }
 
     @Test
-    fun `signed numbers use the real minus sign`() {
-        assertEquals("−63", btSigned(-63))
-        assertEquals("0", btSigned(0))
-        assertEquals("4", btSigned(4))
-    }
-
-    @Test
     fun `keys are upper case and trimmed`() {
         assertEquals("AA:BB:CC:DD:EE:FF", btKey(" aa:bb:cc:dd:ee:ff "))
     }

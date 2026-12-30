@@ -62,7 +62,6 @@ class SpectrumAnalyzerTest {
         assertTrue(out.take(4).all { it.bandDb == null })
         assertNotNull(out[4].bandDb)
         val last = out.last()
-        assertEquals(SpectrumMath.binHz(rate), last.binHz, 0f)
         assertEquals(24_000f, last.nyquistHz, 0f)
         val peak = last.peak!!
         assertEquals(1000f, peak.frequencyHz, 1f)
@@ -200,7 +199,6 @@ class SpectrumAnalyzerTest {
         val f = Feeder(sampleRate = r)
         val last = f.feed(tone(1000.0, 1.0, r = r)).last()
         assertEquals(22_050f, last.nyquistHz, 0f)
-        assertEquals(r / 4096f, last.binHz, 1e-4f)
         assertEquals(1000f, last.peak!!.frequencyHz, 1f)
     }
 

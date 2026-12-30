@@ -70,7 +70,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.search.SearchEntry
 import dev.toolbox.core.search.catalogSearchEntries
 import dev.toolbox.core.settings.AppPreferences
@@ -337,8 +336,7 @@ private fun LazyListScope.idleContent(
 }
 
 /**
- * 一条结果。可点的是白底（和首页数据源行一样，圆角 18），点开的页面从这一行展开；
- * 不可点的是浅灰底、右边白底状态标签，读屏把整行合成一项、念出原因。
+ * 一条结果。可点的是白底（和首页数据源行一样，圆角 18）；不可点的是浅灰底、右边白底状态标签，读屏把整行合成一项、念出原因。
  */
 @Composable
 private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -431,13 +429,6 @@ private val SearchTarget.icon: ImageVector
     get() = when (this) {
         is SearchTarget.Tool -> category.icon
         is SearchTarget.Source -> id.icon
-    }
-
-/** 点开的页面的路由，给卡片展开转场配对用。 */
-private val SearchTarget.route: String?
-    get() = when (this) {
-        is SearchTarget.Tool -> Routes.tool(id)
-        is SearchTarget.Source -> Routes.dataSource(id)
     }
 
 // ── 预览 ──

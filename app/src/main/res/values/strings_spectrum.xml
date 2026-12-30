@@ -31,7 +31,5 @@
     <string name="spectrum_info_usage">柱状图显示当前的声音，白色柱子是最强的频率，柱子上方的横线是最近的最大值。频谱图显示最近 8&#160;秒，自上而下由新到旧，颜色越深声音越强。声音过大时会失真，并出现原本不存在的频率。点击图表可全屏查&#8288;看。</string>
 
     <!-- 麦克风打不开或中途断了 -->
-    <string name="spectrum_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="spectrum_mic_stream_error">麦克风数据中断，频谱已停&#8288;止。</string>
-    <string name="spectrum_mic_retry">重试</string>
 </resources>

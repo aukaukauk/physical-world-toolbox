@@ -148,16 +148,7 @@ internal fun rememberSourceExport(exporter: SourceCsvExporter): SourceExportStat
     val chooserTitle = stringResource(R.string.datasource_export_chooser)
     LaunchedEffect(state) {
         val ready = state as? SourceExportState.Ready ?: return@LaunchedEffect
-        val shown = try {
-            val intent = Exports.shareIntent(context, ready.file, CSV_MIME)
-            context.startActivity(Intent.createChooser(intent, chooserTitle))
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: IllegalArgumentException) {
-            false // FileProvider 不认这个位置
-        }
-        if (shown) exporter.onShown() else exporter.onShareFailed()
+        if (shareCsv(context, ready.file, chooserTitle)) exporter.onShown() else exporter.onShareFailed()
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val notice = state is SourceExportState.Done || state == SourceExportState.Empty ||
@@ -173,4 +164,12 @@ internal fun rememberSourceExport(exporter: SourceCsvExporter): SourceExportStat
     return state
 }
 
-private const val CSV_MIME = "text/csv"
+/** 把写好的 CSV 交给系统分享面板。返回面板弹出来了没有。 */
+internal fun shareCsv(context: Context, file: File, chooserTitle: String): Boolean = try {
+    context.startActivity(Intent.createChooser(Exports.shareIntent(context, file, "text/csv"), chooserTitle))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: IllegalArgumentException) {
+    false // FileProvider 不认这个位置
+}

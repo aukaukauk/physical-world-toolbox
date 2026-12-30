@@ -87,9 +87,6 @@ data class AcousticHardware(
 ) {
     /** 清单读不到或是空表：页面上麦克风那几块换成一行说明。 */
     val microphonesMissing: Boolean get() = microphones.isNullOrEmpty()
-
-    /** 内置麦克风几颗；清单读不到或是空表为 null。 */
-    val builtInMicCount: Int? get() = MicSpecFormat.builtInCount(microphones)
 }
 
 /**
@@ -174,10 +171,6 @@ object MicSpecFormat {
 
     /** 系统属性里的正整数；读不到或不是正数为 null。 */
     fun parsePositiveInt(value: String?): Int? = value?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-
-    /** 内置麦克风几颗；清单读不到或是空表为 null。 */
-    fun builtInCount(microphones: List<MicSpec>?): Int? =
-        microphones?.takeIf { it.isNotEmpty() }?.count { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
 
     @StringRes
     fun location(location: Int?): Int? = when (location) {

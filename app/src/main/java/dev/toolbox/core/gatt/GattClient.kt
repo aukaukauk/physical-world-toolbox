@@ -278,7 +278,7 @@ class GattClient(context: Context, private val address: String) : GattLink {
 
         override fun onCharacteristicRead(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
             // 旧系统通过特征对象交付数据，在回调返回前复制。
-            if (active(gatt)) queue.complete(GattOperation(GattAction.READ, ch.target()), GattReply(status, ch.value?.copyOf() ?: byteArrayOf()))
+            onCharacteristicRead(gatt, ch, ch.value ?: byteArrayOf(), status)
         }
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
@@ -300,10 +300,7 @@ class GattClient(context: Context, private val address: String) : GattLink {
 
         override fun onDescriptorRead(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             // 旧系统通过描述符对象交付数据，在回调返回前复制。
-            if (active(gatt)) {
-                val op = GattOperation(GattAction.DESCRIPTOR_READ, descriptor.characteristic.target(), descriptor.uuid)
-                queue.complete(op, GattReply(status, descriptor.value?.copyOf() ?: byteArrayOf()))
-            }
+            onDescriptorRead(gatt, descriptor, status, descriptor.value ?: byteArrayOf())
         }
 
         override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {

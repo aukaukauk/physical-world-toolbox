@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
@@ -19,6 +18,7 @@ import dev.toolbox.core.source.gnss.RinexObsWriter
 import dev.toolbox.core.source.gnss.RinexStats
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,12 +69,7 @@ class GnssMeasurementsDetailViewModel(
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
 
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     // 历元的那一行和补空行在不同的协程里，各用各的数组（录制器会复制）
     private val epochRow = DoubleArray(GnssMeasurementsRecording.COLUMNS.size)

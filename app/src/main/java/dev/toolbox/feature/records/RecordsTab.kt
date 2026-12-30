@@ -422,7 +422,6 @@ internal fun previewItem(
 ) = RecordListItem(
     id = id,
     title = title,
-    tool = tool,
     origin = when {
         tool != null -> RecordOrigin.Tool(tool)
         source != null -> RecordOrigin.Source(source)
@@ -437,7 +436,6 @@ internal fun previewItem(
     time = RecordTime(kind, 2026, 11, 30, "14:20"),
     durationText = duration,
     sizeText = "125 KB",
-    rowsText = "6,650",
 )
 
 private val previewItems = listOf(

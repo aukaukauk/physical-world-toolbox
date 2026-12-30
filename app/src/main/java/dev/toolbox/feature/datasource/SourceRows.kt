@@ -1,10 +1,8 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.csvRow
 import dev.toolbox.core.source.HISTORY_WINDOW_NANOS
-import java.math.BigDecimal
-import java.math.MathContext
-import java.math.RoundingMode
 
 /*
  * 数据源页录制、导出共用的纯逻辑：一行读数、最近 10 秒的行、节流、导出 CSV 的写法。单元测试覆盖。
@@ -44,8 +42,6 @@ class RecentRows(
     private val lock = Any()
     private val rows = ArrayDeque<TimedRow>()
 
-    val size: Int get() = synchronized(lock) { rows.size }
-
     /** 加一行（数组会被复制）。返回收下了没有。 */
     fun add(nanos: Long, values: DoubleArray): Boolean {
         require(values.size == width) { "列数不对：${values.size} ≠ $width" }
@@ -62,8 +58,6 @@ class RecentRows(
 
     /** 当前内容的拷贝，从旧到新。 */
     fun snapshot(): List<TimedRow> = synchronized(lock) { rows.toList() }
-
-    fun clear() = synchronized(lock) { rows.clear() }
 }
 
 /**
@@ -103,48 +97,28 @@ internal fun Int?.orNaN(): Double = this?.toDouble() ?: Double.NaN
 object SourceCsv {
 
     /** 第一列的表头。 */
-    const val TIME_HEADER = "从第一行起的时间 (s)"
-
-    private val precision = MathContext(9, RoundingMode.HALF_UP)
+    private const val TIME_HEADER = "从第一行起的时间 (s)"
 
     fun build(columns: List<RecordColumn>, rows: List<TimedRow>): String = buildString {
         append('\uFEFF')
         append(TIME_HEADER)
         for (c in columns) {
             append(',')
-            append(escape(header(c)))
+            append(csvField(c.unit?.takeIf { it.isNotBlank() }?.let { "${c.label} ($it)" } ?: c.label))
         }
         append("\r\n")
         val origin = rows.firstOrNull()?.nanos ?: 0L
         for (row in rows) {
             require(row.values.size == columns.size) { "列数不对：${row.values.size} ≠ ${columns.size}" }
-            append(seconds(row.nanos - origin))
-            for (v in row.values) {
-                append(',')
-                append(number(v))
-            }
-            append("\r\n")
+            append(csvRow(row.nanos - origin, row.values).decodeToString())
         }
     }
-
-    /** 「名称 (单位)」，没有单位时只有名称。和录制记录的表头一样。 */
-    fun header(column: RecordColumn): String =
-        column.unit?.takeIf { it.isNotBlank() }?.let { "${column.label} ($it)" } ?: column.label
-
-    /** 秒，六位小数（微秒）。 */
-    fun seconds(nanos: Long): String = BigDecimal.valueOf(nanos, 9).setScale(6, RoundingMode.HALF_UP).toPlainString()
-
-    /** 9 位有效数字，去掉末尾的 0，不用科学计数法；非有限值是空字符串。 */
-    fun number(value: Double): String {
-        if (!value.isFinite()) return ""
-        if (value == 0.0) return "0"
-        return BigDecimal.valueOf(value).round(precision).stripTrailingZeros().toPlainString()
-    }
-
-    fun escape(field: String): String =
-        if (field.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
-            "\"" + field.replace("\"", "\"\"") + "\""
-        } else {
-            field
-        }
 }
+
+/** 含逗号、引号、换行的格子用引号包起来，里面的引号写两遍（RFC 4180）。 */
+internal fun csvField(field: String): String =
+    if (field.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
+        "\"" + field.replace("\"", "\"\"") + "\""
+    } else {
+        field
+    }

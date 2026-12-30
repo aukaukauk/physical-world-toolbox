@@ -3,12 +3,12 @@ package dev.toolbox.feature.irshutter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
-import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
+import dev.toolbox.feature.irremote.IrEmitter
 import dev.toolbox.feature.irremote.SendBlock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -22,22 +22,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-/** 页面用到的红外发射头。真机上是 [IrTransmitter]，测试里传假的。 */
-interface ShutterEmitter {
-    val hasEmitter: Boolean
-    val carrierRanges: List<IntRange>
-
-    /** 阻塞到这一段发完；系统拒绝时抛 [RuntimeException]。 */
-    suspend fun transmit(pattern: IrPattern)
-}
-
-/** 系统的消费红外：有没有发射头、频段只在构造时读一次。 */
-class SystemShutterEmitter(private val transmitter: IrTransmitter) : ShutterEmitter {
-    override val hasEmitter: Boolean = transmitter.hasEmitter
-    override val carrierRanges: List<IntRange> = transmitter.carrierRanges
-    override suspend fun transmit(pattern: IrPattern) = transmitter.transmit(pattern)
-}
 
 /** 间隔拍摄的阶段：待机、拍摄中、拍够了张数、中途停下。 */
 enum class ShutterPhase { IDLE, RUNNING, DONE, STOPPED }
@@ -96,7 +80,7 @@ data class IrShutterUiState(
  * @param nowMillis 单调时钟（真机上 `SystemClock::elapsedRealtime`）。
  */
 class IrShutterViewModel(
-    private val emitter: ShutterEmitter,
+    private val emitter: IrEmitter,
     private val options: ToolOptions = ToolOptions.None,
     private val nowMillis: () -> Long,
 ) : ViewModel() {

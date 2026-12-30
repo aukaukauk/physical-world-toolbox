@@ -1,9 +1,7 @@
 package dev.toolbox.core.source.gnss
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.GnssMeasurementRequest
 import android.location.GnssMeasurementsEvent
 import android.location.LocationListener
@@ -14,11 +12,11 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
-import androidx.core.content.ContextCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
+import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
@@ -90,13 +88,7 @@ class GnssMeasurementSource(
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
     // 要问系统服务，用到才问：数据源在应用启动时就建好了，那时主线程正忙着画第一帧
-    override val info: GnssInfo by lazy {
-        GnssInfo(
-            name = runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty(),
-            vendor = "",
-            yearOfHardware = runCatching { manager?.gnssYearOfHardware }.getOrNull()?.takeIf { it > 0 },
-        )
-    }
+    override val info: GnssInfo by lazy { GnssInfo.from(manager) }
 
     // 回调在这条线程上转换，不占主线程
     private val handler: Handler by lazy { Handler(HandlerThread("gnss-measurements").apply { start() }.looper) }
@@ -118,15 +110,13 @@ class GnssMeasurementSource(
         fun snapshot(status: GnssRawStatus) =
             GnssMeasurementSnapshot(status, emptyList(), emptyList(), SystemClock.elapsedRealtimeNanos())
 
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
         if (lm == null || !lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             Log.i(TAG, "没有 GPS，不注册")
             trySend(snapshot(GnssRawStatus.NOT_SUPPORTED))
             close()
             return@callbackFlow
         }
-        if (!fine) {
+        if (!context.hasFineLocation()) {
             Log.i(TAG, "没有精确位置权限，不注册")
             trySend(snapshot(GnssRawStatus.NOT_ALLOWED))
             close()
