@@ -73,8 +73,8 @@ internal fun SignalTable(
     columns: List<TableColumn>,
     headers: List<String>,
     footer: String?,
-    emptyText: String? = null,
     modifier: Modifier = Modifier,
+    emptyText: String? = null,
     rows: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = ToolboxTheme.colors

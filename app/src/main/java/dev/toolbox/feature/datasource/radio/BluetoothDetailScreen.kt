@@ -215,7 +215,7 @@ private fun BluetoothTable(state: BluetoothDetailUiState) {
     val footer = if (state.rows.isEmpty()) null else stringResource(R.string.bt_footer, state.rows.size, state.total)
     val unnamed = stringResource(R.string.bt_unnamed)
     val ble = stringResource(R.string.bt_type_ble)
-    SignalTable(BT_COLUMNS, headers, footer, emptyText) {
+    SignalTable(BT_COLUMNS, headers, footer, emptyText = emptyText) {
         state.rows.forEach { row ->
             // 键是完整地址：重新排序时行跟着设备走，不是同一个位置换内容
             key(row.key) {
