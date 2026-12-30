@@ -7,7 +7,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.SpanHistory
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +27,7 @@ abstract class SourceDetailViewModel(
 ) : ViewModel(), RecordingPage {
 
     /** 录制器。这几个数据源的时间戳都是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    final override val recorder = sourceRecorder(records, viewModelScope, appScope)
+    final override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」：最近 10 秒的每一条读数。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -36,14 +36,10 @@ abstract class SourceDetailViewModel(
 
     /** 开始 / 停止录制。[title] 是页面标题。 */
     open fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             recorder.start(tool = null, toolName = title, columns = columns, sourceKey = source.key.encode())
         }
     }
-
-    fun dismissRecording() = recorder.dismiss()
 
     fun export(context: Context, title: String) = exporter.export(context, title, columns, recent.snapshot())
 

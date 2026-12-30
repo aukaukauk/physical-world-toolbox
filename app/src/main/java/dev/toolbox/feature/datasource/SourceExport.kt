@@ -3,7 +3,6 @@ package dev.toolbox.feature.datasource
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,8 +17,6 @@ import dev.toolbox.R
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
 import dev.toolbox.core.record.RecordColumn
-import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,13 +29,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/**
- * 数据源页的录制器：和工具页的一样，只是时钟换成 `elapsedRealtimeNanos`（传感器、麦克风、电池、Wi-Fi、蜂窝的读数
- * 都带这个时钟的时间戳），追加时传读数自带的时间戳。开始时 `tool = null`，带上数据源的键。
- */
-internal fun sourceRecorder(records: () -> RecordStore, scope: CoroutineScope, appScope: CoroutineScope) =
-    Recorder(store = records, scope = scope, finishScope = appScope, clock = SystemClock::elapsedRealtimeNanos)
 
 /** 「导出 CSV」的状态。 */
 sealed interface SourceExportState {

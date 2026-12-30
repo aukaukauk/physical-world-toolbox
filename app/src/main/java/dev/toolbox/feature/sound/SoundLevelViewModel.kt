@@ -1,6 +1,5 @@
 package dev.toolbox.feature.sound
 
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
@@ -8,10 +7,9 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
@@ -67,12 +65,7 @@ class SoundLevelViewModel(
      * 录制：每来一帧麦克风（约 20 ms，每秒约 50 行）记一行 LAF 和当时的校准偏移。时间戳用帧自带的
      * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     // 每帧一个，读数线程上复用（录制器会复制）
     private val row = DoubleArray(SoundRecording.COLUMNS.size)
@@ -106,15 +99,10 @@ class SoundLevelViewModel(
      * 校准偏移也写进了每一行。
      */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             recorder.start(ToolId.SOUND_LEVEL, toolName, SoundRecording.COLUMNS, sourceKey = SoundRecording.SOURCE_KEY)
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

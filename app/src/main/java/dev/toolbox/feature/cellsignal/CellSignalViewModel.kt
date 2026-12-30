@@ -5,10 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.RecordingPage
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
@@ -55,12 +54,7 @@ class CellSignalViewModel(
     private val slot = MutableStateFlow<Int?>(null)
 
     /** 录制器。离开页面、锁屏也接着录（[RecordingPage]）。 */
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     /** 最新的各卡小区信息（没有权限、还没收到为 null）；录制的每一行取服务小区的 PCI、信道号用。 */
     @Volatile
@@ -109,16 +103,11 @@ class CellSignalViewModel(
      * 飞行模式、没有卡、无服务时也能录（状态一列写明，指标为空）；切换数据卡后接着录（「卡槽」一列会变）。
      */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             seedPending = true
             recorder.start(ToolId.CELLULAR, toolName, CellRecording.COLUMNS, sourceKey = CellRecording.SOURCE_KEY)
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 
