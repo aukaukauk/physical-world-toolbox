@@ -36,10 +36,7 @@ data class PedometerUiState(
     val snapshot: StepSnapshot = StepSnapshot(),
     val strideCm: Int = StepTracker.DEFAULT_STRIDE_CM,
     val failure: Boolean = false,
-) {
-    val canDecreaseStride: Boolean get() = strideCm > StepTracker.MIN_STRIDE_CM
-    val canIncreaseStride: Boolean get() = strideCm < StepTracker.MAX_STRIDE_CM
-}
+)
 
 /**
  * @param detectorKey 步伐检测传感器的键（数据源目录里没有它的 [DataSourceId]，按清单里的类型找）；本机没有为 null。
@@ -135,8 +132,8 @@ class PedometerViewModel(
         revision.update { it + 1 }
     }
 
-    fun changeStride(deltaCm: Int) {
-        val next = (stride.value + deltaCm).coerceIn(StepTracker.MIN_STRIDE_CM, StepTracker.MAX_STRIDE_CM)
+    fun setStride(cm: Int) {
+        val next = cm.coerceIn(StepTracker.MIN_STRIDE_CM, StepTracker.MAX_STRIDE_CM)
         if (next == stride.value) return
         stride.value = next
         strideStore.save(next)

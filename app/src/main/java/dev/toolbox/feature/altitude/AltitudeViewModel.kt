@@ -254,11 +254,8 @@ class AltitudeViewModel(
 
     // ── 参考气压 ──
 
-    fun increaseReference() = setManual(BaroMath.stepUp(controls.value.reference.qnhHpa))
-
-    fun decreaseReference() = setManual(BaroMath.stepDown(controls.value.reference.qnhHpa))
-
-    private fun setManual(qnh: Double) {
+    /** 手动设定海平面气压。 */
+    fun setReference(qnh: Double) {
         gnssJob?.cancel()
         setReference(Reference(qnh, ReferenceKind.MANUAL, setAtMillis = System.currentTimeMillis()), chosenByUser = true)
     }

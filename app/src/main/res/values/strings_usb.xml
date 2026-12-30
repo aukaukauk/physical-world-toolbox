@@ -147,7 +147,6 @@
     <string name="usb_term_clear">清屏</string>
     <string name="usb_term_expand">全屏显示终端</string>
     <string name="usb_term_shrink">退出全屏</string>
-    <string name="usb_term_settings">串口设置</string>
     <string name="usb_term_baud">波特率</string>
     <string name="usb_term_frame">帧格式</string>
     <string name="usb_term_mode">显示</string>

@@ -21,7 +21,8 @@
     <string name="steps_cadence_unit">步 / 分</string>
     <string name="steps_elapsed">用时</string>
 
-    <string name="steps_stride_caption">步长，单位米</string>
+    <string name="steps_stride">步长</string>
+    <string name="steps_stride_unit">m</string>
 
     <string name="steps_start_walk">记录步行</string>
     <string name="steps_stop_walk">停止记录</string>

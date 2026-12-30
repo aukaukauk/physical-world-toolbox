@@ -15,7 +15,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -116,12 +115,13 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -282,10 +282,10 @@ fun BleScanRoute(nav: AppNavigator) {
                 }
             },
             onKind = simVm::setKind,
-            onHeart = simVm::stepHeart,
-            onBattery = simVm::stepBattery,
-            onTemperature = simVm::stepTemperature,
-            onHumidity = simVm::stepHumidity,
+            onHeart = simVm::setHeart,
+            onBattery = simVm::setBattery,
+            onTemperature = simVm::setTemperature,
+            onHumidity = simVm::setHumidity,
             onWithName = simVm::setWithName,
             onSelect = simVm::select,
             onSave = simVm::save,
@@ -745,70 +745,52 @@ private const val COLUMN_FADE = 0.04f
 /** 秒数写成「分:秒」（「1:05」）。 */
 private fun elapsedText(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
-/** 「筛选」卡片：搜索、种类、排序、信号门槛、只看可连接，和原始数据的入口。选项自己说得清，组名只念给读屏。 */
 @Composable
 private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleScanActions, onDismiss: () -> Unit) {
     val filter = state.filter
     val accent = Category.WIRELESS.color.container
+    val items = listOf(
+        PickerItem(
+            label = stringResource(R.string.blescan_tr_group_label),
+            labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
+            selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
+            onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_sort_label),
+            labels = listOf(R.string.blescan_sort_signal, R.string.blescan_sort_name, R.string.blescan_sort_recent).map { stringResource(it) },
+            selectedIndex = state.sort.ordinal,
+            onSelect = { actions.onSort(BleSort.entries[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_signal_label),
+            labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
+            selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
+            onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_type_label),
+            labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
+            selectedIndex = if (filter.connectableOnly) 1 else 0,
+            onSelect = { actions.onConnectableOnly(it == 1) },
+        ),
+    )
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     ToolSheet(
         visible = visible,
         onDismiss = onDismiss,
         accentColor = accent,
         title = stringResource(R.string.blescan_filter),
         closeContentDescription = stringResource(R.string.blescan_close_filter),
+        contentGap = ToolboxDimens.GridGap,
     ) {
-        ControlCard {
-            SearchField(filter.query, actions.onQuery, stringResource(R.string.blescan_search_hint), containerColor = ToolboxTheme.colors.background)
-            Described(stringResource(R.string.blescan_tr_group_label)) {
-                ScrollingOptionGroup(
-                    labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
-                    selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
-                    onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_sort_label)) {
-                OptionGroup(
-                    labels = listOf(
-                        stringResource(R.string.blescan_sort_signal),
-                        stringResource(R.string.blescan_sort_name),
-                        stringResource(R.string.blescan_sort_recent),
-                    ),
-                    selectedIndex = state.sort.ordinal,
-                    onSelect = { actions.onSort(BleSort.entries[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_signal_label)) {
-                OptionGroup(
-                    labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
-                    selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
-                    onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_type_label)) {
-                OptionGroup(
-                    labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
-                    selectedIndex = if (filter.connectableOnly) 1 else 0,
-                    onSelect = { actions.onConnectableOnly(it == 1) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        SearchField(filter.query, actions.onQuery, stringResource(R.string.blescan_search_hint))
+        items.chunked(2).forEachIndexed { row, pair -> PickerCards(pair, onOpen = { picking = row * 2 + it }) }
         SheetButton(stringResource(R.string.blescan_raw), actions.onRawData, accent, primary = false, modifier = Modifier.fillMaxWidth())
     }
+    PickerSheet(picking?.takeIf { visible }?.let(items::get), onDismiss = { picking = null }, accentColor = accent)
 }
 
-/** 一组选项外面套一层只给读屏的名称（屏幕上不显示）：念选项之前先念这一组是什么。 */
-@Composable
-private fun Described(description: String, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-    ) { content() }
-}
 
 
 /**

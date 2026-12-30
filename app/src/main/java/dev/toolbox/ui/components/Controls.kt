@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -104,7 +103,7 @@ import kotlin.math.min
 /**
  * 工具页的白色控件卡（v2 稿 ToolExposure / ToolStrobe / ToolColorGen）：圆角 28、内边距 16、块间距 10。
  * [title] 是左上角的 15 / 800 标题（「ISO」「光源」「预设」），[trailing] 放在标题右边（例如当前值）。
- * 里面放 [OptionGroup]、[StepperRow] 等。
+ * 里面放 [OptionGroup]、[SliderRow] 等。
  *
  * 选项自己就说得清是什么的卡片不写标题（「正弦 / 方波」「2/4 · 3/4」），这时把名称传给 [description]：
  * 屏幕上不显示，读屏在念里面的控件之前先念它。
@@ -146,67 +145,11 @@ fun ControlCard(
     }
 }
 
-/**
- * 步进器一行（v2 稿曝光表的光圈、颜色发生器的亮度）：`−  数值 / 说明  +`。
- * 数值自己带着单位、卡片标题已经说清是什么的，[caption] 传 null，中间只有数值。
- * 两边是 56 dp 的深色圆按钮，中间数值（默认 44 sp，放不下自动缩小）和说明（13 / 700）。
- *
- * - **长按连续增减**：按下立即走一步，按住 0.4 s 后开始连续走，越按越快（间隔 100 ms 逐步缩到 30 ms）。
- *   页面只管在回调里加减并夹到范围内；到头时把 [canDecrement] / [canIncrement] 设为 false，按钮变灰、连发停止。
- * - 读屏：两个按钮是「减小」「增大」（可改），中间的数值和说明合成一句，变化时自动播报（liveRegion）。
- * - 放在白卡片里用默认颜色；放在分类色主读数区里（节拍器）时把 [valueStyle] 换成
- *   [dev.toolbox.ui.theme.ToolboxTypography.readingStepperLarge]、[captionColor] 换成分类的 `onContainerSecondary`。
- */
-@Composable
-fun StepperRow(
-    value: String,
-    caption: String?,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-    modifier: Modifier = Modifier,
-    canDecrement: Boolean = true,
-    canIncrement: Boolean = true,
-    valueStyle: TextStyle = ToolboxTheme.typography.readingStepper,
-    valueColor: Color = ToolboxTheme.colors.ink,
-    captionColor: Color = ToolboxTheme.colors.inkSecondary,
-    decrementContentDescription: String = stringResource(R.string.ui_decrease),
-    incrementContentDescription: String = stringResource(R.string.ui_increase),
-    onInk: Boolean = false,
-) {
-    // 每走一格（显示的值真的变了）一下；到头了值不变就不振。长按连发时由触感入口限到最密 50 ms 一下
-    val stepHaptic = rememberChangeHaptic(value, "StepperRow")
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, onInk = onInk) {
-            stepHaptic.noteAction()
-            onDecrement()
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
-            // 说明那一行出现、消失时连同间距一起展开、收起，数字和下面的卡片不跳
-            val lastCaption = rememberLastNonNull(caption).orEmpty()
-            ExpandingBelow(visible = caption != null, gap = 2.dp) {
-                Text(lastCaption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
-            }
-        }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, onInk = onInk) {
-            stepHaptic.noteAction()
-            onIncrement()
-        }
-    }
-}
 
 /**
  * 一张矮的白卡片，里面「−  数值  +」，按钮没有底色。和选项组并排放、或者只调一个不太重要的数时用；
- * 长按连发、每走一格一下触感与 [StepperRow] 相同。
+ * 按下立即走一步，按住 0.4 s 后连续走，越按越快；每走一格振一下，到头了值不变就不振。
+ * 有大小顺序、不用准确到个位的量用 [SliderRow]，准确的量用 [WheelSheet]。
  */
 @Composable
 fun PlainStepper(
@@ -222,7 +165,7 @@ fun PlainStepper(
         modifier = modifier.background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, stringResource(R.string.ui_decrease), canDecrement, plain = true) {
+        StepButton(ToolboxIcons.Minus, stringResource(R.string.ui_decrease), canDecrement) {
             stepHaptic.noteAction()
             onDecrement()
         }
@@ -233,7 +176,7 @@ fun PlainStepper(
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        StepButton(ToolboxIcons.Plus, stringResource(R.string.ui_increase), canIncrement, plain = true) {
+        StepButton(ToolboxIcons.Plus, stringResource(R.string.ui_increase), canIncrement) {
             stepHaptic.noteAction()
             onIncrement()
         }
@@ -245,14 +188,11 @@ private const val RepeatDelayMillis = 400L
 private const val RepeatStartMillis = 100L
 private const val RepeatFastestMillis = 30L
 
-/** [plain] 是 [PlainStepper] 里没有底色、小一号的那种。 */
 @Composable
 private fun StepButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
-    onInk: Boolean = false,
-    plain: Boolean = false,
     onStep: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
@@ -260,13 +200,10 @@ private fun StepButton(
     val isEnabled by rememberUpdatedState(enabled)
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
-    val bg by animateColorAsState(if (plain) Color.Transparent else stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
-    // 图标和底色一起渐变，不要底色在变、图标先跳
-    val ink = if (plain) (if (enabled) colors.ink else colors.track) else stepContent(enabled, onInk)
-    val fg by animateColorAsState(ink, ToolboxTheme.motion.controlColor(), label = "step-fg")
+    val fg by animateColorAsState(if (enabled) colors.ink else colors.track, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
-            .size(if (plain) ToolboxDimens.MinTouchTarget else 56.dp)
+            .size(ToolboxDimens.MinTouchTarget)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -298,24 +235,14 @@ private fun StepButton(
                     interaction.tryEmit(if (up != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                 }
             }
-            .pressScale(interaction)
-            .background(bg, CircleShape),
+            .pressScale(interaction),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (plain) 20.dp else 26.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
     }
 }
 
-/** 步进按钮的底色：浅色页面上深底；深色卡片上（[ToolSheet]）反过来，白底。 */
-@Composable
-private fun stepContainer(enabled: Boolean, onInk: Boolean): Color = with(ToolboxTheme.colors) {
-    if (onInk) (if (enabled) card else trackOnInk) else (if (enabled) inkFill else track)
-}
 
-@Composable
-private fun stepContent(enabled: Boolean, onInk: Boolean): Color = with(ToolboxTheme.colors) {
-    if (onInk) (if (enabled) ink else onInkSecondary) else (if (enabled) this.onInk else inkSecondary)
-}
 
 /**
  * 选项组（v2 稿曝光表的 ISO）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
@@ -955,14 +882,7 @@ private fun ControlsPreview() {
             ControlCard(title = "列（要滚动）") { ScrollingOptionGroup(columns, iso, { iso = it }) }
             // 初始选中最后一项：一打开就滚到它，左边渐隐
             ControlCard(title = "列（选中最后一项）") { ScrollingOptionGroup(columns, column, { column = it }) }
-            ControlCard { StepperRow("%.1f".format(f), "光圈 f 值", { f = (f - 1).coerceAtLeast(1f) }, { f += 1 }, canDecrement = f > 1f) }
-            InstrumentPanel(light.container) {
-                StepperRow(
-                    "12.0", "Hz · 720 次/分", {}, {},
-                    valueStyle = ToolboxTheme.typography.readingStepperLarge,
-                    captionColor = light.onContainerSecondary,
-                )
-            }
+            PlainStepper("%.1f".format(f), { f = (f - 1).coerceAtLeast(1f) }, { f += 1 }, canDecrement = f > 1f)
         }
     }
 }

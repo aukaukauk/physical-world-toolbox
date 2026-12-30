@@ -76,10 +76,12 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.Wheel
+import dev.toolbox.ui.components.WheelItem
+import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.faded
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -93,6 +95,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 海拔与气压趋势入口。签名固定，导航图直接调用。 */
@@ -144,8 +147,7 @@ fun AltitudeRoute(nav: AppNavigator) {
         state = state,
         trend = trend,
         onBack = nav::back,
-        onDecreaseReference = vm::decreaseReference,
-        onIncreaseReference = vm::increaseReference,
+        onReference = vm::setReference,
         onResetStandard = vm::resetToStandard,
         onCalibrateAltitude = vm::calibrateWithAltitude,
         onCalibrateGnss = {
@@ -175,8 +177,7 @@ fun AltitudeScreen(
     state: State<AltitudeUiState>,
     trend: State<TrendSnapshot>,
     onBack: () -> Unit,
-    onDecreaseReference: () -> Unit,
-    onIncreaseReference: () -> Unit,
+    onReference: (Double) -> Unit,
     onResetStandard: () -> Unit,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
@@ -187,6 +188,7 @@ fun AltitudeScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showCalibration by rememberSaveable { mutableStateOf(false) }
+    var pickingReference by rememberSaveable { mutableStateOf(false) }
     val frame by rememberStructure(state) { state.value.withoutReadings() }
     val hasReading by rememberStructure(state) { state.value.pressureHpa != null }
     val category = Category.POSITION.color
@@ -230,11 +232,15 @@ fun AltitudeScreen(
                 visible = showCalibration,
                 onDismiss = { showCalibration = false },
                 state = frame,
-                onDecrease = onDecreaseReference,
-                onIncrease = onIncreaseReference,
+                onReference = { pickingReference = true },
                 onResetStandard = onResetStandard,
                 onCalibrateAltitude = onCalibrateAltitude,
                 onCalibrateGnss = onCalibrateGnss,
+            )
+            WheelSheet(
+                item = referenceItem(frame.reference.qnhHpa, onReference).takeIf { pickingReference && showCalibration },
+                onDismiss = { pickingReference = false },
+                accentColor = category.container,
             )
         },
     ) {
@@ -409,15 +415,14 @@ private fun windowLabel(window: TrendWindow): Int = when (window) {
 
 /**
  * 校准卡：现在按什么校准过；按已知海拔校准的输入框；用卫星海拔校准（等待时按钮变成「取消等待」）、恢复标准大气；
- * 最下面是参考气压的步进器（每格 0.1 hPa，长按连续）。校准失败的原因在按钮下面展开，成功或重试后收起。
+ * 最下面是海平面气压，点开用滚轮改。校准失败的原因在按钮下面展开，成功或重试后收起。
  */
 @Composable
 private fun CalibrationSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
     state: AltitudeUiState,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
+    onReference: () -> Unit,
     onResetStandard: () -> Unit,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
@@ -426,7 +431,6 @@ private fun CalibrationSheet(
     val typography = ToolboxTheme.typography
     val accent = Category.POSITION.color.container
     val reference = state.reference
-    val qnh = reference.qnhHpa
     val waiting = state.calibration == CalibrationStatus.WaitingForGnss
     ToolSheet(
         visible = visible,
@@ -470,20 +474,32 @@ private fun CalibrationSheet(
                 if (shown != null) Text(calibrationErrorText(shown), style = typography.body, color = colors.onInk)
             }
         }
-        StepperRow(
-            value = BaroMath.formatQnh(qnh),
-            caption = stringResource(R.string.altitude_reference_caption),
-            onDecrement = onDecrease,
-            onIncrement = onIncrease,
-            canDecrement = qnh > BaroMath.QNH_MIN,
-            canIncrement = qnh < BaroMath.QNH_MAX,
-            valueColor = colors.onInk,
-            captionColor = colors.onInkSecondary,
-            decrementContentDescription = stringResource(R.string.altitude_reference_decrease),
-            incrementContentDescription = stringResource(R.string.altitude_reference_increase),
-            onInk = true,
+        SheetButton(
+            text = stringResource(R.string.altitude_reference, BaroMath.formatQnh(reference.qnhHpa)),
+            onClick = onReference,
+            accentColor = accent,
+            primary = false,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** 海平面气压的滚轮：整数一列，一位小数一列。 */
+@Composable
+private fun referenceItem(hpa: Double, onReference: (Double) -> Unit): WheelItem {
+    val text = BaroMath.formatQnh(hpa)
+    val tenths = (hpa * 10).roundToInt()
+    return WheelItem(
+        label = stringResource(R.string.altitude_reference_title),
+        text = text,
+        wheels = listOf(
+            Wheel(R.string.altitude_reference_whole, first = BaroMath.QNH_MIN.toInt(), last = BaroMath.QNH_MAX.toInt(), showName = false),
+            Wheel(R.string.altitude_reference_tenth, last = 9, showName = false, prefix = "."),
+        ),
+        positions = listOf(tenths / 10, tenths % 10),
+        accepts = { (whole, tenth) -> BaroMath.isPlausibleQnh(whole + tenth / 10.0) },
+        onPick = { (whole, tenth) -> onReference(whole + tenth / 10.0) },
+    )
 }
 
 /** 已知海拔的输入框和「校准」。 */
@@ -569,7 +585,7 @@ private fun previewTrend(seconds: Int): TrendSnapshot = TrendSnapshot(
 private fun AltitudePreview(state: AltitudeUiState, seconds: Int = 170, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
         val trend = remember(seconds) { previewTrend(seconds) }
-        AltitudeScreen(rememberUpdatedState(state), rememberUpdatedState(trend), {}, {}, {}, {}, {}, {}, {}, recording = recording)
+        AltitudeScreen(rememberUpdatedState(state), rememberUpdatedState(trend), {}, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 
@@ -598,7 +614,7 @@ private fun AltitudeCalibratedPreview() = AltitudePreview(
 
 @Composable
 private fun CalibrationPreview(state: AltitudeUiState) = ToolboxTheme(reducedMotion = true) {
-    CalibrationSheet(true, {}, state, {}, {}, {}, {}, {})
+    CalibrationSheet(true, {}, state, {}, {}, {}, {})
 }
 
 @Preview(name = "海拔 · 高原", widthDp = 390, heightDp = 844)

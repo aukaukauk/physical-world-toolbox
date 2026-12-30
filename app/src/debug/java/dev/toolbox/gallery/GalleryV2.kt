@@ -55,6 +55,7 @@ import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PillRow
+import dev.toolbox.ui.components.PlainStepper
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -66,10 +67,10 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.SourcePill
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -84,11 +85,11 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
 /*
  * 组件展示页的 v2 部分：v2 设计稿新增和改过的组件。文字直接写在这里，不进 strings.xml
@@ -272,31 +273,19 @@ internal fun V2Sections() {
         val stops = listOf(1.4f, 2f, 2.8f, 4f, 5.6f, 8f, 11f, 16f)
         ControlCard(title = "ISO") { OptionGroup(listOf("100", "200", "400", "800"), iso, { iso = it }) }
         ControlCard(title = "光源") { OptionGroup(listOf("闪光灯", "屏幕"), src, { src = it }) }
-        ControlCard {
-            StepperRow(
-                "%.1f".format(stops[fIndex]), "光圈 f 值（长按连续）",
-                onDecrement = { fIndex = (fIndex - 1).coerceAtLeast(0) },
-                onIncrement = { fIndex = (fIndex + 1).coerceAtMost(stops.lastIndex) },
-                canDecrement = fIndex > 0, canIncrement = fIndex < stops.lastIndex,
-            )
-        }
+        PlainStepper(
+            "%.1f".format(stops[fIndex]),
+            onDecrement = { fIndex = (fIndex - 1).coerceAtLeast(0) },
+            onIncrement = { fIndex = (fIndex + 1).coerceAtMost(stops.lastIndex) },
+            canDecrement = fIndex > 0, canIncrement = fIndex < stops.lastIndex,
+        )
         InstrumentPanel(cats.light.container) {
             StatusChip(if (src == 0) "闪光灯" else "屏幕")
-            StepperRow(
-                "%.1f".format(hz), "Hz · %d 次/分".format((hz * 60).toInt()),
-                onDecrement = { hz = (hz - 0.5f).coerceAtLeast(0.5f) },
-                onIncrement = { hz = (hz + 0.5f).coerceAtMost(60f) },
-                canDecrement = hz > 0.5f, canIncrement = hz < 60f,
-                valueStyle = type.readingStepperLarge, captionColor = cats.light.onContainerSecondary,
-            )
+            HeroReading("%.1f".format(hz), "Hz", style = type.readingPanel)
         }
         ControlCard {
-            StepperRow(
-                "$brightness%", "亮度",
-                onDecrement = { brightness = (brightness - 10).coerceAtLeast(10) },
-                onIncrement = { brightness = (brightness + 10).coerceAtMost(100) },
-                canDecrement = brightness > 10, canIncrement = brightness < 100,
-            )
+            SliderRow("频率", hz.toInt(), 1..60, "%.0f".format(hz), "Hz", { hz = it.toFloat() })
+            SliderRow("亮度", brightness, 10..100, "$brightness", "%", { brightness = it })
         }
         ReadingCardRow {
             ReadingCard("RGB", "94 141 181", size = ReadingCardSize.Compact)
@@ -399,14 +388,12 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
             Text("EV %.1f · 照度 %.0f lx".format(log2(lx * isos[iso] / 100 / 2.5), lx), style = type.bodyStrong, color = light.onContainerSecondary)
         }
         ControlCard(title = "ISO") { OptionGroup(isos.map { it.toString() }, iso, { iso = it }) }
-        ControlCard {
-            StepperRow(
-                "%.1f".format(f), "光圈 f 值",
-                onDecrement = { fIndex = (fIndex - 1).coerceAtLeast(0) },
-                onIncrement = { fIndex = (fIndex + 1).coerceAtMost(stops.lastIndex) },
-                canDecrement = fIndex > 0, canIncrement = fIndex < stops.lastIndex,
-            )
-        }
+        PlainStepper(
+            "%.1f".format(f),
+            onDecrement = { fIndex = (fIndex - 1).coerceAtLeast(0) },
+            onIncrement = { fIndex = (fIndex + 1).coerceAtMost(stops.lastIndex) },
+            canDecrement = fIndex > 0, canIncrement = fIndex < stops.lastIndex,
+        )
         NoteBar("按反射式测光常数 K = 12.5 换算，适合均匀的中灰场景。", label = stringResource(R.string.ui_note_reference))
     }
 }

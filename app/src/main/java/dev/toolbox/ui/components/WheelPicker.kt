@@ -61,18 +61,19 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * 一列滚轮，从 0 到 [last]。
+ * 一列滚轮，从 [first] 到 [last]。
  *
  * @param name 单位（「时」「分」），或者这一位叫什么（「百位」）。读屏也念它。
  * @param showName 数字后面写不写 [name]。
+ * @param prefix 写在每个数前面的字：小数那一列写「.」。
  */
-class Wheel(@StringRes val name: Int, val last: Int, val showName: Boolean = true)
+class Wheel(@StringRes val name: Int, val last: Int, val showName: Boolean = true, val first: Int = 0, val prefix: String = "")
 
 /**
  * 用滚轮选一个准确的数：时长、张数。卡片用 [PickerCards]（传 [card]），点开是 [WheelSheet]。
  *
  * @param text 卡片上写的现在的值。
- * @param positions 点开时各列停在哪。
+ * @param positions 点开时各列停在哪个数。
  * @param accepts 这个数能不能用；不能用时「确定」点不了。
  * @param unlimited 「不限」那个按钮上的字；没有这一项时为 null。
  */
@@ -170,8 +171,8 @@ fun WheelSheet(item: WheelItem?, onDismiss: () -> Unit, accentColor: Color) {
     ) {
         key(shown.label) {
             val row = with(LocalDensity.current) { RowHeight.toPx() }
-            val states = shown.positions.map { rememberLazyListState(it) }
-            val picked by remember(states, row) { derivedStateOf { states.map { it.nearest(row) } } }
+            val states = shown.positions.zip(shown.wheels) { at, wheel -> rememberLazyListState(at - wheel.first) }
+            val picked by remember(states, row) { derivedStateOf { states.zip(shown.wheels) { state, wheel -> state.nearest(row) + wheel.first } } }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
@@ -221,7 +222,7 @@ private fun WheelColumn(wheel: Wheel, state: LazyListState, row: Float, modifier
     val haptics = LocalToolboxHaptics.current
     val scope = rememberCoroutineScope()
     val name = stringResource(wheel.name)
-    val value by remember(state, row) { derivedStateOf { state.nearest(row) } }
+    val value by remember(state, row, wheel) { derivedStateOf { state.nearest(row) + wheel.first } }
     LaunchedEffect(state, row) {
         snapshotFlow { state.nearest(row) }.drop(1).collect { haptics.perform(HapticKind.STEP, "Wheel") }
     }
@@ -229,9 +230,9 @@ private fun WheelColumn(wheel: Wheel, state: LazyListState, row: Float, modifier
         modifier.clearAndSetSemantics {
             contentDescription = name
             stateDescription = value.toString()
-            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..wheel.last.toFloat(), steps = wheel.last - 1)
+            progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), wheel.first.toFloat()..wheel.last.toFloat(), steps = wheel.last - wheel.first - 1)
             setProgress { target ->
-                scope.launch { state.scrollToItem(target.roundToInt().coerceIn(0, wheel.last)) }
+                scope.launch { state.scrollToItem(target.roundToInt().coerceIn(wheel.first, wheel.last) - wheel.first) }
                 true
             }
         },
@@ -250,11 +251,11 @@ private fun WheelColumn(wheel: Wheel, state: LazyListState, row: Float, modifier
                 .pointerInput(state, row) {
                     detectTapGestures { at ->
                         val target = state.nearest(row) + (at.y / row).toInt() - REACH
-                        if (target in 0..wheel.last) scope.launch { state.animateScrollToItem(target) }
+                        if (target in 0..wheel.last - wheel.first) scope.launch { state.animateScrollToItem(target) }
                     }
                 },
         ) {
-            items(wheel.last + 1) { index ->
+            items(wheel.last - wheel.first + 1) { index ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -271,8 +272,11 @@ private fun WheelColumn(wheel: Wheel, state: LazyListState, row: Float, modifier
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.width(NumberWidth), contentAlignment = if (wheel.showName) Alignment.CenterEnd else Alignment.Center) {
-                        Text(index.toString(), style = typography.readingStat, color = colors.onInk, maxLines = 1, softWrap = false)
+                    Box(
+                        if (wheel.showName) Modifier.width(NumberWidth) else Modifier.fillMaxWidth(),
+                        contentAlignment = if (wheel.showName) Alignment.CenterEnd else Alignment.Center,
+                    ) {
+                        Text(wheel.prefix + (index + wheel.first), style = typography.readingStat, color = colors.onInk, maxLines = 1, softWrap = false)
                     }
                     if (wheel.showName) Box(Modifier.width(NameWidth))
                 }
@@ -331,3 +335,13 @@ private fun WheelCountPreview() = WheelPreview { countItem("张数", 75, 30, {},
 @Preview(name = "滚轮 · 不能用的 0", widthDp = 360, heightDp = 640, fontScale = 1.3f)
 @Composable
 private fun WheelZeroPreview() = WheelPreview { durationItem("间隔", 0, 5, hours = false, onSeconds = {}) }
+
+@Preview(name = "滚轮 · 带小数", widthDp = 390, heightDp = 640)
+@Composable
+private fun WheelDecimalPreview() = WheelPreview {
+    val wheels = listOf(
+        Wheel(R.string.ui_wheel_hundreds, first = 900, last = 1100, showName = false),
+        Wheel(R.string.ui_wheel_tens, last = 9, showName = false, prefix = "."),
+    )
+    WheelItem("海平面气压", "1013.3", wheels, listOf(1013, 3), { true }, {})
+}

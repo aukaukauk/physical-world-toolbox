@@ -171,13 +171,13 @@ class SimViewModel(
         options.put(OptionKey.SIM_KIND, kind)
     }
 
-    fun stepHeart(delta: Int) = change { it.copy(heartRate = (it.heartRate + delta).coerceIn(HEART_RANGE)) }
+    fun setHeart(value: Int) = change { it.copy(heartRate = value.coerceIn(HEART_RANGE)) }
 
-    fun stepBattery(delta: Int) = change { it.copy(battery = (it.battery + delta).coerceIn(PERCENT_RANGE)) }
+    fun setBattery(value: Int) = change { it.copy(battery = value.coerceIn(PERCENT_RANGE)) }
 
-    fun stepTemperature(delta: Int) = change { it.copy(temperature = (it.temperature + delta).coerceIn(TEMPERATURE_RANGE)) }
+    fun setTemperature(value: Int) = change { it.copy(temperature = value.coerceIn(TEMPERATURE_RANGE)) }
 
-    fun stepHumidity(delta: Int) = change { it.copy(humidity = (it.humidity + delta).coerceIn(PERCENT_RANGE)) }
+    fun setHumidity(value: Int) = change { it.copy(humidity = value.coerceIn(PERCENT_RANGE)) }
 
     fun setWithName(value: Boolean) {
         change { it.copy(withName = value) }

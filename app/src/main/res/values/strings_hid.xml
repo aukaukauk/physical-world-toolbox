@@ -81,12 +81,14 @@
     <string name="hid_fullscreen">全屏</string>
     <string name="hid_exit_fullscreen">退出全屏</string>
     <string name="hid_fullscreen_hint">点击上方空白处退出</string>
+    <string name="hid_system_label">系统</string>
     <string-array name="hid_systems">
         <item>Windows</item>
         <item>Mac</item>
     </string-array>
     <string name="hid_left_button">左键</string>
     <string name="hid_right_button">右键</string>
+    <string name="hid_speed_label">指针速度</string>
     <string-array name="hid_speeds">
         <item>慢</item>
         <item>中</item>

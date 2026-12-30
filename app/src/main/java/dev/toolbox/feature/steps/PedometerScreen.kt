@@ -48,7 +48,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberGlidingBars
@@ -77,7 +77,7 @@ fun PedometerRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggleWalk = vm::toggleWalk,
         onReset = vm::reset,
-        onStride = vm::changeStride,
+        onStride = vm::setStride,
         onRetry = vm::retry,
     )
 }
@@ -86,7 +86,7 @@ fun PedometerRoute(nav: AppNavigator) {
  * 计步页面（无状态）。
  *
  * @param state 用时和步频每秒都在变，由写它们的两张卡自己读；别的走了一步才变。
- * @param onStride 步长加减（厘米）。
+ * @param onStride 改步长（厘米）。
  */
 @Composable
 fun PedometerScreen(
@@ -193,14 +193,13 @@ fun PedometerScreen(
             )
         }
         ControlCard {
-            StepperRow(
-                value = StepTracker.formatStride(calm.strideCm),
-                caption = stringResource(R.string.steps_stride_caption),
-                onDecrement = { onStride(-1) },
-                onIncrement = { onStride(1) },
-                canDecrement = calm.canDecreaseStride,
-                canIncrement = calm.canIncreaseStride,
-                valueStyle = typography.readingCard,
+            SliderRow(
+                label = stringResource(R.string.steps_stride),
+                value = calm.strideCm,
+                range = StepTracker.MIN_STRIDE_CM..StepTracker.MAX_STRIDE_CM,
+                text = StepTracker.formatStride(calm.strideCm),
+                unit = stringResource(R.string.steps_stride_unit),
+                onValue = onStride,
             )
         }
     }

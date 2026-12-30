@@ -251,7 +251,6 @@ private fun GalleryScreen(
             NumericSample("readingPanel 96", type.readingPanel, "5200")
             NumericSample("readingPanelCompact 80", type.readingPanelCompact, "100.2")
             NumericSample("readingDial 76", type.readingDial, "247°")
-            NumericSample("readingStepperLarge 72", type.readingStepperLarge, "12.0")
             NumericSample("readingLarge 64", type.readingLarge, "47.3")
             NumericSample("readingHex 56", type.readingHex, "#5E8DB5")
             NumericSample("readingStepper 44", type.readingStepper, "5.6")

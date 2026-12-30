@@ -93,11 +93,13 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolField
@@ -294,6 +296,15 @@ fun HidScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
+    val mouse = listOf(
+        PickerItem(
+            stringResource(R.string.hid_system_label), stringArrayResource(R.array.hid_systems).toList(), state.touchpad.system.ordinal,
+        ) { actions.onSystem(HostSystem.entries[it]) },
+        PickerItem(
+            stringResource(R.string.hid_speed_label), stringArrayResource(R.array.hid_speeds).toList(), state.touchpad.speed.ordinal,
+        ) { actions.onSpeed(PointerSpeed.entries[it]) },
+    )
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     val place = if (scripts.editing != null) HidPlace.EDITOR else if (state.page != null) HidPlace.PAGE else HidPlace.HOME
     val category = Category.WIRELESS.color
     val motion = ToolboxTheme.motion
@@ -340,6 +351,7 @@ fun HidScreen(
                 onDiscoverable = actions.onRequestDiscoverable,
                 onDismiss = actions.onStop,
             )
+            PickerSheet(picking?.let(mouse::get), onDismiss = { picking = null }, accentColor = category.container)
             var askingDelete by remember { mutableStateOf(false) }
             ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onAskDelete = { askingDelete = true }, onDismiss = { sheet = null })
             DeleteConfirm(
@@ -372,7 +384,7 @@ fun HidScreen(
                         TopPanel(state, scripts, panel, permission, actions) {
                             PageStage(page, it, actions, scripts, scriptActions, typingSent, scriptLine)
                         }
-                        if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, actions, scriptActions)
+                        if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, mouse, onPick = { picking = it }, actions, scriptActions)
                     }
                     HidPlace.HOME -> {
                         TopPanel(state, scripts, panel, permission, actions) { HomeStage(it) }
@@ -713,7 +725,15 @@ private fun DrawScope.playPause(color: Color) {
 
 /** 遥控器上放不下的按键和设置；脚本页是全部脚本。 */
 @Composable
-private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState, actions: HidActions, scriptActions: ScriptActions) {
+private fun PageExtras(
+    page: HidTab,
+    state: HidUiState,
+    scripts: ScriptsUiState,
+    mouse: List<PickerItem>,
+    onPick: (Int) -> Unit,
+    actions: HidActions,
+    scriptActions: ScriptActions,
+) {
     val connected = state.link.connected
     when (page) {
         HidTab.PRESENTER, HidTab.TYPING -> Unit
@@ -722,18 +742,7 @@ private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState,
             // 对方开着相机时，音量加就是快门
             WideKey(R.string.hid_shutter, connected) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
         }
-        HidTab.MOUSE -> {
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_systems).toList(),
-                selectedIndex = state.touchpad.system.ordinal,
-                onSelect = { actions.onSystem(HostSystem.entries[it]) },
-            )
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_speeds).toList(),
-                selectedIndex = state.touchpad.speed.ordinal,
-                onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
-            )
-        }
+        HidTab.MOUSE -> PickerCards(mouse, onOpen = onPick)
         HidTab.SCRIPT -> ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect, onEdit = scriptActions.onEdit)
     }
 }

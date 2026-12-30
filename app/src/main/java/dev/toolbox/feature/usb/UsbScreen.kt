@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -77,7 +76,6 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -111,10 +109,12 @@ import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SignalList
@@ -187,6 +187,8 @@ fun UsbScreen(
     val pageTerminal = rememberUncovered(terminal, cover)
     // 页面里和全屏的发送框是同一份内容，进出全屏时打了一半的字还在
     val sendField = rememberTextFieldState()
+    val serial = serialSettings(state.settings, onCoding, onMode, onEnding)
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     ToolScaffold(
         title = stringResource(if (deeper) R.string.usb_details else R.string.tool_usb),
         onBack = { if (deeper) details = false else onBack() },
@@ -207,6 +209,7 @@ fun UsbScreen(
                 onClear = onClear,
                 onExit = { fullTerminal = false },
             )
+            PickerSheet(picking?.takeIf { terminalShown }?.let(serial::get), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -249,9 +252,8 @@ fun UsbScreen(
                                             terminal = pageTerminal,
                                             field = sendField,
                                             onSend = onSend,
-                                            onCoding = onCoding,
-                                            onMode = onMode,
-                                            onEnding = onEnding,
+                                            serial = serial,
+                                            onPick = { picking = it },
                                             onClear = onClear,
                                             onExpand = { fullTerminal = true },
                                         )
@@ -699,9 +701,8 @@ private fun TerminalSection(
     terminal: State<TerminalUi>,
     field: TextFieldState,
     onSend: (String) -> Unit,
-    onCoding: (LineCoding) -> Unit,
-    onMode: (TerminalMode) -> Unit,
-    onEnding: (LineEnding) -> Unit,
+    serial: List<PickerItem?>,
+    onPick: (Int) -> Unit,
     onClear: () -> Unit,
     onExpand: () -> Unit,
 ) {
@@ -728,7 +729,9 @@ private fun TerminalSection(
         TerminalBar(terminal, onClear, TerminalIcons.Expand, stringResource(R.string.usb_term_expand), onExpand)
         TerminalInputArea(state, field, onSend)
     }
-    SerialSettingsCard(settings, onCoding, onMode, onEnding)
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+        serial.chunked(2).forEachIndexed { row, pair -> PickerCards(pair, onOpen = { onPick(row * 2 + it) }) }
+    }
 }
 
 /** 终端画面下面一行：清屏在最左，进出全屏在最右，中间是收发了多少。两个按钮分在两头，不会点错。 */
@@ -1106,77 +1109,41 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** 串口设置：波特率、帧格式、怎么显示、行尾。按十六进制收发时不加行尾，那一格空着。 */
 @Composable
-private fun SerialSettingsCard(
+private fun serialSettings(
     settings: SerialSettings,
     onCoding: (LineCoding) -> Unit,
     onMode: (TerminalMode) -> Unit,
     onEnding: (LineEnding) -> Unit,
-) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+): List<PickerItem?> {
     val coding = settings.coding
-    ControlCard(title = stringResource(R.string.usb_term_settings)) {
-        Text(stringResource(R.string.usb_term_baud), style = typography.label, color = colors.inkSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LineCoding.BAUD_RATES.forEach { baud ->
-                ChoiceChip(baud.toString(), selected = baud == coding.baudRate, onClick = { onCoding(coding.copy(baudRate = baud)) })
-            }
-        }
-        Text(stringResource(R.string.usb_term_frame), style = typography.label, color = colors.inkSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LineCoding.FRAMES.forEach { frame ->
-                ChoiceChip(
-                    frame.frameLabel,
-                    selected = frame.frameLabel == coding.frameLabel,
-                    onClick = { onCoding(frame.copy(baudRate = coding.baudRate)) },
-                )
-            }
-        }
-        Text(stringResource(R.string.usb_term_mode), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
-            labels = listOf(stringResource(R.string.usb_term_mode_text), stringResource(R.string.usb_term_mode_hex)),
-            selectedIndex = settings.mode.ordinal,
-            onSelect = { onMode(TerminalMode.entries[it]) },
-        )
-        if (settings.mode == TerminalMode.TEXT) {
-            Text(stringResource(R.string.usb_term_ending), style = typography.label, color = colors.inkSecondary)
-            ScrollingOptionGroup(
-                labels = listOf(
-                    stringResource(R.string.usb_term_ending_none),
-                    stringResource(R.string.usb_term_ending_cr),
-                    stringResource(R.string.usb_term_ending_lf),
-                    stringResource(R.string.usb_term_ending_crlf),
-                ),
-                selectedIndex = settings.ending.ordinal,
-                onSelect = { onEnding(LineEnding.entries[it]) },
-            )
-        }
-    }
+    return listOf(
+        PickerItem(stringResource(R.string.usb_term_baud), LineCoding.BAUD_RATES.map { it.toString() }, LineCoding.BAUD_RATES.indexOf(coding.baudRate).coerceAtLeast(0)) {
+            onCoding(coding.copy(baudRate = LineCoding.BAUD_RATES[it]))
+        },
+        PickerItem(
+            stringResource(R.string.usb_term_frame),
+            LineCoding.FRAMES.map { it.frameLabel },
+            LineCoding.FRAMES.indexOfFirst { it.frameLabel == coding.frameLabel }.coerceAtLeast(0),
+        ) { onCoding(LineCoding.FRAMES[it].copy(baudRate = coding.baudRate)) },
+        PickerItem(
+            stringResource(R.string.usb_term_mode),
+            listOf(stringResource(R.string.usb_term_mode_text), stringResource(R.string.usb_term_mode_hex)),
+            settings.mode.ordinal,
+        ) { onMode(TerminalMode.entries[it]) },
+        if (settings.mode == TerminalMode.HEX) {
+            null
+        } else {
+            PickerItem(
+                stringResource(R.string.usb_term_ending),
+                listOf(R.string.usb_term_ending_none, R.string.usb_term_ending_cr, R.string.usb_term_ending_lf, R.string.usb_term_ending_crlf).map { stringResource(it) },
+                settings.ending.ordinal,
+            ) { onEnding(LineEnding.entries[it]) }
+        },
+    )
 }
 
-/** 单选小胶囊（波特率、帧格式）：选中深底白字，没选中浅灰底。可点区域 48 高。 */
-@Composable
-private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(role = Role.RadioButton, onClick = onClick)
-            .semantics { this.selected = selected },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = ToolboxTheme.typography.pillButton,
-            color = if (selected) colors.onInk else colors.ink,
-            modifier = Modifier
-                .background(if (selected) colors.inkFill else colors.track, ToolboxTheme.shapes.pill)
-                .heightIn(min = 38.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        )
-    }
-}
 
 // ── UVC 摄像头 ──
 

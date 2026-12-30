@@ -163,7 +163,7 @@ class SimViewModelTest {
         val vm = running()
         host.waits = true
         vm.setKind(SimKind.BATTERY)
-        vm.stepBattery(-2)
+        vm.setBattery(78)
         assertEquals("50", host.values[HostKey(0, 0)])
         host.state.value = HostState.Open()
         assertEquals("4E", host.values[HostKey(0, 0)])
@@ -179,7 +179,7 @@ class SimViewModelTest {
     fun `heart rate goes out every second, battery only when it changes`() {
         val vm = running()
         vm.tick()
-        vm.stepHeart(1)
+        vm.setHeart(73)
         assertEquals(listOf("00 48", "00 49"), host.sent.map { it.second })
         assertEquals(1, host.opened.size)
         vm.setKind(SimKind.BATTERY)
@@ -188,7 +188,7 @@ class SimViewModelTest {
         host.sent.clear()
         vm.tick()
         assertTrue(host.sent.isEmpty())
-        vm.stepBattery(-1)
+        vm.setBattery(79)
         assertEquals(listOf("4F"), host.sent.map { it.second })
     }
 

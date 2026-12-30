@@ -90,23 +90,10 @@ class BaroMathTest {
         }
     }
 
-    // ── 参考气压步进器 ──
+    // ── 参考气压 ──
 
     @Test
-    fun `stepper snaps to the 0_1 hPa grid`() {
-        assertEquals(1013.3, BaroMath.stepUp(1013.25), 1e-9)
-        assertEquals(1013.2, BaroMath.stepDown(1013.25), 1e-9)
-        assertEquals(1013.4, BaroMath.stepUp(1013.3), 1e-9)
-        assertEquals(1013.2, BaroMath.stepDown(1013.3), 1e-9)
-        // 校准算出来的值也先对齐
-        assertEquals(1012.0, BaroMath.stepUp(1011.94), 1e-9)
-        assertEquals(1011.9, BaroMath.stepDown(1011.94), 1e-9)
-    }
-
-    @Test
-    fun `stepper stays within range`() {
-        assertEquals(BaroMath.QNH_MAX, BaroMath.stepUp(BaroMath.QNH_MAX), 0.0)
-        assertEquals(BaroMath.QNH_MIN, BaroMath.stepDown(BaroMath.QNH_MIN), 0.0)
+    fun `reference pressure stays within range`() {
         assertTrue(BaroMath.isPlausibleQnh(1013.25))
         assertFalse(BaroMath.isPlausibleQnh(899.9))
         assertFalse(BaroMath.isPlausibleQnh(1100.1))

@@ -42,7 +42,7 @@ import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalList
-import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.SwitchRow
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -135,11 +135,25 @@ internal fun SimContent(state: SimUiState, actions: SimActions, onAdd: () -> Uni
     )
     if (!custom) ControlCard {
         when (config.kind) {
-            SimKind.HEART -> Stepper(stringResource(R.string.blesim_value), config.heartRate, HEART_RANGE, 1, actions.onHeart)
-            SimKind.BATTERY -> Stepper(stringResource(R.string.blesim_value), config.battery, PERCENT_RANGE, 1, actions.onBattery)
+            SimKind.HEART -> SliderRow(
+                stringResource(R.string.blesim_heart), config.heartRate, HEART_RANGE,
+                config.heartRate.toString(), stringResource(R.string.blesim_unit_heart), actions.onHeart,
+            )
+            SimKind.BATTERY -> SliderRow(
+                stringResource(R.string.blesim_battery), config.battery, PERCENT_RANGE,
+                config.battery.toString(), stringResource(R.string.blesim_unit_percent), actions.onBattery,
+            )
             SimKind.CLIMATE -> {
-                Stepper(stringResource(R.string.blesim_temperature), config.temperature, TEMPERATURE_RANGE, TEMPERATURE_STEP, actions.onTemperature)
-                Stepper(stringResource(R.string.blesim_humidity, config.humidity), config.humidity, PERCENT_RANGE, 1, actions.onHumidity)
+                SliderRow(
+                    stringResource(R.string.blesim_temperature), config.temperature / TEMPERATURE_STEP,
+                    TEMPERATURE_RANGE.first / TEMPERATURE_STEP..TEMPERATURE_RANGE.last / TEMPERATURE_STEP,
+                    temperatureText(config.temperature), stringResource(R.string.blesim_unit_celsius),
+                    { actions.onTemperature(it * TEMPERATURE_STEP) },
+                )
+                SliderRow(
+                    stringResource(R.string.blesim_humidity), config.humidity, PERCENT_RANGE,
+                    config.humidity.toString(), stringResource(R.string.blesim_unit_percent), actions.onHumidity,
+                )
             }
             SimKind.CUSTOM -> Unit
         }
@@ -160,20 +174,6 @@ internal fun SimContent(state: SimUiState, actions: SimActions, onAdd: () -> Uni
         if (custom) FactLine(stringResource(R.string.blesim_writes), stringResource(R.string.blesim_times, state.stats.writes))
     }
 }
-
-/** 温度一格 0.5 °C。 */
-private const val TEMPERATURE_STEP = 5
-
-@Composable
-private fun Stepper(label: String, value: Int, range: IntRange, step: Int, onStep: (Int) -> Unit) = StepperRow(
-    value = label,
-    caption = null,
-    onDecrement = { onStep(-step) },
-    onIncrement = { onStep(step) },
-    canDecrement = value > range.first,
-    canIncrement = value < range.last,
-    valueStyle = ToolboxTheme.typography.cardTitle,
-)
 
 @Composable
 private fun CustomList(state: SimUiState, actions: SimActions, onAdd: () -> Unit) {

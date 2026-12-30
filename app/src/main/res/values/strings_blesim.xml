@@ -9,9 +9,8 @@
     <string name="blesim_unit_heart">次/分</string>
     <string name="blesim_unit_percent">%</string>
     <string name="blesim_unit_celsius">°C</string>
-    <string name="blesim_value">数值</string>
     <string name="blesim_temperature">温度</string>
-    <string name="blesim_humidity">湿度 %1$d%%</string>
+    <string name="blesim_humidity">湿度</string>
     <string name="blesim_start">开始模拟</string>
     <string name="blesim_stop">停止模拟</string>
     <string name="blesim_edit">编辑</string>
