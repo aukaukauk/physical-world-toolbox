@@ -13,7 +13,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** [ScopeMath]：上升沿、触发后的波形、峰峰值、RMS、频率、量程，全部用合成信号。 */
+/** [ScopeMath]：上升沿、触发后的波形、峰峰值、RMS、量程，全部用合成信号。 */
 class ScopeMathTest {
 
     private val rate = 48_000
@@ -51,31 +51,6 @@ class ScopeMathTest {
         val c = crossings(x, hysteresis = 0.2 * 0.5)
         // 0.2 秒 100 个周期；第一个周期等回差准备好
         assertTrue("上升沿 ${c.size} 个", c.size in 99..100)
-    }
-
-    @Test
-    fun `frequency from crossings is accurate for sine, square and sawtooth`() {
-        assertEquals(441.3, freqOf(sine(441.3))!!, 441.3 * 1e-4)
-        assertEquals(50.0, freqOf(sine(50.0))!!, 50.0 * 1e-4)
-        assertEquals(12_000.0, freqOf(sine(12_000.0))!!, 12_000.0 * 1e-3)
-        val square = FloatArray(bufferSize) { if (sin(2 * PI * 300.0 * it / rate) >= 0) 0.4f else -0.4f }
-        assertEquals(300.0, freqOf(square)!!, 300.0 * 2e-3)
-        val saw = FloatArray(bufferSize) { (((it * 700.0 / rate) % 1.0) - 0.5).toFloat() }
-        // 锯齿波每个周期只有一次从下往上越过平均值（陡降那一下是下降沿）
-        assertEquals(700.0, freqOf(saw)!!, 700.0 * 2e-3)
-    }
-
-    private fun freqOf(x: FloatArray): Double? = ScopeMath.analyze(x, x.size, rate, Timebase.MS_5)?.frequencyHz
-
-    @Test
-    fun `too few or irregular crossings give no frequency`() {
-        // 10 Hz：0.2 秒里只有两个周期
-        assertNull(freqOf(sine(10.0)))
-        val random = Random(11)
-        val noise = FloatArray(bufferSize) { random.nextFloat() - 0.5f }
-        assertNull(freqOf(noise))
-        assertNull(ScopeMath.frequencyFromCrossings(doubleArrayOf(0.0, 100.0), 2, rate))
-        assertNull(ScopeMath.frequencyFromCrossings(doubleArrayOf(0.0, 100.0, 160.0, 260.0), 4, rate))
     }
 
     @Test
@@ -137,7 +112,6 @@ class ScopeMathTest {
         val s = ScopeMath.analyze(FloatArray(bufferSize), bufferSize, rate, Timebase.MS_5)!!
         assertFalse(s.triggered)
         assertEquals(0f, s.peakToPeak, 0f)
-        assertNull(s.frequencyHz)
         assertEquals(0f, s.trace.peakAbs(), 0f)
     }
 
@@ -249,10 +223,6 @@ class ScopeMathTest {
         assertEquals("0.0007", ScopeMath.formatPeakToPeak(0.00071f))
         assertEquals("−12.3", ScopeMath.formatDb(-12.34f))
         assertEquals("0.0", ScopeMath.formatDb(0f))
-        assertEquals("55.3" to false, ScopeMath.formatFrequency(55.31))
-        assertEquals("441" to false, ScopeMath.formatFrequency(441.3))
-        assertEquals("1.23" to true, ScopeMath.formatFrequency(1234.0))
-        assertEquals("12.3" to true, ScopeMath.formatFrequency(12_345.0))
         assertEquals(-120f, ScopeMath.meanSquareToDbfs(0.0), 0f)
         assertEquals(0f, ScopeMath.meanSquareToDbfs(1.0), 1e-6f)
     }
