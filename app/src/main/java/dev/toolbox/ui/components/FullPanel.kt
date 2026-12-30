@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -32,18 +36,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -68,9 +73,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import dev.toolbox.R
 import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.FrameShare
@@ -78,6 +85,7 @@ import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.PageTransitionCount
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.SmoothRoundRectPath
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.clipRounded
 import dev.toolbox.ui.theme.frameCorner
@@ -183,6 +191,15 @@ class FullPanel internal constructor(private val isOpen: () -> Boolean, private 
     /** 此刻的框，坐标是 [layer] 的，[full] 是铺满时多大。在绘制阶段读。 */
     fun frame(layer: LayoutCoordinates?, full: Size): Rect =
         (progress?.value ?: FrameShare.Closed).between(from(layer, full), Rect(Offset.Zero, full))
+
+    /** 屏幕自己的圆角（px），直角或不知道时为 0。 */
+    internal var screenCorner = 0f
+
+    /** 此刻那个框的圆角（px），[frame] 是此刻的框多大。在绘制阶段读。 */
+    fun radius(density: Density, layer: LayoutCoordinates?, frame: Size, full: Size): Float {
+        val panel = source?.radius(from(layer, full).size) ?: 0f
+        return PanelGrow.radius(panel, screenCorner, grown, frame, full, with(density) { CornerRamp.toPx() })
+    }
 
     fun open() = setOpen(true)
 
@@ -373,7 +390,7 @@ fun FullPanelLayer(
         onDispose { if (backdrop?.depth === depth) backdrop.depth = null }
     }
     val view = LocalView.current
-    val corner = remember(view, open) { view.screenCorner() }
+    val corner = remember(view, open) { view.screenCorner() }.also { panel.screenCorner = it }
     // 和这次组合一起生效：页面上那块停手、这一层接过去，要在同一帧
     SideEffect { panel.target = open }
     val focus = LocalFocusManager.current
@@ -438,7 +455,7 @@ fun FullPanelLayer(
                 val frame = panel.frame(place[0], size)
                 val p = progress.grown
                 val color = lerp(source?.color ?: container, container, p)
-                val radius = PanelGrow.radius(source?.radius(from.size) ?: 0f, corner, p, frame.size, size, CornerRamp.toPx())
+                val radius = panel.radius(this, place[0], frame.size, size)
                 val smoothing = (source?.smoothing ?: 0f) * if (corner > 0f) 1f - p else 1f
                 drawRect(PageMotion.Veil, alpha = depth.value.coerceIn(0f, 1f))
                 translate(frame.left, frame.top) {
@@ -517,6 +534,44 @@ fun FullContent(modifier: Modifier = Modifier, content: @Composable ColumnScope.
         .sideways(),
     content = content,
 )
+
+/**
+ * 不能横过来的全屏：图形画的是手机真的往哪边歪、往哪边加速，方向要对得上。图形是屏幕正中的一个正方形，数字居中写在它和下沿之间。
+ * 水平仪、G 值表、姿态仪同一个位置。
+ */
+@Composable
+fun FullDial(modifier: Modifier = Modifier, below: @Composable BoxScope.() -> Unit, dial: @Composable BoxScope.() -> Unit) = Column(modifier.fillMaxSize()) {
+    Spacer(Modifier.weight(1f))
+    Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center, content = dial)
+    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center, content = below)
+}
+
+/**
+ * 正方形仪表区的内容原样走到屏幕正中，跟着框放大，也不横过来；和 [FullPanelLayer] 的 `carried` 一起用。
+ * [content] 和页面上的仪表区一样大，放大只在绘制时做。
+ */
+@Composable
+fun FullStage(panel: FullPanel, content: @Composable BoxScope.() -> Unit) {
+    var layer by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(Modifier.fillMaxSize().onPlaced { layer = it }, contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .padding(horizontal = ToolboxDimens.ScreenPadding)
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    val screen = layer?.size?.toSize() ?: return@graphicsLayer
+                    val frame = panel.frame(layer, screen)
+                    scaleX = frame.minDimension / size.width
+                    scaleY = scaleX
+                    translationX = frame.center.x - screen.width / 2f
+                    translationY = frame.center.y - screen.height / 2f
+                },
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
 
 /** 全屏里的大数字，高 [size]。按屏幕的尺寸定，不跟系统字号放大，否则竖直方向放不下。 */
 @Composable

@@ -1,34 +1,63 @@
 package dev.toolbox.feature.attitude
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FullDial
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -37,13 +66,19 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberArrival
+import dev.toolbox.ui.components.rememberFullPanel
+import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.SmoothCornerCovers
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.clipRounded
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 import kotlin.math.abs
@@ -81,14 +116,24 @@ fun AttitudeScreen(
     onToggleHold: () -> Unit,
     onRawData: () -> Unit,
     modifier: Modifier = Modifier,
+    fullscreen: Boolean = false,
 ) {
     val category = Category.MOTION.color
-    val colors = ToolboxTheme.colors
+    val full = rememberFullPanel(initial = fullscreen)
     val missing = stringResource(R.string.value_missing)
     val held by rememberStructure(state) { state.value.held }
     val available by rememberStructure(state) { state.value.available }
     val present by rememberStructure(state) { state.value.attitude != null }
     val canHold = held || present
+    // 接近竖直时横滚没有意义，写「—」
+    val pitch = { state.value.attitude?.let { AttitudeMath.formatAngle(it.pitch) } ?: missing }
+    val roll = { state.value.run { attitude?.takeUnless { nearVertical } }?.let { AttitudeMath.formatAngle(it.roll) } ?: missing }
+    val resources = LocalResources.current
+    // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」
+    val description = {
+        val what = resources.getString(R.string.attitude_horizon_description)
+        if (state.value.attitude == null) what else what + " " + resources.getString(R.string.attitude_horizon_reading, pitch(), roll())
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_attitude),
         onBack = onBack,
@@ -104,25 +149,22 @@ fun AttitudeScreen(
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
+        overlay = {
+            FullPanelLayer(full, category.container, available = present, keepScreenOn = !held, carried = true) {
+                HorizonFull(full, horizon, pitch, roll, description)
+            }
+        },
     ) {
         if (!available) {
             ReasonPanel(stringResource(R.string.attitude_no_sensor), category.container)
             return@ToolScaffold
         }
-        // 接近竖直时横滚没有意义，写「—」
-        val pitch = { state.value.attitude?.let { AttitudeMath.formatAngle(it.pitch) } ?: missing }
-        val roll = { state.value.run { attitude?.takeUnless { nearVertical } }?.let { AttitudeMath.formatAngle(it.roll) } ?: missing }
-        val resources = LocalResources.current
-        InstrumentPanel(category.container) {
-            Horizon(
-                horizon = horizon,
-                live = present,
-                // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」
-                description = {
-                    val what = resources.getString(R.string.attitude_horizon_description)
-                    if (state.value.attitude == null) what else what + " " + resources.getString(R.string.attitude_horizon_reading, pitch(), roll())
-                },
-            )
+        InstrumentPanel(
+            category.container,
+            Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = present),
+        ) {
+            // 全屏盖住时这里不画，停在最后的姿态
+            Horizon({ if (full.covered) null else horizon() }, live = present, description)
         }
         ReadingCardRow {
             ReadingCard(stringResource(R.string.attitude_pitch), pitch, size = ReadingCardSize.Small)
@@ -136,23 +178,14 @@ fun AttitudeScreen(
     }
 }
 
-/**
- * 人工地平线：深色地面、白色天空，按横滚反向转、按俯仰上下移（每度 4 dp），中间固定一个分类色的「飞机」。
- * 地平线上下每 10° 一道俯仰刻度，跟着地平线一起转、一起移。
- * 姿态在绘制阶段读取，每帧只重画，不重组。还没有读数时整块是深色，[live] 变成 true 时天空淡入。尺寸：高 [HorizonHeight]、圆角 26，横条 140 × 6，圆点直径 18。
- */
+/** 页面上的地平线，高 [HorizonHeight]、圆角 26。还没有读数时整块是深色，[live] 变成 true 时天空淡入。 */
 @Composable
 private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> String) {
     val presence = rememberPresence(live)
     val arrival = rememberArrival(live)
     // 最后的姿态，淡出时还画成那样；只在绘制阶段读写，不是状态
     val last = remember { arrayOfNulls<Attitude>(1) }
-    val colors = ToolboxTheme.colors
-    val accent = Category.MOTION.color.container
-    val measurer = rememberTextMeasurer()
-    val labelStyle = ToolboxTheme.typography.numericAxis
-    // 刻度上的数字只有三种，量一次
-    val labels = remember(measurer, labelStyle) { LadderDegrees.map { measurer.measure(it.toString(), labelStyle) } }
+    val paint = rememberHorizonPaint(ToolboxTheme.typography.numericAxis)
     // 天空和地面铺满到四个角，画完用面板的底色把角盖圆
     val corners = remember { SmoothCornerCovers() }
     val shape = ToolboxTheme.shapes.viewfinder
@@ -162,48 +195,145 @@ private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> 
             .height(HorizonHeight)
             .spoken(clear = false, text = description),
     ) {
-        clipRect {
-            val c = center
-            drawRect(colors.inkFill)
-            // 从放平的样子转到位
-            val part = arrival.value
-            val a = (horizon()?.also { last[0] = it } ?: last[0])?.let { if (part == 1f) it else it.copy(pitch = it.pitch * part, roll = it.roll * part) }
-            val alpha = presence.value
-            if (a != null) {
-                val perDegree = AttitudeMath.HORIZON_DP_PER_DEGREE.dp.toPx()
-                val shift = a.pitch * perDegree
-                // 天空是地平线以上的一大块：边长取对角线加上平移量，转到任何角度都盖得住
-                val reach = hypot(size.width, size.height) + abs(shift)
-                rotate(-a.roll, pivot = c) {
-                    val line = c.y + shift
-                    drawRect(colors.card, topLeft = Offset(c.x - reach, line - reach * 2), size = Size(reach * 2, reach * 2), alpha = alpha)
-                    // 俯仰刻度：天空里用深色，地面里用浅色
-                    val half = 28.dp.toPx()
-                    val stroke = 2.dp.toPx()
-                    val gap = 8.dp.toPx()
-                    LadderDegrees.forEachIndexed { i, degrees ->
-                        val label = labels[i]
-                        for (side in intArrayOf(-1, 1)) {
-                            val y = line + side * degrees * perDegree
-                            val color = (if (side < 0) colors.ink else colors.card).copy(alpha = 0.35f * alpha)
-                            drawRect(color, topLeft = Offset(c.x - half, y - stroke / 2), size = Size(half * 2, stroke))
-                            drawText(label, color = color, topLeft = Offset(c.x + half + gap, y - label.size.height / 2f))
-                        }
-                    }
-                }
-            }
-            val bar = Size(140.dp.toPx(), 6.dp.toPx())
-            drawRoundRect(
-                accent,
-                topLeft = Offset(c.x - bar.width / 2, c.y - bar.height / 2),
-                size = bar,
-                cornerRadius = CornerRadius(bar.height / 2),
-            )
-            drawCircle(accent, radius = 9.dp.toPx(), center = c)
-        }
-        corners.draw(this, shape, accent)
+        // 从放平的样子转到位
+        val part = arrival.value
+        val a = (horizon()?.also { last[0] = it } ?: last[0])?.let { if (part == 1f) it else it.copy(pitch = it.pitch * part, roll = it.roll * part) }
+        clipRect { drawHorizon(paint, a, presence.value, scale = 1f) }
+        corners.draw(this, shape, paint.accent)
     }
 }
+
+/**
+ * 全屏：地平线从面板里长大，铺满整块屏幕，俯仰和横滚写在下面。内容不横过来，横滚要和手机真的往哪边歪对得上。
+ * 数字压着天空的部分是深色，压着地面的部分是浅色。
+ */
+@Composable
+private fun HorizonFull(full: FullPanel, horizon: () -> Attitude?, pitch: () -> String, roll: () -> String, description: () -> String) {
+    var layer by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val last = remember { arrayOfNulls<Attitude>(1) }
+    val pose = { horizon()?.also { last[0] = it } ?: last[0] }
+    val paint = rememberHorizonPaint(ToolboxTheme.typography.readingInline)
+    val outline = remember { SmoothRoundRectPath() }
+    val shape = ToolboxTheme.shapes.viewfinder
+    Box(Modifier.fillMaxSize().onPlaced { layer = it }) {
+        LiveCanvas(Modifier.fillMaxSize().spoken(clear = false, text = description), bleed = 0.dp) {
+            val attitude = pose()
+            if (full.isFull) {
+                drawHorizon(paint, attitude, 1f, FULL_SCALE)
+                return@LiveCanvas
+            }
+            // 面板四周的留白一路收到没有，圆角从里面那块的走到此刻的框的
+            val grown = full.grown
+            val frame = full.frame(layer, size)
+            val area = frame.deflate(ToolboxDimens.PanelPadding.toPx() * (1f - grown))
+            val corner = lerp(shape.topStart.toPx(area.size, this), full.radius(this, layer, frame.size, size), grown)
+            inset(area.left, area.top, size.width - area.right, size.height - area.bottom) {
+                clipRounded(outline, area.size, corner, shape.smoothing) { drawHorizon(paint, attitude, 1f, lerp(1f, FULL_SCALE, grown)) }
+            }
+        }
+        val colors = ToolboxTheme.colors
+        listOf(colors.ink to true, colors.card to false).forEach { (color, sky) ->
+            FullDial(
+                Modifier
+                    .clearAndSetSemantics { }
+                    .graphicsLayer { alpha = ((full.grown - 0.5f) * 2f).coerceIn(0f, 1f) }
+                    .drawWithContent {
+                        val a = pose() ?: return@drawWithContent
+                        val line = center.y + a.pitch * AttitudeMath.HORIZON_DP_PER_DEGREE.dp.toPx() * FULL_SCALE
+                        val reach = size.maxDimension * 2f
+                        withTransform({
+                            rotate(-a.roll, center)
+                            // 天空在地平线上面，地面在下面
+                            if (sky) clipRect(-reach, minOf(line, 0f) - reach, reach, line) else clipRect(-reach, line, reach, maxOf(line, 0f) + reach)
+                            rotate(a.roll, center)
+                        }) { this@drawWithContent.drawContent() }
+                    },
+                below = {
+                    Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Angle(R.string.attitude_pitch, pitch, color, Modifier.weight(1f))
+                        Angle(R.string.attitude_roll, roll, color, Modifier.weight(1f))
+                    }
+                },
+            ) {}
+        }
+    }
+}
+
+/** 全屏下面的一个角度：名称和大数字。 */
+@Composable
+private fun Angle(@StringRes label: Int, value: () -> String, color: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(label), style = ToolboxTheme.typography.cardTitle, color = color)
+        NumericText(rememberPacedText(DigitPace.MAIN, value), style = fullReadingStyle(50.dp), color = color, textAlign = TextAlign.Center)
+    }
+}
+
+/** 画地平线要用的颜色和量好的刻度数。 */
+private class HorizonPaint(val sky: Color, val ground: Color, val ink: Color, val accent: Color, val labels: List<TextLayoutResult>)
+
+@Composable
+private fun rememberHorizonPaint(labelStyle: TextStyle): HorizonPaint {
+    val colors = ToolboxTheme.colors
+    val accent = Category.MOTION.color.container
+    val measurer = rememberTextMeasurer()
+    // 刻度上的数字只有三种，量一次
+    return remember(colors, accent, measurer, labelStyle) {
+        HorizonPaint(colors.card, colors.inkFill, colors.ink, accent, LadderDegrees.map { measurer.measure(it.toString(), labelStyle) })
+    }
+}
+
+/**
+ * 人工地平线，画满整块画布：深色地面、白色天空，按横滚反向转、按俯仰上下移，中间固定一个分类色的「飞机」（横条 140 × 6，圆点直径 18）。
+ * 地平线上下每 10° 一道俯仰刻度，跟着地平线一起转、一起移，离中心远了淡掉，不和全屏下面的数字叠在一起。
+ *
+ * @param alpha 天空多浓，还没有读数时为 0。
+ * @param scale 整个图形放大几倍，1 时俯仰每度 4 dp。
+ */
+private fun DrawScope.drawHorizon(paint: HorizonPaint, attitude: Attitude?, alpha: Float, scale: Float) {
+    fun Dp.scaled() = toPx() * scale
+    val c = center
+    drawRect(paint.ground)
+    if (attitude != null) {
+        val perDegree = AttitudeMath.HORIZON_DP_PER_DEGREE.dp.scaled()
+        val shift = attitude.pitch * perDegree
+        // 天空是地平线以上的一大块：边长取对角线加上平移量，转到任何角度都盖得住
+        val reach = hypot(size.width, size.height) + abs(shift)
+        rotate(-attitude.roll, pivot = c) {
+            val line = c.y + shift
+            drawRect(paint.sky, topLeft = Offset(c.x - reach, line - reach * 2), size = Size(reach * 2, reach * 2), alpha = alpha)
+            // 俯仰刻度：天空里用深色，地面里用浅色
+            val half = 28.dp.scaled()
+            val stroke = 2.dp.scaled()
+            val gap = 8.dp.scaled()
+            LadderDegrees.forEachIndexed { i, degrees ->
+                val label = paint.labels[i]
+                for (side in intArrayOf(-1, 1)) {
+                    val y = line + side * degrees * perDegree
+                    val near = ((LadderEnd.toPx() - abs(y - c.y)) / LadderFade.toPx()).coerceIn(0f, 1f)
+                    if (near == 0f) continue
+                    val color = (if (side < 0) paint.ink else paint.sky).copy(alpha = 0.35f * alpha * near)
+                    drawRect(color, topLeft = Offset(c.x - half, y - stroke / 2), size = Size(half * 2, stroke))
+                    drawText(label, color = color, topLeft = Offset(c.x + half + gap, y - label.size.height / 2f))
+                }
+            }
+        }
+    }
+    val bar = Size(140.dp.scaled(), 6.dp.scaled())
+    drawRoundRect(
+        paint.accent,
+        topLeft = Offset(c.x - bar.width / 2, c.y - bar.height / 2),
+        size = bar,
+        cornerRadius = CornerRadius(bar.height / 2),
+    )
+    drawCircle(paint.accent, radius = 9.dp.scaled(), center = c)
+}
+
+/** 全屏时图形放大几倍。 */
+private const val FULL_SCALE = 1.5f
+
+/** 刻度离中心这么远就看不见了，从差 [LadderFade] 时开始淡。页面上的画布一半高 170，碰不到。 */
+private val LadderEnd = 230.dp
+private val LadderFade = 40.dp
 
 private val HorizonHeight = 340.dp
 
@@ -213,9 +343,9 @@ private val LadderDegrees = intArrayOf(10, 20, 30)
 // ── 预览 ──
 
 @Composable
-private fun AttitudePreviewFrame(state: AttitudeUiState, horizon: Attitude?) {
+private fun AttitudePreviewFrame(state: AttitudeUiState, horizon: Attitude?, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        AttitudeScreen(rememberUpdatedState(state), horizon = { horizon }, onBack = {}, onToggleHold = {}, onRawData = {})
+        AttitudeScreen(rememberUpdatedState(state), horizon = { horizon }, onBack = {}, onToggleHold = {}, onRawData = {}, fullscreen = fullscreen)
     }
 }
 
@@ -224,6 +354,24 @@ private val previewAttitude = Attitude(pitch = 6.3f, roll = -12.4f, heading = 24
 @Preview(name = "实时", widthDp = 390, heightDp = 844)
 @Composable
 private fun AttitudeLivePreview() = AttitudePreviewFrame(AttitudeUiState(attitude = previewAttitude), previewAttitude)
+
+@Preview(name = "全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun AttitudeFullPreview() = AttitudePreviewFrame(AttitudeUiState(attitude = previewAttitude), previewAttitude, fullscreen = true)
+
+@Preview(name = "全屏 · 地平线穿过数字", widthDp = 390, heightDp = 844)
+@Composable
+private fun AttitudeFullCrossingPreview() {
+    val a = Attitude(pitch = 46.8f, roll = -14f, heading = 90f)
+    AttitudePreviewFrame(AttitudeUiState(attitude = a), a, fullscreen = true)
+}
+
+@Preview(name = "全屏 · 两个长数字", widthDp = 390, heightDp = 844)
+@Composable
+private fun AttitudeFullLongPreview() {
+    val a = Attitude(pitch = -28.8f, roll = -168.8f, heading = 90f)
+    AttitudePreviewFrame(AttitudeUiState(attitude = a), a, fullscreen = true)
+}
 
 @Preview(name = "已锁定 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
