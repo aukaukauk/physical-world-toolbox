@@ -8,6 +8,10 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.search.catalogSearchEntries
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.RawSensor
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.SensorListing
 import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.category.ToolCardUi
 import java.io.File
@@ -78,6 +82,48 @@ class SearchModelTest {
     fun targetCategoriesComeFromTheCatalog() {
         assertEquals(ToolCatalog[ToolId.COMPASS].category, SearchTarget.Tool(ToolId.COMPASS).category)
         assertEquals(DataSourceId.PRESSURE.category, SearchTarget.Source(DataSourceId.PRESSURE).category)
+    }
+
+    // ── 本机的传感器 ──
+
+    private fun raw(type: Int, name: String, vendor: String, stringType: String, default: Boolean = false, mode: ReportingMode = ReportingMode.CONTINUOUS) =
+        RawSensor(
+            type, stringType, name, vendor, false, mode, default,
+            SensorHardwareInfo(name, vendor, 1, 10f, 0.01f, 0.2f, 5_000, mode, false, 16_667, type, stringType),
+        )
+
+    private val sensors = SensorListing.build(
+        listOf(
+            raw(1, "BMI260 Accelerometer Non-wakeup", "Bosch", "android.sensor.accelerometer", default = true),
+            raw(4, "BMI260 Gyroscope", "Bosch", "android.sensor.gyroscope", default = true),
+            raw(17, "Significant Motion", "Qualcomm", "android.sensor.significant_motion", default = true, mode = ReportingMode.ONE_SHOT),
+            raw(65_601, "amd", "Qualcomm", "qti.sensor.amd"),
+        ),
+    )
+    private val withSensors = SearchCatalog(entries.withSensors(sensors, strings), HardwareInventory(HardwareInventory.EVERYTHING.present, sensors))
+
+    private fun found(query: String) = withSensors.search(query).map { it.target }
+
+    @Test
+    fun sensorsAreFoundByModelVendorAndType() {
+        val accelerometer = SearchTarget.Source(DataSourceId.ACCELEROMETER)
+        val gyroscope = SearchTarget.Source(DataSourceId.GYROSCOPE)
+        val amd = SearchTarget.Sensor(sensors.single { it.type == 65_601 })
+        assertEquals(setOf(accelerometer, gyroscope), found("bosch").toSet())
+        assertEquals(listOf(gyroscope), found("BMI260 gyro"))
+        assertEquals(listOf(amd), found("qti.sensor"))
+        assertEquals(listOf(amd), found("65601"))
+        // 触发类的「数据源」页签上不列，这里要找得到
+        val motion = SearchTarget.Sensor(sensors.single { it.type == 17 })
+        assertEquals(listOf(motion), found("significant"))
+        assertTrue(withSensors.search("qualcomm").all { it.status.clickable })
+    }
+
+    @Test
+    fun aKnownSensorIsListedOnceWithItsModel() {
+        val hit = withSensors.search("加速度计").single { it.target == SearchTarget.Source(DataSourceId.ACCELEROMETER) }
+        assertTrue(hit.subtitle.orEmpty(), hit.subtitle.orEmpty().endsWith(" · BMI260 Accelerometer"))
+        assertEquals(1, withSensors.search("bmi260 acc").size)
     }
 
     // ── 状态：和分类页同样的判断 ──

@@ -49,7 +49,7 @@ object RecordOrigins {
         return if (keys.isEmpty()) RecordOrigin.Unknown else RecordOrigin.Source(keys.first(), keys.drop(1), SourceKeys.tools(meta.sourceKey).takeIf { t -> t.any { it != null } }.orEmpty())
     }
 
-    /** 分类色：工具按目录；数据源按它所属分类，不认识的传感器（含厂商私有）用设备本体，和全传感器列表一样。 */
+    /** 分类色：工具按目录；数据源按它所属分类，不认识的传感器（含厂商私有）用设备本体，和「数据源」页签一样。 */
     fun category(origin: RecordOrigin): Category? = when (origin) {
         is RecordOrigin.Tool -> ToolCatalog[origin.id].category
         is RecordOrigin.Source -> origin.tools.firstOrNull()?.let { ToolCatalog[it].category } ?: when (val k = origin.key) {

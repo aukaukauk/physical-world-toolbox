@@ -4,7 +4,7 @@ import androidx.annotation.StringRes
 import dev.toolbox.core.permission.AppPermission
 
 /**
- * 全部工具的标识。前 44 个的顺序即 PRD「功能清单」表格里的顺序；后面的按分类追加在各自那一段的末尾。
+ * 全部工具的标识。前面各段的顺序即 PRD「功能清单」表格里的顺序；后面的按分类追加在各自那一段的末尾。
  * 分段沿用 PRD 当时的分类，后来分类重排过（尺寸与角度拆到了别的分类）：工具属于哪个分类、显示顺序都看 [ToolCatalog.all]。
  */
 enum class ToolId {
@@ -35,7 +35,7 @@ enum class ToolId {
     BLUETOOTH_HID, READER_PROBE, IR_SHUTTER,
 
     // 设备本体
-    BATTERY, USB, SENSOR_LIST,
+    BATTERY, USB,
     INPUT_TEST, NOISE_RNG, HARDWARE_CHECK,
 }
 

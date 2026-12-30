@@ -63,7 +63,6 @@ import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
 import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
-import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
 import dev.toolbox.feature.settings.AboutRoute
 import dev.toolbox.feature.settings.HomeTilesRoute
@@ -207,7 +206,6 @@ fun ToolboxNavHost(
         // 设备本体
         composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.USB) { entry -> UsbRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HARDWARE_CHECK) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry)) }
 

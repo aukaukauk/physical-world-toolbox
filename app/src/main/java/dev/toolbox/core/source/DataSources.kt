@@ -17,11 +17,11 @@ import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.wifi.WifiSource
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.plus
 
 /**
@@ -106,6 +106,11 @@ class DataSources(
                 registration = sensorRegistration,
             )
         }
+    }
+
+    /** 清单里没有的几项硬件参数，从系统对象上读，不注册传感器。本机没有这个传感器时为 null。 */
+    fun extras(key: SourceKey): SensorExtras? = registry[key]?.let {
+        SensorExtras(it.maxDelay, it.fifoReservedEventCount, it.fifoMaxEventCount, it.isDynamicSensor)
     }
 
     /** 麦克风；本机没有返回 null。 */

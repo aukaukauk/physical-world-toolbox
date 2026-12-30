@@ -1,17 +1,17 @@
-package dev.toolbox.feature.sensorlist
+package dev.toolbox.feature.datasource
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.source.SensorEntry
-import dev.toolbox.feature.datasource.csvField
+import dev.toolbox.core.source.SensorExtras
 import java.math.BigDecimal
 
 /**
  * 「导出清单」的文件内容：整份传感器清单一个 CSV（纯函数，单元测试覆盖）。
  *
  * 格式和录制记录的 CSV 一样：UTF-8 带 BOM、CRLF 换行，Excel、Numbers、WPS 能直接打开。第一行是表头，
- * 之后每个传感器一行，按清单原来的顺序（不管页面上的搜索），开头不夹说明文字。
- * 列和页面上点开一个传感器看到的差不多；厂商没填、读不到的格子留空，不写 0。
+ * 之后每个传感器一行，按清单原来的顺序，开头不夹说明文字。只在发生某件事时触发的、厂商私有的也都在里面。
+ * 厂商没填、读不到的格子留空，不写 0。
  *
  * 最后两列是设备型号和系统版本，每行都一样：几台手机的清单合到一张表里也分得清，文件被改名也不丢。
  * 只写厂商、型号、Android 版本这类设备信息，不写序列号、IMEI 之类的标识。
@@ -41,20 +41,19 @@ object SensorListCsv {
     )
 
     /**
-     * @param items 清单的全部行（[SensorListItem.extras] 为 null 时那几列留空）。
+     * @param sensors 清单（[dev.toolbox.core.source.HardwareInventory.sensors]）。
+     * @param extras 清单里没有的几项参数；读不到的为 null，那几列留空。
      * @param text 取字符串资源（类型的中文名、来历、上报方式、唤醒的写法），页面传 `resources::getString`。
      */
-    fun build(items: List<SensorListItem>, device: Device, text: (Int) -> String): String = buildString {
+    fun build(sensors: List<SensorEntry>, extras: (SensorEntry) -> SensorExtras?, device: Device, text: (Int) -> String): String = buildString {
         append('\uFEFF')
         appendRow(HEADER)
-        for (item in items.sortedBy { it.index }) appendRow(row(item, device, text))
+        for (e in sensors) appendRow(row(e, extras(e), device, text))
     }
 
     /** 一个传感器的各格，和 [HEADER] 一一对应。 */
-    fun row(item: SensorListItem, device: Device, text: (Int) -> String): List<String> {
-        val e = item.entry
+    fun row(e: SensorEntry, extras: SensorExtras?, device: Device, text: (Int) -> String): List<String> {
         val info = e.info
-        val extras = item.extras
         return listOf(
             e.name,
             e.vendor,
@@ -97,7 +96,7 @@ object SensorListCsv {
 @get:StringRes
 internal val SensorEntry.wakeLabel: Int
     get() = when {
-        hasWakeUpVariant -> R.string.sensorlist_detail_wakeup_both
-        isWakeUp -> R.string.sensorlist_detail_wakeup_yes
-        else -> R.string.sensorlist_detail_wakeup_no
+        hasWakeUpVariant -> R.string.sensorlist_wakeup_both
+        isWakeUp -> R.string.sensorlist_wakeup_yes
+        else -> R.string.sensorlist_wakeup_no
     }

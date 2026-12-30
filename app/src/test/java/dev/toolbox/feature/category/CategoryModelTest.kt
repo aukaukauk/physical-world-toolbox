@@ -82,7 +82,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 9, 7, 7, 8, 4, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 9, 7, 7, 8, 4, 4), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     // ── 工具卡 ──

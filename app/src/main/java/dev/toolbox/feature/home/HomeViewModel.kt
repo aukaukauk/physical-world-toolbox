@@ -1,5 +1,6 @@
 package dev.toolbox.feature.home
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,8 @@ import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.datasource.AudioLevelMath
 import dev.toolbox.feature.datasource.PanelKind
 import dev.toolbox.feature.datasource.ReadingSlot
+import dev.toolbox.feature.datasource.SensorListCsv
+import dev.toolbox.feature.datasource.SourceCsvExporter
 import dev.toolbox.feature.datasource.latestReadings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,6 +111,22 @@ class HomeViewModel(
     /** 首页闲着时先把 [tab] 这一页搭好，不等切过去。 */
     fun prepare(tab: HomeTab) {
         if (tab == HomeTab.SOURCES) sourcesWanted.value = true
+    }
+
+    /** 「数据源」页签底下的「导出清单」。 */
+    val exporter = SourceCsvExporter(viewModelScope)
+
+    /**
+     * 把整份传感器清单写成 CSV，写好后由页面交给系统分享面板。
+     *
+     * @param name 文件名开头，后面接设备型号和时间。
+     * @param text 取字符串资源，见 [SensorListCsv.build]。
+     */
+    fun exportSensors(context: Context, name: String, device: SensorListCsv.Device, text: (Int) -> String) {
+        val sensors = sources.hardware.sensors
+        exporter.export(context, "$name ${device.name}", sensors.size) {
+            SensorListCsv.build(sensors, { sources.extras(it.key) }, device, text)
+        }
     }
 
     fun setAllowed(permissions: Set<AppPermission>) {

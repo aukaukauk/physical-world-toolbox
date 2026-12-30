@@ -1,5 +1,6 @@
 package dev.toolbox.feature.search
 
+import android.hardware.Sensor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
@@ -68,12 +69,17 @@ import dev.toolbox.core.appViewModelWithSavedState
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.search.SearchEntry
 import dev.toolbox.core.search.catalogSearchEntries
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.SensorEntry
+import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BackButton
 import dev.toolbox.ui.components.EmptyState
@@ -81,6 +87,7 @@ import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolPill
@@ -101,7 +108,7 @@ fun SearchRoute(nav: AppNavigator) {
     val app = LocalContext.current.applicationContext
     val vm = appViewModelWithSavedState { container, saved ->
         SearchViewModel(
-            { catalogSearchEntries(app::getString) },
+            { catalogSearchEntries(app::getString).withSensors(container.hardware.sensors, app::getString) },
             container.hardware,
             saved,
             preferences = container.settings.preferences.value,
@@ -121,6 +128,7 @@ fun SearchRoute(nav: AppNavigator) {
             when (target) {
                 is SearchTarget.Tool -> nav.openTool(target.id)
                 is SearchTarget.Source -> nav.openDataSource(target.id)
+                is SearchTarget.Sensor -> nav.openDataSource(target.entry.key)
             }
         },
         onCategory = nav::openCategory,
@@ -350,7 +358,7 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
     val kind = stringResource(
         when (result.target) {
             is SearchTarget.Tool -> R.string.search_kind_tool
-            is SearchTarget.Source -> R.string.search_kind_source
+            is SearchTarget.Source, is SearchTarget.Sensor -> R.string.search_kind_source
         },
     )
     val interaction = if (ready) {
@@ -419,6 +427,22 @@ private val SearchTarget.icon: ImageVector
     get() = when (this) {
         is SearchTarget.Tool -> category.icon
         is SearchTarget.Source -> id.icon
+        is SearchTarget.Sensor -> entry.icon
+    }
+
+/** 未校准、游戏版本和校准过的用同一个图标，其余没有自己图标的是芯片。 */
+private val SensorEntry.icon: ImageVector
+    get() = typeInfo?.dataSource?.icon ?: when (type) {
+        Sensor.TYPE_ACCELEROMETER_UNCALIBRATED -> SourceIcons.Accelerometer
+        Sensor.TYPE_GYROSCOPE_UNCALIBRATED -> SourceIcons.Gyroscope
+        Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED -> SourceIcons.MagneticField
+        Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR -> SourceIcons.RotationVector
+        Sensor.TYPE_STEP_DETECTOR -> SourceIcons.StepCounter
+        else -> when (stringType) {
+            SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT -> SourceIcons.Light
+            SensorTypes.TOF -> SourceIcons.Proximity
+            else -> SourceIcons.Sensor
+        }
     }
 
 // ── 预览 ──
@@ -432,8 +456,12 @@ private fun previewEntries(): List<SearchEntry> = listOf(
 )
 
 @Composable
-private fun SearchPreview(query: String, hardware: HardwareInventory = HardwareInventory.EVERYTHING) {
-    val catalog = remember(hardware) { SearchCatalog(previewEntries(), hardware, AppPreferences(showUnsupported = true)) }
+private fun SearchPreview(
+    query: String,
+    hardware: HardwareInventory = HardwareInventory.EVERYTHING,
+    entries: List<SearchEntry> = previewEntries(),
+) {
+    val catalog = remember(hardware) { SearchCatalog(entries, hardware, AppPreferences(showUnsupported = true)) }
     val results = if (query.isBlank()) emptyList() else catalog.search(query)
     val state = SearchUiState(
         query = query,
@@ -459,6 +487,33 @@ private fun SearchResultsPreview() = SearchPreview(
     "s",
     HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER),
 )
+
+@Preview(name = "搜索 · 按型号找传感器", widthDp = 390, heightDp = 844)
+@Composable
+private fun SearchSensorsPreview() {
+    val sensors = listOf("amd", "tilt_detector").mapIndexed { i, name ->
+        val type = 65_571 + i
+        SensorEntry(
+            key = SourceKey.Sensor(type, "LSM6DSO $name", "STMicro", false),
+            type = type,
+            stringType = "com.vendor.sensor.$name",
+            name = "LSM6DSO $name",
+            vendor = "STMicro",
+            typeInfo = null,
+            isVendorPrivate = true,
+            reportingMode = ReportingMode.ON_CHANGE,
+            isWakeUp = false,
+            hasWakeUpVariant = false,
+            isDefault = false,
+            info = SensorHardwareInfo("LSM6DSO $name", "STMicro", 1, 1f, 1f, 0.1f, 0, ReportingMode.ON_CHANGE, false, 20_000, type, "com.vendor.sensor.$name"),
+        )
+    }
+    val entries = listOf(
+        SearchEntry("source:${DataSourceId.ACCELEROMETER.name}", "加速度计", "惯性 · LSM6DSO Accelerometer", listOf("LSM6DSO Accelerometer")),
+        SearchEntry("source:${DataSourceId.GYROSCOPE.name}", "陀螺仪", "惯性 · LSM6DSO Gyroscope", listOf("LSM6DSO Gyroscope")),
+    ).withSensors(sensors) { "设备" }
+    SearchPreview("lsm6dso", HardwareInventory(HardwareInventory.EVERYTHING.present, sensors), entries)
+}
 
 @Preview(name = "搜索 · 没有结果（窄屏大字）", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable

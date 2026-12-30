@@ -110,7 +110,6 @@ object Routes {
     // 设备本体
     const val BATTERY = "tool/battery"
     const val USB = "tool/usb"
-    const val SENSOR_LIST = "tool/sensor_list"
     const val INPUT_TEST = "tool/input_test"
     const val HARDWARE_CHECK = "tool/hardware_check"
 
@@ -199,7 +198,6 @@ object Routes {
         ToolId.IR_REMOTE -> IR_REMOTE
         ToolId.BATTERY -> BATTERY
         ToolId.USB -> USB
-        ToolId.SENSOR_LIST -> SENSOR_LIST
         ToolId.BARCODE -> BARCODE
         ToolId.LIGHT_CODE -> LIGHT_CODE
         ToolId.TEXT_BOARD -> TEXT_BOARD

@@ -77,7 +77,7 @@ class RecordOriginTest {
     @Test fun vendorSensorsShowTheSystemNameNotUnknown() {
         val item = RecordsModel.item(meta(null, vendorKey.encode()), now, zone)
         assertEquals(RecordOrigin.Source(vendorKey), item.origin)
-        assertEquals(Category.DEVICE, item.category) // 和全传感器列表一样，用设备本体的颜色
+        assertEquals(Category.DEVICE, item.category) // 和「数据源」页签一样，用设备本体的颜色
         assertEquals(SourceName.Raw("qti.sensor.amd_lite"), RecordOrigins.sourceName(vendorKey))
         assertNull(RecordOrigins.iconSource(vendorKey)) // 通用的传感器图标
 

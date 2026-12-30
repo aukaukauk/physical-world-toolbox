@@ -322,7 +322,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.USB_HOST)),
             implemented = true,
         ),
-        Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M, implemented = true),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
     )
 
@@ -448,7 +447,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_tools,
                 listOf(
-                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.INPUT_TEST,
+                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.INPUT_TEST,
                 ),
             ),
         ),

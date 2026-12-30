@@ -70,7 +70,7 @@ data class SensorEntry(
     /** 圆点颜色用哪个分类；不认识的类型用设备本体的灰色。 */
     val category: Category get() = typeInfo?.category ?: Category.DEVICE
 
-    /** 硬件信息「类型」一项、全传感器列表的标签。 */
+    /** 硬件信息「类型」一项、导出清单的「来历」。 */
     val kind: SensorKind
         get() = when {
             isVendorPrivate -> SensorKind.VENDOR
@@ -79,6 +79,21 @@ data class SensorEntry(
             else -> SensorKind.HARDWARE
         }
 }
+
+/**
+ * [SensorEntry] 里没有、导出清单时要写的几项硬件参数，用到时从系统传感器对象上读一次（[DataSources.extras]）。
+ *
+ * @property maxDelayMicros 最慢采样间隔（µs，`Sensor.getMaxDelay()`）；0 表示没有声明。
+ * @property fifoReserved 硬件 FIFO 给这个传感器保留的事件数（`getFifoReservedEventCount()`）。
+ * @property fifoMax FIFO 里这个传感器最多能存的事件数（`getFifoMaxEventCount()`）；0 表示没有批处理 FIFO。
+ * @property dynamic 动态传感器（外接、运行时加入的，`isDynamicSensor()`）。
+ */
+data class SensorExtras(
+    val maxDelayMicros: Int,
+    val fifoReserved: Int,
+    val fifoMax: Int,
+    val dynamic: Boolean,
+)
 
 /**
  * 传感器的来历。按类型判断：AOSP 文档里列为融合（composite）的类型算 [COMPOSITE]，
