@@ -23,6 +23,7 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.wifiGenerationLabel
 
 /*
  * Wi-Fi 信号页的热点详情（页内下一层）和信道图下面的信道建议。
@@ -120,7 +121,7 @@ private fun detailFacts(detail: ApDetail): List<KeyValue> {
         ),
         KeyValue(
             stringResource(R.string.wifisignal_ap_fact_generation),
-            ap.generation?.let { stringResource(generationLabel(it)) } ?: missing,
+            ap.generation?.let { stringResource(wifiGenerationLabel(it)) } ?: missing,
         ),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_security), stringResource(apSecurityLabel(ap.security))),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_streams), beacon?.streams?.toString() ?: missing),

@@ -1,6 +1,7 @@
 package dev.toolbox.feature.altitude
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
@@ -78,17 +79,13 @@ object BaroMath {
 
     /** 高度：一位小数，负数用「−」，四舍五入成 0 时不带负号。 */
     fun formatAltitude(meters: Double): String? =
-        if (meters.isFinite()) minus(fixed(meters, 1)) else null
+        if (meters.isFinite()) fixedMinus(meters, 1) else null
 
     /** 带正负号的一位小数（「+0.3」「−1.2」「0.0」），气压变化用。 */
     fun formatSigned(value: Double): String? {
         if (!value.isFinite()) return null
-        val text = fixed(value, 1)
-        return when {
-            text.trimStart('-').all { it == '0' || it == '.' } -> text.trimStart('-')
-            value > 0 -> "+$text"
-            else -> minus(text)
-        }
+        val text = fixedMinus(value, 1)
+        return if (value > 0 && text != "0.0") "+$text" else text
     }
 
     /** 沸点：一位小数。 */
@@ -96,8 +93,4 @@ object BaroMath {
 
     /** 相对含氧量：整数。 */
     fun formatOxygen(percent: Double): String? = if (percent.isFinite()) fixed(percent, 0) else null
-
-    /** 把 ASCII 负号换成「−」；「-0.0」去掉负号。 */
-    private fun minus(text: String): String =
-        if (text.startsWith('-') && text.drop(1).all { it == '0' || it == '.' }) text.drop(1) else text.replace('-', '−')
 }

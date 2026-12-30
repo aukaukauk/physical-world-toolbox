@@ -7,14 +7,13 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +54,7 @@ class BluetoothDetailViewModel(
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
 
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     private val row = DoubleArray(BluetoothRecording.COLUMNS.size)
 
@@ -70,15 +69,11 @@ class BluetoothDetailViewModel(
      * [title] 是页面标题，拼进记录的默认标题。
      */
     fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-            return
+        recorder.toggle {
+            if (!active.value || !BluetoothRecording.canStart(state.value.scan)) return
+            recorder.start(tool = null, toolName = title, columns = BluetoothRecording.COLUMNS, sourceKey = BluetoothRecording.SOURCE_KEY)
         }
-        if (!active.value || !BluetoothRecording.canStart(state.value.scan)) return
-        recorder.start(tool = null, toolName = title, columns = BluetoothRecording.COLUMNS, sourceKey = BluetoothRecording.SOURCE_KEY)
     }
-
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

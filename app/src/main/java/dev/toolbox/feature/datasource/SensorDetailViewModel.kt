@@ -16,7 +16,7 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
@@ -125,7 +125,7 @@ class SensorDetailViewModel(
     // ── 录制和导出 ──
 
     /** 录制器。读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -197,23 +197,19 @@ class SensorDetailViewModel(
      * @param text 取字符串资源（分量含义、单位）。
      */
     fun toggleRecording(title: String, text: (Int) -> String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-            return
+        recorder.toggle {
+            val length = latestLength ?: return
+            val spec = SensorRecording.spec(layout, length)
+            recordPlan = RecordPlan(spec)
+            seedPending.set(seedsFirstRow)
+            recorder.start(
+                tool = null,
+                toolName = title,
+                columns = SensorRecording.columns(spec, typeInfo, title, text),
+                sourceKey = canonical.encode(),
+            )
         }
-        val length = latestLength ?: return
-        val spec = SensorRecording.spec(layout, length)
-        recordPlan = RecordPlan(spec)
-        seedPending.set(seedsFirstRow)
-        recorder.start(
-            tool = null,
-            toolName = title,
-            columns = SensorRecording.columns(spec, typeInfo, title, text),
-            sourceKey = canonical.encode(),
-        )
     }
-
-    fun dismissRecording() = recorder.dismiss()
 
     /** 「导出 CSV」：最近 10 秒的读数，列和录制的一样。 */
     fun export(context: Context, title: String, text: (Int) -> String) {

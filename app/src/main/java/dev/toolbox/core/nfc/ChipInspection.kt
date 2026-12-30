@@ -171,15 +171,6 @@ class PageDumpBuilder(private val totalPages: Int) {
     }
 }
 
-/** 把一串（起始页, 读回）拼成内存；读回为 null 表示那次读失败。 */
-fun assemblePageDump(totalPages: Int, reads: List<Pair<Int, ByteArray?>>): PageDump {
-    val builder = PageDumpBuilder(totalPages)
-    for ((address, bytes) in reads) {
-        if (!builder.add(address, bytes)) break
-    }
-    return builder.build()
-}
-
 /** 配置页里的密码保护：AUTH0 ≥ 总页数为没开；否则看 ACCESS 的最高位（PROT）定读是否也要密码。 */
 fun protectionOf(chip: Type2Chip?, dump: PageDump?): Protection? {
     val configPage = chip?.configPage ?: return null

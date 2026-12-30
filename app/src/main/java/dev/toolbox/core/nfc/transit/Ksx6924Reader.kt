@@ -90,28 +90,6 @@ internal object Ksx6924Reader {
         )
     }
 
-    /** 余额没读成：钱包信息里有能显示的就照样显示，否则整体失败。记录不再读。 */
-    private fun withoutBalance(scheme: TransitScheme, info: WalletInfo, balanceGap: TransitGap): TransitResult {
-        if (!info.readable) {
-            return if (balanceGap.cause == TransitGap.Cause.LOST) TransitResult.Lost(scheme) else TransitResult.Failed(scheme, balanceGap)
-        }
-        val transactionsGap = TransitGap(TransitPart.TRANSACTIONS, balanceGap.cause, balanceGap.sw, skipped = true)
-        return TransitResult.Success(
-            listOf(
-                TransitCard(
-                    scheme = scheme,
-                    cardNumber = info.cardNumber,
-                    balanceMinor = null,
-                    validFrom = info.validFrom,
-                    validUntil = info.validUntil,
-                    transactions = emptyList(),
-                    gaps = listOfNotNull(info.gap, balanceGap, transactionsGap),
-                    notices = info.notices,
-                ),
-            ),
-        )
-    }
-
     private class Balance(val minor: Long?, val gap: TransitGap?)
 
     /** 余额：4 字节，高字节在前的无符号数，单位韩元。 */

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.audiocheck
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.feature.actimer.AudioFilters
 import dev.toolbox.feature.sound.Biquad
 import dev.toolbox.feature.sound.Fft
@@ -102,7 +103,7 @@ class ResponseMathTest {
         val db = DoubleArray(centers.size) { b ->
             20 * log10(filters.fold(1.0) { g, f -> g * f.magnitude(2 * PI * centers[b] / rate) })
         }
-        val mid = ResponseMath.median(ResponseMath.midBands(edges).map { db[it] })
+        val mid = median(ResponseMath.midBands(edges).map { db[it] })!!
         return DoubleArray(db.size) { db[it] - mid }
     }
 
@@ -202,7 +203,7 @@ class ResponseMathTest {
     @Test
     fun `the time gate keeps distortion harmonics out of the high bands`() {
         val rate = 48_000
-        val make = { listOf(AudioFilters.highPass(600.0, rate)) + AudioFilters.lowPass4(9_000.0, rate) }
+        val make = { listOf(AudioFilters.highPass(600.0, rate)) + lowPass4(9_000.0, rate) }
         val result = measured(
             analyze(
                 recording(sigma = 0.0003) { x ->
@@ -426,3 +427,9 @@ class ResponseMathTest {
         assertEquals(emptyList<Any>(), ResponseMath.reachEdges(emptyList()))
     }
 }
+
+/** 4 阶巴特沃斯低通：两节级联，各有各的 Q。 */
+private fun lowPass4(cutoffHz: Double, sampleRateHz: Int): List<Biquad> = listOf(
+    AudioFilters.lowPass(cutoffHz, sampleRateHz, q = 0.5411961),
+    AudioFilters.lowPass(cutoffHz, sampleRateHz, q = 1.3065630),
+)

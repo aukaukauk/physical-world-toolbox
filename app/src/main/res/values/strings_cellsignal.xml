@@ -9,14 +9,7 @@
     <string name="cellsignal_no_service_title">无服务</string>
     <string name="cellsignal_hero_description">%1$s %2$s\u00A0dBm，信号 %3$d\u00A0格</string>
 
-    <string name="cellsignal_mode_nr_sa">5G SA</string>
-    <string name="cellsignal_mode_nr_nsa">5G NSA</string>
     <string name="cellsignal_rat_nr">5G NR</string>
-    <string name="cellsignal_rat_lte">LTE</string>
-    <string name="cellsignal_rat_wcdma">WCDMA</string>
-    <string name="cellsignal_rat_tdscdma">TD-SCDMA</string>
-    <string name="cellsignal_rat_gsm">GSM</string>
-    <string name="cellsignal_rat_cdma">CDMA</string>
 
     <string name="cellsignal_label_rsrp">RSRP</string>
     <string name="cellsignal_label_ss_rsrp">SS-\u2060RSRP</string>

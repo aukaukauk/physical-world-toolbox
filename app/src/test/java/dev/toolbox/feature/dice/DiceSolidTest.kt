@@ -50,7 +50,7 @@ class DiceSolidTest {
     fun `resting pose puts the number on top and upright`() {
         for (s in solids) for (number in 1..s.shape.faces) for (yaw in listOf(-0.4f, 0f, 0.3f)) {
             val pose = s.rest(number, yaw)
-            assertEquals("${s.shape} $number", number, s.numberUp(pose))
+            assertEquals("${s.shape} $number", number, numberUp(s, pose))
             // 底面平贴桌面：最低的几个点一样高
             val z = s.vertices.map { (pose * it).z }.sorted()
             assertEquals("${s.shape} $number", z[0], z[2], 1e-3f)
@@ -81,3 +81,11 @@ class DiceSolidTest {
         assertTrue((a.inverse() * (a * v) - v).length < 1e-5f)
     }
 }
+
+/** 这个姿势下朝上的是几点：四面骰看顶上的尖，别的看朝上的面。 */
+private fun numberUp(s: Solid, pose: Quat): Int =
+    if (s.shape == SolidShape.D4) {
+        s.vertices.indices.maxBy { (pose * s.vertices[it]).z } + 1
+    } else {
+        s.faces.maxBy { (pose * it.normal).z }.marks.single().number
+    }

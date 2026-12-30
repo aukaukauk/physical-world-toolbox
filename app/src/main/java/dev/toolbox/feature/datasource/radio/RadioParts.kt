@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.Reading
@@ -18,7 +19,6 @@ import dev.toolbox.feature.datasource.HeadPanel
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.NumberStyle
 import dev.toolbox.feature.datasource.SourceChart
-import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.recordHeld
 import dev.toolbox.feature.datasource.singleLook
 import dev.toolbox.feature.datasource.text
@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.mapNotNull
 data class RadioField(@StringRes val label: Int, val value: InfoValue)
 
 /** 整数 dBm / dB，负号用「−」。 */
-fun signalNumber(value: Int): String = SourceFormat.number(value.toFloat(), 0)
+fun signalNumber(value: Int): String = fixedMinus(value.toFloat(), 0)
 
 /**
  * 信号强度的历史，记进 [history]。读数有效（[value] 不为 null）时记录，失效（断开、无服务）时停，再有效时从断口接着记，

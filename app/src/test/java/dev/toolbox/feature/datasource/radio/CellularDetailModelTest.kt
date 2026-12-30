@@ -9,6 +9,7 @@ import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.feature.datasource.InfoValue
+import dev.toolbox.ui.cellModeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -84,7 +85,7 @@ class CellularDetailModelTest {
         )
         assertEquals(
             listOf(
-                InfoValue.Res(R.string.datasource_cell_mode_lte),
+                InfoValue.Res(R.string.ui_cell_lte),
                 InfoValue.Quantity("−11", R.string.datasource_cell_db),
                 InfoValue.Quantity("14", R.string.datasource_cell_db),
                 InfoValue.Text("B3"),
@@ -108,7 +109,7 @@ class CellularDetailModelTest {
             R.string.datasource_cell_bandwidth,
             R.string.datasource_cell_neighbors,
         ).forEach { assertEquals(InfoValue.Missing, f[it]) }
-        assertEquals(InfoValue.Res(R.string.datasource_cell_mode_lte), f[R.string.datasource_cell_mode])
+        assertEquals(InfoValue.Res(R.string.ui_cell_lte), f[R.string.datasource_cell_mode])
         assertEquals(InfoValue.Quantity("−11", R.string.datasource_cell_db), f[R.string.datasource_cell_rsrq])
         assertEquals(InfoValue.Count(R.string.datasource_cell_slot_value, 1), f[R.string.datasource_cell_slot])
     }
@@ -131,7 +132,7 @@ class CellularDetailModelTest {
             0L,
         )
         val f = fields(nsa, snapshot)
-        assertEquals(InfoValue.Res(R.string.datasource_cell_mode_nr_nsa), f[R.string.datasource_cell_mode])
+        assertEquals(InfoValue.Res(R.string.ui_cell_nr_nsa), f[R.string.datasource_cell_mode])
         assertEquals(InfoValue.Text("B3"), f[R.string.datasource_cell_band])
         assertEquals(InfoValue.Text("214"), f[R.string.datasource_cell_pci])
         assertEquals(InfoValue.Count(R.string.datasource_cell_neighbor_count, 0), f[R.string.datasource_cell_neighbors])
@@ -197,7 +198,7 @@ class CellularDetailModelTest {
 
     @Test
     fun `every mode has a label`() {
-        assertEquals(CellMode.entries.size, CellMode.entries.map(::modeLabel).toSet().size)
+        assertEquals(CellMode.entries.size, CellMode.entries.map(::cellModeLabel).toSet().size)
         assertEquals(R.string.datasource_cell_psc, cellIdLabel(CellRat.WCDMA))
         assertEquals(R.string.datasource_cell_cpid, cellIdLabel(CellRat.TDSCDMA))
         assertEquals(R.string.datasource_cell_uarfcn, channelLabel(CellRat.TDSCDMA))

@@ -1,5 +1,6 @@
 package dev.toolbox.core.record
 
+import android.os.SystemClock
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.source.DisplayFrameClock
 import java.util.concurrent.atomic.AtomicLong
@@ -87,6 +88,13 @@ enum class RecorderError {
 /** 正在开始、正在录或正在保存：录制按钮这时是「停止」，会改变数据含义的设置这时要禁用。 */
 val RecorderState.isActive: Boolean
     get() = this is RecorderState.Starting || this is RecorderState.Recording || this is RecorderState.Saving
+
+/**
+ * 时钟是 `elapsedRealtimeNanos` 的录制器：传感器、麦克风、定位、电池、Wi-Fi、蜂窝的读数都带这个时钟的时间戳，
+ * 追加时传读数自带的时间戳。
+ */
+internal fun elapsedRealtimeRecorder(records: () -> RecordStore, scope: CoroutineScope, appScope: CoroutineScope) =
+    Recorder(store = records, scope = scope, finishScope = appScope, clock = SystemClock::elapsedRealtimeNanos)
 
 /**
  * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。ViewModel 实现 [RecordingPage]、用 [recordingViewModel] 取，
@@ -243,6 +251,9 @@ class Recorder(
 
     /** 停止并保存。[cause] 默认是用户点了停止；离开页面、数据源断了时传对应的原因，数据源断了会写进记录。 */
     fun stop(cause: StopCause = StopCause.USER) = finish(cause)
+
+    /** 录制按钮：在录就停止，没在录就 [start]（里面自己判断能不能录、调本类的 `start`）。 */
+    inline fun toggle(start: () -> Unit) = if (state.value.isActive) stop() else start()
 
     /** 已保存 / 出错的提示看过了（点了关闭或提示到时间）：回到空闲。在录时什么也不做。 */
     fun dismiss() {

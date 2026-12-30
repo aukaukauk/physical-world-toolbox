@@ -1,6 +1,7 @@
 package dev.toolbox.feature.spectrum
 
 import androidx.compose.runtime.Immutable
+import dev.toolbox.core.audio.SampleRing
 import dev.toolbox.feature.sound.PowerSpectrum
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.abs
@@ -86,10 +87,8 @@ class PeakMarks(size: Int) {
 class SpectrumAnalyzer {
     private val spectrum = PowerSpectrum(SpectrumMath.FFT_SIZE)
     private val size = SpectrumMath.FFT_SIZE
-    private val ring = FloatArray(size)
+    private val ring = SampleRing(size)
     private val window = FloatArray(size)
-    private var ringPos = 0
-    private var ringFilled = 0
 
     private var sampleRate = 0
     private var binHz = 0f
@@ -178,8 +177,8 @@ class SpectrumAnalyzer {
             addRowFrame(valid = false, n, offsetDb)
         } else {
             silentSamples = 0L
-            push(samples)
-            if (ringFilled >= size) {
+            ring.push(samples)
+            if (ring.filled >= size) {
                 transform()
                 lastFramePower = bins
                 updateSpectrum(frameSeconds)
@@ -225,29 +224,14 @@ class SpectrumAnalyzer {
 
     /** 采样不连续或静音：缓冲清空，频谱从头攒（不和断开前的接在一起平均）。 */
     private fun clearBuffer() {
-        ringPos = 0
-        ringFilled = 0
+        ring.clear()
         hasSpectrum = false
         marks.clear()
     }
 
-    private fun push(samples: FloatArray) {
-        var from = (samples.size - size).coerceAtLeast(0)
-        var remaining = samples.size - from
-        while (remaining > 0) {
-            val chunk = min(remaining, size - ringPos)
-            System.arraycopy(samples, from, ring, ringPos, chunk)
-            ringPos = (ringPos + chunk) % size
-            ringFilled = min(size, ringFilled + chunk)
-            from += chunk
-            remaining -= chunk
-        }
-    }
-
     /** 缓冲按时间顺序展开、去掉直流（直流经窗函数会漏到最低的几个 bin），做 FFT。 */
     private fun transform() {
-        System.arraycopy(ring, ringPos, window, 0, size - ringPos)
-        System.arraycopy(ring, 0, window, size - ringPos, ringPos)
+        ring.copyTo(window)
         var sum = 0.0
         for (v in window) sum += v
         val mean = (sum / size).toFloat()

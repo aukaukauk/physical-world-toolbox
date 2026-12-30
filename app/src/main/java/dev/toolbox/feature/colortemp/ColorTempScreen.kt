@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -59,7 +60,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
@@ -206,9 +206,9 @@ fun ColorTempScreen(
     val frame by rememberStructure(state) { ColorTempFrame(state.value) }
     val sensor = frame.method == CctMethod.SENSOR
     val full = rememberFullPanel(initial = fullscreen)
-    // 有读数的面板才能放大；太暗、出错时面板上写的是原因
-    val readable = !frame.tooDark && frame.trouble == null && frame.method != CctMethod.UNSUPPORTED &&
-        (sensor || permission.isReady && camera is CameraStatus.Open)
+    // 缺传感器、读不到、没有权限时不能放大；太暗、还没有读数时照样能
+    val readable = frame.trouble == null && frame.method != CctMethod.UNSUPPORTED &&
+        (sensor || permission.isReady && camera !is CameraStatus.Failed)
     ToolScaffold(
         title = stringResource(R.string.tool_color_temperature),
         onBack = onBack,
@@ -232,7 +232,7 @@ fun ColorTempScreen(
             )
         },
         overlay = {
-            FullPanelLayer(full, category.container, available = readable) { ColorTempFull(state) }
+            FullPanelLayer(full, category.container, available = readable) { ColorTempFull(state, frame.tooDark) }
         },
     ) {
         if (sensor) {
@@ -404,15 +404,17 @@ private fun ReadingPanel(live: State<ColorTempUiState>, frame: ColorTempFrame, o
     }
 }
 
-/** 全屏：横过来的大数字和刻度。 */
+/** 全屏：横过来的大数字和刻度。太暗时原因写在数字的位置上。 */
 @Composable
-private fun ColorTempFull(state: State<ColorTempUiState>) = FullContent {
+private fun ColorTempFull(state: State<ColorTempUiState>, tooDark: Boolean) = FullContent {
     val resources = LocalResources.current
     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-        HeroReading(
+        HeroReadingOrReason(
             value = { state.value.shownKelvin?.let(ColorTempMath::formatKelvin) },
             unit = stringResource(R.string.colortemp_unit),
+            reason = if (tooDark) stringResource(R.string.colortemp_too_dark) else null,
             style = fullReadingStyle(220.dp),
+            reasonStyle = ToolboxTheme.typography.pageTitle.copy(fontSize = fullReadingStyle(64.dp).fontSize, lineHeight = TextUnit.Unspecified),
             unitStyle = fullUnitStyle(),
             modifier = Modifier.spoken { describeReading(resources, state.value, opening = false) },
         )
@@ -470,6 +472,13 @@ private fun ColorTempSensorPreview() = ColorTempPreviewFrame(ColorTempUiState(ke
 @Composable
 private fun ColorTempFullPreview() = ColorTempPreviewFrame(
     ColorTempUiState(kelvin = 5430.0, lux = 812f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR),
+    fullscreen = true,
+)
+
+@Preview(name = "全屏 · 太暗", device = PREVIEW_PHONE)
+@Composable
+private fun ColorTempFullDarkPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(kelvin = 3457.0, lux = 2.1f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR, hint = ColorTempHint.DARK),
     fullscreen = true,
 )
 

@@ -30,14 +30,6 @@
     <string name="wifisignal_band_6">6\u00A0GHz</string>
     <string name="wifisignal_band_60">60\u00A0GHz</string>
 
-    <string name="wifisignal_gen_legacy">802.11a/b/g</string>
-    <string name="wifisignal_gen_4">Wi-Fi 4</string>
-    <string name="wifisignal_gen_5">Wi-Fi 5</string>
-    <string name="wifisignal_gen_6">Wi-Fi 6</string>
-    <string name="wifisignal_gen_6e">Wi-Fi 6E</string>
-    <string name="wifisignal_gen_7">Wi-Fi 7</string>
-    <string name="wifisignal_gen_wigig">WiGig</string>
-
     <string name="wifisignal_sec_open">开放</string>
     <string name="wifisignal_sec_owe">增强开放（OWE）</string>
     <string name="wifisignal_sec_wep">WEP</string>

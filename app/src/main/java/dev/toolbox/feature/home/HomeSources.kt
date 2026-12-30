@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorEntry
@@ -67,7 +68,7 @@ data class HomeSourceRow(
         val value = values?.let(::main) ?: return null
         val id = key.builtinId
         return when {
-            kind == Kind.WIFI || kind == Kind.CELLULAR -> SourceFormat.number(value, 0)
+            kind == Kind.WIFI || kind == Kind.CELLULAR -> fixedMinus(value, 0)
             kind == Kind.GNSS_MEASUREMENTS -> value.roundToInt().toString()
             // 接近、计步没有固定的小数位
             id == DataSourceId.PROXIMITY || id == DataSourceId.STEP_COUNTER -> DetailFormat.smart(value)

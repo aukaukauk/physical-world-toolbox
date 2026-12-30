@@ -179,9 +179,6 @@ internal class Solid private constructor(val shape: SolidShape) {
         return Quat.turn(Vec3.Z, yaw) * Quat.align(up cross out, up, out)
     }
 
-    /** 这个姿势下朝上的是几点。 */
-    fun numberUp(pose: Quat): Int = tops.maxBy { (_, t) -> (pose * t.first).z }.key
-
     private fun middle(corners: IntArray): Vec3 =
         corners.fold(Vec3(0f, 0f, 0f)) { sum, i -> sum + vertices[i] } * (1f / corners.size)
 

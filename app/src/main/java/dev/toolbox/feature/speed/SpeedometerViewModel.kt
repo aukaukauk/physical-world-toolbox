@@ -7,10 +7,9 @@ import dev.toolbox.core.KeptFreshness
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
@@ -92,12 +91,7 @@ class SpeedometerViewModel(
      * 录制：每次定位一行，信号断了每秒补一行空的定位，列见 [SpeedRecording]。时间戳用定位自带的
      * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     // 定位和每秒的空行在 combine 的两个上游协程里：各用各的数组（录制器会复制）
     private val fixRow = DoubleArray(SpeedRecording.COLUMNS.size)
@@ -198,15 +192,10 @@ class SpeedometerViewModel(
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             recorder.start(ToolId.SPEEDOMETER, toolName, SpeedRecording.COLUMNS, sourceKey = SpeedRecording.SOURCE_KEY)
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

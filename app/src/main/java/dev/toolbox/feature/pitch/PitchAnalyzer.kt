@@ -1,5 +1,6 @@
 package dev.toolbox.feature.pitch
 
+import dev.toolbox.core.audio.SampleRing
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.min
@@ -49,10 +50,8 @@ data class PitchFrame(
  */
 class PitchAnalyzer(windowSize: Int = PitchDetector.DEFAULT_WINDOW) {
     private val detector = PitchDetector(windowSize)
-    private val ring = FloatArray(windowSize)
+    private val ring = SampleRing(windowSize)
     private val window = FloatArray(windowSize)
-    private var ringPos = 0
-    private var ringFilled = 0
     private var silentSamples = 0L
     private var lastTimestampNanos = NO_TIMESTAMP
     private var sampleRate = 0
@@ -88,19 +87,16 @@ class PitchAnalyzer(windowSize: Int = PitchDetector.DEFAULT_WINDOW) {
         val mean = sum / n
         val variance = (sumOfSquares / n - mean * mean).coerceAtLeast(0.0)
         if (!SoundMath.hasSignal(variance)) {
-            ringFilled = 0
-            ringPos = 0
+            ring.clear()
             silentSamples = min(silentSamples + n, Long.MAX_VALUE / 2)
             val status = if (silentSamples >= NO_SIGNAL_HOLD_SECONDS * sampleRateHz) PitchFrameStatus.NO_SIGNAL else PitchFrameStatus.FILLING
             return PitchFrame(status, null, seconds)
         }
         silentSamples = 0L
-        push(samples)
-        if (ringFilled < ring.size) return PitchFrame(PitchFrameStatus.FILLING, null, seconds)
+        ring.push(samples)
+        if (ring.filled < ring.size) return PitchFrame(PitchFrameStatus.FILLING, null, seconds)
 
-        val size = ring.size
-        System.arraycopy(ring, ringPos, window, 0, size - ringPos)
-        System.arraycopy(ring, 0, window, size - ringPos, ringPos)
+        val size = ring.copyTo(window)
         // 窗口的交流功率 → 近似声压级
         var wSum = 0.0
         var wSquares = 0.0
@@ -119,23 +115,8 @@ class PitchAnalyzer(windowSize: Int = PitchDetector.DEFAULT_WINDOW) {
 
     /** 清空缓冲（采样不连续）。 */
     private fun reset() {
-        ringFilled = 0
-        ringPos = 0
+        ring.clear()
         silentSamples = 0L
-    }
-
-    private fun push(samples: FloatArray) {
-        val size = ring.size
-        var from = (samples.size - size).coerceAtLeast(0)
-        var remaining = samples.size - from
-        while (remaining > 0) {
-            val chunk = min(remaining, size - ringPos)
-            System.arraycopy(samples, from, ring, ringPos, chunk)
-            ringPos = (ringPos + chunk) % size
-            ringFilled = min(size, ringFilled + chunk)
-            from += chunk
-            remaining -= chunk
-        }
     }
 
     companion object {

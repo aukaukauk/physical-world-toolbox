@@ -1,6 +1,7 @@
 package dev.toolbox.feature.audiocheck
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.median
 import dev.toolbox.feature.sound.PowerSpectrum
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.abs
@@ -294,7 +295,7 @@ object ResponseMath {
         }
         val midLevels = mid.filter { valid[it] }.map { gainDb[it] }
         if (midLevels.size < MIN_MID_BANDS) return ResponseOutcome.NotHeard
-        val reference0 = median(midLevels)
+        val reference0 = median(midLevels) ?: return ResponseOutcome.NotHeard
         val levels = List(bands) { b ->
             BandLevel(
                 lowHz = edges[b].toDouble(),
@@ -413,13 +414,6 @@ object ResponseMath {
 
     /** 离边这么近算是头一个、最后一个频段（图宽的比例）。 */
     private const val EDGE_GAP = 0.04f
-
-    /** 中位数（偶数个取中间两个的平均）。 */
-    fun median(values: List<Double>): Double {
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
-    }
 
     private fun argMaxRow(rows: List<DoubleArray>, band: Int): Int {
         var best = 0

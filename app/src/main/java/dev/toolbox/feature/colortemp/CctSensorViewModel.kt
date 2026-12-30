@@ -13,13 +13,11 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.SensorUnavailable
-import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.Smoother
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.startingWithLast
@@ -228,15 +226,12 @@ class CctSensorViewModel(
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else if (sensor != null && trouble.value == null) {
-            recorder.start(ToolId.COLOR_TEMPERATURE, toolName, CctSensorRecording.COLUMNS, sourceKey = sensor.key.encode())
+        recorder.toggle {
+            if (sensor != null && trouble.value == null) {
+                recorder.start(ToolId.COLOR_TEMPERATURE, toolName, CctSensorRecording.COLUMNS, sourceKey = sensor.key.encode())
+            }
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

@@ -4,7 +4,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,7 +19,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +31,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,7 +39,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -50,9 +46,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.measure.Trajectory
-import dev.toolbox.core.source.DisplayFrameClock
-import dev.toolbox.core.source.MIN_FRAME_INTERVAL_NANOS
-import dev.toolbox.core.source.NO_FRAME
 import kotlinx.coroutines.flow.collectLatest
 
 /*
@@ -368,12 +361,6 @@ class ToolboxMotion(
 
     /** 列表项出现、消失的淡入淡出。 */
     fun itemFade(): FiniteAnimationSpec<Float> = spec(ToolboxDurations.ItemFade, ToolboxEasing.Ease)
-
-    /**
-     * 不是 Lazy 布局的一组东西重排、变大小时滑到新位置（`LookaheadScope` + `Modifier.animateBounds` 的 boundsTransform）：
-     * 和列表项补位同一个弹簧。
-     */
-    fun boundsChange(): BoundsTransform = BoundsTransform { _, _ -> layoutChange(Rect.VisibilityThreshold) }
 
     /** 整页内容淡入。 */
     fun fadeEnter(durationMillis: Int = 300): EnterTransition =

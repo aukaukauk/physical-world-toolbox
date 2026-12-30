@@ -7,9 +7,8 @@ import android.media.AudioManager
 import android.media.MicrophoneInfo
 import androidx.annotation.StringRes
 import dev.toolbox.R
-import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * 系统清单里的一颗麦克风。「未知」已经换成 null（[of]）；坐标保留原始的三个分量，是不是未知由 [MicSpecFormat.position] 判断。
@@ -157,7 +156,6 @@ enum class MicSide(@StringRes val label: Int) {
 
 /** 麦克风信息的文字：枚举换成文案资源，数字格式化。null 表示「厂商未提供」。纯函数，单元测试覆盖。 */
 object MicSpecFormat {
-    private const val MINUS = '−'
 
     /** 页面上最多列几颗。 */
     const val MAX_LISTED = 8
@@ -228,17 +226,11 @@ object MicSpecFormat {
     fun position(x: Float, y: Float, z: Float): String? {
         if (x == MicSpec.UNKNOWN_FLOAT && y == MicSpec.UNKNOWN_FLOAT && z == MicSpec.UNKNOWN_FLOAT) return null
         if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return null
-        return listOf(x, y, z).joinToString(", ") { signed(it.toDouble(), 3) }
+        return listOf(x, y, z).joinToString(", ") { fixedMinus(it, 3) }
     }
 
     /** 一位小数，负号 U+2212；null 原样。 */
-    fun decibels(value: Float?): String? = value?.let { signed(it.toDouble(), 1) }
-
-    private fun signed(value: Double, decimals: Int): String {
-        val text = fixed(abs(value), decimals)
-        val zero = text.all { it == '0' || it == '.' }
-        return if (value < 0 && !zero) "$MINUS$text" else text
-    }
+    fun decibels(value: Float?): String? = value?.let { fixedMinus(it, 1) }
 
     // API 31 才有常量名，值是固定的
     private const val TYPE_BLE_HEADSET = 26

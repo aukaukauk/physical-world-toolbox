@@ -1,15 +1,13 @@
 package dev.toolbox.feature.battery
 
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.RowThrottle
-import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
 import dev.toolbox.core.startingWithLast
@@ -68,12 +66,7 @@ class BatteryToolViewModel(
 
     private val session = BatterySession()
 
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
     private val row = DoubleArray(BatteryRecording.COLUMNS.size)
     private val throttle = RowThrottle(BatteryRecording.MIN_ROW_INTERVAL_NANOS)
 
@@ -114,14 +107,10 @@ class BatteryToolViewModel(
     fun resetStats() = session.resetStats()
 
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             recorder.start(ToolId.BATTERY, toolName, BatteryRecording.COLUMNS, sourceKey = DataSourceId.BATTERY.key.encode())
         }
     }
-
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

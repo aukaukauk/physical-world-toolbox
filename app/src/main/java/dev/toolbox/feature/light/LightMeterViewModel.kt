@@ -8,10 +8,10 @@ import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
@@ -109,12 +109,7 @@ class LightMeterViewModel(
      * `elapsedRealtimeNanos` 算（和统计同一个时钟，理由同下）。光线传感器「变了才报」，读数不变时没有新行；
      * 开始录制时先补一行当前的读数，免得光线一直不变时整条记录是空的。离开页面、锁屏也接着录。
      */
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     // 读数在传感器线程上记，补行在主线程上：都锁着 tracker，复用一个数组（录制器会复制）
     private val row = DoubleArray(LightRecording.COLUMNS.size)
@@ -225,16 +220,11 @@ class LightMeterViewModel(
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             val side = controls.value.side
             recorder.start(ToolId.LIGHT_METER, toolName, LightRecording.columns(side), sourceKey = input(side)?.key?.encode())
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

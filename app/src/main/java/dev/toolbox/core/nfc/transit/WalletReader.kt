@@ -128,29 +128,6 @@ internal object WalletReader {
         )
     }
 
-    /** 余额没读成：选应用时已经读到卡信息的照样显示，否则整体失败。记录不再读。 */
-    private fun withoutBalance(scheme: TransitScheme, early: WalletInfo?, balanceGap: TransitGap): TransitResult {
-        if (early == null || !early.readable) {
-            return if (balanceGap.cause == TransitGap.Cause.LOST) TransitResult.Lost(scheme) else TransitResult.Failed(scheme, balanceGap)
-        }
-        val transactionsGap = TransitGap(TransitPart.TRANSACTIONS, balanceGap.cause, balanceGap.sw, skipped = true)
-        return TransitResult.Success(
-            listOf(
-                TransitCard(
-                    scheme = scheme,
-                    cardNumber = early.cardNumber,
-                    balanceMinor = null,
-                    validFrom = early.validFrom,
-                    validUntil = early.validUntil,
-                    transactions = emptyList(),
-                    gaps = listOfNotNull(early.gap, balanceGap, transactionsGap),
-                    facts = early.facts,
-                    notices = early.notices,
-                ),
-            ),
-        )
-    }
-
     private class Balance(val minor: Long?, val gap: TransitGap?)
 
     private fun readBalance(apdu: ApduTransport, variant: WalletVariant): Balance {
@@ -251,6 +228,29 @@ private fun mergeRecords(records: List<WalletRecord>): List<TransitTransaction> 
         .filter { seen.add(it.raw.toHexString(5, it.raw.size)) }
         .map { it.transaction }
         .sortedWith(compareBy<TransitTransaction, LocalDateTime?>(nullsLast(reverseOrder())) { it.time ?: it.date?.atStartOfDay() })
+}
+
+/** 余额没读成：已经读到的卡信息里有能显示的就照样显示，否则整体失败。记录不再读。 */
+internal fun withoutBalance(scheme: TransitScheme, info: WalletInfo?, balanceGap: TransitGap): TransitResult {
+    if (info == null || !info.readable) {
+        return if (balanceGap.cause == TransitGap.Cause.LOST) TransitResult.Lost(scheme) else TransitResult.Failed(scheme, balanceGap)
+    }
+    val transactionsGap = TransitGap(TransitPart.TRANSACTIONS, balanceGap.cause, balanceGap.sw, skipped = true)
+    return TransitResult.Success(
+        listOf(
+            TransitCard(
+                scheme = scheme,
+                cardNumber = info.cardNumber,
+                balanceMinor = null,
+                validFrom = info.validFrom,
+                validUntil = info.validUntil,
+                transactions = emptyList(),
+                gaps = listOfNotNull(info.gap, balanceGap, transactionsGap),
+                facts = info.facts,
+                notices = info.notices,
+            ),
+        ),
+    )
 }
 
 internal fun ByteArray.u8(offset: Int): Int = this[offset].toInt() and 0xFF

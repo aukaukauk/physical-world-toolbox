@@ -346,24 +346,13 @@ private fun CellRowView(row: CellRow, operatorName: String?) {
 // ── 文案对照 ──
 
 @StringRes
-internal fun modeLabel(mode: CellMode): Int = when (mode) {
-    CellMode.NR_SA -> R.string.cellsignal_mode_nr_sa
-    CellMode.NR_NSA -> R.string.cellsignal_mode_nr_nsa
-    CellMode.LTE -> R.string.cellsignal_rat_lte
-    CellMode.WCDMA -> R.string.cellsignal_rat_wcdma
-    CellMode.TDSCDMA -> R.string.cellsignal_rat_tdscdma
-    CellMode.GSM -> R.string.cellsignal_rat_gsm
-    CellMode.CDMA -> R.string.cellsignal_rat_cdma
-}
-
-@StringRes
 internal fun ratLabel(rat: CellRat): Int = when (rat) {
     CellRat.NR -> R.string.cellsignal_rat_nr
-    CellRat.LTE -> R.string.cellsignal_rat_lte
-    CellRat.WCDMA -> R.string.cellsignal_rat_wcdma
-    CellRat.TDSCDMA -> R.string.cellsignal_rat_tdscdma
-    CellRat.GSM -> R.string.cellsignal_rat_gsm
-    CellRat.CDMA -> R.string.cellsignal_rat_cdma
+    CellRat.LTE -> R.string.ui_cell_lte
+    CellRat.WCDMA -> R.string.ui_cell_wcdma
+    CellRat.TDSCDMA -> R.string.ui_cell_tdscdma
+    CellRat.GSM -> R.string.ui_cell_gsm
+    CellRat.CDMA -> R.string.ui_cell_cdma
 }
 
 /** 主读数叫什么：LTE 是 RSRP、NR 是 SS-RSRP、WCDMA / TD-SCDMA 是 RSCP、GSM / CDMA 是 RSSI。 */

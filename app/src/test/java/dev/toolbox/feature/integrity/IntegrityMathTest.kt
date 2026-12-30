@@ -1,5 +1,6 @@
 package dev.toolbox.feature.integrity
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import org.junit.Assert.assertEquals
@@ -24,9 +25,9 @@ class IntegrityMathTest {
 
     @Test
     fun median() {
-        assertEquals(3.0, IntegrityMath.median(listOf(5.0, 1.0, 3.0))!!, 1e-9)
-        assertEquals(2.5, IntegrityMath.median(listOf(4.0, 1.0, 3.0, 2.0))!!, 1e-9)
-        assertNull(IntegrityMath.median(emptyList()))
+        assertEquals(3.0, median(listOf(5.0, 1.0, 3.0))!!, 1e-9)
+        assertEquals(2.5, median(listOf(4.0, 1.0, 3.0, 2.0))!!, 1e-9)
+        assertNull(median(emptyList()))
     }
 
     @Test

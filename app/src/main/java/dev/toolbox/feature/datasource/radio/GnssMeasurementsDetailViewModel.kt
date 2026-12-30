@@ -9,6 +9,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
@@ -19,7 +20,6 @@ import dev.toolbox.core.source.gnss.RinexStats
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +69,7 @@ class GnssMeasurementsDetailViewModel(
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
 
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     // 历元的那一行和补空行在不同的协程里，各用各的数组（录制器会复制）
     private val epochRow = DoubleArray(GnssMeasurementsRecording.COLUMNS.size)
@@ -90,43 +90,39 @@ class GnssMeasurementsDetailViewModel(
      * 录制按钮：没在录就开始（要正在收到观测量），在录就停止并保存。[title] 是页面标题，拼进记录的默认标题。
      */
     fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-            return
-        }
-        if (!active.value || state.value.status != GnssRawStatus.RUNNING) return
-        // 每次录制一个新的 RINEX 写出器：只在附件的写盘协程上用（appendAttachment 的代码块里）
-        rinexWriter = RinexObsWriter(
-            GnssMeasurementsRinex.info(
-                appVersion = appVersion,
-                hardwareModel = source?.info?.name.orEmpty(),
-                androidRelease = Build.VERSION.RELEASE.orEmpty(),
-                nowMillis = System.currentTimeMillis(),
-            ),
-        )
-        rinex.value = RinexStats()
-        recorder.start(
-            tool = null,
-            toolName = title,
-            columns = GnssMeasurementsRecording.COLUMNS,
-            sourceKey = GnssMeasurementsRecording.SOURCE_KEY,
-            attachment = GnssMeasurementsRinex.ATTACHMENT,
-        )
-        // 历元停了：每秒补一行空的，录制一结束就退出
-        gapJob?.cancel()
-        gapJob = viewModelScope.launch(Dispatchers.Default) {
-            while (recorder.state.value.isActive) {
-                delay(GAP_CHECK_MILLIS)
-                val now = SystemClock.elapsedRealtimeNanos()
-                if (recorder.isRecording && GnssMeasurementsRecording.needsEmptyRow(lastEpochNanos, now)) {
-                    GnssMeasurementsRecording.fill(null, emptyRow)
-                    recorder.append(emptyRow, now)
+        recorder.toggle {
+            if (!active.value || state.value.status != GnssRawStatus.RUNNING) return
+            // 每次录制一个新的 RINEX 写出器：只在附件的写盘协程上用（appendAttachment 的代码块里）
+            rinexWriter = RinexObsWriter(
+                GnssMeasurementsRinex.info(
+                    appVersion = appVersion,
+                    hardwareModel = source?.info?.name.orEmpty(),
+                    androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                    nowMillis = System.currentTimeMillis(),
+                ),
+            )
+            rinex.value = RinexStats()
+            recorder.start(
+                tool = null,
+                toolName = title,
+                columns = GnssMeasurementsRecording.COLUMNS,
+                sourceKey = GnssMeasurementsRecording.SOURCE_KEY,
+                attachment = GnssMeasurementsRinex.ATTACHMENT,
+            )
+            // 历元停了：每秒补一行空的，录制一结束就退出
+            gapJob?.cancel()
+            gapJob = viewModelScope.launch(Dispatchers.Default) {
+                while (recorder.state.value.isActive) {
+                    delay(GAP_CHECK_MILLIS)
+                    val now = SystemClock.elapsedRealtimeNanos()
+                    if (recorder.isRecording && GnssMeasurementsRecording.needsEmptyRow(lastEpochNanos, now)) {
+                        GnssMeasurementsRecording.fill(null, emptyRow)
+                        recorder.append(emptyRow, now)
+                    }
                 }
             }
         }
     }
-
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

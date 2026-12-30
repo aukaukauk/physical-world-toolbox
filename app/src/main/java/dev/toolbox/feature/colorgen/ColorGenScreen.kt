@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -80,9 +78,11 @@ import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.InputError
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -395,12 +395,12 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
                     }
                 }
             },
-        ) { InputHint(stringResource(R.string.colorgen_channel_invalid, it.name)) }
+        ) { InputError(stringResource(R.string.colorgen_channel_invalid, it.name)) }
         FollowedBy(
             value = R.string.colorgen_hex_invalid.takeIf { hexInvalid },
             gap = HINT_GAP,
             above = { HexField(state = hexField, color = color, invalid = hexInvalid, onInvalid = { hexInvalid = it }, onColor = onColor) },
-        ) { InputHint(stringResource(it)) }
+        ) { InputError(stringResource(it)) }
     }
 }
 
@@ -546,35 +546,13 @@ private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modif
     }
 }
 
-@Composable
-private fun InputHint(text: String) {
-    Text(
-        text,
-        style = ToolboxTheme.typography.label,
-        color = ToolboxTheme.colors.alert,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
 private val HINT_GAP = 6.dp
 
 /** 通道框只收数字（全角转半角），最多 4 位。 */
-private object ChannelInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = ColorGenMath.sanitizeChannelInput(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val ChannelInputTransformation = CleanInput(ColorGenMath::sanitizeChannelInput)
 
 /** HEX 框只接受十六进制数字，最多 6 位，大写，开头补「#」。 */
-private object HexInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = ColorGenMath.sanitizeHexInput(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val HexInputTransformation = CleanInput(ColorGenMath::sanitizeHexInput)
 
 // ── 预览 ──
 

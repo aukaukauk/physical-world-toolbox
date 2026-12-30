@@ -1,5 +1,7 @@
 package dev.toolbox.feature.pitch
 
+import dev.toolbox.core.measure.median
+
 /**
  * 最近 10 秒的音高曲线：每帧一个点，旧的在前；没有声音的帧是 NaN（曲线在那里断开）。
  * 不比较内容：只要里面有点，每次输出都是新的一份；一个点都没有时总是 [EMPTY] 这同一份，图不用跟着重画。
@@ -70,12 +72,7 @@ class PitchHistory {
         unvoicedSeconds = 0.0
         if (recent.size == 3) recent.removeFirst()
         recent.addLast(hz)
-        return median(recent)
-    }
-
-    private fun median(values: List<Double>): Double {
-        val sorted = values.sorted()
-        return (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2
+        return median(recent) ?: hz
     }
 
     companion object {

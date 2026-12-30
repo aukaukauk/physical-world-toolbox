@@ -1,6 +1,7 @@
 package dev.toolbox.feature.integrity
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.gnss.Satellite
 import kotlin.math.abs
 import kotlin.math.asin
@@ -95,14 +96,6 @@ object IntegrityMath {
     /** 地球平均半径（米），算球面距离用。 */
     const val EARTH_RADIUS_METERS = 6_371_000.0
 
-    /** 中位数；空列表为 null。偶数个时取中间两个的平均。 */
-    fun median(values: List<Double>): Double? {
-        if (values.isEmpty()) return null
-        val sorted = values.sorted()
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
-    }
-
     /**
      * 强星平均 C/N0：[visible]（已经按卫星合并过的可见卫星）里最强 [TOP_COUNT] 颗的平均，
      * 不足 [TOP_COUNT] 颗的空位按 [CN0_FLOOR] 补。
@@ -148,12 +141,8 @@ object IntegrityMath {
 
     // ── 格式。Locale.ROOT，负号用 U+2212 ──
 
-    /** AGC 读数：一位小数，「−2.1」。 */
-    fun formatDb(v: Double): String {
-        val text = fixed(v, 1)
-        // 四舍五入后是 0 的负数不带负号
-        return if (text == "-0.0") "0.0" else text.replace('-', '−')
-    }
+    /** AGC 读数：一位小数，「−2.1」；四舍五入后是 0 的负数不带负号。 */
+    fun formatDb(v: Double): String = fixedMinus(v, 1)
 
     /** 「降了 / 掉了多少」：一位小数的正数。 */
     fun formatDrop(v: Double): String = fixed(abs(v), 1)

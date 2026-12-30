@@ -69,3 +69,7 @@ class HidKeymapTest {
         assertEquals(0, typeableCount(""))
     }
 }
+
+/** 一段文字要发的全部键盘报告，每个字符一按一松；发不了的字符跳过。 */
+internal fun typingReports(text: String): List<ByteArray> =
+    text.mapNotNull(::asciiKeystroke).flatMap(::keystrokeReports)

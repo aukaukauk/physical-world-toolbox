@@ -172,15 +172,10 @@ class VibrationViewModel(
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
+        recorder.toggle {
             recorder.start(ToolId.VIBRATION_SPECTRUM, toolName, VibrationRecording.COLUMNS, sourceKey = VibrationRecording.SOURCE_KEY)
         }
     }
-
-    /** 「已保存」「出错」的提示看过了。 */
-    fun dismissRecording() = recorder.dismiss()
 
     override val pipeline: Flow<*> get() = state
 

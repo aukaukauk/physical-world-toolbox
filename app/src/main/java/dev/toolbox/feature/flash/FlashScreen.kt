@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -78,6 +76,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
@@ -440,13 +439,7 @@ private fun DontRemindRow(checked: Boolean, accent: Color, onCheckedChange: (Boo
     }
 }
 
-private object MorseInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = Morse.sanitize(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val MorseInputTransformation = CleanInput(Morse::sanitize)
 
 /** 屏幕频闪：跟着垂直同步一帧一帧决定亮还是暗（[ScreenStrobeClock]）。 */
 @Composable

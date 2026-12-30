@@ -8,7 +8,7 @@
     <string name="laserdistance_unit_m">m</string>
     <string name="laserdistance_description">距离 %1$s %2$s</string>
     <string name="laserdistance_none">暂无读数</string>
-    <string name="laserdistance_lost">距离过远或反光过弱</string>
+    <string name="laserdistance_lost">回光过弱</string>
     <string name="laserdistance_shortest">最短</string>
     <string name="laserdistance_spot">光斑直径</string>
 

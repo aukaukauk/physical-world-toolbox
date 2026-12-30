@@ -37,6 +37,9 @@ interface RecordingPage {
 
     /** 除了记录写明的那个数据源，录制还要用到的。 */
     val extraSources: Set<SourceKey> get() = emptySet()
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
 }
 
 /**

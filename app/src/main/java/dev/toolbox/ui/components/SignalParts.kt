@@ -72,6 +72,7 @@ fun GraphicPanel(
     value: () -> String?,
     unit: String,
     description: () -> String,
+    modifier: Modifier = Modifier,
     sentence: String? = null,
     clipContent: Boolean = true,
     graphic: @Composable () -> Unit,
@@ -79,7 +80,7 @@ fun GraphicPanel(
     val padding = ToolboxDimens.PanelPadding
     InstrumentPanel(
         containerColor = containerColor,
-        modifier = Modifier.spoken(text = description),
+        modifier = modifier.spoken(text = description),
         contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         clipContent = clipContent,
@@ -104,10 +105,11 @@ fun GraphicPanel(
     value: String?,
     unit: String,
     description: String,
+    modifier: Modifier = Modifier,
     sentence: String? = null,
     clipContent: Boolean = true,
     graphic: @Composable () -> Unit,
-) = GraphicPanel(containerColor, { value }, unit, { description }, sentence, clipContent, graphic)
+) = GraphicPanel(containerColor, { value }, unit, { description }, modifier, sentence, clipContent, graphic)
 
 /** 主读数区里的一句原因：最长的「无 SIM 卡」也放得下一行。 */
 private const val PANEL_SENTENCE_SCALE = 0.36f

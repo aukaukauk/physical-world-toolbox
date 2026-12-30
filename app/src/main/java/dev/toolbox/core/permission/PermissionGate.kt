@@ -144,7 +144,8 @@ class PermissionGate internal constructor(
 
     private fun currentState(): PermissionUiState {
         var record = store.read(permission)
-        val status = PermissionLogic.resolve(permission, grants(), rationale(), record)
+        // rationale 只在记着「永久拒绝」时有用。问一次系统，主线程可能要等十几毫秒，用不上就不问
+        val status = PermissionLogic.resolve(permission, grants(), record.permanentlyDenied && rationale(), record)
         // 用户在系统设置里授权过：旧的「永久拒绝」不再成立。以后再被收回时先试着弹对话框，
         // 系统不弹的话 onResult 会重新判定为永久拒绝。
         if (status == PermissionStatus.Granted && record.permanentlyDenied) {
@@ -212,7 +213,6 @@ fun rememberPermissionGate(permission: AppPermission): PermissionGate {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        gate.refresh()
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 

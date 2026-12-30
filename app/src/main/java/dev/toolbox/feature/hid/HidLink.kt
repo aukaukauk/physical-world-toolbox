@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import dev.toolbox.core.source.bluetooth.guarded
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -204,16 +205,6 @@ class HidLink(
             if (host?.address == device.address) host = null
             mutableEvents.tryEmit(HidEvent.Host(nameOf(device), device.address, HostState.DISCONNECTED))
         }
-    }
-
-    private inline fun <T> guarded(fallback: T, block: () -> T): T = try {
-        block()
-    } catch (_: SecurityException) {
-        fallback
-    } catch (_: IllegalStateException) {
-        fallback
-    } catch (_: IllegalArgumentException) {
-        fallback
     }
 
     private companion object {

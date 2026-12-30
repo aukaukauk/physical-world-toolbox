@@ -40,6 +40,17 @@ fun fixed(value: Double, decimals: Int): String {
 /** 见上。和 `String.format` 一样按 `Double` 算。 */
 fun fixed(value: Float, decimals: Int): String = fixed(value.toDouble(), decimals)
 
+/** 给人看的写法：负号用「−」（U+2212），四舍五入后是 0 的不带负号。 */
+fun fixedMinus(value: Double, decimals: Int): String {
+    val text = fixed(value, decimals)
+    if (text[0] != '-') return text
+    val isZero = text.none { it != '-' && it != '0' && it != '.' }
+    return if (isZero) text.substring(1) else "−" + text.substring(1)
+}
+
+/** 见上。 */
+fun fixedMinus(value: Float, decimals: Int): String = fixedMinus(value.toDouble(), decimals)
+
 /** 整数，负号用「−」（U+2212）：「−63」。 */
 fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()
 

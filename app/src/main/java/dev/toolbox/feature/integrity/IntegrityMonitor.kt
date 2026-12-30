@@ -1,5 +1,6 @@
 package dev.toolbox.feature.integrity
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.gnss.DEFAULT_LEAP_SECONDS
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssRawStatus
@@ -184,9 +185,9 @@ class IntegrityMonitor(
                     nowNanos - it.nanos >= IntegrityMath.BASELINE_NEWEST_NANOS &&
                     nowNanos - it.nanos <= IntegrityMath.BASELINE_OLDEST_NANOS
             }
-            if (base.size >= IntegrityMath.BASELINE_MIN_SAMPLES) baseline = IntegrityMath.median(base.map { it.value })
+            if (base.size >= IntegrityMath.BASELINE_MIN_SAMPLES) baseline = median(base.map { it.value })
             val recent = samples.filter { nowNanos - it.nanos < IntegrityMath.NOW_WINDOW_NANOS && it.nanos <= nowNanos }
-            now = if (recent.size >= IntegrityMath.NOW_MIN_SAMPLES) IntegrityMath.median(recent.map { it.value }) else null
+            now = if (recent.size >= IntegrityMath.NOW_MIN_SAMPLES) median(recent.map { it.value }) else null
         }
 
         val delta: Double? get() = now?.let { n -> baseline?.let { n - it } }

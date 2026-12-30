@@ -1,6 +1,7 @@
 package dev.toolbox.feature.scope
 
 import androidx.compose.runtime.Immutable
+import dev.toolbox.core.audio.SampleRing
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.min
 
@@ -49,11 +50,9 @@ class ScopeAnalyzer {
     var timebase: Timebase = Timebase.MS_5
 
     private var sampleRate = 0
-    private var ring = FloatArray(0)
+    private var ring = SampleRing(0)
     private var linear = FloatArray(0)
     private var crossings = DoubleArray(0)
-    private var ringPos = 0
-    private var ringFilled = 0
     private var silentSamples = 0L
     private var lastTimestampNanos = NO_TIMESTAMP
     private val scaleTracker = ScaleTracker()
@@ -100,8 +99,8 @@ class ScopeAnalyzer {
             return ScopeFrame(null, false, scaleTracker.scale, tb, measurements, noSignal)
         }
         silentSamples = 0L
-        push(samples)
-        val count = copyLinear()
+        ring.push(samples)
+        val count = ring.copyTo(linear)
         val snapshot = ScopeMath.analyze(linear, count, sampleRateHz, tb, crossings)
             ?: return ScopeFrame(null, false, scaleTracker.scale, tb, measurements, false)
         val scale = scaleTracker.update(snapshot.trace.peakAbs(), n.toDouble() / sampleRateHz)
@@ -112,15 +111,15 @@ class ScopeAnalyzer {
     /** 拷一份当前缓冲（按时间顺序），冻结用；缓冲是空的时为 null。 */
     @Synchronized
     fun capture(): ScopeCapture? {
-        if (ringFilled == 0 || sampleRate <= 0) return null
-        val count = copyLinear()
+        if (ring.filled == 0 || sampleRate <= 0) return null
+        val count = ring.copyTo(linear)
         return ScopeCapture(linear.copyOf(count), sampleRate)
     }
 
     private fun configure(rate: Int) {
         sampleRate = rate
         val size = (ScopeMath.BUFFER_SECONDS * rate).toInt().coerceAtLeast(2)
-        ring = FloatArray(size)
+        ring = SampleRing(size)
         linear = FloatArray(size)
         crossings = DoubleArray(size / 2 + 1)
         clear()
@@ -131,35 +130,8 @@ class ScopeAnalyzer {
 
     /** 采样不连续或静音：缓冲清空。读数的汇总也从头开始。 */
     private fun clear() {
-        ringPos = 0
-        ringFilled = 0
+        ring.clear()
         resetBlock()
-    }
-
-    private fun push(samples: FloatArray) {
-        val size = ring.size
-        var from = (samples.size - size).coerceAtLeast(0)
-        var remaining = samples.size - from
-        while (remaining > 0) {
-            val chunk = min(remaining, size - ringPos)
-            System.arraycopy(samples, from, ring, ringPos, chunk)
-            ringPos = (ringPos + chunk) % size
-            ringFilled = min(size, ringFilled + chunk)
-            from += chunk
-            remaining -= chunk
-        }
-    }
-
-    /** 环形缓冲按时间顺序展开到 [linear]，返回有效采样数。 */
-    private fun copyLinear(): Int {
-        val size = ring.size
-        if (ringFilled < size) {
-            System.arraycopy(ring, 0, linear, 0, ringFilled)
-            return ringFilled
-        }
-        System.arraycopy(ring, ringPos, linear, 0, size - ringPos)
-        System.arraycopy(ring, 0, linear, size - ringPos, ringPos)
-        return size
     }
 
     private fun accumulate(s: ScopeSnapshot) {

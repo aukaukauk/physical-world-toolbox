@@ -1,6 +1,7 @@
 package dev.toolbox.feature.rtt
 
-import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.RttRound
@@ -80,14 +81,6 @@ data class RttSession(
         }
         return RttSession(updated, now, round.failure)
     }
-}
-
-/** 中位数；空为 null。偶数个取中间两个的平均。 */
-fun median(values: List<Double>): Double? {
-    if (values.isEmpty()) return null
-    val sorted = values.sorted()
-    val mid = sorted.size / 2
-    return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
 }
 
 /** 稳定读数：[nowMillis] 往前 [MEDIAN_WINDOW_MILLIS] 以内、最近 [MEDIAN_COUNT] 次成功测量的中位数。 */
@@ -316,14 +309,5 @@ fun buildRttState(
 // ── 读数格式 ──
 
 /** 米，[decimals] 位小数，负号用「−」；非有限值为 null。 */
-fun formatMeters(m: Double?, decimals: Int = 1): String? {
-    if (m == null || !m.isFinite()) return null
-    val s = fixed(m, decimals)
-    // −0.0 显示成 0.0
-    return if (s.startsWith("-")) {
-        val body = s.substring(1)
-        if (body.all { it == '0' || it == '.' }) body else "−$body"
-    } else {
-        s
-    }
-}
+fun formatMeters(m: Double?, decimals: Int = 1): String? =
+    if (m == null || !m.isFinite()) null else fixedMinus(m, decimals)

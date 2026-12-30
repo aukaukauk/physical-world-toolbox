@@ -142,7 +142,7 @@ fun GMeterScreen(
             )
         },
         overlay = {
-            FullPanelLayer(full, category.container, available = frame.present) {
+            FullPanelLayer(full, category.container, available = frame.available) {
                 FullDial(
                     // 表盘横过来还是同一个圆，小球照样按手机真的往哪边加速走
                     dial = {
@@ -165,7 +165,7 @@ fun GMeterScreen(
             shown,
             frame.present,
             ball = { if (full.covered) null else ball() },
-            Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = frame.present),
+            Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = frame.available),
         )
         AxisCards(shown)
     }

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.colortemp
 
+import dev.toolbox.core.measure.median
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -125,7 +126,9 @@ internal class CctTracker(
         if (mireds.size < minFrames) return null
         if (lastPublish != Long.MIN_VALUE && nanos - lastPublish < publishIntervalNanos) return null
         lastPublish = nanos
-        return 1e6 / median(mireds) to median(duvs)
+        val mired = median(mireds) ?: return null
+        val medianDuv = median(duvs) ?: return null
+        return 1e6 / mired to medianDuv
     }
 
     /** 窗口里现在有几帧（测试用）。 */
@@ -138,11 +141,5 @@ internal class CctTracker(
         const val MIN_FRAMES = 5
         const val PUBLISH_INTERVAL_NANOS = 250_000_000L
         const val NO_NEUTRAL_FRAMES = 40
-
-        fun median(values: Collection<Double>): Double {
-            val sorted = values.sorted()
-            val n = sorted.size
-            return if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-        }
     }
 }

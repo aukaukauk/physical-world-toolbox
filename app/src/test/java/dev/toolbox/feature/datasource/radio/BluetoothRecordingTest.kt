@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource.radio
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
@@ -126,7 +127,7 @@ class BluetoothRecordingTest {
 
     @Test
     fun medianOfOddAndEven() {
-        assertEquals(2.0, BluetoothRecording.median(listOf(1.0, 2.0, 9.0)), 0.0)
-        assertEquals(1.5, BluetoothRecording.median(listOf(1.0, 2.0)), 0.0)
+        assertEquals(2.0, median(listOf(1.0, 2.0, 9.0))!!, 0.0)
+        assertEquals(1.5, median(listOf(1.0, 2.0))!!, 0.0)
     }
 }

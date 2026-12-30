@@ -7,6 +7,7 @@ import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.InfoValue
+import dev.toolbox.ui.wifiGenerationLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,7 +67,7 @@ class WifiDetailModelTest {
                 InfoValue.Text("36"),
                 InfoValue.Quantity("80", R.string.datasource_wifi_mhz),
                 InfoValue.Quantity("866", R.string.datasource_wifi_mbps),
-                InfoValue.Res(R.string.datasource_wifi_gen_6),
+                InfoValue.Res(R.string.ui_wifi_gen_6),
                 InfoValue.Res(R.string.datasource_wifi_sec_wpa3_sae),
             ),
             fields.map { it.value },
@@ -92,8 +93,8 @@ class WifiDetailModelTest {
 
     @Test
     fun `every generation and security type has a label`() {
-        assertEquals(R.string.datasource_wifi_gen_6e, generationLabel(WifiGeneration.WIFI_6E))
-        assertEquals(WifiGeneration.entries.size, WifiGeneration.entries.map(::generationLabel).toSet().size)
+        assertEquals(R.string.ui_wifi_gen_6e, wifiGenerationLabel(WifiGeneration.WIFI_6E))
+        assertEquals(WifiGeneration.entries.size, WifiGeneration.entries.map(::wifiGenerationLabel).toSet().size)
         assertEquals(R.string.datasource_wifi_sec_open, securityLabel(WifiSecurity.OPEN))
         assertEquals(WifiSecurity.entries.size, WifiSecurity.entries.map(::securityLabel).toSet().size)
     }

@@ -1,14 +1,12 @@
 package dev.toolbox.feature.dualfreq
 
 import dev.toolbox.core.fixed
-import kotlin.math.abs
+import dev.toolbox.core.fixedMinus
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** 双频实验页的数字格式。`Locale.ROOT`，负号用「−」（U+2212），四舍五入成 0 的不带符号。 */
 object DualFreqFormat {
-    private const val MINUS = "−"
-
     /** 带正负号、[decimals] 位小数：「+0.42」「−0.42」「0.00」。 */
     fun signed(value: Double, decimals: Int): String {
         val text = plain(value, decimals)
@@ -16,11 +14,7 @@ object DualFreqFormat {
     }
 
     /** 不带正号、[decimals] 位小数，负数用「−」。 */
-    fun plain(value: Double, decimals: Int): String {
-        val text = fixed(abs(value), decimals)
-        val zero = text.all { it == '0' || it == '.' }
-        return if (value < 0 && !zero) MINUS + text else text
-    }
+    fun plain(value: Double, decimals: Int): String = fixedMinus(value, decimals)
 
     /** ΔTEC：两位小数，带符号。 */
     fun deltaTecu(value: Double): String = signed(value, 2)

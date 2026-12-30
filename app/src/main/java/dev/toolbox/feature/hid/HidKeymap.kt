@@ -88,9 +88,5 @@ fun asciiKeystroke(c: Char): Keystroke? {
 fun keystrokeReports(stroke: Keystroke): List<ByteArray> =
     listOf(keyboardReport(stroke.modifiers, stroke.usage), keyboardReport(0, 0))
 
-/** 一段文字要发的全部键盘报告，每个字符一按一松；发不了的字符跳过。 */
-fun typingReports(text: String): List<ByteArray> =
-    text.mapNotNull(::asciiKeystroke).flatMap(::keystrokeReports)
-
 /** 一段文字里有几个字符发得出去。 */
 fun typeableCount(text: String): Int = text.count { asciiKeystroke(it) != null }

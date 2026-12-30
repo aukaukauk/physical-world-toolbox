@@ -74,16 +74,14 @@ class ArchitectureRulesTest {
 
     @Test
     fun `recorder and audio output owners pair teardown and lifecycle hooks`() {
-        val recorderFactories = setOf("src/main/java/dev/toolbox/feature/datasource/SourceExport.kt")
         val violations = mutableListOf<String>()
         for (file in ktFiles(featureSrc)) {
             val path = file.path.replace('\\', '/')
-            if (path in recorderFactories) continue
             val code = stripComments(file.readText())
             val dir = file.parentFile ?: continue
             val siblingCode = ktFiles(dir).joinToString("\n") { stripComments(it.readText()) }
 
-            if (Regex("""\b(Recorder|sourceRecorder)\s*\(""").containsMatchIn(code)) {
+            if (Regex("""\b(Recorder|elapsedRealtimeRecorder)\s*\(""").containsMatchIn(code)) {
                 if (!code.contains(".close()")) {
                     violations += "$path: 创建了 Recorder 但未调用 close()"
                 }

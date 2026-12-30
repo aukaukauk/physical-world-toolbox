@@ -1,6 +1,6 @@
 package dev.toolbox.feature.gmeter
 
-import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -64,10 +64,7 @@ object GMeterMath {
     }
 
     /** g 值，两位小数，负号用 U+2212；取整后是 0 时不带负号。 */
-    fun format(g: Float): String {
-        val s = fixed(g, 2)
-        return if (s == "-0.00") "0.00" else s.replace('-', '−')
-    }
+    fun format(g: Float): String = fixedMinus(g, 2)
 }
 
 /** 三轴加速度，单位 g（手机坐标：x 向右、y 向手机顶边、z 垂直屏幕向外）。 */

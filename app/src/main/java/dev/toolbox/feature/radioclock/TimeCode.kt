@@ -1,11 +1,10 @@
 package dev.toolbox.feature.radioclock
 
+import dev.toolbox.feature.gnsstime.GnssTimeFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
-import java.util.Locale
-import kotlin.math.abs
 
 /**
  * 能模仿的授时台。
@@ -35,14 +34,8 @@ enum class TimeStation(
     fun audioHz(alternate: Boolean): Double = carrierHz.toDouble() / (if (alternate) alternateDivisor else divisor)
 
     /** 台站在 [epochSecond] 这一刻的 UTC 偏移：「UTC+8」「UTC」「UTC+1」；负的用「−」（U+2212）。 */
-    fun offsetLabel(epochSecond: Long): String {
-        val total = zone.rules.getOffset(Instant.ofEpochSecond(epochSecond)).totalSeconds
-        if (total == 0) return "UTC"
-        val sign = if (total > 0) "+" else "−"
-        val hours = abs(total) / 3600
-        val minutes = abs(total) % 3600 / 60
-        return if (minutes == 0) "UTC$sign$hours" else String.format(Locale.ROOT, "UTC%s%d:%02d", sign, hours, minutes)
-    }
+    fun offsetLabel(epochSecond: Long): String =
+        GnssTimeFormat.utcOffset(zone.rules.getOffset(Instant.ofEpochSecond(epochSecond)).totalSeconds)
 }
 
 /**

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +61,7 @@ import dev.toolbox.ui.components.AxisWindow
 import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InstrumentPanel
@@ -553,13 +552,7 @@ private fun calibrationErrorText(failed: CalibrationStatus.Failed): String = whe
 }
 
 /** 输入框只收：开头一个负号、数字、一个小数点。 */
-private object AltitudeInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = AltitudeLogic.sanitizeAltitudeInput(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val AltitudeInputTransformation = CleanInput(AltitudeLogic::sanitizeAltitudeInput)
 
 // ── 预览 ──
 

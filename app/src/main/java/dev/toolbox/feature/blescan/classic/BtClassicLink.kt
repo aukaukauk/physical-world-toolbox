@@ -13,6 +13,7 @@ import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.source.bluetooth.guarded
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -221,16 +222,6 @@ class SystemBtClassicLink(
         BluetoothDevice.BOND_BONDING -> BtBond.BONDING
         BluetoothDevice.BOND_BONDED -> BtBond.BONDED
         else -> null
-    }
-
-    private inline fun <T> guarded(fallback: T, block: () -> T): T = try {
-        block()
-    } catch (_: SecurityException) {
-        fallback
-    } catch (_: IllegalStateException) {
-        fallback
-    } catch (_: IllegalArgumentException) {
-        fallback
     }
 
     private companion object {
