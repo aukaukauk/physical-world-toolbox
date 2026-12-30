@@ -29,5 +29,5 @@
 
     <string name="vibration_info_what">测量物体振动的频率，并换算为转\u2060速。</string>
     <string name="vibration_info_principle">加速度计采集振动，经傅里叶变换（FFT）找出最强的频率，即主频。转速为主频乘以 60，可测的最高频率为采样率的一\u2060半。</string>
-    <string name="vibration_info_usage">手机平放，贴紧电机、风扇或洗衣机的外壳。主频不一定等于转速，例如风扇的主频通常是转速乘以叶片\u2060数。</string>
+    <string name="vibration_info_usage">手机平放，贴紧电机、风扇或洗衣机的外壳。主频不一定等于转速，例如风扇的主频通常是转速乘以叶片数。点击频谱可全屏查\u2060看。</string>
 </resources>

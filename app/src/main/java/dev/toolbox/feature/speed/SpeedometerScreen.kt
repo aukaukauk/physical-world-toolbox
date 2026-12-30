@@ -1,6 +1,7 @@
 package dev.toolbox.feature.speed
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,6 +47,9 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
@@ -54,11 +59,16 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.TickStrip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawDialTick
 import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
 import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pointOnDial
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
@@ -106,6 +116,7 @@ fun SpeedometerRoute(nav: AppNavigator) {
  * @param state 垂直速度由写它的那一格自己读，别的跟着定位走，一秒一次。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun SpeedometerScreen(
@@ -119,7 +130,9 @@ fun SpeedometerScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
@@ -154,6 +167,7 @@ fun SpeedometerScreen(
                 principle = stringResource(if (calm.barometerPresent) R.string.speed_info_principle else R.string.speed_info_principle_flat),
                 usage = stringResource(R.string.speed_info_usage),
             )
+            FullPanelLayer(full, category.container, available = ready) { SpeedFull(calm, unitLabel) }
         },
     ) {
         // 没有硬件 / 权限提示 / 速度表之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的定位不触发。
@@ -174,7 +188,7 @@ fun SpeedometerScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                SpeedPanelKind.GAUGE -> SpeedPanel(calm, unitLabel)
+                SpeedPanelKind.GAUGE -> SpeedPanel(calm, unitLabel, full)
             }
         }
         // 三个单位自己说得清，不写标题；名称只读给读屏听
@@ -216,30 +230,22 @@ private enum class SpeedPanelKind { NO_GNSS, PROMPT, GAUGE }
  * 没有新鲜定位（还在搜索、信号断了、这次定位没给速度）时圆点和深色刻度淡出，读数等久了才写「—」。
  */
 @Composable
-private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
+private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String, full: FullPanel) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val speed = state.speedMps?.let(state.unit::fromMetersPerSecond)
     val value = speed?.let(SpeedMath::format)
     val fullScale = state.fullScale
-    val fraction = animateFloatAsState(
-        // 淡出的时候画最后一次的位置
-        SpeedMath.fraction(rememberLastNonNull(speed) ?: 0.0, fullScale),
-        ToolboxTheme.motion.readingSettle(),
-        label = "speed-dial",
-    )
+    val fraction = rememberSpeedFraction(speed, fullScale)
     val presence = rememberPresence(speed != null)
     val measurer = rememberTextMeasurer()
     val labelStyle = typography.readingInline.copy(color = colors.ink)
-    val description = stringResource(
-        R.string.speed_gauge_description,
-        value ?: stringResource(R.string.value_missing),
-        unitLabel,
-        fullScale.toString(),
-    )
+    val description = speedDescription(value, unitLabel, fullScale)
     InstrumentStage(
         containerColor = Category.POSITION.color.container,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        modifier = Modifier
+            .opensFull(full, ToolboxTheme.shapes.stage, Category.POSITION.color.container)
+            .clearAndSetSemantics { contentDescription = description },
     ) {
         Spacer(
             Modifier
@@ -285,6 +291,45 @@ private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
     }
 }
 
+/** 走到满刻度的几成。没有读数、正在淡出的时候停在最后一次的位置。 */
+@Composable
+private fun rememberSpeedFraction(speed: Double?, fullScale: Int): State<Float> = animateFloatAsState(
+    SpeedMath.fraction(rememberLastNonNull(speed) ?: 0.0, fullScale),
+    ToolboxTheme.motion.readingSettle(),
+    label = "speed-dial",
+)
+
+@Composable
+private fun speedDescription(value: String?, unitLabel: String, fullScale: Int): String = stringResource(
+    R.string.speed_gauge_description,
+    value ?: stringResource(R.string.value_missing),
+    unitLabel,
+    fullScale.toString(),
+)
+
+/** 横过来的大图：铺满的读数，表盘拉直成下面一排刻度。 */
+@Composable
+private fun SpeedFull(state: SpeedometerUiState, unitLabel: String) {
+    val speed = state.speedMps?.let(state.unit::fromMetersPerSecond)
+    val value = speed?.let(SpeedMath::format)
+    val fullScale = state.fullScale
+    val fraction = rememberSpeedFraction(speed, fullScale)
+    val presence = rememberPresence(speed != null)
+    val description = speedDescription(value, unitLabel, fullScale)
+    FullContent(Modifier.clearAndSetSemantics { contentDescription = description }) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            FadingReading(value, unitLabel, fullReadingStyle(220.dp), fullUnitStyle())
+        }
+        TickStrip(
+            ticks = TICKS,
+            at = { fraction.value * TICKS },
+            shown = { presence.value },
+            labels = remember(fullScale) { List(SpeedMath.DIAL_SECTIONS + 1) { (it * fullScale / SpeedMath.DIAL_SECTIONS).toString() } },
+            labelColor = Category.POSITION.color.onContainerSecondary,
+        )
+    }
+}
+
 /** 数字限制在刻度数里面，三四位数时自动缩小，不压到刻度数上。 */
 private val NUMBER_WIDTH = 176.dp
 
@@ -314,9 +359,10 @@ private fun SpeedPreview(
     state: SpeedometerUiState,
     permission: PermissionUiState = granted,
     recording: RecorderState = RecorderState.Idle,
+    fullscreen: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SpeedometerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording)
+        SpeedometerScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording, fullscreen = fullscreen)
     }
 }
 
@@ -326,6 +372,13 @@ private fun SpeedDrivingPreview() = SpeedPreview(
     SpeedometerUiState(
         speedMps = 11.8, speedAccuracyMps = 0.3, hasFix = true, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2,
     ),
+)
+
+@Preview(name = "速度表 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun SpeedFullPreview() = SpeedPreview(
+    SpeedometerUiState(speedMps = 11.8, speedAccuracyMps = 0.3, hasFix = true, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2),
+    fullscreen = true,
 )
 
 @Preview(name = "速度表 · 静止 · m/s · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -42,11 +43,14 @@ import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ChartTime
+import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.ReadingChart
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.TimeSeriesBuffer
+import dev.toolbox.ui.components.fullPanelSource
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 详情页的曲线：选了哪几列、横屏大图开没开、看哪一段。竖着的卡片和横屏大图共用。 */
@@ -59,10 +63,9 @@ internal class RecordCurve(
     /** 还没有曲线时图上写的话。 */
     val status: String,
     selected: MutableState<Int>,
-    wide: MutableState<Boolean>,
+    val full: FullPanel,
 ) {
     var selected: Int by selected
-    var wide: Boolean by wide
 
     val choice: ChartChoice? get() = choices.getOrNull(selected.coerceIn(0, choices.lastIndex.coerceAtLeast(0)))
 
@@ -78,7 +81,7 @@ internal class RecordCurve(
 @Composable
 internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): RecordCurve {
     val selected = rememberSaveable(detail.id) { mutableIntStateOf(0) }
-    val wide = rememberSaveable(detail.id) { mutableStateOf(false) }
+    val full = rememberFullPanel(detail.id)
     val status = when (preview) {
         PreviewState.Waiting -> stringResource(R.string.records_recording_note)
         PreviewState.Failed -> stringResource(R.string.records_chart_failed)
@@ -90,7 +93,7 @@ internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): R
         val choices = RecordChart.choices(detail.columns, detail.sources, detail.gaps, detail.onChange::contains, detail.tools) {
             ready != null && ready.range(it) == null
         }
-        RecordCurve(choices, detail.columns, ready, detail.durationMillis, status, selected, wide)
+        RecordCurve(choices, detail.columns, ready, detail.durationMillis, status, selected, full)
     }
 }
 
@@ -99,13 +102,14 @@ internal fun rememberRecordCurve(detail: RecordDetail, preview: PreviewState): R
 internal fun CurveCard(curve: RecordCurve) {
     Column(
         Modifier
+            .fullPanelSource(curve.full, ToolboxTheme.shapes.tile, ToolboxTheme.colors.card)
             .fillMaxWidth()
             .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         ChoiceRow(curve)
-        Curve(curve, curve.whole, Modifier.fillMaxWidth().height(300.dp), wide = false, onClick = { curve.wide = true })
+        Curve(curve, curve.whole, Modifier.fillMaxWidth().height(300.dp), wide = false, onClick = curve.full::open)
     }
 }
 
@@ -113,12 +117,11 @@ internal fun CurveCard(curve: RecordCurve) {
 @Composable
 internal fun WideCurve(curve: RecordCurve, title: String) {
     var window by remember(curve.whole) { mutableStateOf(curve.whole) }
+    // 收回以后，下次打开还是从整段看起
+    LaunchedEffect(curve.full.covered) { if (!curve.full.covered) window = curve.whole }
     WideFrame(
-        visible = curve.wide && curve.preview != null,
-        onClose = {
-            curve.wide = false
-            window = curve.whole
-        },
+        full = curve.full,
+        ready = curve.preview != null,
         title = title,
         controls = {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

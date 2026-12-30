@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,6 +61,9 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -76,7 +80,11 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
 import dev.toolbox.ui.components.glide
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
@@ -84,6 +92,7 @@ import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -138,6 +147,7 @@ private data class SoundFrame(val failure: MicFailure?, val userOffsetDb: Float)
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun SoundLevelScreen(
@@ -151,13 +161,20 @@ fun SoundLevelScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val frame by rememberStructure(state) { SoundFrame(state.value) }
     val failure = frame.failure
     val userOffsetDb = frame.userOffsetDb
     val canRecord = permission.isReady && failure == null
+    val slot = when {
+        !permission.isReady -> PanelSlot.Permission(permission)
+        failure != null -> PanelSlot.Failure(failure)
+        else -> PanelSlot.Level
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
@@ -184,13 +201,9 @@ fun SoundLevelScreen(
                 principle = stringResource(R.string.sound_info_principle),
                 usage = stringResource(R.string.sound_info_usage),
             )
+            FullPanelLayer(full, category.container, available = slot == PanelSlot.Level) { LevelFull(state, calibrated = userOffsetDb != 0f) }
         },
     ) {
-        val slot = when {
-            !permission.isReady -> PanelSlot.Permission(permission)
-            failure != null -> PanelSlot.Failure(failure)
-            else -> PanelSlot.Level
-        }
         // 授权后三格读数和频谱卡片连同上面的间距一起展开（没有权限时只有权限提示）；外层列的固定间距不跳
         FollowedBy(
             value = Unit.takeIf { permission.isReady },
@@ -206,7 +219,7 @@ fun SoundLevelScreen(
                             containerColor = category.container,
                         )
                         is PanelSlot.Failure -> FailurePanel(shown.failure, onRetry)
-                        PanelSlot.Level -> LevelPanel(state, calibrated = userOffsetDb != 0f)
+                        PanelSlot.Level -> LevelPanel(full.still(state), calibrated = userOffsetDb != 0f, full)
                     }
                 }
             },
@@ -251,25 +264,14 @@ private fun StatsRow(state: State<SoundLevelUiState>) {
  * @param calibrated 当前音源校准过（只用于读屏的描述）。
  */
 @Composable
-private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean) {
-    val resources = LocalResources.current
-    val missing = stringResource(R.string.value_missing)
+private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean, full: FullPanel) {
+    val container = Category.SOUND.color.container
     val clipping by rememberStructure(state) { state.value.measurement?.clipping == true }
     val chip = rememberPresence(clipping)
-    InstrumentPanel(Category.SOUND.color.container) {
+    InstrumentPanel(container, Modifier.opensFull(full, ToolboxTheme.shapes.panel, container)) {
         // 标签叠在右上角，不占高度：削波与否读数都不动
         Box(Modifier.fillMaxWidth()) {
-            HeroReading(
-                pace = DigitPace.NOISY,
-                value = { formatDb(state.value.measurement?.levelDb) },
-                unit = stringResource(R.string.sound_unit_dba),
-                modifier = Modifier.spoken(clear = false) {
-                    resources.getString(
-                        if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
-                        formatDb(state.value.measurement?.levelDb) ?: missing,
-                    )
-                },
-            )
+            Level(state, calibrated, ToolboxTheme.typography.readingHero, ToolboxTheme.typography.unitLarge)
             StatusChip(
                 stringResource(R.string.sound_clipping),
                 modifier = Modifier
@@ -280,6 +282,35 @@ private fun LevelPanel(state: State<SoundLevelUiState>, calibrated: Boolean) {
         }
         LevelBar(state)
     }
+}
+
+/** 横过来的大图：铺满的读数和电平条，离得远也看得清。 */
+@Composable
+private fun LevelFull(state: State<SoundLevelUiState>, calibrated: Boolean) = FullContent {
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Level(state, calibrated, fullReadingStyle(230.dp), fullUnitStyle())
+    }
+    LevelBar(state, scale = 1.5f)
+}
+
+/** 现在的声级。 */
+@Composable
+private fun Level(state: State<SoundLevelUiState>, calibrated: Boolean, style: TextStyle, unitStyle: TextStyle) {
+    val resources = LocalResources.current
+    val missing = stringResource(R.string.value_missing)
+    HeroReading(
+        pace = DigitPace.NOISY,
+        value = { formatDb(state.value.measurement?.levelDb) },
+        unit = stringResource(R.string.sound_unit_dba),
+        style = style,
+        unitStyle = unitStyle,
+        modifier = Modifier.spoken(clear = false) {
+            resources.getString(
+                if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
+                formatDb(state.value.measurement?.levelDb) ?: missing,
+            )
+        },
+    )
 }
 
 /**
@@ -312,7 +343,7 @@ private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
 
 /** 24 段电平条，升得快、落得慢地追着读数走（[GlidePace.SOUND]）。读数变化不重组，亮着的段数变了才重画这一条。 */
 @Composable
-private fun LevelBar(state: State<SoundLevelUiState>) {
+private fun LevelBar(state: State<SoundLevelUiState>, scale: Float = 1f) {
     val colors = ToolboxTheme.colors
     val instant = ToolboxTheme.motion.reduced
     // 没有信号时电平条回到全灭
@@ -327,12 +358,12 @@ private fun LevelBar(state: State<SoundLevelUiState>) {
     LiveCanvas(
         Modifier
             .fillMaxWidth()
-            .height(28.dp),
+            .height(28.dp * scale),
     ) {
         val n = SoundMath.LEVEL_SEGMENTS
-        val gap = 4.dp.toPx()
+        val gap = 4.dp.toPx() * scale
         val w = (size.width - gap * (n - 1)) / n
-        val radius = CornerRadius(5.dp.toPx())
+        val radius = CornerRadius(5.dp.toPx() * scale)
         val on = lit.intValue
         for (i in 0 until n) {
             drawRoundRect(
@@ -475,9 +506,10 @@ private fun SoundPreview(
     state: SoundLevelUiState,
     permission: PermissionUiState = granted,
     recording: RecorderState = RecorderState.Idle,
+    fullscreen: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SoundLevelScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording)
+        SoundLevelScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording, fullscreen = fullscreen)
     }
 }
 
@@ -493,6 +525,14 @@ private val calibratedState = SoundLevelUiState(
 @Composable
 private fun SoundMeasuringPreview() =
     SoundPreview(SoundLevelUiState(sampleMeasurement(), audioSource = MicAudioSource.UNPROCESSED))
+
+@Preview(name = "声级计 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundFullPreview() = SoundPreview(SoundLevelUiState(sampleMeasurement(68.4f)), fullscreen = true)
+
+@Preview(name = "声级计 · 全屏，三位数", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundFullLoudPreview() = SoundPreview(SoundLevelUiState(sampleMeasurement(104.6f)), fullscreen = true)
 
 @Preview(name = "声级计 · 已校准", widthDp = 390, heightDp = 844)
 @Composable

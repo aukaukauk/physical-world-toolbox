@@ -2,6 +2,7 @@ package dev.toolbox.feature.pitch
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -31,8 +33,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -47,8 +51,11 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
@@ -64,6 +71,9 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingValue
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberLongWait
@@ -72,6 +82,7 @@ import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -131,6 +142,7 @@ private data class PitchLayout(
  *
  * @param state 读数在写数字的地方才读，页面本身只看 [PitchLayout]。
  * @param curve 最近 10 秒的曲线，只有看着「曲线」时才收。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun PitchScreen(
@@ -139,12 +151,20 @@ fun PitchScreen(
     permission: PermissionUiState,
     onBack: () -> Unit,
     actions: PitchActions,
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val layout by rememberStructure(state) { PitchLayout(state.value) }
     val paused = layout.paused
+    val failure = layout.failure
+    val slot = when {
+        !permission.isReady && !paused -> PanelSlot.Permission(permission)
+        failure != null -> PanelSlot.Failure(failure)
+        else -> PanelSlot.Reading
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_pitch),
         onBack = onBack,
@@ -181,14 +201,9 @@ fun PitchScreen(
                 principle = stringResource(R.string.pitch_info_principle),
                 usage = stringResource(R.string.pitch_info_usage),
             )
+            FullPanelLayer(full, category.container, available = slot == PanelSlot.Reading, keepScreenOn = false) { PitchFull(state, layout.view, curve) }
         },
     ) {
-        val failure = layout.failure
-        val slot = when {
-            !permission.isReady && !paused -> PanelSlot.Permission(permission)
-            failure != null -> PanelSlot.Failure(failure)
-            else -> PanelSlot.Reading
-        }
         // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
         PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "pitch-panel") { shown ->
             when (shown) {
@@ -199,7 +214,7 @@ fun PitchScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, actions.onRetry)
-                PanelSlot.Reading -> PitchPanel(state, layout.view, curve)
+                PanelSlot.Reading -> PitchPanel(full.still(state), layout.view, full.still(curve), full)
             }
         }
         // 偏差和清晰度只在看偏差时有，换图时连同间距一起展开、收起
@@ -249,10 +264,11 @@ private fun DeviationTiles(state: State<PitchUiState>) {
 
 /** 主读数区：音名和频率，下面是偏差条或者曲线。高度固定，换图时不变高。 */
 @Composable
-private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: StateFlow<PitchCurve>) {
+private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: StateFlow<PitchCurve>, full: FullPanel) {
     val motion = ToolboxTheme.motion
     val resources = LocalResources.current
-    InstrumentPanel(Category.SOUND.color.container) {
+    val container = Category.SOUND.color.container
+    InstrumentPanel(container, Modifier.opensFull(full, ToolboxTheme.shapes.panel, container)) {
         Column(Modifier.fillMaxWidth().height(PanelHeight)) {
             NoteReading(state)
             AnimatedContent(
@@ -283,13 +299,44 @@ private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: State
 
 private val PanelHeight = 230.dp
 
+/** 横过来的大图：音名和频率，下面是现在看着的偏差条或者曲线。 */
+@Composable
+private fun PitchFull(state: State<PitchUiState>, view: PitchView, curve: StateFlow<PitchCurve>) {
+    val resources = LocalResources.current
+    FullContent {
+        when (view) {
+            PitchView.DEVIATION -> {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    NoteReading(state, fullReadingStyle(200.dp), fullReadingStyle(56.dp), gap = 24.dp)
+                }
+                CentsBar(state, scale = 1.5f)
+                CentsAxis()
+            }
+            PitchView.CURVE -> {
+                NoteReading(state, fullReadingStyle(92.dp), fullReadingStyle(36.dp), gap = 16.dp)
+                PitchCurvePlot(
+                    state = state,
+                    curve = curve,
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp).spoken {
+                        resources.getString(if (state.value.traced) R.string.pitch_curve_description else R.string.pitch_curve_description_empty)
+                    },
+                )
+            }
+        }
+    }
+}
+
 /**
  * 音名和频率，底边对齐。没有读数时先空着；等久了音名写「—」，不写原因（读屏照样念）。
  * 「听到了 ↔ 没听到」之间淡入淡出，一直有声时换音名直接换。
  */
 @Composable
-private fun NoteReading(state: State<PitchUiState>) {
-    val typography = ToolboxTheme.typography
+private fun NoteReading(
+    state: State<PitchUiState>,
+    noteStyle: TextStyle = ToolboxTheme.typography.readingPanelCompact,
+    hzStyle: TextStyle = ToolboxTheme.typography.readingStat,
+    gap: Dp = 12.dp,
+) {
     val colors = ToolboxTheme.colors
     val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
@@ -337,18 +384,18 @@ private fun NoteReading(state: State<PitchUiState>) {
         // 带升号的音名（A#2）更宽，放不下时字号缩小；行高仍按原字号占着，主读数区不随音名变矮
         NumericText(
             text = shownNote,
-            style = typography.readingPanelCompact,
+            style = noteStyle,
             color = colors.ink,
             keepLineHeight = true,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .alignByBaseline(),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(gap))
         if (shownHz != null) {
             NumericText(
                 text = shownHz,
-                style = typography.readingStat,
+                style = hzStyle,
                 color = colors.ink,
                 modifier = Modifier.alignByBaseline(),
                 autoShrink = false,
@@ -386,7 +433,7 @@ private sealed interface PanelSlot {
  * 听到声音时圆点在当时的位置淡入，没声音了停在原处淡出。
  */
 @Composable
-private fun CentsBar(state: State<PitchUiState>) {
+private fun CentsBar(state: State<PitchUiState>, scale: Float = 1f) {
     val colors = ToolboxTheme.colors
     val heard by rememberStructure(state) { state.value.reading != null }
     val presence = rememberPresence(heard)
@@ -395,15 +442,15 @@ private fun CentsBar(state: State<PitchUiState>) {
         state.value.reading?.cents?.let(PitchMath::centsPosition)
     }
     // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
-    val borderPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val borderPx = with(LocalDensity.current) { 4.dp.toPx() } * scale
     val ring = remember(borderPx) { Stroke(borderPx) }
     LiveCanvas(
         Modifier
             .fillMaxWidth()
-            .height(32.dp),
+            .height(32.dp * scale),
     ) {
-        val trackH = 8.dp.toPx()
-        val dot = 24.dp.toPx()
+        val trackH = 8.dp.toPx() * scale
+        val dot = 24.dp.toPx() * scale
         val inset = dot / 2f
         drawRoundRect(
             color = colors.meterOff,
@@ -411,8 +458,8 @@ private fun CentsBar(state: State<PitchUiState>) {
             size = Size(size.width, trackH),
             cornerRadius = CornerRadius(trackH / 2f),
         )
-        val markW = 4.dp.toPx()
-        val markH = 28.dp.toPx()
+        val markW = 4.dp.toPx() * scale
+        val markH = 28.dp.toPx() * scale
         drawRoundRect(
             color = colors.ink,
             topLeft = Offset(size.width / 2f - markW / 2f, (size.height - markH) / 2f),
@@ -492,9 +539,9 @@ private val speaking = PitchUiState(
 )
 
 @Composable
-private fun PitchPreview(state: PitchUiState, curve: PitchCurve = PitchCurve.EMPTY, permission: PermissionUiState = granted) {
+private fun PitchPreview(state: PitchUiState, curve: PitchCurve = PitchCurve.EMPTY, permission: PermissionUiState = granted, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        PitchScreen(rememberUpdatedState(state), remember(curve) { MutableStateFlow(curve) }, permission, {}, PitchActions())
+        PitchScreen(rememberUpdatedState(state), remember(curve) { MutableStateFlow(curve) }, permission, {}, PitchActions(), fullscreen)
     }
 }
 
@@ -518,6 +565,15 @@ private fun PitchMelodyPreview() = PitchPreview(
     ),
     melody,
 )
+
+@Preview(name = "音高 · 全屏，偏差", widthDp = 390, heightDp = 844)
+@Composable
+private fun PitchFullDeviationPreview() =
+    PitchPreview(PitchUiState(reading = sampleReading, status = PitchStatus.PITCHED), fullscreen = true)
+
+@Preview(name = "音高 · 全屏，曲线", widthDp = 390, heightDp = 844)
+@Composable
+private fun PitchFullCurvePreview() = PitchPreview(speaking, speech, fullscreen = true)
 
 @Preview(name = "音高 · 升号，已暂停，442 Hz", widthDp = 390, heightDp = 844)
 @Composable

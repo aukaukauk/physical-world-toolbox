@@ -350,6 +350,12 @@ class ToolboxMotion(
         )
     }
 
+    /** 主读数区长大成全屏（`FullPanel`）：和卡片展开成页面同一根弹簧，不回弹。 */
+    fun panelOpen(): FiniteAnimationSpec<Float> = spring(ToolboxSprings.SmoothDamping, PageMotion.ContainerSlowStiffness, PANEL_THRESHOLD)
+
+    /** 全屏缩回主读数区：和页面收回卡片同一根弹簧。 */
+    fun panelClose(): FiniteAnimationSpec<Float> = spring(ToolboxSprings.SmoothDamping, PageMotion.ContainerCloseStiffness, PANEL_THRESHOLD)
+
     /** 列表项补位（别的项增删、重排后滑到新位置）：弹簧，不回弹。 */
     fun itemPlacement(): FiniteAnimationSpec<IntOffset> = layoutChange(IntOffset.VisibilityThreshold)
 
@@ -375,6 +381,11 @@ class ToolboxMotion(
 
     private fun <T> spring(dampingRatio: Float, stiffness: Float, visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
         if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio, stiffness, visibilityThreshold)
+
+    private companion object {
+        /** 全屏长到哪了（0 到 1）差多少算到位：两千多像素高的屏幕上不到半个像素。 */
+        const val PANEL_THRESHOLD = 0.0002f
+    }
 }
 
 /**

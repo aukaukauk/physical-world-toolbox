@@ -3,6 +3,7 @@ package dev.toolbox.feature.gnsstime
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,9 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FadingText
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
@@ -57,17 +61,23 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.TickStrip
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawDialTick
 import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pointOnDial
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -120,7 +130,9 @@ fun GnssTimeScreen(
     onBack: () -> Unit,
     onToggleTick: () -> Unit,
     onRawData: () -> Unit,
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val frame by rememberStructure(state) { GnssTimeFrame.of(state.value) }
     // 开始 / 停止嘀声各一下，按状态出
@@ -172,6 +184,7 @@ fun GnssTimeScreen(
                 principle = stringResource(R.string.gnsstime_info_principle),
                 usage = stringResource(R.string.gnsstime_info_usage),
             )
+            FullPanelLayer(full, category.container, available = ready && frame.gnssPresent) { ClockFull { state.value.reading } }
         },
     ) {
         if (!frame.gnssPresent) {
@@ -191,7 +204,10 @@ fun GnssTimeScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                GnssTimePanel.CLOCK -> ClockPanel { state.value.reading }
+                GnssTimePanel.CLOCK -> {
+                    val still = full.still(state)
+                    ClockPanel(full) { still.value.reading }
+                }
             }
         }
 
@@ -216,7 +232,7 @@ private val GnssTimeReading.shownMillis: Long? get() = satelliteUnixMillis?.take
  * 时间每到卫星整秒跳一次（刷新节拍在 ViewModel 里对齐），圆点和数字同一帧直接跳过去，像秒针一样。
  */
 @Composable
-private fun ClockPanel(reading: () -> GnssTimeReading) {
+private fun ClockPanel(full: FullPanel, reading: () -> GnssTimeReading) {
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -230,10 +246,9 @@ private fun ClockPanel(reading: () -> GnssTimeReading) {
     val presence = rememberPresence(zone != null)
     InstrumentStage(
         containerColor = category.container,
-        modifier = Modifier.spoken {
-            time()?.let { resources.getString(R.string.gnsstime_clock_description, it, zone.orEmpty()) }
-                ?: resources.getString(R.string.gnsstime_offset_missing_description)
-        },
+        modifier = Modifier
+            .opensFull(full, ToolboxTheme.shapes.stage, category.container)
+            .spoken { clockDescription(resources, time(), zone) },
     ) {
         LiveCanvas(Modifier.fillMaxSize()) {
             val s = size.minDimension / 350f
@@ -253,6 +268,38 @@ private fun ClockPanel(reading: () -> GnssTimeReading) {
         }
     }
 }
+
+private fun clockDescription(resources: Resources, time: String?, zone: String?): String =
+    time?.let { resources.getString(R.string.gnsstime_clock_description, it, zone.orEmpty()) }
+        ?: resources.getString(R.string.gnsstime_offset_missing_description)
+
+/** 横过来的大图：铺满的时间，秒刻度拉直成下面一排。 */
+@Composable
+private fun ClockFull(reading: () -> GnssTimeReading) {
+    val resources = LocalResources.current
+    val time: () -> String? = { reading().run { shownMillis?.let { GnssTimeFormat.clock(it, zoneOffsetSeconds) } } }
+    val zone by rememberStructure(reading) { reading().run { shownMillis?.let { GnssTimeFormat.utcOffset(zoneOffsetSeconds) } } }
+    val second = rememberStructure(reading) { reading().shownMillis?.let(GnssTimeFormat::secondOfMinute) }
+    val last = remember { intArrayOf(0) }
+    val presence = rememberPresence(zone != null)
+    FullContent(Modifier.spoken { clockDescription(resources, time(), zone) }) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            FadingReading(time, null, fullReadingStyle(170.dp), fullUnitStyle())
+        }
+        TickStrip(
+            ticks = 60,
+            at = {
+                second.value?.let { last[0] = it }
+                last[0].toFloat()
+            },
+            shown = { presence.value },
+            labels = SECOND_LABELS,
+            labelColor = Category.POSITION.color.onContainerSecondary,
+        )
+    }
+}
+
+private val SECOND_LABELS = List(5) { (it * 15).toString() }
 
 /** 时间限制在刻度圈里面，字大时自动缩小。 */
 private val CLOCK_WIDTH = 236.dp
@@ -446,15 +493,19 @@ private val lockedReading = GnssTimeReading(
 )
 
 @Composable
-private fun GnssTimePreview(state: GnssTimeUiState, permission: PermissionUiState = granted) {
+private fun GnssTimePreview(state: GnssTimeUiState, permission: PermissionUiState = granted, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        GnssTimeScreen(rememberUpdatedState(state), permission, {}, {}, {}, {})
+        GnssTimeScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, fullscreen = fullscreen)
     }
 }
 
 @Preview(name = "卫星授时 · 已对上", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimeLockedPreview() = GnssTimePreview(GnssTimeUiState(reading = lockedReading, ticking = true))
+
+@Preview(name = "卫星授时 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun GnssTimeFullPreview() = GnssTimePreview(GnssTimeUiState(reading = lockedReading), fullscreen = true)
 
 @Preview(name = "卫星授时 · 等待中", widthDp = 390, heightDp = 844)
 @Composable

@@ -1,9 +1,6 @@
 package dev.toolbox.feature.datasource
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,16 +57,19 @@ import dev.toolbox.ui.components.ChartLineSwatch
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ChartTime
 import dev.toolbox.ui.components.CircleIconButton
-import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.ImmersiveMode
-import dev.toolbox.ui.components.FactSheet
 import dev.toolbox.ui.components.FactRow
+import dev.toolbox.ui.components.FactSheet
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingChart
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.fullPanelSource
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.sideways
@@ -100,11 +98,9 @@ internal class ChartLook(
 
 /** 一页的图表：缓冲、按住的那一刻、看多长、有没有全屏。竖着的卡片和横屏大图用同一份。 */
 @Stable
-internal class SourceChart(val buffer: TimeSeriesBuffer, val hold: ChartHold, wide: MutableState<Boolean>) {
+internal class SourceChart(val buffer: TimeSeriesBuffer, val hold: ChartHold, val full: FullPanel) {
     /** 缓冲里现在这一屏是哪一段：换一段时跟着数据一起变，不会先用新的刻度画旧的数据。 */
     var shown: HistorySpan by mutableStateOf(HistorySpan.TEN_SECONDS)
-
-    var wide: Boolean by wide
 
     /** 按着时第 [line] 条线在那一刻的值；没按着、那一刻没有数时为 null。 */
     fun held(line: Int): Float? {
@@ -126,8 +122,8 @@ internal class SourceChart(val buffer: TimeSeriesBuffer, val hold: ChartHold, wi
  */
 @Composable
 internal fun rememberSourceChart(history: Flow<HistorySnapshot>, lineCount: Int): SourceChart {
-    val wide = rememberSaveable { mutableStateOf(false) }
-    val chart = remember(lineCount) { SourceChart(TimeSeriesBuffer(HISTORY_CAPACITY, lineCount.coerceAtLeast(1)), ChartHold(), wide) }
+    val full = rememberFullPanel()
+    val chart = remember(lineCount) { SourceChart(TimeSeriesBuffer(HISTORY_CAPACITY, lineCount.coerceAtLeast(1)), ChartHold(), full) }
     val axes = remember(lineCount) { List(lineCount.coerceAtLeast(1)) { it } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(history, chart, lifecycle) {
@@ -277,6 +273,7 @@ internal fun ChartSection(
 ) {
     Box(
         Modifier
+            .fullPanelSource(chart.full, ToolboxTheme.shapes.panel, ToolboxTheme.colors.card)
             .fillMaxWidth()
             .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.panel)
             .padding(start = 16.dp, end = 18.dp, top = 18.dp, bottom = 16.dp),
@@ -292,7 +289,7 @@ internal fun ChartSection(
                 .height(248.dp),
             unit = look.unit,
             hold = chart.hold,
-            onClick = { chart.wide = true },
+            onClick = chart.full::open,
         )
     }
     SpanToggle(span, onSpan, Modifier.fillMaxWidth())
@@ -341,7 +338,7 @@ private fun chartTime(span: HistorySpan, wide: Boolean): ChartTime {
  */
 @Composable
 internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, onSpan: (HistorySpan) -> Unit, title: String) {
-    WideFrame(chart.wide, { chart.wide = false }, title, controls = { SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp)) }) {
+    WideFrame(chart.full, title, controls = { SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp)) }) {
         val missing = stringResource(R.string.value_missing)
         val number by rememberUpdatedState(look.number)
         // 线每帧跟着读数走，末端的数和竖着时的小卡一样放慢；按住看某一刻时当场就换
@@ -367,51 +364,51 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
     }
 }
 
-/** 横屏大图的框：盖满整页，左上角返回和标题，右上角 [controls]，下面一整块白底里是图表。数据源详情和记录详情共用。 */
+/**
+ * 横屏大图的框：图表卡片从原位长大、盖满整页（[FullPanelLayer]），左上角返回和标题，右上角 [controls]，下面一整块白底里是图表。
+ * 按住图表要能读数，所以不是点任意处收回。数据源详情和记录详情共用。
+ *
+ * @param ready 图表有东西可画了。
+ */
 @Composable
-internal fun WideFrame(visible: Boolean, onClose: () -> Unit, title: String, controls: @Composable () -> Unit, chart: @Composable () -> Unit) {
-    BackHandler(enabled = visible, onBack = onClose)
-    ImmersiveMode(visible)
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        val colors = ToolboxTheme.colors
-        Box(
+internal fun WideFrame(
+    full: FullPanel,
+    title: String,
+    controls: @Composable () -> Unit,
+    ready: Boolean = true,
+    chart: @Composable () -> Unit,
+) {
+    val colors = ToolboxTheme.colors
+    FullPanelLayer(full, colors.background, available = ready, keepScreenOn = false, tapToClose = false) {
+        Column(
             Modifier
                 .fillMaxSize()
-                .background(colors.background)
-                // 下面的页面还在，空白处的点击不能漏下去
-                .pointerInput(Unit) { detectTapGestures { } }
-                .windowInsetsPadding(WindowInsets.displayCutout),
+                .windowInsetsPadding(WindowInsets.displayCutout)
+                .sideways()
+                .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .sideways()
-                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    CircleIconButton(ToolboxIcons.Back, onClose, stringResource(R.string.action_back))
-                    Text(
-                        title,
-                        Modifier
-                            .weight(1f)
-                            .semantics { heading() },
-                        style = ToolboxTheme.typography.pageTitle,
-                        color = colors.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    controls()
-                }
-                Box(
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                CircleIconButton(ToolboxIcons.Back, full::close, stringResource(R.string.action_back))
+                Text(
+                    title,
                     Modifier
-                        .fillMaxWidth()
                         .weight(1f)
-                        .background(colors.card, ToolboxTheme.shapes.panel)
-                        .padding(start = 14.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
-                ) { chart() }
+                        .semantics { heading() },
+                    style = ToolboxTheme.typography.pageTitle,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                controls()
             }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .background(colors.card, ToolboxTheme.shapes.panel)
+                    .padding(start = 14.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
+            ) { chart() }
         }
     }
 }

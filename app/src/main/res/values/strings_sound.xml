@@ -36,7 +36,7 @@
     <!-- 说明卡 -->
     <string name="sound_info_what">测量环境声音的大小，单位为 dB(A)。</string>
     <string name="sound_info_principle">麦克风采集声音，按人耳对各频率的灵敏度修正（A 计权），再换算为分贝。手机麦克风未经逐台校准，读数可能相差几分&#8288;贝。</string>
-    <string name="sound_info_usage">麦克风朝向声源，不要遮挡。显示「音量过大」时读数偏低，应离声源远一&#8288;些。</string>
+    <string name="sound_info_usage">麦克风朝向声源，不要遮挡。显示「音量过大」时读数偏低，应离声源远一些。点击读数可全屏查&#8288;看。</string>
 
     <!-- 校准卡 -->
     <string name="sound_cal_title">校准</string>
