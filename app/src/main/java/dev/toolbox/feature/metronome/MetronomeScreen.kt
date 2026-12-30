@@ -55,9 +55,12 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.checkup.HardwareIcons
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.IconOptionCard
+import dev.toolbox.ui.components.IconToggleCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InlineNumberEntry
 import dev.toolbox.ui.components.InstrumentPanel
@@ -69,14 +72,12 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
-import dev.toolbox.ui.components.PickerCards
-import dev.toolbox.ui.components.PickerItem
-import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.entrySemantics
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberEntryReveal
 import dev.toolbox.ui.components.rememberNumberPadState
+import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
@@ -149,20 +150,6 @@ fun MetronomeScreen(
     val divisions = stringArrayResource(
         if (settings.meter.unit == 8) R.array.metronome_divisions_eighth else R.array.metronome_divisions_quarter,
     )
-    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
-    val pickers = listOfNotNull(
-        PickerItem(stringResource(R.string.metronome_division), divisions.toList(), settings.division.ordinal) {
-            onSelectDivision(Division.entries[it])
-        },
-        // 本机声音和振动都有才有得选
-        if (state.canChooseOutput) {
-            PickerItem(stringResource(R.string.metronome_output), outputNames.toList(), settings.output.ordinal) {
-                onSelectOutput(BeatOutput.entries[it])
-            }
-        } else {
-            null
-        },
-    )
     ToolScaffold(
         title = stringResource(R.string.tool_metronome),
         onBack = onBack,
@@ -185,7 +172,6 @@ fun MetronomeScreen(
             )
         },
         overlay = {
-            PickerSheet(picking?.let(pickers::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -231,7 +217,30 @@ fun MetronomeScreen(
                 },
             )
         }
-        PickerCards(pickers, onOpen = { picking = it })
+        val divisionTitle = stringResource(R.string.metronome_division)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            IconOptionCard(
+                icons = NoteIcons.of(settings.meter),
+                labels = divisions.toList(),
+                selectedIndex = settings.division.ordinal,
+                onSelect = { onSelectDivision(Division.entries[it]) },
+                modifier = Modifier.weight(1f).semantics { contentDescription = divisionTitle },
+            )
+            // 本机声音和振动都有才有得选
+            if (state.canChooseOutput) {
+                // 在跑时马达可能正跟着拍子振，不叠触感
+                if (!state.running) {
+                    ToggleHaptic(settings.output.sound, "MetronomeSound")
+                    ToggleHaptic(settings.output.vibrate, "MetronomeVibration")
+                }
+                IconToggleCard(
+                    icons = listOf(HardwareIcons.Speaker, HardwareIcons.Vibrator),
+                    labels = outputNames.take(2),
+                    checked = listOf(settings.output.sound, settings.output.vibrate),
+                    onToggle = { onSelectOutput(settings.output.toggled(tappedSound = it == 0)) },
+                )
+            }
+        }
     }
 }
 

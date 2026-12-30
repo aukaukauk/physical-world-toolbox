@@ -12,7 +12,7 @@
         <item>6/8</item>
         <item>7/8</item>
     </string-array>
-    <!-- 顺序对应 Division：四分音符为一拍的拍号，和八分音符为一拍的拍号 -->
+    <!-- 读屏用，页面上画成音符。顺序对应 Division：四分音符为一拍的拍号，和八分音符为一拍的拍号 -->
     <string-array name="metronome_divisions_quarter">
         <item>不细分</item>
         <item>八分音符</item>
@@ -39,7 +39,6 @@
     <string name="metronome_ruler">速度刻度，一格 1&#160;BPM</string>
     <string name="metronome_meter_title">拍号</string>
 
-    <string name="metronome_output">输出</string>
     <string name="metronome_division">细分</string>
     <string name="metronome_beat_description">第 %1$d 拍，%2$s</string>
     <string name="metronome_beat_change">切换轻重</string>

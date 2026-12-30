@@ -45,6 +45,13 @@ enum class BeatOutput(val sound: Boolean, val vibrate: Boolean) {
     SOUND(true, false),
     VIBRATION(false, true),
     BOTH(true, true),
+    ;
+
+    /** 点了声音的按钮（[tappedSound]）或振动的按钮以后。至少留一样：只开着它时再点，不变。 */
+    fun toggled(tappedSound: Boolean): BeatOutput {
+        val next = if (tappedSound) !sound to vibrate else sound to !vibrate
+        return entries.firstOrNull { it.sound to it.vibrate == next } ?: this
+    }
 }
 
 /**

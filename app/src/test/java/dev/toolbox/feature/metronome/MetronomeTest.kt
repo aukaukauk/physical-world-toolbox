@@ -119,6 +119,16 @@ class MetronomeTest {
     }
 
     @Test
+    fun `sound and vibration switch on their own but never both off`() {
+        assertEquals(BeatOutput.VIBRATION, BeatOutput.BOTH.toggled(tappedSound = true))
+        assertEquals(BeatOutput.SOUND, BeatOutput.BOTH.toggled(tappedSound = false))
+        assertEquals(BeatOutput.BOTH, BeatOutput.SOUND.toggled(tappedSound = false))
+        assertEquals(BeatOutput.BOTH, BeatOutput.VIBRATION.toggled(tappedSound = true))
+        assertEquals(BeatOutput.SOUND, BeatOutput.SOUND.toggled(tappedSound = true))
+        assertEquals(BeatOutput.VIBRATION, BeatOutput.VIBRATION.toggled(tappedSound = false))
+    }
+
+    @Test
     fun `ticks divide every beat evenly without drifting`() {
         val s = BeatSchedule.start(97.0, Meter.FOUR_FOUR, rate, ticks = 3)
         val exact = 60.0 * rate / 97.0
