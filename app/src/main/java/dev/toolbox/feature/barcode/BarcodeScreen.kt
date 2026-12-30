@@ -56,6 +56,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
@@ -417,13 +418,7 @@ private fun CodeField(
 )
 
 /** EAN-13 输入框只留数字（全角转半角），最多 13 位。 */
-private object EanInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = BarcodeMath.sanitizeDigits(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val EanInputTransformation = CleanInput(BarcodeMath::sanitizeDigits)
 
 /** Code 128 输入框最多 32 个字符；不合规的字符留着，由提示行说明。 */
 private object Code128InputTransformation : InputTransformation {

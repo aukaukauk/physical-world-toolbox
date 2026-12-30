@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -139,5 +140,14 @@ private fun ToolFieldPreview() {
                 ToolField(TextFieldState("180F"), "服务", lead = "服务", containerColor = ToolboxTheme.colors.background)
             }
         }
+    }
+}
+
+/** 边输入边整理：打字、粘贴后的内容换成 [clean] 的结果（只留能用的字符、限制长度），没变就不动。 */
+internal class CleanInput(private val clean: (String) -> String) : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val original = toString()
+        val cleaned = clean(original)
+        if (cleaned != original) replace(0, length, cleaned)
     }
 }

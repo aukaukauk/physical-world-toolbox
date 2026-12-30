@@ -19,8 +19,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -83,6 +81,7 @@ import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -739,23 +738,13 @@ private fun NumberField(
 }
 
 /** 十六进制输入：只留 0–9、A–F（转大写），最多 8 位。前缀「0x」画在框外，粘贴进来的前缀去掉。 */
-private object HexInput : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val body = original.trim().removePrefix("0x").removePrefix("0X")
-        val clean = body.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }.uppercase(java.util.Locale.ROOT).take(8)
-        if (clean != original) replace(0, length, clean)
-    }
+private val HexInput = CleanInput { text ->
+    val body = text.trim().removePrefix("0x").removePrefix("0X")
+    body.filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }.uppercase(java.util.Locale.ROOT).take(8)
 }
 
 /** 十进制输入：只留数字，最多 10 位。 */
-private object DecInput : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = original.filter { it in '0'..'9' }.take(10)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val DecInput = CleanInput { text -> text.filter { it in '0'..'9' }.take(10) }
 
 // ── Pronto ──
 
@@ -775,19 +764,15 @@ private fun ProntoField(text: String, onText: (String) -> Unit) = ToolField(
 )
 
 /** Pronto 输入：只留十六进制数字和空白，转大写。其余字符（逗号、引号）换成空格，粘贴来的码也能读。 */
-private object ProntoInput : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = buildString(original.length) {
-            original.forEach { c ->
-                when {
-                    c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' -> append(c.uppercaseChar())
-                    c == '\n' -> append(c)
-                    else -> append(' ')
-                }
+private val ProntoInput = CleanInput { text ->
+    buildString(text.length) {
+        text.forEach { c ->
+            when {
+                c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' -> append(c.uppercaseChar())
+                c == '\n' -> append(c)
+                else -> append(' ')
             }
         }
-        if (clean != original) replace(0, length, clean)
     }
 }
 

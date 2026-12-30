@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -80,6 +78,7 @@ import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanelLayer
@@ -559,22 +558,10 @@ private fun InputHint(text: String) {
 private val HINT_GAP = 6.dp
 
 /** 通道框只收数字（全角转半角），最多 4 位。 */
-private object ChannelInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = ColorGenMath.sanitizeChannelInput(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val ChannelInputTransformation = CleanInput(ColorGenMath::sanitizeChannelInput)
 
 /** HEX 框只接受十六进制数字，最多 6 位，大写，开头补「#」。 */
-private object HexInputTransformation : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = ColorGenMath.sanitizeHexInput(original)
-        if (clean != original) replace(0, length, clean)
-    }
-}
+private val HexInputTransformation = CleanInput(ColorGenMath::sanitizeHexInput)
 
 // ── 预览 ──
 
