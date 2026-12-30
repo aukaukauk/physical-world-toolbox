@@ -7,9 +7,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -87,7 +86,8 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumberPadBar
@@ -103,8 +103,10 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.fullPanelSource
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.SmoothCornerCovers
@@ -137,7 +139,6 @@ fun FlashRoute(nav: AppNavigator) {
     // 闪着的时候保持亮屏：熄屏就会退到后台、停止
     KeepScreenOn(state.running)
     val screenRunning = state.running && state.source == FlashSource.SCREEN
-    ImmersiveMode(screenRunning)
     WindowBrightness(if (screenRunning) 1f else null)
 
     FlashScreen(
@@ -201,6 +202,8 @@ fun FlashScreen(
     val motion = ToolboxTheme.motion
     val lampRunning = state.running && state.source == FlashSource.LAMP
     val screenRunning = state.running && state.source == FlashSource.SCREEN
+    // 屏幕闪烁从主读数区长大铺满；开始由底部按钮管，这里只会要求停
+    val full = rememberFullPanel(screenRunning) { if (!it) onStop() }
     // 开始 / 停止各一下（按状态出：没点亮不振，退到后台自动停下不振）
     ToggleHaptic(on = state.running, origin = "flash")
 
@@ -245,16 +248,17 @@ fun FlashScreen(
                 usage = stringResource(R.string.flash_info_usage),
             )
             ConfirmSheet(visible = state.askingConfirm, accent = category.container, onConfirm = onConfirm, onCancel = onCancelConfirm)
-            AnimatedVisibility(visible = screenRunning, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+            // 途中一直是黑的，铺满了才开始闪；停下时先变黑再缩回去
+            FullPanelLayer(full, Color.Black, keepScreenOn = false) {
                 if (state.mode == FlashMode.STROBE) {
-                    ScreenStrobe(running = screenRunning, hz = state.hz, refreshHz = refreshHz, onStop = onStop)
+                    ScreenStrobe(running = screenRunning && full.covered, hz = state.hz, refreshHz = refreshHz)
                 } else {
-                    ScreenFlash(running = screenRunning, lit = { lit.value }, onStop = onStop)
+                    ScreenFlash(lit = { screenRunning && lit.value })
                 }
             }
         },
     ) {
-        FlashPanel {
+        FlashPanel(full) {
             FollowedBy(
                 value = state.trouble,
                 gap = 0.dp,
@@ -322,7 +326,7 @@ fun FlashScreen(
  * 都要重做一张和面板一样大的蒙版；所以里面按方的裁，再用页面底色把四个角盖圆（[SmoothCornerCovers]），看起来一样。
  */
 @Composable
-private fun FlashPanel(content: @Composable () -> Unit) {
+private fun FlashPanel(full: FullPanel, content: @Composable () -> Unit) {
     val container = Category.LIGHT_COLOR.color.container
     val outside = ToolboxTheme.colors.background
     val shape = ToolboxTheme.shapes.panel
@@ -330,12 +334,14 @@ private fun FlashPanel(content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
+            .fullPanelSource(full, shape, container)
             .drawWithContent {
                 clipRect {
                     drawRect(container)
                     this@drawWithContent.drawContent()
                 }
-                corners.draw(this, shape, outside)
+                // 长大成全屏的途中底色由那一层画，盖上去的角会露出来
+                if (!full.visible) corners.draw(this, shape, outside)
             },
     ) { content() }
 }
@@ -494,23 +500,21 @@ private object MorseInputTransformation : InputTransformation {
 
 /** 屏幕频闪：跟着垂直同步一帧一帧决定亮还是暗（[ScreenStrobeClock]）。 */
 @Composable
-private fun ScreenStrobe(running: Boolean, hz: Double, refreshHz: () -> Double, onStop: () -> Unit) {
+private fun ScreenStrobe(running: Boolean, hz: Double, refreshHz: () -> Double) {
     var on by remember { mutableStateOf(false) }
     LaunchedEffect(running, hz) {
-        // 停下以后不再闪，停在最后一种颜色上淡出
         if (!running) return@LaunchedEffect
         val clock = ScreenStrobeClock(hz) { StrobeMath.screenOnFrames(hz, refreshHz()) }
         while (true) {
             withFrameNanos { t -> on = clock.isOn(t) }
         }
     }
-    ScreenFlash(running, lit = { on }, onStop = onStop)
+    ScreenFlash(lit = { running && on })
 }
 
-/** 全屏黑白。[lit] 只在绘制阶段读，亮灭只重画这一块。点任意处、按返回键立即停止。 */
+/** 全屏黑白：黑的是底色，这里只画亮的那一下。[lit] 只在绘制阶段读，亮灭只重画这一块。点任意处、按返回键立即停止（[FullPanelLayer]）。 */
 @Composable
-private fun ScreenFlash(running: Boolean, lit: () -> Boolean, onStop: () -> Unit) {
-    BackHandler(enabled = running, onBack = onStop)
+private fun ScreenFlash(lit: () -> Boolean) {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(HINT_MILLIS)
@@ -521,14 +525,7 @@ private fun ScreenFlash(running: Boolean, lit: () -> Boolean, onStop: () -> Unit
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .liveDraw(bleed = 0.dp) { drawRect(if (lit()) Color.White else Color.Black) }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.flash_stop),
-                onClick = onStop,
-            )
+            .liveDraw(bleed = 0.dp) { if (lit()) drawRect(Color.White) }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp),
         contentAlignment = Alignment.BottomCenter,
@@ -582,6 +579,10 @@ private fun FlashMorsePreview() = FlashPreview(FlashUiState(mode = FlashMode.MOR
 @Preview(name = "摩斯电码 · 放不下", widthDp = 390, heightDp = 844)
 @Composable
 private fun FlashLongPreview() = FlashPreview(FlashUiState(mode = FlashMode.MORSE, text = "HELLO WORLD", running = true), mark = 12)
+
+@Preview(name = "屏幕闪烁", widthDp = 390, heightDp = 844)
+@Composable
+private fun FlashScreenPreview() = FlashPreview(FlashUiState(source = FlashSource.SCREEN, running = true))
 
 @Preview(name = "摄像头被占用", widthDp = 390, heightDp = 844)
 @Composable

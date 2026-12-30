@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,11 +13,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -80,9 +80,9 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.PasteClearButton
@@ -95,7 +95,9 @@ import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.controlColorState
+import dev.toolbox.ui.components.fullPanelSource
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -115,11 +117,9 @@ fun TextBoardRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     val field = rememberTextFieldState()
 
-    // 只有展示时调到最亮、隐藏系统栏、保持亮屏
+    // 只有展示时调到最亮
     WindowBrightness(1f.takeIf { state.showing })
-    ImmersiveMode(state.showing)
-    KeepScreenOn(state.showing)
-    BackHandler(enabled = state.showing || state.page == BoardPage.PHRASES) { vm.back() }
+    BackHandler(enabled = state.page == BoardPage.PHRASES) { vm.back() }
 
     TextBoardScreen(
         state = state,
@@ -169,7 +169,7 @@ class TextBoardActions(
 
 /**
  * 大字板页面（无状态）：打字代替说话，字撑满屏幕给对方看。
- * 展示盖在打字页上面淡入淡出，下面那一页一直在，退出时不用重新排。
+ * 展示从黄色卡片长大铺满、退出时缩回去，下面那一页一直在，不用重新排。
  */
 @Composable
 fun TextBoardScreen(
@@ -179,6 +179,8 @@ fun TextBoardScreen(
     modifier: Modifier = Modifier,
 ) {
     val motion = ToolboxTheme.motion
+    // 打开由「展示」按钮带着打好的字去开
+    val full = rememberFullPanel(state.showing) { if (!it) actions.onExitShow() }
     Box(
         modifier
             .fillMaxSize()
@@ -190,13 +192,11 @@ fun TextBoardScreen(
             label = "textboard-page",
         ) { page ->
             when (page) {
-                BoardPage.TYPE -> TypePage(state, field, actions)
+                BoardPage.TYPE -> TypePage(state, field, actions, full)
                 BoardPage.PHRASES -> PhrasesPage(state, field, actions)
             }
         }
-        AnimatedVisibility(visible = state.showing, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-            ShowPage(state, actions)
-        }
+        ShowLayer(full, state, actions)
     }
 }
 
@@ -210,7 +210,7 @@ private val BigStyle = TextStyle(fontWeight = FontWeight.ExtraBold, lineHeight =
  * 一进来（等转场走完）、从展示或常用语回来时都直接弹键盘；展示、看说明卡时收起。
  */
 @Composable
-private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: TextBoardActions) {
+private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: TextBoardActions, full: FullPanel) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -245,7 +245,11 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
                 onInfo = { showInfo = true },
                 infoContentDescription = stringResource(R.string.textboard_show_info),
             )
-            BigTextField(field, focusRequester, Modifier.weight(1f))
+            BigTextField(
+                field,
+                focusRequester,
+                Modifier.weight(1f).fullPanelSource(full, ToolboxTheme.shapes.panel, category.container),
+            )
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
@@ -347,6 +351,13 @@ private fun BoardPalette.label(): String = stringResource(
     },
 )
 
+/** 全屏展示那一层。换配色时底色渐变，只有这里跟着重组。 */
+@Composable
+private fun ShowLayer(full: FullPanel, state: TextBoardUiState, actions: TextBoardActions) {
+    val background by controlColorState(state.palette.colors().background, ToolboxTheme.motion.stateChange(), label = "textboard-bg")
+    FullPanelLayer(full, background) { ShowPage(state, actions) }
+}
+
 /**
  * 全屏展示：点字的地方回去打字。下面一排给拿手机的人用，不跟着字转：左边「旋转」（屏幕方向锁着时手动转），
  * 右边一个圆点是现在的配色，点开选别的。配色不跟主题：对方要看得清楚。
@@ -354,24 +365,13 @@ private fun BoardPalette.label(): String = stringResource(
 @Composable
 private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
     val palette = state.palette.colors()
-    // 换配色时底色和大字一起渐变，只在绘制阶段读
-    val motion = ToolboxTheme.motion
-    val bg = controlColorState(palette.background, motion.stateChange(), label = "textboard-bg")
-    val fg = controlColorState(palette.text, motion.stateChange(), label = "textboard-fg")
+    // 换配色时大字和底色（[ShowLayer]）一起渐变，只在绘制阶段读
+    val fg = controlColorState(palette.text, ToolboxTheme.motion.stateChange(), label = "textboard-fg")
     // 转过去时先淡出，转好再淡入
     val turn = rememberValueSwap(state.turns, state.turns)
     Column(
         Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(bg.value) }
-            // 整屏不做按下缩放
-            .clickable(
-                interactionSource = null,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.textboard_exit_show),
-                onClick = actions.onExitShow,
-            )
             // 只避开挖孔：键盘、系统栏正在收起，算进去的话字会跟着一路变大
             .windowInsetsPadding(WindowInsets.displayCutout)
             .padding(ToolboxDimens.ScreenPadding),

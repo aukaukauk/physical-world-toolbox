@@ -49,6 +49,9 @@ import dev.toolbox.feature.colortemp.ColorTempUiState
 import dev.toolbox.feature.colortemp.backCctState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingText
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
@@ -61,13 +64,18 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberArrival
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -131,6 +139,7 @@ private data class LightFrame(
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的提示。
  * @param onSide 换一面的传感器；只有背面也有光线传感器的手机才出这个切换，录制中不能换。
  * @param cct 背面色温传感器的读数；本机没有时为 null，不出那一行。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun LightMeterScreen(
@@ -144,11 +153,14 @@ fun LightMeterScreen(
     onDismissRecording: () -> Unit = {},
     onSide: (LightSide) -> Unit = {},
     cct: State<ColorTempUiState>? = null,
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val missing = stringResource(R.string.value_missing)
     val frame by rememberStructure(state) { LightFrame(state.value) }
+    val readable = frame.available && frame.trouble == null
     ToolScaffold(
         title = stringResource(R.string.tool_light_meter),
         onBack = onBack,
@@ -176,10 +188,15 @@ fun LightMeterScreen(
                 principle = stringResource(R.string.light_info_principle),
                 usage = stringResource(if (frame.hasBack) R.string.light_both_info_usage else R.string.light_info_usage),
             )
+            FullPanelLayer(full, category.container, available = readable) { LightFull(state, liveLux, live = frame.present) }
         },
     ) {
         // 「屏幕亮度会影响读数」不在这里标：写在说明卡里
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        InstrumentPanel(
+            containerColor = category.container,
+            modifier = Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = readable),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (!frame.available) {
                 Text(
                     text = stringResource(R.string.light_no_sensor),
@@ -188,12 +205,14 @@ fun LightMeterScreen(
                 )
                 return@InstrumentPanel
             }
+            val still = full.still(state)
             HeroReadingOrReason(
-                value = { state.value.lux?.let(LightMath::formatLux) },
+                value = { still.value.lux?.let(LightMath::formatLux) },
                 unit = stringResource(R.string.light_unit),
                 reason = if (!frame.present) frame.trouble?.let { stringResource(it.label) } else null,
             )
-            LogScale(liveLux = liveLux, live = frame.present)
+            // 被全屏盖住时停在最后的位置
+            LogScale(liveLux = { if (full.covered) null else liveLux() }, live = frame.present)
         }
         if (!frame.available) return@ToolScaffold
         if (frame.hasBack) {
@@ -227,12 +246,26 @@ fun LightMeterScreen(
     }
 }
 
+/** 横过来的大图：铺满的照度，下面还是那条刻度，粗一些。 */
+@Composable
+private fun LightFull(state: State<LightMeterUiState>, liveLux: () -> Float?, live: Boolean) = FullContent {
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        HeroReading(
+            value = { state.value.lux?.let(LightMath::formatLux) },
+            unit = stringResource(R.string.light_unit),
+            style = fullReadingStyle(220.dp),
+            unitStyle = fullUnitStyle(),
+        )
+    }
+    LogScale(liveLux, live, scale = 1.5f)
+}
+
 /**
  * 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，每帧直接画最新读数，不加过渡动画
  * （读数已经按帧合并，再补过渡只会让游标落后）。还没有读数时不画游标，[live] 变成 true 时淡入。
  */
 @Composable
-private fun LogScale(liveLux: () -> Float?, live: Boolean) {
+private fun LogScale(liveLux: () -> Float?, live: Boolean, scale: Float = 1f) {
     val cursor = rememberPresence(live)
     val arrival = rememberArrival(live)
     val colors = ToolboxTheme.colors
@@ -244,14 +277,14 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
         LiveCanvas(
             Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(28.dp * scale)
                 .semantics { contentDescription = description },
         ) {
-            val track = 8.dp.toPx()
-            val r = 14.dp.toPx()
+            val track = 8.dp.toPx() * scale
+            val r = 14.dp.toPx() * scale
             drawRoundRect(
                 color = colors.scaleTrack,
-                topLeft = Offset(0f, 10.dp.toPx()),
+                topLeft = Offset(0f, (size.height - track) / 2),
                 size = Size(size.width, track),
                 cornerRadius = CornerRadius(track / 2),
             )
@@ -322,12 +355,13 @@ private fun CctRow(state: State<ColorTempUiState>) {
 // ── 预览 ──
 
 @Composable
-private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle, cct: ColorTempUiState? = null) {
+private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle, cct: ColorTempUiState? = null, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
         LightMeterScreen(
             rememberUpdatedState(state), liveLux = { state.lux }, onBack = {}, onRecord = {},
             recording = recording,
             cct = cct?.let { rememberUpdatedState(it) },
+            fullscreen = fullscreen,
         )
     }
 }
@@ -358,6 +392,14 @@ private fun LightBackRecordingPreview() = LightPreviewFrame(
     sample.copy(hasBack = true),
     recording = RecorderState.Recording("p", 83_000_000_000, 412, 9_876),
 )
+
+@Preview(name = "全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun LightFullPreview() = LightPreviewFrame(sample, fullscreen = true)
+
+@Preview(name = "全屏 · 直射日光", widthDp = 390, heightDp = 844)
+@Composable
+private fun LightFullSunPreview() = LightPreviewFrame(sample.copy(lux = 98_765f), fullscreen = true)
 
 @Preview(name = "直射日光 · 360 dp · 录制中", widthDp = 360, heightDp = 740)
 @Composable

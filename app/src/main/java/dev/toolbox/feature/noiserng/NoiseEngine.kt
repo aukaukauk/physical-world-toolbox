@@ -414,20 +414,26 @@ class NoiseEngine(
         val trusted = trustedSources
         val blocks = LinkedHashMap<BlockSlot, ByteArray>()
         pipelines.values.forEach { it.takeTo(blocks) }
-        val trace = Fusion.run(hash, blocks, secureBytes)
+        val key = Fusion.run(hash, blocks, secureBytes)
         blocks.values.forEach { it.fill(0) }
         drawCount++
         val result = DrawResult(
             number = drawCount,
             request = g.request,
-            values = NoiseDraws.decode(g.request, trace.key.toBigInteger()),
+            values = NoiseDraws.decode(g.request, key.toBigInteger()),
             trusted = trusted,
             mixed = blocks.keys.mapTo(LinkedHashSet()) { it.source },
-            trace = trace.takeUnless { g.request.mode.secret },
+            cells = if (g.request.mode.secret) freshBits() else key,
         )
         history = (listOf(result) + history).take(NoiseParams.HISTORY_LIMIT)
         gather = null
         onDraw(drawState())
+    }
+
+    private fun freshBits(): Bits256 {
+        val bytes = ByteArray(Bits256.BYTES)
+        secureBytes(bytes)
+        return Bits256.of(bytes).also { bytes.fill(0) }
     }
 
     fun drawState(): DrawState = DrawState(history, gather?.request)

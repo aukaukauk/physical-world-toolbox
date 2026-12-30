@@ -2,9 +2,13 @@ package dev.toolbox.feature.barcode
 
 import dev.toolbox.core.fixed
 import dev.toolbox.core.utf8ByteCount
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /** 生成哪种码。顺序就是页面上类型选项的顺序（`barcode_kinds`）。 */
 enum class CodeKind {
@@ -433,6 +437,38 @@ object BarcodeLayout {
         } else {
             val bar = min(barLengthPx ?: heightPx, heightPx)
             Placement(cell, floor((widthPx - codeAlong) / 2f), floor((heightPx - bar) / 2f), false, bar)
+        }
+    }
+}
+
+/**
+ * 一个码此刻摆在哪：中心、沿模块方向多长、另一个方向多长、转了多少度（一维码全屏时竖着，是 90）。
+ * 从面板走到全屏，途中就在两个之间取。
+ */
+data class CodeSpot(val centerX: Float, val centerY: Float, val along: Float, val across: Float, val turn: Float) {
+    /** 走到 [to] 的 [progress]，四样一起走。 */
+    fun towards(to: CodeSpot, progress: Float): CodeSpot {
+        fun mix(a: Float, b: Float) = a + (b - a) * progress
+        return CodeSpot(mix(centerX, to.centerX), mix(centerY, to.centerY), mix(along, to.along), mix(across, to.across), mix(turn, to.turn))
+    }
+
+    /** 转到一半时斜着，比框还宽：缩到 [width] × [height] 放得下。 */
+    fun within(width: Float, height: Float): CodeSpot {
+        val angle = turn / 180f * PI.toFloat()
+        val c = abs(cos(angle))
+        val s = abs(sin(angle))
+        val scale = minOf(1f, width / (along * c + across * s), height / (along * s + across * c))
+        return copy(along = along * scale, across = across * scale)
+    }
+
+    companion object {
+        /** [placement] 摆在左上角 ([left], [top]) 的区域里时的位置。 */
+        fun of(grid: ModuleGrid, placement: BarcodeLayout.Placement, left: Float, top: Float): CodeSpot {
+            val along = placement.cell * grid.width
+            val across = if (grid.height == 1) placement.barLength else placement.cell * grid.height
+            val wide = if (placement.vertical) across else along
+            val high = if (placement.vertical) along else across
+            return CodeSpot(left + placement.originX + wide / 2, top + placement.originY + high / 2, along, across, if (placement.vertical) 90f else 0f)
         }
     }
 }

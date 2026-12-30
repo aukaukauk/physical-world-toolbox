@@ -1,9 +1,11 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -35,14 +37,15 @@ internal enum class PageMove { CARD, SLIDE }
 internal enum class PageGoal { REST, OPENING, CLOSING }
 
 /**
- * 一个框的运动。中途换目标时从当前位置、带着当前速度接着走，时间也接着上一帧算，不会顿一帧。
+ * 一段能打断的运动。中途换目标时从当前位置、带着当前速度接着走，时间也接着上一帧算，不会顿一帧。
  */
-internal class RectMotion(initial: Rect) {
-    /** 现在的框。每帧变，只在绘制阶段读。 */
-    var value: Rect by mutableStateOf(initial)
+internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val converter: TwoWayConverter<T, V>) {
+    /** 现在的值。每帧变，只在绘制阶段读。 */
+    var value: T by mutableStateOf(initial)
         private set
 
-    private var velocity = AnimationVector4D(0f, 0f, 0f, 0f)
+    /** 停着时为 null。 */
+    private var velocity: V? = null
     private var lastFrame = Long.MIN_VALUE
     private var lastPlayed = 0L
 
@@ -50,10 +53,10 @@ internal class RectMotion(initial: Rect) {
     private fun currentVelocity() = run?.getVelocityVectorFromNanos(lastPlayed) ?: velocity
 
     private var start = 0L
-    private var run: TargetBasedAnimation<Rect, AnimationVector4D>? = null
+    private var run: TargetBasedAnimation<T, V>? = null
 
     /** 接着 [other] 的位置和速度走。 */
-    fun takeOver(other: RectMotion) {
+    fun takeOver(other: FrameMotion<T, V>) {
         value = Snapshot.withoutReadObservation { other.value }
         velocity = other.currentVelocity()
         run = null
@@ -70,8 +73,8 @@ internal class RectMotion(initial: Rect) {
      * 走到 [now] 这一帧，返回从起步算起过了多少纳秒；到位时返回 -1。
      * [target] 在起步那一帧才取：收回时下面那页要先排好版，卡片的位置才是准的。[scale] 是系统的动画时长倍数。
      */
-    fun step(now: Long, spec: FiniteAnimationSpec<Rect>, scale: Float = 1f, target: () -> Rect): Long {
-        val anim = run ?: TargetBasedAnimation(spec, Rect.VectorConverter, value, target(), velocity).also {
+    fun step(now: Long, spec: FiniteAnimationSpec<T>, scale: Float = 1f, target: () -> T): Long {
+        val anim = run ?: TargetBasedAnimation(spec, converter, value, target(), velocity).also {
             run = it
             // 正在动的时候换目标：从上一帧接着算。隔了很久（前一段早停了，或者中间卡住）就从这一帧起步
             start = if (now - lastFrame in 0..MAX_GAP_NANOS) lastFrame else now
@@ -80,7 +83,7 @@ internal class RectMotion(initial: Rect) {
         val played = if (scale <= 0f) Long.MAX_VALUE else ((now - start) / scale.toDouble()).toLong()
         if (anim.isFinishedFromNanos(played)) {
             value = anim.targetValue
-            velocity = AnimationVector4D(0f, 0f, 0f, 0f)
+            velocity = null
             lastFrame = Long.MIN_VALUE
             run = null
             return -1L
@@ -90,10 +93,21 @@ internal class RectMotion(initial: Rect) {
         return played
     }
 
+    /** 一直走到 [target]。协程取消时停在当时的位置和速度上，再调一次就从那里接着走。 */
+    suspend fun moveTo(target: T, spec: FiniteAnimationSpec<T>) {
+        redirect()
+        val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
+        var going = true
+        while (going) going = withFrameNanos { step(it, spec, scale) { target } } >= 0
+    }
+
     private companion object {
         const val MAX_GAP_NANOS = 50_000_000L
     }
 }
+
+/** 一个框的运动。 */
+internal class RectMotion(initial: Rect) : FrameMotion<Rect, AnimationVector4D>(initial, Rect.VectorConverter)
 
 /** 一张能打开页面的卡片：在它那一页里的位置、样子，和转场里用的那张图。由 [sharedCard] 登记。 */
 internal class PageCard {

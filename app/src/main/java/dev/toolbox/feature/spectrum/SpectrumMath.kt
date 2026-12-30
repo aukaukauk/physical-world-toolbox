@@ -122,7 +122,12 @@ object SpectrumMath {
     }
 
     /** 横轴刻度的频率：20、200、2 k、20 k（不超过 [nyquistHz]）。 */
-    fun axisMarks(nyquistHz: Float): List<Float> = listOf(20f, 200f, 2_000f, 20_000f).filter { it <= nyquistHz }
+    fun axisMarks(nyquistHz: Float, wide: Boolean = false): List<Float> = (if (wide) WIDE_MARKS else MARKS).filter { it <= nyquistHz }
+
+    private val MARKS = listOf(20f, 200f, 2_000f, 20_000f)
+
+    /** 全屏时地方宽，标得密一些。 */
+    private val WIDE_MARKS = listOf(20f, 50f, 100f, 200f, 500f, 1_000f, 2_000f, 5_000f, 10_000f, 20_000f)
 
     /** 刻度上的数字：1 kHz 以下按 Hz（「200」），以上按 kHz（「2」「5.5」「22.1」，整数不带小数）。 */
     fun axisNumber(hz: Float): String {

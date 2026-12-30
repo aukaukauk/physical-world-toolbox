@@ -65,7 +65,7 @@ class AcousticTimerEngineTest {
         return out
     }
 
-    private fun results(snapshots: List<TimerSnapshot>) = snapshots.mapNotNull { it.completedSeconds }
+    private fun results(snapshots: List<TimerSnapshot>) = snapshots.flatMap { it.completed }
 
     @Test
     fun `two claps are timed from onset to onset by sample count`() {
@@ -117,6 +117,37 @@ class AcousticTimerEngineTest {
         assertEquals(2, r.size)
         assertEquals(0.5, r[0], 0.0003)
         assertEquals(30_000 / 48_000.0, r[1], 0.0003)
+    }
+
+    @Test
+    fun `continuous timing gives every interval between neighbouring claps`() {
+        val claps = listOf(20_000, 44_000, 70_000, 100_000)
+        var signal = noise(3.0)
+        claps.forEachIndexed { i, at -> signal = signal.clap(at, 0.3 + 0.1 * i, seed = i) }
+        val out = AcousticTimerEngine(mode = { TimerMode.CONTINUOUS }).feed(signal)
+        val r = results(out)
+        assertEquals(3, r.size)
+        for (i in 0..2) assertEquals((claps[i + 1] - claps[i]) / 48_000.0, r[i], 0.0003)
+        // 最后一声以后接着走
+        assertEquals(TimerPhase.TIMING, out.last().phase)
+        assertEquals((signal.size - claps.last()) / 48_000.0, out.last().elapsedSeconds!!, 0.001)
+    }
+
+    @Test
+    fun `the track shows the claps and marks the time between them`() {
+        val signal = noise(3.0).clap(48_000, 0.5).clap(96_000, 0.5)
+        val track = AcousticTimerEngine().feed(signal).last().track
+        val bars = SoundTrackRecorder.BARS
+        assertEquals(1f, track.filled, 0.6f)
+        // 一条 0.08 s，末尾是 3 s
+        fun barAt(seconds: Double) = bars - 1 - ((3.0 - seconds) / SoundTrackRecorder.BAR_SECONDS).toInt()
+        val loud = track.levels.indices.filter { track.levels[it] > 20f }
+        assertTrue(loud.any { it in barAt(1.0) - 1..barAt(1.0) + 1 })
+        assertTrue(loud.any { it in barAt(2.0) - 1..barAt(2.0) + 1 })
+        val timed = track.timed.indices.filter { track.timed[it] }
+        assertEquals((timed.first()..timed.last()).toList(), timed)
+        assertTrue(timed.first() in loud && timed.last() in loud)
+        assertEquals(1.0, timed.size * SoundTrackRecorder.BAR_SECONDS, 0.17)
     }
 
     @Test

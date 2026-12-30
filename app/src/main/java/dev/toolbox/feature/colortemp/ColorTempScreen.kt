@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -28,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -57,6 +60,10 @@ import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FullContent
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
@@ -72,10 +79,15 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -177,6 +189,7 @@ private data class ColorTempFrame(
  * @param permission 相机权限，[camera] 是相机的状态；用色温传感器时（[CctMethod.SENSOR]）都不看。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有相机权限、相机没打开、这台相机不能估计时不能开始（在录时总能停）。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param fullscreen 一开始就全屏，预览用。
  */
 @Composable
 fun ColorTempScreen(
@@ -192,11 +205,16 @@ fun ColorTempScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val frame by rememberStructure(state) { ColorTempFrame(state.value) }
     val sensor = frame.method == CctMethod.SENSOR
+    val full = rememberFullPanel(initial = fullscreen)
+    // 有读数的面板才能放大；太暗、出错时面板上写的是原因
+    val readable = !frame.tooDark && frame.trouble == null && frame.method != CctMethod.UNSUPPORTED &&
+        (sensor || permission.isReady && camera is CameraStatus.Open)
     ToolScaffold(
         title = stringResource(R.string.tool_color_temperature),
         onBack = onBack,
@@ -226,10 +244,11 @@ fun ColorTempScreen(
                 principle = stringResource(if (sensor) R.string.colortemp_sensor_info_principle else R.string.colortemp_info_principle),
                 usage = stringResource(if (sensor) R.string.colortemp_sensor_info_usage else R.string.colortemp_info_usage),
             )
+            FullPanelLayer(full, category.container, available = readable) { ColorTempFull(state) }
         },
     ) {
         if (sensor) {
-            ReadingPanel(state, frame, opening = false)
+            ReadingPanel(state, frame, opening = false, full, readable)
         } else {
             CameraPanelGate(
                 permission = permission,
@@ -241,7 +260,7 @@ fun ColorTempScreen(
             ) {
                 // 相机打开以后才知道本机能不能估计
                 PanelSwap(target = frame.method == CctMethod.UNSUPPORTED, key = { it }) { unsupported ->
-                    if (unsupported) UnsupportedPanel() else ReadingPanel(state, frame, opening = camera !is CameraStatus.Open)
+                    if (unsupported) UnsupportedPanel() else ReadingPanel(state, frame, opening = camera !is CameraStatus.Open, full, readable)
                 }
             }
         }
@@ -372,11 +391,16 @@ private fun describeReading(resources: Resources, state: ColorTempUiState, openi
 }
 
 @Composable
-private fun ReadingPanel(state: State<ColorTempUiState>, frame: ColorTempFrame, opening: Boolean) {
+private fun ReadingPanel(live: State<ColorTempUiState>, frame: ColorTempFrame, opening: Boolean, full: FullPanel, readable: Boolean) {
+    val state = full.still(live)
     val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val resources = LocalResources.current
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    InstrumentPanel(
+        containerColor = category.container,
+        modifier = Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = readable),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         // 下面没有前后照度两张卡时，照度写在数字上面；还没有时空着，但照样占一行，读数区高度不跳
         if (!frame.hasFrontLux) {
             val lux = rememberPhrase(R.string.colortemp_lux)
@@ -406,16 +430,39 @@ private fun ReadingPanel(state: State<ColorTempUiState>, frame: ColorTempFrame, 
             reasonStyle = if (trouble != null) typography.bodyStrong else typography.pageTitle,
             modifier = Modifier.spoken { describeReading(resources, state.value, opening) },
         )
-        ReferenceScale(
-            position = { state.value.shownKelvin?.let(ColorTempMath::scalePosition) },
-            marks = listOf(
-                ScaleMark(0f, stringResource(R.string.colortemp_scale_low)),
-                ScaleMark(ColorTempMath.scalePosition(5500.0), stringResource(R.string.colortemp_scale_mid)),
-                ScaleMark(1f, stringResource(R.string.colortemp_scale_high)),
-            ),
-        )
+        KelvinScale(state)
     }
 }
+
+/** 全屏：横过来的大数字和刻度。 */
+@Composable
+private fun ColorTempFull(state: State<ColorTempUiState>) = FullContent {
+    val resources = LocalResources.current
+    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        HeroReading(
+            value = { state.value.shownKelvin?.let(ColorTempMath::formatKelvin) },
+            unit = stringResource(R.string.colortemp_unit),
+            style = fullReadingStyle(220.dp),
+            unitStyle = fullUnitStyle(),
+            modifier = Modifier.spoken { describeReading(resources, state.value, opening = false) },
+        )
+    }
+    // 刻度整条放大，不跟系统字号
+    val density = LocalDensity.current.density
+    CompositionLocalProvider(LocalDensity provides Density(density * FULL_SCALE, fontScale = 1f)) { KelvinScale(state) }
+}
+
+private const val FULL_SCALE = 1.5f
+
+@Composable
+private fun KelvinScale(state: State<ColorTempUiState>) = ReferenceScale(
+    position = { state.value.shownKelvin?.let(ColorTempMath::scalePosition) },
+    marks = listOf(
+        ScaleMark(0f, stringResource(R.string.colortemp_scale_low)),
+        ScaleMark(ColorTempMath.scalePosition(5500.0), stringResource(R.string.colortemp_scale_mid)),
+        ScaleMark(1f, stringResource(R.string.colortemp_scale_high)),
+    ),
+)
 
 // ── 预览 ──
 
@@ -427,6 +474,7 @@ private fun ColorTempPreviewFrame(
     permission: PermissionUiState = PermissionUiState(AppPermission.CAMERA, PermissionStatus.Granted),
     camera: CameraStatus = CameraStatus.Open(previewInfo),
     recording: RecorderState = RecorderState.Idle,
+    fullscreen: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
         ColorTempScreen(
@@ -439,6 +487,7 @@ private fun ColorTempPreviewFrame(
             onRecord = {},
             onRawData = {},
             recording = recording,
+            fullscreen = fullscreen,
         )
     }
 }
@@ -448,6 +497,13 @@ private const val PREVIEW_PHONE = "spec:width=1120px,height=2436px,dpi=480"
 @Preview(name = "传感器 · 白天日光", device = PREVIEW_PHONE)
 @Composable
 private fun ColorTempSensorPreview() = ColorTempPreviewFrame(ColorTempUiState(kelvin = 5430.0, lux = 812f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR))
+
+@Preview(name = "全屏", device = PREVIEW_PHONE)
+@Composable
+private fun ColorTempFullPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(kelvin = 5430.0, lux = 812f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR),
+    fullscreen = true,
+)
 
 @Preview(name = "传感器 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable

@@ -1,26 +1,22 @@
 package dev.toolbox.feature.barcode
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -32,7 +28,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -43,18 +39,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -71,10 +68,10 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.FullPanel
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
@@ -90,22 +87,18 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.opensFull
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 
 /** 条码生成入口。签名固定，导航图直接调用。 */
 @Composable
 fun BarcodeRoute(nav: AppNavigator) {
     val vm = appViewModel { BarcodeViewModel(options = it.options.of(ToolId.BARCODE)) }
     val state by vm.state.collectAsStateWithLifecycle()
-
-    // 只有全屏时调亮、隐藏系统栏、保持亮屏；编辑时不晃眼
-    WindowBrightness(1f.takeIf { state.fullscreen })
-    ImmersiveMode(state.fullscreen)
-    KeepScreenOn(state.fullscreen)
 
     BarcodeScreen(
         state = state,
@@ -176,15 +169,14 @@ fun BarcodeScreen(
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     // 打字只改变内容。底部按钮、收起的全屏层和纠错设置无须为每一个字符重组。
     val valid = state.valid
-    val fullscreen = state.fullscreen
     val fullGrid = rememberUpdatedState(grid)
     val fullDescription = rememberUpdatedState(description)
     val kind = inputs.kind
     val settings = remember(inputs.level, inputs.hidden, inputs.security) {
         QrSettings(inputs.level, inputs.hidden, inputs.security)
     }
-    val focus = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
+    val full = rememberFullPanel(state.fullscreen, actions.onFullscreen)
+    val codeSpot = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val missing = stringResource(R.string.value_missing)
     // 换类型时码区高度、内容卡高度、纠错等级卡都平滑过渡，不硬切
     val motion = ToolboxTheme.motion
@@ -203,12 +195,7 @@ fun BarcodeScreen(
                 primary = {
                     PrimaryActionButton(
                         text = stringResource(R.string.barcode_fullscreen),
-                        onClick = {
-                            // 点普通按钮不会抢走输入框的焦点（多行文字框也没有完成键），不收起的话键盘会留在全屏层上
-                            focus.clearFocus()
-                            keyboard?.hide()
-                            actions.onFullscreen(true)
-                        },
+                        onClick = full::open,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = valid,
                     )
@@ -226,19 +213,20 @@ fun BarcodeScreen(
                 principle = stringResource(R.string.barcode_info_principle),
                 usage = stringResource(R.string.barcode_info_usage),
             )
-            FullscreenCode(
-                visible = fullscreen,
-                currentGrid = fullGrid,
-                kind = kind,
-                screen = screen,
-                description = fullDescription,
-                onExit = { actions.onFullscreen(false) },
-            )
+            // 白底不跟主题：扫码要最大对比
+            FullPanelLayer(full, Color.White, available = valid, carried = true) {
+                val current = fullGrid.value
+                if (current != null) FullscreenCode(current, kind, screen, full, { codeSpot[0] }, fullDescription.value)
+            }
         },
     ) {
         // 码直接画在分类色上，不垫白底（浅色底上的黑模块照样能扫）；全屏时才是白底。
         // 能生成时只有码；不能生成时原因写在码的位置上。版本、字符数在下面的参数格和提示里
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        InstrumentPanel(
+            containerColor = category.container,
+            modifier = Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = valid),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
             val emptyDescription = stringResource(R.string.barcode_preview_empty)
             // 换类型、能不能生成变了才过渡；打字时码和还差几位直接换
@@ -267,7 +255,11 @@ fun BarcodeScreen(
                             ModuleGridCanvas(
                                 grid = shownGrid,
                                 quiet = BarcodeLayout.quietFor(shownKind),
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onPlaced { codeSpot[0] = it }
+                                    // 全屏那一层在时由它画，同一个码不出现两份
+                                    .drawWithContent { if (!full.visible) drawContent() },
                                 contentDescription = description,
                                 background = Color.Transparent,
                             )
@@ -592,73 +584,33 @@ private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, sc
 
 // ── 全屏 ──
 
-/**
- * 全屏白底显示码：点任意处或按返回退出。进入、退出时整块淡入淡出（「减少动态效果」时直接出现、消失）。
- * 开头几秒显示退出提示，随后淡出。白底不跟主题：扫码要最大对比。
- * 一维码沿屏幕长边排（竖屏时从上往下），线宽不超过标称的两倍；不转屏。
- */
+/** 全屏的码。长满以后才把屏幕调到最亮：途中改窗口亮度会顿一下，看着像闪。收完了再调回来。 */
 @Composable
 private fun FullscreenCode(
-    visible: Boolean,
-    currentGrid: State<ModuleGrid?>,
+    grid: ModuleGrid,
     kind: CodeKind,
     screen: ScreenSpec,
-    description: State<String?>,
-    onExit: () -> Unit,
+    panel: FullPanel,
+    spot: () -> LayoutCoordinates?,
+    contentDescription: String?,
 ) {
-    BackHandler(enabled = visible, onBack = onExit)
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        val grid = currentGrid.value
-        val contentDescription = description.value
-        var hint by remember { mutableStateOf(true) }
-        LaunchedEffect(Unit) {
-            delay(HINT_MILLIS)
-            hint = false
-        }
-        val exitLabel = stringResource(R.string.barcode_exit_fullscreen)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = exitLabel,
-                    onClick = onExit,
-                )
-                // 不含输入法区域：万一键盘还在，码也不被挤小；也更接近规格格里按整个窗口估算的「全屏时每格」
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                .padding(FullscreenMargin),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            if (grid != null) {
-                val linear = !kind.isQr
-                ModuleGridCanvas(
-                    grid = grid,
-                    quiet = BarcodeLayout.quietFor(kind),
-                    modifier = Modifier.fillMaxSize(),
-                    contentDescription = contentDescription,
-                    alongLongEdge = true,
-                    maxModulePx = if (linear) BarcodeLayout.linearMaxPx(screen.longEdgeDpi) else Int.MAX_VALUE,
-                    barLengthPx = if (linear) BarcodeLayout.barLengthPx(screen.shortEdgePx.toFloat(), screen.shortEdgeDpi) else null,
-                )
-            }
-            AnimatedVisibility(visible = hint, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-                Text(
-                    stringResource(R.string.barcode_fullscreen_hint),
-                    style = ToolboxTheme.typography.sectionLabel,
-                    color = ToolboxTheme.colors.ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-        }
-    }
+    var lit by remember { mutableStateOf(false) }
+    if (panel.covered) SideEffect { lit = true }
+    WindowBrightness(1f.takeIf { lit })
+    val linear = !kind.isQr
+    CarriedCode(
+        grid = grid,
+        quiet = BarcodeLayout.quietFor(kind),
+        panel = panel,
+        spot = spot,
+        // 只让开开孔。系统栏和键盘正在收，跟着它们算的话码会在途中跳
+        area = WindowInsets.displayCutout.add(WindowInsets(FullscreenMargin, FullscreenMargin, FullscreenMargin, FullscreenMargin)).asPaddingValues(),
+        contentDescription = contentDescription,
+        maxModulePx = if (linear) BarcodeLayout.linearMaxPx(screen.longEdgeDpi) else Int.MAX_VALUE,
+        barLengthPx = if (linear) BarcodeLayout.barLengthPx(screen.shortEdgePx.toFloat(), screen.shortEdgeDpi) else null,
+    )
 }
 
-private const val HINT_MILLIS = 3_000L
 private val QrPreviewHeight = 208.dp
 private val LinearPreviewHeight = 132.dp
 private val FullscreenMargin = 16.dp
@@ -701,6 +653,12 @@ private fun BarcodeCode128Preview() = BarcodePreviewFrame(BarcodeInputs(kind = C
 @Preview(name = "360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
 @Composable
 private fun BarcodeLargeFontPreview() = BarcodePreviewFrame(BarcodeInputs(kind = CodeKind.TEXT, text = "你好，世界"))
+
+@Preview(name = "全屏 · 二维码", widthDp = 390, heightDp = 844)
+@Composable
+private fun BarcodeFullscreenQrPreview() = ToolboxTheme(reducedMotion = true) {
+    BarcodeScreen(BarcodeUiState(BarcodeInputs(), fullscreen = true), PreviewScreen, BarcodeActions())
+}
 
 @Preview(name = "全屏 · EAN-13", widthDp = 390, heightDp = 844)
 @Composable

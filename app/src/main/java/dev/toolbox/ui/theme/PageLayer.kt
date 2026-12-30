@@ -214,21 +214,34 @@ private fun DrawScope.page(transitions: PageTransitions, layer: PageLayer) {
 /**
  * 裁成框的圆角：按框比整屏小了多少插值（宽和高里差得多的那个，通栏的卡片一开始就和屏幕差不多宽），整屏时是直角，
  * 小了 [CornerRamp] 以上就是卡片的圆角，和卡片自己的轮廓完全重合，收回的最后一帧不会跳。
+ */
+private inline fun DrawScope.rounded(outline: SmoothRoundRectPath, root: Size, layer: PageLayer, frame: Rect, content: DrawScope.() -> Unit) {
+    val shrink = maxOf(root.width - frame.width, root.height - frame.height, 0f)
+    val radius = layer.cardRadius * (shrink / CornerRamp.toPx()).coerceIn(0f, 1f)
+    clipRounded(outline, frame.size, radius, layer.cardSmoothing, content)
+}
+
+/**
+ * 从原点起、大小 [area] 的一块，按圆角 [radius] 裁。大小每帧都在变的大块用。
  *
  * 圆角只碰得到最上面和最下面两条窄带，中间那一大段按矩形裁。按路径裁切每帧都要在 CPU 上画一张和裁切范围一样大的蒙版，
  * 整页是两三百万像素，两条窄带合起来不到十分之一，画出来完全一样。
  */
-private inline fun DrawScope.rounded(outline: SmoothRoundRectPath, root: Size, layer: PageLayer, frame: Rect, content: DrawScope.() -> Unit) {
-    val w = frame.width
-    val h = frame.height
-    val shrink = maxOf(root.width - w, root.height - h, 0f)
-    val radius = layer.cardRadius * (shrink / CornerRamp.toPx()).coerceIn(0f, 1f)
+internal inline fun DrawScope.clipRounded(
+    outline: SmoothRoundRectPath,
+    area: Size,
+    radius: Float,
+    smoothing: Float,
+    content: DrawScope.() -> Unit,
+) {
+    val w = area.width
+    val h = area.height
     if (radius <= 0f) {
         clipRect(0f, 0f, w, h) { content() }
         return
     }
-    val path = outline.update(0f, 0f, w, h, radius, layer.cardSmoothing)
-    val band = ceil(radius * (1f + layer.cardSmoothing)).coerceAtMost(h / 2f)
+    val path = outline.update(0f, 0f, w, h, radius, smoothing)
+    val band = ceil(radius * (1f + smoothing)).coerceAtMost(h / 2f)
     clipRect(0f, 0f, w, band) { clipPath(path) { content() } }
     clipRect(0f, band, w, h - band) { content() }
     clipRect(0f, h - band, w, h) { clipPath(path) { content() } }

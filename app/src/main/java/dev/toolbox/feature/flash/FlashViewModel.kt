@@ -287,6 +287,8 @@ class FlashViewModel(
         val mine = synchronized(gate) { round }
         return viewModelScope.launch(Dispatchers.IO) {
             try {
+                // 等页面铺满全屏再发，不然开头的点划看不到
+                if (s.source == FlashSource.SCREEN) delay(SCREEN_LEAD_MILLIS)
                 runLightEdges(edges.iterator(), System::nanoTime, lateToleranceNanos = lateToleranceNanos) { e ->
                     if (claim != null) light(e.on, claim, mine, measure = s.mode == FlashMode.STROBE)
                     if (s.mode == FlashMode.MORSE) {
@@ -351,5 +353,6 @@ class FlashViewModel(
     private companion object {
         const val LATENCY_WINDOW = 32
         const val RESTART_DELAY_MILLIS = 150L
+        const val SCREEN_LEAD_MILLIS = 600L
     }
 }

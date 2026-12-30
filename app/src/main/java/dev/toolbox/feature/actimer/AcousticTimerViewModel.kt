@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
+import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.audio.MicFailure
@@ -29,15 +30,15 @@ import kotlinx.coroutines.flow.update
 /** 历史里的一次计时：第几次、多少秒。 */
 data class TimerRecord(val number: Int, val seconds: Double)
 
-/** 同一帧可以确认多组先前等待判定的两声。按发生先后编号，最新的在最前，只截历史，不丢本轮编号。 */
-internal fun timerHistory(old: List<TimerRecord>, earlier: List<Double>, last: Double): List<TimerRecord> {
+/** 同一帧可能确认多次计时。按发生先后编号，最新的在最前，只截历史，不丢本轮编号。 */
+internal fun timerHistory(old: List<TimerRecord>, completed: List<Double>): List<TimerRecord> {
+    if (completed.isEmpty()) return old
     val limit = AcousticTimerViewModel.MAX_HISTORY
     val first = (old.firstOrNull()?.number ?: 0) + 1
-    return buildList(minOf(limit, old.size + earlier.size + 1)) {
-        add(TimerRecord(first + earlier.size, last))
-        for (i in earlier.indices.reversed()) {
+    return buildList(minOf(limit, old.size + completed.size)) {
+        for (i in completed.indices.reversed()) {
             if (size == limit) break
-            add(TimerRecord(first + i, earlier[i]))
+            add(TimerRecord(first + i, completed[i]))
         }
         for (i in 0 until minOf(limit - size, old.size)) add(old[i])
     }
@@ -49,14 +50,17 @@ internal fun timerHistory(old: List<TimerRecord>, earlier: List<Double>, last: D
  * @property listening 正在监听（打开页面时自动开始，用户可以停下），并且有麦克风权限。
  * @property snapshot 监听中最近一帧的结果；没在监听、或者第一帧还没来时为 null。
  * @property history 这次打开页面以来的计时，最新的在前，最多 [AcousticTimerViewModel.MAX_HISTORY] 条。
+ * @property track 最近几秒的声音；停下以后留着最后的样子，误触发了可以回头看。
  * @property notice 最近一次计时为什么作废了；开始新的计时后清掉。
  * @property failure 监听中麦克风打不开或断了。
  */
 data class AcousticTimerUiState(
     val listening: Boolean = false,
     val available: Boolean = true,
+    val mode: TimerMode = TimerMode.SINGLE,
     val thresholdDb: Int = ClapDetector.DEFAULT_THRESHOLD_DB.toInt(),
     val snapshot: TimerSnapshot? = null,
+    val track: SoundTrack = snapshot?.track ?: SoundTrack.EMPTY,
     val history: List<TimerRecord> = emptyList(),
     val notice: TimerNotice? = null,
     val failure: MicFailure? = null,
@@ -68,15 +72,6 @@ data class AcousticTimerUiState(
     /** 大读数：计时中是走着的时间，否则是最近一次结果；都没有时为 null。 */
     val displaySeconds: Double?
         get() = if (timing) snapshot?.elapsedSeconds else history.firstOrNull()?.seconds
-
-    /** 这一帧里最响的 1 ms 比环境声高多少（dB），电平条用；没在监听或还没听够环境声时为 null。 */
-    val levelAboveAmbientDb: Float?
-        get() {
-            val s = snapshot ?: return null
-            val level = s.levelDbfs ?: return null
-            val ambient = s.ambientDbfs ?: return null
-            return level - ambient
-        }
 
     /**
      * 触发线比环境声高多少（dB）。一般就是阈值；环境非常安静时触发线有一个绝对下限
@@ -114,12 +109,20 @@ class AcousticTimerViewModel(
             range = ClapDetector.MIN_THRESHOLD_DB.toInt()..ClapDetector.MAX_THRESHOLD_DB.toInt(),
         ),
     )
+    private val mode = MutableStateFlow(options.choice(OptionKey.MODE, TimerMode.SINGLE))
     private val history = MutableStateFlow<List<TimerRecord>>(emptyList())
     private val notice = MutableStateFlow<TimerNotice?>(null)
 
     /** 处理线程每帧读一次。 */
     @Volatile
     private var thresholdDb = threshold.value.toDouble()
+
+    /** 只在 [worker] 上用。 */
+    private val recorder = SoundTrackRecorder()
+
+    /** 停下以后画的。在 [worker] 上写，拼界面状态时读。 */
+    @Volatile
+    private var lastTrack = SoundTrack.EMPTY
 
     /** 页面在权限到位 / 撤销时调用。 */
     fun setPermitted(value: Boolean) {
@@ -151,11 +154,13 @@ class AcousticTimerViewModel(
         notice.value = null
     }
 
-    fun increaseThreshold() = setThreshold(threshold.value + ClapDetector.THRESHOLD_STEP_DB.toInt())
+    fun setMode(index: Int) {
+        val chosen = TimerMode.entries.getOrNull(index) ?: return
+        mode.value = chosen
+        options.put(OptionKey.MODE, chosen)
+    }
 
-    fun decreaseThreshold() = setThreshold(threshold.value - ClapDetector.THRESHOLD_STEP_DB.toInt())
-
-    private fun setThreshold(value: Int) {
+    fun setThreshold(value: Int) {
         val v = value.coerceIn(ClapDetector.MIN_THRESHOLD_DB.toInt(), ClapDetector.MAX_THRESHOLD_DB.toInt())
         thresholdDb = v.toDouble()
         threshold.value = v
@@ -164,9 +169,9 @@ class AcousticTimerViewModel(
 
     /** 处理线程上调用：完成的计时进历史，作废的原因记下来。 */
     private fun record(s: TimerSnapshot) {
-        val done = s.completedSeconds
-        if (done != null) {
-            history.update { list -> timerHistory(list, s.earlierSeconds, done) }
+        lastTrack = s.track
+        if (s.completed.isNotEmpty()) {
+            history.update { list -> timerHistory(list, s.completed) }
             notice.value = null
         } else if (s.notice != null) {
             notice.value = s.notice
@@ -181,7 +186,7 @@ class AcousticTimerViewModel(
             if (!on || microphone == null) {
                 flowOf(null)
             } else {
-                val engine = AcousticTimerEngine { thresholdDb }
+                val engine = AcousticTimerEngine(recorder, { mode.value }) { thresholdDb }
                 microphone.readings
                     .mapNotNull { frame -> engine.process(frame.samples, frame.sampleRateHz, frame.timestampNanos)?.also(::record) }
                     .onStart<TimerSnapshot?> { emit(null) }
@@ -190,7 +195,7 @@ class AcousticTimerViewModel(
         .conflate()
         .flowOn(worker)
 
-    private val controls = combine(permitted, running, threshold) { p, r, t -> Triple(p, r, t) }
+    private val controls = combine(permitted, running, threshold, mode, ::Controls)
 
     val state: StateFlow<AcousticTimerUiState> = combine(
         snapshots,
@@ -198,26 +203,30 @@ class AcousticTimerViewModel(
         history,
         notice,
         microphone?.status ?: flowOf(MicStatus.Idle),
-    ) { snapshot, (p, r, t), h, n, status ->
-        val listening = p && r
+    ) { snapshot, control, h, n, status ->
+        val listening = control.permitted && control.running
         val failure = if (listening) (status as? MicStatus.Failed)?.reason else null
         AcousticTimerUiState(
             listening = listening,
             available = microphone != null,
-            thresholdDb = t,
+            mode = control.mode,
+            thresholdDb = control.thresholdDb,
             snapshot = if (listening && failure == null) snapshot else null,
+            track = lastTrack,
             history = h,
             notice = n,
             failure = failure,
         )
     }
-        // 和正在升降的电平条同一拍，画进同一帧
+        // 和别的正在动的图形同一拍，画进同一帧
         .onBeat()
         .stateInScreenWhenChanged(
             viewModelScope,
-            AcousticTimerUiState(available = microphone != null, thresholdDb = threshold.value),
+            AcousticTimerUiState(available = microphone != null, mode = mode.value, thresholdDb = threshold.value),
             on = worker,
         )
+
+    private data class Controls(val permitted: Boolean, val running: Boolean, val thresholdDb: Int, val mode: TimerMode)
 
     companion object {
         const val MAX_HISTORY = 50

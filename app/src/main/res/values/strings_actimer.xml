@@ -12,21 +12,20 @@
     <string name="actimer_unit_seconds">s</string>
     <string name="actimer_reading_description">计时 %1$s&#160;秒</string>
 
-    <string name="actimer_threshold_value">+%1$d&#160;dB</string>
-    <string name="actimer_threshold_caption">触发阈值</string>
-    <string name="actimer_level_value">%1$s&#160;dB</string>
-    <string name="actimer_level_description">电平条：现在比环境声高 %1$s，越过竖线就算一声</string>
+    <string name="actimer_track_description">最近 4&#160;秒的声音，触发线比环境声高 %1$d&#160;dB</string>
 
-    <string name="actimer_history">历史</string>
-    <string name="actimer_history_number">#%1$d</string>
-    <string name="actimer_history_value">%1$s&#160;s</string>
+    <string-array name="actimer_modes">
+        <item>单次</item>
+        <item>连续</item>
+    </string-array>
+    <string name="actimer_threshold">触发阈值</string>
+    <string name="actimer_unit_db">dB</string>
 
     <string name="actimer_start">开始监听</string>
     <string name="actimer_stop">停止监听</string>
     <string name="actimer_clear">清空</string>
-    <string name="actimer_clear_action">清空历史</string>
 
-    <string name="actimer_info_what">用两次响声计时：第一声开始，第二声停&#8288;止。</string>
+    <string name="actimer_info_what">用响声计时：第一声开始，下一声停&#8288;止。</string>
     <string name="actimer_info_principle">麦克风持续监听，响度超过阈值即判定为一次响声。时间按录音的采样点计算，不受系统延迟影响。声音传播 1&#160;米约需 2.9&#160;ms，两个声源与手机的距离应尽量相&#8288;同。</string>
-    <string name="actimer_info_usage">点击「开始监听」，再依次发出两次响声，如击掌、物体落地。环境嘈杂时调高「触发阈值」，避免误触&#8288;发。</string>
+    <string name="actimer_info_usage">「单次」由两次响声计一次时间，如击掌、物体落地；「连续」记录每两次相邻响声的间隔，如球的弹跳、滴水。图中虚线为触发线，误触发时调高「触发阈值」。点击读数可全屏查&#8288;看。</string>
 </resources>

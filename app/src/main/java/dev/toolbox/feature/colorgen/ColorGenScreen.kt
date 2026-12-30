@@ -1,32 +1,21 @@
 package dev.toolbox.feature.colorgen
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -38,7 +27,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -69,12 +57,10 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -86,13 +72,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -102,9 +84,9 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -112,12 +94,13 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 /** 颜色发生器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -128,13 +111,10 @@ fun ColorGenRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val clipLabel = stringResource(R.string.colorgen_clip_label)
 
-    ImmersiveMode(enabled = state.fullscreen)
-
     ColorGenScreen(
         state = state,
         onBack = nav::back,
         onColor = vm::setColor,
-        onFullscreen = vm::setFullscreen,
         onCopy = {
             context.getSystemService(ClipboardManager::class.java)
                 ?.setPrimaryClip(ClipData.newPlainText(clipLabel, state.color.hex))
@@ -160,49 +140,28 @@ fun ColorGenRoute(nav: AppNavigator) {
 @ReadOnlyComposable
 private fun lightThemeColor(): Rgb = ColorGenMath.rgbOf(Category.LIGHT_COLOR.color.container.toArgb())
 
-/** 全屏纯色时隐藏状态栏和导航栏、保持亮屏；退出全屏或离开页面时恢复。 */
-@Composable
-private fun ImmersiveMode(enabled: Boolean) {
-    KeepScreenOn(enabled)
-    val activity = LocalContext.current.findActivity() ?: return
-    val view = LocalView.current
-    DisposableEffect(activity, view, enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
-        val controller = WindowCompat.getInsetsController(activity.window, view)
-        val previousBehavior = controller.systemBarsBehavior
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior = previousBehavior
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-/** 颜色发生器页面（无状态）。 */
+/**
+ * 颜色发生器页面（无状态）。
+ *
+ * @param fullscreen 一开始就全屏，预览用。
+ */
 @Composable
 fun ColorGenScreen(
     state: ColorGenUiState,
     onBack: () -> Unit,
     onColor: (Rgb) -> Unit,
-    onFullscreen: (Boolean) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
     modifier: Modifier = Modifier,
+    fullscreen: Boolean = false,
 ) {
+    val full = rememberFullPanel(initial = fullscreen)
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val swatch = Color(state.color.argb)
     val current = rememberUpdatedState(state.color)
     val pasteProblem = state.pasteProblem
-    val fullscreen = state.fullscreen
     ToolScaffold(
         title = stringResource(R.string.tool_color_generator),
         onBack = onBack,
@@ -216,7 +175,7 @@ fun ColorGenScreen(
                 primary = {
                     PrimaryActionButton(
                         text = stringResource(R.string.colorgen_fullscreen),
-                        onClick = { onFullscreen(true) },
+                        onClick = full::open,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 },
@@ -247,14 +206,15 @@ fun ColorGenScreen(
                 principle = stringResource(R.string.colorgen_info_principle),
                 usage = stringResource(R.string.colorgen_info_usage),
             )
-            FullscreenColor(visible = fullscreen, color = current, onExit = { onFullscreen(false) })
+            // 只有颜色，里面什么也不放
+            FullPanelLayer(full, swatch) { }
         },
     ) {
         val fg = if (state.textOnInk) colors.ink else colors.onInk
         // 点色块空白处全屏（和底部「全屏显示」一样）；点 HEX 那几行仍是复制
         InstrumentPanel(
             containerColor = swatch,
-            modifier = Modifier.pressable(onClickLabel = stringResource(R.string.colorgen_fullscreen)) { onFullscreen(true) },
+            modifier = Modifier.opensFull(full, ToolboxTheme.shapes.panel, swatch),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(120.dp))
@@ -654,73 +614,19 @@ private object HexInputTransformation : InputTransformation {
     }
 }
 
-/**
- * 全屏纯色：盖住整个窗口；点任意处或按返回退出。进入、退出时整块淡入淡出（「减少动态效果」时直接出现、消失）。
- * 开头几秒显示退出提示，随后淡出，只留纯色。
- */
-@Composable
-private fun FullscreenColor(visible: Boolean, color: State<Rgb>, onExit: () -> Unit) {
-    // 返回键只在全屏时拦（同原来：不全屏时不拦）
-    BackHandler(enabled = visible, onBack = onExit)
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        val rgb = color.value
-        FullscreenColorContent(Color(rgb.argb), ColorGenMath.textOnInk(rgb), onExit)
-    }
-}
-
-@Composable
-private fun FullscreenColorContent(color: Color, textOnInk: Boolean, onExit: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    var hint by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
-        delay(HINT_MILLIS)
-        hint = false
-    }
-    val exitLabel = stringResource(R.string.colorgen_exit_fullscreen)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(color)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Button,
-                onClickLabel = exitLabel,
-                onClick = onExit,
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        AnimatedVisibility(visible = hint, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-            Text(
-                stringResource(R.string.colorgen_fullscreen_hint),
-                style = ToolboxTheme.typography.sectionLabel,
-                color = if (textOnInk) colors.ink else colors.onInk,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 24.dp),
-            )
-        }
-    }
-}
-
-private const val HINT_MILLIS = 3_000L
-
 // ── 预览 ──
 
 /** [state] 拿到「光学」的主题色（进页面时的颜色），按它给出要预览的状态。 */
 @Composable
-private fun ColorGenPreviewFrame(state: (default: Rgb) -> ColorGenUiState) {
+private fun ColorGenPreviewFrame(fullscreen: Boolean = false, state: (default: Rgb) -> ColorGenUiState) {
     ToolboxTheme(reducedMotion = true) {
         ColorGenScreen(
             state = state(lightThemeColor()),
             onBack = {},
             onColor = {},
-            onFullscreen = {},
             onCopy = {},
             onPaste = {},
+            fullscreen = fullscreen,
         )
     }
 }
@@ -743,7 +649,7 @@ private fun ColorGenLargeFontPreview() = ColorGenPreviewFrame { ColorGenUiState(
 
 @Preview(name = "全屏", widthDp = 390, heightDp = 844)
 @Composable
-private fun ColorGenFullscreenPreview() = ColorGenPreviewFrame { ColorGenUiState(color = it, fullscreen = true) }
+private fun ColorGenFullscreenPreview() = ColorGenPreviewFrame(fullscreen = true) { ColorGenUiState(color = it) }
 
 @Preview(name = "调色卡 · 橙色、白色", widthDp = 390)
 @Composable

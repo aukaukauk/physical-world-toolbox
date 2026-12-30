@@ -217,8 +217,7 @@ fun NoiseRngScreen(
     pad: NumberPadState = rememberNumberPadState(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val skip = rememberPlayback(state, player)
+    PlayDraws(state, player)
     val working = state.pending || player.step != null
     ToolScaffold(
         title = stringResource(R.string.tool_noise_rng),
@@ -232,19 +231,8 @@ fun NoiseRngScreen(
             val result = state.result
             NumberPadBar(
                 state = pad,
-                primary = PadPrimary(
-                    text = stringResource(if (working) R.string.noiserng_skip else R.string.noiserng_generate),
-                    onClick = {
-                        when {
-                            state.pending -> skip.requested = true
-                            working -> player.launchIn(scope) { rest() }
-                            else -> actions.onGenerate()
-                        }
-                    },
-                    // 采集省不掉，按过「跳过」就等它采完直接出结果
-                    enabled = !(state.pending && skip.requested),
-                    textKey = working,
-                ),
+                // 动画放到一半也能按：直接开始下一次，这一次的结果在「最近」里
+                primary = PadPrimary(text = stringResource(R.string.noiserng_generate), onClick = actions.onGenerate),
                 secondary = if (state.settings.mode == NoiseMode.COIN) {
                     null
                 } else {
@@ -314,17 +302,14 @@ private fun rememberFusionPlayer(): FusionPlayer {
     return remember(motion) { FusionPlayer(motion) }
 }
 
-/** 采集中按过「跳过」。 */
-private class SkipRequest {
-    var requested by mutableStateOf(false)
-}
-
 /** 跟着抽取的状态放动画：开始采集、出了新结果、换了用法。页面刚打开时已有的结果直接显示，不再放一遍。 */
 @Composable
-private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): SkipRequest {
+private fun PlayDraws(state: NoiseRngUiState, player: FusionPlayer) {
     val scope = rememberCoroutineScope()
-    val skip = remember { SkipRequest() }
-    var seen by remember { mutableIntStateOf(state.drawCount) }
+    var seen by remember(player) {
+        player.start(state.result)
+        mutableIntStateOf(state.drawCount)
+    }
     val mode = state.settings.mode
     var shownMode by remember { mutableStateOf(mode) }
     LaunchedEffect(state.pending, state.drawCount, mode) {
@@ -332,17 +317,15 @@ private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): Skip
         val switched = mode != shownMode
         seen = state.drawCount
         shownMode = mode
+        val result = state.result
         when {
             state.pending -> if (player.step != FusionStep.GATHER) player.launchIn(scope) { gather() }
             // 采集时换了用法，结果是别的用法的：只进历史
-            fresh && !skip.requested && state.result?.number == state.drawCount -> player.launchIn(scope) { play() }
-            fresh || switched -> player.launchIn(scope) { rest() }
+            fresh && result?.number == state.drawCount -> player.launchIn(scope) { play(result) }
+            fresh || switched -> player.launchIn(scope) { rest(result) }
         }
-        if (!state.pending) skip.requested = false
     }
-    return skip
 }
-
 
 /** 当前用法的参数；硬币没有。 */
 @Composable
@@ -512,14 +495,11 @@ private object PreviewData {
 
     val traces = MutableStateFlow(NoiseTraces(NoiseSource.entries.map { BooleanArray(NoiseParams.TRACE) { random.nextBoolean() } }))
 
-    /** 假的过程：每一步都是随机的格子，只有取余是真算的。 */
-    fun trace() = FusionTrace(listOf(Bits256.ZERO) + List(NoiseSource.entries.size) { bits256() }, bits256())
-
     fun result(number: Int, request: DrawRequest, trusted: Set<NoiseSource> = NoiseSource.counted.toSet()): DrawResult {
-        val trace = trace()
+        val key = bits256()
         return DrawResult(
-            number, request, NoiseDraws.decode(request, trace.key.toBigInteger()), trusted, NoiseSource.entries.toSet(),
-            trace.takeUnless { request.mode.secret },
+            number, request, NoiseDraws.decode(request, key.toBigInteger()), trusted, NoiseSource.entries.toSet(),
+            if (request.mode.secret) bits256() else key,
         )
     }
 
@@ -566,21 +546,13 @@ private fun NoiseWaitingPreview() = NoisePreview(PreviewData.state(Whole, null, 
 @Composable
 private fun NoiseGatherPreview() = NoisePreview(PreviewData.state(Whole, null, pending = true), 1f, FusionStep.GATHER)
 
-@Preview(name = "压缩", widthDp = 390, heightDp = 844)
+@Preview(name = "停到一半", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseCompressPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.35f, FusionStep.COMPRESS)
-
-@Preview(name = "混入", widthDp = 390, heightDp = 844)
-@Composable
-private fun NoiseMixPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 2.5f, FusionStep.MIX)
-
-@Preview(name = "取余", widthDp = 390, heightDp = 844)
-@Composable
-private fun NoiseReducePreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 3.53f, FusionStep.REDUCE)
+private fun NoiseSettlePreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.35f, FusionStep.SETTLE)
 
 @Preview(name = "翻成结果", widthDp = 390, heightDp = 844)
 @Composable
-private fun NoiseShowPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 4.4f, FusionStep.SHOW)
+private fun NoiseShowPreview() = NoisePreview(PreviewData.state(Whole, PreviewData.result(1, Whole.request)), 1.8f, FusionStep.SETTLE)
 
 @Preview(name = "噪声不够", widthDp = 390, heightDp = 844)
 @Composable
@@ -598,6 +570,20 @@ private fun NoiseManyPreview() {
 private fun NoisePasswordPreview() {
     val settings = NoiseSettings(mode = NoiseMode.PASSWORD)
     NoisePreview(PreviewData.state(settings, PreviewData.result(1, settings.request)))
+}
+
+@Preview(name = "密码，停到一半", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoisePasswordSettlePreview() = PasswordStep(1.35f, FusionStep.SETTLE)
+
+@Preview(name = "密码，写出结果", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoisePasswordShowPreview() = PasswordStep(1.8f, FusionStep.SETTLE)
+
+@Composable
+private fun PasswordStep(time: Float, step: FusionStep) {
+    val settings = NoiseSettings(mode = NoiseMode.PASSWORD)
+    NoisePreview(PreviewData.state(settings, PreviewData.result(1, settings.request)), time, step)
 }
 
 @Preview(name = "密钥", widthDp = 390, heightDp = 844)

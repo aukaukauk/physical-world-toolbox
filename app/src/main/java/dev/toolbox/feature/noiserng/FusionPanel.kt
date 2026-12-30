@@ -1,5 +1,6 @@
 package dev.toolbox.feature.noiserng
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -31,7 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -60,7 +59,7 @@ internal class FusionPanelActions(
 )
 
 /**
- * 主读数区：中间 16 × 16 格，算的时候是密钥的 256 位，算完翻成结果；两边是 14 个来源。
+ * 主读数区：中间 16 × 16 格，采集时是闪动的噪声，算完一行行停住，变成结果；两边是 14 个来源。
  *
  * 点结果就复制；点没开的相机或麦克风就去开。
  */
@@ -98,10 +97,11 @@ internal fun FusionPanel(
                 },
         ) {
             val palette = rememberFusionPalette()
+            val flow = remember { NoiseFlow().apply { fill(traces.value) } }
             // 底色和圆角也由它画，所以在最下面
-            Lanes(state, player, traces, palette, onLane, Modifier.fillMaxSize())
+            Lanes(state, player, flow, traces, palette, onLane, Modifier.fillMaxSize())
             ResultGrid(
-                state, player, palette, actions.onCopy,
+                state, player, flow, palette, actions.onCopy,
                 Modifier.align(Alignment.TopCenter).padding(top = FusionGeometry.GRID_TOP.dp).size(FusionGeometry.GRID.dp),
             )
         }
@@ -116,30 +116,39 @@ internal fun FusionPanel(
 private fun Lanes(
     state: NoiseRngUiState,
     player: FusionPlayer,
+    flow: NoiseFlow,
     traces: StateFlow<NoiseTraces>,
     palette: FusionPalette,
     onLane: (Int) -> Unit,
     modifier: Modifier,
 ) {
-    val flow = remember { NoiseFlow().apply { fill(traces.value) } }
     LaunchedEffect(flow, traces) { traces.collect { flow.fill(it) } }
 
     val sources by rememberUpdatedState(state.sources)
     // 平时后台也在给下一次攒数据，但不画：结果都出来了还在动，像是没算完
-    if (!ToolboxTheme.motion.reduced && player.step in FlowingSteps) {
-        LaunchedEffect(flow, traces) {
-            NoiseFlow.run(flow, { traces.value }) { lane ->
-                val source = sources.getOrNull(lane)
-                when {
-                    player.step == FusionStep.COMPRESS -> if (lane == pouringSource(player.time)) FAST_CELLS else 0f
-                    player.step == FusionStep.MIX -> if (source == null) FAST_CELLS else 0f
-                    source?.active != true -> 0f
-                    player.step == FusionStep.GATHER -> GATHER_CELLS
-                    else -> 0f
+    if (!ToolboxTheme.motion.reduced) {
+        val flowing = player.step != null
+        LaunchedEffect(flow, traces, flowing) {
+            NoiseFlow.run(flow, { traces.value }, flowing) { lane ->
+                when (player.step) {
+                    FusionStep.GATHER -> if (sources.getOrNull(lane)?.active == true) FLOW_CELLS else 0f
+                    // 系统随机数是最后才取的，这时候才流
+                    FusionStep.SETTLE -> {
+                        val used = lane == NoiseFlow.SYSTEM || sources.getOrNull(lane)?.active == true
+                        if (used && RowLock.pouring(lane, (player.time - 1) * RowLock.MILLIS)) FLOW_CELLS else 0f
+                    }
+                    null -> 0f
                 }
             }
         }
     }
+
+    // 系统随机数采完数据才用上，之前淡着
+    val system = animateFloatAsState(
+        if (player.step == FusionStep.GATHER) 0f else 1f,
+        ToolboxTheme.motion.valueIn(),
+        label = "noiserng-system",
+    )
 
     val names = stringArrayResource(R.array.noiserng_lanes)
     val measurer = rememberTextMeasurer(cacheSize = names.size * 2)
@@ -176,7 +185,7 @@ private fun Lanes(
     ) {
         clipRect {
             drawRect(container)
-            drawLanes(FusionGeometry(size.width, density), palette, player, flow, lanes)
+            drawLanes(FusionGeometry(size.width, density), palette, system.value, flow, lanes)
         }
         corners.draw(this, panel, outside)
     }
@@ -199,8 +208,15 @@ private fun laneActions(state: NoiseRngUiState, onLane: (Int) -> Unit): List<Cus
 
 /** 中间的方格：算的过程和结果都在这里，停下来后整块可以点，点了复制。 */
 @Composable
-private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: FusionPalette, onCopy: (DrawResult) -> Unit, modifier: Modifier) {
-    val result = state.result
+private fun ResultGrid(
+    state: NoiseRngUiState,
+    player: FusionPlayer,
+    flow: NoiseFlow,
+    palette: FusionPalette,
+    onCopy: (DrawResult) -> Unit,
+    modifier: Modifier,
+) {
+    val result = player.shown
     val step = player.step
     val dots = remember(result) { result?.let { ResultDots.of(it.request, it.values) } }
     val written = if (result != null && dots == null) rememberWrittenResult(result) else null
@@ -215,7 +231,7 @@ private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: Fu
             resultText(result.request, result.values, stringResource(R.string.noiserng_heads), stringResource(R.string.noiserng_tails)),
         )
     }
-    val copyable = result != null && result.request != DrawRequest.Coin && !state.pending && step == null
+    val copyable = result != null && result.request != DrawRequest.Coin && !state.pending && step == null && result === state.result
     val copyLabel = stringResource(R.string.noiserng_action_copy)
     Box(
         modifier.then(if (copyable) Modifier.pressable(onClickLabel = copyLabel) { onCopy(result) } else Modifier),
@@ -227,27 +243,18 @@ private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: Fu
             },
             contentAlignment = Alignment.Center,
         ) {
-            val secret = state.settings.mode.secret && (result != null || step != null)
+            val ink = ToolboxTheme.colors.ink
             val pen = remember { CellPen() }
             LiveCanvas(Modifier.fillMaxSize()) {
-                drawCells(palette, player, result?.trace, secret, dots, written?.rows ?: 0, pen)
-            }
-            if (written != null) {
-                // 行是自己排好的，不用 NumericText
-                Text(
-                    written.text,
-                    Modifier.graphicsLayer { alpha = textAlpha(player) },
-                    style = written.style,
-                    color = ToolboxTheme.colors.ink,
-                    softWrap = false,
-                )
+                drawCells(palette, player, flow, result?.cells, dots, written?.rows ?: 0, pen)
+                if (written != null) drawWritten(written.text, player, ink)
             }
         }
     }
 }
 
-/** 写成字的结果：排好行的 [text]，用 [style] 画，方格要让出中间 [rows] 行。 */
-private class WrittenResult(val text: String, val style: TextStyle, val rows: Int)
+/** 写成字的结果：排好行的 [text]，方格要让出中间 [rows] 行。 */
+private class WrittenResult(val text: TextLayoutResult, val rows: Int)
 
 @Composable
 private fun rememberWrittenResult(result: DrawResult): WrittenResult {
@@ -268,10 +275,10 @@ private fun rememberWrittenResult(result: DrawResult): WrittenResult {
             } ?: MinSize
         }
         val best = ResultLines.pick(sizes, ReadableSize)
-        val height = measurer.measure(texts[best], style(sizes[best]), softWrap = false).size.height
+        val text = measurer.measure(texts[best], style(sizes[best]), softWrap = false)
         // 上下对称，所以是偶数行
-        val rows = ceil((height + gap) / (side / ResultDots.SIDE) / 2).toInt() * 2
-        WrittenResult(texts[best], style(sizes[best]), rows)
+        val rows = ceil((text.size.height + gap) / (side / ResultDots.SIDE) / 2).toInt() * 2
+        WrittenResult(text, rows)
     }
 }
 
@@ -282,8 +289,6 @@ internal fun resultText(request: DrawRequest, values: List<Long>, heads: String,
     is DrawRequest.Password -> NoiseFormat.password(request.charset, values)
     is DrawRequest.Hex -> NoiseFormat.hexGroups(values)
 }
-
-private val FlowingSteps = setOf(FusionStep.GATHER, FusionStep.COMPRESS, FusionStep.MIX)
 
 private val PanelHeight = (FusionGeometry.GRID + 2 * FusionGeometry.GRID_TOP).dp
 
@@ -299,6 +304,5 @@ private const val MAX_WINDOW = 0.75f
 
 private const val MAX_FONT_SCALE = 1.12f
 
-/** 噪声格每秒走几格：正在倒进去的比采集时快。 */
-private const val FAST_CELLS = 17f
-private const val GATHER_CELLS = 10f
+/** 源旁边的噪声格每秒走几格。 */
+private const val FLOW_CELLS = 10f
