@@ -170,16 +170,16 @@ class PageLayersTest {
     fun `a page closing beside a new one is as dark as the page it lands on`() {
         push("home"); push("light"); play(700); pop()
         play(200)
-        // 只有它自己在收回：不压暗
-        assertEquals(0f, layers.dimBeside(layers.find("light")!!), 0f)
         push("sound")
         var last = 0f
         play(400) {
             val light = layers.find("light") ?: return@play
             val sound = layers.find("sound")!!
-            last = layers.dimBeside(light)
-            assertEquals(sound.openness(layers.root), last, 0f)
-            assertEquals(0f, layers.dimBeside(sound), 0f)
+            last = layers.dimOn(light)
+            // 越贴近卡片，越和下面那页一样暗、一样往后退
+            assertEquals(layers.dim("home") * light.resting(layers.root), last, 1e-4f)
+            assertTrue(layers.dimOn(sound) <= layers.dim("home") + 1e-4f)
+            if (sound.openness(layers.root) > 0.7f) assertTrue(layers.dimOn(sound) < 0.1f)
         }
         assertTrue("$last", last > 0.3f)
     }
@@ -246,6 +246,42 @@ class PageLayersTest {
         assertTrue(layers.aside("home") < -10f)
         play(700)
         assertEquals(0f, layers.aside("home"), 0f)
+    }
+
+    /** 展开时下面那页退后，收回时回来得比页面慢；停下以后不留一点。 */
+    @Test
+    fun `the page below steps back and returns after the page has landed`() {
+        push("home"); push("light")
+        val home = layers.find("home")!!
+        assertFalse(home.depth.active)
+        play(400)
+        assertTrue(home.depth.active)
+        assertTrue("${home.depth.value}", home.depth.value > 0.95f)
+        play(700); pop()
+        // 被收掉、重新建出来的那一页，从退后的样子开始
+        val back = layers.find("home")!!
+        assertEquals(1f, back.depth.value, 0f)
+        play(240)
+        assertTrue(layers.find("light")!!.openness(layers.root) < 0.12f)
+        assertTrue("${back.depth.value}", back.depth.value in 0.1f..0.3f)
+        play(700)
+        assertFalse(back.depth.active)
+        assertEquals(1f, back.depth.scale, 0f)
+        // 横滑的页不让它退后
+        push("settings"); play(80)
+        assertFalse(back.depth.active)
+    }
+
+    /** 收回到最后一帧，页的框和退后的那页上的卡片重合，换回卡片自己画时不跳。 */
+    @Test
+    fun `the last frame of a close sits on its card`() {
+        push("home"); push("light"); play(700); pop(); play(100)
+        push("sound")
+        var gap = 1f
+        play(900) {
+            layers.find("light")?.let { gap = abs(layers.scaleOn(it) - (layers.depth("home")?.scale ?: 1f)) }
+        }
+        assertTrue("$gap", gap < 1e-3f)
     }
 
     private fun pop0() {

@@ -2,6 +2,7 @@ package dev.toolbox.ui.theme
 
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TargetBasedAnimation
@@ -100,7 +101,37 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
 }
 
 /** 一个框的运动。 */
-internal class RectMotion(initial: Rect) : FrameMotion<Rect, AnimationVector4D>(initial, Rect.VectorConverter)
+internal class RectMotion(initial: Rect) : FrameMotion<Rect, AnimationVector4D>(initial, FrameVector)
+
+/**
+ * 一页退到后面多远：0 在原位，1 退到底（缩小 [PageMotion.Recede]、压暗）。有页面从它上面的卡片展开时退后，往它收回时回来。
+ * 自己一根弹簧，比展开的那页慢，所以是页面先落位、它再慢慢回来。
+ */
+internal class PageDepth(back: Boolean = false) : FrameMotion<Float, AnimationVector1D>(if (back) 1f else 0f, Float.VectorConverter) {
+    private var goal = value
+
+    /** 不在原位，或者正要离开。停下以后为 false，不再有开销。 */
+    var active: Boolean by mutableStateOf(back)
+        private set
+    private var still = true
+
+    /** 走到 [now] 这一帧。一帧里走几次都一样。 */
+    fun step(now: Long, back: Boolean, scale: Float) {
+        val to = if (back) 1f else 0f
+        if (to != goal) {
+            goal = to
+            still = false
+            active = true
+            redirect()
+        }
+        if (still) return
+        still = step(now, PageMotion.Depth, scale) { to } < 0
+        if (still) active = back
+    }
+
+    /** 画的时候缩到多大。 */
+    val scale: Float get() = 1f - PageMotion.Recede * value
+}
 
 /** 一张能打开页面的卡片：在它那一页里的位置、样子，和转场里用的那张图。由 [sharedCard] 登记。 */
 internal class PageCard {
@@ -130,6 +161,9 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     internal var target by mutableStateOf(EnterExitState.Visible)
 
     internal val frame = RectMotion(Rect.Zero)
+
+    /** 上面有页从卡片展开时，这一页退后多远。 */
+    internal var depth by mutableStateOf(PageDepth())
 
     /** 从哪张卡片来的：位置和样子。返回时再看一眼卡片现在在哪。 */
     internal var cardRect = Rect.Zero
@@ -209,12 +243,22 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
         }
         return share.coerceIn(0f, 1f)
     }
+
+    /**
+     * 贴着下面那页的程度：1 是卡片原来的样子，和那一页一起退后、一起变暗；一展开就离开它，不受影响。
+     * 收回的末尾那一页还没回到原位，靠它落在那一页此刻的卡片上，不会对不齐。
+     */
+    internal fun resting(root: Size): Float {
+        if (move != PageMove.CARD) return 0f
+        val away = 1f - openness(root)
+        return away * away
+    }
 }
 
 /** 打开时内容怎么露出来：整块先淡入盖掉卡片上的字，然后底色退掉、露出页面。 */
 internal object PageOpening {
-    const val FADE_IN_MILLIS = 50
-    const val COVER_OUT_MILLIS = 130
+    const val FADE_IN_MILLIS = 35
+    const val COVER_OUT_MILLIS = 75
     const val TOTAL_MILLIS = FADE_IN_MILLIS + COVER_OUT_MILLIS
 
     fun opacity(millis: Float): Float = (millis / FADE_IN_MILLIS).coerceIn(0f, 1f)
@@ -268,6 +312,9 @@ internal class PageLayers(
     /** 整屏的大小（px）。 */
     var root: Size = Size.Zero
 
+    /** 屏幕自己的圆角（px）；直角或者不知道时为 0。 */
+    var corner = 0f
+
     /** 从右到左的界面里横滑反过来。 */
     var mirrored = false
 
@@ -310,14 +357,28 @@ internal class PageLayers(
         return if (mirrored) shift else -shift
     }
 
-    /** [layer] 还在收回时，又从同一页打开了别的，那一页被压暗了多少。[layer] 的框跟着一样暗，落回卡片时亮度才接得上。 */
-    fun dimBeside(layer: PageLayer): Float {
-        var open = 0f
-        for (i in _all.indexOf(layer) + 1 until _all.size) {
-            _all[i].let { if (it.moving && it.parentId == layer.parentId) open = maxOf(open, it.openness(root)) }
-        }
-        return open
+    /** [pageId] 这一页退后了多远，见 [PageDepth]。 */
+    fun depth(pageId: String?): PageDepth? = find(pageId)?.depth
+
+    /** [pageId] 这一页被压暗了多少：退后多少暗多少；横滑过来的页按它盖住的程度。 */
+    fun dim(pageId: String): Float {
+        var dim = depth(pageId)?.value ?: 0f
+        forEachMovingOn(pageId) { if (it.move == PageMove.SLIDE) dim = maxOf(dim, it.openness(root)) }
+        return dim.coerceIn(0f, 1f)
     }
+
+    /** [layer] 的框跟着下面那页一起暗多少：离开卡片以后不暗，落回卡片时和那一页一样，亮度才接得上。 */
+    fun dimOn(layer: PageLayer): Float {
+        var dim = (depth(layer.parentId)?.value ?: 0f) * layer.resting(root)
+        // 它还在收回时，又从同一页横滑出了别的
+        for (i in _all.indexOf(layer) + 1 until _all.size) {
+            _all[i].let { if (it.moving && it.move == PageMove.SLIDE && it.parentId == layer.parentId) dim = maxOf(dim, it.openness(root)) }
+        }
+        return dim.coerceIn(0f, 1f)
+    }
+
+    /** [layer] 的框跟着下面那页一起缩多少，以那一页的正中为准。 */
+    fun scaleOn(layer: PageLayer): Float = 1f - PageMotion.Recede * (depth(layer.parentId)?.value ?: 0f) * layer.resting(root)
 
     /** 叠在 [layer] 这一页框里的那份栏的不透明度。几页一起动时各算各的。 */
     fun barAlpha(layer: PageLayer): Float = PageBarFade.alpha(layer.openness(root))
@@ -387,7 +448,8 @@ internal class PageLayers(
     }
 
     private fun close(from: PageLayer, id: String, key: String?) {
-        val to = find(id) ?: restored(id, key, EnterExitState.PreEnter).also { _all.add(0, it) }
+        val known = find(id)
+        val to = known ?: restored(id, key, EnterExitState.PreEnter).also { _all.add(0, it) }
         to.target = EnterExitState.Visible
         if (!from.moving) from.frame.takeOver(RectMotion(full))
         // 不知道从哪张卡片来的（进程重建后恢复、一次退了好几页）：横滑出去
@@ -396,6 +458,8 @@ internal class PageLayers(
             from.move = PageMove.SLIDE
             from.frame.takeOver(RectMotion(full))
         }
+        // 被盖住时收掉的那页重新建出来：它还退在后面，从那里回来
+        if (known == null && from.move == PageMove.CARD) to.depth = PageDepth(back = true)
         from.beginClose(root)
     }
 
@@ -410,7 +474,14 @@ internal class PageLayers(
         val played = layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
         if (opening) layer.openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else layer.openedAt + played / 1e6f
         layer.ready = true
+        find(layer.parentId)?.let { it.depth.step(now, back = isCovered(it.id), scale) }
         return played >= 0
+    }
+
+    /** 有页正从 [pageId] 这一页的卡片展开。 */
+    private fun isCovered(pageId: String): Boolean {
+        forEachMovingOn(pageId) { if (it.move == PageMove.CARD && it.goal == PageGoal.OPENING) return true }
+        return false
     }
 
     /** 收回到哪里：卡片现在的位置；卡片不在了（滚走、被隐藏）就回打开时的位置。 */
@@ -436,6 +507,8 @@ internal class PageLayers(
             PageGoal.CLOSING -> {
                 _all.removeAll { it === layer || it.isInside(layer) }
                 val below = find(layer.parentId)
+                // 没有别的页带着它走了：弹簧的最后一点（不到一个像素）不等
+                if (below != null && _all.none { it.moving && it.parentId == below.id }) below.depth = PageDepth()
                 if (below != null && !below.moving && below.target == EnterExitState.Visible && _all.none { it.moving && it.parentId == below.id }) {
                     below.current = EnterExitState.Visible
                 }

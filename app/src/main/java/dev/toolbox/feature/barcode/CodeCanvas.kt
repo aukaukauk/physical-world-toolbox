@@ -98,14 +98,13 @@ internal fun CarriedCode(
                     record(size = IntSize(ceil(end.along).toInt(), ceil(end.across).toInt())) { drawModules(grid, flat) }
                 }
                 onDrawBehind {
-                    val progress = panel.grown
-                    if (progress >= 1f) {
+                    if (panel.isFull) {
                         translate(left, top) { drawModules(grid, place) }
                         return@onDrawBehind
                     }
                     val start = startOf(grid, quiet, self[0], spot())
                     val frame = panel.frame(self[0], size)
-                    val now = (start?.towards(end, progress) ?: end).within(frame.width, frame.height)
+                    val now = (start?.towards(end, panel.moved, panel.grown) ?: end).within(frame.width, frame.height)
                     withTransform({
                         translate(now.centerX, now.centerY)
                         rotate(now.turn, Offset.Zero)

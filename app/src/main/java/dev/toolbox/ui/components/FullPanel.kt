@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -29,17 +31,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -60,6 +64,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -68,13 +73,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.FrameMotion
+import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.clipRounded
+import dev.toolbox.ui.theme.frameCorner
+import dev.toolbox.ui.theme.screenCorner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /*
  * 主读数区点开成全屏，各页同一套。
@@ -86,20 +95,56 @@ import kotlinx.coroutines.flow.StateFlow
  * 用法：[rememberFullPanel] 记住开没开；主读数区加 [opensFull]；`ToolScaffold` 的 `overlay` 里放 [FullPanelLayer]，
  * 里面用 [FullContent] 排内容。大图里不需要、下面又还在的那一份用 [FullPanel.still] 拿数据，被盖住时就不白画。
  *
- * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏；面板原来的内容录成一张图先淡出，横着的内容再淡入。
+ * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏，和卡片展开成页面同一套弹簧（`ui/theme/Transitions.kt`），下面那页也一样退后；面板原来的内容录成一张图先淡出，横着的内容再淡入。
  */
 
-/** 面板长到哪了：0 是原来的框，1 是整屏。 */
-internal class PanelMotion(initial: Float) : FrameMotion<Float, AnimationVector1D>(initial, Float.VectorConverter) {
+/** 面板长到哪了：位置、宽、形状各走了几成，0 是原来的框，1 是整屏。 */
+internal class PanelMotion(open: Boolean) :
+    FrameMotion<FrameShare, AnimationVector4D>(if (open) FrameShare.Full else FrameShare.Closed, FrameShare.Vector) {
+    var moving: Boolean by mutableStateOf(false)
+        private set
+
+    /** 整块长到几成。面板本来就和屏幕差不多宽，主要是在变高，所以看形状。 */
+    val grown: Float get() = value.shape.coerceIn(0f, 1f)
+
+    suspend fun run(open: Boolean, spec: FiniteAnimationSpec<FrameShare>) {
+        moving = true
+        moveTo(if (open) FrameShare.Full else FrameShare.Closed, spec)
+        // 中途换了方向的话走不到这里，由接着走的那一段来收
+        moving = false
+    }
+}
+
+/**
+ * 全屏下面的那一页：面板长大时退后一点，缩回时慢慢回来。[ToolScaffold] 自带；不用它的页面自己建一个，页面加 [recedes]，全屏那一层外面提供 [LocalPanelBackdrop]。
+ */
+@Stable
+internal class PanelBackdrop {
+    /** 退后了多远，0 到 1。全屏那一层第一次打开时才有。 */
+    var depth: PanelDepth? by mutableStateOf(null)
+}
+
+/** 退后多远，自己一根弹簧。 */
+internal class PanelDepth(open: Boolean) : FrameMotion<Float, AnimationVector1D>(if (open) 1f else 0f, Float.VectorConverter) {
     var moving: Boolean by mutableStateOf(false)
         private set
 
     suspend fun run(open: Boolean, spec: FiniteAnimationSpec<Float>) {
         moving = true
         moveTo(if (open) 1f else 0f, spec)
-        // 中途换了方向的话走不到这里，由接着走的那一段来收
         moving = false
     }
+}
+
+internal val LocalPanelBackdrop = staticCompositionLocalOf<PanelBackdrop?> { null }
+
+/** 跟着 [backdrop] 退后的一页。在动时先画成一张图再缩，不然每一帧都要按新的大小重画一遍字。 */
+internal fun Modifier.recedes(backdrop: PanelBackdrop): Modifier = graphicsLayer {
+    val depth = backdrop.depth ?: return@graphicsLayer
+    val scale = 1f - PageMotion.Recede * depth.value
+    scaleX = scale
+    scaleY = scale
+    compositingStrategy = if (depth.moving) CompositingStrategy.Offscreen else CompositingStrategy.Auto
 }
 
 /** 一块面板的全屏：开没开、长到哪了。 */
@@ -107,17 +152,17 @@ internal class PanelMotion(initial: Float) : FrameMotion<Float, AnimationVector1
 class FullPanel internal constructor(private val isOpen: () -> Boolean, private val setOpen: (Boolean) -> Unit) {
     internal val wanted: Boolean get() = isOpen()
 
-    /** 长到哪了：0 是面板原来的框，1 是整屏。全屏那一层第一次组合时才有。 */
+    /** 长到哪了。全屏那一层第一次组合时才有。 */
     internal var progress: PanelMotion? by mutableStateOf(null)
 
     /** 全屏那一层在不在。它不在时面板照常画自己。 */
-    internal val visible: Boolean by derivedStateOf { progress != null && (target || (progress?.value ?: 0f) > 0f) }
+    internal val visible: Boolean by derivedStateOf { progress?.let { target || it.moving || it.grown > 0f } == true }
 
     /** 全屏那一层现在想开着：[wanted]，并且面板上有读数。 */
     internal var target: Boolean by mutableStateOf(false)
 
     /** 整个盖住了，不在动。 */
-    val covered: Boolean by derivedStateOf { target && progress?.let { it.value >= 1f && !it.moving } == true }
+    val covered: Boolean by derivedStateOf { target && progress?.let { it.value.isFull && !it.moving } == true }
 
     /** 页面上的那块面板。 */
     internal var source: FullPanelSource? = null
@@ -125,11 +170,18 @@ class FullPanel internal constructor(private val isOpen: () -> Boolean, private 
     /** 面板不见了（出错、权限被收回）时，按它最后的位置收。 */
     internal var lastFrame: Rect? = null
 
-    /** 长到哪了，0..1，在绘制阶段读。 */
-    val grown: Float get() = (progress?.value ?: 0f).coerceIn(0f, 1f)
+    /** 长到几成，0..1，在绘制阶段读。 */
+    val grown: Float get() = progress?.grown ?: 0f
+
+    /** 框的正中走到了几成：收回时比 [grown] 慢半拍，落位时会冲过头一点点（小于 0）。在绘制阶段读。 */
+    val moved: Float get() = progress?.value?.place ?: 0f
+
+    /** 整个铺满了。在绘制阶段读。 */
+    val isFull: Boolean get() = progress?.value?.isFull == true
 
     /** 此刻的框，坐标是 [layer] 的，[full] 是铺满时多大。在绘制阶段读。 */
-    fun frame(layer: LayoutCoordinates?, full: Size): Rect = lerp(from(layer, full), Rect(Offset.Zero, full), grown)
+    fun frame(layer: LayoutCoordinates?, full: Size): Rect =
+        (progress?.value ?: FrameShare.Closed).between(from(layer, full), Rect(Offset.Zero, full))
 
     fun open() = setOpen(true)
 
@@ -273,11 +325,9 @@ internal object PanelGrow {
     /** 横着的内容多浓：面板的内容快没了才开始出现。 */
     fun contentAlpha(progress: Float): Float = ((progress - CONTENT_FROM) / (CONTENT_FULL - CONTENT_FROM)).coerceIn(0f, 1f)
 
-    /** 圆角：比整屏小 [ramp] 以上时是面板的圆角，越接近整屏越小，铺满时是直角。 */
-    fun radius(panelRadius: Float, frame: Size, full: Size, ramp: Float): Float {
-        val shrink = maxOf(full.width - frame.width, full.height - frame.height, 0f)
-        return panelRadius * (shrink / ramp).coerceIn(0f, 1f)
-    }
+    /** 圆角从面板的变到屏幕自己的（[screen]，直角或不知道时为 0），规则见 [frameCorner]。[ramp] 是屏幕是直角时开始变直的地方。 */
+    fun radius(panelRadius: Float, screen: Float, progress: Float, frame: Size, full: Size, ramp: Float): Float =
+        frameCorner(panelRadius, screen, progress, maxOf(full.width - frame.width, full.height - frame.height, 0f), ramp)
 
     /** 横着的内容缩到框里放得下整个，不被框切掉一截；铺满时是原大。 */
     fun contentScale(frame: Size, full: Size): Float =
@@ -309,12 +359,20 @@ fun FullPanelLayer(
     val open = panel.wanted && available
     val progress = remember(panel) {
         // 重建后还开着、或者预览里一开始就开着的，直接就是全屏
-        PanelMotion(if (open) 1f else 0f).also {
+        PanelMotion(open).also {
             panel.target = open
             panel.progress = it
         }
     }
     val motion = ToolboxTheme.motion
+    val depth = remember(panel) { PanelDepth(open) }
+    val backdrop = LocalPanelBackdrop.current
+    DisposableEffect(backdrop, depth) {
+        backdrop?.depth = depth
+        onDispose { if (backdrop?.depth === depth) backdrop.depth = null }
+    }
+    val view = LocalView.current
+    val corner = remember(view, open) { view.screenCorner() }
     // 和这次组合一起生效：页面上那块停手、这一层接过去，要在同一帧
     SideEffect { panel.target = open }
     val focus = LocalFocusManager.current
@@ -325,6 +383,7 @@ fun FullPanelLayer(
             focus.clearFocus()
             keyboard?.hide()
         }
+        launch { depth.run(open, motion.panelDepth()) }
         progress.run(open, if (open) motion.panelOpen() else motion.panelClose())
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
@@ -362,8 +421,7 @@ fun FullPanelLayer(
             )
             .onPlaced { place[0] = it }
             .drawWithContent {
-                val p = progress.value.coerceIn(0f, 1f)
-                if (p >= 1f) {
+                if (panel.isFull) {
                     drawRect(container)
                     drawContent()
                     return@drawWithContent
@@ -371,19 +429,26 @@ fun FullPanelLayer(
                 if (!panel.visible) return@drawWithContent
                 val source = panel.source
                 val from = panel.from(place[0], size)
-                val frame = lerp(from, Rect(Offset.Zero, size), p)
+                val frame = panel.frame(place[0], size)
+                val p = progress.grown
                 val color = lerp(source?.color ?: container, container, p)
-                val radius = PanelGrow.radius(source?.radius(from.size) ?: 0f, frame.size, size, CornerRamp.toPx())
-                drawRect(PageMotion.Veil, alpha = p)
+                val radius = PanelGrow.radius(source?.radius(from.size) ?: 0f, corner, p, frame.size, size, CornerRamp.toPx())
+                val smoothing = (source?.smoothing ?: 0f) * if (corner > 0f) 1f - p else 1f
+                drawRect(PageMotion.Veil, alpha = depth.value.coerceIn(0f, 1f))
                 translate(frame.left, frame.top) {
-                    clipRounded(outline, frame.size, radius, source?.smoothing ?: 0f) { drawRect(color, size = frame.size) }
+                    clipRounded(outline, frame.size, radius, smoothing) { drawRect(color, size = frame.size) }
                 }
                 // 里面的东西四边都留了白，碰不到圆角，按矩形裁就行
                 clipRect(frame.left, frame.top, frame.right, frame.bottom) {
                     val alpha = PanelGrow.panelAlpha(p)
                     source?.picture?.takeIf { alpha > 0f && !carried }?.let { picture ->
                         picture.alpha = alpha
-                        translate(frame.center.x - from.width / 2f, frame.center.y - from.height / 2f) { drawLayer(picture) }
+                        // 面板跟着退后的那一页缩小了，录的图还是原大
+                        val shrunk = if (picture.size.width > 0) from.width / picture.size.width else 1f
+                        withTransform({
+                            translate(frame.center.x - from.width / 2f, frame.center.y - from.height / 2f)
+                            scale(shrunk, shrunk, Offset.Zero)
+                        }) { drawLayer(picture) }
                     }
                     this@drawWithContent.drawContent()
                 }
@@ -393,11 +458,10 @@ fun FullPanelLayer(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = progress.value.coerceIn(0f, 1f)
-                    if (p < 1f && !carried) {
-                        val frame = lerp(panel.from(place[0], size), Rect(Offset.Zero, size), p)
+                    if (!panel.isFull && !carried) {
+                        val frame = panel.frame(place[0], size)
                         val scale = PanelGrow.contentScale(frame.size, size)
-                        alpha = PanelGrow.contentAlpha(p)
+                        alpha = PanelGrow.contentAlpha(progress.grown)
                         scaleX = scale
                         scaleY = scale
                         translationX = frame.center.x - size.width / 2f

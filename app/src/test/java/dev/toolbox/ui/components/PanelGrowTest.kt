@@ -28,10 +28,15 @@ class PanelGrowTest {
     }
 
     @Test
-    fun `corner starts as the panel's and is square when full`() {
-        assertEquals(108f, PanelGrow.radius(108f, Size(1000f, 700f), full, 192f), 0f)
-        assertEquals(54f, PanelGrow.radius(108f, Size(1100f, full.height - 96f), full, 192f), 0.01f)
-        assertEquals(0f, PanelGrow.radius(108f, full, full, 192f), 0f)
+    fun `corner starts as the panel's and ends as the screen's`() {
+        val almost = Size(1100f, full.height - 96f)
+        assertEquals(108f, PanelGrow.radius(108f, 180f, 0f, Size(1000f, 700f), full, 192f), 0f)
+        assertEquals(144f, PanelGrow.radius(108f, 180f, 0.5f, Size(1050f, 1500f), full, 192f), 0.01f)
+        assertEquals(180f, PanelGrow.radius(108f, 180f, 1f, full, full, 192f), 0f)
+        // 屏幕是直角：快铺满时才变直，铺满时正好是直角
+        assertEquals(108f, PanelGrow.radius(108f, 0f, 0f, Size(1000f, 700f), full, 192f), 0f)
+        assertEquals(54f, PanelGrow.radius(108f, 0f, 0.9f, almost, full, 192f), 0.01f)
+        assertEquals(0f, PanelGrow.radius(108f, 0f, 1f, full, full, 192f), 0f)
     }
 
     @Test

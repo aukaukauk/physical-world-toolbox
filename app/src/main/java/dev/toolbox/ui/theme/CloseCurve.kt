@@ -39,11 +39,11 @@ internal class CloseHandOver(private val start: Float, private val startCover: F
     fun left(done: Float): Float = 1f - ramp(done, FADE_FROM, FADE_TO)
 
     private companion object {
-        const val COVER_FROM = 0.15f
-        const val COVER_TO = 0.6f
+        const val COVER_FROM = 0.42f
+        const val COVER_TO = 0.66f
 
         // 底色没盖满时下面不画卡片（见 `PageLayer.kt` 的 PageOverlay），所以淡出要在盖满之后才开始
-        const val FADE_FROM = 0.62f
+        const val FADE_FROM = 0.68f
         const val FADE_TO = 0.88f
     }
 }
