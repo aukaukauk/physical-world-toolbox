@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -40,6 +43,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
@@ -98,7 +102,9 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
     canvas.picture = picture
     DisposableEffect(picture) { onDispose { picture?.let(context::releaseGraphicsLayer) } }
     DisposableEffect(canvases, layer.id) { onDispose { canvases.drop(layer.id) } }
+    val hold = remember(layers, layer.id) { HoldScroll { layers.anyMovingOn(layer.id) } }
     return this
+        .nestedScroll(hold)
         .pointerInput(layers, layer) {
             awaitPointerEventScope {
                 while (true) {
@@ -120,6 +126,16 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
         // 上面每帧重画的只有这一层的外壳，页面自己不重画
         .graphicsLayer()
         .onPlaced { canvas.coordinates = it }
+}
+
+/**
+ * 有页正从这一页展开、或往这一页收回时，这一页不滚动：收回的落点在起步时就定了，列表再一滚，卡片和那一页就错开了。
+ * 只吃掉滚动的距离和甩出去的速度，点击照常；手指一直没抬的话，动画走完接着能滚。
+ */
+private class HoldScroll(private val holding: () -> Boolean) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = if (holding()) available else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity = if (holding()) available else Velocity.Zero
 }
 
 /** 画一页的内容，按上面盖着的页打开的程度错开（横滑）、压暗。 */
