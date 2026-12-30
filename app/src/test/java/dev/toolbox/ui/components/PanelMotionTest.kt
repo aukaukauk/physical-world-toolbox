@@ -1,6 +1,7 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.runtime.BroadcastFrameClock
+import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.ToolboxMotion
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,7 @@ class PanelMotionTest {
     @Test
     fun `turning round keeps the speed and does not stall`() = runTest {
         val clock = BroadcastFrameClock()
-        val panel = PanelMotion(0f)
+        val panel = PanelMotion(open = false)
         val scope: CoroutineScope = backgroundScope + clock
         var now = 0L
         fun frame(): Float {
@@ -30,7 +31,7 @@ class PanelMotionTest {
             now += FRAME_NANOS
             clock.sendFrame(now)
             runCurrent()
-            return panel.value
+            return panel.value.width
         }
         // 和 LaunchedEffect 换键时一样：先取消旧的，再开新的
         var job: Job = scope.launch { panel.run(true, motion.panelOpen()) }
@@ -40,14 +41,14 @@ class PanelMotionTest {
         }
 
         for (open in listOf(false, true, false)) {
-            var before = panel.value
+            var before = panel.value.width
             var step = 0f
             repeat(8) {
                 val at = frame()
                 step = at - before
                 before = at
             }
-            assertTrue(abs(step) > 0.02f)
+            assertTrue("$open $step", abs(step) > 0.01f)
             turn(open)
             // 掉头后的第一帧还朝原来的方向走，只是慢下来：没有停住，也没有跳
             val first = frame() - before
@@ -55,7 +56,7 @@ class PanelMotionTest {
             assertTrue(panel.moving)
         }
         repeat(120) { frame() }
-        assertEquals(0f, panel.value, 0f)
+        assertEquals(FrameShare.Closed, panel.value)
         assertFalse(panel.moving)
     }
 

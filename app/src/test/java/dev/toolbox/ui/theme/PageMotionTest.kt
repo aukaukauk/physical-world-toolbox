@@ -2,7 +2,6 @@ package dev.toolbox.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.TargetBasedAnimation
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,61 +13,81 @@ class PageMotionTest {
     private val screen = Rect(0f, 0f, 1120f, 2436f)
 
     private fun run(spec: FiniteAnimationSpec<Rect>, from: Rect, to: Rect) =
-        TargetBasedAnimation(spec, Rect.VectorConverter, from, to)
+        TargetBasedAnimation(spec, FrameVector, from, to)
+
+    private fun near(expected: Rect, actual: Rect, by: Float = 0.01f) {
+        assertEquals(expected.left, actual.left, by)
+        assertEquals(expected.top, actual.top, by)
+        assertEquals(expected.right, actual.right, by)
+        assertEquals(expected.bottom, actual.bottom, by)
+    }
 
     private fun progress(from: Float, to: Float, now: Float) = (now - from) / (to - from)
 
     @Test
-    fun `opening starts on the card, widens first and never leaves the screen`() {
-        val a = run(PageMotion.ContainerOpen, card, screen)
-        assertEquals(card, a.getValueFromNanos(0))
-        for (ms in 20..a.durationNanos.div(1_000_000).toInt() step 10) {
-            val r = a.getValueFromNanos(ms * 1_000_000L)
-            assertTrue("$ms", progress(card.right, screen.right, r.right) >= progress(card.top, screen.top, r.top) - 1e-3f)
-            assertTrue("$ms $r", r.left >= -0.5f && r.top >= -0.5f && r.right <= 1120.5f && r.bottom <= 2436.5f)
+    fun `opening is quick at first, eases in softly and never leaves the screen`() {
+        for (from in listOf(card, Rect(40f, 200f, 1080f, 420f), Rect(620f, 2100f, 1080f, 2400f))) {
+            val a = run(PageMotion.ContainerOpen, from, screen)
+            fun at(ms: Int) = a.getValueFromNanos(ms * 1_000_000L)
+            near(from, at(0))
+            for (ms in 0..a.durationNanos.div(1_000_000).toInt() step 4) {
+                val r = at(ms)
+                assertTrue("$ms $r", r.left >= -1f && r.top >= -1f && r.right <= 1121f && r.bottom <= 2437f)
+            }
+            assertEquals(screen, a.getValueFromNanos(a.durationNanos))
         }
-        assertEquals(screen, a.getValueFromNanos(a.durationNanos))
+        // 照着量到的系统动画：80 毫秒一半，200 毫秒九成，400 毫秒差不多到头
+        val a = run(PageMotion.ContainerOpen, card, screen)
+        fun wide(ms: Int) = progress(card.width, screen.width, a.getValueFromNanos(ms * 1_000_000L).width)
+        assertEquals(0.5f, wide(77), 0.03f)
+        assertEquals(0.9f, wide(204), 0.02f)
+        assertEquals(0.99f, wide(394), 0.01f)
     }
 
     @Test
-    fun `both directions settle within half a second or so`() {
-        assertTrue(run(PageMotion.ContainerOpen, card, screen).durationNanos < 500_000_000L)
-        // 收回的最后几个像素走得慢，看着早就停了
-        assertTrue(run(PageMotion.ContainerClose, screen, card).durationNanos < 580_000_000L)
+    fun `both directions settle within two thirds of a second`() {
+        // 最后几个像素走得慢，看着早就停了
+        assertTrue(run(PageMotion.ContainerOpen, card, screen).durationNanos < 670_000_000L)
+        assertTrue(run(PageMotion.ContainerClose, screen, card).durationNanos < 670_000_000L)
     }
 
     @Test
-    fun `closing starts from rest, then shrinks by share and only slows down`() {
+    fun `closing turns into the card's shape first, then flies home`() {
         val a = run(PageMotion.ContainerClose, screen, card)
         fun at(ms: Int) = a.getValueFromNanos(ms * 1_000_000L)
-        assertEquals(screen, at(0))
+        fun shape(r: Rect) = progress(screen.height / screen.width, card.height / card.width, r.height / r.width)
+        fun place(r: Rect) = progress(screen.center.y, card.center.y, r.center.y)
+        near(screen, at(0))
         // 第一帧只动一点，不会一下矮掉一大截
-        assertTrue("${at(16)}", at(16).height in screen.height * 0.94f..screen.height * 0.99f)
-        // 每 16 毫秒缩掉几成：很快到最快，过了最快的那一下一路变慢
-        val shares = (0..400 step 16).map { ln(at(it).height / at(it + 16).height) }
-        val fastest = shares.indices.maxBy { shares[it] }
-        assertTrue("$shares", fastest in 3..9)
-        assertTrue("$shares", shares.drop(fastest).zipWithNext().all { (x, y) -> y <= x + 1e-4f })
-        // 不越过卡片，半秒时只差一点点
-        for (ms in 0..600 step 4) {
-            val r = at(ms)
-            assertTrue("$ms $r", r.left <= card.left + 0.01f && r.right >= card.right - 0.01f && r.top <= card.top + 0.01f && r.bottom >= card.bottom - 0.01f)
-        }
-        assertTrue(at(200).height > card.height * 1.5f && at(500).height < card.height * 1.05f)
+        assertTrue("${at(16)}", at(16).height in screen.height * 0.9f..screen.height * 0.99f)
+        for (ms in 40..200 step 8) assertTrue("$ms", shape(at(ms)) > place(at(ms)) + 0.05f)
+        assertEquals(0.5f, shape(at(89)), 0.03f)
+        assertEquals(0.5f, place(at(115)), 0.03f)
+        // 落位冲过头一点点就回来
+        val past = (0..600 step 4).maxOf { place(at(it)) }
+        assertTrue("$past", past in 1.004f..1.015f)
+        near(card, at(500), 6f)
         assertEquals(card, a.getValueFromNanos(a.durationNanos))
     }
 
     @Test
-    fun `width and height keep pace, and a full width card closes too`() {
-        val a = run(PageMotion.ContainerClose, screen, card)
-        val half = a.getValueFromNanos(90_000_000L)
-        val x = progress(screen.width, card.width, half.width)
-        val y = progress(screen.height, card.height, half.height)
-        assertEquals(x, y, 1e-3f)
+    fun `a full width card closes without getting narrower than itself`() {
         val row = Rect(0f, 800f, 1120f, 1000f)
         val b = run(PageMotion.ContainerClose, screen, row)
         for (ms in 0..500 step 10) assertEquals(1120f, b.getValueFromNanos(ms * 1_000_000L).width, 0.01f)
         assertEquals(row, b.getValueFromNanos(b.durationNanos))
+    }
+
+    @Test
+    fun `sliding moves the whole screen without changing its size`() {
+        val a = run(PageMotion.SlideFrame, screen.translate(1120f, 0f), screen)
+        for (ms in 0..400 step 8) {
+            val r = a.getValueFromNanos(ms * 1_000_000L)
+            assertEquals(1120f, r.width, 0.01f)
+            assertEquals(2436f, r.height, 0.01f)
+            assertEquals(0f, r.top, 0.01f)
+        }
+        assertEquals(screen, a.getValueFromNanos(a.durationNanos))
     }
 
     @Test
@@ -109,7 +128,7 @@ class PageMotionTest {
         for (ms in listOf(20L, 60L, 120L, 300L)) {
             // 弹簧按整毫秒取值，步子不能比一毫秒小
             val step = 1_000_000L
-            val moved = (a.getValueFromNanos(ms * step + step).top - a.getValueFromNanos(ms * step - step).top) / (2 * step / 1e9f)
+            val moved = (a.getValueFromNanos(ms * step + step).center.y - a.getValueFromNanos(ms * step - step).center.y) / (2 * step / 1e9f)
             assertEquals(moved, a.getVelocityVectorFromNanos(ms * step).v2, 60f)
         }
     }
@@ -126,7 +145,7 @@ class PageMotionTest {
     fun `an interrupted opening keeps its speed`() {
         val a = run(PageMotion.ContainerOpen, card, screen)
         val at = 80_000_000L
-        val back = TargetBasedAnimation(PageMotion.ContainerClose, Rect.VectorConverter, a.getValueFromNanos(at), card, a.getVelocityVectorFromNanos(at))
+        val back = TargetBasedAnimation(PageMotion.ContainerClose, FrameVector, a.getValueFromNanos(at), card, a.getVelocityVectorFromNanos(at))
         // 刚掉头的一瞬间还在往外走，不会原地急停
         assertTrue(back.getValueFromNanos(5_000_000L).right > a.getValueFromNanos(at).right)
     }

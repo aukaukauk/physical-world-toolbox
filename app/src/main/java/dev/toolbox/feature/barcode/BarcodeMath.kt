@@ -442,10 +442,16 @@ object BarcodeLayout {
  * 从面板走到全屏，途中就在两个之间取。
  */
 data class CodeSpot(val centerX: Float, val centerY: Float, val along: Float, val across: Float, val turn: Float) {
-    /** 走到 [to] 的 [progress]，四样一起走。 */
-    fun towards(to: CodeSpot, progress: Float): CodeSpot {
-        fun mix(a: Float, b: Float) = a + (b - a) * progress
-        return CodeSpot(mix(centerX, to.centerX), mix(centerY, to.centerY), mix(along, to.along), mix(across, to.across), mix(turn, to.turn))
+    /** 走到 [to]：正中走了 [moved]，大小和方向走了 [grown]。框的位置和形状各走各的，码要跟着框。 */
+    fun towards(to: CodeSpot, moved: Float, grown: Float): CodeSpot {
+        fun mix(a: Float, b: Float, share: Float) = a + (b - a) * share
+        return CodeSpot(
+            mix(centerX, to.centerX, moved),
+            mix(centerY, to.centerY, moved),
+            mix(along, to.along, grown),
+            mix(across, to.across, grown),
+            mix(turn, to.turn, grown),
+        )
     }
 
     /** 转到一半时斜着，比框还宽：缩到 [width] × [height] 放得下。 */
