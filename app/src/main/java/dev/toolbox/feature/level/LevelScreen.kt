@@ -394,11 +394,11 @@ private class FullSpot(private val full: FullPanel) {
         }
     }
 
-    /** 居中的字挪到表盘和下沿的正中间。 */
+    /** 居中的字挪到表盘那个正方形和下沿的正中间，和 [dev.toolbox.ui.components.FullDial] 同一个位置。 */
     fun GraphicsLayerScope.below() {
         val now = area
         translationX = now.center.x - screen.width / 2f
-        translationY = now.center.y - screen.height / 2f + (now.height / 2f + now.minDimension * DIAL_REACH) / 2f
+        translationY = now.center.y - screen.height / 2f + (now.height + now.minDimension) / 4f
         alpha = ((full.grown - 0.5f) * 2f).coerceIn(0f, 1f)
     }
 }
@@ -518,9 +518,6 @@ private const val POUR_OVER_NUMBER = 0.35f
 
 /** 深色铺到几成时盖住了全屏里表盘下面的数字。 */
 private const val POUR_BELOW_DIAL = 0.7f
-
-/** 平放时表盘的半径是边长的几倍（外径 290）。 */
-private const val DIAL_REACH = 145f / LevelMath.STAGE_UNITS
 
 // ── 预览 ──
 

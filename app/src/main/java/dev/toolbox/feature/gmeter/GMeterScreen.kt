@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +38,8 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.FullDial
+import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
@@ -46,10 +50,15 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
+import dev.toolbox.ui.components.fullUnitStyle
+import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberArrival
+import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
+import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -104,8 +113,10 @@ fun GMeterScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    fullscreen: Boolean = false,
 ) {
     val category = Category.MOTION.color
+    val full = rememberFullPanel(initial = fullscreen)
     val frame by rememberStructure(state) { state.value.run { GMeterFrame(available, present = total != null) } }
     ToolScaffold(
         title = stringResource(R.string.tool_g_meter),
@@ -129,13 +140,28 @@ fun GMeterScreen(
                 },
             )
         },
+        overlay = {
+            FullPanelLayer(full, category.container, available = frame.present) {
+                // 不横过来：小球要和手机真的往哪边加速对得上
+                FullDial(below = { TotalReading(state, fullReadingStyle(104.dp), fullUnitStyle()) }) {
+                    BigDial(ball, live = frame.present, Modifier.padding(horizontal = 14.dp), ToolboxTheme.typography.readingInline)
+                }
+            }
+        },
     ) {
         if (!frame.available) {
             ReasonPanel(stringResource(R.string.gmeter_no_sensor), category.container)
             return@ToolScaffold
         }
-        DialPanel(state, frame.present, ball)
-        AxisCards(state)
+        val shown = full.still(state)
+        // 全屏盖住时这里不画，小球停在原处
+        DialPanel(
+            shown,
+            frame.present,
+            ball = { if (full.covered) null else ball() },
+            Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = frame.present),
+        )
+        AxisCards(shown)
     }
 }
 
@@ -164,33 +190,37 @@ private fun AxisCards(state: State<GMeterUiState>) {
 
 /** 主读数区：左上角合成值，下面是大表盘。 */
 @Composable
-private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () -> Pair<Float, Float>?) {
+private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () -> Pair<Float, Float>?, modifier: Modifier) {
     val typography = ToolboxTheme.typography
+    InstrumentPanel(Category.MOTION.color.container, modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TotalReading(state, typography.readingPanelCompact, typography.unitLarge, Modifier.fillMaxWidth())
+        BigDial(ball, live = present, Modifier.align(Alignment.CenterHorizontally).widthIn(max = DialMaxSize), typography.numericAxis)
+    }
+}
+
+/** 合成值，读屏念整句。 */
+@Composable
+private fun TotalReading(state: State<GMeterUiState>, style: TextStyle, unitStyle: TextStyle, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
     val total = { state.value.total?.let(GMeterMath::format) }
-    InstrumentPanel(Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FadingReading(
-            value = total,
-            unit = stringResource(R.string.gmeter_unit),
-            style = typography.readingPanelCompact,
-            unitStyle = typography.unitLarge,
-            modifier = Modifier
-                .fillMaxWidth()
-                .spoken {
-                    total()?.let { resources.getString(R.string.gmeter_total_description, it) }
-                        ?: resources.getString(R.string.gmeter_collecting)
-                },
-        )
-        BigDial(ball, live = present, Modifier.align(Alignment.CenterHorizontally))
-    }
+    FadingReading(
+        value = total,
+        unit = stringResource(R.string.gmeter_unit),
+        style = style,
+        unitStyle = unitStyle,
+        modifier = modifier.spoken {
+            total()?.let { resources.getString(R.string.gmeter_total_description, it) }
+                ?: resources.getString(R.string.gmeter_collecting)
+        },
+    )
 }
 
 /**
  * 大表盘：内圈 0.5 g、外圈 1 g，圈上直接标数；小球在绘制阶段读位置，不引起重组，[live] 变成 true（有读数）时淡入。
- * 正方形，最宽 [DialMaxSize]。
+ * 正方形，占满给它的宽度，球跟着放大。圈上的数用 [labelStyle]。
  */
 @Composable
-private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Modifier = Modifier) {
+private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Modifier, labelStyle: TextStyle) {
     val presence = rememberPresence(live)
     val arrival = rememberArrival(live)
     // 小球最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
@@ -200,11 +230,11 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
     val description = stringResource(R.string.gmeter_ball_description)
     BoxWithConstraints(
         modifier
-            .widthIn(max = DialMaxSize)
             .fillMaxWidth()
             .aspectRatio(1f),
     ) {
-        val radius = maxWidth / 2 - DialBall
+        val ballRadius = maxWidth * BALL_SHARE
+        val radius = maxWidth / 2 - ballRadius
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -224,13 +254,12 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
             // 从正中走到位
             val perG = radius.toPx() * arrival.value
             val (x, y) = ball()?.also { last[0] = it } ?: last[0]
-            drawCircle(ink, radius = DialBall.toPx(), center = Offset(center.x + x * perG, center.y - y * perG), alpha = presence.value)
+            drawCircle(ink, radius = ballRadius.toPx(), center = Offset(center.x + x * perG, center.y - y * perG), alpha = presence.value)
         }
         // 圈上的刻度数：写在竖线右边、圈的下沿
-        val style = ToolboxTheme.typography.numericAxis
         Text(
             stringResource(R.string.gmeter_scale_half),
-            style = style,
+            style = labelStyle,
             color = secondary,
             modifier = Modifier
                 .offset(x = maxWidth / 2 + 8.dp, y = maxWidth / 2 - radius / 2 + 6.dp)
@@ -238,7 +267,7 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
         )
         Text(
             stringResource(R.string.gmeter_scale_one),
-            style = style,
+            style = labelStyle,
             color = secondary,
             modifier = Modifier
                 .offset(x = maxWidth / 2 + 8.dp, y = maxWidth / 2 - radius + 6.dp)
@@ -248,7 +277,9 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
 }
 
 private val DialMaxSize = 300.dp
-private val DialBall = 14.dp
+
+/** 小球的半径是表盘宽度的几成：表盘最宽时 14 dp。 */
+private const val BALL_SHARE = 14f / 300f
 
 // ── 预览 ──
 
@@ -257,10 +288,12 @@ private fun GMeterPreviewFrame(
     state: GMeterUiState,
     ball: Pair<Float, Float>?,
     recording: RecorderState = RecorderState.Idle,
+    fullscreen: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
         GMeterScreen(
             rememberUpdatedState(state), ball = { ball }, onBack = {}, onRecord = {}, onRawData = {}, recording = recording,
+            fullscreen = fullscreen,
         )
     }
 }
@@ -270,6 +303,10 @@ private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), tota
 @Preview(name = "手持晃动", widthDp = 390, heightDp = 844)
 @Composable
 private fun GMeterLivePreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f)
+
+@Preview(name = "全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun GMeterFullPreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f, fullscreen = true)
 
 @Preview(name = "录制中 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
