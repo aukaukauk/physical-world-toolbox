@@ -324,8 +324,10 @@ private class SkipRequest {
 private fun rememberPlayback(state: NoiseRngUiState, player: FusionPlayer): SkipRequest {
     val scope = rememberCoroutineScope()
     val skip = remember { SkipRequest() }
-    remember(player) { player.start(state.result) }
-    var seen by remember { mutableIntStateOf(state.drawCount) }
+    var seen by remember(player) {
+        player.start(state.result)
+        mutableIntStateOf(state.drawCount)
+    }
     val mode = state.settings.mode
     var shownMode by remember { mutableStateOf(mode) }
     LaunchedEffect(state.pending, state.drawCount, mode) {
