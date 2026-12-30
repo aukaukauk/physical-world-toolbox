@@ -9,7 +9,7 @@
     <string name="gyroangle_reading_none">暂无读数</string>
     <string name="gyroangle_supplement">补角</string>
     <string name="gyroangle_half">半角</string>
-    <string name="gyroangle_dial_description">转角示意：虚线是置零时的方向，实线是手机现在的方向</string>
+    <string name="gyroangle_dial_description">转角示意：空心圆是置零时的方向，实心圆是手机现在的方向</string>
 
     <!-- 按钮 -->
     <string name="gyroangle_zero">置零</string>
