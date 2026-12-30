@@ -1,9 +1,6 @@
 package dev.toolbox.feature.gyroangle
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
@@ -17,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -39,9 +35,6 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.TurnAxis
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.FadingReading
-import dev.toolbox.ui.components.FullContent
-import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InstrumentStage
@@ -55,14 +48,9 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.fullReadingStyle
-import dev.toolbox.ui.components.fullUnitStyle
-import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pointOnDial
-import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
-import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -130,21 +118,18 @@ fun GyroAngleScreen(
     onToggleHold: () -> Unit,
     onAxis: (TurnAxis) -> Unit,
     modifier: Modifier = Modifier,
-    fullscreen: Boolean = false,
 ) {
     val category = Category.MOTION.color
-    val resources = LocalResources.current
     val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null, axis) } }
-    val full = rememberFullPanel(initial = fullscreen)
     val side = rememberSide(state)
     // 置零、解除锁定时空心圈从原来的位置转过去，不跳：turn 从 0 走到 1，画的是 turnFrom 和实时角度之间
     val motion = ToolboxTheme.motion
     val scope = rememberCoroutineScope()
     val turn = remember { Animatable(1f) }
     val turnFrom = remember { FloatArray(1) }
-    val sweepOf = { source: State<Float?> -> lerp(turnFrom[0], source.value ?: 0f, turn.value) }
+    val sweep = { lerp(turnFrom[0], dial.value ?: 0f, turn.value) }
     val turnAway = {
-        turnFrom[0] = sweepOf(dial)
+        turnFrom[0] = sweep()
         // UNDISPATCHED：在新的角度画出来之前就回到起点
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             turn.snapTo(0f)
@@ -184,24 +169,19 @@ fun GyroAngleScreen(
                 },
             )
         },
-        overlay = {
-            FullPanelLayer(full, category.container, available = frame.ready) { TurnFull(state, { sweepOf(dial) }, side) }
-        },
     ) {
         if (!frame.available) {
             ReasonPanel(stringResource(R.string.gyroangle_no_sensor), category.container)
             return@ToolScaffold
         }
-        val shown = full.still(dial)
-        val text = full.still(state)
-        InstrumentStage(category.container, Modifier.opensFull(full, ToolboxTheme.shapes.stage, category.container, enabled = frame.ready)) {
-            TurnRing({ sweepOf(shown) }, side, STAGE_UNITS, Modifier.fillMaxSize())
+        InstrumentStage(category.container) {
+            TurnRing(sweep, side, Modifier.fillMaxSize())
             HeroReading(
-                value = { GyroAngleMath.format(text.value.angle) },
+                value = { GyroAngleMath.format(state.value.angle) },
                 unit = stringResource(R.string.gyroangle_unit),
                 style = ToolboxTheme.typography.readingLarge,
                 // 「°」挂在数字右边，往右让一点看起来才居中
-                modifier = Modifier.offset(x = 4.dp).spokenAngle(text),
+                modifier = Modifier.offset(x = 4.dp).spokenAngle(state),
             )
         }
         SegmentedToggle(
@@ -256,38 +236,20 @@ private fun rememberSide(state: State<GyroAngleUiState>): State<Float> {
     return side.asState()
 }
 
-/** 横过来的大图：左边大读数，右边圆环。 */
-@Composable
-private fun TurnFull(state: State<GyroAngleUiState>, sweep: () -> Float, side: State<Float>) {
-    FullContent {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            FadingReading(
-                value = { state.value.angle?.let(GyroAngleMath::format) },
-                unit = stringResource(R.string.gyroangle_unit),
-                style = fullReadingStyle(128.dp),
-                unitStyle = fullUnitStyle(),
-                modifier = Modifier.weight(1f).spokenAngle(state),
-            )
-            TurnRing(sweep, side, RING_UNITS, Modifier.fillMaxHeight().aspectRatio(1f))
-        }
-    }
-}
-
 /**
  * 圆环，和立着的水平仪同一种画法：实心球是手机现在的方向，始终在正上方；空心圈是置零时的方向，留在原地不动，
  * 所以手机逆时针转，它在屏幕上就顺时针转开。中间的粗弧就是读数。绕另外两根轴转时一样，画的是轴朝着自己看的样子。
  *
  * @param sweep 空心圈在屏幕上转开了多少度，顺时针为正。
  * @param side 弧在哪一边，见 [rememberSide]。
- * @param units 画布的边长合多少份，圆环的尺寸都按份算。
  */
 @Composable
-private fun TurnRing(sweep: () -> Float, side: State<Float>, units: Float, modifier: Modifier = Modifier) {
+private fun TurnRing(sweep: () -> Float, side: State<Float>, modifier: Modifier = Modifier) {
     val ink = ToolboxTheme.colors.ink
     val back = Category.MOTION.color.container
     val description = stringResource(R.string.gyroangle_dial_description)
     LiveCanvas(modifier.semantics { contentDescription = description }) {
-        val s = size.minDimension / units
+        val s = size.minDimension / STAGE_UNITS
         val rail = RAIL * s
         val degrees = sweep()
         drawCircle(ink, rail, center, alpha = GUIDE_ALPHA, style = Stroke(3f * s))
@@ -320,19 +282,16 @@ private const val ZERO_RADIUS = 29f
 private const val BALL_RADIUS = 23f
 private const val GUIDE_ALPHA = 0.22f
 
-/** 圆环连空心圈一共多大：全屏时撑满高度。 */
-private const val RING_UNITS = 2f * (RAIL + ZERO_RADIUS + 2f)
-
 /** 画布的角度里「朝上」是 −90°（0° 朝右，顺时针为正）。 */
 private const val UP = -90f
 
 // ── 预览 ──
 
 @Composable
-private fun GyroAnglePreviewFrame(state: GyroAngleUiState, fullscreen: Boolean = false) {
+private fun GyroAnglePreviewFrame(state: GyroAngleUiState) {
     val sweep = (state.angle ?: 0f) * if (state.clockwise) -1f else 1f
     ToolboxTheme(reducedMotion = true) {
-        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, onAxis = {}, fullscreen = fullscreen)
+        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, onAxis = {})
     }
 }
 
@@ -349,14 +308,6 @@ private fun GyroAngleZeroPreview() = GyroAnglePreviewFrame(GyroAngleUiState(axis
 private fun GyroAngleHeldPreview() = GyroAnglePreviewFrame(
     GyroAngleUiState(axis = TurnAxis.Z, liveAngle = 12f, held = HeldAngle(112.5f, clockwise = true)),
 )
-
-@Preview(name = "全屏", widthDp = 390, heightDp = 844)
-@Composable
-private fun GyroAngleFullPreview() = GyroAnglePreviewFrame(GyroAngleUiState(liveAngle = 112.4f), fullscreen = true)
-
-@Preview(name = "全屏 · 小角度", widthDp = 390, heightDp = 844)
-@Composable
-private fun GyroAngleFullSmallPreview() = GyroAnglePreviewFrame(GyroAngleUiState(liveAngle = 37.4f), fullscreen = true)
 
 @Preview(name = "等读数", widthDp = 390, heightDp = 844)
 @Composable
