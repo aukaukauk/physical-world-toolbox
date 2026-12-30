@@ -4,7 +4,6 @@ import android.content.res.Resources
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -68,7 +67,6 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.rememberGlidingBars
-import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
@@ -76,12 +74,12 @@ import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -114,8 +112,6 @@ fun SpectrumRoute(nav: AppNavigator) {
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
         onRetry = vm::retry,
         onSelectView = vm::selectView,
-        onSelectAxis = vm::selectAxis,
-        onSelectAveraging = vm::selectAveraging,
         recording = recording,
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
@@ -126,25 +122,21 @@ fun SpectrumRoute(nav: AppNavigator) {
 private data class SpectrumLayout(
     val settings: SpectrumSettings,
     val failure: MicFailure?,
-    /** 画图和刻度按这一帧实际的坐标：刚切换坐标、下一帧还没来时两者一致。 */
-    val axis: FrequencyAxis,
     val nyquistHz: Float,
     val clipping: Boolean,
 ) {
     constructor(state: SpectrumUiState) : this(
         settings = state.settings,
         failure = state.failure,
-        axis = state.frame?.axis ?: state.settings.axis,
         nyquistHz = state.nyquistHz,
         clipping = state.frame?.clipping == true,
     )
 }
 
 /**
- * 频谱分析仪页面（无状态）：主读数区（柱状图或频谱图、频率轴）、三格读数（峰值频率、峰值电平、分辨率）、
- * 显示方式 / 频率轴 / 平均的选择。
+ * 频谱分析仪页面（无状态）：主读数区（柱状图或频谱图、频率轴）、显示方式的选择、两格读数（峰值频率、峰值电平）。
  *
- * 录制的是和显示设置无关的摘要（见 [SpectrumRecording]），所以录制中显示方式、频率轴、平均照常可以切换。
+ * 录制的是和显示设置无关的摘要（见 [SpectrumRecording]），所以录制中显示方式照常可以切换。
  *
  * @param state 读数在写数字的地方才读，页面本身只看 [SpectrumLayout]。
  * @param plots 两张图要画的，看着哪张收哪张。
@@ -162,8 +154,6 @@ fun SpectrumScreen(
     onRawData: () -> Unit,
     onRetry: () -> Unit = {},
     onSelectView: (Int) -> Unit = {},
-    onSelectAxis: (Int) -> Unit = {},
-    onSelectAveraging: (Int) -> Unit = {},
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
@@ -221,34 +211,12 @@ fun SpectrumScreen(
                 PanelSlot.Reading -> SpectrumPanel(state, layout, plots)
             }
         }
-        val settings = layout.settings
         val viewTitle = stringResource(R.string.spectrum_view_title)
-        val axisTitle = stringResource(R.string.spectrum_axis_title)
-        val averagingTitle = stringResource(R.string.spectrum_averaging_title)
-        // 两条只有两格的并成一排，不把三条一样的开关上下叠着
-        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            OptionGroup(
-                labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
-                selectedIndex = settings.view.ordinal,
-                onSelect = onSelectView,
-                modifier = Modifier.weight(1f).semantics { contentDescription = viewTitle },
-            )
-            OptionGroup(
-                labels = listOf(stringResource(R.string.spectrum_axis_log), stringResource(R.string.spectrum_axis_linear)),
-                selectedIndex = settings.axis.ordinal,
-                onSelect = onSelectAxis,
-                modifier = Modifier.weight(1f).semantics { contentDescription = axisTitle },
-            )
-        }
         OptionGroup(
-            labels = listOf(
-                stringResource(R.string.spectrum_averaging_live),
-                stringResource(R.string.spectrum_averaging_average),
-                stringResource(R.string.spectrum_averaging_hold),
-            ),
-            selectedIndex = settings.averaging.ordinal,
-            onSelect = onSelectAveraging,
-            modifier = Modifier.semantics { contentDescription = averagingTitle },
+            labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
+            selectedIndex = layout.settings.view.ordinal,
+            onSelect = onSelectView,
+            modifier = Modifier.semantics { contentDescription = viewTitle },
         )
         val missing = stringResource(R.string.value_missing)
         val hz = rememberPhrase(R.string.spectrum_hz)
@@ -268,11 +236,6 @@ fun SpectrumScreen(
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_level),
                 value = { state.value.frame?.peak?.let { decibels(SpectrumMath.formatLevel(it.levelDb)) } ?: missing },
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                label = stringResource(R.string.spectrum_resolution),
-                value = { state.value.frame?.binHz?.takeIf { it > 0f }?.let { hz(SpectrumMath.formatResolution(it)) } ?: missing },
                 size = ReadingCardSize.Small,
             )
         }
@@ -304,43 +267,24 @@ private fun Resources.plotDescription(mode: String, frame: SpectrumFrame?): Stri
 private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout, plots: SpectrumPlots) {
     val category = Category.SOUND.color
     val resources = LocalResources.current
-    val settings = layout.settings
-    val axis = layout.axis
+    val view = layout.settings.view
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val base = stringResource(
-            when {
-                settings.view == SpectrumView.SPECTROGRAM -> R.string.spectrum_mode_recent
-                settings.axis == FrequencyAxis.LOG -> R.string.spectrum_mode_log
-                else -> R.string.spectrum_mode_linear
-            },
-        )
-        val mode = when {
-            settings.view == SpectrumView.SPECTROGRAM -> base
-            settings.averaging == Averaging.AVERAGE -> stringResource(R.string.spectrum_mode_average, base)
-            settings.averaging == Averaging.PEAK_HOLD -> stringResource(R.string.spectrum_mode_hold, base)
-            else -> base
-        }
+        val mode = stringResource(if (view == SpectrumView.SPECTROGRAM) R.string.spectrum_mode_recent else R.string.spectrum_view_bars)
         val plot = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(250.dp)
             .spoken { resources.plotDescription(mode, state.value.frame) }
-        // 换显示方式、频率轴（用户点的）时旧图淡出、新图淡入；一样高，每帧的数据变化不触发
+        // 换显示方式（用户点的）时旧图淡出、新图淡入；一样高，每帧的数据变化不触发
         val motion = ToolboxTheme.motion
         Box(Modifier.fillMaxWidth()) {
             AnimatedContent(
-                targetState = PlotFace(settings.view, axis),
+                targetState = view,
                 modifier = Modifier.fillMaxWidth(),
                 transitionSpec = { motion.contentSwap() },
                 label = "spectrum-view",
-            ) { face ->
-                // 换了频率轴，淡出的那一份还画旧轴上最后的数据，不跟着跳到新轴
-                val current = face.axis == axis
+            ) { shown ->
                 val pane = plot.leavingHidden(this)
-                if (face.view == SpectrumView.SPECTROGRAM) {
-                    SpectrogramPlot(plots.spectrogram, face.axis, current, pane)
-                } else {
-                    BarsPlot(plots.bars, face.axis, current, pane)
-                }
+                if (shown == SpectrumView.SPECTROGRAM) SpectrogramPlot(plots.spectrogram, pane) else BarsPlot(plots.bars, pane)
             }
             val clipping = layout.clipping
             val chip = rememberPresence(clipping)
@@ -352,17 +296,9 @@ private fun SpectrumPanel(state: State<SpectrumUiState>, layout: SpectrumLayout,
                     .then(if (clipping) Modifier else Modifier.clearAndSetSemantics { }),
             )
         }
-        AnimatedContent(
-            targetState = axis,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            label = "spectrum-axis",
-        ) { AxisLabels(it, layout.nyquistHz) }
+        AxisLabels(layout.nyquistHz)
     }
 }
-
-/** 图的样子：显示方式和频率轴。换了才过渡。 */
-private data class PlotFace(val view: SpectrumView, val axis: FrequencyAxis)
 
 /** 主读数区的位置上放什么。 */
 private sealed interface PanelSlot {
@@ -373,83 +309,72 @@ private sealed interface PanelSlot {
 
 /**
  * 柱状图：[SpectrumMath.BANDS] 根柱子，高度按每个频段的电平（[SpectrumMath.fraction]）。峰值所在的那根是白色；
- * 峰值保持时每根柱子上方有一道短横线，是保持的最大值。没有数据时只画一排矮的浅色柱子；
+ * 每根柱子上方的短横线是这个频段最近的最大值，停一会儿再落下来。没有数据时只画一排矮的浅色柱子；
  * 数据来了柱子从矮的长起来，没了再落回去；升得快、落得慢（[GlidePace.SOUND]）。
  *
  * @param frames 每 20 ms 一份，在绘制时读，只重画这一块。
- * @param axis 这一份图的频率轴；别的轴上的数据不画。
- * @param current 页面现在就是这个轴；false 时自己正在淡出，停在最后的样子。
  */
 @Composable
-private fun BarsPlot(frames: StateFlow<SpectrumFrame?>, axis: FrequencyAxis, current: Boolean, modifier: Modifier) {
+private fun BarsPlot(frames: StateFlow<SpectrumFrame?>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val latest = frames.collectAsStateWhenSettled()
     val filled by rememberStructure(latest) { latest.value != null }
-    val holding by rememberStructure(latest) { latest.value?.holdDb != null }
-    val presence = rememberPresence(rememberLastNonNull(filled.takeIf { current }) ?: false)
-    val holdPresence = rememberPresence(rememberLastNonNull(holding.takeIf { current }) ?: false)
-    val last = remember { LastBars() }
-    // 换走的那一张停在最后的样子淡出
-    val bars = rememberGlidingBars(SpectrumMath.BANDS, GlidePace.SOUND, { latest.value?.takeIf { it.axis == axis } ?: last.frame.takeIf { !current } }) { frame, b ->
+    val presence = rememberPresence(filled)
+    val last = remember { LastPeak() }
+    val bars = rememberGlidingBars(SpectrumMath.BANDS, GlidePace.SOUND, { latest.value }) { frame, b ->
         frame.bandDb?.let { SpectrumMath.fraction(it[b]) } ?: 0f
     }
+    // 横线和柱子升降的快慢一样，最大值不比现在的低，所以横线总在柱子上面
+    val marks = rememberGlidingBars(SpectrumMath.BANDS, GlidePace.SOUND, { latest.value }) { frame, b ->
+        frame.markDb?.let { SpectrumMath.fraction(it[b]) } ?: 0f
+    }
     LiveCanvas(modifier) {
-        latest.value?.let { if (it.axis == axis) last.keep(it) }
+        latest.value?.let { last.band = it.peakBand }
         val heights = bars.read()
-        val shown = last.frame
-        val hold = last.hold
+        val tops = marks.read()
         val n = SpectrumMath.BANDS
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
         val radius = CornerRadius(min(3.dp.toPx(), w / 2f))
+        val markH = 2.5.dp.toPx()
+        val markGap = 2.dp.toPx()
+        val markRadius = CornerRadius(markH / 2f)
         val rise = presence.value
         val bar = lerp(colors.meterOff, colors.ink, rise)
         val peakBar = lerp(colors.meterOff, colors.card, rise)
         for (b in 0 until n) {
             val x = b * (w + gap)
             val h = max(minH, heights[b] * size.height)
-            drawRoundRect(if (b == shown?.peakBand) peakBar else bar, Offset(x, size.height - h), Size(w, h), radius)
-            if (hold != null) {
-                val markH = 3.dp.toPx()
-                val y = size.height - max(minH, SpectrumMath.fraction(hold[b]) * size.height)
-                drawRect(colors.ink, Offset(x, (y - markH).coerceAtLeast(0f)), Size(w, markH), alpha = holdPresence.value)
+            drawRoundRect(if (b == last.band) peakBar else bar, Offset(x, size.height - h), Size(w, h), radius)
+            // 贴着底的不画：没有声音的频段只有一截矮柱子
+            val top = tops[b] * size.height
+            if (top > minH) {
+                val y = (size.height - max(h, top) - markGap - markH).coerceAtLeast(0f)
+                drawRoundRect(colors.ink, Offset(x, y), Size(w, markH), markRadius, alpha = 0.55f)
             }
         }
     }
 }
 
-/** 柱状图最后画的那一帧和保持的最大值：没有数据以后，落下去、淡出的还是它们。只在绘制时读写，不是状态。 */
-private class LastBars {
-    var frame: SpectrumFrame? = null
-        private set
-    var hold: FloatArray? = null
-        private set
-
-    fun keep(now: SpectrumFrame) {
-        frame = now
-        now.holdDb?.let { hold = it }
-    }
+/** 柱状图最后画的峰值在哪一根：没有数据以后，柱子落下去时白的还是它。只在绘制时读写，不是状态。 */
+private class LastPeak {
+    var band = -1
 }
 
-/**
- * 频谱图：横向是频段，纵向是时间（最上面一行最新，往下每行早 0.2 秒，共 8 秒），深浅是电平。
- * 每个格子按像素取整，相邻格子不重叠、不留缝。[axis]、[current] 同 [BarsPlot]。
- */
+/** 频谱图：横向是频段，纵向是时间（最上面最新，往下共 8 秒），深浅是电平。直接画在面板的底色上，安静的地方就是底色。 */
 @Composable
-private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, axis: FrequencyAxis, current: Boolean, modifier: Modifier) {
+private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val latest = spectrogram.collectAsStateWhenSettled()
     val filled by rememberStructure(latest) { latest.value != null }
-    val presence = rememberPresence(rememberLastNonNull(filled.takeIf { current }) ?: false)
-    val cells = remember { SpectrogramCells() }
+    val presence = rememberPresence(filled)
+    val image = remember { SpectrogramImage() }
     // 最后画的那一份，没有数据以后淡出的还是它；只在绘制时读写
     val last = remember { arrayOfNulls<Spectrogram>(1) }
     LiveCanvas(modifier) {
-        latest.value?.let { if (it.axis == axis) last[0] = it }
-        // 底：整块浅色，没有数据的地方也看得出范围
-        drawRect(colors.meterOff, size = size, alpha = 0.5f)
-        last[0]?.let { cells.draw(this, it.rows, colors.ink, presence.value) }
+        latest.value?.let { last[0] = it }
+        last[0]?.let { image.draw(this, it, colors.ink, presence.value) }
     }
 }
 
@@ -458,22 +383,21 @@ private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, axis: Frequenc
  * 放不下的中间刻度不画：从右往左摆，最后一个一定画，前面的和右边已画的那个之间留不出 4 dp 就跳过。
  */
 @Composable
-private fun AxisLabels(axis: FrequencyAxis, nyquistHz: Float) {
+private fun AxisLabels(nyquistHz: Float) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
     val style = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-    val marks = SpectrumMath.axisMarks(axis, nyquistHz)
+    val marks = SpectrumMath.axisMarks(nyquistHz)
     val texts = marks.mapIndexed { i, hz ->
         val number = SpectrumMath.axisNumber(hz)
         when {
-            hz == 0f -> number
             i == 0 || i == marks.lastIndex ->
                 stringResource(if (hz < 1000f) R.string.spectrum_hz else R.string.spectrum_khz, number)
             hz >= 1000f -> stringResource(R.string.spectrum_k, number)
             else -> number
         }
     }
-    val positions = marks.map { SpectrumMath.position(it, axis, nyquistHz) }
+    val positions = marks.map { SpectrumMath.position(it, nyquistHz) }
     Layout(
         content = { texts.forEach { Text(it, style = style, color = category.onContainerSecondary, maxLines = 1) } },
         modifier = Modifier
@@ -538,14 +462,34 @@ private fun sampleBands(t: Double = 0.0): FloatArray = FloatArray(SpectrumMath.B
     (28.0 + 22.0 * (1 - x) + tone + 3 * sin(t + b * 1.3)).toFloat()
 }
 
-private fun sampleFrame(averaging: Averaging = Averaging.LIVE, clipping: Boolean = false) = SpectrumFrame(
-    axis = FrequencyAxis.LOG,
-    averaging = averaging,
+/** 预览用的频谱图：一段一段的人声，每段有几个谐波，音高慢慢变；底下是低频多一些的噪声。 */
+private fun sampleSpectrogram(): Spectrogram {
+    val noise = Random(3)
+    return Spectrogram(
+        List(SpectrumMath.SPECTROGRAM_ROWS) { r ->
+            val voiced = r % 50 < 38
+            val pitch = 180.0 + 40 * sin(r / 23.0)
+            FloatArray(SpectrumMath.SPECTROGRAM_COLUMNS) { c ->
+                val x = (c + 0.5) / SpectrumMath.SPECTROGRAM_COLUMNS
+                var db = 26.0 - 16 * x + 8 * noise.nextDouble()
+                if (voiced) {
+                    for (k in 1..8) {
+                        val at = SpectrumMath.position((pitch * k).toFloat(), 24_000f)
+                        db = max(db, 74.0 - 4 * k - ((x - at) / 0.006).let { it * it } * 6)
+                    }
+                }
+                db.toFloat()
+            }
+        },
+    )
+}
+
+private fun sampleFrame(clipping: Boolean = false) = SpectrumFrame(
     bandDb = sampleBands(),
-    holdDb = if (averaging == Averaging.PEAK_HOLD) sampleBands().map { it + 6f }.toFloatArray() else null,
+    markDb = sampleBands().mapIndexed { b, db -> db + 4f + 3f * sin(b * 0.9f) }.toFloatArray(),
     peak = SpectrumPeak(441.2f, 78.4f),
     peakBand = 16,
-    spectrogram = Spectrogram(FrequencyAxis.LOG, List(SpectrumMath.SPECTROGRAM_ROWS) { r -> sampleBands(r * 0.4 + PI) }),
+    spectrogram = sampleSpectrogram(),
     binHz = 48_000f / 4096,
     nyquistHz = 24_000f,
     noSignal = false,
@@ -568,25 +512,18 @@ private fun SpectrumPreview(
 
 @Preview(name = "频谱分析仪 · 柱状", widthDp = 390, heightDp = 844)
 @Composable
-private fun SpectrumBarsPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame(), sourceName = "未处理"))
+private fun SpectrumBarsPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame()))
 
 @Preview(name = "频谱分析仪 · 录制中", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumRecordingPreview() = SpectrumPreview(
-    SpectrumUiState(frame = sampleFrame(), sourceName = "未处理"),
+    SpectrumUiState(frame = sampleFrame()),
     recording = RecorderState.Recording("p", 83_000_000_000, 1_660, 98_765),
 )
 
-@Preview(name = "频谱分析仪 · 峰值保持 · 削波", widthDp = 390, heightDp = 844)
+@Preview(name = "频谱分析仪 · 削波", widthDp = 390, heightDp = 844)
 @Composable
-private fun SpectrumHoldPreview() = SpectrumPreview(
-    SpectrumUiState(
-        settings = SpectrumSettings(averaging = Averaging.PEAK_HOLD),
-        frame = sampleFrame(Averaging.PEAK_HOLD, clipping = true),
-        sourceName = "语音识别",
-        calibrationDb = -2.5f,
-    ),
-)
+private fun SpectrumClippingPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame(clipping = true)))
 
 @Preview(name = "频谱分析仪 · 频谱图", widthDp = 390, heightDp = 844)
 @Composable
@@ -594,16 +531,10 @@ private fun SpectrumSpectrogramPreview() = SpectrumPreview(
     SpectrumUiState(settings = SpectrumSettings(view = SpectrumView.SPECTROGRAM), frame = sampleFrame()),
 )
 
-@Preview(name = "频谱分析仪 · 线性轴 · 没有信号", widthDp = 390, heightDp = 844)
+@Preview(name = "频谱分析仪 · 没有信号", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumNoSignalPreview() = SpectrumPreview(
-    SpectrumUiState(
-        settings = SpectrumSettings(axis = FrequencyAxis.LINEAR),
-        frame = SpectrumFrame(
-            FrequencyAxis.LINEAR, Averaging.LIVE, null, null, null, -1, null, 48_000f / 4096, 24_000f,
-            noSignal = true, clipping = false,
-        ),
-    ),
+    SpectrumUiState(frame = SpectrumFrame(null, null, null, -1, null, 48_000f / 4096, 24_000f, noSignal = true, clipping = false)),
 )
 
 @Preview(name = "频谱分析仪 · 麦克风打不开", widthDp = 390, heightDp = 844)
@@ -615,17 +546,6 @@ private fun SpectrumFailedPreview() = SpectrumPreview(SpectrumUiState(failure = 
 private fun SpectrumPermissionPreview() =
     SpectrumPreview(SpectrumUiState(), PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Denied))
 
-@Preview(name = "频谱分析仪 · 360dp 大字体", widthDp = 360, heightDp = 800, fontScale = 1.5f)
+@Preview(name = "频谱分析仪 · 360dp 大字体", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
-private fun SpectrumNarrowPreview() = SpectrumPreview(
-    SpectrumUiState(
-        settings = SpectrumSettings(axis = FrequencyAxis.LINEAR, averaging = Averaging.AVERAGE),
-        frame = sampleFrame(Averaging.AVERAGE).let {
-            SpectrumFrame(
-                FrequencyAxis.LINEAR, Averaging.AVERAGE, it.bandDb, null, SpectrumPeak(12_345f, -3.2f), 20,
-                it.spectrogram, 44_100f / 4096, 22_050f, noSignal = false, clipping = false,
-            )
-        },
-        nyquistHz = 22_050f,
-    ),
-)
+private fun SpectrumNarrowPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame()))

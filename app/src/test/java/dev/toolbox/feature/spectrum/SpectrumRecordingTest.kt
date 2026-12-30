@@ -75,7 +75,7 @@ class SpectrumRecordingTest {
         repeat(30) { f ->
             val frame = FloatArray(960) { i -> (amplitude * sin(2 * PI * 1000.0 * (f * 960 + i) / rate)).toFloat() }
             t += 20_000_000L
-            analyzer.process(frame, rate, offset, FrequencyAxis.LOG, Averaging.LIVE, t) ?: return@repeat
+            analyzer.process(frame, rate, offset, t) ?: return@repeat
             if (rows.add(analyzer.lastFramePower, frame.size, rate, analyzer.currentBinHz, offset, analyzer.lastFrameClipped)) {
                 if (!rows.row[SpectrumRecording.PEAK_HZ].isNaN()) got = true
             }

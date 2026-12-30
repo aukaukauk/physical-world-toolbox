@@ -13,7 +13,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** [SpectrumAnalyzer]：一帧一帧喂进去，峰值、电平、平均方式、频谱图、静音和削波。 */
+/** [SpectrumAnalyzer]：一帧一帧喂进去，峰值、电平、最大值、频谱图、静音和削波。 */
 class SpectrumAnalyzerTest {
 
     private val rate = 48_000
@@ -35,8 +35,6 @@ class SpectrumAnalyzerTest {
     private inner class Feeder(
         val analyzer: SpectrumAnalyzer = SpectrumAnalyzer(),
         var offset: Float = 0f,
-        var axis: FrequencyAxis = FrequencyAxis.LOG,
-        var averaging: Averaging = Averaging.LIVE,
         val sampleRate: Int = rate,
     ) {
         private var ts = 1_000_000_000L
@@ -47,7 +45,7 @@ class SpectrumAnalyzerTest {
             var i = 0
             while (i < signal.size) {
                 val end = min(signal.size, i + frameSize)
-                analyzer.process(signal.copyOfRange(i, end), sampleRate, offset, axis, averaging, ts)?.let { out += it }
+                analyzer.process(signal.copyOfRange(i, end), sampleRate, offset, ts)?.let { out += it }
                 ts += frameNanos
                 i = end
             }
@@ -77,20 +75,14 @@ class SpectrumAnalyzerTest {
         assertTrue(bands[5] < peak.levelDb - 60f)
         assertFalse(last.noSignal)
         assertFalse(last.clipping)
-        assertNull(last.holdDb)
+        // 一直一样响，最大值就是现在的
+        assertEquals(bands[toneBand], last.markDb!![toneBand], 0.1f)
     }
 
     @Test
     fun `the source offset turns dBFS into sound pressure level`() {
         val out = Feeder(offset = 112.35f).feed(tone(1000.0, 0.5))
         assertEquals(toneDb + 112.35, out.last().peak!!.levelDb.toDouble(), 0.2)
-    }
-
-    @Test
-    fun `linear axis puts the tone in its band`() {
-        val out = Feeder(axis = FrequencyAxis.LINEAR).feed(tone(1000.0, 0.5))
-        assertEquals(FrequencyAxis.LINEAR, out.last().axis)
-        assertEquals(1, out.last().peakBand)
     }
 
     @Test
@@ -102,85 +94,94 @@ class SpectrumAnalyzerTest {
         val last = silent.last()
         assertTrue(last.noSignal)
         assertNull(last.bandDb)
+        assertNull(last.markDb)
         assertNull(last.peak)
         assertEquals(-1, last.peakBand)
     }
 
     @Test
-    fun `average follows more slowly than live`() {
-        val live = Feeder(averaging = Averaging.LIVE)
-        val avg = Feeder(averaging = Averaging.AVERAGE)
-        val signal = tone(1000.0, 2.0)
-        val liveBefore = live.feed(signal).last().bandDb!![toneBand]
-        val avgBefore = avg.feed(signal).last().bandDb!![toneBand]
-        assertEquals(liveBefore, avgBefore, 0.3f)
-        // 音停了 0.5 秒（窗口里的余音约 85 ms）
-        val quiet = hiss(0.5)
-        val liveAfter = live.feed(quiet).last().bandDb!![toneBand]
-        val avgAfter = avg.feed(quiet).last().bandDb!![toneBand]
-        assertTrue("实时降了 ${liveBefore - liveAfter} dB", liveBefore - liveAfter > 12f)
-        assertTrue("平均降了 ${avgBefore - avgAfter} dB", avgBefore - avgAfter < 3f)
+    fun `marks stay for a while and then fall`() {
+        val marks = PeakMarks(1)
+        fun step(db: Float, seconds: Double) = marks.update(floatArrayOf(db), seconds)[0]
+        assertEquals(60f, step(60f, 0.02), 0f)
+        // 更高的马上跟上去
+        assertEquals(70f, step(70f, 0.02), 0f)
+        assertEquals(70f, step(30f, 1.4), 0f)
+        // 停够了再落，每秒 25 dB
+        assertEquals(65f, step(30f, 0.2), 1e-3f)
+        assertEquals(60f, step(30f, 0.2), 1e-3f)
+        // 落到现在的电平为止
+        assertEquals(58f, step(58f, 0.2), 0f)
+        assertEquals(57.5f, step(57.5f, 0.2), 0f)
+        marks.clear()
+        assertEquals(20f, step(20f, 0.02), 0f)
     }
 
     @Test
-    fun `peak hold keeps the maximum`() {
-        val f = Feeder(averaging = Averaging.PEAK_HOLD)
+    fun `marks keep a tone that has just stopped`() {
+        val f = Feeder()
         val loud = f.feed(tone(1000.0, 1.0)).last()
-        val held = f.feed(hiss(1.0)).last()
-        val hold = held.holdDb!!
-        assertEquals(loud.bandDb!![toneBand], hold[toneBand], 0.5f)
-        // 实时的已经降下去了
-        assertTrue(held.bandDb!![toneBand] < hold[toneBand] - 30f)
-        // 峰值读数按保持的频谱
-        assertEquals(1000f, held.peak!!.frequencyHz, 1f)
-        assertEquals(toneDb, held.peak.levelDb.toDouble(), 0.5)
+        val after = f.feed(hiss(1.0)).last()
+        assertEquals(loud.bandDb!![toneBand], after.markDb!![toneBand], 0.5f)
+        // 柱子已经降下去了，峰值读数跟着现在的声音
+        assertTrue(after.bandDb!![toneBand] < after.markDb[toneBand] - 30f)
+        assertTrue(after.peak!!.levelDb < toneDb - 30)
+        // 横线一直不比柱子低
+        for (frame in f.feed(hiss(5.0))) {
+            for (b in 0 until SpectrumMath.BANDS) assertTrue(frame.markDb!![b] >= frame.bandDb!![b])
+        }
     }
 
     @Test
-    fun `switching to peak hold starts afresh`() {
-        val f = Feeder(averaging = Averaging.PEAK_HOLD)
+    fun `silence forgets the marks`() {
+        val f = Feeder()
         f.feed(tone(1000.0, 1.0))
-        f.averaging = Averaging.LIVE
-        f.feed(hiss(1.0))
-        f.averaging = Averaging.PEAK_HOLD
-        val restarted = f.feed(hiss(0.2)).last()
-        // 之前那个音不在保持里了
-        assertTrue(restarted.holdDb!![toneBand] < toneDb - 30f)
+        f.feed(FloatArray(rate))
+        val again = f.feed(hiss(0.3)).last()
+        assertTrue(again.markDb!![toneBand] < toneDb - 30f)
     }
+
+    /** 1 kHz 落在频谱图的第几列。 */
+    private val toneColumn = SpectrumMath.bandOf(1000f, SpectrumMath.bandEdges(24_000f, SpectrumMath.SPECTROGRAM_COLUMNS))
 
     @Test
     fun `spectrogram rows are newest first and keep eight seconds`() {
         val f = Feeder()
         f.feed(tone(1000.0, 1.0))
         val rows = f.feed(hiss(0.4)).last().spectrogram!!.rows
-        // 1.4 秒，每行 0.2 秒
-        assertEquals(7, rows.size)
-        // 最新一行是安静的，往下是有音的
-        assertTrue(rows[0][toneBand] < rows[2][toneBand] - 40f)
-        assertEquals(toneDb, rows[6][toneBand].toDouble(), 1.0)
+        // 1.4 秒，每行 0.04 秒
+        assertEquals(35, rows.size)
+        assertEquals(SpectrumMath.SPECTROGRAM_COLUMNS, rows[0].size)
+        // 上面是安静的，往下是有音的，最早的还没攒够一个窗口
+        assertTrue(rows[0][toneColumn] < rows[15][toneColumn] - 40f)
+        assertTrue(rows[15].indices.maxBy { rows[15][it] } in toneColumn - 1..toneColumn + 1)
+        assertTrue(rows.last().all { it.isNaN() })
         // 数字静音的行没有数据
         val silentRows = f.feed(FloatArray((0.4 * rate).toInt())).last().spectrogram!!.rows
         assertTrue(silentRows[0].all { it.isNaN() })
-        // 最多 40 行
+        // 最多 8 秒
         val full = f.feed(hiss(10.0)).last().spectrogram!!.rows
         assertEquals(SpectrumMath.SPECTROGRAM_ROWS, full.size)
+        assertEquals(8.0, SpectrumMath.SPECTROGRAM_ROWS * SpectrumMath.ROW_SECONDS, 1e-9)
     }
 
     @Test
-    fun `spectrogram is kept for both axes`() {
+    fun `spectrogram separates neighbouring harmonics`() {
+        val low = tone(1000.0, 1.0)
+        val high = tone(1200.0, 1.0)
+        val row = Feeder().feed(FloatArray(low.size) { low[it] + high[it] }).last().spectrogram!!.rows[0]
+        val highColumn = SpectrumMath.bandOf(1200f, SpectrumMath.bandEdges(24_000f, SpectrumMath.SPECTROGRAM_COLUMNS))
+        val between = row[(toneColumn + highColumn) / 2]
+        assertTrue(between < row[toneColumn] - 20f)
+        assertTrue(between < row[highColumn] - 20f)
+    }
+
+    @Test
+    fun `the same spectrogram is handed out until a new row is in`() {
         val f = Feeder()
-        f.feed(tone(1000.0, 1.0))
-        f.axis = FrequencyAxis.LINEAR
-        val linear = f.feed(tone(1000.0, 0.02)).last()
-        val spectrogram = linear.spectrogram!!
-        assertEquals(FrequencyAxis.LINEAR, spectrogram.axis)
-        val rows = spectrogram.rows
-        assertEquals(5, rows.size)
-        // 线性轴上 1 kHz 在第 1 段
-        assertTrue(rows[0][1] > rows[0][10] + 40f)
-        // 一行没变时给同一个对象，界面不用重画
-        val again = f.feed(tone(1000.0, 0.02)).last()
-        assertTrue(again.spectrogram === linear.spectrogram)
+        val out = f.feed(tone(1000.0, 1.0))
+        val changes = out.map { it.spectrogram }.zipWithNext().count { (a, b) -> a !== b }
+        assertEquals(25, changes)
     }
 
     @Test
@@ -207,10 +208,10 @@ class SpectrumAnalyzerTest {
     fun `stale timestamps are skipped`() {
         val a = SpectrumAnalyzer()
         val chunk = tone(1000.0, 0.02)
-        assertNotNull(a.process(chunk, rate, 0f, FrequencyAxis.LOG, Averaging.LIVE, 1_000_000_000L))
-        assertNull(a.process(chunk, rate, 0f, FrequencyAxis.LOG, Averaging.LIVE, 1_000_000_000L))
-        assertNull(a.process(chunk, rate, 0f, FrequencyAxis.LOG, Averaging.LIVE, 900_000_000L))
-        assertNotNull(a.process(chunk, rate, 0f, FrequencyAxis.LOG, Averaging.LIVE, 1_020_000_000L))
+        assertNotNull(a.process(chunk, rate, 0f, 1_000_000_000L))
+        assertNull(a.process(chunk, rate, 0f, 1_000_000_000L))
+        assertNull(a.process(chunk, rate, 0f, 900_000_000L))
+        assertNotNull(a.process(chunk, rate, 0f, 1_020_000_000L))
     }
 
     @Test

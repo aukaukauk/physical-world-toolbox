@@ -26,18 +26,16 @@ class SpectrumMathTest {
         spectrumOf { amplitude * sin(2 * PI * hz * it / rate + phase) }
 
     @Test
-    fun `log and linear band edges cover the range`() {
-        val log = SpectrumMath.bandEdges(FrequencyAxis.LOG, 24_000f)
-        assertEquals(SpectrumMath.BANDS + 1, log.size)
-        assertEquals(20f, log.first(), 1e-3f)
-        assertEquals(24_000f, log.last(), 0.5f)
-        // 每段的比例一样
-        val ratio = log[1] / log[0]
-        for (i in 1 until log.size) assertEquals(ratio, log[i] / log[i - 1], 1e-3f)
-        val linear = SpectrumMath.bandEdges(FrequencyAxis.LINEAR, 24_000f)
-        assertEquals(0f, linear.first(), 0f)
-        assertEquals(600f, linear[1], 1e-3f)
-        assertEquals(24_000f, linear.last(), 1e-2f)
+    fun `band edges cover the range`() {
+        for (count in listOf(SpectrumMath.BANDS, SpectrumMath.SPECTROGRAM_COLUMNS)) {
+            val edges = SpectrumMath.bandEdges(24_000f, count)
+            assertEquals(count + 1, edges.size)
+            assertEquals(20f, edges.first(), 1e-3f)
+            assertEquals(24_000f, edges.last(), 0.5f)
+            // 每段的比例一样
+            val ratio = edges[1] / edges[0]
+            for (i in 1 until edges.size) assertEquals(ratio, edges[i] / edges[i - 1], 1e-3f)
+        }
     }
 
     @Test
@@ -90,18 +88,14 @@ class SpectrumMathTest {
 
     @Test
     fun `positions and bands`() {
-        assertEquals(0f, SpectrumMath.position(20f, FrequencyAxis.LOG, 24_000f), 0f)
-        assertEquals(1f, SpectrumMath.position(24_000f, FrequencyAxis.LOG, 24_000f), 1e-6f)
-        assertEquals((ln(100.0) / ln(1200.0)).toFloat(), SpectrumMath.position(2_000f, FrequencyAxis.LOG, 24_000f), 1e-5f)
-        assertEquals(0.5f, SpectrumMath.position(12_000f, FrequencyAxis.LINEAR, 24_000f), 0f)
-        val log = SpectrumMath.bandEdges(FrequencyAxis.LOG, 24_000f)
+        assertEquals(0f, SpectrumMath.position(20f, 24_000f), 0f)
+        assertEquals(1f, SpectrumMath.position(24_000f, 24_000f), 1e-6f)
+        assertEquals((ln(100.0) / ln(1200.0)).toFloat(), SpectrumMath.position(2_000f, 24_000f), 1e-5f)
+        val log = SpectrumMath.bandEdges(24_000f)
         assertEquals(22, SpectrumMath.bandOf(1000f, log))
         assertEquals(0, SpectrumMath.bandOf(20f, log))
         assertEquals(39, SpectrumMath.bandOf(24_000f, log))
         assertEquals(-1, SpectrumMath.bandOf(10f, log))
-        val linear = SpectrumMath.bandEdges(FrequencyAxis.LINEAR, 24_000f)
-        assertEquals(1, SpectrumMath.bandOf(1000f, linear))
-        assertEquals(39, SpectrumMath.bandOf(23_999f, linear))
     }
 
     @Test
@@ -115,10 +109,20 @@ class SpectrumMathTest {
     }
 
     @Test
+    fun `spectrogram shade keeps quiet noise light`() {
+        assertEquals(0f, SpectrumMath.shade(SpectrumMath.SHADE_FLOOR_DB), 0f)
+        assertEquals(1f, SpectrumMath.shade(SpectrumMath.SHADE_CEIL_DB), 0f)
+        assertEquals(1f, SpectrumMath.shade(140f), 0f)
+        assertEquals(0f, SpectrumMath.shade(-200f), 0f)
+        assertEquals(0f, SpectrumMath.shade(Float.NaN), 0f)
+        assertTrue(SpectrumMath.shade(30f) < 0.1f)
+        assertTrue(SpectrumMath.shade(65f) > 0.6f)
+    }
+
+    @Test
     fun `axis marks`() {
-        assertEquals(listOf(20f, 200f, 2_000f, 20_000f), SpectrumMath.axisMarks(FrequencyAxis.LOG, 24_000f))
-        assertEquals(listOf(20f, 200f, 2_000f), SpectrumMath.axisMarks(FrequencyAxis.LOG, 8_000f))
-        assertEquals(listOf(0f, 6_000f, 12_000f, 18_000f, 24_000f), SpectrumMath.axisMarks(FrequencyAxis.LINEAR, 24_000f))
+        assertEquals(listOf(20f, 200f, 2_000f, 20_000f), SpectrumMath.axisMarks(24_000f))
+        assertEquals(listOf(20f, 200f, 2_000f), SpectrumMath.axisMarks(8_000f))
         assertEquals("20", SpectrumMath.axisNumber(20f))
         assertEquals("200", SpectrumMath.axisNumber(200f))
         assertEquals("2", SpectrumMath.axisNumber(2_000f))
@@ -135,7 +139,5 @@ class SpectrumMathTest {
         assertEquals("12.3" to true, SpectrumMath.formatFrequency(12_345f))
         assertEquals("−12.3", SpectrumMath.formatLevel(-12.34f))
         assertEquals("78.4", SpectrumMath.formatLevel(78.4f))
-        assertEquals("11.7", SpectrumMath.formatResolution(SpectrumMath.binHz(48_000)))
-        assertEquals("10.8", SpectrumMath.formatResolution(SpectrumMath.binHz(44_100)))
     }
 }
