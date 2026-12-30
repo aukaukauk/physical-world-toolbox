@@ -38,7 +38,7 @@ internal class CellLook {
 }
 
 /**
- * 压缩那一段：两侧同一排的两个源一起倒进来，从上到下七道波，从两边往中间走，波到哪一格，哪一格就按这两个源改没改它来翻。
+ * 压缩那一段：两侧同样高的源两排一起倒进来，从上到下四道波，从两边往中间走，波到哪一格，哪一格就按这几个源改没改它来翻。
  *
  * 每格翻不翻都是真的。异或不分先后，所以前一道波还没走完、后一道就进来，最后也正好是哈希。
  * 纯函数，单元测试覆盖。进度都是这一段的 0 到 1。
@@ -67,20 +67,24 @@ internal class FusionWaves(trace: FusionTrace) {
     }
 
     companion object {
-        private const val WAVES = FusionGeometry.ROWS
+        private const val WAVES = 4
+        private const val ROWS = FusionGeometry.ROWS
         private const val SIDE = 16
 
-        /** 两道波隔多久、一道波走多久、一格翻多久；加起来正好走完这一段。 */
-        private const val STAGGER = 0.115f
-        private const val TRAVEL = 0.23f
-        private const val TURN = 0.08f
+        /** 两道波隔多久、一道波走多久、一格翻多久；加起来正好走完这一段。一格翻完，下一道波才到。 */
+        private const val STAGGER = 0.2f
+        private const val TRAVEL = 0.24f
+        private const val TURN = 0.16f
 
-        private fun sourcesOf(wave: Int) = listOf(wave, wave + WAVES).filter { it < NoiseSource.entries.size }
+        private fun rowsOf(wave: Int) = (2 * wave..2 * wave + 1).filter { it < ROWS }
+
+        private fun sourcesOf(wave: Int) = rowsOf(wave).flatMap { listOf(it, it + ROWS) }.filter { it < NoiseSource.entries.size }
 
         /** 每道波多久到每一格，0..1：离它从哪一侧、哪一排进来有多远。 */
         private val DELAYS = Array(WAVES) { w ->
-            val y = (w + 0.5f) * SIDE / WAVES
-            val both = sourcesOf(w).size == 2
+            val y = (rowsOf(w).average().toFloat() + 0.5f) * SIDE / ROWS
+            // 最后一排的右边是系统随机数，还没轮到它
+            val both = sourcesOf(w).any { it >= ROWS }
             FloatArray(ToeplitzHash.OUT_BITS) { k ->
                 val col = k % SIDE
                 val across = if (both) minOf(col, SIDE - 1 - col) else col
@@ -93,7 +97,7 @@ internal class FusionWaves(trace: FusionTrace) {
 
         /** 压缩时第 [lane] 个源是不是正在倒。 */
         fun pouring(lane: Int, progress: Float): Boolean =
-            lane < NoiseSource.entries.size && lane % WAVES == floor(progress / STAGGER).toInt().coerceIn(0, WAVES - 1)
+            lane < NoiseSource.entries.size && lane % ROWS / 2 == floor(progress / STAGGER).toInt().coerceIn(0, WAVES - 1)
     }
 }
 
