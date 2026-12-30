@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -24,6 +23,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -53,6 +53,8 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -81,9 +83,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** 一块面板的全屏：开没开、长到哪了。 */
 @Stable
-class FullPanel internal constructor(open: MutableState<Boolean>) {
-    internal var wanted: Boolean by open
-        private set
+class FullPanel internal constructor(private val isOpen: () -> Boolean, private val setOpen: (Boolean) -> Unit) {
+    internal val wanted: Boolean get() = isOpen()
 
     /** 长到哪了：0 是面板原来的框，1 是整屏。全屏那一层第一次组合时才有。 */
     internal var progress: Animatable<Float, *>? by mutableStateOf(null)
@@ -103,20 +104,24 @@ class FullPanel internal constructor(open: MutableState<Boolean>) {
     /** 面板不见了（出错、权限被收回）时，按它最后的位置收。 */
     internal var lastFrame: Rect? = null
 
-    fun open() {
-        wanted = true
-    }
+    fun open() = setOpen(true)
 
-    fun close() {
-        wanted = false
-    }
+    fun close() = setOpen(false)
 }
 
 /** [initial] 只给预览用：一开始就是全屏。旋转、进程重建后还是原来的样子。 */
 @Composable
 fun rememberFullPanel(vararg keys: Any?, initial: Boolean = false): FullPanel {
     val open = rememberSaveable(*keys) { mutableStateOf(initial) }
-    return remember(open) { FullPanel(open) }
+    return remember(open) { FullPanel({ open.value }, { open.value = it }) }
+}
+
+/** 开没开由页面的状态决定（开始闪了、点了「展示」），这里只跟着：[open] 是现在该不该开着，要开、要关时调 [onChange]。 */
+@Composable
+fun rememberFullPanel(open: Boolean, onChange: (Boolean) -> Unit): FullPanel {
+    val wanted = rememberUpdatedState(open)
+    val change = rememberUpdatedState(onChange)
+    return remember { FullPanel({ wanted.value }, { change.value(it) }) }
 }
 
 /** 数据：整个被全屏盖住时停在最后一份，不跟着更新；一开始收回就接上最新的。给页面上那块面板用。 */
@@ -143,12 +148,13 @@ private class StillState<T>(private val source: State<T>, private val hold: () -
  *
  * @param shape 面板的形状，全屏的框从它的圆角开始变。
  * @param color 面板的底色。
+ * @param enabled 面板上有能放大的东西；没有时点了没反应。
  */
 @Composable
-fun Modifier.opensFull(panel: FullPanel, shape: Shape, color: Color): Modifier =
+fun Modifier.opensFull(panel: FullPanel, shape: Shape, color: Color, enabled: Boolean = true): Modifier =
     this
         .fullPanelSource(panel, shape, color)
-        .pressable(onClickLabel = stringResource(R.string.ui_full_open), onClick = panel::open)
+        .pressable(enabled, onClickLabel = stringResource(R.string.ui_full_open), onClick = panel::open)
 
 /** 同 [opensFull]，但点击由面板里面的东西自己处理（图表按住要能读数）。 */
 internal fun Modifier.fullPanelSource(panel: FullPanel, shape: Shape, color: Color): Modifier =
@@ -254,7 +260,7 @@ internal object PanelGrow {
 private val CornerRamp = 64.dp
 
 /**
- * 全屏那一层，放在 `ToolScaffold` 的 `overlay` 里。没打开时什么也不组合。打开时隐藏系统栏。
+ * 全屏那一层，放在 `ToolScaffold` 的 `overlay` 里。没打开时什么也不组合。打开时隐藏系统栏、收起键盘。
  *
  * @param container 铺满以后的底色，一般和面板一样是分类色。
  * @param available 面板上有读数。变成 false（出错、没有权限）时自己收回去，错误在页面上处理。
@@ -281,7 +287,14 @@ fun FullPanelLayer(
     val motion = ToolboxTheme.motion
     // 和这次组合一起生效：页面上那块停手、这一层接过去，要在同一帧
     SideEffect { panel.target = open }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(panel, open) {
+        if (open) {
+            // 点面板、点按钮都不会抢走输入框的焦点，不收的话键盘会留在全屏上面
+            focus.clearFocus()
+            keyboard?.hide()
+        }
         progress.animateTo(if (open) 1f else 0f, if (open) motion.panelOpen() else motion.panelClose())
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏

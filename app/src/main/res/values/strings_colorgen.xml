@@ -24,8 +24,6 @@
     <string name="colorgen_hex_invalid">HEX 应为 3\u00A0位或 6\u00A0位</string>
 
     <string name="colorgen_fullscreen">全屏显示</string>
-    <string name="colorgen_exit_fullscreen">退出全屏</string>
-    <string name="colorgen_fullscreen_hint">点击任意处退出</string>
     <string name="colorgen_paste">粘贴颜色</string>
     <string name="colorgen_paste_empty">剪贴板为空</string>
     <string name="colorgen_paste_not_color">无法识别颜色</string>

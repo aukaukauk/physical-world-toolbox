@@ -83,8 +83,6 @@
 
     <!-- 全屏 -->
     <string name="barcode_fullscreen">全屏显示</string>
-    <string name="barcode_exit_fullscreen">退出全屏</string>
-    <string name="barcode_fullscreen_hint">点击任意处退出</string>
 
     <!-- 说明卡 -->
     <string name="barcode_info_what">将文字、网址、数字或 Wi-Fi 配置生成二维码或条形\u2060码。</string>
