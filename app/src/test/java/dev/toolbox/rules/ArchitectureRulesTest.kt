@@ -50,11 +50,6 @@ class ArchitectureRulesTest {
 
     @Test
     fun `feature flows avoid fixed sample intervals, unapproved eager sharing and direct SensorManager`() {
-        val sensorManagerAllowlist = setOf(
-            "src/main/java/dev/toolbox/feature/sensorlist/SensorListRoute.kt",
-            "src/main/java/dev/toolbox/feature/sensorlist/SensorListViewModel.kt",
-        )
-
         val sampleRx = Regex("""\.sample\s*\(""")
         val eagerRx = Regex("""SharingStarted\.Eagerly""")
         val sensorRx = Regex("""\bSensorManager\b""")
@@ -69,7 +64,7 @@ class ArchitectureRulesTest {
                 if (eagerRx.containsMatchIn(line)) {
                     violations += "$path:${idx + 1} 禁止使用 SharingStarted.Eagerly，请改用 stateInScreen(...)"
                 }
-                if (path !in sensorManagerAllowlist && sensorRx.containsMatchIn(line)) {
+                if (sensorRx.containsMatchIn(line)) {
                     violations += "$path:${idx + 1} 禁止直接调用 SensorManager，请改用 DataSources / HardwareInventory"
                 }
             }

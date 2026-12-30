@@ -59,7 +59,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     )
     ToolId.BATTERY -> listOf("电量", "充电速度", "功率", "charging", "battery monitor")
     ToolId.USB -> listOf("串口", "摄像头", "USB host", "UVC")
-    ToolId.SENSOR_LIST -> listOf("传感器清单", "硬件列表", "sensor list", "sensors")
     ToolId.BARCODE -> listOf("二维码", "条形码", "一维码", "WiFi 二维码", "barcode", "QR code", "EAN", "Code128")
     ToolId.LIGHT_CODE -> listOf("传文件", "彩点码", "面对面传", "离线传输", "喷泉码", "light code", "fountain code")
     ToolId.LASER_DISTANCE -> listOf("测距仪", "红外测距", "飞行时间", "TOF", "ToF sensor", "laser distance", "rangefinder")

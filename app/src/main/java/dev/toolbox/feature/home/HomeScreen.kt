@@ -1,9 +1,8 @@
 package dev.toolbox.feature.home
 
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalContext
-import android.content.Intent
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
@@ -39,10 +38,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -72,6 +73,9 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.feature.datasource.SensorListCsv
+import dev.toolbox.feature.datasource.SourceExportState
+import dev.toolbox.feature.datasource.rememberSourceExport
 import dev.toolbox.feature.records.DeleteSheet
 import dev.toolbox.feature.records.RecordsActions
 import dev.toolbox.feature.records.RecordsListViewModel
@@ -152,6 +156,9 @@ fun HomeRoute(nav: AppNavigator) {
         )
     }
 
+    val export = rememberSourceExport(vm.exporter, stringResource(R.string.sensorlist_export_chooser))
+    val listName = stringResource(R.string.sensorlist_file_name)
+
     HomeScreen(
         state = state,
         live = { live.value },
@@ -166,6 +173,12 @@ fun HomeRoute(nav: AppNavigator) {
         onSettings = nav::openSettings,
         onEditTile = nav::openHomeTiles,
         onPrepare = vm::prepare,
+        export = export,
+        onExport = {
+            val device = SensorListCsv.Device(Build.MANUFACTURER, Build.MODEL, Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+            vm.exportSensors(context, listName, device, context.applicationContext.resources::getString)
+        },
+        onDismissExport = vm.exporter::dismiss,
         records = { records.value },
         recordsActions = recordsActions,
         overlay = {
@@ -231,6 +244,7 @@ private fun allowedPermissions(): Set<AppPermission> {
  * @param live 实时读数。传函数而不是值：由写数字、画仪表的地方自己读，标题、色块、列表不动。
  * @param onEditTile 长按第几格常用读数：去设置里换这一格。
  * @param onPrepare 首页闲着，要先搭好这个页签：它的数据可以准备了。
+ * @param export 「数据源」页签底下「导出清单」走到哪一步了。
  * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。传函数，同 [live]：只有那一页的列表跟着变。
  * @param overlay 盖在整页（连同导航栏）上面的卡片。
  */
@@ -246,6 +260,9 @@ fun HomeScreen(
     onSettings: () -> Unit = {},
     onEditTile: (slot: Int) -> Unit = {},
     onPrepare: (HomeTab) -> Unit = {},
+    export: SourceExportState = SourceExportState.Idle,
+    onExport: () -> Unit = {},
+    onDismissExport: () -> Unit = {},
     records: () -> RecordsUi = { RecordsUi() },
     recordsActions: RecordsActions = RecordsActions(),
     overlay: @Composable () -> Unit = {},
@@ -323,7 +340,7 @@ fun HomeScreen(
                                     )
                                 }
                                 if (shown == HomeTab.SOURCES) {
-                                    sourcesTab(sources, sourcesLive, glide, onSource)
+                                    sourcesTab(sources, sourcesLive, glide, onSource, export, onExport, onDismissExport)
                                 } else {
                                     recordsTab(shownRecords(), recordsActions)
                                 }
@@ -600,6 +617,28 @@ private fun HomeSourcesPreview() {
                 )
             },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+        )
+    }
+}
+
+// 传感器少的手机：看得到底下的「导出清单」
+@Preview(name = "首页 · 数据源 · 传感器少", widthDp = 390, heightDp = 844)
+@Composable
+private fun HomeSourcesFewPreview() = FewSourcesPreview(SourceExportState.Idle)
+
+@Preview(name = "首页 · 数据源 · 导出失败", widthDp = 390, heightDp = 844)
+@Composable
+private fun HomeSourcesExportFailedPreview() = FewSourcesPreview(SourceExportState.Failed)
+
+@Composable
+private fun FewSourcesPreview(export: SourceExportState) {
+    ToolboxTheme(reducedMotion = true) {
+        val state = previewState(HomeTab.SOURCES)
+        HomeScreen(
+            state = state.copy(sources = state.sources.copy(rows = state.sources.rows.take(6))),
+            live = { HomeLive(sources = mapOf(DataSourceId.LIGHT.key to floatArrayOf(318f))) },
+            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+            export = export,
         )
     }
 }

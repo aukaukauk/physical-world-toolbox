@@ -85,7 +85,7 @@ data class HomeSourceRow(
         /**
          * 全部格子，按顺序：常用的九个（光线后面跟着背面的照度、色温、激光测距），其余的系统传感器（[ORDER]），读不了的，
          * 最后一格是厂商私有的。
-         * 触发类的（[isTrigger]）没有可看的读数，不列，也不算进总数；「全传感器列表」里照样有。
+         * 触发类的（[isTrigger]）没有可看的读数，不列，也不算进总数；搜索和导出的清单里照样有。
          * 同一种传感器有好几个时都列出来。
          */
         fun of(inventory: HardwareInventory): List<HomeSourceRow> {

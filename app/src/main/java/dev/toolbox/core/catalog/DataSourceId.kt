@@ -139,7 +139,7 @@ enum class DataSourceId(
         /**
          * 新稿首页「数据源」页签的行，按新稿顺序。是否出现还要看本机硬件（见 `HardwareInventory.homeSources`）；
          * [pending] 的行显示名称和「待做」，不显示读数。
-         * 线性加速度、重力、旋转向量、接近不在这张表里，从分类页「背后的数据源」和全传感器列表进入。
+         * 线性加速度、重力、旋转向量、接近不在这张表里，从分类页「背后的数据源」、「数据源」页签和搜索进入。
          */
         val homeList: List<DataSourceId> = listOf(
             ACCELEROMETER, GYROSCOPE, MAGNETIC_FIELD, LIGHT, PRESSURE, MICROPHONE,

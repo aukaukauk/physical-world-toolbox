@@ -1,11 +1,11 @@
-package dev.toolbox.feature.sensorlist
+package dev.toolbox.feature.datasource
 
 import dev.toolbox.R
 import dev.toolbox.core.source.RawSensor
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.SensorExtras
 import dev.toolbox.core.source.SensorListing
-import dev.toolbox.feature.datasource.csvField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,8 +24,8 @@ class SensorListCsvTest {
             R.string.sensor_kind_vendor -> "厂商私有"
             R.string.reporting_continuous -> "连续"
             R.string.reporting_on_change -> "变化时"
-            R.string.sensorlist_detail_wakeup_both -> "两个版本都有"
-            R.string.sensorlist_detail_wakeup_no -> "非唤醒型"
+            R.string.sensorlist_wakeup_both -> "两个版本都有"
+            R.string.sensorlist_wakeup_no -> "非唤醒型"
             R.string.sensorlist_csv_yes -> "是"
             R.string.sensorlist_csv_no -> "否"
             else -> "#$id"
@@ -67,9 +67,7 @@ class SensorListCsvTest {
     }
 
     @Test fun headerFirstThenOneRowPerSensorInListOrderWithCrlf() {
-        // 页面上排过序、分过组的也按清单原来的顺序导出
-        val items = entries.mapIndexed { i, e -> SensorListItem(e, null, i) }.reversed()
-        val csv = SensorListCsv.build(items, device, text)
+        val csv = SensorListCsv.build(entries, { null }, device, text)
         // 换行全是 CRLF，没有单独的 LF（名称里的换行在引号里，也是原样的 \n，只出现一次）
         assertEquals(1, Regex("(?<!\r)\n").findAll(csv).count())
         val header = csv.removePrefix("\uFEFF").substringBefore("\r\n")
@@ -83,7 +81,7 @@ class SensorListCsvTest {
     @Test fun knownSensorRowHasEveryDetailField() {
         val accel = entries.first { it.type == 1 }
         val extras = SensorExtras(maxDelayMicros = 200_000, fifoReserved = 300, fifoMax = 10_000, dynamic = false)
-        val row = SensorListCsv.row(SensorListItem(accel, extras, 0), device, text)
+        val row = SensorListCsv.row(accel, extras, device, text)
         assertEquals(SensorListCsv.HEADER.size, row.size)
         val byHeader = SensorListCsv.HEADER.zip(row).toMap()
         assertEquals("BMI Accelerometer", byHeader["名称"])
@@ -111,7 +109,7 @@ class SensorListCsvTest {
 
     @Test fun unknownValuesAreBlankNotZero() {
         val vendor = entries.first { it.type == 65_601 }
-        val row = SensorListCsv.HEADER.zip(SensorListCsv.row(SensorListItem(vendor, null, 0), device, text)).toMap()
+        val row = SensorListCsv.HEADER.zip(SensorListCsv.row(vendor, null, device, text)).toMap()
         assertEquals("", row["类型"]) // 厂商私有：没有中文类型名
         assertEquals("", row["单位"])
         assertEquals("厂商私有", row["来历"])
@@ -131,7 +129,7 @@ class SensorListCsvTest {
         assertEquals("\"two\r\nlines\"", csvField("two\r\nlines"))
         assertEquals("\"x\ny\"", csvField("x\ny"))
 
-        val csv = SensorListCsv.build(entries.mapIndexed { i, e -> SensorListItem(e, null, i) }, device, text)
+        val csv = SensorListCsv.build(entries, { null }, device, text)
         assertTrue(csv.contains("\r\n\"amd, \"\"lite\"\"\nv2\",,"))
     }
 

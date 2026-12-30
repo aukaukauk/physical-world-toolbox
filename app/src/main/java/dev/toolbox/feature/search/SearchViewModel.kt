@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  * 输入快时只算最新的那个词（`mapLatest`），旧的查询被取消。
  *
  * @param preferences 设置里显示哪些工具，不显示的搜不到。进页面时取一次。
- * @param entries 全部条目（`catalogSearchEntries(context::getString)`），在 [compute] 线程上调用一次。
+ * @param entries 全部条目（`catalogSearchEntries(context::getString)`，加上 [withSensors]），在 [compute] 线程上调用一次。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SearchViewModel(

@@ -1,8 +1,10 @@
 package dev.toolbox.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,11 +34,14 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.nav.Routes
 import dev.toolbox.feature.datasource.DetailFormat
+import dev.toolbox.feature.datasource.ExportNotice
+import dev.toolbox.feature.datasource.SourceExportState
 import dev.toolbox.ui.GaugeGlide
 import dev.toolbox.ui.LiveGauge
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberPresence
@@ -45,12 +50,15 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.sharedCard
 
-/** 「数据源」页签的正文：总数面板，下面两列小卡。 */
+/** 「数据源」页签的正文：总数面板，下面两列小卡，最后是「导出清单」。 */
 internal fun LazyListScope.sourcesTab(
     sources: HomeSourcesUi,
     live: () -> HomeLive,
     glide: GaugeGlide<SourceKey>,
     onSource: (SourceKey) -> Unit,
+    export: SourceExportState,
+    onExport: () -> Unit,
+    onDismissExport: () -> Unit,
 ) {
     item(key = "sources-count") {
         CountPanel(sources, live, Modifier.padding(top = ToolboxDimens.HomeSectionGap, bottom = CountGap))
@@ -65,6 +73,31 @@ internal fun LazyListScope.sourcesTab(
             pair.forEach { row -> SourceCell(row, live, glide, onClick = { onSource(row.key) }, Modifier.weight(1f)) }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
+    }
+    // 没有传感器（模拟器、电视盒子）时没有可导出的
+    if (sources.rows.any { it.kind == HomeSourceRow.Kind.SENSOR || it.kind == HomeSourceRow.Kind.VENDOR }) {
+        item(key = "sources-export") { ExportRow(export, onExport, onDismissExport) }
+    }
+}
+
+/** 「导出清单」：全部传感器和参数写成一个表格。失败的提示在按钮上方展开。 */
+@Composable
+private fun ExportRow(export: SourceExportState, onExport: () -> Unit, onDismiss: () -> Unit) {
+    Column(Modifier.padding(top = CountGap - CellGap)) {
+        AnimatedVisibility(
+            visible = export == SourceExportState.Failed,
+            enter = ToolboxTheme.motion.expandEnter(),
+            exit = ToolboxTheme.motion.collapseExit(),
+        ) {
+            Box(Modifier.padding(bottom = CellGap)) { ExportNotice(SourceExportState.Failed, onDismiss) }
+        }
+        val working = export == SourceExportState.Working
+        SecondaryActionButton(
+            text = stringResource(if (working) R.string.datasource_exporting else R.string.sensorlist_export),
+            onClick = onExport,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !working,
+        )
     }
 }
 

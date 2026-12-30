@@ -19,7 +19,7 @@ import dev.toolbox.core.catalog.Tool
  * 本机有哪些硬件。启动时检测一次（[HardwareProbe]），之后不变。
  * 纯数据，可以在预览和单元测试里直接构造。
  *
- * @property sensors 系统传感器列表去重后的清单（「数据源」页签、全传感器列表用），规则见 [SensorListing]。
+ * @property sensors 系统传感器列表去重后的清单（「数据源」页签、搜索、导出清单用），规则见 [SensorListing]。
  *   只是静态信息，拿到清单不会打开任何传感器；读数要按项的 [SensorEntry.key] 去 `DataSources.sensor(key)` 订阅。
  */
 data class HardwareInventory(

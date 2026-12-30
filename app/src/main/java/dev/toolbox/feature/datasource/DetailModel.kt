@@ -156,7 +156,7 @@ sealed interface InfoValue {
 
 data class InfoField(val kind: InfoKind, val value: InfoValue)
 
-/** 传感器来自哪里（硬件 / 融合 / 厂商私有 / 未知），和全传感器列表的标签一致。 */
+/** 传感器来自哪里（硬件 / 融合 / 厂商私有 / 未知），和导出清单的「来历」一致。 */
 fun sensorKindOf(type: Int, typeInfo: SensorTypeInfo?): SensorKind = when {
     SensorTypes.isVendorType(type) -> SensorKind.VENDOR
     typeInfo == null -> SensorKind.UNKNOWN

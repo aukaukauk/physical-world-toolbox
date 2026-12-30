@@ -87,14 +87,21 @@ class SourceCsvExporter(
             notice(SourceExportState.Empty)
             return
         }
+        export(context, name, rows.size) { SourceCsv.build(columns, rows) }
+    }
+
+    /** 同上，内容由 [csv] 现做（在 IO 线程上），一共 [rows] 行。「导出清单」用。 */
+    fun export(context: Context, name: String, rows: Int, csv: () -> String) {
+        if (mutable.value == SourceExportState.Working) return
+        job?.cancel()
         val appContext = context.applicationContext
         mutable.value = SourceExportState.Working
         job = scope.launch {
             val file = try {
                 withContext(io) {
-                    val csv = SourceCsv.build(columns, rows)
+                    val text = csv()
                     val fileName = exportFileName(name, "csv", System.currentTimeMillis())
-                    Exports.newFile(appContext, fileName).also { it.writeText(csv, Charsets.UTF_8) }
+                    Exports.newFile(appContext, fileName).also { it.writeText(text, Charsets.UTF_8) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -102,7 +109,7 @@ class SourceCsvExporter(
                 Log.w(TAG, "export failed", e)
                 null
             }
-            if (file == null) notice(SourceExportState.Failed) else mutable.value = SourceExportState.Ready(file, rows.size)
+            if (file == null) notice(SourceExportState.Failed) else mutable.value = SourceExportState.Ready(file, rows)
         }
     }
 
@@ -140,12 +147,16 @@ class SourceCsvExporter(
 
 /**
  * 页面这一侧的导出：收集 [exporter] 的状态，文件写好了就交给系统分享面板。返回当前状态，交给底部按钮行画提示。
+ *
+ * @param chooserTitle 分享面板的标题。
  */
 @Composable
-internal fun rememberSourceExport(exporter: SourceCsvExporter): SourceExportState {
+internal fun rememberSourceExport(
+    exporter: SourceCsvExporter,
+    chooserTitle: String = stringResource(R.string.datasource_export_chooser),
+): SourceExportState {
     val state by exporter.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val chooserTitle = stringResource(R.string.datasource_export_chooser)
     LaunchedEffect(state) {
         val ready = state as? SourceExportState.Ready ?: return@LaunchedEffect
         if (shareCsv(context, ready.file, chooserTitle)) exporter.onShown() else exporter.onShareFailed()

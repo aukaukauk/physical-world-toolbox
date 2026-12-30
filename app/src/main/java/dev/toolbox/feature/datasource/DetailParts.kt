@@ -195,7 +195,7 @@ internal fun showSourceBar(readable: Boolean, recording: RecorderState): Boolean
 
 /** 导出后的一句话：导出了最近 10 秒的几行（深色）、没有读数（深色）、失败（警示红）。点一下关掉。 */
 @Composable
-private fun ExportNotice(state: SourceExportState, onDismiss: () -> Unit) {
+internal fun ExportNotice(state: SourceExportState, onDismiss: () -> Unit) {
     val text = when (state) {
         is SourceExportState.Done -> stringResource(R.string.datasource_export_done, state.rows)
         SourceExportState.Empty -> stringResource(R.string.datasource_export_empty)

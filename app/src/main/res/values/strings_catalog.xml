@@ -323,8 +323,6 @@
     <string name="tool_battery_blurb">电压电流功率与温度</string>
     <string name="tool_usb">USB</string>
     <string name="tool_usb_blurb">串口与 UVC 摄像头</string>
-    <string name="tool_sensor_list">传感器列表</string>
-    <string name="tool_sensor_list_blurb">全部传感器与参数</string>
     <string name="tool_input_test">手柄与键盘</string>
     <string name="tool_input_test_blurb">摇杆按键与振动</string>
 </resources>
