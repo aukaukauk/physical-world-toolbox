@@ -146,7 +146,7 @@ class HomeSourcesTest {
     fun `the total counts every vendor sensor and splits by category`() {
         val ui = HomeSourcesUi.of(inventory)
         // 清单里的 11 个传感器去掉显著运动，加上麦克风、GNSS、蜂窝、Wi-Fi
-        assertEquals(inventory.sensorCount - 1 + 4, ui.total)
+        assertEquals(inventory.sensors.size - 1 + 4, ui.total)
         assertEquals(2, ui.shares.single { it.category == Category.WIRELESS }.count)
         assertEquals(ui.shares.map { it.category }.toSet().size, ui.shares.size)
         assertTrue(ui.shares.all { it.count > 0 })

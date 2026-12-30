@@ -19,14 +19,12 @@ import java.util.Locale
  * @property fifoReserved 硬件 FIFO 给这个传感器保留的事件数（`getFifoReservedEventCount()`）。
  * @property fifoMax FIFO 里这个传感器最多能存的事件数（`getFifoMaxEventCount()`）；0 表示没有批处理 FIFO。
  * @property dynamic 动态传感器（外接、运行时加入的，`isDynamicSensor()`）。
- * @property additionalInfo 支持附加信息上报（`isAdditionalInfoSupported()`）。
  */
 data class SensorExtras(
     val maxDelayMicros: Int,
     val fifoReserved: Int,
     val fifoMax: Int,
     val dynamic: Boolean,
-    val additionalInfo: Boolean,
 )
 
 /** 列表里的一行：清单项，加上额外的硬件参数。[index] 是在清单里排第几，也用来认是哪一行。 */

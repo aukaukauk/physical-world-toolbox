@@ -22,38 +22,17 @@ class SoundMathTest {
     // ---- 电平 ----
 
     @Test
-    fun rmsOfConstantAndSine() {
-        assertEquals(0.5f, SoundMath.rms(FloatArray(100) { 0.5f }), 1e-6f)
-        assertEquals(0f, SoundMath.rms(FloatArray(0)), 0f)
-        // 整数个周期的正弦，均方根 = A / √2
-        assertEquals(0.7071f, SoundMath.rms(sine(1000.0, 1.0, 48_000)), 1e-3f)
-    }
-
-    @Test
     fun dbfsReferencePoints() {
-        assertEquals(0f, SoundMath.rmsToDbfs(1f), 1e-4f)
-        assertEquals(-6.0206f, SoundMath.rmsToDbfs(0.5f), 1e-3f)
-        assertEquals(-20f, SoundMath.rmsToDbfs(0.1f), 1e-3f)
-        assertEquals(-3.0103f, SoundMath.meanSquareToDbfs(0.5), 1e-3f)
+        assertEquals(0f, SoundMath.meanSquareToDbfs(1.0), 1e-4f)
         // 满幅正弦是 −3 dBFS
-        assertEquals(-3.01f, SoundMath.rmsToDbfs(SoundMath.rms(sine(1000.0, 1.0, 48_000))), 0.01f)
+        assertEquals(-3.0103f, SoundMath.meanSquareToDbfs(0.5), 1e-3f)
+        assertEquals(-20f, SoundMath.meanSquareToDbfs(0.01), 1e-3f)
     }
 
     @Test
     fun silenceIsClampedNotInfinite() {
-        assertEquals(SoundMath.MIN_DBFS, SoundMath.rmsToDbfs(0f), 0f)
         assertEquals(SoundMath.MIN_DBFS, SoundMath.meanSquareToDbfs(0.0), 0f)
-        assertEquals(SoundMath.MIN_DBFS, SoundMath.rmsToDbfs(1e-9f), 0f)
-    }
-
-    @Test
-    fun splOffsetMatchesCddSensitivity() {
-        // CDD：90 dB SPL、1 kHz 时 16 位采样的均方根为 2500
-        val dbfs = SoundMath.rmsToDbfs(2500f / 32768f)
-        assertEquals(-22.35f, dbfs, 0.01f)
-        assertEquals(90f, SoundMath.dbfsToApproxSpl(dbfs), 0.01f)
-        assertEquals(112.35f, SoundMath.UNCALIBRATED_SPL_OFFSET_DB, 0.01f)
-        assertEquals(20f * log10(32768f / 2500f) + 90f, SoundMath.UNCALIBRATED_SPL_OFFSET_DB, 0.01f)
+        assertEquals(SoundMath.MIN_DBFS, SoundMath.meanSquareToDbfs(1e-18), 0f)
     }
 
     @Test
@@ -61,9 +40,6 @@ class SoundMathTest {
         // CDD 5.4.2：语音识别，90 dB SPL → RMS 2500；CDD 5.11：未处理，94 dB SPL → RMS 520
         assertEquals(20f * log10(32768f / 2500f) + 90f, SoundMath.splOffset(MicAudioSource.VOICE_RECOGNITION), 0.01f)
         assertEquals(20f * log10(32768f / 520f) + 94f, SoundMath.splOffset(MicAudioSource.UNPROCESSED), 0.01f)
-        // 同一个 −40 dBFS，两种音源下的近似声压级
-        assertEquals(72.35f, SoundMath.dbfsToApproxSpl(-40f, SoundMath.splOffset(MicAudioSource.VOICE_RECOGNITION)), 0.01f)
-        assertEquals(89.99f, SoundMath.dbfsToApproxSpl(-40f, SoundMath.splOffset(MicAudioSource.UNPROCESSED)), 0.01f)
     }
 
     @Test
@@ -136,7 +112,6 @@ class SoundMathTest {
     @Test
     fun leqIsEnergyAverageNotArithmetic() {
         val stats = LevelStatistics()
-        assertTrue(stats.isEmpty)
         assertTrue(stats.leqMeanSquare.isNaN())
         assertTrue(stats.minMeanSquare.isNaN() && stats.maxMeanSquare.isNaN())
         // −40 dBFS 和 −20 dBFS 各 1 秒

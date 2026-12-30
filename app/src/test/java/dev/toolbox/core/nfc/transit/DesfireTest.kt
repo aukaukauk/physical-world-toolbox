@@ -74,7 +74,7 @@ class DesfireTest {
         val card = replay("905A0000039011F200" to "91A0")
         val reply = WrappedDesfire(card).command(0x5A, "9011F2".hexToByteArray())
         card.assertDone()
-        assertEquals(DESFIRE_NO_SUCH_APPLICATION, reply.status)
+        assertEquals(0xA0, reply.status)
         assertEquals(0, reply.data.size)
     }
 

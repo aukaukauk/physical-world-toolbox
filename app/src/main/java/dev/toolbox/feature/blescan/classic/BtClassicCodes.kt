@@ -1,5 +1,7 @@
 package dev.toolbox.feature.blescan.classic
 
+import dev.toolbox.core.source.bluetooth.bleShortUuid
+import dev.toolbox.feature.blescan.uuidText
 import java.util.Locale
 
 /*
@@ -241,29 +243,15 @@ enum class BtProfile(val code: Int) {
  */
 data class BtService(val profile: BtProfile?, val code: String)
 
-/**
- * UUID 在蓝牙基础 UUID（`0000xxxx-0000-1000-8000-00805F9B34FB`）上时的短编号（16 或 32 位）；不是这种的为 null。
- * 不分大小写。
- */
-fun btShortUuid(uuid: String): Long? {
-    val text = uuid.trim().lowercase(Locale.ROOT)
-    if (text.length != UUID_LENGTH || !text.endsWith(BASE_UUID_TAIL)) return null
-    return text.substring(0, SHORT_UUID_DIGITS).toLongOrNull(radix = 16)
-}
-
 /** 一个 UUID 认成一项服务。 */
-fun btService(uuid: String): BtService {
-    val short = btShortUuid(uuid) ?: return BtService(null, uuid.trim().uppercase(Locale.ROOT))
-    if (short > 0xFFFF) return BtService(null, String.format(Locale.ROOT, "0x%08X", short))
-    val profile = PROFILE_BY_CODE[short.toInt()]
-    return BtService(profile, String.format(Locale.ROOT, "0x%04X", short))
-}
+fun btService(uuid: String): BtService = BtService(bleShortUuid(uuid)?.let { PROFILE_BY_CODE[it.toInt()] }, uuidText(uuid))
 
 /**
  * 一台设备的 UUID 表整理成服务列表：去掉重复和全零的占位，认得出的按编号排在前，认不出的按文字排在后。
  */
 fun btServices(uuids: List<String>): List<BtService> = uuids
     .asSequence()
+    .map(String::trim)
     .filterNot(::isPlaceholderUuid)
     .map(::btService)
     .distinct()
@@ -271,13 +259,6 @@ fun btServices(uuids: List<String>): List<BtService> = uuids
     .toList()
 
 /** 系统有时在表里塞一个全零的 UUID（或者短编号为 0 的）当占位，不是服务。 */
-private fun isPlaceholderUuid(uuid: String): Boolean {
-    val text = uuid.trim()
-    return text.isEmpty() || text.all { it == '0' || it == '-' } || btShortUuid(text) == 0L
-}
+private fun isPlaceholderUuid(uuid: String): Boolean = uuid.all { it == '0' || it == '-' } || bleShortUuid(uuid) == 0L
 
 private val PROFILE_BY_CODE: Map<Int, BtProfile> = BtProfile.entries.associateBy { it.code }
-
-private const val UUID_LENGTH = 36
-private const val SHORT_UUID_DIGITS = 8
-private const val BASE_UUID_TAIL = "-0000-1000-8000-00805f9b34fb"

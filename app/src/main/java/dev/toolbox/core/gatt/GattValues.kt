@@ -43,20 +43,6 @@ fun ieee11073SFloat(bytes: ByteArray, offset: Int): Double? {
     return BigDecimal.valueOf(mantissa.toLong()).scaleByPowerOfTen(raw.toShort().toInt() shr 12).toDouble()
 }
 
-/** 列出完整字节值可采用的表示。数值解释使用与输入长度相符的类型。 */
-fun rawViews(value: ByteArray): List<GattField> = buildList {
-    add(GattField("十六进制", value.toHexString(HexFormat { upperCase = true; bytes.byteSeparator = " " })))
-    val printable = value.text(Charsets.UTF_8)
-    if (!printable.isNullOrEmpty() && printable.none(Char::isISOControl)) add(GattField("UTF-8", printable))
-    if (value.size in listOf(1, 2, 4)) {
-        val bytes = value.reversedArray()
-        val bits = value.size * 8
-        add(GattField("uint$bits", BigInteger(1, bytes).toString()))
-        add(GattField("sint$bits", BigInteger(bytes).toString()))
-        if (bits == 32) add(GattField("float32", value.little().float.toString()))
-    }
-}
-
 private fun ByteBuffer.dateTime(): String {
     val year = u16()
     val month = u8()

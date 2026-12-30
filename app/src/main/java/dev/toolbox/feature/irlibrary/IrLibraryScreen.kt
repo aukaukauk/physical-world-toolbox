@@ -30,11 +30,12 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.feature.irremote.BarSpec
 import dev.toolbox.feature.irremote.IrMode
 import dev.toolbox.feature.irremote.IrRemoteActions
 import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
-import dev.toolbox.feature.irremote.copyPronto
+import dev.toolbox.feature.irremote.SystemIrEmitter
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
@@ -59,7 +60,7 @@ internal fun rememberIrLibraryViewModel(): IrLibraryViewModel {
     return appViewModel { _ ->
         val app = context.applicationContext
         IrLibraryViewModel(
-            emitter = SystemLibraryEmitter(IrTransmitter(app)),
+            emitter = SystemIrEmitter(IrTransmitter(app)),
             store = FileIrLibraryStore(app),
             wallMillis = System::currentTimeMillis,
             untitled = { n -> app.getString(R.string.irlibrary_untitled, n) },
@@ -143,24 +144,17 @@ internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions
     }
 }
 
-/**
- * 底栏的主按钮。
- *
- * @property text 按钮文字的字符串资源。
- */
-internal data class LibraryBarSpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true)
-
 /** 「文件」这一来源底栏的主按钮：列表这一层是「导入文件」，打开的文件里是「编辑」，编辑时是「完成」。 */
-internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec {
+internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): BarSpec {
     val open = state.open
     return when {
-        open == null -> LibraryBarSpec(
+        open == null -> BarSpec(
             if (state.importing) R.string.irlibrary_importing else R.string.irlibrary_import,
             actions.onImport,
             enabled = state.canImport,
         )
-        state.editing -> LibraryBarSpec(R.string.irlibrary_done, actions.onFinishEdit)
-        else -> LibraryBarSpec(R.string.irlibrary_edit, actions.onEdit, enabled = !open.lost)
+        state.editing -> BarSpec(R.string.irlibrary_done, actions.onFinishEdit)
+        else -> BarSpec(R.string.irlibrary_edit, actions.onEdit, enabled = !open.lost)
     }
 }
 

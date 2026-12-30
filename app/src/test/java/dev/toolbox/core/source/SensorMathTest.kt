@@ -44,12 +44,10 @@ class SensorMathTest {
 
     @Test
     fun `every sensor data source maps to a sensor type`() {
-        DataSources.SENSOR_SOURCES.forEach {
-            assertTrue("$it", it.hardware in SENSOR_HARDWARE)
-            // 类型说明表里的编号和硬件检测用的编号一致
-            assertEquals("$it", SENSOR_HARDWARE.getValue(it.hardware), SensorTypes.typeOf(it))
-        }
-        assertEquals(9, DataSources.SENSOR_SOURCES.size)
+        val sources = DataSourceId.entries.filter { it.hardware in SENSOR_HARDWARE }
+        // 类型说明表里的编号和硬件检测用的编号一致
+        sources.forEach { assertEquals("$it", SENSOR_HARDWARE.getValue(it.hardware), SensorTypes.typeOf(it)) }
+        assertEquals(SENSOR_HARDWARE.size, sources.size)
     }
 
     @Test

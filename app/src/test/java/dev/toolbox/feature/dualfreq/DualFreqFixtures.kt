@@ -12,6 +12,9 @@ import dev.toolbox.core.source.gnss.Satellite
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** 只看一个历元配出来的双频对，没有记忆。 */
+internal fun dualPairs(observations: List<GnssObservation>): List<FreqPair> = DualPairer().pairs(observations)
+
 /** 测试用的合成观测量。 */
 internal object Fx {
     const val L1_HZ = 1575.42e6

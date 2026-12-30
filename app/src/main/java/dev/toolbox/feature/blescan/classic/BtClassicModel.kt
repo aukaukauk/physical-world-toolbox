@@ -251,6 +251,3 @@ fun BtSession.toUi(): BtClassicUiState {
         connect = connect,
     )
 }
-
-/** 带符号的整数，负号用 U+2212（「−63」）。 */
-fun btSigned(value: Int): String = if (value < 0) "−${-value}" else value.toString()

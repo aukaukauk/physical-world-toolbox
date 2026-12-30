@@ -1,13 +1,6 @@
 package dev.toolbox.feature.readerprobe
 
-import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.nfc.NfcAdapter
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
@@ -20,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +26,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,10 +38,12 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.core.nfc.hce.PollFrame
+import dev.toolbox.feature.nfc.NfcSwitchEffect
 import dev.toolbox.feature.nfc.RingContent
 import dev.toolbox.feature.nfc.RingStage
 import dev.toolbox.feature.nfc.RowsCard
 import dev.toolbox.feature.nfc.ValueRow
+import dev.toolbox.feature.nfc.openNfcSettings
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSheet
@@ -100,20 +93,7 @@ fun ReaderProbeRoute(nav: AppNavigator) {
     LaunchedEffect(hce, resumed) {
         support = currentSupport(hce)
     }
-    // 快捷设置里开关 NFC 不一定让页面暂停，所以也听系统广播
-    DisposableEffect(hce, context) {
-        if (hce == null) return@DisposableEffect onDispose { }
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                support = currentSupport(hce)
-            }
-        }
-        // 这个广播由 NFC 服务的进程发出，不是系统进程：不导出的接收器收不到。它是受保护的系统广播，别的应用发不了
-        ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
-        )
-        onDispose { context.unregisterReceiver(receiver) }
-    }
+    NfcSwitchEffect { support = currentSupport(hce) }
     LaunchedEffect(support) {
         if (support != ProbeSupport.READY) vm.onUnavailable()
     }
@@ -138,14 +118,7 @@ fun ReaderProbeRoute(nav: AppNavigator) {
         state = state,
         support = support,
         onBack = nav::back,
-        onOpenSettings = {
-            val intent = hce?.settingsIntent() ?: Intent(Settings.ACTION_WIRELESS_SETTINGS)
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                context.startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
-        },
+        onOpenSettings = { openNfcSettings(context, hce?.settingsIntent()) },
         onToggle = vm::toggle,
         onRetry = vm::retry,
     )

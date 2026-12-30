@@ -60,14 +60,14 @@ internal fun Modifier.floatingHalo(color: Color, enabled: Boolean = true, shape:
  *
  * 淡入淡出时这一层先画进一块和容器一样大的离屏缓冲，展开、收起时内容裁到容器的边界：浮动元素边界外面的那圈阴影
  * （[floatingHalo]）在过渡中会被裁掉，过渡完才突然出现。加上这个以后，容器对外报告的尺寸和位置不变，实际的边界向左右各多出
- * [horizontal]、向上多出 [top]，阴影落在边界里面。里面的内容用 [insideHaloRoom] 留出同样的一圈，位置就和不加时一样。
+ * [horizontal]、向上多出 [FloatingHaloRoom]，阴影落在边界里面。里面的内容用 [insideHaloRoom] 留出同样的一圈，位置就和不加时一样。
  *
  * 下边不用留：浮动元素下面要么是别的浮动元素（盖住），要么是容器自己的留白。
  */
-internal fun Modifier.haloRoom(horizontal: Dp = FloatingHaloRoom, top: Dp = FloatingHaloRoom): Modifier =
+internal fun Modifier.haloRoom(horizontal: Dp = FloatingHaloRoom): Modifier =
     layout { measurable, constraints ->
         val h = horizontal.roundToPx()
-        val t = top.roundToPx()
+        val t = FloatingHaloRoom.roundToPx()
         val placeable = measurable.measure(constraints.offset(horizontal = 2 * h, vertical = t))
         layout((placeable.width - 2 * h).coerceAtLeast(0), (placeable.height - t).coerceAtLeast(0)) {
             placeable.place(-h, -t)
@@ -75,5 +75,5 @@ internal fun Modifier.haloRoom(horizontal: Dp = FloatingHaloRoom, top: Dp = Floa
     }
 
 /** 配 [haloRoom]：容器里面的内容留出同样的一圈。 */
-internal fun Modifier.insideHaloRoom(horizontal: Dp = FloatingHaloRoom, top: Dp = FloatingHaloRoom): Modifier =
-    padding(start = horizontal, top = top, end = horizontal)
+internal fun Modifier.insideHaloRoom(horizontal: Dp = FloatingHaloRoom): Modifier =
+    padding(start = horizontal, top = FloatingHaloRoom, end = horizontal)

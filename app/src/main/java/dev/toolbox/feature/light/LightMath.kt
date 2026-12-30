@@ -40,42 +40,6 @@ internal object LightMath {
         lux < ZERO_DISPLAY_LUX -> "0"
         else -> fixed(lux, 1)
     }
-
-    /**
-     * 没有新读数时自己也在走的数（时间加权的平均、还差一点没走完的平滑读数），再过多少纳秒写出来的字会变；
-     * 不会再变时为 null。
-     *
-     * 这些数时时刻刻都在变，写出来的字却隔很久才变一次。照这里给的时间睡，不用每一帧都醒来拼一遍。
-     * 先一倍一倍往后看，看到字变了再对半找到一毫秒以内。最多看到 [LONGEST_WAIT_NANOS]，再远的到时候接着看；
-     * 最少等 [SHORTEST_WAIT_NANOS]，一帧里变几次也只写一次。
-     *
-     * 只用于一直朝 [end] 走、不回头的数，这样字变过一次就不会又变回去。
-     *
-     * @param end 走到头是多少。
-     * @param text 写成什么样。
-     * @param after 再过这么多纳秒时是多少。
-     */
-    fun <T> nanosToNewText(end: Float, text: (Float) -> T, after: (Long) -> Float): Long? {
-        val shown = text(after(0L))
-        if (text(end) == shown) return null
-        var same = 0L
-        var changed = SHORTEST_WAIT_NANOS
-        while (text(after(changed)) == shown) {
-            if (changed >= LONGEST_WAIT_NANOS) return changed
-            same = changed
-            changed *= 2
-        }
-        if (same == 0L) return changed
-        while (changed - same > 1_000_000L) {
-            val middle = (same + changed) / 2
-            if (text(after(middle)) == shown) same = middle else changed = middle
-        }
-        return changed
-    }
-
-    /** 60 Hz 的一帧。 */
-    const val SHORTEST_WAIT_NANOS = 16_000_000L
-    const val LONGEST_WAIT_NANOS = 60_000_000_000L
 }
 
 /**
@@ -122,17 +86,6 @@ class LightStats {
         val total = totalSeconds + pending
         if (total <= 0.0) return value
         return ((weightedSum + value * pending) / total).toFloat()
-    }
-
-    /**
-     * 一直没有新读数的话，从 [nowNanos] 起再过多少纳秒，平均写成 [text] 会和这时不一样；不会再变时为 null。
-     * 读数不变时平均一直朝它靠，不回头。
-     */
-    fun nanosToNewAverage(nowNanos: Long, text: (Float) -> String): Long? {
-        val value = lastValue ?: return null
-        // 中断了：平均停着
-        if (lastNanos == null) return null
-        return LightMath.nanosToNewText(value, text) { average(nowNanos + it) ?: value }
     }
 
     private fun closeSegment(nowNanos: Long) {

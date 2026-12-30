@@ -66,7 +66,6 @@ class RecordsModelTest {
         assertEquals(RecordStatus.COMPLETE, done.status)
         assertEquals("2:13", done.durationText)
         assertEquals("125 KB", done.sizeText)
-        assertEquals("6,650", done.rowsText)
         assertEquals("标题 done", done.title)
 
         assertEquals(RecordStatus.INTERRUPTED, cut.status)

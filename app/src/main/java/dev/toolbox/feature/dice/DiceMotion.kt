@@ -366,7 +366,6 @@ internal object DiceMotion {
     fun spread(count: Int, table: Tabletop): List<Pair<Float, Float>> {
         if (count == 0) return emptyList()
         val perRow = when {
-            count <= 2 -> 2
             count <= 4 -> 2
             count <= 9 -> 3
             else -> 4

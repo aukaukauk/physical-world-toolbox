@@ -129,7 +129,6 @@ private fun rememberRulerDisplay(): RulerDisplay {
         val metrics = resources.displayMetrics
         val mode = view.display?.mode
         RulerDisplay(
-            xdpi = metrics.xdpi,
             ydpi = metrics.ydpi,
             densityDpi = metrics.densityDpi,
             widthPx = mode?.physicalWidth ?: metrics.widthPixels,
@@ -207,7 +206,7 @@ private fun MeasureActions(ready: Boolean, onStartCalibration: () -> Unit) {
 /** 校准时的按钮。校准过的可以恢复系统值；放弃这一次用顶栏的返回，没校准过时也有「取消」。 */
 @Composable
 private fun CalibrationActions(scale: RulerScale?, actions: RulerActions) {
-    val calibrated = scale?.source == ScaleSource.CALIBRATED
+    val calibrated = scale?.calibrated == true
     ToolActionRow(
         primary = {
             PrimaryActionButton(stringResource(R.string.ruler_save_calibration), actions.onSave, Modifier.fillMaxWidth())
@@ -495,7 +494,7 @@ private val CardTextInset = 72.dp
 
 // ── 预览 ──
 
-private val previewScale = RulerScale(pxPerMm = 420f / RulerMath.MM_PER_INCH, source = ScaleSource.SYSTEM)
+private val previewScale = RulerScale(pxPerMm = 420f / RulerMath.MM_PER_INCH, calibrated = false)
 
 @Composable
 private fun RulerPreviewFrame(state: RulerUiState) {
@@ -523,7 +522,7 @@ private fun RulerCalibratingPreview() = RulerPreviewFrame(RulerUiState(scale = p
 @Preview(name = "校准 · 校准过 · 小屏放不下", widthDp = 360, heightDp = 600)
 @Composable
 private fun RulerCalibratingSmallPreview() = RulerPreviewFrame(
-    RulerUiState(scale = RulerScale(16.2f, ScaleSource.CALIBRATED), draftPxPerMm = 16.2f),
+    RulerUiState(scale = RulerScale(16.2f, calibrated = true), draftPxPerMm = 16.2f),
 )
 
 @Preview(name = "还没读到屏幕信息", widthDp = 390, heightDp = 844)

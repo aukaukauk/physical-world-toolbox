@@ -171,7 +171,7 @@ private fun roleText(role: PageRole): String = stringResource(
 // ── 预览 ──
 
 /** 预览用的 NTAG213：UID、出厂的 CC、一条网址，读计数开着，没设密码。 */
-internal fun previewNtag213Inspection(protectedFrom: Int? = null): ChipInspection {
+internal fun previewNtag213Inspection(): ChipInspection {
     val pages = MutableList<ByteArray?>(Type2Chip.NTAG213.pages) { ByteArray(4) }
     pages[0] = byteArrayOf(0x04, 0xA2.toByte(), 0x3F, 0x11)
     pages[1] = byteArrayOf(0x1A, 0x6C, 0x80.toByte(), 0x00)
@@ -183,15 +183,13 @@ internal fun previewNtag213Inspection(protectedFrom: Int? = null): ChipInspectio
     pages[7] = "le.c".toByteArray()
     pages[8] = byteArrayOf(0x6F, 0x6D, 0xFE.toByte(), 0x00)
     pages[0x28] = byteArrayOf(0x00, 0x00, 0x00, 0xBD.toByte())
-    pages[0x29] = byteArrayOf(0x04, 0x00, 0x00, (protectedFrom ?: 0xFF).toByte())
-    pages[0x2A] = byteArrayOf(if (protectedFrom != null) 0x80.toByte() else 0x10, 0x05, 0x00, 0x00)
-    val firstUnreadable = protectedFrom
-    if (firstUnreadable != null) for (i in firstUnreadable until pages.size) pages[i] = null
-    val dump = PageDump(pages, firstUnreadable)
+    pages[0x29] = byteArrayOf(0x04, 0x00, 0x00, 0xFF.toByte())
+    pages[0x2A] = byteArrayOf(0x10, 0x05, 0x00, 0x00)
+    val dump = PageDump(pages, firstUnreadable = null)
     return ChipInspection(
         chip = Type2Chip.NTAG213,
-        signature = if (protectedFrom == null) SignatureCheck.Genuine(OriginalityKey.NTAG21X) else SignatureCheck.Mismatch,
-        counters = if (protectedFrom == null) listOf(37) else listOf(null),
+        signature = SignatureCheck.Genuine(OriginalityKey.NTAG21X),
+        counters = listOf(37),
         counterDisabled = false,
         protection = protectionOf(Type2Chip.NTAG213, dump),
         dump = dump,

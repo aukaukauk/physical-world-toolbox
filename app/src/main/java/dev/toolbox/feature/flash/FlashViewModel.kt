@@ -106,9 +106,10 @@ data class FlashUiState(
  */
 class FlashViewModel(
     context: Context,
-    private val confirmStore: StrobeConfirmStore = PreferencesStrobeConfirmStore(context),
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
+
+    private val confirmStore = StrobeConfirmStore(context)
 
     private val torch = TorchController(context.applicationContext).also { it.start() }
 

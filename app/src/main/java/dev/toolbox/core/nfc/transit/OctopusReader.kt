@@ -58,6 +58,5 @@ internal val OCTOPUS_BALANCE_RANGE = -OCTOPUS_BALANCE_OFFSET..100_000L
 /** 余额块 → 余额（0.1 港元）。前 4 字节按无符号读：最高位是 1 时是很大的正数，不会变成负的余额。超出合理范围为 null。 */
 internal fun octopusBalance(block: ByteArray): Long? {
     require(block.size == FELICA_BLOCK_SIZE)
-    val stored = (0 until 4).fold(0L) { value, i -> (value shl 8) or (block[i].toLong() and 0xFF) }
-    return (stored - OCTOPUS_BALANCE_OFFSET).takeIf { it in OCTOPUS_BALANCE_RANGE }
+    return (block.uint32At(0) - OCTOPUS_BALANCE_OFFSET).takeIf { it in OCTOPUS_BALANCE_RANGE }
 }

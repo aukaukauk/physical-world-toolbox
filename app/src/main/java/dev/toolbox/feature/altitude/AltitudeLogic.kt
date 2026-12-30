@@ -29,7 +29,7 @@ data class TrendNote(val window: TrendWindow, val changeHpa: Double?) {
     companion object {
         fun of(trend: TrendSnapshot): TrendNote {
             val window = TrendWindow.forSpan(trend.spanMillis)
-            val change = PressureTrend.change(trend, window.millis)?.first
+            val change = PressureTrend.change(trend, window.millis)
             // 加 0.0 是把 −0.0 变成 0.0：两个都念「0.0」，别算作变了
             return TrendNote(window, change?.let { fixed(it, 1).toDouble() + 0.0 })
         }
@@ -53,8 +53,8 @@ object AltitudeLogic {
         return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
-    /** 输入框只收：开头一个负号、数字、一个小数点，最多 [maxLength] 个字符。 */
-    fun sanitizeAltitudeInput(text: String, maxLength: Int = MAX_INPUT_LENGTH): String = buildString {
+    /** 输入框只收：开头一个负号、数字、一个小数点，最多 [MAX_INPUT_LENGTH] 个字符。 */
+    fun sanitizeAltitudeInput(text: String): String = buildString {
         var dot = false
         text.forEachIndexed { i, c ->
             when {
@@ -66,7 +66,7 @@ object AltitudeLogic {
                 (c == '-' || c == '−') && i == 0 -> append('-')
             }
         }
-    }.take(maxLength)
+    }.take(MAX_INPUT_LENGTH)
 
     const val MAX_INPUT_LENGTH = 7
 

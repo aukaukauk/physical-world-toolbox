@@ -20,13 +20,7 @@ data class UsbInterfaceInfo(
 )
 
 /** 一个配置（`UsbConfiguration`）。[maxPowerMilliAmps] 是系统换算好的毫安数。 */
-data class UsbConfigInfo(
-    val id: Int,
-    val maxPowerMilliAmps: Int,
-    val selfPowered: Boolean,
-    val remoteWakeup: Boolean,
-    val interfaceCount: Int,
-)
+data class UsbConfigInfo(val maxPowerMilliAmps: Int, val selfPowered: Boolean, val remoteWakeup: Boolean)
 
 /**
  * 一台接入的 USB 设备的快照（`UsbDevice`），授权之前就能拿到的信息。
@@ -43,8 +37,6 @@ data class UsbDeviceSnapshot(
     val vendorId: Int,
     val productId: Int,
     val deviceClass: Int,
-    val deviceSubclass: Int,
-    val deviceProtocol: Int,
     val manufacturer: String? = null,
     val product: String? = null,
     val version: String? = null,
@@ -61,7 +53,7 @@ data class UsbDeviceSnapshot(
 }
 
 /**
- * 授权以后才读得到的：序列号、原始描述符（里面有 USB 版本、端点 0 包长、类专用描述符）。
+ * 授权以后才读得到的：序列号、原始描述符（里面有 USB 版本、端点 0 包长）。
  * 读不到的项为 null。
  */
 data class UsbDetails(
@@ -188,6 +180,4 @@ object SerialChips {
             else -> null
         }
     }
-
-    fun identify(s: UsbDeviceSnapshot): SerialChip? = identify(s.vendorId, s.productId, s.interfaces)
 }

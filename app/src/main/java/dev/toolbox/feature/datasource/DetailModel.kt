@@ -9,6 +9,7 @@ import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.Tool
+import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.ReportingMode
@@ -288,8 +289,6 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
  * 传感器数据源页的状态。纯数据，预览可以直接构造。
  *
  * @property gauge 主区画哪个小仪表。
- * @property present 本机有没有这个传感器。
- * @property info 系统报告的硬件信息；本机没有时为 null。
  * @property blocker 读不到读数的原因；能读时为 null。
  * @property reading 最近一条读数；还没有时为 null。离开页面再回来时保留上一次的，直到新读数到来。
  * @property panel 主读数区（大数字、三轴数值、小仪表）用的平滑后的分量（见 [smoothingFor]）；
@@ -299,7 +298,6 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
 data class SensorDetailUiState(
     val title: DetailTitle,
     val layout: SensorLayout,
-    val present: Boolean = true,
     val typeNumber: Int = 0,
     val gauge: SourceGauge = SourceGauge.of(typeNumber),
     val blocker: Blocker? = null,
@@ -308,8 +306,6 @@ data class SensorDetailUiState(
     val fields: List<InfoField> = emptyList(),
     val tools: List<ToolChip> = emptyList(),
 ) {
-    val readable: Boolean get() = blocker == null
-
     /** 主读数区显示的分量：平滑后的，不平滑时是原始读数。 */
     val panelValues: List<Float>? get() = panel ?: reading?.values
 }
@@ -326,6 +322,33 @@ data class SensorStatic(
     val tools: List<ToolChip>,
     val showIdentity: Boolean,
 )
+
+/** 按键、类型和系统报告的硬件信息（本机没有时为 null）拼出 [SensorStatic]。[supported]：本机的硬件够不够用某个工具。 */
+internal fun sensorStatic(
+    key: SourceKey,
+    type: Int,
+    typeInfo: SensorTypeInfo?,
+    info: SensorHardwareInfo?,
+    catalog: ToolCatalog,
+    supported: (Tool) -> Boolean,
+): SensorStatic {
+    val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
+    return SensorStatic(
+        title = titleOf(key, typeInfo, info?.stringType.orEmpty()),
+        layout = layout,
+        info = info,
+        type = type,
+        kind = sensorKindOf(type, typeInfo),
+        basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
+        permission = typeInfo?.permission,
+        tools = if (layout.showTools) {
+            toolChips(key.builtinId?.let(catalog::usingSource) ?: typeInfo?.tools?.map { catalog[it] }.orEmpty(), supported)
+        } else {
+            emptyList()
+        },
+        showIdentity = key !is SourceKey.Builtin,
+    )
+}
 
 /**
  * 记着上一次拼好的硬件信息：它只跟采样率、精度、数组长度走，读数每秒变几十次时不用每次都重拼。
@@ -363,13 +386,11 @@ fun SensorStatic.reduce(
     panel: List<Float>? = null,
     memo: InfoFieldsMemo = InfoFieldsMemo(),
 ): SensorDetailUiState {
-    val present = info != null
-    val blocker = blockerOf(present, status, info?.reportingMode, permission)
+    val blocker = blockerOf(info != null, status, info?.reportingMode, permission)
     val live = reading?.takeIf { blocker == null }?.toLive()
     return SensorDetailUiState(
         title = title,
         layout = layout,
-        present = present,
         typeNumber = type,
         gauge = SourceGauge.of(type, info?.stringType.orEmpty()),
         blocker = blocker,

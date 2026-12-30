@@ -47,30 +47,24 @@ val Category.icon: ImageVector
         Category.DEVICE -> CategoryIcons.Device
     }
 
-/**
- * 数据源的线条图标（数据源列表行）。目录里以后新加的数据源先落到通用的芯片图标，
- * 需要专门的图标时在 [SourceIcons] 里画一个再加到这里。
- *
- * 按枚举名匹配而不是写枚举常量：`core/catalog` 的数据源列表这一轮还在扩充（电池、厂商私有……），
- * 这样那边加、改条目时这里不会编译失败，名字对上就自动用上专门的图标。
- */
+/** 数据源的线条图标；没有专门画的用通用的芯片图标。 */
 val DataSourceId.icon: ImageVector
-    get() = when (name) {
-        "ACCELEROMETER" -> SourceIcons.Accelerometer
-        "LINEAR_ACCELERATION" -> SourceIcons.LinearAcceleration
-        "GRAVITY" -> SourceIcons.Gravity
-        "GYROSCOPE" -> SourceIcons.Gyroscope
-        "ROTATION_VECTOR" -> SourceIcons.RotationVector
-        "MAGNETIC_FIELD" -> SourceIcons.MagneticField
-        "LIGHT" -> SourceIcons.Light
-        "PRESSURE" -> SourceIcons.Pressure
-        "PROXIMITY" -> SourceIcons.Proximity
-        "MICROPHONE" -> SourceIcons.Microphone
-        "GNSS" -> SourceIcons.Gnss
-        "CELLULAR" -> SourceIcons.Cellular
-        "WIFI" -> SourceIcons.Wifi
-        "BLUETOOTH" -> SourceIcons.Bluetooth
-        "STEP_COUNTER" -> SourceIcons.StepCounter
-        "BATTERY" -> SourceIcons.Battery
+    get() = when (this) {
+        DataSourceId.ACCELEROMETER -> SourceIcons.Accelerometer
+        DataSourceId.LINEAR_ACCELERATION -> SourceIcons.LinearAcceleration
+        DataSourceId.GRAVITY -> SourceIcons.Gravity
+        DataSourceId.GYROSCOPE -> SourceIcons.Gyroscope
+        DataSourceId.ROTATION_VECTOR -> SourceIcons.RotationVector
+        DataSourceId.MAGNETIC_FIELD -> SourceIcons.MagneticField
+        DataSourceId.LIGHT -> SourceIcons.Light
+        DataSourceId.PRESSURE -> SourceIcons.Pressure
+        DataSourceId.PROXIMITY -> SourceIcons.Proximity
+        DataSourceId.MICROPHONE -> SourceIcons.Microphone
+        DataSourceId.GNSS -> SourceIcons.Gnss
+        DataSourceId.CELLULAR -> SourceIcons.Cellular
+        DataSourceId.WIFI -> SourceIcons.Wifi
+        DataSourceId.BLUETOOTH -> SourceIcons.Bluetooth
+        DataSourceId.STEP_COUNTER -> SourceIcons.StepCounter
+        DataSourceId.BATTERY -> SourceIcons.Battery
         else -> SourceIcons.Sensor
     }

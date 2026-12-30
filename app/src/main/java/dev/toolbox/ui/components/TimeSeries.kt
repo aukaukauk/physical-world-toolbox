@@ -13,7 +13,7 @@ import kotlin.math.abs
  * 满了以后新的覆盖最旧的，不分配新内存。
  *
  * 用法：页面里 `val buffer = remember { TimeSeriesBuffer(capacity = 600, lineCount = 4) }`，
- * 在 `LaunchedEffect` 里收集读数并 `buffer.add(…)`；把 buffer 交给 [TimeSeriesChart] / [Sparkline]。
+ * 在 `LaunchedEffect` 里收集读数并 `buffer.add(…)`；把 buffer 交给 [TimeSeriesChart]。
  * 图表在 **绘制阶段** 读 [version]，所以每来一条数据只重绘图表，不重组页面。
  *
  * - 只在主线程写（`LaunchedEffect` 里收集 Flow 就是主线程）。
@@ -49,43 +49,13 @@ class TimeSeriesBuffer(
     /** 每次写入都会变。**在绘制阶段读**（Canvas / drawBehind 的 lambda 里），只触发重绘。 */
     val version: Int get() = versionState
 
-    /** 写入一个单值采样。 */
-    fun add(timeMillis: Long, value: Float) {
-        val i = slot()
-        times[i] = timeMillis
-        values[0][i] = value
-        for (l in 1 until lineCount) values[l][i] = Float.NaN
-        commit()
-    }
-
-    /** 写入一个三值采样（三轴传感器）。多出来的线填 NaN，少的值丢掉。 */
-    fun add(timeMillis: Long, v0: Float, v1: Float, v2: Float) {
-        val i = slot()
-        times[i] = timeMillis
-        values[0][i] = v0
-        if (lineCount > 1) values[1][i] = v1
-        if (lineCount > 2) values[2][i] = v2
-        for (l in 3 until lineCount) values[l][i] = Float.NaN
-        commit()
-    }
-
-    /** 写入一个三轴加合成值的采样（四条线：X、Y、Z、合成值）。 */
-    fun add(timeMillis: Long, v0: Float, v1: Float, v2: Float, v3: Float) {
-        val i = slot()
-        times[i] = timeMillis
-        values[0][i] = v0
-        if (lineCount > 1) values[1][i] = v1
-        if (lineCount > 2) values[2][i] = v2
-        if (lineCount > 3) values[3][i] = v3
-        commit()
-    }
-
-    /** 写入任意条数的采样，[sample] 的长度不够时其余线填 NaN。 */
-    fun add(timeMillis: Long, sample: FloatArray) {
+    /** 写入一个采样，每条线一个值；[sample] 的长度不够时其余线填 NaN，多出来的丢掉。 */
+    fun add(timeMillis: Long, vararg sample: Float) {
         val i = slot()
         times[i] = timeMillis
         for (l in 0 until lineCount) values[l][i] = if (l < sample.size) sample[l] else Float.NaN
-        commit()
+        if (isEmpty) isEmpty = false
+        versionState++
     }
 
     /**
@@ -125,14 +95,6 @@ class TimeSeriesBuffer(
         versionState++
     }
 
-    /** 清空（例如切换了数据源）。 */
-    fun clear() {
-        start = 0
-        size = 0
-        isEmpty = true
-        versionState++
-    }
-
     /** 第 [index] 个采样的时间，0 是最旧的。 */
     fun timeAt(index: Int): Long = times[physical(index)]
 
@@ -154,11 +116,6 @@ class TimeSeriesBuffer(
             start.also { start = (start + 1) % capacity }
         }
 
-    private fun commit() {
-        if (isEmpty) isEmpty = false
-        versionState++
-    }
-
     companion object {
         /**
          * 最多几条线。常见的是三轴加合成值（4 条）；按分量挑线时（`setFrom(snapshot, axes)`）
@@ -176,7 +133,7 @@ class TimeSeriesBuffer(
             val buffer = TimeSeriesBuffer(capacity = n.coerceAtLeast(1), lineCount = lines.size)
             for (i in 0 until n) {
                 val t = if (n == 1) spanMillis else spanMillis * i / (n - 1)
-                buffer.add(t, FloatArray(lines.size) { l -> lines[l].getOrElse(i) { Float.NaN } })
+                buffer.add(t, *FloatArray(lines.size) { l -> lines[l].getOrElse(i) { Float.NaN } })
             }
             return buffer
         }
@@ -306,14 +263,4 @@ internal fun settleAutoRange(
     val slack = (needLo - nextLo) + (nextHi - needHi)
     if (slack <= (nextHi - nextLo) * AutoRangeSettle.LANDED_FRACTION) return exact()
     return AxisWindow(nextLo, nextHi, needLo, needHi, timeMillis, shrinking = true)
-}
-
-/**
- * 迷你曲线的纵坐标：把值映射到 [top, bottom]（像素，向下为正），最大值在 top。
- * 全部相等时画在正中间，和原型的 `hi === lo ? 12` 一致。非有限值返回 NaN。
- */
-internal fun sparkY(value: Float, lo: Float, hi: Float, top: Float, bottom: Float): Float {
-    if (!value.isFinite()) return Float.NaN
-    if (!(hi > lo)) return (top + bottom) / 2f
-    return bottom - (value - lo) / (hi - lo) * (bottom - top)
 }

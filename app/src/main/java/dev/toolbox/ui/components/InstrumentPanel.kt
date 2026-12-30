@@ -74,24 +74,20 @@ private fun PaddingValues.keepsOffCorners(): Boolean =
 /**
  * 正方形的仪表区（水平仪、指南针、天空图），圆角 44，宽度撑满，内容居中叠放。
  * 仪表图形自己用 Canvas 画；位置和角度在绘制阶段读取，避免整屏重组。
- * 底色变化用状态反馈动效过渡。
- *
- * @param clipContent 内容会画到圆角外面去的才设成 true。圆形的表盘碰不到四个角，不用裁（裁切每一帧都要重做蒙版，见 [InstrumentPanel]）。
+ * 底色变化用状态反馈动效过渡。圆形的表盘碰不到四个角，不裁内容（裁切每一帧都要重做蒙版，见 [InstrumentPanel]）。
  */
 @Composable
 fun InstrumentStage(
     containerColor: Color,
     modifier: Modifier = Modifier,
-    clipContent: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "stage-bg")
-    val shape = ToolboxTheme.shapes.stage
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .then(if (clipContent) Modifier.clip(shape).background(bg) else Modifier.background(bg, shape)),
+            .background(bg, ToolboxTheme.shapes.stage),
         contentAlignment = Alignment.Center,
         content = content,
     )

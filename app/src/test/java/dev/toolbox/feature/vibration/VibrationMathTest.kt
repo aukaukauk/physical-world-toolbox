@@ -48,7 +48,7 @@ class VibrationMathTest {
     @Test
     fun `remove mean`() {
         val x = floatArrayOf(9f, 10f, 11f)
-        assertEquals(10f, VibrationMath.removeMean(x), 0f)
+        VibrationMath.removeMean(x)
         assertArrayEquals(floatArrayOf(-1f, 0f, 1f), x, 0f)
     }
 

@@ -66,7 +66,7 @@ internal fun SignalPanel(signal: PanelSignal, modifier: Modifier = Modifier) {
     val caption = listOfNotNull(
         signal.protocol,
         view?.let { formatCarrier(it.pattern.carrierHz) },
-        view?.let { stringResource(R.string.irremote_frame_millis, formatFrameMillis(it.frameMicros)) },
+        view?.let { stringResource(R.string.irremote_frame_millis, formatMillis(it.frameMicros)) },
     ).joinToString(separator)
     val values = view?.valuesText
     val key = signal.key to (view == null)

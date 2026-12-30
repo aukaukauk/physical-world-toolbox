@@ -1,11 +1,8 @@
 package dev.toolbox.feature.wifisignal
 
-import android.os.Build
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiApSecurity
 import dev.toolbox.core.source.wifi.WifiBand
-import dev.toolbox.core.source.wifi.WifiChannelWidth
-import dev.toolbox.core.source.wifi.WifiGeneration
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiMath
 import dev.toolbox.core.source.wifi.WifiReading
@@ -16,16 +13,6 @@ import dev.toolbox.core.source.wifi.WifiScanState
 /*
  * Wi-Fi 信号页的界面状态和纯计算（信道图、接入点列表、扫描状态文字要用的数）。单元测试覆盖。
  */
-
-/** 主读数下面的「信号强 / 中等 / 弱」，阈值照设计稿：高于 −60 强，高于 −80 中等。 */
-enum class WifiQuality { STRONG, MEDIUM, WEAK }
-
-fun wifiQuality(rssiDbm: Int?): WifiQuality? = when {
-    rssiDbm == null -> null
-    rssiDbm > -60 -> WifiQuality.STRONG
-    rssiDbm > -80 -> WifiQuality.MEDIUM
-    else -> WifiQuality.WEAK
-}
 
 /**
  * 信道图里的一块：一个接入点占用的一段频率。
@@ -44,7 +31,6 @@ data class ChannelTick(val channel: Int, val position: Float)
  * 接入点列表的一行。
  *
  * @property ssid 网络名称；隐藏网络为 null（界面写「隐藏网络」）。
- * @property ageSeconds 这条结果比最新的一条旧多少秒；差得不多（[STALE_SECONDS] 以内）为 null，不显示。
  */
 data class ApRow(
     val bssid: String,
@@ -52,16 +38,9 @@ data class ApRow(
     val rssiDbm: Int,
     val band: WifiBand?,
     val channel: Int?,
-    val width: WifiChannelWidth?,
-    val generation: WifiGeneration?,
     val security: WifiApSecurity,
-    val rtt: Boolean,
     val current: Boolean,
-    val ageSeconds: Long? = null,
 )
-
-/** 选频段的一项：频段和这个频段里有几个接入点。 */
-data class BandOption(val band: WifiBand, val count: Int)
 
 /**
  * Wi-Fi 信号页的状态。纯数据，预览可以直接构造。
@@ -77,8 +56,7 @@ data class BandOption(val band: WifiBand, val count: Int)
  * @property chart 这个频段里每个接入点占的频率。
  * @property ticks 信道图下面的刻度。
  * @property continuous 正在连续扫描（「扫描周围」按下了）。
- * @property width 当前连接的带宽：连接信息里没有时用扫描结果里同一个 BSSID 的。
- * @property advice 信道图选的频段的信道建议；没有扫描结果、6 GHz、60 GHz 为 null。
+ * @property bestChannel 信道图选的频段里最空的信道（[channelAdvice]）；没有扫描结果、6 GHz、60 GHz 为 null。
  * @property detail 点开的那个热点的详情；在列表里为 null。
  */
 data class WifiSignalUiState(
@@ -86,18 +64,16 @@ data class WifiSignalUiState(
     val reading: WifiReading? = null,
     val scanState: WifiScanState? = null,
     val accessPoints: List<ApRow> = emptyList(),
-    val bands: List<BandOption> = DEFAULT_BANDS.map { BandOption(it, 0) },
+    val bands: List<WifiBand> = DEFAULT_BANDS,
     val band: WifiBand = WifiBand.GHZ_2_4,
     val chart: List<ChannelBlock> = emptyList(),
     val ticks: List<ChannelTick> = chartTicks(WifiBand.GHZ_2_4),
     val continuous: Boolean = false,
-    val width: WifiChannelWidth? = null,
-    val advice: ChannelAdvice? = null,
+    val bestChannel: String? = null,
     val detail: ApDetail? = null,
 ) {
     val connected: Boolean get() = reading?.link == WifiLink.CONNECTED
     val rssiDbm: Int? get() = reading?.rssiDbm?.takeIf { connected }
-    val quality: WifiQuality? get() = wifiQuality(rssiDbm)
     val connectedBand: WifiBand? get() = reading?.frequencyMhz?.takeIf { connected }?.let(WifiMath::bandOf)
 
     /**
@@ -124,9 +100,6 @@ data class WifiSignalUiState(
 
 /** 信道图默认列出的频段。 */
 val DEFAULT_BANDS = listOf(WifiBand.GHZ_2_4, WifiBand.GHZ_5, WifiBand.GHZ_6)
-
-/** 结果比最新的一条旧这么多秒以上，行里标出「x 秒前」。 */
-const val STALE_SECONDS = 30L
 
 /** 信道图和列表强度条的高度：−95 dBm 是 0，−55 dBm 就是满格，平常的信号也撑得开图。 */
 fun blockHeight(rssiDbm: Int): Float = ((rssiDbm + 95) / 40f).coerceIn(MIN_BLOCK_HEIGHT, 1f)
@@ -180,30 +153,20 @@ fun defaultBand(choice: WifiBand?, connectedBand: WifiBand?, aps: List<WifiAcces
         .filterKeys { it != null }
         .maxByOrNull { it.value }?.key ?: WifiBand.GHZ_2_4
 
-/** 可选的频段和每个频段的接入点数。60 GHz 有接入点时才列出。 */
-fun bandOptions(aps: List<WifiAccessPoint>): List<BandOption> {
-    val counts = aps.groupingBy { it.band }.eachCount()
-    val bands = DEFAULT_BANDS + listOfNotNull(WifiBand.GHZ_60.takeIf { (counts[it] ?: 0) > 0 })
-    return bands.map { BandOption(it, counts[it] ?: 0) }
-}
+/** 可选的频段。60 GHz 有接入点时才列出。 */
+fun bandOptions(aps: List<WifiAccessPoint>): List<WifiBand> =
+    if (aps.any { it.band == WifiBand.GHZ_60 }) DEFAULT_BANDS + WifiBand.GHZ_60 else DEFAULT_BANDS
 
-/** 接入点 → 一行。[newestNanos] 是列表里最新一条结果的时间，用来算这条旧了多少。 */
-fun apRow(ap: WifiAccessPoint, connectedBssid: String?, newestNanos: Long?): ApRow {
-    val age = newestNanos?.let { (it - ap.lastSeenNanos) / 1_000_000_000L }?.takeIf { it >= STALE_SECONDS }
-    return ApRow(
-        bssid = ap.bssid,
-        ssid = ap.ssid,
-        rssiDbm = ap.rssiDbm,
-        band = ap.band,
-        channel = ap.channel,
-        width = ap.width,
-        generation = ap.generation,
-        security = ap.security,
-        rtt = ap.rtt,
-        current = connectedBssid != null && ap.bssid.equals(connectedBssid, ignoreCase = true),
-        ageSeconds = age,
-    )
-}
+/** 接入点 → 一行。 */
+fun apRow(ap: WifiAccessPoint, connectedBssid: String?): ApRow = ApRow(
+    bssid = ap.bssid,
+    ssid = ap.ssid,
+    rssiDbm = ap.rssiDbm,
+    band = ap.band,
+    channel = ap.channel,
+    security = ap.security,
+    current = connectedBssid != null && ap.bssid.equals(connectedBssid, ignoreCase = true),
+)
 
 /**
  * 页面状态。
@@ -213,7 +176,6 @@ fun apRow(ap: WifiAccessPoint, connectedBssid: String?, newestNanos: Long?): ApR
  * @param selectedBssid 点开详情的热点；在列表里为 null。
  * @param lastDetail 上一份状态里的详情：选中的热点这次没扫到时接着显示它。
  * @param oui 厂商表。
- * @param sdkInt 系统版本（`Build.VERSION.SDK_INT`）；默认值只给预览和测试用。
  */
 fun buildWifiState(
     present: Boolean,
@@ -224,7 +186,6 @@ fun buildWifiState(
     selectedBssid: String? = null,
     lastDetail: ApDetail? = null,
     oui: OuiIndex? = null,
-    sdkInt: Int = Build.VERSION_CODES.R,
 ): WifiSignalUiState {
     if (!present) return WifiSignalUiState(present = false)
     val connected = reading?.link == WifiLink.CONNECTED
@@ -233,27 +194,21 @@ fun buildWifiState(
     val aps = if (ready) scan.accessPoints else emptyList()
     val connectedBand = reading?.frequencyMhz?.takeIf { connected }?.let(WifiMath::bandOf)
     val band = defaultBand(bandChoice, connectedBand, aps)
-    val newest = scan?.newestResultNanos?.takeIf { ready }
-    val currentAp = connectedBssid?.let { b -> aps.firstOrNull { it.bssid.equals(b, ignoreCase = true) } }
     return WifiSignalUiState(
         present = true,
         reading = reading?.copy(timestampNanos = 0L),
         scanState = scan?.state,
-        accessPoints = WifiScanMath.ordered(aps, connectedBssid).map { apRow(it, connectedBssid, newest) },
+        accessPoints = WifiScanMath.ordered(aps, connectedBssid).map { apRow(it, connectedBssid) },
         bands = bandOptions(aps),
         band = band,
         chart = channelBlocks(band, aps, connectedBssid, reading),
         ticks = chartTicks(band),
         continuous = continuous,
-        width = reading?.channelWidth?.takeIf { connected } ?: currentAp?.width,
-        advice = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid),
+        bestChannel = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid).firstOrNull()?.label,
         detail = detailFor(
-            selectedBssid, aps, connectedBssid, oui, sdkInt, lastDetail,
+            selectedBssid, aps, connectedBssid, oui, lastDetail,
             liveRssiDbm = reading?.rssiDbm?.takeIf { connected },
             nowNanos = scan?.timestampNanos,
         ),
     )
 }
-
-/** 整数 dBm，负号用「−」。 */
-fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

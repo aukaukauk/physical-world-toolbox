@@ -11,11 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -28,9 +26,6 @@ enum class ChipTone {
 
     /** 红底白字：警示（「附近有磁干扰，方向不可信」「声音过大，读数偏低」）。 */
     Alert,
-
-    /** 浅灰底深字、字号小一号：分类页分栏标题旁的说明（「需要麦克风权限」）。 */
-    Track,
 }
 
 /**
@@ -47,21 +42,15 @@ fun StatusChip(
     when (tone) {
         ChipTone.Ink -> StatusChip(text, colors.inkFill, colors.onInk, modifier)
         ChipTone.Alert -> StatusChip(text, colors.alert, colors.onAlert, modifier)
-        ChipTone.Track -> PillText(
-            text = text,
-            style = ToolboxTheme.typography.tag.headingLineBreak(),
-            color = colors.ink,
-            background = colors.track,
-            horizontalPadding = 10.dp,
-            verticalPadding = 4.dp,
-            modifier = modifier,
-        )
     }
 }
 
 /**
  * 自定颜色的状态标签。用于跟着状态反色的场合，例如水平仪调平后标签变成「分类色底 + 深字」。
  * 颜色变化用状态反馈动效过渡。调用方负责文字和底色的对比度。
+ *
+ * 文字折行时 Text 占满给它的整个宽度，而平均分行后每行只有一半左右，底色右边会空出一大块；所以折行时先按同样的
+ * 文字和样式排一次，把药丸收到最宽那一行（[PillTextLayout.width]）。一行放得下时约束原样往下传，和不收时一个像素都不差。
  */
 @Composable
 fun StatusChip(
@@ -71,35 +60,9 @@ fun StatusChip(
     modifier: Modifier = Modifier,
 ) {
     val motion = ToolboxTheme.motion
-    val bg by animateColorAsState(containerColor, motion.stateChange(), label = "chip-bg")
-    val fg by animateColorAsState(contentColor, motion.stateChange(), label = "chip-fg")
-    PillText(
-        text = text,
-        style = ToolboxTheme.typography.chip.headingLineBreak(),
-        color = fg,
-        background = bg,
-        horizontalPadding = 12.dp,
-        verticalPadding = 6.dp,
-        modifier = modifier,
-    )
-}
-
-/**
- * 药丸本体：文字外面一层圆角底色。
- *
- * 文字折行时 Text 占满给它的整个宽度，而平均分行后每行只有一半左右，底色右边会空出一大块；所以折行时先按同样的
- * 文字和样式排一次，把药丸收到最宽那一行（[PillTextLayout.width]）。一行放得下时约束原样往下传，和不收时一个像素都不差。
- */
-@Composable
-private fun PillText(
-    text: String,
-    style: TextStyle,
-    color: Color,
-    background: Color,
-    horizontalPadding: Dp,
-    verticalPadding: Dp,
-    modifier: Modifier,
-) {
+    val background by animateColorAsState(containerColor, motion.stateChange(), label = "chip-bg")
+    val color by animateColorAsState(contentColor, motion.stateChange(), label = "chip-fg")
+    val style = ToolboxTheme.typography.chip.headingLineBreak()
     val measurer = rememberTextMeasurer()
     Text(
         text = text,
@@ -108,7 +71,7 @@ private fun PillText(
         modifier = modifier
             // 放在 clip / background / padding 外面：收的是整个药丸，底色跟着变窄
             .layout { measurable, constraints ->
-                val paddingPx = horizontalPadding.roundToPx() * 2
+                val paddingPx = 12.dp.roundToPx() * 2
                 val maxTextPx = constraints.maxWidth - paddingPx
                 // 固有宽度就是排成一行的宽度，放得下时不用另外排
                 val wraps = constraints.hasBoundedWidth && maxTextPx > 0 &&
@@ -132,7 +95,7 @@ private fun PillText(
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
             .background(background, ToolboxTheme.shapes.pill)
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
 
@@ -171,7 +134,6 @@ private fun StatusChipPreview() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusChip("未校准 · 相对值")
             StatusChip("声音过大，读数偏低", tone = ChipTone.Alert)
-            StatusChip("需要麦克风权限", tone = ChipTone.Track)
             StatusChip("已水平", ToolboxTheme.categories.motion.container, ToolboxTheme.colors.ink)
         }
     }

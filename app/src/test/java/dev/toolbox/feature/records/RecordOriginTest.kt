@@ -54,7 +54,6 @@ class RecordOriginTest {
     @Test fun builtinSourceRecordShowsTheSourceNameIconAndCategory() {
         val item = RecordsModel.item(meta(null, DataSourceId.PRESSURE.key.encode()), now, zone)
         assertEquals(RecordOrigin.Source(SourceKey.Builtin(DataSourceId.PRESSURE)), item.origin)
-        assertNull(item.tool)
         assertEquals(Category.POSITION, item.category)
         assertEquals(SourceName.Res(DataSourceId.PRESSURE.title), RecordOrigins.sourceName(SourceKey.Builtin(DataSourceId.PRESSURE)))
         assertEquals(DataSourceId.PRESSURE, RecordOrigins.iconSource(SourceKey.Builtin(DataSourceId.PRESSURE)))

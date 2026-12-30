@@ -58,7 +58,6 @@ enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
  * @property plmn 「460-00」；没有报告为 null。
  * @property stable [key] 每次都指同一个小区。按序号生成的键不是（下一秒同一个序号可能是另一个小区），
  *   这种行不做出现的动画，免得把两个小区当成同一个。
- * @property bandwidthKhz 小区带宽（只有 LTE 报告）。
  */
 data class CellRow(
     val key: String,
@@ -75,7 +74,6 @@ data class CellRow(
     val areaCode: Int? = null,
     val plmn: String? = null,
     val stable: Boolean = true,
-    val bandwidthKhz: Int? = null,
 )
 
 /**
@@ -112,7 +110,6 @@ fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
     cellId = cell.cellId,
     areaCode = cell.areaCode,
     plmn = if (cell.mcc != null && cell.mnc != null) "${cell.mcc}-${cell.mnc}" else null,
-    bandwidthKhz = cell.bandwidthKhz,
 )
 
 /**
@@ -156,10 +153,7 @@ data class SimSection(
     val dataSim: Boolean,
     val received: Boolean,
     val rows: List<CellRow>,
-) {
-    val servingCount: Int get() = rows.count { it.role != CellRole.NEIGHBOR }
-    val neighborCount: Int get() = rows.count { it.role == CellRole.NEIGHBOR }
-}
+)
 
 fun simSection(sim: SimCells): SimSection = SimSection(
     slotIndex = sim.slotIndex,
@@ -174,8 +168,7 @@ fun simSection(sim: SimCells): SimSection = SimSection(
  * 没有同制式的取第一个服务小区。
  */
 fun servingRow(sims: List<SimSection>, rat: CellRat?): CellRow? {
-    val sim = sims.firstOrNull { it.dataSim } ?: sims.firstOrNull() ?: return null
-    val serving = sim.rows.filter { it.role == CellRole.SERVING }
+    val serving = dataSim(sims)?.rows.orEmpty().filter { it.role == CellRole.SERVING }
     return serving.firstOrNull { it.rat == rat } ?: serving.firstOrNull()
 }
 
@@ -183,47 +176,23 @@ fun servingRow(sims: List<SimSection>, rat: CellRat?): CellRow? {
 data class SeriesPoint(val timeMillis: Long, val value: Float)
 
 /**
- * 最近 [windowNanos] 的主读数，每秒记一个点（调制解调器几秒才报一次，按秒补上最后一个值，曲线照样往左走）。
+ * 最近 [HISTORY_WINDOW_NANOS] 的主读数，每秒记一个点（调制解调器几秒才报一次，按秒补上最后一个值，曲线照样往左走）。
  * 没有读数（无服务、飞行模式）时记一个断点，前后两段不连成一条线。不是线程安全的。
  */
-class SignalSeries(private val windowNanos: Long = HISTORY_WINDOW_NANOS) {
-    private val times = ArrayDeque<Long>()
-    private val values = ArrayDeque<Float>()
+class SignalSeries {
+    private val points = ArrayDeque<Pair<Long, Float>>()
 
     fun add(timeNanos: Long, value: Float?) {
-        if (times.isNotEmpty() && timeNanos < times.last()) clear()
-        val v = value ?: Float.NaN
+        if (points.isNotEmpty() && timeNanos < points.last().first) points.clear()
         // 连续的断点只留一个
-        if (v.isNaN() && (values.isEmpty() || values.last().isNaN())) {
-            prune(timeNanos)
-            return
-        }
-        times.addLast(timeNanos)
-        values.addLast(v)
-        prune(timeNanos)
-    }
-
-    /** 窗口里的点（时间是毫秒）；一个有效值都没有时为空。 */
-    fun points(): List<SeriesPoint> {
-        if (values.none { !it.isNaN() }) return emptyList()
-        return times.indices.map { SeriesPoint(times[it] / 1_000_000L, values[it]) }
-    }
-
-    fun clear() {
-        times.clear()
-        values.clear()
-    }
-
-    private fun prune(nowNanos: Long) {
-        while (times.isNotEmpty() && nowNanos - times.first() > windowNanos) {
-            times.removeFirst()
-            values.removeFirst()
-        }
-        while (values.isNotEmpty() && values.first().isNaN()) {
-            times.removeFirst()
-            values.removeFirst()
+        if (value != null || points.lastOrNull()?.second?.isNaN() == false) points.addLast(timeNanos to (value ?: Float.NaN))
+        while (points.isNotEmpty() && (timeNanos - points.first().first > HISTORY_WINDOW_NANOS || points.first().second.isNaN())) {
+            points.removeFirst()
         }
     }
+
+    /** 窗口里的点（时间是毫秒）；开头不会是断点，一个有效值都没有时为空。 */
+    fun points(): List<SeriesPoint> = points.map { (time, value) -> SeriesPoint(time / 1_000_000L, value) }
 }
 
 /** 曲线窗口：60 秒（设计稿）。 */
@@ -251,8 +220,7 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
  * 蜂窝信号页的状态。纯数据，预览可以直接构造。
  *
  * @property reading 数据卡的信号（不需要权限）。
- * @property cellsReceived 收到过各卡的小区信息（要精确位置权限）。
- * @property sims 每张卡一节，按卡槽顺序。
+ * @property sims 每张卡一节，按卡槽顺序；没有精确位置权限、还没收到时是空的。
  * @property serving 主读数对应的服务小区（频段、PCI 用它）。
  * @property locationOn 系统定位开关；关着时系统不给小区信息。
  * @property slot 页面上选的卡槽；没选过为 null，看数据卡。
@@ -260,7 +228,6 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
 data class CellSignalUiState(
     val present: Boolean = true,
     val reading: CellularReading? = null,
-    val cellsReceived: Boolean = false,
     val sims: List<SimSection> = emptyList(),
     val serving: CellRow? = null,
     val locationOn: Boolean = true,
@@ -269,7 +236,6 @@ data class CellSignalUiState(
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
     val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
-    val bars: Int get() = signalBars(primary)
     val span: Span get() = chartSpan(history)
 
     /** 页面现在画的那张卡。 */
@@ -361,7 +327,6 @@ fun buildCellState(
     return CellSignalUiState(
         present = present,
         reading = reading,
-        cellsReceived = cells != null,
         sims = sims,
         serving = serving,
         locationOn = cells?.locationOn ?: true,
@@ -369,9 +334,6 @@ fun buildCellState(
         slot = slot,
     )
 }
-
-/** 整数 dBm / dB，负号用「−」。 */
-fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()
 
 /** 刚开始收的时候每张卡都还没回过结果（[SimCells.cells] 为 null）：先用 [last] 里同一张卡的。定位关着时系统不给小区，不补。 */
 fun SimCellsSnapshot.keepingCells(last: SimCellsSnapshot?): SimCellsSnapshot {

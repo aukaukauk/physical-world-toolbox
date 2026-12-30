@@ -30,7 +30,7 @@ class ReceiveSessionTest {
         val drop = Random(20)
         var seq = 0L
         var now = 0L
-        var progress = session.current
+        var progress = ReceiveProgress()
         while (progress.phase == ReceivePhase.WAITING || progress.phase == ReceivePhase.RECEIVING) {
             if (drop.nextDouble() >= 0.2) progress = session.offer(wire(enc.frame(seq)), now)
             seq++
@@ -46,7 +46,6 @@ class ReceiveSessionTest {
         assertArrayEquals(data, file.data)
         assertEquals(100, done.percent)
         assertNull(done.bytesPerSecond)
-        assertFalse(done.stalled)
     }
 
     @Test
@@ -96,7 +95,6 @@ class ReceiveSessionTest {
         val p = session.offer(wire(mine.frame(2)), 40 * ms)
         assertEquals(2, p.foreign)
         assertEquals(3, p.rank)
-        assertFalse(p.switched)
     }
 
     @Test
@@ -108,10 +106,8 @@ class ReceiveSessionTest {
         session.offer(wire(mine.frame(1)), 10 * ms)
         session.offer(wire(other.frame(0)), 20 * ms)
         val second = session.offer(wire(other.frame(1)), 30 * ms)
-        assertFalse(second.switched)
         assertEquals(mine.k, second.k)
         val switched = session.offer(wire(other.frame(2)), 40 * ms)
-        assertTrue(switched.switched)
         assertEquals(other.k, switched.k)
         // 攒下的三帧都算进了新的一次
         assertEquals(3, switched.rank)
@@ -127,17 +123,15 @@ class ReceiveSessionTest {
         session.offer(wire(mine.frame(0)), 0)
         session.offer(wire(mine.frame(1)), 10 * ms)
         // 镜头扫过旁边那块屏幕：同一个码被连读三次
-        var p = session.current
+        var p = ReceiveProgress()
         for (i in 0 until 3) p = session.offer(wire(other.frame(5)), (20 + 10 * i) * ms)
-        assertFalse(p.switched)
         assertEquals(mine.k, p.k)
         assertEquals(2, p.rank)
         assertEquals(3, p.foreign)
         // 再读到两个不同的帧，凑够三帧才改跟
-        session.offer(wire(other.frame(6)), 50 * ms)
-        assertFalse(session.current.switched)
+        p = session.offer(wire(other.frame(6)), 50 * ms)
+        assertEquals(mine.k, p.k)
         p = session.offer(wire(other.frame(7)), 60 * ms)
-        assertTrue(p.switched)
         assertEquals(other.k, p.k)
         assertEquals(3, p.rank)
     }
@@ -152,7 +146,6 @@ class ReceiveSessionTest {
         session.offer(wire(other.frame(1)), 20 * ms)
         session.offer(wire(mine.frame(1)), 30 * ms)
         val p = session.offer(wire(other.frame(2)), 40 * ms)
-        assertFalse(p.switched)
         assertEquals(mine.k, p.k)
         assertEquals(3, p.foreign)
     }
@@ -162,7 +155,7 @@ class ReceiveSessionTest {
         val enc = encoder(TransferContent.File("a", ByteArray(100 * BLOCK - 200)))
         assertEquals(100, enc.k)
         val session = ReceiveSession()
-        var p = session.current
+        var p = ReceiveProgress()
         for (i in 0 until 30) p = session.offer(wire(enc.frame(i.toLong())), i * 100 * ms)
         assertEquals(30, p.rank)
         assertEquals(30, p.percent)
@@ -182,36 +175,6 @@ class ReceiveSessionTest {
         assertNull(p.remainingSeconds)
         assertNull(p.percent)
         assertFalse(p.anyFrame)
-    }
-
-    @Test
-    fun `five seconds without a code is a stall`() {
-        val session = ReceiveSession()
-        var t = 0L
-        while (t < 4_900 * ms) {
-            assertFalse(session.tick(t).stalled)
-            t += 100 * ms
-        }
-        assertTrue(session.tick(5_000 * ms).stalled)
-        // 认出一帧就不算了
-        val enc = encoder(TransferContent.File("a", ByteArray(5_000)))
-        assertFalse(session.offer(wire(enc.frame(0)), 5_050 * ms).stalled)
-        // 之后又是五秒什么都没认出
-        t = 5_100 * ms
-        while (t < 10_000 * ms) {
-            assertFalse(session.tick(t).stalled)
-            t += 100 * ms
-        }
-        assertTrue(session.tick(10_050 * ms).stalled)
-    }
-
-    @Test
-    fun `a gap in calls restarts the stall clock`() {
-        val session = ReceiveSession()
-        session.tick(0)
-        // 相机关了十秒又开：不马上提示
-        assertFalse(session.tick(10_000 * ms).stalled)
-        assertFalse(session.tick(14_000 * ms).stalled)
     }
 
     @Test

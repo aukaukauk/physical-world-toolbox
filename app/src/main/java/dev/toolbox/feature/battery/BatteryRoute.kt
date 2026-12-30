@@ -44,10 +44,6 @@ fun BatteryRoute(nav: AppNavigator) {
 
 /** 整段换成快照里的功率曲线；只重画图表。 */
 internal fun TimeSeriesBuffer.setFrom(snapshot: PowerTrailSnapshot) {
-    if (snapshot.size == 0) {
-        clear()
-        return
-    }
     replaceAll(
         count = snapshot.size,
         time = { snapshot.timesMillis[it] },

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.wifisignal
 
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.source.wifi.WifiBand
@@ -50,7 +49,6 @@ class WifiSignalViewModel internal constructor(
     private val loadOui: () -> OuiIndex?,
     private val io: CoroutineDispatcher,
     compute: CoroutineDispatcher,
-    sdkInt: Int,
 ) : ViewModel() {
 
     constructor(wifi: WifiSource?, loadOui: () -> OuiIndex? = { null }) : this(
@@ -60,7 +58,6 @@ class WifiSignalViewModel internal constructor(
         loadOui = loadOui,
         io = Dispatchers.IO,
         compute = Dispatchers.Default,
-        sdkInt = Build.VERSION.SDK_INT,
     )
 
     private val active = MutableStateFlow(false)
@@ -119,7 +116,7 @@ class WifiSignalViewModel internal constructor(
         }.distinctUntilChanged().map { i ->
             buildWifiState(
                 true, i.reading, i.scan, i.continuous, i.band,
-                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui, sdkInt = sdkInt,
+                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui,
             ).keeping(last).also {
                 last = it
                 // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情

@@ -201,5 +201,3 @@ internal interface FelicaCardReader {
      */
     fun read(felica: FelicaTransport, idm: ByteArray, outOfTime: () -> Boolean = { false }): TransitResult
 }
-
-private fun ByteArray.u8(offset: Int): Int = this[offset].toInt() and 0xFF

@@ -86,24 +86,6 @@ class SkyMathTest {
     }
 
     @Test
-    fun horizonKeepsPrototypeRatioWhenNorthFits() {
-        // 411 dp 宽的手机、1.0 倍字体：图边长 371，「北」行高约 20，比例给的半径更小
-        assertEquals(371f * 150f / 350f, SkyMath.horizonPx(371f, 150f / 350f, 20f, 4f, 2f), 1e-3f)
-    }
-
-    @Test
-    fun horizonShrinksForTallNorthLabel() {
-        assertEquals(350f / 2 - 46f, SkyMath.horizonPx(350f, 150f / 350f, 40f, 4f, 2f), 1e-3f)
-    }
-
-    @Test
-    fun horizonIsContinuousWhereBothLimitsMeet() {
-        // 175 − 4 − 19 − 2 = 150 = 350 × 150 / 350
-        assertEquals(150f, SkyMath.horizonPx(350f, 150f / 350f, 19f, 4f, 2f), 1e-3f)
-        assertEquals(149f, SkyMath.horizonPx(350f, 150f / 350f, 20f, 4f, 2f), 1e-3f)
-    }
-
-    @Test
     fun domeStaysCenteredWhenNorthFits() {
         assertEquals(SkyMath.Dome(200f, 170f), SkyMath.dome(400f, 20f, 14f))
     }
@@ -206,8 +188,8 @@ class SkyMathTest {
 
     @Test
     fun sortedDescending() {
-        val sorted = SkyMath.sortedByCn0(listOf(sat(svid = 1, cn0 = 20f), sat(svid = 2, cn0 = 44f), sat(svid = 3, cn0 = 31f)))
-        assertEquals(listOf(2, 3, 1), sorted.map { it.svid })
+        val groups = SkyMath.byConstellation(listOf(sat(svid = 1, cn0 = 20f), sat(svid = 2, cn0 = 44f), sat(svid = 3, cn0 = 31f)))
+        assertEquals(listOf(2, 3, 1), groups.getValue(Constellation.GPS).map { it.svid })
     }
 
     @Test
@@ -255,7 +237,6 @@ class SkyMathTest {
     fun stateBeforeAnything() {
         val s = buildSkyState(null, null)
         assertFalse(s.received)
-        assertTrue(s.searching)
         assertNull(s.accuracyMeters)
         assertNull(s.place)
     }
@@ -268,7 +249,6 @@ class SkyMathTest {
         )
         val s = buildSkyState(snapshot, fix(19_000_000_000L))
         assertTrue(s.received)
-        assertFalse(s.searching)
         assertEquals(3, s.visibleCount)
         assertEquals(2, s.usedCount)
         assertEquals(listOf(41f, 22f), s.shown(Constellation.GPS).map { it.cn0DbHz })
@@ -294,29 +274,20 @@ class SkyMathTest {
     }
 
     @Test
-    fun emptySnapshotIsReceivedButSearching() {
+    fun emptySnapshotIsReceived() {
         val s = buildSkyState(GnssSnapshot(emptyList(), 1L), null)
         assertTrue(s.received)
-        assertTrue(s.searching)
         assertEquals(0, s.visibleCount)
     }
 
     @Test
-    fun noGnssHardwareIsNotSearching() {
+    fun noGnssHardwareShowsNothing() {
         val s = buildSkyState(null, null, gnssPresent = false)
         assertFalse(s.gnssPresent)
-        assertFalse(s.searching)
         assertFalse(s.received)
         assertNull(s.accuracyMeters)
         // 即便有数据进来（不应该发生），也不显示卫星
         val withData = buildSkyState(GnssSnapshot(listOf(sat()), 1L), fix(1L), gnssPresent = false)
         assertEquals(0, withData.visibleCount)
-        assertFalse(withData.searching)
-    }
-
-    @Test
-    fun accuracyFormatting() {
-        assertEquals("3.2", formatAccuracy(3.21f))
-        assertEquals("12", formatAccuracy(12.4f))
     }
 }

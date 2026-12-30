@@ -75,17 +75,8 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
     val left: StickTracker? = layout.left?.let { StickTracker() }
     val right: StickTracker? = layout.right?.let { StickTracker() }
 
-    private val triggerMin = floatArrayOf(Float.NaN, Float.NaN)
-    private val triggerMax = floatArrayOf(Float.NaN, Float.NaN)
-    private val triggerAxes: Array<AxisInfo?> = arrayOf(layout.leftTrigger?.let(::axisInfo), layout.rightTrigger?.let(::axisInfo))
-
-    // 松开后回到哪里：按过一半算按下，回到底部那一段（[REST_FRACTION]）才算松开；松开后的最低值和它出现的时间；
-    // 上一次已经停稳的结果（按着、正在回落时照旧显示它）
-    private val triggerHeld = booleanArrayOf(false, false)
-    private val triggerPressed = booleanArrayOf(false, false)
-    private val releaseMin = floatArrayOf(Float.NaN, Float.NaN)
-    private val releaseMillis = longArrayOf(0L, 0L)
-    private val settledRelease = floatArrayOf(Float.NaN, Float.NaN)
+    private val leftTrigger = layout.leftTrigger?.let { Trigger(axisInfo(it)) }
+    private val rightTrigger = layout.rightTrigger?.let { Trigger(axisInfo(it)) }
 
     private val rate = SampleRateMeter(capacity = RATE_CAPACITY)
     private var lastSampleMillis = NO_SAMPLE
@@ -100,8 +91,8 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         sample.copyInto(values, endIndex = n)
         layout.left?.let { left?.follow(value(it.x), value(it.y)) }
         layout.right?.let { right?.follow(value(it.x), value(it.y)) }
-        layout.leftTrigger?.let { track(0, value(it), timeMillis) }
-        layout.rightTrigger?.let { track(1, value(it), timeMillis) }
+        leftTrigger?.let { it.track(value(it.axis.axis), timeMillis) }
+        rightTrigger?.let { it.track(value(it.axis.axis), timeMillis) }
         rate.onSample(timeMillis * NANOS_PER_MILLI)
         lastSampleMillis = timeMillis
         samples++
@@ -132,20 +123,11 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
 
     /** [nowMillis] 和采样时间同一个基准：松开以后停稳了没有，按它算。 */
     fun trigger(left: Boolean, nowMillis: Long): TriggerView? {
-        val axis = (if (left) layout.leftTrigger else layout.rightTrigger) ?: return null
-        val info = axisInfo(axis)
-        val i = if (left) 0 else 1
+        val t = (if (left) leftTrigger else rightTrigger) ?: return null
         // 还没收到过采样时数组里是初值 0，不是读数（推测出来的 −1..1 扳机会画成半满）
-        val current = if (samples == 0L) Float.NaN else value(axis)
-        val released = if (releaseSettled(i, nowMillis)) releaseMin[i] else settledRelease[i]
-        return TriggerView(
-            current,
-            info,
-            triggerMin[i].takeIf { !it.isNaN() },
-            triggerMax[i].takeIf { !it.isNaN() },
-            released.takeIf { !it.isNaN() },
-            triggerPressed[i],
-        )
+        val current = if (samples == 0L) Float.NaN else value(t.axis.axis)
+        val released = if (t.releaseSettled(nowMillis)) t.releaseMin else t.settledRelease
+        return TriggerView(current, t.axis, t.seenMin, t.seenMax, released, t.pressed)
     }
 
     /** 清掉两个摇杆的轨迹和圆度统计。 */
@@ -166,41 +148,56 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         if (!hasData || x != this.x || y != this.y) add(x, y)
     }
 
-    private fun track(i: Int, v: Float, timeMillis: Long) {
-        if (!v.isFinite()) return
-        triggerMin[i] = if (triggerMin[i].isNaN()) v else min(triggerMin[i], v)
-        triggerMax[i] = if (triggerMax[i].isNaN()) v else max(triggerMax[i], v)
-        val axis = triggerAxes[i] ?: return
-        val span = axis.max - axis.min
-        if (span <= 0f) return
-        val f = (v - axis.min) / span
-        when {
-            // 按着：退到一半以下、手指还搭着不算松开，要回到底部那一段
-            triggerHeld[i] -> if (f <= REST_FRACTION) {
-                triggerHeld[i] = false
-                triggerPressed[i] = true
-                releaseMin[i] = v
-                releaseMillis[i] = timeMillis
-            }
-            // 还没按过一半
-            releaseMin[i].isNaN() -> if (f > PRESSED_FRACTION) triggerHeld[i] = true
-            // 松开以后又推出了底部那一段：手又按上去了。上一次松开要是已经停稳就留着它，没停稳的不算，
-            // 这一次回到底部停稳以后再换
-            f > REST_FRACTION -> {
-                if (releaseSettled(i, timeMillis)) settledRelease[i] = releaseMin[i]
-                triggerHeld[i] = true
-                releaseMin[i] = Float.NaN
-            }
-            v < releaseMin[i] -> {
-                releaseMin[i] = v
-                releaseMillis[i] = timeMillis
+    /** 一个扳机见过的范围和松开后回到哪里：按过一半算按下，回到底部那一段（[REST_FRACTION]）才算松开。 */
+    private class Trigger(val axis: AxisInfo) {
+        var seenMin: Float? = null
+        var seenMax: Float? = null
+        var pressed = false
+        private var held = false
+
+        /** 松开后的最低值和它出现的时间；没松开过、又按上了时为 null。 */
+        var releaseMin: Float? = null
+        private var releaseMillis = 0L
+
+        /** 上一次已经停稳的结果，按着、正在回落时照旧显示它。 */
+        var settledRelease: Float? = null
+
+        fun track(v: Float, timeMillis: Long) {
+            if (!v.isFinite()) return
+            seenMin = min(seenMin ?: v, v)
+            seenMax = max(seenMax ?: v, v)
+            val span = axis.max - axis.min
+            if (span <= 0f) return
+            val f = (v - axis.min) / span
+            val lowest = releaseMin
+            when {
+                // 按着：退到一半以下、手指还搭着不算松开，要回到底部那一段
+                held -> if (f <= REST_FRACTION) {
+                    held = false
+                    pressed = true
+                    releaseMin = v
+                    releaseMillis = timeMillis
+                }
+                // 还没按过一半
+                lowest == null -> if (f > PRESSED_FRACTION) held = true
+                // 松开以后又推出了底部那一段：手又按上去了。上一次松开要是已经停稳就留着它，没停稳的不算，
+                // 这一次回到底部停稳以后再换
+                f > REST_FRACTION -> {
+                    if (releaseSettled(timeMillis)) settledRelease = lowest
+                    held = true
+                    releaseMin = null
+                }
+                v < lowest -> {
+                    releaseMin = v
+                    releaseMillis = timeMillis
+                }
             }
         }
-    }
 
-    /** 松开以后一直在底部那一段，最低值已经 [RELEASE_SETTLE_MILLIS] 没再往下走：回落走完了，这个值就是停下的位置。 */
-    private fun releaseSettled(i: Int, nowMillis: Long): Boolean =
-        !triggerHeld[i] && !releaseMin[i].isNaN() && nowMillis - releaseMillis[i] >= RELEASE_SETTLE_MILLIS
+        /** 松开以后一直在底部那一段，最低值已经 [RELEASE_SETTLE_MILLIS] 没再往下走：回落走完了，这个值就是停下的位置。 */
+        fun releaseSettled(nowMillis: Long): Boolean =
+            !held && releaseMin != null && nowMillis - releaseMillis >= RELEASE_SETTLE_MILLIS
+    }
 
     private companion object {
         const val RATE_CAPACITY = 1024

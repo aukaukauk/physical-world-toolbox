@@ -32,11 +32,9 @@ class UsbModelTest {
         vendorId = vendorId,
         productId = productId,
         deviceClass = deviceClass,
-        deviceSubclass = 0,
-        deviceProtocol = 0,
         manufacturer = manufacturer,
         product = product,
-        configurations = listOfNotNull(maxPower?.let { UsbConfigInfo(1, it, selfPowered = false, remoteWakeup = false, interfaceCount = 2) }),
+        configurations = listOfNotNull(maxPower?.let { UsbConfigInfo(it, selfPowered = false, remoteWakeup = false) }),
         interfaces = interfaces,
         hasPermission = permission,
     )
@@ -85,8 +83,8 @@ class UsbModelTest {
 
     private fun superSpeedDetails(maxPowerRaw: Int) = UsbDetails(
         descriptors = ParsedDescriptors(
-            device = DeviceDescriptor(0x0320, 0, 0, 0, 9, 0x0BDA, 0x8153, 0x3100, 1, 2, 3, 1),
-            configurations = listOf(ConfigurationDescriptor(44, 1, 1, 0, 0xA0, maxPowerRaw)),
+            device = DeviceDescriptor(usbVersion = 0x0320, maxPacketSize0 = 9, deviceVersion = 0x3100),
+            configurations = listOf(ConfigurationDescriptor(maxPowerRaw)),
             skipped = 0,
             truncated = false,
             byteCount = 62,

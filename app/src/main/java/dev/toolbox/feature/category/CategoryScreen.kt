@@ -73,7 +73,7 @@ fun CategoryScreen(
             Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
                 SectionTitle(text = stringResource(section.title))
                 // 一栏是单数张时，最后一张横跨整行（横排版式），不在半行里孤零零地放一张
-                TileGrid(itemCount = section.cards.size, widenLast = true) { i ->
+                TileGrid(itemCount = section.cards.size) { i ->
                     val card = section.cards[i]
                     CatalogToolTile(
                         card = card,
@@ -106,7 +106,7 @@ private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource:
                 text = stringResource(pill.source.title),
                 onClick = { onSource(pill.source) },
                 dotColor = dot,
-                enabled = pill.status == SourcePillStatus.AVAILABLE,
+                enabled = pill.clickable,
                 disabledReason = when (pill.status) {
                     SourcePillStatus.AVAILABLE -> null
                     SourcePillStatus.PENDING -> stringResource(R.string.category_source_pending)
@@ -121,123 +121,61 @@ private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource:
 
 @Preview(name = "分类页 · 声音", widthDp = 390, heightDp = 844)
 @Composable
-private fun CategoryScreenSoundPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(Category.SOUND, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenSoundPreview() = CategoryPreview(Category.SOUND)
 
 @Preview(name = "分类页 · 光学", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CategoryScreenLightPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(Category.LIGHT_COLOR, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenLightPreview() = CategoryPreview(Category.LIGHT_COLOR)
 
 // 正常字号下最窄的常见屏幕：每个分类里每张卡的说明都只占一行
 @Preview(name = "分类页 · 光学 · 360 dp", widthDp = 360, heightDp = 1100, device = "spec:width=360dp,height=1100dp,dpi=320")
 @Composable
-private fun CategoryScreenLightNarrowPreview() = NarrowPreview(Category.LIGHT_COLOR)
+private fun CategoryScreenLightNarrowPreview() = CategoryPreview(Category.LIGHT_COLOR)
 
 @Preview(name = "分类页 · 声学 · 360 dp", widthDp = 360, heightDp = 1000, device = "spec:width=360dp,height=1000dp,dpi=320")
 @Composable
-private fun CategoryScreenSoundNarrowPreview() = NarrowPreview(Category.SOUND)
+private fun CategoryScreenSoundNarrowPreview() = CategoryPreview(Category.SOUND)
 
 @Preview(name = "分类页 · 惯性 · 360 dp", widthDp = 360, heightDp = 1000, device = "spec:width=360dp,height=1000dp,dpi=320")
 @Composable
-private fun CategoryScreenMotionNarrowPreview() = NarrowPreview(Category.MOTION)
+private fun CategoryScreenMotionNarrowPreview() = CategoryPreview(Category.MOTION)
 
 @Preview(name = "分类页 · 定位 · 360 dp", widthDp = 360, heightDp = 1100, device = "spec:width=360dp,height=1100dp,dpi=320")
 @Composable
-private fun CategoryScreenPositionNarrowPreview() = NarrowPreview(Category.POSITION)
+private fun CategoryScreenPositionNarrowPreview() = CategoryPreview(Category.POSITION)
 
 @Preview(name = "分类页 · 射频 · 360 dp", widthDp = 360, heightDp = 1700, device = "spec:width=360dp,height=1700dp,dpi=320")
 @Composable
-private fun CategoryScreenWirelessNarrowPreview() = NarrowPreview(Category.WIRELESS)
+private fun CategoryScreenWirelessNarrowPreview() = CategoryPreview(Category.WIRELESS)
 
 @Preview(name = "分类页 · 综合 · 360 dp", widthDp = 360, heightDp = 700, device = "spec:width=360dp,height=700dp,dpi=320")
 @Composable
-private fun CategoryScreenOtherNarrowPreview() = NarrowPreview(Category.OTHER)
+private fun CategoryScreenOtherNarrowPreview() = CategoryPreview(Category.OTHER)
 
 @Preview(name = "分类页 · 设备本体 · 360 dp", widthDp = 360, heightDp = 700, device = "spec:width=360dp,height=700dp,dpi=320")
 @Composable
-private fun CategoryScreenDeviceNarrowPreview() = NarrowPreview(Category.DEVICE)
+private fun CategoryScreenDeviceNarrowPreview() = CategoryPreview(Category.DEVICE)
 
 @Composable
-private fun NarrowPreview(category: Category) {
+private fun CategoryPreview(category: Category, hardware: HardwareInventory = HardwareInventory.EVERYTHING) {
     ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(category, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
+        CategoryScreen(buildCategoryUiState(category, ToolCatalog, hardware), onBack = {}, onTool = {}, onSource = {})
     }
 }
 
 @Preview(name = "分类页 · 位置（窄屏大字）", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable
-private fun CategoryScreenPositionPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(
-                Category.POSITION,
-                ToolCatalog,
-                HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER),
-            ),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenPositionPreview() =
+    CategoryPreview(Category.POSITION, HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER))
 
 @Preview(name = "分类页 · 惯性", widthDp = 390, heightDp = 1100)
 @Composable
-private fun CategoryScreenMotionPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(Category.MOTION, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenMotionPreview() = CategoryPreview(Category.MOTION)
 
 @Preview(name = "分类页 · 综合", widthDp = 390, heightDp = 844)
 @Composable
-private fun CategoryScreenOtherPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(Category.OTHER, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenOtherPreview() = CategoryPreview(Category.OTHER)
 
 @Preview(name = "分类页 · 设备本体", widthDp = 390, heightDp = 844)
 @Composable
-private fun CategoryScreenDevicePreview() {
-    ToolboxTheme(reducedMotion = true) {
-        CategoryScreen(
-            buildCategoryUiState(Category.DEVICE, ToolCatalog, HardwareInventory.EVERYTHING),
-            onBack = {},
-            onTool = {},
-            onSource = {},
-        )
-    }
-}
+private fun CategoryScreenDevicePreview() = CategoryPreview(Category.DEVICE)

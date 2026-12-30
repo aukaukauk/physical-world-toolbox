@@ -110,7 +110,7 @@ data class NoiseRngUiState(
 /** 界面状态归约：纯函数，单元测试覆盖。 */
 object NoiseRngReducer {
     fun reduce(
-        snapshot: NoiseSnapshot,
+        running: Set<NoiseSource>,
         settings: NoiseSettings,
         draws: DrawState,
         camera: SwitchControl,
@@ -124,7 +124,7 @@ object NoiseRngReducer {
                 NoiseSource.MIC -> mic.on && !mic.failed
                 else -> true
             }
-            SourceView(source, allowed && source in snapshot.running)
+            SourceView(source, allowed && source in running)
         },
         result = draws.history.firstOrNull { it.mode == settings.mode },
         drawCount = draws.history.firstOrNull()?.number ?: 0,
@@ -270,14 +270,14 @@ class NoiseRngViewModel(
         _traces.value = engine.traces()
     }
 
-    private val snapshots: Flow<NoiseSnapshot> = channelFlow {
+    private val running: Flow<Set<NoiseSource>> = channelFlow {
         withContext(engineContext) {
             engine.restart(clock())
             publishTraces(clock())
         }
         launch(engineContext) { collectNoise() }
         // 刚打开时各个源前后脚来数据：每隔 [SNAPSHOT_MILLIS] 才换一次，不为每一个都重组一遍页面
-        engine.snapshots.collect {
+        engine.running.collect {
             send(it)
             delay(SNAPSHOT_MILLIS)
         }
@@ -288,12 +288,12 @@ class NoiseRngViewModel(
             c to m.copy(failed = status is MicStatus.Failed)
         }
 
-    val state: StateFlow<NoiseRngUiState> = combine(snapshots, settings, draws, switches, copied) { snapshot, set, d, (cam, m), c ->
-        NoiseRngReducer.reduce(snapshot, set, d, cam, m, c)
+    val state: StateFlow<NoiseRngUiState> = combine(running, settings, draws, switches, copied) { sources, set, d, (cam, m), c ->
+        NoiseRngReducer.reduce(sources, set, d, cam, m, c)
     }.stateInScreen(
         viewModelScope,
         NoiseRngReducer.reduce(
-            NoiseSnapshot(present.keys, emptySet()),
+            emptySet(),
             settings.value,
             DrawState.EMPTY,
             camera.value,

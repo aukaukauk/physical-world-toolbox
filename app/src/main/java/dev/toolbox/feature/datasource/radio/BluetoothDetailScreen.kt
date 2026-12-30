@@ -1,10 +1,6 @@
 package dev.toolbox.feature.datasource.radio
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -77,18 +74,6 @@ internal fun BluetoothDetailRoute(nav: AppNavigator) {
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
     )
-}
-
-/**
- * 打开系统的蓝牙设置页，让用户自己打开蓝牙。不用「请求打开蓝牙」的系统对话框：Android 12 起它要 `BLUETOOTH_CONNECT`，
- * 这一页不申请那个权限。
- */
-private fun openBluetoothSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
-    }
 }
 
 /**

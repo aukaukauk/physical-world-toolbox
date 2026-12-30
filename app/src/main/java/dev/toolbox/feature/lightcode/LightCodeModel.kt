@@ -145,35 +145,6 @@ fun LightCodeUiState.layout(): LightCodeUiState {
     )
 }
 
-/** 内容卡最后一行写什么。 */
-enum class ContentNote(val alert: Boolean = false) {
-    NONE,
-    TEXT_SIZE,
-    TEXT_TOO_LARGE(alert = true),
-    FILE_LOADING,
-    NO_PICKER(alert = true),
-    FILE_TOO_LARGE(alert = true),
-    FILE_UNREADABLE(alert = true),
-    FILE_SIZE,
-}
-
-/** 内容卡最后一行：大小，或问题。和 [SendUiState.status] 用同一套判断，只有空白的文字不写大小。 */
-fun contentNote(send: SendUiState): ContentNote = when (send.kind) {
-    PayloadKind.TEXT -> when {
-        send.status == SendStatus.TOO_LARGE -> ContentNote.TEXT_TOO_LARGE
-        send.dataBytes == null -> ContentNote.NONE
-        else -> ContentNote.TEXT_SIZE
-    }
-    PayloadKind.FILE -> when {
-        send.loading -> ContentNote.FILE_LOADING
-        send.noPicker -> ContentNote.NO_PICKER
-        send.fileIssue == FileIssue.TOO_LARGE -> ContentNote.FILE_TOO_LARGE
-        send.fileIssue == FileIssue.UNREADABLE -> ContentNote.FILE_UNREADABLE
-        send.file != null -> ContentNote.FILE_SIZE
-        else -> ContentNote.NONE
-    }
-}
-
 /** 读数区和下面几张卡显示哪一套。 */
 enum class TransferSlot { SEND, RECEIVE, UNSUPPORTED }
 

@@ -2,6 +2,8 @@ package dev.toolbox.feature.sensorlist
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import dev.toolbox.core.source.SensorEntry
+import dev.toolbox.feature.datasource.csvField
 import java.math.BigDecimal
 
 /**
@@ -70,19 +72,12 @@ object SensorListCsv {
             e.nominalRateHz?.let(::number).orEmpty(),
             extras?.fifoReserved?.toString().orEmpty(),
             extras?.fifoMax?.toString().orEmpty(),
-            text(wakeLabel(e.hasWakeUpVariant, e.isWakeUp)),
+            text(e.wakeLabel),
             text(e.reportingMode.label),
             extras?.let { text(if (it.dynamic) R.string.sensorlist_csv_yes else R.string.sensorlist_csv_no) }.orEmpty(),
             device.name,
             device.system,
         )
-    }
-
-    @StringRes
-    private fun wakeLabel(hasVariant: Boolean, wakeUp: Boolean): Int = when {
-        hasVariant -> R.string.sensorlist_detail_wakeup_both
-        wakeUp -> R.string.sensorlist_detail_wakeup_yes
-        else -> R.string.sensorlist_detail_wakeup_no
     }
 
     /** 厂商填的浮点数原样写出（不用指数写法、不补 0）：「78.4532」「0.0023956299」「0」。非有限值留空。 */
@@ -92,16 +87,17 @@ object SensorListCsv {
         return BigDecimal(value.toString()).stripTrailingZeros().toPlainString()
     }
 
-    /** 含逗号、引号、换行的格子用引号包起来，里面的引号写两遍（RFC 4180）。 */
-    fun escape(field: String): String =
-        if (field.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) {
-            "\"" + field.replace("\"", "\"\"") + "\""
-        } else {
-            field
-        }
-
     private fun StringBuilder.appendRow(fields: List<String>) {
-        fields.joinTo(this, ",", transform = ::escape)
+        fields.joinTo(this, ",", transform = ::csvField)
         append("\r\n")
     }
 }
+
+/** 「唤醒」一项怎么写：两个版本都有、唤醒型、非唤醒型。 */
+@get:StringRes
+internal val SensorEntry.wakeLabel: Int
+    get() = when {
+        hasWakeUpVariant -> R.string.sensorlist_detail_wakeup_both
+        isWakeUp -> R.string.sensorlist_detail_wakeup_yes
+        else -> R.string.sensorlist_detail_wakeup_no
+    }

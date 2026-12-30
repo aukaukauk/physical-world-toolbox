@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BlePacket
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.PanelSwap

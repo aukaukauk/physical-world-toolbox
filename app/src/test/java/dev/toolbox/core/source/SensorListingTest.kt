@@ -169,10 +169,8 @@ class SensorListingTest {
         assertFalse(list[3].isVendorPrivate)
         assertEquals(SensorKind.HARDWARE, list[0].kind)
 
-        val inventory = HardwareInventory(emptySet(), list, rawSensorCount = 5)
-        assertEquals(5, inventory.sensorCount)
+        val inventory = HardwareInventory(emptySet(), list)
         assertEquals(1, inventory.vendorSensorCount)
-        assertEquals(2, inventory.onChangeSensorCount)
         assertEquals(vendor, inventory.sensorEntry(vendor.key))
         assertEquals(list[0], inventory.sensorEntry(DataSourceId.ACCELEROMETER.key))
         assertNull(inventory.sensorEntry(DataSourceId.MICROPHONE.key))

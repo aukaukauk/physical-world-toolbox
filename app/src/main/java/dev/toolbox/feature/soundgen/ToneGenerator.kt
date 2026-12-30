@@ -28,9 +28,6 @@ class ToneGenerator(private val sampleRate: Int) : AudioGenerator {
     private val crossfadeFrames = (sampleRate * CROSSFADE_SECONDS).toInt().coerceAtLeast(1)
     private var crossfadeLeft = 0
 
-    /** 下一个采样的相位（测试用：检查相位连续）。 */
-    val nextPhase: Double get() = phase
-
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
         val dt = ToneMath.clamp(frequency) / sampleRate
         val wanted = waveform

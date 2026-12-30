@@ -21,11 +21,11 @@ class PitchTrackerTest {
     private val dt = frame.toDouble() / rate
 
     private fun pitched(hz: Double, clarity: Float = 0.97f) =
-        PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, clarity), clarity, dt)
+        PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, clarity), dt)
 
-    private fun quiet() = PitchFrame(PitchFrameStatus.QUIET, null, null, dt)
+    private fun quiet() = PitchFrame(PitchFrameStatus.QUIET, null, dt)
 
-    private fun unclear() = PitchFrame(PitchFrameStatus.UNCLEAR, null, 0.4f, dt)
+    private fun unclear() = PitchFrame(PitchFrameStatus.UNCLEAR, null, dt)
 
     /** 频率随时间变化的音（相位累加），[hz] 给出第 i 个采样的瞬时频率。 */
     private fun sweep(seconds: Double, amplitude: Double = 0.2, hz: (Int) -> Double): FloatArray {

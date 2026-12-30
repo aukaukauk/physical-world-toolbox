@@ -124,15 +124,6 @@ class OneEuroState private constructor(
     /** 这份状态时刻的输出（读数单位）。 */
     val value: Float get() = toReading(y)
 
-    /** 最后一条读数（读数单位）。 */
-    val input: Float get() = toReading(held)
-
-    /** 平滑后的变化速度（滤波尺度上的单位 / 秒）。 */
-    val speed: Float get() = dx.toFloat()
-
-    /** 这份状态时刻的截止频率（Hz）。 */
-    val cutoffHz: Float get() = (params.minCutoffHz + params.beta * abs(dx)).toFloat()
-
     override fun at(nanos: Long): Float = toReading(outputAfter(secondsUntil(nanos)))
 
     override fun isSettled(nanos: Long): Boolean =

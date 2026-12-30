@@ -3,7 +3,7 @@ package dev.toolbox.feature.irlibrary
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.feature.irremote.SendBlock
 import dev.toolbox.feature.irremote.SignalView
-import dev.toolbox.feature.irremote.byteSegments
+import dev.toolbox.feature.irremote.byteValues
 import dev.toolbox.feature.irremote.codeView
 import dev.toolbox.feature.irremote.planSend
 import dev.toolbox.feature.irremote.signalView
@@ -50,26 +50,32 @@ data class SignalInfo(
 ) {
     val name: String get() = signal.name
 
-    /** 不带翻转位的波形（原始码就是文件里的）；编不出来时为 null。 */
-    fun basePattern(toggle: Boolean = false): IrPattern? = when (val body = signal.body) {
-        is SignalBody.Raw -> IrPattern(body.carrierHz, body.timingsMicros.toIntArray())
-        else -> wire?.let { pattern(it, toggle) }
-    }
-
     /** 真正要发的波形：发得出去时按 [planSend] 挪好载波；发不了时为 null。 */
     fun sendPattern(toggle: Boolean, hasEmitter: Boolean, ranges: List<IntRange>): IrPattern? {
         if (block != null) return null
-        val pattern = basePattern(toggle) ?: return null
+        val pattern = signal.body.encode(wire, toggle) ?: return null
         return planSend(pattern, hasEmitter, ranges).first?.pattern
     }
 }
 
+/** 编出波形（原始码就是文件里的）；编不出来时为 null。[toggle] 是翻转位。 */
+private fun SignalBody.encode(wire: WireCode?, toggle: Boolean = false): IrPattern? =
+    if (this is SignalBody.Raw) IrPattern(carrierHz, timingsMicros.toIntArray()) else wire?.let { pattern(it, toggle) }
+
+/** 文件里写的协议名；原始码为 null。 */
+private val SignalBody.protocolName: String?
+    get() = when (this) {
+        is SignalBody.Parsed -> protocol
+        is SignalBody.Irdb -> protocol
+        is SignalBody.Raw -> null
+    }
+
 /** 主读数区画的信号：自带编码器的协议按协议分段，码库里的脉冲间隔编码按字节分段，原始码只画波形。编不出来时为 null。 */
 fun SignalInfo.view(): SignalView? {
-    val pattern = basePattern() ?: return null
+    val pattern = signal.body.encode(wire) ?: return null
     return when (val w = wire) {
         is WireCode.Builtin -> codeView(w.code, pattern)
-        is WireCode.Pd -> signalView(pattern, byteSegments(pattern, w.data, w.bits))
+        is WireCode.Pd -> signalView(pattern, byteValues(w.data, w.bits))
         null -> signalView(pattern)
     }
 }
@@ -81,15 +87,8 @@ fun SignalInfo.view(): SignalView? {
 fun prepareSignal(signal: LibrarySignal, hasEmitter: Boolean, ranges: List<IntRange>): SignalInfo {
     val lookup = signal.body.wire()
     val wire = (lookup as? WireLookup.Ok)?.wire
-    val protocol = when (val body = signal.body) {
-        is SignalBody.Parsed -> body.protocol
-        is SignalBody.Irdb -> body.protocol
-        is SignalBody.Raw -> null
-    }
-    val pattern = when (val body = signal.body) {
-        is SignalBody.Raw -> IrPattern(body.carrierHz, body.timingsMicros.toIntArray())
-        else -> wire?.let { pattern(it) }
-    }
+    val protocol = signal.body.protocolName
+    val pattern = signal.body.encode(wire)
     val block: CellBlock? = when {
         lookup is WireLookup.UnknownProtocol -> CellBlock.UnknownProtocol(lookup.label)
         lookup is WireLookup.OutOfRange -> CellBlock.OutOfRange(lookup.label)
@@ -110,24 +109,9 @@ fun prepareSignal(signal: LibrarySignal, hasEmitter: Boolean, ranges: List<IntRa
 
 /** 用得最多的协议名（不分大小写合并，显示第一次出现时的写法）；原始码比任何一种协议都多时为 null。 */
 fun dominantProtocol(signals: List<LibrarySignal>): String? {
-    var raw = 0
-    val counts = LinkedHashMap<String, Pair<String, Int>>()
-    for (s in signals) {
-        val name = when (val body = s.body) {
-            is SignalBody.Parsed -> body.protocol
-            is SignalBody.Irdb -> body.protocol
-            is SignalBody.Raw -> null
-        }
-        if (name == null) {
-            raw++
-            continue
-        }
-        val key = name.lowercase(Locale.ROOT)
-        val (shown, n) = counts[key] ?: (name to 0)
-        counts[key] = shown to n + 1
-    }
-    val best = counts.values.maxByOrNull { it.second } ?: return null
-    return if (raw > best.second) null else best.first
+    val names = signals.mapNotNull { it.body.protocolName }
+    val most = names.groupBy { it.lowercase(Locale.ROOT) }.values.maxByOrNull { it.size } ?: return null
+    return if (signals.size - names.size > most.size) null else most.first()
 }
 
 /** 打开的遥控器。[lost] 是原文读不出来了（文件丢了或坏了），这时没有信号。 */

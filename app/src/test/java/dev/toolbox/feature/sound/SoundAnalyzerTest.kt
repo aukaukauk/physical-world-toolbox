@@ -97,10 +97,9 @@ class SoundAnalyzerTest {
 
     @Test
     fun constantDcAloneIsNoSignal() {
-        // 一串不变的数也是没有声音：不给读数，持续半秒后说明原因
+        // 一串不变的数也是没有声音：不给读数
         val out = SoundAnalyzer().feed(FloatArray(rate) { 0.01f })
         assertTrue(out.all { it.levelDb == null })
-        assertTrue(out.last().noSignal)
         assertTrue(out.last().leqDb.isNaN())
     }
 
@@ -204,7 +203,7 @@ class SoundAnalyzerTest {
     fun publishesOneMeasurementPerFrame() {
         val out = SoundAnalyzer().feed(sine(1000.0, rmsOf(-23.0), 1.0))
         assertEquals(50, out.size)
-        assertTrue(out.all { it.levelDb != null && !it.noSignal && !it.clipping })
+        assertTrue(out.all { it.levelDb != null && !it.clipping })
         // 频谱要攒够 4096 个采样：前 4 帧（3840 个）为空，第 5 帧起每帧都有
         assertTrue(out.take(4).all { it.spectrum === SpectrumBars.EMPTY })
         out.drop(4).forEach { m ->
@@ -255,7 +254,7 @@ class SoundAnalyzerTest {
     // ---- 数字静音 ----
 
     @Test
-    fun silenceHasNoReadingAndIsReportedAfterHalfASecond() {
+    fun silenceHasNoReading() {
         val out = SoundAnalyzer().feed(FloatArray(rate))
         assertEquals(50, out.size)
         out.forEach { m ->
@@ -265,8 +264,6 @@ class SoundAnalyzerTest {
             assertEquals(-1, m.spectrum.peakIndex)
             assertTrue(m.minDb.isNaN() && m.leqDb.isNaN() && m.maxDb.isNaN())
         }
-        // 刚打开麦克风时开头几帧常是全 0：不到半秒不提示，免得一闪而过
-        assertEquals(List(24) { false } + List(26) { true }, out.map { it.noSignal })
     }
 
     @Test
@@ -275,7 +272,6 @@ class SoundAnalyzerTest {
         val first = analyzer.feed(sine(1000.0, rmsOf(-23.0), 0.5)).last()
         val silent = analyzer.feed(FloatArray(rate / 2)).last()
         assertNull(silent.levelDb)
-        assertTrue(silent.noSignal)
         // 统计停在有信号的时候，没有被静音拉低
         assertEquals(first.minDb, silent.minDb, 1e-4f)
         assertEquals(first.leqDb, silent.leqDb, 1e-4f)
@@ -283,7 +279,6 @@ class SoundAnalyzerTest {
         assertSame(SpectrumBars.EMPTY, silent.spectrum)
         // 信号回来：读数立刻就位（时间计权重新起步，不从静音慢慢爬），频谱只用有效采样
         val back = analyzer.feed(sine(2000.0, rmsOf(-23.0), 0.1))
-        assertFalse(back.first().noSignal)
         assertEquals(-23f + 112.35f + AWeightingFilter.analogDb(2000.0).toFloat(), level(back.first()), 0.1f)
         assertEquals(2000f, assertNotNullAndGet(back.last().spectrum.peakHz), 3f)
     }

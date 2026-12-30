@@ -36,7 +36,3 @@ fun DataSourceRoute(key: SourceKey, nav: AppNavigator) {
         else -> SensorDetailRoute(key, nav)
     }
 }
-
-/** v0.0.1 的写法，等同于 `DataSourceRoute(source.key, nav)`。 */
-@Composable
-fun DataSourceRoute(source: DataSourceId, nav: AppNavigator) = DataSourceRoute(source.key, nav)

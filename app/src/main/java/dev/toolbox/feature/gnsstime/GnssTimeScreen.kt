@@ -34,7 +34,6 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.OutputRoute
-import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
@@ -114,8 +113,7 @@ private data class GnssTimeFrame(val gnssPresent: Boolean, val ticking: Boolean,
         fun of(state: GnssTimeUiState) = GnssTimeFrame(
             gnssPresent = state.gnssPresent,
             ticking = state.ticking,
-            // 声音走耳机或蓝牙时放不了（会晚几十到几百毫秒），按钮上直接写原因
-            speakerOnly = state.tickNotice == TickNotice.EXTERNAL || state.tickNotice == TickNotice.ROUTED_AWAY,
+            speakerOnly = state.speakerOnly,
             tickEnabled = state.tickButtonEnabled,
         )
     }
@@ -477,18 +475,12 @@ private val lockedReading = GnssTimeReading(
     offsetNanos = 3_000_000L,
     jitterNanos = 1_200_000L,
     driftMsPerHour = 2.4,
-    waitedSeconds = 40,
     satelliteUnixMillis = 1_764_770_076_000L,
     zoneOffsetSeconds = 8 * 3_600,
     leapSeconds = 18,
     leapReported = true,
-    gpsWeek = 2_396,
-    towSeconds = 252_818.0,
-    biasUncertaintyNanos = 18.5,
     paired = true,
     pairUncertaintyNanos = 2_500_000.0,
-    receiverDriftPpb = -41.3,
-    networkDiffNanos = 4_000_000L,
     points = previewPoints,
 )
 
@@ -509,7 +501,7 @@ private fun GnssTimeFullPreview() = GnssTimePreview(GnssTimeUiState(reading = lo
 
 @Preview(name = "卫星授时 · 等待中", widthDp = 390, heightDp = 844)
 @Composable
-private fun GnssTimeWaitingPreview() = GnssTimePreview(GnssTimeUiState(reading = GnssTimeReading(waitedSeconds = 24)))
+private fun GnssTimeWaitingPreview() = GnssTimePreview(GnssTimeUiState())
 
 @Preview(name = "卫星授时 · 粗略", widthDp = 390, heightDp = 844)
 @Composable
@@ -529,9 +521,8 @@ private fun GnssTimeCoarsePreview() = GnssTimePreview(
 @Composable
 private fun GnssTimeLostPreview() = GnssTimePreview(
     GnssTimeUiState(
-        reading = lockedReading.copy(phase = TimePhase.LOST, lostSeconds = 12, leapReported = false, offsetNanos = 1_003_000_000L, leapHint = true),
+        reading = lockedReading.copy(phase = TimePhase.LOST, leapReported = false, offsetNanos = 1_003_000_000L),
         route = OutputRoute.BLUETOOTH,
-        stopReason = StopReason.FOCUS_LOST,
     ),
 )
 

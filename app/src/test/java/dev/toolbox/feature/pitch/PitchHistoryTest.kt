@@ -5,11 +5,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
 
 class PitchHistoryTest {
-    private fun voiced(hz: Double) = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, 0.95f), 0.95f, 0.02)
-    private val quiet = PitchFrame(PitchFrameStatus.QUIET, null, null, 0.02)
+    private fun voiced(hz: Double) = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(hz, 0.95f), 0.02)
+    private val quiet = PitchFrame(PitchFrameStatus.QUIET, null, 0.02)
 
     private fun CurveWindow.at(hz: Double) = CurveMath.fraction(hz, low.toFloat(), high.toFloat())
 
@@ -80,23 +79,6 @@ class PitchHistoryTest {
         repeat(5) { history.update(voiced(140.0)) }
         val jump = history.update(voiced(280.0))
         assertEquals(140f, jump.curve.values.last(), 0.01f)
-    }
-
-    /** 纵轴是逐帧增减着算的，和每帧把整段重新排一遍的结果对照。 */
-    @Test
-    fun `window matches sorting everything again`() {
-        val random = Random(5)
-        val history = PitchHistory()
-        var window = CurveWindow.SPEECH
-        repeat(8_000) { i ->
-            // 一段高一段低，中间有停顿，还有一次停得比整条曲线长
-            val silent = i % 97 > 80 || i in 5_000..5_600
-            val center = if (i / 700 % 2 == 0) 170.0 else 700.0
-            val out = history.update(if (silent) quiet else voiced(center * (0.9 + 0.2 * random.nextDouble())))
-
-            window = CurveMath.window(out.curve.values, window)
-            assertEquals("第 $i 帧", window, out.window)
-        }
     }
 
     /** 一个点都没有时总是同一份：图和页面靠它知道没有新东西。 */

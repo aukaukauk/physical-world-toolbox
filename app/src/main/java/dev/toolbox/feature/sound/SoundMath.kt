@@ -35,9 +35,6 @@ object SoundMath {
      */
     const val UNPROCESSED_SPL_OFFSET_DB: Float = 129.99f
 
-    /** 默认偏移（「语音识别」，所有机型都有的那个音源）。 */
-    const val UNCALIBRATED_SPL_OFFSET_DB: Float = VOICE_RECOGNITION_SPL_OFFSET_DB
-
     /**
      * 按实际用上的音源取标称偏移（CDD 的灵敏度）。1 kHz 处 A 计权为 0 dB，所以同一个偏移也适用于 dB(A)。
      */
@@ -48,7 +45,7 @@ object SoundMath {
 
     /**
      * dBFS → 读数（dB(A)）的总偏移：音源的标称偏移，加上用户校准偏移 [userCalibrationDb]
-     * （和参照设备对比得出，按音源分别保存，见 [SoundCalibration]）。
+     * （按音源分别保存，见 [SoundCalibration]）。
      */
     fun levelOffset(source: MicAudioSource, userCalibrationDb: Float = 0f): Float = splOffset(source) + userCalibrationDb
 
@@ -86,52 +83,19 @@ object SoundMath {
     /** 采样绝对值达到它就算接近满幅（约 −0.09 dBFS，16 位上是 32440）。 */
     const val CLIP_THRESHOLD: Float = 0.99f
 
-    /** 均方根。空数组为 0。 */
-    fun rms(samples: FloatArray, from: Int = 0, to: Int = samples.size): Float {
-        if (to <= from) return 0f
-        var sum = 0.0
-        for (i in from until to) {
-            val s = samples[i].toDouble()
-            sum += s * s
-        }
-        return sqrt(sum / (to - from)).toFloat()
-    }
-
-    /** 均方（能量），Leq 和频段合并都在能量域里算。 */
-    fun meanSquare(samples: FloatArray, from: Int = 0, to: Int = samples.size): Double {
-        if (to <= from) return 0.0
-        var sum = 0.0
-        for (i in from until to) {
-            val s = samples[i].toDouble()
-            sum += s * s
-        }
-        return sum / (to - from)
-    }
-
-    /** 均方根 → dBFS，下限 [MIN_DBFS]。 */
-    fun rmsToDbfs(rms: Float): Float {
-        if (rms <= 0f) return MIN_DBFS
-        return (20.0 * log10(rms.toDouble())).toFloat().coerceAtLeast(MIN_DBFS)
-    }
-
     /** 均方 → dBFS，下限 [MIN_DBFS]。 */
     fun meanSquareToDbfs(meanSquare: Double): Float {
         if (meanSquare <= 0.0) return MIN_DBFS
         return (10.0 * log10(meanSquare)).toFloat().coerceAtLeast(MIN_DBFS)
     }
 
-    /** dBFS → 未校准的近似声压级。 */
-    fun dbfsToApproxSpl(dbfs: Float, offset: Float = UNCALIBRATED_SPL_OFFSET_DB): Float = dbfs + offset
-
     /** 有没有采样接近满幅。 */
-    fun isClipping(samples: FloatArray, from: Int = 0, to: Int = samples.size, threshold: Float = CLIP_THRESHOLD): Boolean {
-        for (i in from until to) if (abs(samples[i]) >= threshold) return true
-        return false
-    }
+    fun isClipping(samples: FloatArray, from: Int = 0, to: Int = samples.size): Boolean =
+        (from until to).any { abs(samples[it]) >= CLIP_THRESHOLD }
 
     /** 电平条亮几段：30 dB 全灭、85 dB 全亮（和原型一致），四舍五入。 */
-    fun litSegments(spl: Float, segments: Int = LEVEL_SEGMENTS, low: Float = LEVEL_BAR_LOW_DB, high: Float = LEVEL_BAR_HIGH_DB): Int =
-        ((spl - low) / (high - low) * segments).roundToInt().coerceIn(0, segments)
+    fun litSegments(spl: Float): Int =
+        ((spl - LEVEL_BAR_LOW_DB) / (LEVEL_BAR_HIGH_DB - LEVEL_BAR_LOW_DB) * LEVEL_SEGMENTS).roundToInt().coerceIn(0, LEVEL_SEGMENTS)
 
     const val LEVEL_SEGMENTS = 24
     const val LEVEL_BAR_LOW_DB = 30f
@@ -243,11 +207,9 @@ object SoundMath {
 
     private fun ln(x: Double): Double = kotlin.math.ln(x.coerceAtLeast(1e-30))
 
-    /** 频段功率（均方）→ 柱高比例 0..1：[floorDb] 以下为 0，[ceilDb] 以上为 1。 */
-    fun bandHeight(power: Double, floorDb: Float = SPECTRUM_FLOOR_DB, ceilDb: Float = SPECTRUM_CEIL_DB): Float {
-        val db = meanSquareToDbfs(power)
-        return ((db - floorDb) / (ceilDb - floorDb)).coerceIn(0f, 1f)
-    }
+    /** 频段功率（均方）→ 柱高比例 0..1：[SPECTRUM_FLOOR_DB] 以下为 0，[SPECTRUM_CEIL_DB] 以上为 1。 */
+    fun bandHeight(power: Double): Float =
+        ((meanSquareToDbfs(power) - SPECTRUM_FLOOR_DB) / (SPECTRUM_CEIL_DB - SPECTRUM_FLOOR_DB)).coerceIn(0f, 1f)
 
     /** 频谱柱的显示范围（dBFS，按频段能量）。安静的房间大约在下限附近，大声说话接近上限的一半。 */
     const val SPECTRUM_FLOOR_DB = -100f
@@ -258,7 +220,7 @@ object SoundMath {
  * 声级计的统计：能量平均（LAeq）和 LAF 的最小 / 最大。
  *
  * 全部在能量域（均方，满幅方波 = 1）里累计，输出时再按偏移换成分贝：
- * 偏移（音源灵敏度、以后的用户校准）变了，已有的统计跟着整体平移，不用清空。
+ * 偏移（音源灵敏度、用户校准）变了，已有的统计跟着整体平移，不用清空。
  *
  * 平均是 A 计权采样平方的时间平均再取对数，不是把分贝数直接平均：
  * 40 dB 和 60 dB 各一秒，LAeq 是 57 dB，不是 50 dB。
@@ -275,8 +237,6 @@ class LevelStatistics {
     /** LAF 的最大值（均方）；没有数据为 NaN。 */
     var maxMeanSquare: Double = Double.NaN
         private set
-
-    val isEmpty: Boolean get() = sampleCount == 0L
 
     /**
      * 加入一帧。

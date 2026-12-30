@@ -1,19 +1,13 @@
 package dev.toolbox.feature.datasource
 
-import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.RecordingPage
-import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
-import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
-import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
 import dev.toolbox.core.startingWithLast
@@ -43,20 +37,13 @@ class BatteryDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel(), RecordingPage {
+) : SourceDetailViewModel(DataSourceId.BATTERY, BatteryDetailRecording.COLUMNS, records, appScope) {
 
     private val base = BatteryDetailUiState(
         present = battery != null,
         tools = toolChips(catalog.usingSource(DataSourceId.BATTERY)) { hardware.supports(it) },
     )
 
-    /** 录制器。电池读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
-
-    /** 「导出 CSV」：最近 10 秒的每一条读数（约每秒 4 行），列和录制的一样（[BatteryDetailRecording]）。 */
-    val exporter = SourceCsvExporter(viewModelScope)
-    private val recent = RecentRows(BatteryDetailRecording.COLUMNS.size)
-    private val row = DoubleArray(BatteryDetailRecording.COLUMNS.size)
     private val throttle = RowThrottle(BatteryDetailRecording.MIN_ROW_INTERVAL_NANOS)
 
     /** 每条读数都经过这里（Default 线程上一条接一条）：放进导出的缓冲；在录时每秒最多追加一行。 */
@@ -70,32 +57,7 @@ class BatteryDetailViewModel(
         if (throttle.tryPass(r.timestampNanos)) recorder.append(row, r.timestampNanos)
     }
 
-    /** 开始 / 停止录制。[title] 是页面标题（「电池」）。 */
-    fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
-            recorder.start(
-                tool = null,
-                toolName = title,
-                columns = BatteryDetailRecording.COLUMNS,
-                sourceKey = DataSourceId.BATTERY.key.encode(),
-            )
-        }
-    }
-
-    fun dismissRecording() = recorder.dismiss()
-
-    fun export(context: Context, title: String) =
-        exporter.export(context, title, BatteryDetailRecording.COLUMNS, recent.snapshot())
-
-    fun dismissExport() = exporter.dismiss()
-
     override val pipeline: Flow<*> get() = state
-
-    override fun onCleared() {
-        recorder.close()
-    }
 
     val state: StateFlow<BatteryDetailUiState> = if (battery == null) {
         flowOf(base)
@@ -109,18 +71,6 @@ class BatteryDetailViewModel(
     }
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)
-
-    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
-
-    /** 图表看多长。 */
-    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
-
-    fun selectSpan(value: HistorySpan) {
-        _chartSpan.value = value
-    }
-
-    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
-    private val spans = SpanHistory(axes = 1)
 
     /**
      * 电流（mA）的历史。读数每 250 ms 一条，两条之间每帧补一个同样的点（[recordHeld]），曲线平滑地往左滚，

@@ -14,7 +14,6 @@ import dev.toolbox.core.nfc.PageRole
 import dev.toolbox.core.nfc.PasswordResult
 import dev.toolbox.core.nfc.Protection
 import dev.toolbox.core.nfc.SignatureCheck
-import dev.toolbox.core.nfc.TYPE2_PAGE_BYTES
 import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.ULTRALIGHT_C_KEY_PAGES
 import dev.toolbox.core.nfc.appendHexByte
@@ -35,6 +34,7 @@ import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.ui.haptics.HapticKind
+import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.time.LocalDate
@@ -234,7 +234,7 @@ fun copyableText(records: List<NdefRecordData>): String? = records.mapNotNull { 
         is NdefContent.Text -> content.text
         is NdefContent.Uri -> content.uri
         is NdefContent.SmartPoster -> (content.titles.map { it.text } + listOfNotNull(content.uri)).joinToString("\n")
-        is NdefContent.Mime -> if (content.mimeType.isTextual()) content.payload.utf8OrNull() else null
+        is NdefContent.Mime -> content.textOrNull()
         is NdefContent.AndroidApp -> content.packageName
         is NdefContent.External, is NdefContent.Unknown -> null
     }?.takeIf { it.isNotBlank() }
@@ -245,11 +245,8 @@ fun copyableText(records: List<NdefRecordData>): String? = records.mapNotNull { 
 /** 记录的内容类型，界面据此选标题。 */
 enum class RecordKind { TEXT, URI, SMART_POSTER, WIFI, CONTACT, MIME, ANDROID_APP, EXTERNAL, UNKNOWN, EMPTY }
 
-/**
- * NDEF 记录的一行展示。[detail] 是标题旁的补充（语言、MIME 类型、外部类型名、TNF），
- * [body] 是内容；[hex] 为 true 时 body 是十六进制字节。
- */
-data class RecordRow(val kind: RecordKind, val detail: String?, val body: String, val hex: Boolean)
+/** NDEF 记录的一行展示。[body] 是内容，不是文字的写成十六进制字节。 */
+data class RecordRow(val kind: RecordKind, val body: String)
 
 /** 标签摘要的显示数据。null 表示没有这一项（界面不显示或写「—」）。 */
 data class TagFacts(
@@ -257,9 +254,7 @@ data class TagFacts(
     val uid: String,
     val techs: List<String>,
     val atqaSak: String?,
-    val maxTransceive: Int?,
     val classic: MifareClassicInfo?,
-    val versionHex: String?,
     val ndefType: String?,
     val capacity: Int?,
     val usedBytes: Int?,
@@ -268,7 +263,6 @@ data class TagFacts(
     /** null：不是 NDEF 标签，或者 NDEF 内容没读完（见 [ndefIncomplete]）。 */
     val records: List<RecordRow>?,
     val ndefIncomplete: Boolean,
-    val hasIsoDep: Boolean,
 )
 
 fun tagFacts(summary: NfcTagSummary): TagFacts {
@@ -283,17 +277,14 @@ fun tagFacts(summary: NfcTagSummary): TagFacts {
         uid = summary.uidHex,
         techs = summary.techs,
         atqaSak = atqaSak,
-        maxTransceive = summary.maxTransceiveLength,
         classic = summary.mifareClassic,
-        versionHex = summary.ultralight?.versionHex?.chunked(2)?.joinToString(" "),
         ndefType = ndef?.type?.let(::ndefTypeLabel),
         capacity = ndef?.maxSize?.takeIf { it > 0 },
         usedBytes = message?.let(::messageSize),
         writable = ndef?.isWritable,
         canLock = ndef?.canMakeReadOnly,
-        records = message?.let(::recordRows),
+        records = message?.map(::recordRow),
         ndefIncomplete = ndef != null && message == null,
-        hasIsoDep = "IsoDep" in summary.techs,
     )
 }
 
@@ -321,42 +312,33 @@ internal fun ndefTypeLabel(type: String): String = when (type) {
 private const val HEX_PREVIEW_BYTES = 64
 private const val TEXT_PREVIEW_CHARS = 400
 
-fun recordRows(records: List<NdefRecordData>): List<RecordRow> = records.map(::recordRow)
-
 internal fun recordRow(record: NdefRecordData): RecordRow {
-    if (record.tnf == 0) return RecordRow(RecordKind.EMPTY, null, "", hex = false)
+    if (record.tnf == 0) return RecordRow(RecordKind.EMPTY, "")
     return when (val content = record.decode()) {
-        is NdefContent.Text -> RecordRow(RecordKind.TEXT, content.language, content.text.clip(), hex = false)
-        is NdefContent.Uri -> RecordRow(RecordKind.URI, null, content.uri.clip(), hex = false)
-        is NdefContent.SmartPoster -> RecordRow(
-            RecordKind.SMART_POSTER,
-            null,
-            (listOfNotNull(content.uri) + content.titles.map { it.text }).joinToString("\n").clip(),
-            hex = false,
-        )
-        is NdefContent.Mime -> {
-            val text = if (content.mimeType.isTextual()) content.payload.utf8OrNull() else null
-            val ssid = if (content.mimeType.equals(WSC_MIME, ignoreCase = true)) wifiSsid(content.payload) else null
-            val contact = if (text != null && content.mimeType.startsWith(VCARD_MIME, ignoreCase = true)) contactLines(text) else null
-            if (ssid != null) {
-                RecordRow(RecordKind.WIFI, null, ssid, hex = false)
-            } else if (contact != null) {
-                RecordRow(RecordKind.CONTACT, null, contact.clip(), hex = false)
-            } else if (text != null) {
-                RecordRow(RecordKind.MIME, content.mimeType, text.clip(), hex = false)
-            } else {
-                RecordRow(RecordKind.MIME, content.mimeType, hexPreview(content.payload), hex = true)
-            }
-        }
-        is NdefContent.AndroidApp -> RecordRow(RecordKind.ANDROID_APP, null, content.packageName.clip(), hex = false)
-        is NdefContent.External -> RecordRow(RecordKind.EXTERNAL, content.domainType, hexPreview(content.payload), hex = true)
-        is NdefContent.Unknown -> {
-            val r = content.record
-            val type = if (r.type.isEmpty()) "" else " · ${hexPreview(r.type)}"
-            RecordRow(RecordKind.UNKNOWN, "TNF ${r.tnf}$type", hexPreview(r.payload), hex = true)
-        }
+        is NdefContent.Text -> RecordRow(RecordKind.TEXT, content.text.clip())
+        is NdefContent.Uri -> RecordRow(RecordKind.URI, content.uri.clip())
+        is NdefContent.SmartPoster ->
+            RecordRow(RecordKind.SMART_POSTER, (listOfNotNull(content.uri) + content.titles.map { it.text }).joinToString("\n").clip())
+        is NdefContent.Mime -> mimeRow(content)
+        is NdefContent.AndroidApp -> RecordRow(RecordKind.ANDROID_APP, content.packageName.clip())
+        is NdefContent.External -> RecordRow(RecordKind.EXTERNAL, hexPreview(content.payload))
+        is NdefContent.Unknown -> RecordRow(RecordKind.UNKNOWN, hexPreview(content.record.payload))
     }
 }
+
+private fun mimeRow(content: NdefContent.Mime): RecordRow {
+    val text = content.textOrNull()
+    val ssid = if (content.mimeType.equals(WSC_MIME, ignoreCase = true)) wifiSsid(content.payload) else null
+    val contact = if (text != null && content.mimeType.startsWith(VCARD_MIME, ignoreCase = true)) contactLines(text) else null
+    return when {
+        ssid != null -> RecordRow(RecordKind.WIFI, ssid)
+        contact != null -> RecordRow(RecordKind.CONTACT, contact.clip())
+        else -> RecordRow(RecordKind.MIME, text?.clip() ?: hexPreview(content.payload))
+    }
+}
+
+/** 类型是文字、内容也是合规的 UTF-8 时的文字。 */
+private fun NdefContent.Mime.textOrNull(): String? = if (mimeType.isTextual()) payload.utf8OrNull() else null
 
 private fun String.isTextual(): Boolean {
     val t = lowercase(Locale.ROOT)
@@ -370,7 +352,7 @@ private fun ByteArray.utf8OrNull(): String? = try {
     null
 }
 
-private fun String.clip(max: Int = TEXT_PREVIEW_CHARS): String = if (length <= max) this else take(max) + "…"
+private fun String.clip(): String = if (length <= TEXT_PREVIEW_CHARS) this else take(TEXT_PREVIEW_CHARS) + "…"
 
 /** 十六进制字节，空格分隔；超过 [max] 字节时截断并以「…」结尾。空数组返回空串。 */
 fun hexPreview(bytes: ByteArray, max: Int = HEX_PREVIEW_BYTES): String = buildString {
@@ -412,18 +394,13 @@ fun TransitOutcome.listedCards(): List<TransitCard>? = when (this) {
  */
 fun TransitGap.cardRecognised(): Boolean = part != TransitPart.IDENTIFY
 
-/** 最小记账单位 → 「27.55」（小数位数按 [currency]，0 位时没有小数点）；负数用「−」，不加千位分隔。 */
-fun formatMoney(minor: Long, currency: TransitCurrency): String {
-    val negative = minor < 0
-    val abs = minor.toBigInteger().abs()
-    val digits = currency.fractionDigits
-    val text = if (digits == 0) {
-        abs.toString()
-    } else {
-        val scale = 10.toBigInteger().pow(digits)
-        "${abs.divide(scale)}.${abs.mod(scale).toString().padStart(digits, '0')}"
-    }
-    return if (negative) "$MINUS_SIGN$text" else text
+/** 最小记账单位 → 「27.55」，小数位数按 [currency]。 */
+fun formatMoney(minor: Long, currency: TransitCurrency): String = formatMinor(minor, currency.fractionDigits)
+
+/** 最小记账单位 → 带 [digits] 位小数的金额（0 位时没有小数点）；负数用「−」，不加千位分隔。 */
+internal fun formatMinor(minor: Long, digits: Int): String {
+    val text = BigDecimal.valueOf(minor, digits).abs().toPlainString()
+    return if (minor < 0) "$MINUS_SIGN$text" else text
 }
 
 /** 交易金额：消费「−2.00」，充值「+50.00」，其他不带符号。记录里没有金额时为 null（页面写「—」）。 */
@@ -442,10 +419,8 @@ fun formatCardNumber(number: String?): String? = number?.chunked(4)?.joinToStrin
 fun formatDate(date: LocalDate?): String? =
     date?.let { "%04d-%02d-%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) }
 
-fun formatDateTime(time: LocalDateTime?): String? = time?.let(::formatMoment)
-
 /** 到分钟的时间：「2015-07-27 18:24」。 */
-private fun formatMoment(time: LocalDateTime): String =
+fun formatDateTime(time: LocalDateTime): String =
     "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute)
 
 /**
@@ -454,7 +429,7 @@ private fun formatMoment(time: LocalDateTime): String =
  */
 fun transitWhen(tx: TransitTransaction, thisYear: Int): String? {
     val year = tx.time?.year ?: tx.date?.year
-    val text = formatDateTime(tx.time) ?: formatDate(tx.date) ?: return formatYearless(tx.yearless)
+    val text = tx.time?.let(::formatDateTime) ?: formatDate(tx.date) ?: return formatYearless(tx.yearless)
     return if (year == thisYear) text.substringAfter('-') else text
 }
 
@@ -495,7 +470,7 @@ fun TransitFactText.ArrayItem.pick(items: Array<String>): String = items.getOrNu
  */
 fun TransitFact.text(): TransitFactText = when (val v = value) {
     is TransitFactValue.Code -> TransitFactText.Raw(v.hex)
-    is TransitFactValue.Moment -> TransitFactText.Raw(formatMoment(v.time))
+    is TransitFactValue.Moment -> TransitFactText.Raw(formatDateTime(v.time))
     is TransitFactValue.Count -> when {
         key != TransitFactKey.WEEKLY_TRIPS -> TransitFactText.Raw(v.n.toString())
         // 卡里的数到上限就不再增加，实际可能更多
@@ -598,18 +573,8 @@ sealed interface CounterFact {
  */
 data class DumpLine(val page: String, val hex: String?, val ascii: String?, val role: PageRole?, val through: String? = null)
 
-/**
- * 「内存」卡片的数据。[lines] 是合并过重复页的行，[pages] 是实际的页数；[firstUnreadable] 是从哪一页起读不出（两位十六进制），[hasPasswordPages] 读到了密码页
- * （按芯片规定总读成 00，要提醒）。
- */
-data class MemoryFacts(
-    val lines: List<DumpLine>,
-    val pages: Int,
-    val firstUnreadable: String?,
-    val hasPasswordPages: Boolean,
-) {
-    val bytes: Int get() = pages * TYPE2_PAGE_BYTES
-}
+/** 「内存」卡片的数据。[lines] 是合并过重复页的行，[pages] 是实际的页数；[firstUnreadable] 是从哪一页起读不出（两位十六进制）。 */
+data class MemoryFacts(val lines: List<DumpLine>, val pages: Int, val firstUnreadable: String?)
 
 /** FeliCa 的系统码（「0003、FE00」用的四位十六进制）和 PMm（十六进制，空格分隔）。 */
 data class FelicaFacts(val systemCodes: List<String>, val pmm: String?)
@@ -655,12 +620,7 @@ fun chipFacts(inspection: ChipInspection): ChipFacts? {
     val memory = inspection.dump?.let { dump ->
         if (dump.readPages == 0) return@let null
         val lines = dumpLines(chip, dump)
-        MemoryFacts(
-            lines = foldRepeats(lines),
-            pages = lines.size,
-            firstUnreadable = dump.firstUnreadable?.let(::pageHex),
-            hasPasswordPages = lines.any { it.hex != null && (it.role == PageRole.PASSWORD || it.role == PageRole.PASSWORD_ACK) },
-        )
+        MemoryFacts(foldRepeats(lines), pages = lines.size, firstUnreadable = dump.firstUnreadable?.let(::pageHex))
     }
     val facts = ChipFacts(
         signature = inspection.signature,

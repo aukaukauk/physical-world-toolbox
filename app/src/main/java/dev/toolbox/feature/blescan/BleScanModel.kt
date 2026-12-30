@@ -9,6 +9,7 @@ import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
 import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
 import dev.toolbox.core.source.bluetooth.iBeaconOf
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.core.source.bluetooth.rankByRssi
 import dev.toolbox.feature.blescan.translate.BleFact
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.BleTranslation
@@ -118,10 +119,8 @@ class BleIdentities {
 
     fun row(device: BleDevice): BleRow {
         val k = lookUp(device)
-        val rssi = device.rssiDbm.roundToInt()
-        if (rssi != k.row.rssiDbm || device.connectable != k.row.connectable) {
-            k.row = k.row.copy(rssiDbm = rssi, fraction = signalFraction(rssi), connectable = device.connectable)
-        }
+        val row = bleRow(device, k.identity)
+        if (row != k.row) k.row = row
         return k.row
     }
 
@@ -177,25 +176,16 @@ const val BLE_SORT_HYSTERESIS_DB = 5
  *
  * 1. 上一次就在的设备保持上一次的先后；新出现的按现在的信号插进去（排在第一台比它弱的前面）；不在 [devices] 里的去掉。
  * 2. 然后反复调整，直到不再变：一台设备往前越过紧挨着的、比它弱的那些设备，
- *    条件是紧挨着的那一台比它弱超过 [hysteresisDb]，或者再往前某一台比它弱超过两倍 [hysteresisDb]
+ *    条件是紧挨着的那一台比它弱超过 [BLE_SORT_HYSTERESIS_DB]，或者再往前某一台比它弱超过两倍 [BLE_SORT_HYSTERESIS_DB]
  *    （防止好几台各差一点、连起来差很多）。每一步都只让强的越过弱的，所以一定会停。
  *
- * 结果：任何一台都不会比排在它前面紧挨着的那台强过 [hysteresisDb]，也不会比前面任何一台强过两倍 [hysteresisDb]。
+ * 结果：任何一台都不会比排在它前面紧挨着的那台强过 [BLE_SORT_HYSTERESIS_DB]，也不会比前面任何一台强过它的两倍。
  * 信号用取整的 dBm（和表格上写的一样）。
  */
-fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
-    val rssi = HashMap<String, Int>(devices.size * 2)
-    for (d in devices) rssi[d.address] = d.rssiDbm.roundToInt()
-    val newcomers = devices.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }).map { it.address }
-    return orderWithHysteresis(previous, rssi, newcomers, hysteresisDb)
-}
-
-/** [stableSignalOrder] 的做法。[newcomers] 是全部地址、按插进去的先后（信号从强到弱）排好，上一次就在的跳过。 */
-private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, newcomers: List<String>, hysteresisDb: Int): List<String> {
-    val order = ArrayList<String>(rssi.size)
-    val known = HashSet<String>(rssi.size * 2)
-    for (a in previous) if (a in rssi && known.add(a)) order += a
-    newcomers.filter { it !in known }.forEach { address ->
+fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>): List<String> {
+    val rssi = devices.associate { it.address to it.rssiDbm.roundToInt() }
+    val order = previous.filter { it in rssi }.toMutableList()
+    (rankByRssi(devices).map { it.address } - order.toSet()).forEach { address ->
         val r = rssi.getValue(address)
         val at = order.indexOfFirst { rssi.getValue(it) < r }
         order.add(if (at < 0) order.size else at, address)
@@ -209,7 +199,7 @@ private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, 
             var target = -1
             var i = j - 1
             while (i >= 0 && rssi.getValue(order[i]) < r) {
-                val margin = if (i == j - 1) hysteresisDb else 2 * hysteresisDb
+                val margin = if (i == j - 1) BLE_SORT_HYSTERESIS_DB else 2 * BLE_SORT_HYSTERESIS_DB
                 if (r - rssi.getValue(order[i]) > margin) target = i
                 i--
             }
@@ -234,8 +224,7 @@ fun sortDevices(
     names: Comparator<in String> = chineseOrder(),
     signalOrder: List<String> = emptyList(),
 ): List<BleDevice> {
-    val rank = HashMap<String, Int>(signalOrder.size * 2)
-    signalOrder.forEachIndexed { i, a -> rank[a] = i }
+    val rank = signalOrder.withIndex().associate { (i, address) -> address to i }
     val bySignal = compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }
         .thenByDescending { it.rssiDbm }
         .thenBy { it.address }
@@ -327,7 +316,7 @@ const val BLE_HISTORY_WINDOW_NANOS = 60_000_000_000L
 const val BLE_HISTORY_WINDOW_MILLIS = 60_000L
 
 /**
- * 每台设备最近 [windowNanos] 的信号（平滑后的 RSSI），每份快照（每秒）最多一个点。
+ * 每台设备最近 [BLE_HISTORY_WINDOW_NANOS] 的信号（平滑后的 RSSI），每份快照（每秒）最多一个点。
  *
  * - 自上一个点以来又收到过它的广播才记点；广播得慢的设备（信标常常一两秒一次）点就稀一些，线照样连着。
  * - 从设备表里消失（10 秒没有广播）时记一个断点，再出现时另起一段。
@@ -335,7 +324,7 @@ const val BLE_HISTORY_WINDOW_MILLIS = 60_000L
  *
  * 不是线程安全的，只在收集快照的那一个协程里用。
  */
-class BleSignalHistory(private val windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
+class BleSignalHistory {
 
     private class Track {
         val times = ArrayDeque<Long>()
@@ -352,8 +341,8 @@ class BleSignalHistory(private val windowNanos: Long = BLE_HISTORY_WINDOW_NANOS)
             if (values.isNotEmpty() && !values.last().isNaN()) append(timeNanos, Float.NaN)
         }
 
-        fun prune(nowNanos: Long, windowNanos: Long) {
-            while (times.isNotEmpty() && (nowNanos - times.first() > windowNanos || values.first().isNaN())) {
+        fun prune(nowNanos: Long) {
+            while (times.isNotEmpty() && (nowNanos - times.first() > BLE_HISTORY_WINDOW_NANOS || values.first().isNaN())) {
                 times.removeFirst()
                 values.removeFirst()
             }
@@ -370,9 +359,7 @@ class BleSignalHistory(private val windowNanos: Long = BLE_HISTORY_WINDOW_NANOS)
         // 时间倒退只可能是换了时间基准，旧的不要了
         if (nowNanos < lastNanos) clear()
         lastNanos = nowNanos
-        val present = HashSet<String>(devices.size * 2)
         for (d in devices) {
-            present += d.address
             val t = tracks.getOrPut(d.address) { Track() }
             t.device = d
             if (d.lastSeenNanos > t.heardNanos) {
@@ -380,14 +367,12 @@ class BleSignalHistory(private val windowNanos: Long = BLE_HISTORY_WINDOW_NANOS)
                 t.append(nowNanos, d.rssiDbm)
             }
         }
-        val it = tracks.entries.iterator()
-        while (it.hasNext()) {
-            val (address, t) = it.next()
-            val inTable = address in present
-            if (!inTable) t.gap(nowNanos)
-            t.prune(nowNanos, windowNanos)
-            if (!inTable && t.values.isEmpty()) it.remove()
+        val present = devices.mapTo(HashSet()) { it.address }
+        for ((address, t) in tracks) {
+            if (address !in present) t.gap(nowNanos)
+            t.prune(nowNanos)
         }
+        tracks.entries.removeAll { (address, t) -> address !in present && t.values.isEmpty() }
     }
 
     /** 一台设备的点（时间是毫秒，0 最旧）；没有记录为空。 */
@@ -410,12 +395,12 @@ data class RssiSpan(val lo: Float, val hi: Float)
 
 val BLE_BASE_SPAN = RssiSpan(-100f, -40f)
 
-fun rssiSpan(points: List<RssiPoint>, base: RssiSpan = BLE_BASE_SPAN, step: Float = 10f): RssiSpan {
+fun rssiSpan(points: List<RssiPoint>): RssiSpan {
     val finite = points.map { it.value }.filter { it.isFinite() }
-    if (finite.isEmpty()) return base
+    if (finite.isEmpty()) return BLE_BASE_SPAN
     return RssiSpan(
-        lo = minOf(base.lo, floor(finite.min() / step) * step),
-        hi = maxOf(base.hi, ceil(finite.max() / step) * step),
+        lo = minOf(BLE_BASE_SPAN.lo, floor(finite.min() / 10f) * 10f),
+        hi = maxOf(BLE_BASE_SPAN.hi, ceil(finite.max() / 10f) * 10f),
     )
 }
 
@@ -424,8 +409,8 @@ fun rssiSpan(points: List<RssiPoint>, base: RssiSpan = BLE_BASE_SPAN, step: Floa
 /** 十六进制最多显示的字节数，再多的写「…」。 */
 const val HEX_PREVIEW_BYTES = 24
 
-fun hexPreview(bytes: BleBytes, max: Int = HEX_PREVIEW_BYTES): String =
-    if (bytes.size <= max) bytes.hex() else bytes.slice(0, max).hex() + " …"
+fun hexPreview(bytes: BleBytes): String =
+    if (bytes.size <= HEX_PREVIEW_BYTES) bytes.hex() else bytes.slice(0, HEX_PREVIEW_BYTES).hex() + " …"
 
 /**
  * 选中的设备。
@@ -444,7 +429,6 @@ data class BleDetail(
 ) {
     val span: RssiSpan get() = rssiSpan(history)
     val segments: List<SegmentItem> get() = segmentItems(device.advertising)
-    val translations: List<BleTranslation> get() = translate(device)
 }
 
 // ── 页面状态 ──
@@ -556,8 +540,8 @@ enum class BleEmpty {
  * 把扫描快照和页面操作合成页面状态，同时记着每台设备的信号历史。
  * 不是线程安全的：所有调用都在同一个协程里按顺序来（ViewModel 里把两路输入合并成一条流）。
  */
-class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
-    private val history = BleSignalHistory(windowNanos)
+class BleScanTracker {
+    private val history = BleSignalHistory()
     private val identities = BleIdentities()
     private val chinese: Comparator<in String> by lazy(LazyThreadSafetyMode.NONE) { chineseOrder() }
     private var snapshot: BleScanSnapshot? = null
@@ -587,12 +571,7 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
     fun state(present: Boolean, controls: BleControls, names: Comparator<in String>? = null): BleScanUiState {
         val s = snapshot
         val devices = s?.devices.orEmpty()
-        // 按信号、按出现先后排时用不到名称的顺序，不为它建 Collator
-        val byName: Comparator<in String> = when {
-            controls.sort != BleSort.NAME -> naturalOrder<String>()
-            names != null -> names
-            else -> chinese
-        }
+        val byName: Comparator<in String> = names ?: chinese
         val matched = filterAndSort(devices, controls.filter, controls.sort, byName, signalOrder, identities::of)
         // 正在搜索时不收：搜的就是要找的那一台
         val folds = controls.filter.query.isBlank()
@@ -636,6 +615,3 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
         const val NANOS_PER_SECOND = 1_000_000_000L
     }
 }
-
-/** 整数 dBm，负号用「−」。 */
-fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

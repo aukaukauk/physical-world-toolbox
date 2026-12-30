@@ -49,10 +49,11 @@ object FountainCoefficients {
 
     internal fun testBit(words: LongArray, i: Int): Boolean = ((words[i ushr 6] ushr (i and 63)) and 1L) == 1L
 
-    /** 最低的置位；全 0 时为 -1。从第 [fromWord] 个字开始找（更低的字已知为 0）。 */
-    internal fun lowestBit(words: LongArray, fromWord: Int = 0): Int {
-        for (w in fromWord until words.size) {
-            if (words[w] != 0L) return (w shl 6) + java.lang.Long.numberOfTrailingZeros(words[w])
+    /** 从第 [from] 位起最低的置位；没有时为 -1。 */
+    internal fun lowestBit(words: LongArray, from: Int = 0): Int {
+        for (w in (from ushr 6) until words.size) {
+            val word = if (w == from ushr 6) words[w] and (-1L shl (from and 63)) else words[w]
+            if (word != 0L) return (w shl 6) + java.lang.Long.numberOfTrailingZeros(word)
         }
         return -1
     }
@@ -144,7 +145,7 @@ class FountainDecoder(val k: Int, val blockSize: Int, private val sessionId: Int
             }
             for (w in (c ushr 6) until coef.size) coef[w] = coef[w] xor pivot.coef[w]
             BlockWords.xorInto(data, pivot.data)
-            c = FountainCoefficients.lowestBit(coef, c ushr 6)
+            c = FountainCoefficients.lowestBit(coef, c)
         }
         return FountainOffer.DUPLICATE
     }
@@ -157,12 +158,12 @@ class FountainDecoder(val k: Int, val blockSize: Int, private val sessionId: Int
         check(complete) { "not enough frames" }
         for (c in k - 1 downTo 0) {
             val row = pivots[c]!!
-            var j = nextAbove(row.coef, c)
+            var j = FountainCoefficients.lowestBit(row.coef, c + 1)
             while (j >= 0) {
                 // 第 j 行此时只剩第 j 位，异或它只改数据、清掉这一位
                 BlockWords.xorInto(row.data, pivots[j]!!.data)
                 row.coef[j ushr 6] = row.coef[j ushr 6] and (1L shl (j and 63)).inv()
-                j = nextAbove(row.coef, j)
+                j = FountainCoefficients.lowestBit(row.coef, j + 1)
             }
         }
         val out = ByteArray(streamLen)
@@ -172,19 +173,5 @@ class FountainDecoder(val k: Int, val blockSize: Int, private val sessionId: Int
             BlockWords.copyTo(pivots[c]!!.data, out, from, minOf(blockSize, streamLen - from))
         }
         return out
-    }
-
-    /** 高于 [c] 的最低置位；没有时为 -1。 */
-    private fun nextAbove(coef: LongArray, c: Int): Int {
-        val start = c + 1
-        if (start >= k) return -1
-        var w = start ushr 6
-        var word = coef[w] and (-1L shl (start and 63))
-        while (true) {
-            if (word != 0L) return (w shl 6) + java.lang.Long.numberOfTrailingZeros(word)
-            w++
-            if (w >= coef.size) return -1
-            word = coef[w]
-        }
     }
 }

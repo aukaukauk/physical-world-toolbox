@@ -69,9 +69,8 @@ class RemoteFileWriterTest {
         )
         for (code in codes) {
             val signal = reparse(listOf(LibrarySignal("k", code.toSignalBody()))).single()
-            val info = prepareSignal(signal, hasEmitter = true, ranges = listOf(30_000..57_000))
             val expected = encodeOrNull(code)!!
-            val actual = info.basePattern()!!
+            val actual = pattern(prepareSignal(signal, hasEmitter = true, ranges = listOf(30_000..57_000)).wire!!)!!
             assertEquals(code.toString(), expected.carrierHz, actual.carrierHz)
             assertArrayEquals(code.toString(), expected.timingsMicros, actual.timingsMicros)
         }

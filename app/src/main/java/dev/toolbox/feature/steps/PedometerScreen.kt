@@ -1,7 +1,6 @@
 package dev.toolbox.feature.steps
 
 import android.hardware.Sensor
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -348,7 +347,7 @@ private fun PedometerPreviewFrame(state: PedometerUiState, permission: Permissio
 @Preview(name = "本次打开以来", widthDp = 390, heightDp = 1000)
 @Composable
 private fun PedometerFreePreview() =
-    PedometerPreviewFrame(PedometerUiState(hasDetector = true, snapshot = sampleSnapshot()))
+    PedometerPreviewFrame(PedometerUiState(snapshot = sampleSnapshot()))
 
 @Preview(name = "步行记录中 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable

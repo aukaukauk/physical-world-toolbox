@@ -120,7 +120,7 @@ fun rememberSelectionHaptic(selectedIndex: Int, origin: String): SelectionHaptic
 }
 
 /**
- * 「用户动了一下、值真的变了才出」的触感（步进器）：[noteAction] 记下用户的操作，[value] 变了以后出一次 [kind]。
+ * 「用户动了一下、值真的变了才出」的触感（步进器）：[noteAction] 记下用户的操作，值变了以后出一次 [HapticKind.STEP]。
  * 到头了（值没变）不出。
  */
 @Stable
@@ -135,11 +135,11 @@ class ChangeHaptic internal constructor() {
 }
 
 @Composable
-fun rememberChangeHaptic(value: Any?, kind: HapticKind, origin: String): ChangeHaptic {
+fun rememberChangeHaptic(value: Any?, origin: String): ChangeHaptic {
     val haptics = LocalToolboxHaptics.current
     val tracker = remember { ChangeHaptic() }
     LaunchedEffect(value) {
-        if (tracker.consume()) haptics.perform(kind, origin)
+        if (tracker.consume()) haptics.perform(HapticKind.STEP, origin)
     }
     return tracker
 }
@@ -227,7 +227,7 @@ fun rememberPageVibrationSensitive(): Boolean {
  * 进入页面时录制器已经处在的状态（例如从记录详情页回来时的「已保存」）不出。
  */
 @Composable
-fun RecordingHapticsEffect(state: RecorderState, origin: String = "RecordButton") {
+fun RecordingHapticsEffect(state: RecorderState) {
     val sensitive = rememberPageVibrationSensitive()
     QuietHaptics(active = RecordingHaptics.quietWhile(state, sensitive), reason = "recording")
     val haptics = LocalToolboxHaptics.current
@@ -236,6 +236,6 @@ fun RecordingHapticsEffect(state: RecorderState, origin: String = "RecordButton"
     LaunchedEffect(state::class) {
         val kind = RecordingHaptics.feedback(last[0], state, sensitive)
         last[0] = state
-        if (kind != null) haptics.perform(kind, origin)
+        if (kind != null) haptics.perform(kind, "RecordButton")
     }
 }

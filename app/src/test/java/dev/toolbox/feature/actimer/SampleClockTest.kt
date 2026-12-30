@@ -57,7 +57,6 @@ class SampleClockTest {
         assertEquals(1_920L, clock.frameStart)
         assertEquals(2_880L, clock.position)
         assertNull(clock.restartReason)
-        assertEquals(0.06, clock.seconds(clock.position), 1e-12)
     }
 
     @Test
@@ -79,7 +78,6 @@ class SampleClockTest {
         assertEquals(RestartReason.GAP, clock.restartReason)
         clock.advance(882, 44_100, 1_540_000_000L)
         assertEquals(RestartReason.RATE_CHANGED, clock.restartReason)
-        assertEquals(44_100, clock.sampleRateHz)
     }
 
     @Test

@@ -2,6 +2,7 @@ package dev.toolbox.feature.irshutter
 
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.settings.MemoryToolOptions
+import dev.toolbox.feature.irremote.IrEmitter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -39,7 +40,7 @@ class IrShutterViewModelTest {
         override val carrierRanges: List<IntRange> = listOf(30_000..57_000),
         private val failOn: Set<Int> = emptySet(),
         private val stuckFailOn: Set<Int> = emptySet(),
-    ) : ShutterEmitter {
+    ) : IrEmitter {
         val starts = mutableListOf<Long>()
         val patterns = mutableListOf<IrPattern>()
         override suspend fun transmit(pattern: IrPattern) {
@@ -63,7 +64,7 @@ class IrShutterViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(emitter: ShutterEmitter) = IrShutterViewModel(emitter) { scheduler.currentTime }
+    private fun viewModel(emitter: IrEmitter) = IrShutterViewModel(emitter) { scheduler.currentTime }
 
     /** 间隔 1 秒、5 张。 */
     private fun IrShutterViewModel.fastest() {

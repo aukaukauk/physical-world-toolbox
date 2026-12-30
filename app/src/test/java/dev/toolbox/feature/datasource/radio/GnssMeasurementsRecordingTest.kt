@@ -8,7 +8,6 @@ import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -98,9 +97,9 @@ class GnssMeasurementsRecordingTest {
             GnssObservation(bds, 30, l5, 40.0, 0.0, 0, agcDb = 1.5),
             GnssObservation(gps, 5, l1, 40.0, 0.0, 0, agcDb = -3.0),
         )
-        assertEquals(1.0, GnssMeasurementsRecording.agcL5Db(emptyList(), obs)!!, 1e-9)
+        assertEquals(1.0, row(epoch(obs)).getValue("agc_l5"), 1e-9)
         assertEquals(-3.0, row(epoch(obs)).getValue("agc_l1"), 0.0)
-        assertNull(GnssMeasurementsRecording.agcL5Db(emptyList(), obs.drop(2)))
+        assertTrue(row(epoch(obs.drop(2))).getValue("agc_l5").isNaN())
     }
 
     @Test

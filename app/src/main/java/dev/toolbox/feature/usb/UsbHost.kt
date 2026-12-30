@@ -43,20 +43,12 @@ object UsbHost {
         vendorId = device.vendorId,
         productId = device.productId,
         deviceClass = device.deviceClass,
-        deviceSubclass = device.deviceSubclass,
-        deviceProtocol = device.deviceProtocol,
         manufacturer = runCatching { device.manufacturerName }.getOrNull()?.trim(),
         product = runCatching { device.productName }.getOrNull()?.trim(),
         version = runCatching { device.version }.getOrNull(),
         configurations = (0 until device.configurationCount).map { i ->
             val c = device.getConfiguration(i)
-            UsbConfigInfo(
-                id = c.id,
-                maxPowerMilliAmps = c.maxPower,
-                selfPowered = c.isSelfPowered,
-                remoteWakeup = c.isRemoteWakeup,
-                interfaceCount = c.interfaceCount,
-            )
+            UsbConfigInfo(maxPowerMilliAmps = c.maxPower, selfPowered = c.isSelfPowered, remoteWakeup = c.isRemoteWakeup)
         },
         interfaces = interfacesOf(device),
         hasPermission = runCatching { manager.hasPermission(device) }.getOrDefault(false),

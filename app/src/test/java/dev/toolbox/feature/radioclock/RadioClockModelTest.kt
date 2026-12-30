@@ -105,19 +105,6 @@ class RadioClockModelTest {
     // ── 界面状态 ──
 
     @Test
-    fun `status label follows the session`() {
-        assertEquals(RadioClockStatus.STANDBY, RadioClockUiState().status)
-        assertEquals(RadioClockStatus.ALIGNING, RadioClockUiState(session = started).status)
-        assertEquals(RadioClockStatus.SENDING, RadioClockUiState(session = started.aligned()).status)
-        assertEquals(RadioClockStatus.AUTO_STOPPED, RadioClockUiState(session = SendSession(note = SendNote.AutoStopped)).status)
-        assertEquals(
-            RadioClockStatus.STANDBY,
-            RadioClockUiState(session = SendSession(note = SendNote.Output(StopReason.FOCUS_LOST))).status,
-        )
-        assertEquals(RadioClockStatus.UNSUPPORTED, RadioClockUiState(supported = false).status)
-    }
-
-    @Test
     fun `stop message explains why it stopped`() {
         assertNull(RadioClockUiState().stopMessage)
         assertEquals(R.string.radioclock_auto_stopped, RadioClockUiState(session = SendSession(note = SendNote.AutoStopped)).stopMessage)
@@ -182,7 +169,7 @@ class RadioClockModelTest {
     @Test
     fun `station clock shows local time and this minute's code`() {
         val utc = Instant.parse("2026-12-05T06:23:07.400Z").toEpochMilli().toDouble()
-        val clock = StationClock.of(TimeStation.BPC, utc) { s, m -> TimeCode.masks(s, m) }
+        val clock = StationClock.of(TimeStation.BPC, utc)
         assertEquals("14:23:07", clock.text)
         assertEquals(7, clock.second)
         assertEquals("UTC+8", clock.offsetLabel)
@@ -196,24 +183,11 @@ class RadioClockModelTest {
     @Test
     fun `station clock uses the station's own zone`() {
         val utc = Instant.parse("2027-07-01T23:59:59Z").toEpochMilli().toDouble()
-        val berlin = StationClock.of(TimeStation.DCF77, utc) { s, m -> TimeCode.masks(s, m) }
+        val berlin = StationClock.of(TimeStation.DCF77, utc)
         assertEquals("01:59:59", berlin.text)
         assertEquals("UTC+2", berlin.offsetLabel)
-        val wwvb = StationClock.of(TimeStation.WWVB, utc) { s, m -> TimeCode.masks(s, m) }
+        val wwvb = StationClock.of(TimeStation.WWVB, utc)
         assertEquals("23:59:59", wwvb.text)
-    }
-
-    @Test
-    fun `minute masks are cached per station and minute`() {
-        val cache = MinuteMasks()
-        val t = Instant.parse("2026-12-05T06:23:00Z").epochSecond
-        val a = cache.of(TimeStation.BPC, t)
-        assertSame(a, cache.of(TimeStation.BPC, t))
-        val b = cache.of(TimeStation.BPC, t + 60)
-        assertFalse(a === b)
-        val c = cache.of(TimeStation.JJY40, t + 60)
-        assertFalse(b === c)
-        assertTrue(c.contentEquals(TimeCode.masks(TimeStation.JJY40, t + 60)))
     }
 
     // ── 格式 ──
@@ -222,25 +196,13 @@ class RadioClockModelTest {
     fun `formats`() {
         assertEquals("13.7 kHz", RadioClockFormat.khz(13_700.0))
         assertEquals("9.8 kHz", RadioClockFormat.khz(68_500.0 / 7))
-        assertEquals("68.5 kHz", RadioClockFormat.carrierKhz(68_500))
-        assertEquals("40 kHz", RadioClockFormat.carrierKhz(40_000))
+        assertEquals("68.5 kHz", RadioClockFormat.khz(68_500.0))
+        assertEquals("40.0 kHz", RadioClockFormat.khz(40_000.0))
         assertEquals(100, RadioClockFormat.volumePercent(15, 15))
         assertEquals(60, RadioClockFormat.volumePercent(9, 15))
         assertEquals(0, RadioClockFormat.volumePercent(0, 15))
         assertNull(RadioClockFormat.volumePercent(3, 0))
         assertEquals("0.4", RadioClockFormat.seconds(420.0))
         assertEquals("18.0", RadioClockFormat.seconds(-18_000.0))
-    }
-
-    @Test
-    fun `opening state knows the time source but not the station time yet`() {
-        val opening = RadioClockUiState.opening(
-            supported = true,
-            satelliteSupported = false,
-            reference = TimeKind.NETWORK,
-        )
-        assertEquals(TimeKind.NETWORK, opening.reference)
-        assertNull(opening.clock)
-        assertFalse(opening.satelliteSupported)
     }
 }

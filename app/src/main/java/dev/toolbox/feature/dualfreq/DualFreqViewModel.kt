@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -315,14 +314,11 @@ class DualFreqViewModel(
     }
 
     private fun session(source: Flow<GnssMeasurementSnapshot>): Flow<DualFreqEvent> = flow {
-        val start = elapsedNanos()
-        emit(DualFreqEvent.Started(start))
+        emit(DualFreqEvent.Started(elapsedNanos()))
         emitAll(
             merge(
-                // 共享流先重放的那一条可能是别的页面留下的：早于开始时刻的历元不要；只报状态的照收（见归约）
-                source.filter { it.timestampNanos >= start || it.status != GnssRawStatus.RUNNING }
-                    .map { DualFreqEvent.Measurement(it) },
-                (satellites ?: emptyFlow()).filter { it.timestampNanos >= start }.map { DualFreqEvent.Satellites(it) },
+                source.map { DualFreqEvent.Measurement(it) },
+                (satellites ?: emptyFlow()).map { DualFreqEvent.Satellites(it) },
                 ticks(),
             ),
         )

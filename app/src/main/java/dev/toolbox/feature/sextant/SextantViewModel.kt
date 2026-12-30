@@ -31,22 +31,20 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 六分仪读的是哪个传感器。 */
-enum class SextantSensor { GRAVITY, ACCELEROMETER, NONE }
-
 /** 和定位对照进行到哪了。 */
 enum class ReferenceStatus { OFF, LOCATING, READY, FAILED }
 
 /**
  * 六分仪页面的状态，每秒最多刷新 60 次。
  *
+ * @property available 有传感器可以读。
  * @property liveAltitude 当前瞄准线的仰角（平滑过、最后一位带回差，度）；还没有读数时为 null。记下以后停在那一刻。
  * @property recorded 记下来的仰角；没记时纬度跟着手机走。
  * @property declination 太阳赤纬（度），进页面和每次记录时按当时的时间算。
  * @property referenceLatitude 定位给的纬度（度，北正南负），只在用户点了「对照定位」并拿到位置后有。
  */
 data class SextantUiState(
-    val sensor: SextantSensor = SextantSensor.GRAVITY,
+    val available: Boolean = true,
     val target: SextantTarget = SextantTarget.POLARIS,
     val sunSide: SunSide = SunSide.SOUTH,
     val liveAltitude: Float? = null,
@@ -98,16 +96,7 @@ class SextantViewModel(
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
 
-    private val sensorKind: SextantSensor = when {
-        sources.sensor(DataSourceId.GRAVITY) != null -> SextantSensor.GRAVITY
-        sources.sensor(DataSourceId.ACCELEROMETER) != null -> SextantSensor.ACCELEROMETER
-        else -> SextantSensor.NONE
-    }
-    private val source = when (sensorKind) {
-        SextantSensor.GRAVITY -> sources.sensor(DataSourceId.GRAVITY)
-        SextantSensor.ACCELEROMETER -> sources.sensor(DataSourceId.ACCELEROMETER)
-        SextantSensor.NONE -> null
-    }
+    private val source = sources.sensor(DataSourceId.GRAVITY) ?: sources.sensor(DataSourceId.ACCELEROMETER)
 
     private data class Controls(
         val target: SextantTarget = SextantTarget.POLARIS,
@@ -157,10 +146,10 @@ class SextantViewModel(
             controls,
         ) { frame, c ->
             val live = frame?.let { SextantMath.altitude(it.state.at(it.nanos), c.target) }?.let(steadyText::apply)
-            SextantUiState(sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
+            SextantUiState(source != null, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
         }.stateInScreenWhenChanged(
             viewModelScope,
-            controls.value.let { SextantUiState(sensor = sensorKind, target = it.target, sunSide = it.sunSide, declination = it.declination) },
+            controls.value.let { SextantUiState(source != null, target = it.target, sunSide = it.sunSide, declination = it.declination) },
         )
 
     /** 换天体。两种瞄准方式不一样，记下的仰角作废。 */

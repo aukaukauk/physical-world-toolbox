@@ -29,11 +29,8 @@ class TimeSeriesTest {
         assertTrue(b.version != v0)
         assertEquals(3f, b.valueAt(2, 0))
         assertTrue(b.valueAt(3, 0).isNaN())
-        b.add(1L, floatArrayOf(9f))
+        b.add(1L, 9f)
         assertTrue(b.valueAt(1, 1).isNaN())
-        b.clear()
-        assertTrue(b.isEmpty)
-        assertEquals(0, b.size)
     }
 
     @Test
@@ -85,13 +82,5 @@ class TimeSeriesTest {
         assertEquals(0f, lo3, 0f)
         val (_, hi4) = resolveRange(ChartRange.Auto(padding = 0f), 0f, 1f, references = listOf(9.81f))!!
         assertEquals(9.81f, hi4, 1e-4f)
-    }
-
-    @Test
-    fun `sparkline maps max to top and flat data to the middle`() {
-        assertEquals(3f, sparkY(10f, 0f, 10f, 3f, 21f), 1e-4f)
-        assertEquals(21f, sparkY(0f, 0f, 10f, 3f, 21f), 1e-4f)
-        assertEquals(12f, sparkY(5f, 5f, 5f, 3f, 21f), 1e-4f)
-        assertTrue(sparkY(Float.NaN, 0f, 1f, 3f, 21f).isNaN())
     }
 }

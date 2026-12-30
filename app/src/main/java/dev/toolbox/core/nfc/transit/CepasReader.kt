@@ -191,7 +191,7 @@ internal fun parseCepasPurse(purse: ByteArray): CepasPurse {
     val balance = purse.int24At(2).takeIf { it in CEPAS_BALANCE_RANGE }
     val number = purse.toHexString(8, 16)
     val cardNumber = number.takeIf { digits -> digits.all { it in '0'..'9' } && digits.any { it != '0' } }
-    val days = purse.uint16At(24)
+    val days = purse.uint16BeAt(24)
     return CepasPurse(
         scheme = when {
             cardNumber == null -> TransitScheme.CEPAS_OTHER
@@ -260,6 +260,3 @@ private fun ByteArray.int24At(offset: Int): Long {
     val raw = ((this[offset].toLong() and 0xFF) shl 16) or ((this[offset + 1].toLong() and 0xFF) shl 8) or (this[offset + 2].toLong() and 0xFF)
     return if (raw >= 0x80_0000L) raw - 0x100_0000L else raw
 }
-
-/** 高字节在前的 16 位无符号数。 */
-private fun ByteArray.uint16At(offset: Int): Int = ((this[offset].toInt() and 0xFF) shl 8) or (this[offset + 1].toInt() and 0xFF)

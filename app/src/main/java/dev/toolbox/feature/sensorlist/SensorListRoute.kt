@@ -1,7 +1,5 @@
 package dev.toolbox.feature.sensorlist
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.hardware.SensorManager
 import android.os.Build
 import androidx.compose.runtime.Composable
@@ -12,8 +10,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.datasource.shareCsv
 
 /** 传感器列表的入口。签名固定，导航图直接调用。 */
 @Composable
@@ -31,16 +29,7 @@ fun SensorListRoute(nav: AppNavigator) {
     // 文件写好了：交给系统分享面板
     LaunchedEffect(export) {
         val ready = export as? SensorExportState.Ready ?: return@LaunchedEffect
-        val shown = try {
-            val intent = Exports.shareIntent(context, ready.file, CSV_MIME)
-            context.startActivity(Intent.createChooser(intent, chooserTitle))
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: IllegalArgumentException) {
-            false // FileProvider 不认这个位置
-        }
-        if (shown) vm.onExportShown() else vm.onShareFailed()
+        if (shareCsv(context, ready.file, chooserTitle)) vm.onExportShown() else vm.onShareFailed()
     }
     SensorListScreen(
         counts = vm.counts,
@@ -56,5 +45,3 @@ fun SensorListRoute(nav: AppNavigator) {
         },
     )
 }
-
-private const val CSV_MIME = "text/csv"

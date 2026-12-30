@@ -117,7 +117,6 @@ class BleFinderModelTest {
         assertFalse(state.fromPicker)
         assertNull(state.scan)
         assertFalse(state.reading.heard)
-        assertEquals(FinderChip.STARTING, finderChip(state))
     }
 
     @Test
@@ -196,7 +195,7 @@ class BleFinderModelTest {
         val state = model.state(controls, true, modes)
         assertTrue(state.lostLong)
         assertEquals(31, state.reading.silentSeconds)
-        assertEquals(FinderChip.SILENT, finderChip(state))
+        assertFalse(state.reading.resuming)
     }
 
     // ── 扫描停过再开始 ──
@@ -211,7 +210,7 @@ class BleFinderModelTest {
         val back = model.state(controls, true, modes)
         assertFalse(back.reading.heard)
         assertFalse(back.lostLong)
-        assertEquals(FinderChip.STARTING, finderChip(back))
+        assertTrue(back.reading.resuming)
         model.onSnapshot(snapshot(51 * sec, device("AA", -62f, 51 * sec)))
         assertTrue(model.state(controls, true, modes).reading.heard)
     }
@@ -226,11 +225,11 @@ class BleFinderModelTest {
         model.onSnapshot(snapshot(46 * sec))
         val resumed = model.state(controls, true, modes)
         assertFalse(resumed.lostLong)
-        assertEquals(FinderChip.STARTING, finderChip(resumed))
+        assertTrue(resumed.reading.resuming)
         // 重新扫满 5 秒还没收到：从重新开始的那一刻算
         for (t in 47..51) model.onSnapshot(snapshot(t * sec))
         val silent = model.state(controls, true, modes)
-        assertEquals(FinderChip.SILENT, finderChip(silent))
+        assertFalse(silent.reading.resuming)
         assertEquals(5, silent.reading.silentSeconds)
     }
 
@@ -239,10 +238,10 @@ class BleFinderModelTest {
         val model = FinderModel(initialTarget = "AA")
         val controls = FinderControls(target = "AA")
         model.onSnapshot(snapshot(sec))
-        assertEquals(FinderChip.STARTING, finderChip(model.state(controls, true, modes)))
+        assertTrue(model.state(controls, true, modes).reading.resuming)
         for (t in 2..6) model.onSnapshot(snapshot(t * sec))
         val silent = model.state(controls, true, modes)
-        assertEquals(FinderChip.SILENT, finderChip(silent))
+        assertFalse(silent.reading.resuming)
         assertEquals(5, silent.reading.silentSeconds)
     }
 
@@ -271,34 +270,6 @@ class BleFinderModelTest {
         val long = base.copy(reading = FinderReading(heard = false, silentSeconds = 31))
         assertEquals(FinderLostNote(lostLong = true, candidate = null), long.lostNote)
         assertNull(base.copy(reading = FinderReading(heard = true)).lostNote)
-    }
-
-    // ── 状态标签 ──
-
-    private fun seeking(scan: BleScanState? = BleScanState.SCANNING, reading: FinderReading = FinderReading(heard = true), feedbackOn: Boolean = true) =
-        BleFinderUiState(stage = FinderStage.SEEK, scan = scan, reading = reading, feedbackOn = feedbackOn)
-
-    @Test
-    fun `chip follows scan state, silence, pause, nearness and trend in that order`() {
-        assertEquals(FinderChip.STARTING, finderChip(seeking(scan = null)))
-        assertEquals(FinderChip.WAITING, finderChip(seeking(scan = BleScanState.WAITING)))
-        assertEquals(FinderChip.FAILED, finderChip(seeking(scan = BleScanState.FAILED)))
-        assertEquals(FinderChip.BLOCKED, finderChip(seeking(scan = BleScanState.LOCATION_OFF)))
-        assertEquals(FinderChip.SILENT, finderChip(seeking(reading = FinderReading(heard = false), feedbackOn = false)))
-        assertEquals(FinderChip.PAUSED, finderChip(seeking(reading = FinderReading(heard = true, near = true), feedbackOn = false)))
-        assertEquals(FinderChip.NEAR, finderChip(seeking(reading = FinderReading(heard = true, near = true, trend = FinderTrend.COLDER))))
-        assertEquals(FinderChip.SETTLING, finderChip(seeking()))
-        assertEquals(FinderChip.WARMER, finderChip(seeking(reading = FinderReading(heard = true, trend = FinderTrend.WARMER))))
-        assertEquals(FinderChip.COLDER, finderChip(seeking(reading = FinderReading(heard = true, trend = FinderTrend.COLDER))))
-        assertEquals(FinderChip.STEADY, finderChip(seeking(reading = FinderReading(heard = true, trend = FinderTrend.STEADY))))
-    }
-
-    @Test
-    fun `hinting needs seeking, hints on and an interval`() {
-        assertTrue(seeking(reading = FinderReading(heard = true, intervalMillis = 400)).hinting)
-        assertFalse(seeking(reading = FinderReading(heard = true, intervalMillis = 400), feedbackOn = false).hinting)
-        assertFalse(seeking(reading = FinderReading(heard = false)).hinting)
-        assertFalse(BleFinderUiState(reading = FinderReading(heard = true, intervalMillis = 400)).hinting)
     }
 
     // ── 声音停止原因、旧快照 ──

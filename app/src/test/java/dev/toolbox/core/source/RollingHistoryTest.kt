@@ -1,30 +1,15 @@
 package dev.toolbox.core.source
 
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sin
-import kotlin.math.sqrt
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class RollingHistoryTest {
 
     private val ms = 1_000_000L
     private val s = 1_000_000_000L
-
-    private fun reading(tNanos: Long, vararg v: Float) = SensorReading(v, tNanos, SensorAccuracy.HIGH, null)
 
     @Test
     fun `keeps the window plus one point before it`() {
@@ -35,8 +20,7 @@ class RollingHistoryTest {
         assertEquals(10 * s, snap.timeAt(0))
         assertEquals(20 * s, snap.timeAt(snap.size - 1))
         assertEquals(11, snap.size)
-        assertEquals(0f, snap.xFraction(0), 1e-6f)
-        assertEquals(1f, snap.xFraction(snap.size - 1), 1e-6f)
+        assertEquals(20 * s, snap.endNanos)
     }
 
     @Test
@@ -48,9 +32,7 @@ class RollingHistoryTest {
         // 0 s 那条在窗口外很远，但它是左边缘之前的最后一个值，要留着才能从左边画起
         assertEquals(2, snap.size)
         assertEquals(5f, snap.valueAt(0, 0))
-        assertTrue(snap.xFraction(0) < 0f)
-        // 右边缘用当前时间：曲线往左滚
-        assertEquals(0.5f, snap.xFraction(1, endNanos = 35 * s), 1e-6f)
+        assertEquals(0L, snap.timeAt(0))
     }
 
     @Test
@@ -155,77 +137,5 @@ class RollingHistoryTest {
         // 合成值是原始读数的 3 到 12，不是拿分量的最低、最高现算的 0 和 13
         assertEquals(3f, snap.magnitudeAt(0), 1e-5f)
         assertEquals(12f, snap.magnitudeAt(1), 1e-5f)
-    }
-
-    @Test
-    fun `snapshots can carry only the picked axes`() {
-        val h = RollingHistory(axes = 5)
-        h.add(0, floatArrayOf(1f, 2f, 3f, 4f, 5f))
-        val snap = h.snapshot(select = intArrayOf(4, 9))
-        assertEquals(2, snap.axes)
-        assertEquals(5f, snap.valueAt(0, 0))
-        assertTrue(snap.valueAt(0, 1).isNaN())
-        // 合成值照旧是原始前三个分量的
-        assertEquals(sqrt(14f), snap.magnitudeAt(0), 1e-5f)
-    }
-
-    private fun TestScope.collectInto(flow: Flow<HistorySnapshot>): MutableList<HistorySnapshot> {
-        val out = mutableListOf<HistorySnapshot>()
-        backgroundScope.launch { flow.toList(out) }
-        runCurrent()
-        return out
-    }
-
-    @Test
-    fun `snapshot flow copies at most once per frame and never loses the last reading`() = runTest {
-        val readings = MutableSharedFlow<SensorReading>(extraBufferCapacity = 64)
-        val out = collectInto(readings.historySnapshots(axes = 1, clock = TestFrameClock(testScheduler, periodMillis = 16)))
-        assertEquals(1, out.size) // 先发一个空快照
-        assertTrue(out[0].isEmpty())
-
-        // 连发 10 条（事件时间各隔 10 ms，一格一条，不会被抽稀；都在同一帧里到达）：
-        // 第一条立即出快照，其余合并到下一帧
-        for (i in 0 until 10) readings.tryEmit(reading(i * 10 * ms, i.toFloat()))
-        runCurrent()
-        assertTrue(out.size in 2..3)
-        advanceTimeBy(20)
-        runCurrent()
-        val last = out.last()
-        assertEquals(10, last.size)
-        assertEquals(9f, last.valueAt(9, 0))
-        // 没有新读数就不再复制
-        val count = out.size
-        advanceTimeBy(200)
-        runCurrent()
-        assertEquals(count, out.size)
-    }
-
-    @Test
-    fun `a new selection gets its own snapshot right away`() = runTest {
-        val readings = MutableSharedFlow<SensorReading>(extraBufferCapacity = 64)
-        val select = MutableStateFlow<IntArray?>(intArrayOf(1))
-        val out = collectInto(
-            readings.historySnapshots(axes = 3, select = select, clock = TestFrameClock(testScheduler, periodMillis = 16)),
-        )
-        readings.tryEmit(reading(0, 1f, 2f, 3f))
-        advanceTimeBy(20)
-        runCurrent()
-        assertEquals(1, out.last().axes)
-        assertEquals(2f, out.last().valueAt(0, 0))
-        // 换通道：不等新读数
-        select.value = intArrayOf(2)
-        runCurrent()
-        assertEquals(3f, out.last().valueAt(0, 0))
-    }
-
-    @Test
-    fun `when the readings end the last ones still get a snapshot`() = runTest {
-        val frames = TestFrameClock(testScheduler, periodMillis = 16)
-        val out = flowOf(reading(0, 1f), reading(10 * ms, 2f), reading(20 * ms, 3f))
-            .historySnapshots(axes = 1, clock = frames)
-            .toList()
-        assertTrue(out.first().isEmpty())
-        assertEquals(3, out.last().size)
-        assertEquals(3f, out.last().valueAt(2, 0))
     }
 }

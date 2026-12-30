@@ -1,27 +1,20 @@
 package dev.toolbox.feature.datasource.radio
 
-import android.content.Context
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
-import dev.toolbox.core.source.HistorySpan
-import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.RecentRows
-import dev.toolbox.feature.datasource.SourceCsvExporter
-import dev.toolbox.feature.datasource.sourceRecorder
+import dev.toolbox.feature.datasource.SourceDetailViewModel
 import dev.toolbox.feature.datasource.toolChips
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +45,7 @@ class CellularDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel(), RecordingPage {
+) : SourceDetailViewModel(DataSourceId.CELLULAR, CellularDetailRecording.COLUMNS, records, appScope) {
 
     private val base = CellularDetailUiState(
         present = cellular != null,
@@ -67,14 +60,6 @@ class CellularDetailViewModel(
     fun setActive(value: Boolean) {
         active.value = value
     }
-
-    /** 录制器。蜂窝读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
-
-    /** 「导出 CSV」：最近 10 秒的信号读数，列和录制的一样（[CellularDetailRecording]）。 */
-    val exporter = SourceCsvExporter(viewModelScope)
-    private val recent = RecentRows(CellularDetailRecording.COLUMNS.size)
-    private val row = DoubleArray(CellularDetailRecording.COLUMNS.size)
 
     /** 最近一次小区信息（没有权限、不在服务中时为 null），填小区身份那几列。 */
     @Volatile
@@ -117,33 +102,12 @@ class CellularDetailViewModel(
         }
     }
 
-    /** 开始 / 停止录制。[title] 是页面标题（「蜂窝小区」）。 */
-    fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
-            seedPending.set(true)
-            recorder.start(
-                tool = null,
-                toolName = title,
-                columns = CellularDetailRecording.COLUMNS,
-                sourceKey = DataSourceId.CELLULAR.key.encode(),
-            )
-        }
+    override fun toggleRecording(title: String) {
+        if (!recorder.state.value.isActive) seedPending.set(true)
+        super.toggleRecording(title)
     }
-
-    fun dismissRecording() = recorder.dismiss()
-
-    fun export(context: Context, title: String) =
-        exporter.export(context, title, CellularDetailRecording.COLUMNS, recent.snapshot())
-
-    fun dismissExport() = exporter.dismiss()
 
     override val pipeline: Flow<*> get() = state
-
-    override fun onCleared() {
-        recorder.close()
-    }
 
     val state: StateFlow<CellularDetailUiState> = if (cellular == null) {
         flowOf(base)
@@ -163,18 +127,6 @@ class CellularDetailViewModel(
         combine(signal, cells, recorded) { r, c, _ -> base.copy(reading = r, cells = c) }
     }
         .stateInScreen(viewModelScope, base)
-
-    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
-
-    /** 图表看多长。 */
-    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
-
-    fun selectSpan(value: HistorySpan) {
-        _chartSpan.value = value
-    }
-
-    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
-    private val spans = SpanHistory(axes = 1)
 
     /** 主读数（dBm）的历史。 */
     val history: StateFlow<HistorySnapshot> = if (cellular == null) {

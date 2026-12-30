@@ -173,7 +173,6 @@ data class HearingUiState(
 ) {
     val phase: HearingPhase get() = session.phase
     val testing: Boolean get() = session.testing
-    val playing: Boolean get() = outputActive
     val previewing: Boolean get() = outputActive && !testing
 
     /** 左右分开只在声音从耳机、蓝牙这类外接设备出来时可选：扬声器分不了左右耳。 */
@@ -225,11 +224,11 @@ data class HearingUiState(
             HearingPhase.IDLE -> null
         }
 
+    private val limits: List<HearingOutcome.Limit>
+        get() = listOf(session.left, session.right, session.both).filterIsInstance<HearingOutcome.Limit>()
+
     /** 两耳里较高的那个结果（双耳同时时就是它）；都在 8 kHz 以下为 null。 */
-    val best: HearingOutcome.Limit?
-        get() = listOfNotNull(session.left, session.right, session.both)
-            .filterIsInstance<HearingOutcome.Limit>()
-            .maxByOrNull { it.hz }
+    val best: HearingOutcome.Limit? get() = limits.maxByOrNull { it.hz }
 
     /** 主读数和图说的是哪只耳朵：测试中是正在测的，完成时是结果较高的那只（一样高算左耳）；还没测、双耳同时时为 null。 */
     val shownEar: Ear?
@@ -268,10 +267,7 @@ data class HearingUiState(
         }
 
     /** 有结果到了测试上限：提醒听到的可能是失真带出来的杂音。 */
-    val ceilingNote: Boolean
-        get() = phase == HearingPhase.DONE &&
-            listOfNotNull(session.left, session.right, session.both)
-                .any { it is HearingOutcome.Limit && it.reachedCeiling }
+    val ceilingNote: Boolean get() = phase == HearingPhase.DONE && limits.any { it.reachedCeiling }
 
     companion object {
         const val MIN_LEVEL_DB = AudioLevel.MIN_DB

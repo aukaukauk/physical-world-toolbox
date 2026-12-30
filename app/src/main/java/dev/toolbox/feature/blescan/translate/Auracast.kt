@@ -101,7 +101,7 @@ internal fun publicMetadata(data: BleBytes): PublicMetadata {
         val type = data[i + 1]
         val value = data.slice(i + 2, i + 1 + length)
         when (type) {
-            METADATA_PROGRAM_INFO -> program = utf8(value).takeIf { it.isNotEmpty() } ?: program
+            METADATA_PROGRAM_INFO -> program = utf8(value) ?: program
             METADATA_LANGUAGE -> language = languageOf(value) ?: language
         }
         i += 1 + length
@@ -119,9 +119,6 @@ private fun languageOf(value: BleBytes): String? {
     if (!chars.all { it in 'a'..'z' || it in 'A'..'Z' }) return null
     return chars.joinToString("")
 }
-
-private fun utf8(value: BleBytes): String =
-    String(ByteArray(value.size) { value[it].toByte() }, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
 
 /** 音质那一行：没有公开广播公告时不知道，否则按两个位写标准、高、两种都有或没写。 */
 internal fun qualityCode(a: Auracast): ValueCode {

@@ -13,9 +13,6 @@ import java.io.ByteArrayOutputStream
 /** 成功。 */
 internal const val DESFIRE_OK = 0x00
 
-/** 卡上没有要选的应用。 */
-internal const val DESFIRE_NO_SUCH_APPLICATION = 0xA0
-
 /** 后面还有数据，要发「取下一帧」接着取。 */
 internal const val DESFIRE_ADDITIONAL_FRAME = 0xAF
 

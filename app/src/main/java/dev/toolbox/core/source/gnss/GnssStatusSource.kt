@@ -1,9 +1,7 @@
 package dev.toolbox.core.source.gnss
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.GnssStatus
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,12 +10,12 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
@@ -56,7 +54,15 @@ data class GnssInfo(
     override val vendor: String,
     /** `LocationManager.gnssYearOfHardware`；不报告为 null。 */
     val yearOfHardware: Int?,
-) : SourceInfo
+) : SourceInfo {
+    companion object {
+        fun from(manager: LocationManager?) = GnssInfo(
+            name = runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty(),
+            vendor = "",
+            yearOfHardware = runCatching { manager?.gnssYearOfHardware }.getOrNull()?.takeIf { it > 0 },
+        )
+    }
+}
 
 /**
  * GNSS 状态数据源（卫星列表），每秒约一次。
@@ -82,13 +88,7 @@ class GnssStatusSource(
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
     // 要问系统服务，用到才问：数据源在应用启动时就建好了，那时主线程正忙着画第一帧
-    override val info: GnssInfo by lazy {
-        GnssInfo(
-            name = runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty(),
-            vendor = "",
-            yearOfHardware = runCatching { manager?.gnssYearOfHardware }.getOrNull()?.takeIf { it > 0 },
-        )
-    }
+    override val info: GnssInfo by lazy { GnssInfo.from(manager) }
 
     // 卫星回调在这条线程上转换，不占主线程
     private val handler: Handler by lazy { Handler(HandlerThread("gnss-status").apply { start() }.looper) }
@@ -96,9 +96,7 @@ class GnssStatusSource(
     @SuppressLint("MissingPermission")
     override val readings: SharedFlow<GnssSnapshot> = callbackFlow {
         val lm = manager
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (lm == null || !fine || !lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
+        if (lm == null || !context.hasFineLocation() || !lm.allProviders.contains(LocationManager.GPS_PROVIDER)) {
             Log.i(TAG, "无精确位置权限或无 GPS，不注册")
             close()
             return@callbackFlow

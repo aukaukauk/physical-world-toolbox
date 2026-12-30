@@ -240,45 +240,5 @@ fun packAdvertising(data: BleAdData, connectable: Boolean, includeName: Boolean 
 /** [packAdvertising] 的结果。 */
 data class PackedAdvertising(val data: BleAdData, val response: BleAdData, val dropped: Int)
 
-/**
- * 把广播内容排成空中的字节（不含系统另加的 Flags），是 `parseBleAdvertising` 的反方向。
- * 各段先后照系统的实际顺序：厂商数据（0xFF）→ 16 位 UUID 表（0x03）→ 32 位（0x05）→ 128 位（0x07）→
- * 服务数据（0x16 / 0x20 / 0x21）。多字节的数一律小端。
- */
-fun encodeBleAdvertising(data: BleAdData): ByteArray {
-    val out = ArrayList<Byte>(LEGACY_ADVERTISING_MAX_BYTES)
-    fun segment(type: Int, body: List<Byte>) {
-        out += (body.size + 1).toByte()
-        out += type.toByte()
-        out += body
-    }
-    for (m in data.manufacturerData) {
-        segment(0xFF, littleEndian(m.companyId.toLong(), 2) + m.data.toByteArray().toList())
-    }
-    for ((width, type) in listOf(2 to 0x03, 4 to 0x05, 16 to 0x07)) {
-        val uuids = data.serviceUuids.filter { advertisedUuidWidth(it) == width }
-        if (uuids.isNotEmpty()) segment(type, uuids.flatMap { uuidBytes(it, width) })
-    }
-    for (s in data.serviceData) {
-        val width = advertisedUuidWidth(s.uuid)
-        val type = when (width) {
-            2 -> 0x16
-            4 -> 0x20
-            else -> 0x21
-        }
-        segment(type, uuidBytes(s.uuid, width) + s.data.toByteArray().toList())
-    }
-    return out.toByteArray()
-}
-
 /** [BleBytes] 的一份可改的副本。 */
 fun BleBytes.toByteArray(): ByteArray = ByteArray(size) { this[it].toByte() }
-
-private fun littleEndian(value: Long, count: Int): List<Byte> = List(count) { ((value shr (8 * it)) and 0xFF).toByte() }
-
-/** UUID 在广播里的字节：短 UUID 取数值小端；128 位的把通常写法整个倒过来（小端）。 */
-private fun uuidBytes(uuid: String, width: Int): List<Byte> {
-    if (width != 16) return littleEndian(bleShortUuid(uuid) ?: 0L, width)
-    val hex = uuid.replace("-", "")
-    return (15 downTo 0).map { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
-}

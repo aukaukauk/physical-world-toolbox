@@ -36,7 +36,5 @@
     <string name="scope_info_usage">通过「时基」调整显示的时长：低频声音选择较长的时基，高频声音选择较短的时基。点击波形可全屏查看，点击「锁定」保留当前波&#8288;形。</string>
 
     <!-- 麦克风打不开或中途断了 -->
-    <string name="scope_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="scope_mic_stream_error">麦克风数据中断，波形已停&#8288;止。</string>
-    <string name="scope_mic_retry">重试</string>
 </resources>

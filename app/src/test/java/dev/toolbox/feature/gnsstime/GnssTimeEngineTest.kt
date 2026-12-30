@@ -1,7 +1,6 @@
 package dev.toolbox.feature.gnsstime
 
 import dev.toolbox.core.audio.OutputRoute
-import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.source.gnss.GnssClockData
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssRawStatus
@@ -79,12 +78,11 @@ class GnssTimeEngineTest {
     }
 
     @Test
-    fun `starts waiting and counts the wait`() {
+    fun `starts waiting`() {
         val e = GnssTimeEngine(start)
         assertEquals(TimePhase.WAITING, e.reading(start).phase)
         val r = e.reading(start + 12 * s + 400 * ms)
         assertEquals(TimePhase.WAITING, r.phase)
-        assertEquals(12, r.waitedSeconds)
         assertNull(r.offsetNanos)
         assertFalse(r.hasOffset)
     }
@@ -96,7 +94,7 @@ class GnssTimeEngineTest {
         e.acceptFix(fix(start - 10 * s), start + ms, sample(start + ms))
         val r = e.reading(start + 2 * ms)
         assertNull(r.leapSeconds)
-        assertNull(r.gpsWeek)
+        assertNull(r.satelliteUnixMillis)
         assertEquals(TimePhase.WAITING, r.phase)
     }
 
@@ -110,10 +108,7 @@ class GnssTimeEngineTest {
         assertNull(r.offsetNanos)
         assertEquals(18, r.leapSeconds)
         assertTrue(r.leapReported)
-        assertEquals(2288, r.gpsWeek)
-        assertEquals(252_820.0, r.towSeconds!!, 1e-9)
-        assertEquals(20.0, r.biasUncertaintyNanos!!, 0.0)
-        assertEquals(-41.3, r.receiverDriftPpb!!, 0.0)
+        assertEquals(Math.floorDiv(utcAt(t), ms), r.satelliteUnixMillis)
         assertEquals(true, r.paired)
         assertNull(e.lockedAnchor)
     }
@@ -156,14 +151,13 @@ class GnssTimeEngineTest {
     }
 
     @Test
-    fun `losing the signal keeps the last offset and counts seconds`() {
+    fun `losing the signal keeps the last offset`() {
         val e = GnssTimeEngine(start)
         e.lockedEpochs(start + s, 5)
         val last = start + 5 * s + 50 * ms
         assertEquals(TimePhase.LOCKED, e.reading(last + 5 * s).phase)
         val r = e.reading(last + 8 * s)
         assertEquals(TimePhase.LOST, r.phase)
-        assertEquals(8, r.lostSeconds)
         assertEquals(3 * ms, r.offsetNanos)
         assertTrue(r.hasOffset)
         // 信号回来
@@ -193,7 +187,7 @@ class GnssTimeEngineTest {
     }
 
     @Test
-    fun `unpaired epochs late by the callback delay give no millisecond verdict, ticks or network diff`() {
+    fun `unpaired epochs late by the callback delay give no millisecond verdict or ticks`() {
         val e = GnssTimeEngine(start)
         repeat(12) {
             val t = start + (it + 1) * s
@@ -203,7 +197,6 @@ class GnssTimeEngineTest {
             e.acceptEpoch(epoch(t, chipErt = null, timestamp = arrival), arrival, sample(arrival))
         }
         val now = start + 12 * s + 300 * ms
-        e.acceptNetworkTime(Math.floorDiv(utcAt(now), ms) + 4, now + 500_000L)
         val r = e.reading(now)
         assertEquals(TimePhase.LOCKED, r.phase)
         assertTrue(r.unpaired)
@@ -211,21 +204,7 @@ class GnssTimeEngineTest {
         // 不按 1 毫秒说「快 203 毫秒」
         assertEquals(OffsetVerdict.UNPAIRED, GnssTimeMath.verdict(r.offsetNanos!!, r.jitterNanos, r.coarse, r.unpaired))
         assertNull(e.lockedAnchor)
-        assertNull(r.networkDiffNanos)
         assertFalse(GnssTimeUiState(reading = r).canTick)
-    }
-
-    @Test
-    fun `network time is hidden while the latest epoch is unpaired`() {
-        val e = GnssTimeEngine(start)
-        e.lockedEpochs(start + s, 3)
-        val t = start + 4 * s
-        e.acceptFix(fix(t), t, sample(t))
-        e.acceptEpoch(epoch(t, chipErt = null, timestamp = t + 200 * ms), t + 200 * ms, sample(t + 200 * ms))
-        e.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t + 500_000L)
-        assertNull(e.reading(t + 300 * ms).networkDiffNanos)
-        // 嘀声还按最后一个配对过的历元排
-        assertEquals(TimeAnchor(utcAt(start + 3 * s), start + 3 * s), e.lockedAnchor)
     }
 
     @Test
@@ -248,7 +227,6 @@ class GnssTimeEngineTest {
                 hasPlan = true,
                 lastPairedNanos = e.lastPairedLockedNanos,
                 nowNanos = arrival,
-                autoStop = null,
             )
         }
         val r = e.reading(start + 64 * s + 300 * ms)
@@ -257,9 +235,9 @@ class GnssTimeEngineTest {
         assertEquals(lastPaired, e.lastPairedLockedNanos)
         assertEquals(TimeAnchor(utcAt(start + 3 * s), start + 3 * s), e.lockedAnchor)
         // 没配对的历元不重排；离最后一个配对过的历元超过 60 秒（第 63 秒那个历元）起停
-        assertEquals(List(59) { TickStep(TickAction.NONE, null) }, steps.take(59))
-        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), steps[59])
-        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), steps.last())
+        assertEquals(List(59) { TickAction.NONE }, steps.take(59))
+        assertEquals(TickAction.STOP, steps[59])
+        assertEquals(TickAction.STOP, steps.last())
     }
 
     @Test
@@ -271,13 +249,12 @@ class GnssTimeEngineTest {
         assertTrue(e.acceptEpoch(epoch(t, chipErt = start - 3_600 * s), t, sample(t)))
         val r = e.reading(t)
         assertEquals(false, r.paired)
-        assertEquals(2288, r.gpsWeek)
         assertEquals(TimePhase.LOCKED, r.phase)
         assertEquals(3 * ms, r.offsetNanos)
         // 刚订阅那一下送来的、早于开始的照样当重放丢掉
         val replay = GnssTimeEngine(start)
         assertFalse(replay.acceptEpoch(epoch(start - 3_600 * s), start + ms, sample(start + ms)))
-        assertNull(replay.reading(start + 2 * ms).gpsWeek)
+        assertNull(replay.reading(start + 2 * ms).leapSeconds)
     }
 
     @Test
@@ -334,54 +311,13 @@ class GnssTimeEngineTest {
     }
 
     @Test
-    fun `an offset of one second without a reported leap second raises the hint`() {
+    fun `an unreported leap second falls back to the built-in one`() {
         val e = GnssTimeEngine(start)
-        repeat(3) {
-            val t = start + (it + 1) * s
-            e.acceptFix(fix(t), t, sample(t, 1_002 * ms))
-            e.acceptEpoch(epoch(t, leap = null), t, sample(t, 1_002 * ms))
-        }
-        val r = e.reading(start + 3 * s)
-        assertTrue(r.leapHint)
+        val t = start + s
+        e.acceptEpoch(epoch(t, leap = null), t, sample(t))
+        val r = e.reading(t)
         assertFalse(r.leapReported)
         assertEquals(18, r.leapSeconds)
-
-        val reported = GnssTimeEngine(start)
-        reported.lockedEpochs(start + s, 3, fastNanos = 1_002 * ms)
-        assertFalse(reported.reading(start + 3 * s).leapHint)
-    }
-
-    @Test
-    fun `network time is compared with the running satellite clock`() {
-        val e = GnssTimeEngine(start)
-        e.acceptNetworkTime(0L, start)
-        assertNull(e.reading(start).networkDiffNanos)
-        e.lockedEpochs(start + s, 1)
-        val t = start + 4 * s
-        // 在毫秒正中读到的网络对时：截断后加回半毫秒
-        e.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t + 500_000L)
-        assertEquals(4 * ms, e.reading(t).networkDiffNanos)
-        e.clearNetworkTime()
-        assertNull(e.reading(t).networkDiffNanos)
-    }
-
-    @Test
-    fun `network time is not compared with an unverified or coarse satellite time`() {
-        // 有 GPS 时但还没定位：卫星时间还没对上
-        val waiting = GnssTimeEngine(start)
-        val t = start + 2 * s
-        waiting.acceptEpoch(epoch(t), t, sample(t))
-        waiting.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t)
-        assertEquals(TimePhase.WAITING, waiting.reading(t).phase)
-        assertNull(waiting.reading(t).networkDiffNanos)
-
-        // 粗略模式：定位时间只准到 0.1 秒
-        val coarse = GnssTimeEngine(start)
-        coarse.acceptEpoch(status(start + ms, GnssRawStatus.NOT_SUPPORTED), start + ms, null)
-        coarse.acceptFix(fix(start + s), start + s, sample(start + s))
-        coarse.acceptNetworkTime(Math.floorDiv(utcAt(start + s), ms) + 4, start + s)
-        assertEquals(TimePhase.COARSE, coarse.reading(start + s).phase)
-        assertNull(coarse.reading(start + s).networkDiffNanos)
     }
 
     @Test
@@ -444,11 +380,11 @@ class GnssTimeEngineTest {
     }
 
     @Test
-    fun `tick button and notices follow lock, speaker and route`() {
+    fun `tick button follows lock, speaker and route`() {
         val locked = GnssTimeUiState(reading = GnssTimeReading(phase = TimePhase.LOCKED, offsetNanos = 3 * ms))
         assertTrue(locked.canTick)
         assertTrue(locked.tickButtonEnabled)
-        assertNull(locked.tickNotice)
+        assertFalse(locked.speakerOnly)
 
         val waiting = GnssTimeUiState()
         assertFalse(waiting.canTick)
@@ -456,11 +392,11 @@ class GnssTimeEngineTest {
 
         val noSpeaker = locked.copy(hasSpeaker = false)
         assertFalse(noSpeaker.canTick)
-        assertNull(noSpeaker.copy(route = OutputRoute.BLUETOOTH).tickNotice)
+        assertFalse(noSpeaker.copy(route = OutputRoute.BLUETOOTH).speakerOnly)
 
         val headphones = locked.copy(route = OutputRoute.WIRED)
         assertFalse(headphones.canTick)
-        assertEquals(TickNotice.EXTERNAL, headphones.tickNotice)
+        assertTrue(headphones.speakerOnly)
 
         // 没配对：嘀声会晚回调延迟，不让放
         val unpaired = GnssTimeUiState(reading = GnssTimeReading(phase = TimePhase.LOCKED, offsetNanos = 3 * ms, paired = false))
@@ -472,14 +408,5 @@ class GnssTimeEngineTest {
         val lostWhileTicking = GnssTimeUiState(reading = GnssTimeReading(phase = TimePhase.LOST), ticking = true)
         assertFalse(lostWhileTicking.canTick)
         assertTrue(lostWhileTicking.tickButtonEnabled)
-
-        assertEquals(TickNotice.EXPIRED, locked.copy(autoStop = AutoStop.EXPIRED, stopReason = StopReason.FOCUS_LOST).tickNotice)
-        assertEquals(TickNotice.STOPPED, locked.copy(stopReason = StopReason.FOCUS_LOST).tickNotice)
-        assertNull(locked.copy(stopReason = StopReason.FOCUS_LOST, ticking = true).tickNotice)
-
-        // 放到一半改走耳机被停了：说已停；拔掉耳机回到扬声器后不再提
-        val routedAway = locked.copy(route = OutputRoute.BLUETOOTH, autoStop = AutoStop.EXTERNAL)
-        assertEquals(TickNotice.ROUTED_AWAY, routedAway.tickNotice)
-        assertNull(locked.copy(autoStop = AutoStop.EXTERNAL).tickNotice)
     }
 }

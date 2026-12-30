@@ -1,6 +1,5 @@
 package dev.toolbox.core.camera
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,43 +75,5 @@ class YuvSamplingTest {
         val m = YuvSampling.mean(y, u, v, PixelRect(0, 0, 7, 5), step = 1)
         assertEquals(35, m.count)
         assertEquals(90.0, m.y, 1e-9)
-    }
-
-    @Test
-    fun rowMeansAverageSelectedColumns() {
-        val p = plane(10, 4) { x, row -> row * 10 + x }
-        val all = YuvSampling.rowMeans(p)
-        assertArrayEquals(floatArrayOf(4.5f, 14.5f, 24.5f, 34.5f), all, 1e-5f)
-        // 列 2, 5, 8
-        val stepped = YuvSampling.rowMeans(p, colFrom = 2, colTo = 10, colStep = 3)
-        assertArrayEquals(floatArrayOf(5f, 15f, 25f, 35f), stepped, 1e-5f)
-    }
-
-    @Test
-    fun rowMeansApplyLookupBeforeAveraging() {
-        // 一行一半 0、一半 255：先换成线性再平均是 0.5；先平均再换算会得到约 0.21
-        val p = plane(4, 1) { x, _ -> if (x < 2) 0 else 255 }
-        val linear = YuvSampling.rowMeans(p, lut = YuvSampling.SRGB_TO_LINEAR)
-        assertEquals(0.5f, linear[0], 1e-6f)
-        val identity = YuvSampling.rowMeans(p, lut = YuvSampling.IDENTITY)
-        assertEquals(0.5f, identity[0], 1e-6f)
-    }
-
-    @Test
-    fun rowMeansReuseOutputArray() {
-        val p = plane(4, 3) { _, _ -> 7 }
-        val out = FloatArray(8) { -1f }
-        val r = YuvSampling.rowMeans(p, out = out)
-        assertTrue(r === out)
-        assertEquals(7f, out[2], 0f)
-        assertEquals(-1f, out[3], 0f)
-    }
-
-    @Test
-    fun srgbTableEndpoints() {
-        assertEquals(0f, YuvSampling.SRGB_TO_LINEAR[0], 0f)
-        assertEquals(1f, YuvSampling.SRGB_TO_LINEAR[255], 1e-6f)
-        // 中灰 118 ≈ 18% 反射率
-        assertEquals(0.181f, YuvSampling.SRGB_TO_LINEAR[118], 0.002f)
     }
 }

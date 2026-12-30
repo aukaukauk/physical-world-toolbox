@@ -23,12 +23,8 @@
     <string name="lightcode_pick_file">选择文件</string>
     <string name="lightcode_back_to_text">改发文本</string>
     <string name="lightcode_change_file">更换文件</string>
-    <string name="lightcode_text_size">%1$s / 256\u00A0KB</string>
     <string name="lightcode_text_too_large">文本超出 256\u00A0KB 上限</string>
-    <string name="lightcode_file_size">%1$s</string>
     <string name="lightcode_file_too_large">文件超出 5\u00A0MB 上限</string>
-    <string name="lightcode_file_unreadable">无法读取文件</string>
-    <string name="lightcode_file_loading">正在读取…</string>
     <string name="lightcode_file_no_picker">本机缺少文件选择器</string>
 
     <!-- 发送：速率 -->

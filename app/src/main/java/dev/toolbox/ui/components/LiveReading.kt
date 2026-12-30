@@ -33,44 +33,19 @@ import dev.toolbox.core.measure.DigitPacer
 /**
  * 从一直在变的状态里取出决定版式的那部分，变了才重组。
  *
- * 结果和 `derivedStateOf` 一样。但后者被组合读着时，依赖的状态每变一次，Compose 都要走一趟重组的流程去问它变了没有，
- * 读数一秒来六十次就白走六十趟；这里在组合外面盯着，没变就到此为止。
- *
  * @param keys [calculation] 用到的东西换成了另一个对象（不是状态的值变了）时从头来，和 `remember` 一样。
  * @param calculation 取哪些、怎么拼。结果按内容比较，里面别放跟着读数变的数。
  */
 @Composable
-fun <R> rememberStructure(vararg keys: Any?, calculation: () -> R): State<R> = remember(*keys) { Structure(calculation) }
+fun <R> rememberStructure(vararg keys: Any?, calculation: () -> R): State<R> = remember(*keys) { derivedStateOf(calculation) }
 
-private class Structure<R>(private val calculation: () -> R) : State<R>, RememberObserver, Watched {
-    private val kept = mutableStateOf(Snapshot.withoutReadObservation(calculation))
-
-    override val value: R get() = kept.value
-
-    /** 重新算一次，记下算的时候读了哪些状态，它们再变时又会来。 */
-    override fun refresh() {
-        kept.value = StructureWatcher.read(this, calculation)
-    }
-
-    override fun onRemembered() = refresh()
-
-    override fun onForgotten() = StructureWatcher.forget(this)
-
-    override fun onAbandoned() = Unit
-}
-
-/** 用到的状态变了，要重新算一次的东西。 */
-private interface Watched {
-    fun refresh()
-}
-
-/** 盯着各个 [Watched] 用到的状态。整个应用一份，只在主线程上用。 */
-private object StructureWatcher {
+/** 盯着各处数字 [PacedDigits] 用到的状态，变了就让它重新算一次。整个应用一份，只在主线程上用。 */
+private object DigitWatcher {
     private val main = Handler(Looper.getMainLooper())
     private val observer = SnapshotStateObserver { changed ->
         if (Looper.myLooper() === main.looper) round(changed) else main.post { round(changed) }
     }.apply { start() }
-    private val refresh: (Watched) -> Unit = { it.refresh() }
+    private val refresh: (PacedDigits) -> Unit = { it.refresh() }
 
     /** 这一轮通知是几点，0 是不在一轮里。 */
     private var roundAt = 0L
@@ -93,14 +68,13 @@ private object StructureWatcher {
         }
     }
 
-    fun <R> read(of: Watched, calculation: () -> R): R {
-        var result: R? = null
-        observer.observeReads(of, refresh) { result = calculation() }
-        @Suppress("UNCHECKED_CAST")
-        return result as R
+    fun read(of: PacedDigits, source: () -> String?): String? {
+        var text: String? = null
+        observer.observeReads(of, refresh) { text = source() }
+        return text
     }
 
-    fun forget(of: Watched) = observer.clear(of)
+    fun forget(of: PacedDigits) = observer.clear(of)
 
     fun at(millis: Long, action: Runnable) = main.postAtTime(action, millis)
 
@@ -118,7 +92,7 @@ private object StructureWatcher {
 internal class LiveReading(source: () -> String?, missing: String?, last: LastText, pace: DigitPace) : RememberObserver {
     // 有没有、写什么都要问，只格式化一次；格式化出来还是那几个字时也不往下通知
     private val now = derivedStateOf { source()?.takeIf { it != missing } }
-    private val gone = Structure { now.value == null }
+    private val gone = derivedStateOf { now.value == null }
     private val digits = PacedDigits({ now.value }, last, pace)
 
     val absent: Boolean get() = gone.value
@@ -126,21 +100,15 @@ internal class LiveReading(source: () -> String?, missing: String?, last: LastTe
     /** 有读数时是读数；读数没了以后停在最后一次的，淡出时画的还是它。 */
     val text: () -> String = { digits.value }
 
-    override fun onRemembered() {
-        gone.onRemembered()
-        digits.refresh()
-    }
+    override fun onRemembered() = digits.refresh()
 
-    override fun onForgotten() {
-        gone.onForgotten()
-        digits.stop()
-    }
+    override fun onForgotten() = digits.stop()
 
     override fun onAbandoned() = Unit
 }
 
 /** 按 [DigitPacer] 的节奏换的字，读数再快也只有真的换字时才通知写数字的控件。 */
-private class PacedDigits(private val source: () -> String?, private val last: LastText, pace: DigitPace) : State<String>, Watched {
+private class PacedDigits(private val source: () -> String?, private val last: LastText, pace: DigitPace) : State<String> {
     private val pacer = DigitPacer(pace)
     private val written = mutableStateOf(last.value)
     private var due = NOT_WAITING
@@ -148,16 +116,17 @@ private class PacedDigits(private val source: () -> String?, private val last: L
         // 按约好的时刻算，不按醒来的时刻：一起约的两份算出来才一样
         val millis = due
         due = NOT_WAITING
-        offer(StructureWatcher.read(this, source), millis)
+        offer(DigitWatcher.read(this, source), millis)
     }
 
     init {
-        offer(Snapshot.withoutReadObservation(source), StructureWatcher.now())
+        offer(Snapshot.withoutReadObservation(source), DigitWatcher.now())
     }
 
     override val value: String get() = written.value
 
-    override fun refresh() = offer(StructureWatcher.read(this, source), StructureWatcher.now())
+    /** 用到的状态变了：重新读一次，记下读了哪些状态，它们再变时又会来。 */
+    fun refresh() = offer(DigitWatcher.read(this, source), DigitWatcher.now())
 
     private fun offer(text: String?, millis: Long) {
         var wait = pacer.offer(text, millis)
@@ -169,9 +138,9 @@ private class PacedDigits(private val source: () -> String?, private val last: L
             val at = millis + wait + SPARE_MILLIS
             // 已经约好更早的就不再约
             if (at < due) {
-                StructureWatcher.cancel(retry)
+                DigitWatcher.cancel(retry)
                 due = at
-                StructureWatcher.at(at, retry)
+                DigitWatcher.at(at, retry)
             }
             return
         }
@@ -184,12 +153,12 @@ private class PacedDigits(private val source: () -> String?, private val last: L
 
     fun stop() {
         cancelRetry()
-        StructureWatcher.forget(this)
+        DigitWatcher.forget(this)
     }
 
     private fun cancelRetry() {
         if (due == NOT_WAITING) return
-        StructureWatcher.cancel(retry)
+        DigitWatcher.cancel(retry)
         due = NOT_WAITING
     }
 

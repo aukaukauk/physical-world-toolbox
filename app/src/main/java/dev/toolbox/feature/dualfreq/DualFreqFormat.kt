@@ -11,13 +11,8 @@ object DualFreqFormat {
 
     /** 带正负号、[decimals] 位小数：「+0.42」「−0.42」「0.00」。 */
     fun signed(value: Double, decimals: Int): String {
-        val text = fixed(abs(value), decimals)
-        val zero = text.all { it == '0' || it == '.' }
-        return when {
-            zero -> text
-            value < 0 -> MINUS + text
-            else -> "+$text"
-        }
+        val text = plain(value, decimals)
+        return if (value > 0 && text.any { it != '0' && it != '.' }) "+$text" else text
     }
 
     /** 不带正号、[decimals] 位小数，负数用「−」。 */

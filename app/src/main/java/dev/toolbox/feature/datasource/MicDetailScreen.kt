@@ -8,7 +8,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,8 +63,6 @@ internal fun MicDetailRoute(nav: AppNavigator) {
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val export = rememberSourceExport(vm.exporter)
-    val context = LocalContext.current
-    val title = stringResource(DataSourceId.MICROPHONE.title)
     val span by vm.chartSpan.collectAsStateWithLifecycle()
     MicDetailScreen(
         state = state,
@@ -79,13 +76,7 @@ internal fun MicDetailRoute(nav: AppNavigator) {
         onRetry = vm::retry,
         recording = recording,
         export = export,
-        actions = SourceBarActions(
-            onRecord = { vm.toggleRecording(title) },
-            onOpenRecord = nav::openRecord,
-            onDismissRecording = vm::dismissRecording,
-            onExport = { vm.export(context, title) },
-            onDismissExport = vm::dismissExport,
-        ),
+        actions = sourceBarActions(vm, stringResource(DataSourceId.MICROPHONE.title), nav),
     )
 }
 

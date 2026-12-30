@@ -13,6 +13,8 @@ class SensorSourceFilterTest {
 
     private val nan = Float.NaN
 
+    private fun hasFiniteUsedAxes(id: DataSourceId, values: FloatArray) = hasFiniteValues(values, usedAxisCount(id, values.size))
+
     @Test
     fun usedAxes() {
         assertEquals(3, usedAxisCount(DataSourceId.ACCELEROMETER, 3))

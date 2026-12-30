@@ -24,7 +24,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -244,7 +243,7 @@ internal val LabelLineStyle = LineHeightStyle(
  * 子项是 [ReadingCard] 时，这一排还负责对齐：
  * - 标签有的一行有的两行时，每张卡的标签都占最高的那个标签的高度（字在上面，下面补空白），读数紧跟着，所以各格读数的顶边齐平；
  *   说明行照旧跟在读数下面，不贴底。
- * - [uniformValues] 为 true 时，同一排的数字读数用同一个缩小比例：取各格自动缩小后最小的那个比例，但不低于 0.6，
+ * - 同一排的数字读数用同一个缩小比例：取各格自动缩小后最小的那个比例，但不低于 0.6，
  *   一格特别长时不把整排拖得很小，那一格照旧自己再缩。比例按各自的样式字号算，大小不同的卡保持原来的大小关系；
  *   放得下、没缩过的读数比例是 1（大字体下它也落在比样式字号略小的一档上，见 [numericFitFontPx]），整排都放得下时不缩。
  *   读数位数变化时整排字号一起变。文字读数（numeric = false）不缩放。
@@ -258,21 +257,18 @@ internal val LabelLineStyle = LineHeightStyle(
  * 和读数的字号，算出这一排的计划（[readingRowPlan]）；放置的那一份在同一次测量里按计划重组，不晚一帧。
  * 读数跟着整排缩小以后的行高是按这一排自己的密度和字体倍数换成像素估的，只会估高、不会估矮，最后一行说明不会被挤。
  *
- * @param uniformValues 为 false 时各格读数各缩各的，只做标签对齐。
  * @param lastShare 最后一格露出多少，0 到 1，在测量时读：0 时这一排就像没有它，前面几格分满整排；变到 1 的过程中前面几格收窄，
  *   它从右边滑进来并淡入。给「有时才有」的一格做过渡用，至少要有两格。
  */
 @Composable
 fun ReadingCardRow(
     modifier: Modifier = Modifier,
-    spacing: Dp = ToolboxDimens.GridGap,
-    uniformValues: Boolean = true,
     lastShare: () -> Float = { 1f },
     content: @Composable () -> Unit,
 ) {
     val slots = remember { RowSlots() }
     SubcomposeLayout(modifier) { constraints ->
-        val gap = spacing.roundToPx()
+        val gap = ToolboxDimens.GridGap.roundToPx()
         // 和文字排版同一个换算：大字体下 sp 换成像素不是线性的
         val spToPx = { sp: Float -> sp.sp.toPx() }
         val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
@@ -294,12 +290,12 @@ fun ReadingCardRow(
                 else -> ReadingRowItem.Other(height())
             }
         }
-        val full = readingRowPlan(items, uniformValues, ValueScaleFloor, spToPx)
+        val full = readingRowPlan(items, spToPx)
         val plan = if (share >= 1f) {
             full
         } else {
             // 最后一格比别的高时，整排高度也跟着过渡
-            val without = readingRowPlan(items.dropLast(1), uniformValues, ValueScaleFloor, spToPx)
+            val without = readingRowPlan(items.dropLast(1), spToPx)
             if (share <= 0f) without else full.copy(height = without.height + ((full.height - without.height) * share).roundToInt())
         }
         val height = plan.height
@@ -456,17 +452,17 @@ internal data class ReadingRowPlan(val labelMinHeight: Int, val valueScale: Floa
  *
  * - 标签至少高：各读数卡标签高的最大值。
  * - 每张数字读数卡的比例（[valueRatio]）：放得下、没缩过的是 1，缩过的是实际字号 ÷ 样式字号（sp）。
- * - 统一比例 c：[uniformValues] 为 true 时取各数字读数卡比例的最小值，不低于 [floor]、不高于 1；没有数字读数卡或为 false 时是 1。
+ * - 统一比例 c：取各数字读数卡比例的最小值，不低于 [ValueScaleFloor]、不高于 1；没有数字读数卡时是 1。
  * - 行高：比例高于 c 的数字读数卡，读数缩到「样式字号 × c」以后的读数行高按像素重算（[scaledValueHeight]），别的读数行不变；
  *   再把标签换成至少高，取各格的最大值；非读数卡取自己的高度。
  *
  * @param spToPx 按这一排的屏幕密度和字体倍数把 sp 换成像素，和文字排版用的换算相同（大字体下不是线性的）。
  */
-internal fun readingRowPlan(items: List<ReadingRowItem>, uniformValues: Boolean, floor: Float, spToPx: (Float) -> Float): ReadingRowPlan {
+internal fun readingRowPlan(items: List<ReadingRowItem>, spToPx: (Float) -> Float): ReadingRowPlan {
     val cards = items.filterIsInstance<ReadingRowItem.Card>()
     val labelMinHeight = cards.maxOfOrNull { it.labelHeight } ?: 0
     val ratios = cards.mapNotNull { card -> card.value?.let { valueRatio(it, spToPx) } }
-    val scale = if (uniformValues && ratios.isNotEmpty()) ratios.min().coerceIn(min(floor, 1f), 1f) else 1f
+    val scale = ratios.minOrNull()?.coerceIn(ValueScaleFloor, 1f) ?: 1f
     val height = items.maxOfOrNull { item ->
         when (item) {
             is ReadingRowItem.Other -> item.height

@@ -52,26 +52,6 @@ class LightTrackerTest {
     }
 
     @Test
-    fun `without new readings the numbers next change when the average moves on or the old side goes silent`() {
-        val text = LightMath::formatLux
-        assertNull(tracker.nanosToNextChange(0, text))
-        tracker.accept(LightSide.FRONT, 100f, 0)
-        assertNull(tracker.nanosToNextChange(500 * ms, text))
-        tracker.accept(LightSide.FRONT, 300f, 10_000 * ms)
-        val average = tracker.nanosToNextChange(10_000 * ms, text)!!
-        assertEquals("100", text(tracker.average(10_000 * ms)!!))
-        assertEquals("101", text(tracker.average(10_000 * ms + average)!!))
-        // 换到另一面、传感器停下：平均停着，等的是旧数字什么时候收掉
-        tracker.select(LightSide.BACK, 20_000 * ms)
-        tracker.pause(20_000 * ms)
-        val silence = tracker.nanosToNextChange(20_100 * ms, text)!!
-        assertFalse(tracker.silent(20_100 * ms + silence - 1))
-        assertTrue(tracker.silent(20_100 * ms + silence))
-        // 收掉以后没有东西会自己变
-        assertNull(tracker.nanosToNextChange(21_000 * ms, text))
-    }
-
-    @Test
     fun `leaving the page and coming back on the same side keeps the statistics`() {
         tracker.accept(LightSide.FRONT, 100f, 0)
         tracker.pause(10 * ms)

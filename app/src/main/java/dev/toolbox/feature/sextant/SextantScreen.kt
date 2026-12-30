@@ -90,7 +90,7 @@ fun SextantRoute(nav: AppNavigator) {
     // 仰角每秒变几十次：只把 State 传下去，写数字、画虚线的地方自己读
     val state = vm.state.collectAsStateWhenSettled()
     val sighting by rememberStructure(state) {
-        state.value.run { target == SextantTarget.NOON_SUN && sensor != SextantSensor.NONE }
+        state.value.run { target == SextantTarget.NOON_SUN && available }
     }
     // 相机权限只在选了太阳后、点权限提示里的按钮时申请
     val cameraGate = rememberPermissionGate(AppPermission.CAMERA)
@@ -164,7 +164,7 @@ fun SextantScreen(
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { state.value.frame }
-    val available = frame.sensor != SextantSensor.NONE
+    val available = frame.available
     // 手指按下主按钮的时刻：点击在抬起时才触发，记录要用按下之前的读数
     val press = remember { longArrayOf(NO_PRESS) }
     ToolScaffold(
@@ -555,4 +555,4 @@ private fun SextantNoPermissionPreview() = SextantPreviewFrame(
 
 @Preview(name = "没有传感器", widthDp = 390, heightDp = 844)
 @Composable
-private fun SextantNoSensorPreview() = SextantPreviewFrame(SextantUiState(sensor = SextantSensor.NONE))
+private fun SextantNoSensorPreview() = SextantPreviewFrame(SextantUiState(available = false))

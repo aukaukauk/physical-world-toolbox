@@ -31,8 +31,8 @@ class RoutesTest {
     @Test
     fun `data source routes round-trip`() {
         DataSourceId.entries.forEach {
-            val arg = Routes.dataSource(it).removePrefix("source/")
-            assertEquals(it, Routes.parseDataSource(arg))
+            val arg = Routes.dataSource(it.key).removePrefix("source/")
+            assertEquals(it.key, Routes.parseSourceKey(arg))
         }
     }
 
@@ -104,9 +104,8 @@ class RoutesTest {
             assertEquals(key, Routes.parseSourceKey(arg))
         }
         // v0.0.1 的路由参数照样能解析
-        assertEquals("source/LIGHT", Routes.dataSource(DataSourceId.LIGHT))
-        assertEquals(DataSourceId.LIGHT, Routes.parseDataSource("LIGHT"))
-        assertNull(Routes.parseDataSource(SourceKey.Sensor(1, "a", "b", false).encode()))
+        assertEquals("source/LIGHT", Routes.dataSource(DataSourceId.LIGHT.key))
+        assertEquals(DataSourceId.LIGHT.key, Routes.parseSourceKey("LIGHT"))
     }
 
     @Test

@@ -68,7 +68,6 @@ data class RecordDetail(
     val startTime: RecordTime,
     val durationText: String?,
     val durationMillis: Long? = null,
-    val rowsText: String,
     val sizeText: String,
     val endReason: EndReason?,
     val columns: List<RecordColumn>,
@@ -122,7 +121,6 @@ object RecordDetails {
                 else -> meta.durationMillis?.let(RecordFormat::duration)
             },
             durationMillis = meta.durationMillis,
-            rowsText = RecordFormat.rows(meta.rowCount),
             sizeText = RecordFormat.bytes(meta.totalBytes),
             endReason = endReason(meta),
             columns = meta.columns,

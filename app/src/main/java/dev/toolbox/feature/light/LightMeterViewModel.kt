@@ -73,35 +73,15 @@ data class LightMeterUiState(
     /** 和 [other] 写出来一个字都不差。平滑后的照度、按时间加权的平均时时刻刻都在变，写出来的字隔一阵才变一次。 */
     internal fun looksLike(other: LightMeterUiState): Boolean =
         available == other.available && side == other.side && hasBack == other.hasBack && trouble == other.trouble &&
-            sameText(lux, other.lux, LightMath::formatLux) &&
-            sameText(min, other.min, LightMath::formatLux) &&
-            sameText(average, other.average, LightMath::formatLux) &&
-            sameText(max, other.max, LightMath::formatLux)
+            texts() == other.texts()
 
-    private fun sameText(a: Float?, b: Float?, text: (Float) -> Any): Boolean = when {
-        a == b -> true
-        a == null || b == null -> false
-        else -> text(a) == text(b)
-    }
-}
-
-/** 一面的光线传感器：照度计用到的那几样。 */
-class LightInput(
-    val key: String,
-    val readings: Flow<SensorReading>,
-    val status: Flow<SensorStatus>,
-) {
-    constructor(source: SensorSource) : this(
-        key = source.key.encode(),
-        readings = source.readings,
-        status = source.status,
-    )
+    private fun texts() = listOf(lux, min, average, max).map { it?.let(LightMath::formatLux) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LightMeterViewModel(
-    private val front: LightInput?,
-    private val back: LightInput?,
+    private val front: SensorSource?,
+    private val back: SensorSource?,
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
@@ -208,36 +188,16 @@ class LightMeterViewModel(
             .stateInScreenWhenChanged<Trajectory<Float>?>(viewModelScope, null)
 
     /**
-     * 该重拼一次文字了：平滑后的读数走了一步（每秒最多 60 次），换了一面，或者没有新读数、但有个数自己走到了该换字的时候。
-     * 最后一种先算好是什么时候（[nanosToNextChange]）再睡过去，读数不变时不用每一帧都醒。
+     * 该重拼一次文字了：平滑后的读数走了一步（每秒最多 60 次），换了一面；没有新读数时每 [IDLE_REFRESH_MILLIS] 一次，
+     * 因为平均按时间加权，读数不变它也在走，换过去的一面一直不来读数时旧数字也要收掉。
      */
     private val beats: Flow<Unit> = merge(smoothed.map { }, side.map { }).transformLatest {
         while (true) {
-            // 先记下时刻再发：拼的那一刻只会更晚，中间变了的到时候再拼一次，不会漏
-            val statsNow = now()
-            val smoothNow = System.nanoTime()
             emit(Unit)
-            // 读数还在动的话，等不到这么久下一步就来了，这里被打断，后面不用白算
-            delay(SETTLE_MILLIS)
-            val wait = nanosToNextChange(statsNow, smoothNow) ?: break
-            delay((wait - (now() - statsNow)) / 1_000_000 + 1)
+            delay(IDLE_REFRESH_MILLIS)
             // 只在后台录着时没人看，回到前台再接着走
             DisplayFrameClock.awaitForeground()
         }
-    }
-
-    /**
-     * 从拼字的那一刻起再过多少纳秒，页面上有字会变；没有新读数就不会再变时为 null。
-     * 那一刻按两个时钟各给一个：统计用 [now]，平滑器用 `System.nanoTime()`，两边不能互相减。
-     */
-    private fun nanosToNextChange(statsNow: Long, smoothNow: Long): Long? {
-        val stats = synchronized(tracker) {
-            if (tracker.silent(statsNow)) return null
-            tracker.nanosToNextChange(statsNow, LightMath::formatLux)
-        }
-        val lux = smoothed.replayCache.lastOrNull()?.state
-            ?.let { s -> LightMath.nanosToNewText(s.input, LightMath::formatLux) { s.at(smoothNow + it) } }
-        return if (stats == null || lux == null) stats ?: lux else minOf(stats, lux)
     }
 
     val state: StateFlow<LightMeterUiState> =
@@ -258,7 +218,7 @@ class LightMeterViewModel(
         options.put(OptionKey.SIDE, next)
     }
 
-    private fun input(side: LightSide): LightInput? = when (side) {
+    private fun input(side: LightSide): SensorSource? = when (side) {
         LightSide.FRONT -> front
         LightSide.BACK -> back
     }
@@ -269,7 +229,7 @@ class LightMeterViewModel(
             recorder.stop()
         } else {
             val side = controls.value.side
-            recorder.start(ToolId.LIGHT_METER, toolName, LightRecording.columns(side), sourceKey = input(side)?.key)
+            recorder.start(ToolId.LIGHT_METER, toolName, LightRecording.columns(side), sourceKey = input(side)?.key?.encode())
         }
     }
 
@@ -298,8 +258,7 @@ class LightMeterViewModel(
     }
 
     private companion object {
-        /** 比平滑读数的一步（1/60 秒）长一点。 */
-        const val SETTLE_MILLIS = 20L
+        const val IDLE_REFRESH_MILLIS = 100L
     }
 }
 

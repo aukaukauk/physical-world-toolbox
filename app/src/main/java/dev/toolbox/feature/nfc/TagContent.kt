@@ -27,16 +27,6 @@ data class ContentInputs(
     val phone: String = "",
     val email: String = "",
 ) {
-    operator fun get(input: ContentInput): String = when (input) {
-        ContentInput.URI -> uri
-        ContentInput.TEXT -> text
-        ContentInput.SSID -> ssid
-        ContentInput.PASSWORD -> password
-        ContentInput.NAME -> name
-        ContentInput.PHONE -> phone
-        ContentInput.EMAIL -> email
-    }
-
     fun with(input: ContentInput, value: String): ContentInputs = when (input) {
         ContentInput.URI -> copy(uri = value)
         ContentInput.TEXT -> copy(text = value)

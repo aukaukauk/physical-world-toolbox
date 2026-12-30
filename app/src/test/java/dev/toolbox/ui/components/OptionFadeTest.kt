@@ -6,65 +6,48 @@ import org.junit.Test
 
 class OptionFadeTest {
 
-    private val ramp = 24f
+    /** 起始边、末尾边的浓度。过渡距离 24 px。 */
+    private fun alphas(value: Int, maxValue: Int) =
+        OptionFade.startAlpha(value, maxValue, 24f) to OptionFade.endAlpha(value, maxValue, 24f)
 
     @Test
     fun `content that fits draws no fade on either side`() {
-        assertEquals(0f to 0f, OptionFade.alphas(0, 0, ramp))
-        assertEquals(0f to 0f, OptionFade.alphas(5, 0, ramp))
+        assertEquals(0f to 0f, alphas(0, 0))
+        assertEquals(0f to 0f, alphas(5, 0))
     }
 
     @Test
     fun `at the start only the far end fades`() {
-        assertEquals(0f to 1f, OptionFade.alphas(0, 300, ramp))
+        assertEquals(0f to 1f, alphas(0, 300))
     }
 
     @Test
     fun `the near end eases in over the ramp`() {
-        val (start, end) = OptionFade.alphas(12, 300, ramp)
+        val (start, end) = alphas(12, 300)
         assertEquals(0.5f, start, 1e-6f)
         assertEquals(1f, end, 0f)
-        assertEquals(1f, OptionFade.alphas(24, 300, ramp).first, 0f)
+        assertEquals(1f, alphas(24, 300).first, 0f)
     }
 
     @Test
     fun `at the end the far edge disappears`() {
-        assertEquals(1f to 0f, OptionFade.alphas(300, 300, ramp))
+        assertEquals(1f to 0f, alphas(300, 300))
         // 离末尾还差四分之一个过渡距离
-        assertEquals(0.25f, OptionFade.alphas(294, 300, ramp).second, 1e-6f)
+        assertEquals(0.25f, alphas(294, 300).second, 1e-6f)
     }
 
     @Test
     fun `a short overflow never reaches full strength`() {
         // 只多出 6 px：两边都不到满浓度，在两头各自消失
-        val (start, end) = OptionFade.alphas(0, 6, ramp)
+        val (start, end) = alphas(0, 6)
         assertEquals(0f, start, 0f)
         assertEquals(0.25f, end, 1e-6f)
     }
 
     @Test
     fun `positions past either end are clamped`() {
-        assertEquals(OptionFade.alphas(0, 300, ramp), OptionFade.alphas(-40, 300, ramp))
-        assertEquals(OptionFade.alphas(300, 300, ramp), OptionFade.alphas(340, 300, ramp))
-    }
-
-    @Test
-    fun `each edge can be read on its own`() {
-        // 绘制时两边分开取，不经过 Pair
-        assertEquals(0f, OptionFade.startAlpha(5, 0, ramp), 0f)
-        assertEquals(0f, OptionFade.endAlpha(5, 0, ramp), 0f)
-        assertEquals(0f, OptionFade.startAlpha(-40, 300, ramp), 0f)
-        assertEquals(0.5f, OptionFade.startAlpha(12, 300, ramp), 1e-6f)
-        assertEquals(1f, OptionFade.endAlpha(12, 300, ramp), 0f)
-        assertEquals(0.25f, OptionFade.endAlpha(294, 300, ramp), 1e-6f)
-        assertEquals(0f, OptionFade.endAlpha(340, 300, ramp), 0f)
-        assertEquals(0.25f, OptionFade.endAlpha(0, 6, ramp), 1e-6f)
-        // 和成对取的结果一样
-        for (max in listOf(-5, 0, 6, 300)) for (value in -40..340 step 7) {
-            val (start, end) = OptionFade.alphas(value, max, ramp)
-            assertEquals("value=$value max=$max", start, OptionFade.startAlpha(value, max, ramp), 0f)
-            assertEquals("value=$value max=$max", end, OptionFade.endAlpha(value, max, ramp), 0f)
-        }
+        assertEquals(alphas(0, 300), alphas(-40, 300))
+        assertEquals(alphas(300, 300), alphas(340, 300))
     }
 
     // 一排 1000 px、视口 600 px（可滚 400），渐隐带 48 px

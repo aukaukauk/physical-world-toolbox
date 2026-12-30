@@ -23,7 +23,6 @@ class SpeedMathTest {
         stats.add(3 * second, 4.0)
         // 0–1 s 平均 3，1–3 s 平均 4：(3 + 8) / 3
         assertEquals(11.0 / 3.0, stats.averageMetersPerSecond!!, 1e-12)
-        assertEquals(3.0, stats.coveredSeconds, 1e-12)
         assertEquals(4.0, stats.maxMetersPerSecond!!, 1e-12)
     }
 
@@ -44,7 +43,6 @@ class SpeedMathTest {
         stats.add(1 * second, 2.0)
         stats.add(10 * second, 10.0)
         assertEquals(2.0, stats.averageMetersPerSecond!!, 1e-12)
-        assertEquals(1.0, stats.coveredSeconds, 1e-12)
         assertEquals(10.0, stats.maxMetersPerSecond!!, 1e-12)
         // 断开以后从最后一条接着算
         stats.add(11 * second, 10.0)
@@ -71,7 +69,6 @@ class SpeedMathTest {
         stats.reset()
         assertNull(stats.maxMetersPerSecond)
         assertNull(stats.averageMetersPerSecond)
-        assertEquals(0.0, stats.coveredSeconds, 0.0)
     }
 
     // ── 单位、刻度、格式 ──
@@ -123,17 +120,8 @@ class SpeedMathTest {
     }
 
     @Test
-    fun `speed below its accuracy is likely drift`() {
-        assertTrue(SpeedMath.likelyDrift(0.2, 0.5))
-        assertTrue(SpeedMath.likelyDrift(0.5, 0.5))
-        assertFalse(SpeedMath.likelyDrift(1.0, 0.5))
-        assertFalse(SpeedMath.likelyDrift(null, 0.5))
-        assertFalse(SpeedMath.likelyDrift(0.2, null))
-    }
-
-    @Test
     fun `speed stops showing after three seconds without a fix`() {
-        assertEquals(0, SpeedLogic.lostSeconds(0L, 2_900_000_000L))
-        assertEquals(3, SpeedLogic.lostSeconds(0L, 3 * second))
+        assertTrue(SpeedLogic.isFresh(0L, 2_900_000_000L))
+        assertFalse(SpeedLogic.isFresh(0L, 3 * second))
     }
 }

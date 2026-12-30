@@ -55,7 +55,7 @@ class InputPoseTest {
 
     @Test
     fun `drift shows a number only for a clean measurement`() {
-        fun rest(moved: Boolean = false, noData: Boolean = false) = StickRest(RestResult(0.03f, 0f, 0.03f, 0f, moved), noData, 0f)
+        fun rest(moved: Boolean = false, noData: Boolean = false) = StickRest(RestResult(0.03f, 0f, 0.03f, moved), noData, 0f)
         assertEquals(DriftReading(offset = 0.03f), driftReading(rest(), present = true, measuring = false))
         assertEquals(DriftReading(), driftReading(rest(), present = true, measuring = true))
         assertEquals(DriftReading(), driftReading(null, present = true, measuring = false))

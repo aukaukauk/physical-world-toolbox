@@ -8,8 +8,6 @@ import dev.toolbox.core.source.gnss.bandOf
  * 同一种码（I / Q 两路的 ADR 不是同一个数，中途换路会出一个假台阶）。纯类，只在一个协程里用。
  */
 class PhasePicker {
-    private data class Signal(val band: String, val codeType: String?)
-
     private val chosen = HashMap<Int, Signal>()
 
     fun reset() = chosen.clear()
@@ -28,13 +26,9 @@ class PhasePicker {
                         .thenBy { it.cn0DbHz },
                 )
                 // 一路都不能用时先不定下来，不然这颗星以后一直算不上
-                Signal(bandOf(best.constellationType, best.carrierFrequencyHz), best.codeType)
-                    .also { if (hasUsablePhase(best)) chosen[key] = it }
+                Signal(best).also { if (hasUsablePhase(best)) chosen[key] = it }
             }
-            val o = list
-                .filter { bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band && it.codeType == signal.codeType }
-                .maxByOrNull { it.cn0DbHz }
-                ?: return@forEach
+            val o = signal.find(list) ?: return@forEach
             result[key] = PhaseObs(o.adrMeters, hasUsablePhase(o))
         }
         return result

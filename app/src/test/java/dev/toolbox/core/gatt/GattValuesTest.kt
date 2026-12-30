@@ -3,7 +3,6 @@ package dev.toolbox.core.gatt
 import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GattValuesTest {
@@ -43,19 +42,6 @@ class GattValuesTest {
         assertNull(ieee11073Float(ByteArray(3), 0))
         assertNull(ieee11073SFloat(ByteArray(4), Int.MAX_VALUE))
         assertNull(ieee11073Float(ByteArray(4), -1))
-    }
-
-    @Test fun rawViewsRejectBrokenUtf8AndPreserveIntegerSign() {
-        val sixteen = rawViews(bytes("FE FF")).associate { it.label to it.value }
-        assertEquals("FE FF", sixteen["十六进制"])
-        assertEquals("-2", sixteen["sint16"])
-        assertEquals("65534", sixteen["uint16"])
-        assertNull(sixteen["UTF-8"])
-        assertEquals("中文", rawViews("中文".toByteArray()).single { it.label == "UTF-8" }.value)
-        assertTrue(rawViews(bytes("00 0A")).none { it.label == "UTF-8" })
-        assertEquals("1.0", rawViews(bytes("00 00 80 3F")).single { it.label == "float32" }.value)
-        assertEquals("-128", rawViews(bytes("80")).single { it.label == "sint8" }.value)
-        assertEquals("", rawViews(byteArrayOf()).single().value)
     }
 
     @Test fun presentationFormatAppliesTheExponentToIntegersOnly() {

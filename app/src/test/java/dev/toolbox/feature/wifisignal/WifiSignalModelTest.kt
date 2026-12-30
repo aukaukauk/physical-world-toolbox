@@ -1,5 +1,6 @@
 package dev.toolbox.feature.wifisignal
 
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiChannelWidth
@@ -33,15 +34,6 @@ class WifiSignalModelTest {
 
     private fun snapshot(vararg aps: WifiAccessPoint, state: WifiScanState = WifiScanState.READY, now: Long = 100 * sec) =
         WifiScanSnapshot(state, aps.toList(), aps.maxOfOrNull { it.lastSeenNanos }, WifiScanStatus(), now)
-
-    @Test
-    fun `quality thresholds follow the design`() {
-        assertEquals(WifiQuality.STRONG, wifiQuality(-59))
-        assertEquals(WifiQuality.MEDIUM, wifiQuality(-60))
-        assertEquals(WifiQuality.MEDIUM, wifiQuality(-79))
-        assertEquals(WifiQuality.WEAK, wifiQuality(-80))
-        assertNull(wifiQuality(null))
-    }
 
     @Test
     fun `block height scales with rssi and never vanishes`() {
@@ -108,10 +100,9 @@ class WifiSignalModelTest {
     @Test
     fun `band options always list 2_4, 5 and 6 GHz and add 60 GHz only when seen`() {
         val options = bandOptions(listOf(neighbor, cafe, home))
-        assertEquals(listOf(WifiBand.GHZ_2_4, WifiBand.GHZ_5, WifiBand.GHZ_6), options.map { it.band })
-        assertEquals(listOf(2, 1, 0), options.map { it.count })
+        assertEquals(listOf(WifiBand.GHZ_2_4, WifiBand.GHZ_5, WifiBand.GHZ_6), options)
         val wigig = WifiAccessPoint("cc", "x", -50, 60_480)
-        assertEquals(WifiBand.GHZ_60, bandOptions(listOf(wigig)).last().band)
+        assertEquals(WifiBand.GHZ_60, bandOptions(listOf(wigig)).last())
     }
 
     @Test
@@ -123,14 +114,10 @@ class WifiSignalModelTest {
     }
 
     @Test
-    fun `rows mark the current connection and old results`() {
-        val old = neighbor.copy(lastSeenNanos = 40 * sec)
-        val fresh = home.copy(lastSeenNanos = 100 * sec)
-        assertTrue(apRow(fresh, "AA:AA:AA:AA:AA:01", 100 * sec).current)
-        assertNull(apRow(fresh, null, 100 * sec).ageSeconds)
-        assertEquals(60L, apRow(old, null, 100 * sec).ageSeconds)
-        // 29 秒内的不标
-        assertNull(apRow(neighbor.copy(lastSeenNanos = 71 * sec), null, 100 * sec).ageSeconds)
+    fun `rows mark the current connection`() {
+        assertTrue(apRow(home, "AA:AA:AA:AA:AA:01").current)
+        assertFalse(apRow(home, null).current)
+        assertFalse(apRow(neighbor, "AA:AA:AA:AA:AA:01").current)
     }
 
     @Test
@@ -145,8 +132,6 @@ class WifiSignalModelTest {
         assertEquals(listOf("家里", "咖啡店", "邻居"), state.accessPoints.map { it.ssid })
         assertTrue(state.accessPoints.first().current)
         assertEquals(WifiBand.GHZ_5, state.band)
-        assertEquals(WifiChannelWidth.MHZ_80, state.width)
-        assertEquals(WifiQuality.STRONG, state.quality)
         assertTrue(state.continuous)
     }
 
@@ -197,13 +182,9 @@ class WifiSignalModelTest {
     }
 
     @Test
-    fun `width falls back to the scan result of the connected bssid`() {
-        val reading = connected.copy(channelWidth = null)
-        val scan = snapshot(home)
-        assertEquals(WifiChannelWidth.MHZ_80, buildWifiState(true, reading, scan, false, null).width)
+    fun `no signal is shown while wifi is off`() {
         val off = WifiReading(WifiLink.OFF, timestampNanos = 1)
-        assertNull(buildWifiState(true, off, scan, false, null).width)
-        assertNull(buildWifiState(true, off, scan, false, null).rssiDbm)
+        assertNull(buildWifiState(true, off, snapshot(home), false, null).rssiDbm)
     }
 
     @Test
