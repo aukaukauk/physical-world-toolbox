@@ -104,6 +104,12 @@ class FullPanel internal constructor(private val isOpen: () -> Boolean, private 
     /** 面板不见了（出错、权限被收回）时，按它最后的位置收。 */
     internal var lastFrame: Rect? = null
 
+    /** 长到哪了，0..1，在绘制阶段读。 */
+    val grown: Float get() = (progress?.value ?: 0f).coerceIn(0f, 1f)
+
+    /** 此刻的框，坐标是 [layer] 的，[full] 是铺满时多大。在绘制阶段读。 */
+    fun frame(layer: LayoutCoordinates?, full: Size): Rect = lerp(from(layer, full), Rect(Offset.Zero, full), grown)
+
     fun open() = setOpen(true)
 
     fun close() = setOpen(false)
@@ -266,6 +272,8 @@ private val CornerRamp = 64.dp
  * @param available 面板上有读数。变成 false（出错、没有权限）时自己收回去，错误在页面上处理。
  * @param keepScreenOn 看着时保持亮屏。已经停住、或者页面自己管着的传 false。
  * @param tapToClose 点任意处收回。里面有东西要点、要按住的传 false，由它自己给返回按钮。
+ * @param carried 里面的东西自己从面板上走过来（按 [FullPanel.grown] 画），不缩放，也不淡入淡出；面板原来的内容不留淡出的影子，
+ *   面板上的那一份这时也别再画。
  */
 @Composable
 fun FullPanelLayer(
@@ -274,6 +282,7 @@ fun FullPanelLayer(
     available: Boolean = true,
     keepScreenOn: Boolean = true,
     tapToClose: Boolean = true,
+    carried: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val open = panel.wanted && available
@@ -351,7 +360,7 @@ fun FullPanelLayer(
                 // 里面的东西四边都留了白，碰不到圆角，按矩形裁就行
                 clipRect(frame.left, frame.top, frame.right, frame.bottom) {
                     val alpha = PanelGrow.panelAlpha(p)
-                    source?.picture?.takeIf { alpha > 0f }?.let { picture ->
+                    source?.picture?.takeIf { alpha > 0f && !carried }?.let { picture ->
                         picture.alpha = alpha
                         translate(frame.center.x - from.width / 2f, frame.center.y - from.height / 2f) { drawLayer(picture) }
                     }
@@ -364,7 +373,7 @@ fun FullPanelLayer(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = progress.value.coerceIn(0f, 1f)
-                    if (p < 1f) {
+                    if (p < 1f && !carried) {
                         val frame = lerp(panel.from(place[0], size), Rect(Offset.Zero, size), p)
                         val scale = PanelGrow.contentScale(frame.size, size)
                         alpha = PanelGrow.contentAlpha(p)
