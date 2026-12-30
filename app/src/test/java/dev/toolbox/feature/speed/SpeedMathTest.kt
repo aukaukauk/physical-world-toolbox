@@ -10,6 +10,27 @@ class SpeedMathTest {
 
     private val second = 1_000_000_000L
 
+    @Test fun theRefreshKeyRespectsAllRoundingEdges() {
+        fun check(a: Double?, b: Double?) {
+            val same = a?.let(SpeedMath::formatVertical) == b?.let(SpeedMath::formatVertical)
+            assertEquals("a=$a b=$b", same, SpeedMath.sameVerticalText(a, b))
+        }
+        for (i in -400..400) {
+            val halfway = (i + 0.5) / 10.0
+            val choices = listOf(i / 10.0, halfway, Math.nextDown(halfway), Math.nextUp(halfway), (i + 1) / 10.0)
+            for (v in choices) {
+                check(v, -v)
+                check(v, i / 10.0)
+                check(v, (i + 1) / 10.0)
+            }
+        }
+        check(null, null)
+        check(null, 0.0)
+        check(-0.0, 0.0)
+        check(0.01, -0.02)
+        check(1e15, 1e15 - 5)
+    }
+
     // ── 最高、平均 ──
 
     @Test

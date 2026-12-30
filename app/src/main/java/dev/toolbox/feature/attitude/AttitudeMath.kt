@@ -2,6 +2,7 @@ package dev.toolbox.feature.attitude
 
 import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
+import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
 import kotlin.math.asin
@@ -47,18 +48,42 @@ object AttitudeMath {
      * @param values 旋转向量传感器的数组：x、y、z，可能还有 w 和精度估计。没有 w 时按单位四元数补出来。
      * @return 不足三个分量或含非有限值时返回 null。
      */
-    fun upVector(values: FloatArray): FloatArray? {
-        if (values.size < 3) return null
-        for (i in 0 until minOf(4, values.size)) if (!values[i].isFinite()) return null
-        val x = values[0].toDouble()
-        val y = values[1].toDouble()
-        val z = values[2].toDouble()
-        val w = if (values.size >= 4) values[3].toDouble() else sqrt((1.0 - x * x - y * y - z * z).coerceAtLeast(0.0))
+    fun upVector(values: FloatArray): FloatArray? = HeadingMath.withQuaternion(values) { x, y, z, w ->
+        up(x, y, z, w) { ux, uy, uz -> floatArrayOf(ux, uy, uz) }
+    }
+
+    /**
+     * 录制用原始角度，竖直时不可靠的量给 NaN。保持向上向量中间的 Float 舍入，
+     * 结果与先取 upVector 再算角度一致，省掉每个采样临时的向量、姿态和装箱。
+     */
+    internal inline fun <T> raw(values: FloatArray, read: (pitch: Float, roll: Float, heading: Float) -> T): T? =
+        HeadingMath.withQuaternion(values) { x, y, z, w ->
+            up(x, y, z, w) { ux, uy, uz ->
+                angles(ux, uy, uz) { pitch, roll ->
+                    if (isNearVertical(pitch)) read(pitch, Float.NaN, Float.NaN)
+                    else read(pitch, roll, HeadingMath.azimuth(x, y, z, w))
+                }
+            }
+        }
+
+    /** 平滑器需要向上向量和航向各自进入滤波器。复用调用方持有的三个分量。 */
+    internal inline fun project(values: FloatArray, out: FloatArray, accept: (Float?) -> Unit) {
+        HeadingMath.withQuaternion(values) { x, y, z, w ->
+            up(x, y, z, w) { ux, uy, uz ->
+                out[0] = ux
+                out[1] = uy
+                out[2] = uz
+                accept(HeadingMath.fromQuaternion(x, y, z, w))
+            }
+        }
+    }
+
+    internal inline fun <T> up(x: Double, y: Double, z: Double, w: Double, result: (Float, Float, Float) -> T): T {
         // R[6]、R[7]、R[8]
         val ux = 2 * x * z - 2 * y * w
         val uy = 2 * y * z + 2 * x * w
         val uz = 1 - 2 * x * x - 2 * y * y
-        return floatArrayOf(ux.toFloat(), uy.toFloat(), uz.toFloat())
+        return result(ux.toFloat(), uy.toFloat(), uz.toFloat())
     }
 
     /**
@@ -67,14 +92,18 @@ object AttitudeMath {
      */
     fun fromUp(up: FloatArray, heading: Float? = null): Attitude? {
         if (up.size < 3) return null
-        val ux = up[0].toDouble()
-        val uy = up[1].toDouble()
-        val uz = up[2].toDouble()
+        return angles(up[0], up[1], up[2]) { pitch, roll -> Attitude(pitch, roll, heading) }
+    }
+
+    internal inline fun <T> angles(x: Float, y: Float, z: Float, result: (Float, Float) -> T): T? {
+        val ux = x.toDouble()
+        val uy = y.toDouble()
+        val uz = z.toDouble()
         val norm = sqrt(ux * ux + uy * uy + uz * uz)
         if (!norm.isFinite() || norm < 1e-6) return null
         val pitch = Math.toDegrees(asin((uy / norm).coerceIn(-1.0, 1.0)))
         val roll = Math.toDegrees(atan2(-ux, uz))
-        return Attitude(pitch.toFloat(), roll.toFloat(), heading)
+        return result(pitch.toFloat(), roll.toFloat())
     }
 
     /** 手机接近竖直：横滚、航向不可信。 */

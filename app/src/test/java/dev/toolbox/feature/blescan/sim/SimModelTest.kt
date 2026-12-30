@@ -48,11 +48,11 @@ class SimModelTest {
         val services = simServices(SimConfig(SimKind.CUSTOM, custom = list))
         assertEquals(listOf(2, 1), services.map { it.characteristics.size })
         list.forEachIndexed { i, item ->
-            val key = customKey(list, i)!!
+            val key = customKeys(list)[i]
             assertEquals(item.uuid, services[key.service].characteristics[key.characteristic].uuid)
         }
-        assertEquals(HostKey(0, 1), customKey(list, 2))
-        assertNull(customKey(list, 3))
+        assertEquals(HostKey(0, 1), customKeys(list)[2])
+        assertEquals(3, customKeys(list).size)
     }
 
     @Test

@@ -185,6 +185,10 @@ sealed interface LibraryNotice {
         override val haptic: HapticKind get() = HapticKind.REJECT
     }
 
+    data object DeleteFailed : LibraryNotice {
+        override val haptic: HapticKind get() = HapticKind.REJECT
+    }
+
     data class Deleted(val title: String) : LibraryNotice {
         override val haptic: HapticKind? get() = null
     }
@@ -218,7 +222,7 @@ sealed interface SaveTarget {
 }
 
 /** 存不进去的原因。 */
-enum class SaveFailure { FULL, TOO_MANY_KEYS, LOST, SAVE_FAILED }
+enum class SaveFailure { FULL, TOO_MANY_KEYS, LOST, LOAD_FAILED, SAVE_FAILED }
 
 /** 存键的结果，显示在保存卡片里。 */
 sealed interface SaveNotice {
@@ -271,6 +275,8 @@ data class IrLibraryUiState(
     val saving: Boolean = false,
     val saveNotice: SaveNotice? = null,
     val saveSeq: Int = 0,
+    /** 索引读取失败，保留磁盘上的原件，等待用户重试。 */
+    val loadFailed: Boolean = false,
 ) {
     /** 换上一条新的结果。 */
     fun withNotice(notice: LibraryNotice): IrLibraryUiState = copy(notice = notice, noticeSeq = noticeSeq + 1)

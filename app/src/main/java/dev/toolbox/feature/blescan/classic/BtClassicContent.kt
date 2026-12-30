@@ -1,7 +1,6 @@
 package dev.toolbox.feature.blescan.classic
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
@@ -49,12 +48,14 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -81,6 +82,7 @@ class BtClassicActions(
  */
 @Composable
 internal fun DeviceIcons(icons: List<BtIcon>) {
+    val fades = rememberRowFades()
     val slides = rememberRowMotion()
     val slide = ToolboxTheme.motion.layoutChange(SlotThreshold)
     val empty = ToolboxTheme.colors.card
@@ -94,7 +96,7 @@ internal fun DeviceIcons(icons: List<BtIcon>) {
                         if (slides) slide else snap(),
                         label = "bt-icon-slot",
                     )
-                    MotionRow(null, if (slides) Modifier.layoutId(slot) else Modifier) { DeviceIcon(icon) }
+                    fades.MotionRow(null, if (slides) Modifier.layoutId(slot) else Modifier) { DeviceIcon(icon) }
                 }
             }
         },
@@ -145,7 +147,7 @@ private fun DeviceIcon(icon: BtIcon) {
     val pink = Category.WIRELESS.color.container
     // 不在附近：和底色混出来的浅色，剪影重叠的地方不会更深
     val away = colors.card.copy(alpha = 0.6f).compositeOver(pink)
-    val ink = animateColorAsState(if (icon.near) colors.ink else away, ToolboxTheme.motion.stateChange(), label = "bt-icon")
+    val ink = controlColorState(if (icon.near) colors.ink else away, ToolboxTheme.motion.stateChange(), label = "bt-icon")
     Canvas(Modifier.size(GlyphSize)) { deviceGlyph(glyphOf(icon.kind), Offset.Zero, size.width, ink.value, pink) }
 }
 

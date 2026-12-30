@@ -66,6 +66,11 @@ class RollingHistory(
     private var head = 0 // 最早一个点的位置
     private var count = 0
 
+    // 只有追加点才前进。时间戳可重复，同一格的包络也会回写，不能按时间猜哪一段不变。
+    private var appended = 0L
+    private var stream = Any()
+    private var frozen: FrozenHistory? = null
+
     /** 上一次断开（[breakLine]）以后加了几个点。断开前后的点不合进同一格。 */
     private var sinceBreak = 0
 
@@ -107,6 +112,7 @@ class RollingHistory(
         for (a in 0 until axes) data[base + a] = if (a < values.size) values[a] else Float.NaN
         data[base + axes] = magnitudeOf(values)
         count++
+        appended++
         sinceBreak++
     }
 
@@ -149,17 +155,30 @@ class RollingHistory(
     fun snapshot(endNanos: Long = latestNanos ?: 0L, select: IntArray? = null): HistorySnapshot {
         val outAxes = select?.size ?: axes
         if (count == 0 || outAxes == 0) return HistorySnapshot.empty(outAxes.coerceAtLeast(1), windowNanos)
+        // 常用的是整组分量。很短的历史直接复制；长历史只复制尾部，仍给每个收集者一份不可变的快照。
+        if (select == null && count > 32) {
+            val pages = FrozenHistory.freeze(frozen, times, data, stride, head, count, appended - count)
+            frozen = pages
+            return HistorySnapshot(axes, windowNanos, endNanos, EMPTY_TIMES, NO_VALUES, pages, stream)
+        }
+        frozen = null
         val outStride = outAxes + 1
         val outTimes = LongArray(count)
         val outData = FloatArray(count * outStride)
-        for (i in 0 until count) {
-            val s = slot(i)
-            outTimes[i] = times[s]
-            val from = s * stride
-            val to = i * outStride
-            if (select == null) {
-                System.arraycopy(data, from, outData, to, stride)
-            } else {
+        if (select == null) {
+            val take = minOf(count, capacity - head)
+            times.copyInto(outTimes, 0, head, head + take)
+            data.copyInto(outData, 0, head * stride, (head + take) * stride)
+            if (take < count) {
+                times.copyInto(outTimes, take, 0, count - take)
+                data.copyInto(outData, take * stride, 0, (count - take) * stride)
+            }
+        } else {
+            for (i in 0 until count) {
+                val s = slot(i)
+                outTimes[i] = times[s]
+                val from = s * stride
+                val to = i * outStride
                 for (k in select.indices) {
                     val a = select[k]
                     outData[to + k] = if (a in 0 until axes) data[from + a] else Float.NaN
@@ -167,13 +186,26 @@ class RollingHistory(
                 outData[to + outAxes] = data[from + axes]
             }
         }
-        return HistorySnapshot(outAxes, windowNanos, endNanos, outTimes, outData)
+        // 短快照也带同一来源和序号，跨过分段阈值时图表可以原样接着画。
+        return HistorySnapshot(
+            outAxes, windowNanos, endNanos, outTimes, outData,
+            stream = if (select == null) stream else null,
+            firstSample = appended - count,
+        )
+    }
+
+    /** 切换到别的时间窗时，旧快照不再参与下一帧的复制；已经发出的快照仍然有效。 */
+    internal fun dropCache() {
+        frozen = null
     }
 
     fun clear() {
         head = 0
         count = 0
         sinceBreak = 0
+        frozen = null
+        appended = 0L
+        stream = Any()
     }
 
     private fun slot(i: Int) = (head + i) % capacity
@@ -201,6 +233,85 @@ class RollingHistory(
 
 /** 断开处的点：一个分量也没有，存进去全是 NaN。 */
 private val NO_VALUES = FloatArray(0)
+private val EMPTY_TIMES = LongArray(0)
+
+/**
+ * 分段冻结历史。只在取快照时复制，写入传感器数据的热路径仍然只写自己的环。
+ *
+ * [first] 是从这次清空起第一个点的序号，不是时间。按序号每 16 个点分一段，环回绕不影响段边界。
+ * 原始缓冲唯一会回写的地方是同一时间格的末两个点，因此上次快照末两个点之前的整段可以直接共享。
+ * 一份快照只引用自己的段，不挂着上一次的快照，也不引用还会被修改的缓冲。
+ */
+internal class FrozenHistory private constructor(
+    val first: Long,
+    val count: Int,
+    private val parts: Array<Part?>,
+) {
+    private class Part(val times: LongArray, val data: FloatArray)
+
+    private val offset = first.toInt() and MASK
+
+    fun timeAt(i: Int): Long {
+        requireIndex(i)
+        val at = i + offset
+        return parts[at ushr SHIFT]!!.times[at and MASK]
+    }
+
+    fun valueAt(i: Int, axis: Int, stride: Int): Float {
+        requireIndex(i)
+        val at = i + offset
+        return parts[at ushr SHIFT]!!.data[(at and MASK) * stride + axis]
+    }
+
+    private fun requireIndex(i: Int) {
+        if (i !in 0 until count) throw IndexOutOfBoundsException("index $i, size $count")
+    }
+
+    companion object {
+        private const val SHIFT = 4
+        private const val LENGTH = 1 shl SHIFT
+        private const val MASK = LENGTH - 1
+
+        fun freeze(
+            previous: FrozenHistory?,
+            times: LongArray,
+            data: FloatArray,
+            stride: Int,
+            head: Int,
+            count: Int,
+            first: Long,
+        ): FrozenHistory {
+            val offset = first.toInt() and MASK
+            val pages = arrayOfNulls<Part>((offset + count + MASK) ushr SHIFT)
+            var kept = 0
+            if (previous != null) {
+                val begin = first shr SHIFT
+                val stableEnd = (previous.first + previous.count - 2) shr SHIFT
+                if (stableEnd > begin) {
+                    kept = (stableEnd - begin).toInt()
+                    val from = (begin - (previous.first shr SHIFT)).toInt()
+                    previous.parts.copyInto(pages, 0, from, from + kept)
+                }
+            }
+            for (page in kept until pages.size) {
+                val start = (page shl SHIFT) - offset
+                val skip = maxOf(-start, 0)
+                val size = minOf(LENGTH, count - start)
+                val part = Part(LongArray(size), FloatArray(size * stride))
+                val source = (head + start + skip) % times.size
+                val take = minOf(times.size - source, size - skip)
+                times.copyInto(part.times, skip, source, source + take)
+                data.copyInto(part.data, skip * stride, source * stride, (source + take) * stride)
+                if (skip + take < size) {
+                    times.copyInto(part.times, skip + take, 0, size - skip - take)
+                    data.copyInto(part.data, (skip + take) * stride, 0, (size - skip - take) * stride)
+                }
+                pages[page] = part
+            }
+            return FrozenHistory(first, count, pages)
+        }
+    }
+}
 
 /** NaN 不参与比较：两个都是 NaN 才是 NaN。 */
 private fun finiteMin(a: Float, b: Float): Float = when {
@@ -229,29 +340,33 @@ class HistorySnapshot internal constructor(
     private val times: LongArray,
     /** 每个点 [axes] 个分量加一个合成值。 */
     private val data: FloatArray,
+    private val pages: FrozenHistory? = null,
+    /** 同一条连续历史共用一个标记，不指向可写缓冲。null 表示快照不能与前一份做增量拼接。 */
+    internal val stream: Any? = null,
+    internal val firstSample: Long = pages?.first ?: 0L,
 ) {
     private val stride = axes + 1
 
-    val size: Int get() = times.size
+    val size: Int get() = pages?.count ?: times.size
 
-    fun isEmpty(): Boolean = times.isEmpty()
+    fun isEmpty(): Boolean = size == 0
 
-    fun timeAt(i: Int): Long = times[i]
+    fun timeAt(i: Int): Long = pages?.timeAt(i) ?: times[i]
 
-    fun valueAt(i: Int, axis: Int): Float = data[i * stride + axis]
+    fun valueAt(i: Int, axis: Int): Float = pages?.valueAt(i, axis, stride) ?: data[i * stride + axis]
 
     /**
      * 前三个分量的合成值（「粗线是合成值」）；任一分量不是有限值时为 NaN。
      * 在每条原始读数上算好再抽稀（见 [RollingHistory]），不是用抽稀后的分量现算的。
      */
-    fun magnitudeAt(i: Int): Float = data[i * stride + axes]
+    fun magnitudeAt(i: Int): Float = valueAt(i, axes)
 
     /**
      * 第 i 个点在横轴上的位置：0 是窗口左边缘，1 是右边缘。
      * @param endNanos 右边缘对应的时间，默认是快照时的 [HistorySnapshot.endNanos]。
      */
     fun xFraction(i: Int, endNanos: Long = this.endNanos): Float =
-        1f - (endNanos - times[i]).toFloat() / windowNanos
+        1f - (endNanos - timeAt(i)).toFloat() / windowNanos
 
     /**
      * 窗口内（含左边那一个点）某个分量的有限值范围，给纵轴定刻度；没有有限值时为 null。
@@ -261,7 +376,7 @@ class HistorySnapshot internal constructor(
         var lo = Float.POSITIVE_INFINITY
         var hi = Float.NEGATIVE_INFINITY
         val axisRange = if (axis == null) 0 until axes else axis..axis
-        for (i in times.indices) {
+        for (i in 0 until size) {
             for (a in axisRange) {
                 val v = valueAt(i, a)
                 if (v.isFinite()) {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,6 +75,25 @@ class ToolRowsTest {
         assertEquals(90.0, angles.last(), 0.5)
     }
 
+    @Test fun replayDoesNotChangeTheGyroZero() {
+        val old = reading(second - 90_000_000L, 0f, 0f, 4f)
+        val start = reading(second, 0f, 0f, 0f)
+        val next = reading(second + 10_000_000L, 0f, 0f, 0f)
+        val from = rows(ToolRows.gyroAngle(flowOf(old, start, next), second))
+        assertEquals(listOf(0.0, 0.0), from.map { it[0] })
+        assertEquals(0.0, rows(ToolRows.gyroAngle(flowOf(old, next), second)).single()[0], 0.0)
+    }
+
+    @Test fun gyroDoesNotClaimTheSameReferenceAfterAnInterruption() {
+        val timestamps = listOf(0L, 250_000_000L, 500_000_001L, 510_000_001L, 505_000_001L)
+        val samples = rows(ToolRows.gyroAngle(timestamps.map { reading(it + second, 0f, 0f, 1f) }.asFlow()))
+        assertTrue(samples.all { it.size == ToolRows.GYRO_ANGLE.size })
+        assertEquals(listOf(1.0, 1.0, 2.0, 2.0, 3.0), samples.map { it.last() })
+        assertTrue(samples[1][0] > 14.0)
+        assertEquals(0.0, samples[2][0], 0.0)
+        assertEquals(0.0, samples[4][0], 0.0)
+    }
+
     @Test fun stepsAreCountedFromTheStart() = runBlocking {
         val now = AtomicLong(second)
         val counter = flow {
@@ -83,6 +103,18 @@ class ToolRowsTest {
         }
         val row = ToolRows.steps(counter, null, { true }, { now.addAndGet(second) }).take(1).toList().single()
         assertEquals(12.0, row.values[0], 0.0)
+    }
+
+    @Test fun replayBeforeStepsRecordingCannotSetTheCadence() = runTest {
+        var now = 10 * second
+        val counter = flowOf(reading(now, 500f))
+        val detector = flow {
+            now += 1_000_000L
+            emit(reading(second, 1f))
+            now = 15 * second
+        }
+        val row = ToolRows.steps(counter, detector, { true }, { now }).take(1).toList().single()
+        assertTrue(row.values.contentEquals(doubleArrayOf(0.0, 0.0)))
     }
 
     @Test fun unreliableDistancesAreLeftBlank() {
@@ -108,6 +140,22 @@ class ToolRowsTest {
         assertTrue(ToolRows.gps(null, null).all { it.isNaN() })
     }
 
+    @Test fun horizontalSpeedHasAnExplicitSegmentEvenWithoutAPressureSensor() = runTest {
+        var now = second
+        val input = flow {
+            emit(fix(now))
+            delay(500L)
+            now = 4 * second
+            delay(1000L)
+            now = 5 * second
+            emit(fix(now))
+        }
+        val received = ToolRows.speed(input, null) { now }.take(3).toList()
+        assertTrue(received.all { it.values.size == ToolRows.SPEED.size })
+        assertEquals(listOf(1.0, 0.0, 2.0), received.map { it.values.last() })
+        assertTrue(received[1].values.dropLast(1).all { it.isNaN() })
+    }
+
     @Test fun aLostSignalLeavesEmptyRowsAndTimeNeverRunsBackwards() = runBlocking {
         // 每看一次钟过三秒：第一秒就已经两秒多没有定位
         val now = AtomicLong(0)
@@ -119,6 +167,37 @@ class ToolRowsTest {
         assertTrue(rows[0].values.all { it.isNaN() })
         assertEquals(12.5, rows[1].values[0], 0.0)
         assertTrue(rows[1].timestampNanos >= rows[0].timestampNanos)
+    }
+
+    @Test fun auxiliaryStreamsExpireWithoutDroppingTheMainMeasurement() = runTest {
+        val data = flowOf(reading(second, 1000f), reading(2 * second, 999.9f), reading(3 * second, 999.8f))
+        val primary = flow {
+            delay(5)
+            emit(fix(3 * second))
+            emit(fix(60 * second))
+        }
+        val samples = ToolRows.speed(primary, data) { 60 * second }.take(2).toList()
+        assertTrue(samples.first().values[6].isFinite())
+        assertTrue(samples.last().values[6].isNaN())
+        assertEquals(1.5, samples.last().values[0], 0.0)
+        val lost = ToolRows.speed(primary, data, available = { false }) { 60 * second }.take(2).toList()
+        assertTrue(lost.all { it.values[6].isNaN() })
+        val turns = flow {
+            delay(5)
+            emit(reading(3 * second, 8f))
+            emit(reading(60 * second, 9f))
+        }
+        val field = flowOf(reading(3 * second, 30f, 0f, 40f))
+        val independent = ToolRows.compass(turns, field) { v, _ -> v[0] }.toList()
+        assertEquals(50.0, independent.first().values[1], 0.0)
+        assertEquals(9.0, independent.last().values[0], 0.0)
+        assertTrue(independent.last().values[1].isNaN())
+        val fallback = ToolRows.compass(turns, field) { _, v -> v?.first() }.toList()
+        assertTrue(fallback.last().values.all { it.isNaN() })
+        val holds = ToolRows.compass(turns, field, onChange = true) { _, v -> v?.first() }.toList()
+        assertEquals(30.0, holds.last().values[0], 0.0)
+        val failed = ToolRows.compass(turns, field, onChange = true, available = { false }) { _, v -> v?.first() }.toList()
+        assertTrue(failed.all { row -> row.values.all { it.isNaN() } })
     }
 
     @Test fun altitudeUsesTheSavedReference() {

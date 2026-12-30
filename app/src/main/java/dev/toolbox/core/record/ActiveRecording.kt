@@ -178,6 +178,7 @@ class ActiveRecording internal constructor(
         val interval = TimeUnit.MILLISECONDS.toNanos(limits.flushMillis)
         var deadline = System.nanoTime() + interval
         var reason: RecordStopReason? = if (bytes >= limits.bytes) RecordStopReason.SIZE_LIMIT else null
+        val encoder = CsvRowEncoder(width)
         FileOutputStream(csv, true).buffered().use { output ->
             while (reason == null) {
                 val remaining = deadline - System.nanoTime()
@@ -201,14 +202,14 @@ class ActiveRecording internal constructor(
                     }
                 }
                 val row = next.getOrNull() ?: break
-                val data = csvRow(row.nanos, row.values)
-                if (data.size > limits.bytes - bytes) {
+                val size = encoder.encode(row.nanos, row.values)
+                if (size > limits.bytes - bytes) {
                     reason = RecordStopReason.SIZE_LIMIT
                 } else {
                     if (rows == publishedRows) deadline = System.nanoTime() + interval
-                    output.write(data)
+                    output.write(encoder.bytes, 0, size)
                     rows++
-                    bytes += data.size
+                    bytes += size
                     reason = when {
                         rows == limits.rows -> RecordStopReason.ROW_LIMIT
                         bytes == limits.bytes -> RecordStopReason.SIZE_LIMIT

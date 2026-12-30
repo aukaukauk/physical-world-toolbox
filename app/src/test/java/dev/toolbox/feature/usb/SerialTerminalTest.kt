@@ -16,6 +16,82 @@ class SerialTerminalTest {
     private fun TerminalBuffer.texts() = snapshot().map { it.text }
 
     @Test
+    fun splitCharactersCannotCrossAConnectionOrModeBoundary() {
+        for (event in listOf(TerminalEvent.CLOSED, TerminalEvent.BACKGROUND, TerminalEvent.LOST, TerminalEvent.OPENED)) {
+            val b = TerminalBuffer()
+            b.receive(bytes(0xE4), TerminalMode.TEXT)
+            b.info(event)
+            b.receive(bytes(0xB8, 0xAD), TerminalMode.TEXT)
+            assertEquals(listOf("�", "", "��"), b.texts())
+        }
+        val b = TerminalBuffer()
+        b.text("前一行\u001b]title")
+        b.receive(bytes(7), TerminalMode.HEX)
+        b.text("OK\r\n")
+        assertEquals(listOf("前一行", "07", "OK"), b.texts())
+        b.receive(bytes(0xE4), TerminalMode.TEXT)
+        b.changeMode(TerminalMode.HEX)
+        b.changeMode(TerminalMode.TEXT)
+        b.receive(bytes(0xB8, 0xAD), TerminalMode.TEXT)
+        assertEquals(listOf("�", "��"), b.texts().takeLast(2))
+    }
+
+    @Test
+    fun chunksAcrossInternalBufferBoundariesPreserveEmojiColorsAndOldSnapshots() {
+        val text = "x".repeat(1023) + "😀"
+        val data = ("\u001B[31m" + "$text\n".repeat(9)).toByteArray()
+        val b = TerminalBuffer()
+        for (arr in data.toList().chunked(2047)) b.receive(arr.toByteArray(), TerminalMode.TEXT)
+        val snap = b.snapshot()
+        assertEquals(List(9) { text }, snap.map { it.text })
+        assertTrue(snap.all { it.spans.single().end == text.length })
+        b.text("灰色\u001B[0m!\r\n")
+        b.clear()
+        b.text("z")
+        assertEquals(List(9) { text }, snap.map { it.text })
+        assertTrue(b.snapshot().single().spans.isEmpty())
+    }
+
+    @Test
+    fun incompleteUtf8IsReplacedBeforePlainTextAndWhenClosed() {
+        for (partial in listOf(bytes(0xE0), bytes(0xF0, 0x9F), bytes(0xF0, 0x9F, 0xA7))) {
+            val b = TerminalBuffer()
+            b.receive(partial, TerminalMode.TEXT)
+            b.receive(ByteArray(2_048) { 65 }, TerminalMode.TEXT)
+            assertEquals("�" + "A".repeat(2_048), b.texts().joinToString(""))
+            b.clear()
+            b.text("完整")
+            b.info(TerminalEvent.CLOSED)
+            assertEquals("完整", b.texts().first())
+            b.clear()
+            b.text("半截")
+            b.receive(partial, TerminalMode.TEXT)
+            b.info(TerminalEvent.LOST)
+            assertEquals("半截�", b.texts().first())
+        }
+    }
+
+    @Test
+    fun reusedUsbBufferOnlyContributesTheReportedPrefix() {
+        val b = TerminalBuffer()
+        val part = "Axyz".toByteArray()
+        b.receive(part, TerminalMode.TEXT, 1)
+        part[0] = 'B'.code.toByte()
+        b.receive(part, TerminalMode.TEXT, 1)
+        b.receive(part, TerminalMode.HEX, 2)
+        part.fill(0)
+        b.receive(part, TerminalMode.HEX, 1)
+        assertEquals(listOf("AB", "42 78 00"), b.texts())
+    }
+
+    @Test
+    fun hexValidationAndConversionAgree() {
+        for (text in listOf("", "  ", "０１", "1", "0x", "0x2G", ";: 00, FF :01", "1 2", "0xff", "aAbB", "abcd0xab")) {
+            assertEquals(text, TerminalInput.hex(text) != null, TerminalInput.validHex(text))
+        }
+    }
+
+    @Test
     fun splitsLinesOnAnyLineEnding() {
         val b = TerminalBuffer()
         b.text("hello\r\nworld\nfoo\rbar")

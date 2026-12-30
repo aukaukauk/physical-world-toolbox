@@ -7,6 +7,36 @@ import org.junit.Test
 
 class GyroAngleMathTest {
 
+    @Test
+    fun fusedStepAndJointReadingKeepEveryComponent() {
+        val rng = kotlin.random.Random(617)
+        var from = Rotation.IDENTITY
+        var to = from
+        repeat(24_000) { i ->
+            val size = when (i % 8) {
+                0 -> 0.0
+                1 -> 1e-14
+                2 -> Math.PI
+                else -> 0.01
+            }
+            val x = size * rng.nextDouble(-1.0, 1.0)
+            val y = size * rng.nextDouble(-1.0, 1.0)
+            val z = size * rng.nextDouble(-1.0, 1.0)
+            if (i % 49 == 0) from = to
+            val reference = (to * Rotation.ofVector(x, y, z)).normalized()
+            to = to.advance(x, y, z)
+            assertEquals(reference.w.toRawBits(), to.w.toRawBits())
+            assertEquals(reference.x.toRawBits(), to.x.toRawBits())
+            assertEquals(reference.y.toRawBits(), to.y.toRawBits())
+            assertEquals(reference.z.toRawBits(), to.z.toRawBits())
+            GyroAngleMath.reading(from, to) { value, clockwise ->
+                assertEquals(GyroAngleMath.angleDegrees(from, to).toRawBits(), value.toRawBits())
+                assertEquals(GyroAngleMath.isClockwise(from, to), clockwise)
+                assertEquals(GyroAngleMath.isClockwise(from, to, value), value != 0f && clockwise)
+            }
+        }
+    }
+
     private val stepNanos = 16_666_667L
 
     /**

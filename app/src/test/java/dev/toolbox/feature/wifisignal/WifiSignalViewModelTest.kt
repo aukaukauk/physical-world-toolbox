@@ -42,6 +42,51 @@ class WifiSignalViewModelTest {
     private fun snapshot(vararg aps: WifiAccessPoint, state: WifiScanState = WifiScanState.READY) =
         WifiScanSnapshot(state, aps.toList(), if (aps.isEmpty()) null else 95 * sec, WifiScanStatus(), 100 * sec)
 
+    @Test
+    fun `one scan can serve strength age and vendor changes without stale values`() {
+        val page = WifiPage()
+        val source = snapshot(router.copy(lastSeenNanos = 93 * sec), cafe)
+        val read = WifiReading(WifiLink.CONNECTED, -57, 5180, timestampNanos = sec, bssid = router.bssid.uppercase())
+        val oui = OuiIndex("A42BB0\tHome\n".toByteArray())
+        val a = page.show(read, source, false, null, router.bssid, null, 34)
+        val b = page.show(read.copy(rssiDbm = -63), source, true, null, router.bssid, oui, 34)
+        assertSame(a.chart, b.chart)
+        assertSame(a.advice, b.advice)
+        assertEquals("Home", b.detail?.vendor?.name)
+        assertEquals(-63, b.detail?.liveRssiDbm)
+        val c = page.show(read, source.copy(timestampNanos = 102 * sec), false, null, router.bssid, oui, 34)
+        assertSame(b.accessPoints, c.accessPoints)
+        assertSame(b.detail?.siblings, c.detail?.siblings)
+        assertEquals(9L, c.detail?.ageSeconds)
+        assertEquals(-57, c.detail?.liveRssiDbm)
+        assertEquals(0L, c.reading?.timestampNanos)
+    }
+
+    @Test
+    fun `scan replacement disconnected fallback and missing details match full rebuild`() {
+        val page = WifiPage()
+        val link = WifiReading(WifiLink.CONNECTED, -71, 5180, timestampNanos = sec, bssid = router.bssid)
+        val gone = snapshot(cafe)
+        val all = snapshot(cafe, router)
+        var last: WifiSignalUiState? = null
+        fun check(scan: WifiScanSnapshot?, r: WifiReading?, band: WifiBand? = null, selected: String? = router.bssid) {
+            val next = buildWifiState(true, r, scan, false, band, selected, last?.detail, null, 34).keeping(last)
+            assertEquals(next, page.show(r, scan, false, band, selected, null, 34))
+            last = next
+        }
+        check(all, link)
+        check(all.copy(newestResultNanos = 200 * sec), link)
+        check(gone, link)
+        check(gone, link.copy(rssiDbm = -55))
+        check(gone, link, WifiBand.GHZ_2_4)
+        check(all, link)
+        check(all, link, selected = cafe.bssid)
+        check(all, link.copy(bssid = cafe.bssid, frequencyMhz = 2412))
+        check(all.copy(state = WifiScanState.WIFI_OFF), null)
+        check(null, null)
+        check(all, link, selected = null)
+    }
+
     private class Harness(
         val vm: WifiSignalViewModel,
         val readings: MutableStateFlow<WifiReading>,

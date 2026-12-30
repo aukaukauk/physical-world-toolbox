@@ -139,8 +139,8 @@ class LightMeterViewModel(
     // 读数在传感器线程上记，补行在主线程上：都锁着 tracker，复用一个数组（录制器会复制）
     private val row = DoubleArray(LightRecording.COLUMNS.size)
 
-    /** 上一条录下的读数的传感器时间戳：精度变化时系统会把同一条读数再发一次，不重复记。 */
-    private var lastRecordedStamp = Long.MIN_VALUE
+    /** 最新读数也可能作为首行补进文件。精度变化时系统会把同一条读数再发一次，不重复记。 */
+    private var latestStamp = Long.MIN_VALUE
 
     init {
         tracker.select(controls.value.side, now())
@@ -158,7 +158,12 @@ class LightMeterViewModel(
                 .map { (it as? RecorderState.Recording)?.recordId }
                 .distinctUntilChanged()
                 .collect { id ->
-                    if (id != null) synchronized(tracker) { tracker.latestLux?.let { record(it, now()) } }
+                    if (id != null) synchronized(tracker) {
+                        tracker.latestLux?.let {
+                            LightRecording.fill(row, it)
+                            recorder.seedIfEmpty(id, row)
+                        }
+                    }
                 }
         }
     }
@@ -179,18 +184,16 @@ class LightMeterViewModel(
     /** 一条读数进统计，在录时记下来；不是当前这一面的不要，返回 false。 */
     private fun take(from: LightSide, r: SensorReading): Boolean = synchronized(tracker) {
         val t = now()
+        val fresh = tracker.latestLux == null || r.timestampNanos != latestStamp
         val mine = tracker.accept(from, r.x, t)
-        if (mine && recorder.isRecording && r.timestampNanos != lastRecordedStamp) {
-            lastRecordedStamp = r.timestampNanos
-            record(r.x, t)
+        if (mine && fresh) {
+            latestStamp = r.timestampNanos
+            if (recorder.isRecording) {
+                LightRecording.fill(row, r.x)
+                recorder.append(row, t)
+            }
         }
         mine
-    }
-
-    /** 记一行，锁着 [tracker] 时调。 */
-    private fun record(lux: Float, timestampNanos: Long) {
-        LightRecording.fill(row, lux)
-        recorder.append(row, timestampNanos)
     }
 
     // 大数字和游标用平滑后的照度：在 ln(1 + lx) 上过 One Euro（Smoothing.LUX），每条读数都进滤波器。

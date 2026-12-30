@@ -89,6 +89,9 @@ object RecordAttachmentKinds {
     const val RINEX_OBS = "rinex_obs"
 }
 
+/** 正常收尾后 CSV 长度有变。只在内存里记下原来登记的大小和当前可画图的边界，不改动原件。 */
+data class CsvChange(val originalBytes: Long, val originalRows: Long, val previewBytes: Long)
+
 data class RecordMeta(
     val id: String,
     val tool: ToolId?,
@@ -105,7 +108,15 @@ data class RecordMeta(
     val attachment: RecordAttachment? = null,
     /** 录制中哪个数据源断开过、什么时候。 */
     val gaps: List<RecordGap> = emptyList(),
+    val csvChange: CsvChange? = null,
+    /** 用户改过名字，标题末尾像日期的字也是名字的一部分。旧旁文件没有这个标志。 */
+    val customTitle: Boolean = false,
 )
+
+/** 改名或更新附件时保留收尾时登记的数字，不能把损坏后的长度默认为正确值。 */
+internal fun RecordMeta.forStorage(): RecordMeta = csvChange?.let {
+    copy(rowCount = it.originalRows, fileBytes = it.originalBytes, csvChange = null)
+} ?: this
 
 /** 这条记录一共占多少空间：CSV 加附件。 */
 val RecordMeta.totalBytes: Long get() = fileBytes + (attachment?.bytes ?: 0L)

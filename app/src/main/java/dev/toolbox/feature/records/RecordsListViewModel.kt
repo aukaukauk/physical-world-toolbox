@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.record.BackgroundRecorder
-import dev.toolbox.core.record.BackgroundState
 import dev.toolbox.core.record.LiveRecordings
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStore
@@ -43,7 +42,9 @@ class RecordsListViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
+    private val rows = RecordingRows()
     private val picked = MutableStateFlow<Set<String>>(emptySet())
+    private val failedDeletes = MutableStateFlow<Set<String>>(emptySet())
 
     private val tab: Flow<RecordsTabState> = combine(
         flow { emit(withContext(io) { store() }) }.flatMapLatest { it.records },
@@ -56,21 +57,21 @@ class RecordsListViewModel(
             if (metas.any { it.status == RecordStatus.RECORDING }) {
                 flow {
                     while (true) {
-                        emit(RecordsModel.tab(metas, now(), zone, ids))
+                        emit(rows.render(metas, now(), zone, ids))
                         delay(1_000)
                     }
                 }
             } else {
-                flowOf(RecordsModel.tab(metas, now(), zone))
+                flowOf(rows.render(metas, now(), zone, emptySet()))
             }
         }
         .flowOn(Dispatchers.Default)
         .catch<RecordsTabState> { emit(RecordsTabState.Failed) }
 
-    val state: StateFlow<RecordsUi> = combine(tab, picked, background.state) { tab, selected, current: BackgroundState? ->
+    val state: StateFlow<RecordsUi> = combine(tab, picked, background.state, failedDeletes) { tab, selected, current, failed ->
         // 选中之后被删掉的不算
-        val ids = (tab as? RecordsTabState.Ready)?.items.orEmpty().mapTo(HashSet()) { it.id }
-        RecordsUi(tab, selected intersect ids, recording = current != null)
+        val remaining = RecordsModel.retainSelection(tab, selected)
+        RecordsUi(tab, remaining, recording = current != null, failedDeletes = failed)
     }.stateInScreen(viewModelScope, RecordsUi())
 
     fun toggle(id: String) = picked.update { if (id in it) it - id else it + id }
@@ -82,13 +83,17 @@ class RecordsListViewModel(
     fun deleteSelected() {
         val ids = state.value.selected
         clearSelection()
-        viewModelScope.launch(io) { ids.forEach { id -> runCatching { store().delete(id) } } }
+        viewModelScope.launch(io) {
+            val failed = runCatching { store().deleteSelected(ids) }.getOrElse { ids }
+            ids.forEach { id -> if (id !in failed) RecentPreview.forget(id) }
+            failedDeletes.update { old -> if (old.isEmpty()) failed else (old - ids) + failed }
+        }
     }
 
     /** 分享选中的，顺序和列表一样；准备不了时为 null。 */
     fun shareIntent(context: Context): Intent? {
         val ui = state.value
-        val ids = (ui.tab as? RecordsTabState.Ready)?.items.orEmpty().map { it.id }.filter { it in ui.selected }
+        val ids = (ui.tab as? RecordsTabState.Ready)?.items.orEmpty().mapNotNull { item -> item.id.takeIf { it in ui.selected } }
         return runCatching { store().shareIntent(context, ids) }.getOrNull()
     }
 

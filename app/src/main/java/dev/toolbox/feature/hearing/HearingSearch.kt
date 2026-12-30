@@ -38,11 +38,17 @@ data class HearingSearch(
 ) {
     val finished: Boolean get() = outcome != null
 
+    /** 工作区只记这个标记，不留问答列表。拷贝、恢复或回到旧题时会重新计算。 */
+    internal val calculationKey = Any()
+
     /** 回答这一题。已经结束时原样返回。 */
     fun answer(reply: HearingReply): HearingSearch {
         if (finished) return this
         val all = answers + HearingAnswer(probeHz, reply)
-        val estimate = HearingEstimate.of(all)
+        return HearingEstimate.advance(this, all)
+    }
+
+    internal fun decide(all: List<HearingAnswer>, estimate: HearingEstimate): HearingSearch {
         val sure = all.size >= MIN_QUESTIONS && estimate.quantile(0.9) - estimate.quantile(0.1) <= STOP_SPAN_HZ
         if (sure || all.size >= MAX_QUESTIONS) {
             val hz = estimate.quantile(0.5)
@@ -109,7 +115,12 @@ class HearingEstimate private constructor(private val weights: DoubleArray) {
 
         /** 上限为 [limitHz]、听不出时有 [guessing] 的比例会硬猜的人，在 [hz] 这一题给出 [reply] 的可能性。 */
         fun chance(reply: HearingReply, hz: Int, limitHz: Int, guessing: Double): Double {
-            val heard = 1 / (1 + exp((hz - limitHz) / SLOPE_HZ))
+            return chance(reply, audibility(hz - limitHz), guessing)
+        }
+
+        private fun audibility(differenceHz: Int) = 1 / (1 + exp(differenceHz / SLOPE_HZ))
+
+        private fun chance(reply: HearingReply, heard: Double, guessing: Double): Double {
             val lucky = (1 - heard) * guessing / 2
             return when (reply) {
                 HearingReply.CORRECT -> heard * (1 - LAPSE - HESITATE) + lucky
@@ -118,18 +129,74 @@ class HearingEstimate private constructor(private val weights: DoubleArray) {
             }
         }
 
-        fun of(answers: List<HearingAnswer>): HearingEstimate {
-            val weights = DoubleArray((HIGH_HZ - LOW_HZ) / STEP_HZ + 1)
-            for (i in weights.indices) {
-                for (k in GUESSING.indices) {
-                    var p = GUESSING_PRIOR[k]
-                    for (answer in answers) p *= chance(answer.reply, answer.hz, hzAt(i), GUESSING[k])
-                    weights[i] += p
+        private const val COUNT = (HIGH_HZ - LOW_HZ) / STEP_HZ + 1
+        private val initial = DoubleArray(COUNT * GUESSING.size) { GUESSING_PRIOR[it % GUESSING.size] }
+
+        // 可能性只和两频率之差有关。同一题所有网格点、每种猜测比例的因子放成连续一段。
+        // 正式题目都落在 100 Hz 的网格上，外部传来的非网格数据仍按原式计算。
+        private val factors by lazy {
+            val shifts = (HearingSearch.CEIL_HZ - HearingSearch.FLOOR_HZ) / STEP_HZ
+            val heard = DoubleArray(COUNT + shifts) { audibility(HearingSearch.CEIL_HZ - hzAt(it)) }
+            Array(HearingReply.entries.size) { r ->
+                DoubleArray(heard.size * GUESSING.size) { at ->
+                    chance(HearingReply.entries[r], heard[at / GUESSING.size], GUESSING[at % GUESSING.size])
                 }
+            }
+        }
+
+        private fun DoubleArray.include(answer: HearingAnswer) {
+            val hz = answer.hz
+            if (hz in HearingSearch.FLOOR_HZ..HearingSearch.CEIL_HZ && (HearingSearch.CEIL_HZ - hz) % STEP_HZ == 0) {
+                val f = factors[answer.reply.ordinal]
+                val base = (HearingSearch.CEIL_HZ - hz) / STEP_HZ * GUESSING.size
+                for (i in indices) this[i] *= f[base + i]
+            } else {
+                for (i in indices) this[i] *= chance(answer.reply, hz, hzAt(i / GUESSING.size), GUESSING[i % GUESSING.size])
+            }
+        }
+
+        /** 一次作答只多乘最后一题。不提前归一化，连浮点运算的次序也一样。 */
+        private class Calculation {
+            var lastKey: Any? = null
+            val joint = initial.copyOf()
+            val estimate = HearingEstimate(DoubleArray(COUNT))
+        }
+
+        private val local = ThreadLocal.withInitial { Calculation() }
+
+        internal fun advance(current: HearingSearch, all: List<HearingAnswer>): HearingSearch {
+            val work = checkNotNull(local.get())
+            val continuing = work.lastKey === current.calculationKey
+            work.lastKey = null
+            if (continuing) {
+                work.joint.include(all.last())
+            } else {
+                initial.copyInto(work.joint)
+                for (answer in all) work.joint.include(answer)
+            }
+            fill(work.joint, work.estimate.weights)
+            // 临时数组不随结果带出去，工作区也不持有问答记录。
+            val next = current.decide(all, work.estimate)
+            if (!next.finished) work.lastKey = next.calculationKey
+            return next
+        }
+
+        fun of(answers: List<HearingAnswer>): HearingEstimate {
+            val work = checkNotNull(local.get())
+            work.lastKey = null
+            initial.copyInto(work.joint)
+            for (answer in answers) work.joint.include(answer)
+            return HearingEstimate(DoubleArray(COUNT).also { fill(work.joint, it) })
+        }
+
+        private fun fill(values: DoubleArray, weights: DoubleArray) {
+            weights.fill(0.0)
+            for (i in weights.indices) {
+                val base = i * GUESSING.size
+                for (k in GUESSING.indices) weights[i] += values[base + k]
             }
             val total = weights.sum()
             for (i in weights.indices) weights[i] /= total
-            return HearingEstimate(weights)
         }
     }
 }

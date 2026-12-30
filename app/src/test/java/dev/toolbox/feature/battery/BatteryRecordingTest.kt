@@ -1,5 +1,6 @@
 package dev.toolbox.feature.battery
 
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus
@@ -9,6 +10,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BatteryRecordingTest {
+    @Test
+    fun `queued samples and a rapid restart never consume the first in-session slot`() {
+        val throttle = RowThrottle(BatteryRecording.MIN_ROW_INTERVAL_NANOS)
+        val t = 30_000_000_000L
+        assertFalse(throttle.tryPass(t - 1, t))
+        assertTrue(throttle.tryPass(t + 20, t))
+        assertFalse(throttle.tryPass(t + 21, t))
+        val restart = t + 150_000_000L
+        assertFalse(throttle.tryPass(restart - 1, restart))
+        assertTrue(throttle.tryPass(restart, restart))
+        assertFalse(throttle.tryPass(restart + 949_999_999L, restart))
+        assertTrue(throttle.tryPass(restart + 950_000_000L, restart))
+    }
+
 
     @Test fun columnKeysAreValidAndUnique() {
         val keys = BatteryRecording.COLUMNS.map { it.key }

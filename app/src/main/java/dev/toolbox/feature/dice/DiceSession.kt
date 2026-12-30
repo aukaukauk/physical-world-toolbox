@@ -81,6 +81,13 @@ data class DiceUiState(
 
     val canUndo: Boolean get() = past.isNotEmpty()
 
+    /** 盘面动画只需留住还能撤回到的位置。跳过的掷骰、清空和一次去掉多颗，不能按编号大小猜。 */
+    internal fun canRestoreThrow(number: Int): Boolean =
+        (lastThrow?.number ?: 0) == number || past.any { (it.lastThrow?.number ?: 0) == number }
+
+    internal fun canRestoreDie(id: Int): Boolean =
+        dice.any { it.id == id } || past.any { step -> step.dice.any { it.id == id } }
+
     val canAdd: Boolean get() = dice.size < DiceMath.MAX_DICE
 
     fun count(kind: DieKind): Int = dice.count { it.kind == kind }

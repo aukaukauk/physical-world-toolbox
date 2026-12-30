@@ -65,6 +65,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.ReadingCardRow
@@ -342,9 +343,10 @@ private const val HISTORY_CAPACITY = 128
 @Composable
 private fun CellList(sim: SimSection) {
     SignalList {
+        val fades = rememberRowFades()
         // 新出现的小区淡入，其余的不做补位：邻区每秒都可能换位置，整块跟着动会晃眼。
         // 认不出是哪个小区的行（按序号的键，见 CellRow.stable）连淡入也不做，免得把两个小区当成一个
-        sim.rows.forEach { row -> key(row.key) { MotionRow(lookahead = null, appear = row.stable) { CellRowView(row, sim.operatorName) } } }
+        sim.rows.forEach { row -> key(row.key) { fades.MotionRow(lookahead = null, appear = row.stable) { CellRowView(row, sim.operatorName) } } }
     }
 }
 

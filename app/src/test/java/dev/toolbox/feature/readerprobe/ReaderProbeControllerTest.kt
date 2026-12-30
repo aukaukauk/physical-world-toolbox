@@ -230,6 +230,25 @@ class ReaderProbeControllerTest {
         assertFalse(latest.summary.hasFrames)
     }
 
+    @Test fun `frames queued before a restart cannot enter the new observation`() = runTest {
+        val c = controller()
+        c.start()
+        c.engage(FakePort())
+        runCurrent()
+        now = 42_000_000L
+        hub.onFrames(listOf(reqa(100)), now)
+        c.stop()
+        now += 5_000_000L
+        c.start()
+        c.engage(FakePort())
+        runCurrent()
+        assertEquals(0, latest.summary.total)
+        frames(reqb(200))
+        assertEquals(1, latest.summary.total)
+        assertEquals(listOf(PollFrame.TYPE_B), latest.summary.types)
+        c.stop()
+    }
+
     @Test fun `frames count only while engaged`() = runTest(UnconfinedTestDispatcher()) {
         val c = controller()
         frames(reqa(0))

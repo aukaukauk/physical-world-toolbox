@@ -203,6 +203,7 @@ internal fun Density.lineStroke(line: ChartLine): Stroke {
  */
 internal class AxisState {
     private var window: AxisWindow? = null
+    private val visible = VisibleRange()
     var lo = 0f
         private set
     var hi = 0f
@@ -218,7 +219,8 @@ internal class AxisState {
         latest: Long,
         smooth: Boolean,
     ): Boolean {
-        val (needLo, needHi) = visibleRange(data, first, lineCount, range, references) ?: return false
+        if (range !is ChartRange.Fixed) visible.update(data, first, lineCount)
+        val (needLo, needHi) = resolveRange(range, visible.lo, visible.hi, references) ?: return false
         if (range !is ChartRange.Fixed) {
             val next = settleAutoRange(window, needLo, needHi, latest, smooth)
             window = next
@@ -281,27 +283,67 @@ internal fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
     return (lo - 1).coerceAtLeast(0)
 }
 
-private fun visibleRange(
-    data: TimeSeriesBuffer,
-    first: Int,
-    lineCount: Int,
-    range: ChartRange,
-    references: List<Float>,
-): Pair<Float, Float>? {
+/**
+ * 只复用原始极值，不缓存纵轴的收缩动画。手指按住时数据没有变，不用每次移动都查完整的窗。
+ * 窗口往前走，两个极值所在的点还在已知未改动的交集里，就只需要看新尾巴。掉帧、改线、极值
+ * 被移出或者包络回写到了极值时全扫一次，不按时间或少数探针猜测内容相同。
+ */
+private class VisibleRange {
+    private var source: TimeSeriesBuffer? = null
+    private var version = 0
+    private var begin = 0
+    private var lines = 0
+    private var lowAt = -1
+    private var highAt = -1
+    private var lowLine = -1
+    private var highLine = -1
     var lo = Float.POSITIVE_INFINITY
+        private set
     var hi = Float.NEGATIVE_INFINITY
-    if (range !is ChartRange.Fixed) {
-        for (l in 0 until minOf(lineCount, data.lineCount)) {
-            for (i in first until data.size) {
+        private set
+
+    fun update(data: TimeSeriesBuffer, first: Int, lineCount: Int) {
+        val revision = data.version
+        val count = minOf(lineCount, data.lineCount)
+        val same = source === data && lines == count
+        if (same && version == revision && first == begin) return
+        val drop = data.discarded
+        val end = data.retained
+        val keep = same && revision == version + 1 && first + drop >= begin &&
+            lowAt - drop in first until end && highAt - drop in first until end
+        val scan = if (keep) {
+            lowAt -= drop
+            highAt -= drop
+            end
+        } else {
+            lo = Float.POSITIVE_INFINITY
+            hi = Float.NEGATIVE_INFINITY
+            lowAt = -1
+            highAt = -1
+            first
+        }
+        for (l in 0 until count) {
+            for (i in scan until data.size) {
                 val v = data.valueAt(l, i)
-                if (v.isFinite()) {
-                    if (v < lo) lo = v
-                    if (v > hi) hi = v
+                if (!v.isFinite()) continue
+                // 相同的值按原来「先线后时间」的次序取，连正负零也不改变。
+                if (v < lo || (v == lo && l < lowLine)) {
+                    lo = v
+                    lowAt = i
+                    lowLine = l
+                }
+                if (v > hi || (v == hi && l < highLine)) {
+                    hi = v
+                    highAt = i
+                    highLine = l
                 }
             }
         }
+        source = data
+        version = revision
+        begin = first
+        lines = count
     }
-    return resolveRange(range, lo, hi, references)
 }
 
 /**

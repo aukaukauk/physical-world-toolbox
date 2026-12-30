@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -132,6 +131,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.RankedSignalRow
 import dev.toolbox.ui.components.SlidingListScope
 import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
@@ -142,6 +142,7 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.controlFloatState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
@@ -550,7 +551,7 @@ private fun BottomActions(
                     connectable != null -> true
                     around -> ready && state.canToggle
                     // 一个特征也没有时没有东西可模拟
-                    simulate -> browsing && (sim.running || sim.config.kind != SimKind.CUSTOM || sim.config.custom.isNotEmpty())
+                    simulate -> browsing && (sim.running || sim.hasServices)
                     else -> browsing
                 },
             )
@@ -729,7 +730,7 @@ private fun SignalColumns(levels: List<Int>) {
     val track = ToolboxTheme.colors.card.copy(alpha = 0.4f)
     val settle = ToolboxTheme.motion.readingSettle<Float>()
     val heights = List(BLE_COLUMNS) { i ->
-        animateFloatAsState(levels.getOrNull(i)?.let(::signalFraction) ?: 0f, settle, label = "ble-column")
+        controlFloatState(levels.getOrNull(i)?.let(::signalFraction) ?: 0f, settle, label = "ble-column")
     }
     LiveCanvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
         val margin = ToolboxDimens.PanelPadding.toPx()
@@ -887,11 +888,11 @@ private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo:
     // 直接放到新位置、重新淡入；「未识别」那一行滑到新位置。新出现的设备淡入；消失的直接拿走
     SlidingSignalList(slides = rowMotion) {
         // 键是完整地址：重新排序时行跟着设备走
-        state.rows.forEachIndexed { i, row -> key(row.key) { DeviceItem(row, i, row.key == returnTo, select) } }
+        state.rows.forEach { row -> key(row.key) { DeviceItem(row, row.key == returnTo, select) } }
         if (state.unknownCount > 0) {
             key(UNKNOWN_KEY) { SlidingRow { UnknownRow(state.unknownCount, state.showUnknown, toggleUnknown) } }
         }
-        state.unknownRows.forEachIndexed { i, row -> key(row.key) { DeviceItem(row, i, row.key == returnTo, select) } }
+        state.unknownRows.forEach { row -> key(row.key) { DeviceItem(row, row.key == returnTo, select) } }
         if (state.capped) {
             Text(
                 stringResource(R.string.blescan_footer_capped, state.shownRows, state.matched, state.total),
@@ -905,9 +906,9 @@ private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo:
 
 /** 设备表的一行和它的滑动、淡入。单独成一个函数：[row] 还是上一秒那个对象时，这一行整个跳过。 */
 @Composable
-private fun SlidingListScope.DeviceItem(row: BleRow, index: Int, bringIntoView: Boolean, onSelect: (String) -> Unit) {
+private fun SlidingListScope.DeviceItem(row: BleRow, bringIntoView: Boolean, onSelect: (String) -> Unit) {
     val address = row.key
-    SlidingRow(slot = index) { DeviceRow(row, bringIntoView) { onSelect(address) } }
+    RankedSignalRow { DeviceRow(row, bringIntoView) { onSelect(address) } }
 }
 
 /** 「未识别」那一行的键：不会和设备地址重复。 */
@@ -944,14 +945,17 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
     // 每秒在变的多半只有信号，名称和说明不跟着它再拼一遍
     val words = remember(row.name, row.brand, row.maker, row.facts, row.tail, resources) { rowWords(row, resources) }
     val current = rememberUpdatedState(row)
-    val requester = remember { BringIntoViewRequester() }
     val scrollHere = remember { bringIntoView }
-    if (scrollHere) {
+    val target = if (scrollHere) {
+        val requester = remember { BringIntoViewRequester() }
         LaunchedEffect(requester) {
             // 等这一行排好版（有了位置）再请求；已经在视野里时不会滚
             withFrameNanos { }
             requester.bringIntoView()
         }
+        Modifier.bringIntoViewRequester(requester)
+    } else {
+        Modifier
     }
     SignalRow(
         level = row.fraction,
@@ -965,7 +969,7 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
             resources.getString(R.string.blescan_row_description, words.title, signed(now.rssiDbm), details)
         },
         onClickLabel = stringResource(R.string.blescan_row_action),
-        modifier = Modifier.bringIntoViewRequester(requester),
+        modifier = target,
         onClick = onClick,
     )
 }

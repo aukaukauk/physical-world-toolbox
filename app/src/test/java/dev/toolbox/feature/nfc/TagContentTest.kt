@@ -11,6 +11,28 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TagContentTest {
+    @Test fun `very long input preserves validation order and avoids writing a partial draft`() {
+        val over = "字".repeat(8192)
+        val tooLarge = ContentDraft.Invalid(ContentProblem.TOO_LARGE)
+        assertEquals(ContentDraft.Empty, contentDraft(ContentKind.TEXT, ContentInputs(text = " ".repeat(65536))))
+        assertEquals(tooLarge, contentDraft(ContentKind.TEXT, ContentInputs(text = "x".repeat(65536))))
+        assertEquals(tooLarge, contentDraft(ContentKind.CONTACT, ContentInputs(name = over, phone = "123")))
+        assertEquals(ContentDraft.Invalid(ContentProblem.CONTACT_MISSING), contentDraft(ContentKind.CONTACT, ContentInputs(name = over)))
+        assertEquals(ContentDraft.Invalid(ContentProblem.SSID_TOO_LONG), contentDraft(ContentKind.WIFI, ContentInputs(ssid = over)))
+    }
+
+    @Test fun `a second URL in a query, fragment or path does not supply a missing scheme`() {
+        for (separator in listOf("/share?src=", "?next=", "#", "/")) {
+            val suffix = "example.test" + separator + "https://other.test/a"
+            val expected = "https://$suffix"
+            assertEquals(expected, normalizeUri(suffix))
+            assertEquals(expected, normalizeUri(expected))
+            assertEquals(listOf(uriRecord(expected)), ready(contentDraft(ContentKind.URI, ContentInputs(uri = suffix))).records)
+        }
+        assertEquals("mailto:x@example.test?body=https://other.test", normalizeUri("mailto:x@example.test?body=https://other.test"))
+        assertEquals("u://a/b", normalizeUri("u://a/b"))
+    }
+
     private fun ByteArray.text() = toHexString().uppercase()
 
     private fun ready(draft: ContentDraft): ContentDraft.Ready {

@@ -186,6 +186,40 @@ object SoundMath {
         return out
     }
 
+    /**
+     * 采样率和频带边界固定的连续分析。只在配置时做一次浮点边界判断，窄带仍按 [interpolatedPower]
+     * 插值。每段的累加顺序保持不变，不用相邻前缀和相减，避免强信号旁边的小信号损失精度。
+     */
+    internal class BandPlan(size: Int, binHz: Float, edges: FloatArray) {
+        private val first = IntArray(edges.size - 1)
+        private val limit = IntArray(first.size)
+        private val between = FloatArray(first.size)
+
+        init {
+            for (b in first.indices) {
+                val lo = edges[b]
+                val hi = edges[b + 1]
+                val begin = ceilBin(lo, binHz).coerceAtLeast(1)
+                var end = begin
+                while (end < size && end * binHz < hi) end++
+                first[b] = begin
+                limit[b] = end
+                if (end == begin) between[b] = sqrt(lo * hi) / binHz
+            }
+        }
+
+        fun read(power: DoubleArray, out: DoubleArray = DoubleArray(first.size)): DoubleArray {
+            for (b in first.indices) {
+                val begin = first[b]
+                val end = limit[b]
+                var sum = 0.0
+                for (k in begin until end) sum += power[k]
+                out[b] = if (begin == end) interpolatedPower(power, between[b]) else sum
+            }
+            return out
+        }
+    }
+
     /** 在小数 bin 位置 [position] 处，相邻两个 bin 的功率线性插值。不用第 0 个 bin（直流）。 */
     fun interpolatedPower(binPower: DoubleArray, position: Float): Double {
         val last = binPower.size - 1

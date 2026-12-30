@@ -54,13 +54,17 @@ class IrLibraryViewModelTest {
     private class MemoryStore(var index: LibraryIndex = LibraryIndex()) : IrLibraryStore {
         val files = mutableMapOf<String, String>()
         var saves = 0
+        var indexFails = false
+        var remoteFails = false
         override fun loadIndex() = index
         override fun saveIndex(index: LibraryIndex) {
+            if (indexFails) throw IOException("清单写满")
             this.index = index
             saves++
         }
         override fun readRemote(id: String) = files[id]
         override fun writeRemote(id: String, text: String) {
+            if (remoteFails) throw IOException("写入原文失败")
             files[id] = text
         }
         override fun deleteRemote(id: String) {
@@ -134,6 +138,40 @@ class IrLibraryViewModelTest {
         val id = state.value.remotes.single().id
         openRemote(id)
         return id
+    }
+
+    @Test
+    fun `a failed read never becomes a new empty library even with a pending picker result`() = runTest(dispatcher) {
+        for (failure in listOf(IOException("busy"), IllegalStateException("closed"))) {
+            val old = RemoteEntry("old", "客厅", "客厅.ir", 4, "NEC")
+            val data = MemoryStore(LibraryIndex(listOf(old)))
+            data.files["old"] = tvFile
+            var failed = true
+            val store = object : IrLibraryStore by data {
+                override fun loadIndex(): LibraryIndex = if (failed) throw failure else data.loadIndex()
+            }
+            val vm = viewModel(FakeEmitter(scheduler), store, StandardTestDispatcher(scheduler))
+            val key = LibrarySignal("电源", SignalBody.Parsed("NEC", 4, 8))
+            vm.import(FakeDocument("TV.ir", tvFile))
+            vm.saveSignal(key, SaveTarget.New("电视")) { error("不应报告保存成功") }
+            advanceUntilIdle()
+            assertFalse(vm.state.value.loaded || vm.state.value.canImport || vm.state.value.importing)
+            assertTrue(vm.state.value.loadFailed)
+            assertEquals(SaveNotice.Failed(SaveFailure.LOAD_FAILED), vm.state.value.saveNotice)
+            assertEquals(0, data.saves)
+            assertEquals(mapOf("old" to tvFile), data.files)
+            failed = false
+            vm.retryLoad()
+            vm.retryLoad()
+            vm.saveSignal(key, SaveTarget.New("电视"))
+            advanceUntilIdle()
+            assertFalse(vm.state.value.loadFailed)
+            assertTrue(vm.state.value.loaded)
+            assertEquals(listOf("客厅", "电视"), data.index.remotes.map { it.title })
+            vm.openRemote("old")
+            advanceUntilIdle()
+            assertEquals(4, vm.state.value.open?.signals?.size)
+        }
     }
 
     @Test
@@ -465,6 +503,121 @@ class IrLibraryViewModelTest {
     }
 
     // ── 从「手动」存键 ──
+
+    @Test
+    fun `new remote and import only succeed after both files are committed`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val key = LibrarySignal("开", SignalBody.Parsed("NEC", 4, 8))
+        store.indexFails = true
+        vm.saveSignal(key, SaveTarget.New("电视")) { error("尚未写入索引") }
+        assertEquals(SaveNotice.Failed(SaveFailure.SAVE_FAILED), vm.state.value.saveNotice)
+        vm.import(FakeDocument("TV.ir", tvFile))
+        assertEquals(LibraryNotice.ImportFailed(ImportFailure.SAVE_FAILED), vm.state.value.notice)
+        assertTrue(store.files.isEmpty() && vm.state.value.remotes.isEmpty())
+        store.indexFails = false
+        vm.saveSignal(key, SaveTarget.New("电视")) { id -> assertEquals(id, store.index.remotes.single().id) }
+        assertEquals(1, store.files.size)
+    }
+
+    @Test
+    fun `failed append leaves the original keys and count intact for retry`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        val key = LibrarySignal("开", SignalBody.Parsed("NEC", 4, 8))
+        for (failIndex in listOf(true, false)) {
+            store.indexFails = failIndex
+            store.remoteFails = !failIndex
+            vm.saveSignal(key, SaveTarget.Existing(id)) { error("未写入") }
+            assertEquals(SaveNotice.Failed(SaveFailure.SAVE_FAILED), vm.state.value.saveNotice)
+            assertEquals(tvFile, store.files[id])
+            assertEquals(4, store.index.remote(id)?.count)
+            assertEquals(4, vm.state.value.open?.signals?.size)
+        }
+        store.remoteFails = false
+        vm.saveSignal(key, SaveTarget.Existing(id))
+        assertEquals(5, store.index.remote(id)?.count)
+        assertEquals(5, vm.state.value.open?.signals?.size)
+    }
+
+    @Test
+    fun `an index failure on delete keeps the original remote available`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        store.indexFails = true
+        repeat(2) { vm.deleteRemote() }
+        assertEquals(LibraryNotice.DeleteFailed, vm.state.value.notice)
+        assertEquals(id, vm.state.value.remotes.single().id)
+        assertEquals(tvFile, store.files[id])
+        val reopened = viewModel(FakeEmitter(scheduler), store)
+        reopened.openRemote(id)
+        assertEquals(4, reopened.state.value.open?.signals?.size)
+    }
+
+    @Test
+    fun `picker and manual save at the same clock instant cannot claim one ID`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store, StandardTestDispatcher(scheduler))
+        advanceUntilIdle()
+        vm.import(FakeDocument("电视.ir", tvFile))
+        vm.saveSignal(LibrarySignal("开", SignalBody.Parsed("NEC", 4, 8)), SaveTarget.New("空调"))
+        advanceUntilIdle()
+        assertEquals(setOf("电视", "空调"), store.index.remotes.map { it.title }.toSet())
+        assertEquals(2, store.files.size)
+        for (entry in vm.state.value.remotes) {
+            val remote = (parseRemoteFile(store.files.getValue(entry.id)) as ParseResult.Ok).remote
+            assertEquals(entry.count, remote.signals.size)
+        }
+    }
+
+    @Test
+    fun `finishing a rename during append persists the merged keys and title once`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store, StandardTestDispatcher(scheduler))
+        vm.import(FakeDocument("电视.ir", tvFile))
+        advanceUntilIdle()
+        val id = store.index.remotes.single().id
+        vm.openRemote(id)
+        advanceUntilIdle()
+        vm.saveSignal(LibrarySignal("开", SignalBody.Parsed("NEC", 4, 8)), SaveTarget.Existing(id))
+        vm.startEditing()
+        repeat(30) { vm.renameRemote("客厅 $it") }
+        vm.renameSignal(0, "回放")
+        vm.finishEditing()
+        vm.closeRemote()
+        vm.openRemote(id)
+        advanceUntilIdle()
+        assertEquals(3, store.saves)
+        assertEquals("客厅 29", store.index.remote(id)?.title)
+        assertEquals(5, store.index.remote(id)?.count)
+        val signals = vm.state.value.open!!.signals
+        assertEquals("回放", signals.first().name)
+        assertEquals("开", signals.last().name)
+        assertEquals(signals.map { it.signal }, (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals)
+    }
+
+    @Test
+    fun `failed edit is retained and retried on leaving the editor`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        store.remoteFails = true
+        vm.renameRemote("书房")
+        vm.renameSignal(0, "电源")
+        advanceUntilIdle()
+        assertTrue(vm.state.value.writeFailed)
+        assertEquals("TV", store.index.remote(id)?.title)
+        assertEquals(tvFile, store.files[id])
+        store.remoteFails = false
+        vm.finishEditing()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.writeFailed)
+        assertEquals("书房", store.index.remote(id)?.title)
+        assertTrue(store.files.getValue(id).contains("name: 电源"))
+    }
 
     @Test
     fun `saving to a new file creates a one-key file`() = runTest(dispatcher) {

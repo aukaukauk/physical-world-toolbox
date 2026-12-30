@@ -31,35 +31,33 @@ fun touchpadStep(dxDp: Float, dyDp: Float, countsPerDp: Float): PointerDelta =
  * 只在一个线程上用。
  */
 class PointerAccumulator {
-    private var restX = 0f
-    private var restY = 0f
+    private val x = Axis()
+    private val y = Axis()
 
     fun reset() {
-        restX = 0f
-        restY = 0f
+        x.rest = 0f
+        y.rest = 0f
     }
 
     /** 加上这一步，返回这次要发的整数计数（dx, dy）。 */
-    fun add(delta: PointerDelta): Pair<Int, Int> {
-        val (x, restXNext) = take(restX + delta.dx)
-        val (y, restYNext) = take(restY + delta.dy)
-        restX = restXNext
-        restY = restYNext
-        return x to y
-    }
+    fun add(delta: PointerDelta): Pair<Int, Int> = x.take(delta.dx) to y.take(delta.dy)
 
-    private fun take(total: Float): Pair<Int, Float> {
-        if (!total.isFinite()) return 0 to 0f
-        if (abs(total) > MOUSE_AXIS_LIMIT) return (if (total > 0) MOUSE_AXIS_LIMIT else -MOUSE_AXIS_LIMIT) to 0f
-        // 向零取整：余数和位移同号，慢慢挪也能凑满一个计数
-        val whole = total.toInt()
-        val rest = total - whole
-        // 浮点误差（三次 0.4 得到 1.1999999）不要让余数差一点点凑不满
-        return if (abs(rest) > 1f - ROUNDING_SLACK) {
-            val rounded = total.roundToInt()
-            rounded to (total - rounded)
-        } else {
-            whole to rest
+    // 余数直接留在对应的轴里，避免每个输入事件为两轴分别装箱和拆箱。
+    private class Axis {
+        var rest = 0f
+
+        fun take(step: Float): Int {
+            val total = rest + step
+            if (!total.isFinite() || abs(total) > MOUSE_AXIS_LIMIT) {
+                rest = 0f
+                if (!total.isFinite()) return 0
+                return if (total > 0) MOUSE_AXIS_LIMIT else -MOUSE_AXIS_LIMIT
+            }
+            // 向零取整，余数和位移同号。浮点误差导致差一点才满一个计数时按最接近的整数取。
+            val whole = total.toInt()
+            val next = if (abs(total - whole) > 1f - ROUNDING_SLACK) total.roundToInt() else whole
+            rest = total - next
+            return next
         }
     }
 

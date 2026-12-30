@@ -80,7 +80,7 @@ data class IrShutterUiState(
     val plan: Pair<ShutterPlan?, SendBlock?> by lazy { planShutter(pattern, hasEmitter, carrierRanges) }
 
     /** 大快门能不能点：发得出去、没在间隔拍摄、没在发。 */
-    val canShoot: Boolean get() = plan.first != null && !running && !sending
+    val canShoot: Boolean get() = !running && !sending && plan.first != null
 
     /** 这条指令能不能间隔拍：录像指令只能单次发。 */
     val canRun: Boolean get() = command != ShutterCommand.VIDEO && plan.first != null

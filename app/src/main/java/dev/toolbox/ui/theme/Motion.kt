@@ -53,7 +53,9 @@ import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.MIN_FRAME_INTERVAL_NANOS
 import dev.toolbox.core.source.NO_FRAME
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /*
  * 动效分三类（PRD「设计语言 · 动效」）：
@@ -410,20 +412,27 @@ fun <T> rememberTrajectoryValue(trajectory: () -> Trajectory<T>?): State<T?> {
     val latest by rememberUpdatedState(trajectory)
     val reduced = ToolboxTheme.motion.reduced
     LaunchedEffect(reduced) {
-        snapshotFlow { latest() }.collectLatest { current ->
-            if (current == null) {
-                value.value = null
-                return@collectLatest
-            }
-            if (reduced) {
-                value.value = current.at(System.nanoTime())
-                return@collectLatest
-            }
-            while (true) {
-                // 帧时间和 System.nanoTime() 同一个基准（Choreographer），和读数的到达时间对得上
-                val t = withFrameNanos { it }
-                value.value = current.at(t)
-                if (current.isSettled(t)) break
+        // 等帧的任务只在静止后重启。连续读数更新下一帧采用的轨迹，免去每次取消、再挂起一次。
+        var active: Trajectory<T>? = null
+        var frames: Job? = null
+        snapshotFlow { latest() }.collect { current ->
+            active = current
+            when {
+                current == null -> {
+                    frames?.cancel()
+                    frames = null
+                    value.value = null
+                }
+                reduced -> value.value = current.at(System.nanoTime())
+                frames?.isActive != true -> frames = launch(start = CoroutineStart.UNDISPATCHED) {
+                    while (true) {
+                        // Choreographer 的帧时间和 System.nanoTime() 同一个基准。
+                        val time = withFrameNanos { it }
+                        val track = active ?: break
+                        value.value = track.at(time)
+                        if (track.isSettled(time)) break
+                    }
+                }
             }
         }
     }

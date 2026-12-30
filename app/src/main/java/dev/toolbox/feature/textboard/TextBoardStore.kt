@@ -41,22 +41,55 @@ class PreferencesTextBoardStore(context: Context) : TextBoardStore {
 
 /** 常用语列表和一个字符串互转：一句一行，句子里的换行写成 `\n`，反斜杠写成 `\\`。纯函数，单元测试覆盖。 */
 internal object PhraseCodec {
-    fun encode(phrases: List<String>): String =
-        phrases.joinToString("\n") { it.replace("\\", "\\\\").replace("\n", "\\n") }
+    fun encode(phrases: List<String>): String {
+        if (phrases.isEmpty()) return ""
+        if (phrases.size == 1 && !needsEscape(phrases[0])) return phrases[0]
+        return buildString(phrases.sumOf { it.length } + phrases.size - 1) {
+            for ((i, line) in phrases.withIndex()) {
+                if (i > 0) append('\n')
+                if (!needsEscape(line)) {
+                    append(line)
+                    continue
+                }
+                for (ch in line) when (ch) {
+                    '\n' -> append("\\n")
+                    '\\' -> append("\\\\")
+                    else -> append(ch)
+                }
+            }
+        }
+    }
 
-    /** 空行跳过。 */
-    fun decode(text: String): List<String> = text.split('\n').map(::unescape).filter { it.isNotBlank() }
+    private fun needsEscape(line: String) = '\\' in line || '\n' in line
 
-    private fun unescape(line: String): String = buildString(line.length) {
-        var i = 0
-        while (i < line.length) {
-            val next = line.getOrNull(i + 1)
-            if (line[i] == '\\' && next != null) {
-                append(if (next == 'n') '\n' else next)
-                i += 2
+    /** 每行只保留最终字符串，空行跳过。旧数据里行末的单个反斜杠照原样读出。 */
+    fun decode(text: String): List<String> {
+        val out = ArrayList<String>()
+        var start = 0
+        var slash = text.indexOf('\\')
+        while (start < text.length) {
+            val end = text.indexOf('\n', start).let { if (it < 0) text.length else it }
+            val line = if (slash in start until end) {
+                slash = text.indexOf('\\', end + 1)
+                unescape(text, start, end)
             } else {
-                append(line[i])
-                i++
+                text.substring(start, end)
+            }
+            if (line.isNotBlank()) out.add(line)
+            start = end + 1
+        }
+        return out
+    }
+
+    private fun unescape(text: String, start: Int, end: Int): String = buildString(end - start) {
+        var i = start
+        while (i < end) {
+            val c = text[i++]
+            if (c == '\\' && i < end) {
+                val next = text[i++]
+                append(if (next == 'n') '\n' else next)
+            } else {
+                append(c)
             }
         }
     }

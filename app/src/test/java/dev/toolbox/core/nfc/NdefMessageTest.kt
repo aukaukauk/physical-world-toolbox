@@ -6,6 +6,38 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NdefMessageTest {
+    @Test
+    fun sizeAndFileHeaderMatchAllFieldsAndPayloadWidths() {
+        for (payload in listOf(0, 1, 254, 255, 256, 257, 2047, 32768)) {
+            for (id in listOf(0, 1, 255)) {
+                val record = NdefRecordData(2, byteArrayOf(65), ByteArray(id) { it.toByte() }, ByteArray(payload) { (it * 13).toByte() })
+                val rows = listOf(textRecord("ok"), record, NdefRecordData(0, byteArrayOf(), byteArrayOf(), byteArrayOf()))
+                val expected = 9 + 2 + 1 + (if (payload <= 255) 1 else 4) + (if (id == 0) 0 else 1 + id) + payload + 3
+                val message = encodeNdefMessage(rows)
+                val file = encodeNdefFile(rows)
+                assertEquals(expected, validateNdefRecords(rows))
+                assertEquals(expected, message.size)
+                assertEquals(rows, parseNdefMessage(message))
+                assertArrayEquals(byteArrayOf((expected ushr 8).toByte(), expected.toByte()) + message, file)
+            }
+        }
+        val tooLarge = listOf(NdefRecordData(5, byteArrayOf(), byteArrayOf(), ByteArray(65535)))
+        assertEquals(65541, encodeNdefMessage(tooLarge).size)
+        assertThrows(NdefFormatException::class.java) { encodeNdefFile(tooLarge) }
+    }
+
+    @Test
+    fun normalizeOnlyStandaloneBreaksAndKeepEveryOtherByte() {
+        val alphabet = listOf("a", "甲", "\r", "\n", "🌤", "\uD800", "\uDC00")
+        val random = kotlin.random.Random(27043)
+        for (language in listOf("zh", "en-US", "es-419")) repeat(512) {
+            val text = buildString { repeat(random.nextInt(90)) { append(alphabet.random(random)) } }
+            val target = text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\r\n")
+            val bytes = byteArrayOf(language.length.toByte()) + language.toByteArray(Charsets.US_ASCII) + target.toByteArray()
+            assertArrayEquals(bytes, textRecord(text, language).payload)
+        }
+    }
+
     private fun hex(value: String): ByteArray =
         value.filterNot(Char::isWhitespace).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 

@@ -24,10 +24,14 @@ enum class RecordStatus {
 
     /** 写盘出错停下（CSV 或附件）。已经写下的完整行、附件里已经写完的部分都在。 */
     WRITE_FAILED,
+
+    /** 已正常收尾，但重开时发现 CSV 长度和登记不一致。 */
+    FILE_CHANGED,
 }
 
 val RecordMeta.status: RecordStatus
     get() = when {
+        csvChange != null -> RecordStatus.FILE_CHANGED
         complete -> when (stopReason) {
             RecordStopReason.ROW_LIMIT, RecordStopReason.SIZE_LIMIT, RecordStopReason.BUFFER_LIMIT,
             RecordStopReason.ATTACHMENT_LIMIT,

@@ -44,10 +44,10 @@ data class RinexSignal(
     val glonassChannel: Int? = null,
 ) {
     /** 观测码去掉类型字母的部分，例如「1C」。 */
-    val code: String get() = "$band$attribute"
+    val code: String = "$band$attribute"
 
     /** 「G05」。 */
-    val satellite: String get() = system + prn.toString().padStart(2, '0')
+    val satellite: String = system + prn.toString().padStart(2, '0')
 }
 
 /** 一条观测量为什么不能写进 RINEX。 */
@@ -153,7 +153,18 @@ fun rinexSignalOf(o: GnssObservation): RinexMapping {
     val reported = o.carrierFrequencyHz?.takeIf { it.isFinite() && it > 0 }
     val mhz = reported?.div(1e6) ?: defaultMhz(system)
     val def = mhz?.let { f ->
-        BAND_DEFS.filter { it.system == system && abs(f - it.mhz) <= it.tolerance }.minByOrNull { abs(f - it.mhz) }
+        var nearest: BandDef? = null
+        var distance = Double.POSITIVE_INFINITY
+        for (i in BAND_DEFS.indices) {
+            val band = BAND_DEFS[i]
+            if (band.system != system) continue
+            val d = abs(f - band.mhz)
+            if (d <= band.tolerance && d < distance) {
+                nearest = band
+                distance = d
+            }
+        }
+        nearest
     } ?: run {
         // GLONASS 没有频率：只能当作 G1（手机上的 GLONASS 几乎都是 G1），不知道波长
         if (system == 'R' && reported == null) BAND_DEFS.first { it.system == 'R' && it.band == '1' } else null

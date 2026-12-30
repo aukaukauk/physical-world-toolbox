@@ -51,6 +51,24 @@ class RecorderTest {
 
     private suspend fun Recorder.awaitEnd() = await { it is RecorderState.Saved || it is RecorderState.Failed }
 
+    @Test fun theObservationFileRejectsOldEpochsAlongWithItsCsvSummary() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { wall }
+        val rec = recorder({ store })
+        val attachment = RecordAttachment("rinex_obs", "obs", "观测文件", "application/octet-stream")
+        rec.start(null, "原始观测量", columns, "gnss-raw", attachment = attachment)
+        val id = rec.awaitRecording().recordId
+        for (step in -1..1) {
+            rec.appendWithAttachment(doubleArrayOf(step.toDouble(), 0.0), nanos.get() + step) {
+                it.append("epoch $step\n".toByteArray())
+            }
+        }
+        rec.stop()
+        rec.appendWithAttachment(doubleArrayOf(2.0, 0.0), nanos.get() + 2L) { error("已经停止") }
+        assertTrue(rec.awaitEnd() is RecorderState.Saved)
+        assertEquals(2, store.csvFile(id).readLines().drop(1).size)
+        assertEquals("epoch 0\nepoch 1\n", requireNotNull(store.attachmentFile(id)).readText())
+    }
+
     @Test fun startAppendStopWritesRowsWithElapsedSecondsAndSaves() = runBlocking {
         val store = RecordStore(temp.newFolder()) { wall }
         val rec = recorder({ store })
@@ -86,6 +104,56 @@ class RecorderTest {
         // 提示看过了回到空闲；再开始一次是新的一条
         rec.dismiss()
         assertEquals(RecorderState.Idle, rec.state.value)
+    }
+
+    @Test fun initialValueFillsOnlyTheNamedEmptyRecording() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { wall }
+        val rec = recorder({ store })
+        val seed = doubleArrayOf(51.0, 0.0)
+        val real = doubleArrayOf(47.5, -2.0)
+        rec.start(ToolId.SOUND_LEVEL, "声级计", columns)
+        val first = rec.awaitRecording().recordId
+        rec.append(real, nanos.get() - 1L)
+        rec.seedIfEmpty(first, seed)
+        rec.seedIfEmpty(first, seed)
+        nanos.addAndGet(100_000_000L)
+        rec.append(real)
+        rec.stop()
+        assertEquals(2L, (rec.awaitEnd() as RecorderState.Saved).rows)
+        assertEquals(listOf("0.000000,51,0", "0.100000,47.5,-2"), store.csvFile(first).readLines().drop(1))
+        rec.dismiss()
+
+        rec.start(ToolId.SOUND_LEVEL, "声级计", columns)
+        val second = rec.awaitRecording().recordId
+        rec.seedIfEmpty(first, seed)
+        rec.append(real)
+        rec.seedIfEmpty(second, seed)
+        rec.stop()
+        assertEquals(1L, (rec.awaitEnd() as RecorderState.Saved).rows)
+        assertEquals(listOf("0.000000,47.5,-2"), store.csvFile(second).readLines().drop(1))
+    }
+
+    @Test fun competingInitialAndRealValuesNeverLoseAnActualRow() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { wall }
+        val rec = recorder({ store })
+        rec.start(ToolId.SOUND_LEVEL, "声级计", columns)
+        val id = rec.awaitRecording().recordId
+        val wait = CountDownLatch(1)
+        val threads = List(8) { i ->
+            kotlin.concurrent.thread {
+                wait.await()
+                if (i < 4) rec.seedIfEmpty(id, doubleArrayOf(-1.0, 0.0))
+                else rec.append(doubleArrayOf(i.toDouble(), 1.0))
+            }
+        }
+        wait.countDown()
+        threads.forEach { it.join() }
+        rec.stop()
+        rec.awaitEnd()
+        val rows = store.csvFile(id).readLines().drop(1).map { it.split(',')[1].toDouble().toInt() }
+        assertEquals(listOf(4, 5, 6, 7), rows.filter { it > 0 }.sorted())
+        assertTrue(rows.size in 4..5)
+        if (rows.size == 5) assertEquals(-1, rows.first())
     }
 
     /** 切走、锁屏后没人看时长：不再更新，行照收照写；回到前台马上接着走，停在后台时停止也照常收尾。 */
@@ -170,6 +238,28 @@ class RecorderTest {
         assertEquals(StopCause.LEFT_SCREEN, saved.cause)
         assertEquals(0L, saved.rows)
         assertTrue(store.records.value.single().complete)
+    }
+
+    @Test fun losingASourceWhileStartingKeepsTheFirstStopReason() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { wall }
+        val gate = CountDownLatch(1)
+        val rec = recorder({
+            gate.await()
+            store
+        })
+        rec.start(null, "原始观测量", columns, "gnss-raw")
+        try {
+            assertEquals(RecorderState.Starting, rec.state.value)
+            assertFalse(rec.isRecording)
+            rec.stop(StopCause.SOURCE_LOST)
+            rec.close()
+        } finally {
+            gate.countDown()
+        }
+        val saved = rec.awaitEnd() as RecorderState.Saved
+        assertEquals(StopCause.SOURCE_LOST, saved.cause)
+        assertEquals(RecordStopReason.SOURCE_LOST, saved.reason)
+        assertEquals(saved.reason, store.records.value.single().stopReason)
     }
 
     @Test fun pageGoneBeforeTheFileExistsClosesTheRecording() = runBlocking {

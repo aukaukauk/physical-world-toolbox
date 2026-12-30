@@ -296,9 +296,8 @@ private fun HistoryCard(focus: RttFocus?) {
     val typography = ToolboxTheme.typography
     val points = focus?.history.orEmpty()
     val buffer = remember(focus?.bssid) { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
-    LaunchedEffect(buffer, points) {
-        buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].distanceM })
-    }
+    val end = focus?.endMillis
+    LaunchedEffect(buffer, points, end) { buffer.setRttHistory(points, end) }
     val name = focus?.let { it.ssid ?: stringResource(R.string.rtt_hidden_ap) } ?: stringResource(R.string.value_missing)
     ControlCard {
         TimeSeriesChart(
@@ -321,6 +320,16 @@ private fun HistoryCard(focus: RttFocus?) {
             }
         }
     }
+}
+
+/** 右端标的是「现在」。只给图表补断点，原始读数和统计都不动。 */
+internal fun TimeSeriesBuffer.setRttHistory(points: List<RttPoint>, end: Long?) {
+    val gap = end != null && points.isNotEmpty() && end > points.last().timeMillis
+    replaceAll(
+        if (gap) points.size + 1 else points.size,
+        { i -> if (i < points.size) points[i].timeMillis else checkNotNull(end) },
+        { _, i -> if (i < points.size) points[i].distanceM else Float.NaN },
+    )
 }
 
 /** 曲线缓冲容量：60 秒、每秒一个点，留些余量。 */

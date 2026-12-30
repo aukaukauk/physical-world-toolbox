@@ -17,6 +17,27 @@ class PitchHistoryTest {
         CurveMath.window(FloatArray(hz.size) { hz[it].toFloat() }, previous)
 
     @Test
+    fun `an old draw can finish after multiple rollovers and a clear`() {
+        val history = PitchHistory()
+        val held = mutableListOf<Pair<PitchCurve, FloatArray>>()
+        val scratch = FloatArray(PitchHistory.TRACE_POINTS)
+        repeat(3400) { i ->
+            if (i == 999 || i == 1688) history.clear()
+            val curve = history.update(if (i % 31 < 5) quiet else voiced(140.0 + (i % 71))).curve
+            curve.copyInto(scratch)
+            assertTrue(scratch.contentEquals(curve.values))
+            assertEquals(scratch.last().toRawBits(), curve.lastHz.toRawBits())
+            if (i % 17 == 0 || i % PitchHistory.TRACE_POINTS in setOf(0, 1, 499)) held.add(curve to scratch.copyOf())
+        }
+        history.clear()
+        for ((curve, values) in held) {
+            assertTrue(values.contentEquals(curve.values))
+            curve.copyInto(scratch)
+            assertTrue(values.contentEquals(scratch))
+        }
+    }
+
+    @Test
     fun `equal steps in hertz take the same height`() {
         val speech = CurveWindow.SPEECH
         assertEquals(listOf(100, 150, 200, 250), CurveMath.marks(speech))

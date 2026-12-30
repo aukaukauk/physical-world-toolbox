@@ -12,6 +12,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PermissionLogicTest {
+    @Test
+    fun `snapshot preserves resolution and queries rationale only for a permanent denial`() {
+        for (permission in AppPermission.entries) {
+            val names = (permission.manifestPermissions + listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            )).distinct()
+            for (mask in 0 until (1 shl names.size)) {
+                val grants = names.mapIndexed { index, name -> name to (mask and (1 shl index) != 0) }.toMap()
+                for (n in 0..3) for (bits in 0..3) {
+                    val value = bits and 1 != 0
+                    val record = RequestRecord(n, bits and 2 != 0)
+                    var calls = 0
+                    val actual = PermissionLogic.snapshot(permission, grants, record) {
+                        calls++
+                        value
+                    }
+                    assertEquals(PermissionLogic.resolve(permission, grants, value, record), actual)
+                    assertEquals(if (record.permanentlyDenied) 1 else 0, calls)
+                }
+            }
+        }
+    }
 
     private val mic = Manifest.permission.RECORD_AUDIO
     private val fine = Manifest.permission.ACCESS_FINE_LOCATION

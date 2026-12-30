@@ -35,6 +35,21 @@ class ColorMathTest {
     }
 
     @Test
+    fun fullAndShortHexHaveTheSameRules() {
+        for (code in 0..0xFFF) {
+            val digits = code.toString(16).padStart(3, '0')
+            val repeated = digits.map { "$it$it" }.joinToString("")
+            val rgb = requireNotNull(ColorMath.parseHex("#$digits"))
+            assertEquals(repeated.uppercase(), rgb.hex.drop(1))
+            assertEquals(rgb, ColorMath.parseHex("　$repeated  "))
+        }
+        assertEquals(Rgb(0xBB, 0xCC, 0x44), ColorMath.parseHex("#Ｂｃ４"))
+        for (bad in listOf("##012345", "# 012345", "00000X", "‐1a", "0x1234", "00000000")) {
+            assertNull(bad, ColorMath.parseHex(bad))
+        }
+    }
+
+    @Test
     fun hexFormatAndParse() {
         assertEquals("#5E6B8C", Rgb(94, 107, 140).hex)
         assertEquals(Rgb(94, 107, 140), ColorMath.parseHex("#5e6b8c"))

@@ -66,6 +66,110 @@ class RecordChartTest {
         assertTrue(RecordChart.choices(xyz, listOf(DataSourceId.ACCELEROMETER.key), listOf(RecordGap(0, 10, 20))).all { it.gaps.size == 1 })
     }
 
+    @Test fun mixedSpeedDistinguishesMissingFixesFromInterleavedPressure() {
+        val speed = ToolRows.SPEED.map { RecordChart.prefixed(0, it) }
+        val pressure = RecordChart.prefixed(1, RecordColumn("hpa", "气压", "hPa"))
+        val keys = listOf(DataSourceId.GNSS.key, DataSourceId.PRESSURE.key)
+        val choice = RecordChart.choices(speed + pressure, keys).first()
+        assertEquals(speed.lastIndex, choice.segment)
+        val missing = Double.NaN
+        fun series(signal: Double, next: Double): List<Pair<Long, Float>> {
+            val s = PreviewDownsampler(128, speed.size + 1, 0.1)
+            fun add(t: Double, v: Double, seq: Double) {
+                val row = DoubleArray(speed.size + 1) { missing }
+                row[0] = v
+                row[speed.lastIndex] = seq
+                row[row.lastIndex] = 1000.0
+                s.add(t, row)
+            }
+            add(1.0, 3.0, 1.0)
+            add(3.0, missing, signal)
+            add(6.0, 9.0, next)
+            val buf = RecordChart.buffer(s.result(), choice, TimeWindow(0, 6050))
+            return List(buf.size) { buf.timeAt(it) to buf.valueAt(0, it) }
+        }
+        // 没有速度事件，仍保留原有跨行行为。明确报空，或同一窗口里断开又恢复，都不能延续旧速度。
+        assertTrue(series(missing, 1.0).contains(6049L to 3f))
+        for (gap in listOf(series(0.0, 2.0), series(missing, 2.0))) {
+            assertTrue(gap.any { it.second.isNaN() && it.first in 1051..6049 })
+            assertFalse(gap.contains(6049L to 3f))
+            assertEquals(listOf(3f, 9f), gap.map { it.second }.filter { it.isFinite() })
+        }
+    }
+
+    @Test fun segmentsSeparateReferencesEvenAtCoarseZoomAndClippedEdges() {
+        val current = RecordChart.choices(ToolRows.GYRO_ANGLE).single()
+        val old = RecordChart.choices(ToolRows.GYRO_ANGLE.take(1)).single()
+        assertEquals(1, current.segment)
+        assertEquals(null, old.segment)
+        val s = PreviewDownsampler(128, 2, 1.0)
+        s.add(1.1, doubleArrayOf(90.0, 1.0))
+        s.add(4.1, doubleArrayOf(0.0, 2.0))
+        s.add(4.2, doubleArrayOf(40.0, 3.0))
+        val p = s.result()
+        val b = RecordChart.buffer(p, current, TimeWindow(0, 4500))
+        val ys = List(b.size) { b.valueAt(0, it) }
+        assertEquals(listOf(90f, 0f, 40f), ys.filter { it.isFinite() })
+        assertTrue(ys.zipWithNext().none { (a, z) -> a.isFinite() && z.isFinite() })
+        val clipped = RecordChart.buffer(p, current, TimeWindow(0, 3000))
+        assertTrue(clipped.valueAt(0, clipped.size - 1).isNaN())
+        val legacy = RecordChart.buffer(p, old, TimeWindow(0, 3000))
+        assertTrue(legacy.valueAt(0, legacy.size - 1).isFinite())
+    }
+
+    @Test fun saturatedMillisecondTimestampsStillAllocateSpaceForEveryBucket() {
+        val sampler = PreviewDownsampler(64, 1, 1e15)
+        repeat(16) { i -> sampler.add(i * 1e15, doubleArrayOf(i.toDouble())) }
+        val preview = sampler.result()
+        val window = TimeWindow(0, RecordChart.totalMillis(preview))
+        assertEquals(Long.MAX_VALUE, window.end)
+        val b = RecordChart.buffer(preview, ChartChoice(ChoiceLabel.All, listOf(0)), window)
+        assertEquals(16, b.size)
+        assertEquals(Long.MAX_VALUE, b.latestTime)
+        val ticks = RecordChart.ticks(window, 5)
+        assertEquals(5, ticks.distinct().size)
+        assertEquals(RecordChart.clock(Long.MAX_VALUE, Long.MAX_VALUE / 4), ticks.last())
+    }
+
+    @Test fun oneRowPerBucketPreservesColumnOrderNonFiniteValuesAndSignedZero() {
+        val s = PreviewDownsampler(64, 3, 1.0)
+        repeat(64) { i -> s.add(i.toDouble(), doubleArrayOf(i.toDouble(), -0.0, Double.NaN)) }
+        val preview = s.result()
+        val b = RecordChart.buffer(preview, ChartChoice(ChoiceLabel.All, listOf(2, 0, 1)), TimeWindow(0, 63_500))
+        assertEquals(64, b.capacity)
+        assertEquals(64, b.size)
+        for (i in 0 until b.size) {
+            assertEquals(500L + 1000L * i, b.timeAt(i))
+            assertTrue(b.valueAt(0, i).isNaN())
+            assertEquals(i.toFloat(), b.valueAt(1, i))
+            assertEquals((-0f).toRawBits(), b.valueAt(2, i).toRawBits())
+        }
+    }
+
+    @Test fun oneEmptyBucketAndOneDoubleBucketStillKeepBothExtremes() {
+        val s = PreviewDownsampler(8, 1, 1.0)
+        s.add(0.0, doubleArrayOf(1.0))
+        s.add(0.1, doubleArrayOf(-3.0))
+        s.add(2.0, doubleArrayOf(9.0))
+        val b = RecordChart.buffer(s.result(), ChartChoice(ChoiceLabel.All, listOf(0)), TimeWindow(0, 2500))
+        assertEquals(listOf(500L, 500L, 2500L), List(b.size, b::timeAt))
+        assertEquals(listOf(1f, -3f, 9f), List(b.size) { b.valueAt(0, it) })
+    }
+
+    @Test fun aGapCanCutTwoAdjacentPairsAtTheHalfBucketBoundary() {
+        val s = PreviewDownsampler(64, 1, 1.0)
+        repeat(64) { i ->
+            s.add(i.toDouble(), doubleArrayOf(-1.0))
+            s.add(i + 0.1, doubleArrayOf(1.0))
+            s.add(i + 0.2, doubleArrayOf(0.0))
+        }
+        val gaps = List(16) { i -> RecordGap(0, 1000L + i * 4000, 2010L + i * 4000) }
+        val b = RecordChart.buffer(s.result(), ChartChoice(ChoiceLabel.All, listOf(0), gaps = gaps), TimeWindow(0, 63500))
+        assertEquals(32, (0 until b.size).count { b.valueAt(0, it).isNaN() })
+        assertEquals(128 + 3 * 32, b.size)
+        assertEquals(b.size, b.capacity)
+    }
+
     @Test fun theLineBreaksWhereTheSourceWasLost() {
         fun cells(b: TimeSeriesBuffer) = List(b.size) { b.timeAt(it) to b.valueAt(0, it) }
         fun choice(vararg gaps: RecordGap) = ChartChoice(ChoiceLabel.Text(""), listOf(0), bridges = true, gaps = gaps.toList())

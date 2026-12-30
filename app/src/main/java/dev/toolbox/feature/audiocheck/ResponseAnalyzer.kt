@@ -71,10 +71,10 @@ class WelchAccumulator(
     sampleRate: Int,
     val fftSize: Int = ResponseMath.FFT_SIZE,
     val hop: Int = ResponseMath.HOP,
-    private val edges: FloatArray = ResponseMath.bandEdges(),
+    edges: FloatArray = ResponseMath.bandEdges(),
 ) {
     private val spectrum = PowerSpectrum(fftSize)
-    private val binHz = sampleRate.toFloat() / fftSize
+    private val plan = SoundMath.BandPlan(fftSize / 2, sampleRate.toFloat() / fftSize, edges)
     private val window = FloatArray(fftSize)
     private val power = DoubleArray(fftSize / 2)
     private var filled = 0
@@ -93,7 +93,7 @@ class WelchAccumulator(
             i += take
             if (filled == fftSize) {
                 spectrum.compute(window, power)
-                rowList += SoundMath.aggregateBands(power, binHz, edges)
+                rowList += plan.read(power)
                 System.arraycopy(window, hop, window, 0, fftSize - hop)
                 filled = fftSize - hop
             }

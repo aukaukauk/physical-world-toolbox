@@ -100,7 +100,7 @@ class GnssMeasurementsDetailViewModel(
             return
         }
         if (!active.value || state.value.status != GnssRawStatus.RUNNING) return
-        // 每次录制一个新的 RINEX 写出器：只在附件的写盘协程上用（appendAttachment 的代码块里）
+        // 每次录制一个新的 RINEX 写出器，只在附件的写盘协程上用。
         rinexWriter = RinexObsWriter(
             GnssMeasurementsRinex.info(
                 appVersion = appVersion,
@@ -141,16 +141,16 @@ class GnssMeasurementsDetailViewModel(
     private fun record(snapshot: GnssMeasurementSnapshot) {
         val time = GnssMeasurementsRecording.epochTimestamp(snapshot.timestampNanos, SystemClock.elapsedRealtimeNanos())
         if (snapshot.status == GnssRawStatus.RUNNING) lastEpochNanos = time
-        if (!recorder.isRecording) return
+        // 建文件期间还不能追加，但必须接住中断。录制器会在文件就绪时按这个原因收尾。
         if (snapshot.status != GnssRawStatus.RUNNING) {
             recorder.stop(StopCause.SOURCE_LOST)
             return
         }
+        if (!recorder.isRecording) return
         GnssMeasurementsRecording.fill(snapshot, epochRow)
-        recorder.append(epochRow, time)
-        // RINEX：快照是不可变的，整个交给写盘协程，在那里换算、格式化、写文件，不占读数线程
-        val writer = rinexWriter ?: return
-        recorder.appendAttachment { sink ->
+        // 快照不可变，RINEX 换算和格式化都在写盘协程执行。迟到的旧历元不能只出现在附件里。
+        val writer = rinexWriter ?: return recorder.append(epochRow, time)
+        recorder.appendWithAttachment(epochRow, time) { sink ->
             writer.write(snapshot, AttachmentRinexOutput(sink))
             if (rinexWriter === writer) rinex.value = writer.stats
         }

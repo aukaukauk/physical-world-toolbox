@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
@@ -63,11 +64,8 @@ class BatteryDetailViewModel(
     private fun take(r: BatteryReading) {
         BatteryDetailRecording.fill(r, row)
         recent.add(r.timestampNanos, row)
-        if (!recorder.isRecording) {
-            throttle.reset()
-            return
-        }
-        if (throttle.tryPass(r.timestampNanos)) recorder.append(row, r.timestampNanos)
+        val start = recorder.startedAtNanos ?: return
+        if (throttle.tryPass(r.timestampNanos, start)) recorder.append(row, r.timestampNanos)
     }
 
     /** 开始 / 停止录制。[title] 是页面标题（「电池」）。 */

@@ -3,7 +3,6 @@ package dev.toolbox.feature.irremote
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,6 +99,7 @@ import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -334,6 +334,8 @@ private fun barSpec(
         active = state.sending,
         extra = if (state.save == null) {
             BarSpec(R.string.irremote_save, actions.onOpenSave)
+        } else if (library.loadFailed) {
+            BarSpec(R.string.irlibrary_retry_load, libraryActions.onReload)
         } else {
             BarSpec(
                 R.string.irremote_save_confirm,
@@ -470,7 +472,8 @@ private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: Str
     val newFile = targetIndex == 0
     // 只说这张卡片展开以后的结果；以前存的那一次不再提
     val openedAt = remember { library.saveSeq }
-    val notice = library.saveNotice.takeIf { library.saveSeq != openedAt }
+    val notice = if (library.loadFailed) SaveNotice.Failed(SaveFailure.LOAD_FAILED)
+    else library.saveNotice.takeIf { library.saveSeq != openedAt }
     val motion = ToolboxTheme.motion
     // 卡片在最底下，展开后输入框会被底部按钮挡住：等它展开完滚上来，再往下多留出底部按钮的高度
     val reveal = remember { BringIntoViewRequester() }
@@ -562,6 +565,7 @@ private fun saveNoticeText(notice: SaveNotice): String = when (notice) {
             SaveFailure.FULL -> R.string.irremote_save_fail_full
             SaveFailure.TOO_MANY_KEYS -> R.string.irremote_save_fail_keys
             SaveFailure.LOST -> R.string.irremote_save_fail_lost
+            SaveFailure.LOAD_FAILED -> R.string.irlibrary_load_failed
             SaveFailure.SAVE_FAILED -> R.string.irremote_save_fail_io
         },
     )
@@ -712,7 +716,7 @@ private fun NumberField(
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
     // 浅红盖在白底上，在绘制阶段读
-    val tint = animateColorAsState(
+    val tint = controlColorState(
         colors.alert.copy(alpha = if (failed) 0.12f else 0f),
         ToolboxTheme.motion.controlColor(),
         label = "irremote-field",

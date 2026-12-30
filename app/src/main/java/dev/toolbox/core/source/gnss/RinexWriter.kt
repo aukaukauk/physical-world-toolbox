@@ -5,6 +5,7 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 /*
  * RINEX 3.05 观测文件（混合星座 M）的写出器。纯 Kotlin，往 [RinexOutput] 里写，单元测试逐列核对。
@@ -89,10 +90,38 @@ internal fun ascii(text: String): String = buildString(text.length) {
 }
 
 /** F14.3；放不下（≥ 1e10 或 ≤ −1e9）、非有限值时是 14 个空格。 */
-internal fun f14(value: Double?): String {
-    if (value == null || !value.isFinite()) return BLANK14
-    val s = String.format(Locale.ROOT, "%14.3f", value)
-    return if (s.length > 14) BLANK14 else s
+internal fun f14(value: Double?): String = buildString(14) { appendObservation(value) }
+
+private fun StringBuilder.appendObservation(value: Double?) {
+    val begin = length
+    append(BLANK14)
+    if (value == null || !value.isFinite()) return
+    val negative = value.toRawBits() < 0
+    val absolute = abs(value)
+    val limit = if (negative) 1_000_000_000L else 10_000_000_000L
+    if (absolute >= limit) return
+    val scaled = absolute * 1000
+    var units = scaled.toLong()
+    val fraction = scaled - units
+    // 最大 10¹³ 附近一个浮点间隔不到 0.002。靠近半格时交回平台格式化器，包含舍入后超宽的情况。
+    if (abs(fraction - .5) < .01) {
+        val original = String.format(Locale.ROOT, "%14.3f", value)
+        if (original.length == 14) replace(begin, length, original)
+        return
+    }
+    if (fraction > .5) units++
+    if (units >= limit * 1000) return
+    var index = length
+    repeat(3) {
+        this[--index] = '0' + (units % 10).toInt()
+        units /= 10
+    }
+    this[--index] = '.'
+    do {
+        this[--index] = '0' + (units % 10).toInt()
+        units /= 10
+    } while (units != 0L)
+    if (negative) this[index - 1] = '-'
 }
 
 private const val BLANK14 = "              "
@@ -133,7 +162,7 @@ internal fun timeOfFirstObs(gpsNanos: Long): String {
 
 /** `SYS / # / OBS TYPES`：A1,2X,I3,13(1X,A3)，续行 6X,13(1X,A3)。 */
 internal fun obsTypeLines(system: Char, types: List<String>): List<String> {
-    val chunks = types.chunked(13).ifEmpty { listOf(emptyList()) }
+    val chunks = types.chunked(TYPES_PER_LINE).ifEmpty { listOf(emptyList()) }
     return chunks.mapIndexed { i, chunk ->
         val head = if (i == 0) String.format(Locale.ROOT, "%c  %3d", system, types.size) else "      "
         headerLine(head + chunk.joinToString("") { " $it" }, "SYS / # / OBS TYPES")
@@ -147,7 +176,7 @@ internal fun phaseShiftLine(system: Char, type: String, shift: Double): String =
 /** `GLONASS SLOT / FRQ #`：I3,1X,8(A1,I2.2,1X,I2,1X)，续行 4X,8(…)。没有 GLONASS 时写一行 0。 */
 internal fun glonassSlotLines(slots: Map<Int, Int>): List<String> {
     val sorted = slots.toSortedMap().entries.toList()
-    val chunks = sorted.chunked(8).ifEmpty { listOf(emptyList()) }
+    val chunks = sorted.chunked(SLOTS_PER_LINE).ifEmpty { listOf(emptyList()) }
     return chunks.mapIndexed { i, chunk ->
         val head = if (i == 0) String.format(Locale.ROOT, "%3d ", sorted.size) else "    "
         val body = chunk.joinToString("") { (slot, k) -> String.format(Locale.ROOT, "R%02d %2d ", slot, k) }
@@ -160,24 +189,67 @@ internal fun glonassSlotLines(slots: Map<Int, Int>): List<String> {
  * 没有的格子留空，行尾的空格去掉。
  */
 internal fun satelliteLine(satellite: String, fields: List<Field?>): String {
-    val sb = StringBuilder(satellite)
-    for (f in fields) {
-        sb.append(f14(f?.value))
-        sb.append(if (f != null && f.lli > 0) ('0' + f.lli) else ' ')
-        sb.append(if (f != null && f.ssi > 0) ('0' + f.ssi) else ' ')
+    return buildString { appendSatellite(satellite, fields) }
+}
+
+private fun StringBuilder.appendSatellite(satellite: String, fields: List<Field?>) {
+    append(satellite)
+    for (i in fields.indices) {
+        val f = fields[i]
+        appendObservation(f?.value)
+        append(if (f != null && f.lli > 0) ('0' + f.lli) else ' ')
+        append(if (f != null && f.ssi > 0) ('0' + f.ssi) else ' ')
     }
-    return sb.toString().trimEnd() + NL
+    while (isNotEmpty() && last() == ' ') setLength(length - 1)
+    append(NL)
 }
 
 /** 一格观测值：数值、失锁指示（只给载波相位）、信号强度指示（0 表示空）。 */
 internal data class Field(val value: Double?, val lli: Int = 0, val ssi: Int = 0)
 
-/** 动态区里要写的东西。 */
+private const val TYPES_PER_LINE = 13
+private const val SLOTS_PER_LINE = 8
+
+/** 同一个观测码的伪距、相位（如有）、多普勒、信号强度总是一起加入。更新前后共用不变的条目。 */
 private data class Dynamic(
     val types: Map<Char, List<String>>,
     val shifts: Map<Char, Map<String, Double>>,
     val slots: Map<Int, Int>,
-)
+) {
+    /** 已登记返回自身，新增成功返回新表，头部放不下返回 null。未写出整行前不改原表。 */
+    fun accept(signal: RinexSignal): Dynamic? {
+        val system = signal.system
+        val observations = types[system].orEmpty()
+        val range = "C${signal.code}"
+        val addCode = range !in observations
+        val channel = signal.glonassChannel
+        val addSlot = system == 'R' && channel != null && slots[signal.prn] != channel
+        if (!addCode && !addSlot) return this
+        var next = this
+        if (addCode) {
+            val shift = phaseShiftCycles(system, signal.code)
+            val phase = "L${signal.code}"
+            val updated = buildList {
+                addAll(observations)
+                add(range)
+                if (shift != null) add(phase)
+                add("D${signal.code}")
+                add("S${signal.code}")
+            }
+            val corrections = if (shift == null) {
+                shifts
+            } else {
+                shifts + (system to (shifts[system].orEmpty() + (phase to shift)))
+            }
+            next = copy(types = types + (system to updated), shifts = corrections)
+        }
+        if (addSlot) next = next.copy(slots = slots + (signal.prn to channel))
+        // 完整格式化只在写入时做一次。即使没有 GLONASS 也要留一行 0。
+        val lines = next.types.values.sumOf { (it.size + TYPES_PER_LINE - 1) / TYPES_PER_LINE } +
+            next.shifts.values.sumOf { it.size } + maxOf(1, (next.slots.size + SLOTS_PER_LINE - 1) / SLOTS_PER_LINE)
+        return next.takeIf { lines <= DYNAMIC_LINES }
+    }
+}
 
 private fun renderDynamic(d: Dynamic): List<String> {
     val lines = mutableListOf<String>()
@@ -193,9 +265,11 @@ private fun renderDynamic(d: Dynamic): List<String> {
     return lines
 }
 
-private fun padDynamic(lines: List<String>): String = buildString {
+private val emptyComment = headerLine("", "COMMENT")
+
+private fun padDynamic(lines: List<String>): String = buildString(DYNAMIC_LINES * emptyComment.length) {
     lines.forEach(::append)
-    repeat(DYNAMIC_LINES - lines.size) { append(headerLine("", "COMMENT")) }
+    repeat(DYNAMIC_LINES - lines.size) { append(emptyComment) }
 }
 
 private val CREATED = DateTimeFormatter.ofPattern("yyyyMMdd HHmmss", Locale.ROOT)
@@ -208,9 +282,7 @@ class RinexObsWriter(private val info: RinexInfo) {
     var stats = RinexStats()
         private set
 
-    private val types = linkedMapOf<Char, MutableList<String>>()
-    private val shifts = linkedMapOf<Char, LinkedHashMap<String, Double>>()
-    private val slots = sortedMapOf<Int, Int>()
+    private var table = Dynamic(emptyMap(), emptyMap(), emptyMap())
     private var dynamicOffset = -1L
     private var dynamicText = ""
     private var lastEpochNanos: Long? = null
@@ -248,42 +320,17 @@ class RinexObsWriter(private val info: RinexInfo) {
         }
 
         // 2. 观测码表：需要新码时先试着加进动态区，放不下的信号不写
-        val newTypes = types.mapValues { it.value.toMutableList() }.toMutableMap()
-        val newShifts = shifts.mapValues { LinkedHashMap(it.value) }.toMutableMap()
-        val newSlots = sortedMapOf<Int, Int>().apply { putAll(slots) }
+        var pending = table
         var noRoom = 0
-        val accepted = mutableListOf<Pair<RinexSignal, GnssObservation>>()
-        for ((signal, o) in best.values) {
-            val shift = phaseShiftCycles(signal.system, signal.code)
-            val wanted = buildList {
-                add("C${signal.code}")
-                if (shift != null) add("L${signal.code}")
-                add("D${signal.code}")
-                add("S${signal.code}")
-            }
-            val list = newTypes[signal.system].orEmpty()
-            val missing = wanted.filter { it !in list }
-            val slotMissing = signal.system == 'R' && signal.glonassChannel != null && newSlots[signal.prn] != signal.glonassChannel
-            if (missing.isEmpty() && !slotMissing) {
-                accepted += signal to o
-                continue
-            }
-            val trialTypes = newTypes.toMutableMap().apply { put(signal.system, (list + missing).toMutableList()) }
-            val trialShifts = newShifts.toMutableMap()
-            if (shift != null && "L${signal.code}" in missing) {
-                trialShifts[signal.system] = LinkedHashMap(newShifts[signal.system].orEmpty()).apply { put("L${signal.code}", shift) }
-            }
-            val trialSlots = sortedMapOf<Int, Int>().apply { putAll(newSlots) }
-            if (slotMissing) trialSlots[signal.prn] = signal.glonassChannel
-            val lines = renderDynamic(Dynamic(sortedTypes(trialTypes), trialShifts, trialSlots)).size
-            if (lines > DYNAMIC_LINES) {
+        val accepted = ArrayList<Pair<RinexSignal, GnssObservation>>(best.size)
+        for (item in best.values) {
+            val next = pending.accept(item.first)
+            if (next == null) {
                 noRoom++
                 continue
             }
-            newTypes.clear(); newTypes.putAll(trialTypes)
-            newShifts.clear(); newShifts.putAll(trialShifts)
-            newSlots.clear(); newSlots.putAll(trialSlots)
-            accepted += signal to o
+            pending = next
+            accepted += item
         }
 
         stats = stats.copy(
@@ -295,9 +342,12 @@ class RinexObsWriter(private val info: RinexInfo) {
         // 3. 每颗卫星的各格
         val clockReset = lastSerial != null && lastSerial != reference.serial
         val continuity = HashSet<String>()
-        val bySat = sortedMapOf<String, MutableMap<String, Field>>(compareBy({ RINEX_SYSTEM_ORDER.indexOf(it[0]) }, { it }))
+        val bySat = sortedMapOf<String, MutableList<Field?>>(compareBy({ RINEX_SYSTEM_ORDER.indexOf(it[0]) }, { it }))
         for ((signal, o) in accepted) {
-            val cells = bySat.getOrPut(signal.satellite) { HashMap() }
+            // 表已定，按观测码追加时的顺序直接落格，不为每颗卫星另建一张以文字为键的表。
+            val types = pending.types.getValue(signal.system)
+            val cells = bySat.getOrPut(signal.satellite) { MutableList(types.size) { null } }
+            val start = types.indexOf("C${signal.code}")
             val ssi = signalStrengthIndicator(o.cn0DbHz)
             val shift = phaseShiftCycles(signal.system, signal.code)
             val phase = if (shift != null) carrierPhaseCycles(o.adrMeters, o.adrState, signal.frequencyHz)?.plus(shift) else null
@@ -309,19 +359,21 @@ class RinexObsWriter(private val info: RinexInfo) {
                 val halfReported = o.adrState and RawState.ADR_HALF_CYCLE_REPORTED != 0
                 val halfResolved = o.adrState and RawState.ADR_HALF_CYCLE_RESOLVED != 0
                 if (halfReported && !halfResolved) lli = lli or 2
-                cells["L${signal.code}"] = Field(phase, lli, ssi)
+                cells[start + 1] = Field(phase, lli, ssi)
                 continuity += key
             }
             // 有载波相位时信号强度指示跟着相位；只有伪距时跟着伪距（RINEX 3.05 Table A3 的说明）
-            cells["C${signal.code}"] = Field(o.pseudorangeMeters, 0, if (phase == null) ssi else 0)
-            cells["D${signal.code}"] = Field(dopplerHz(o.pseudorangeRateMps, signal.frequencyHz))
-            cells["S${signal.code}"] = Field(o.cn0DbHz.takeIf { it.isFinite() && it > 0 })
+            val doppler = start + if (shift == null) 1 else 2
+            o.pseudorangeMeters?.let { cells[start] = Field(it, 0, if (phase == null) ssi else 0) }
+            dopplerHz(o.pseudorangeRateMps, signal.frequencyHz)?.let { cells[doppler] = Field(it) }
+            if (o.cn0DbHz.isFinite() && o.cn0DbHz > 0) cells[doppler + 1] = Field(o.cn0DbHz)
         }
-        // 一格有值都没有的卫星不写
-        val lines = bySat.mapNotNull { (sat, cells) ->
-            val list = newTypes[sat[0]].orEmpty()
-            val fields = list.map { cells[it]?.takeIf { f -> f.value != null } }
-            if (fields.all { it == null }) null else satelliteLine(sat, fields)
+        val lines = StringBuilder(bySat.size * 80)
+        var satellites = 0
+        for ((name, fields) in bySat) {
+            if (fields.all { it == null }) continue
+            lines.appendSatellite(name, fields)
+            satellites++
         }
         if (lines.isEmpty()) {
             stats = stats.copy(skippedEmpty = stats.skippedEmpty + 1)
@@ -329,42 +381,29 @@ class RinexObsWriter(private val info: RinexInfo) {
         }
 
         // 4. 头部：第一次整段写；之后观测码表变了就原地重写动态区。先改头部再写历元
-        val dynamic = padDynamic(renderDynamic(Dynamic(sortedTypes(newTypes), newShifts, newSlots)))
-        val body = epochLine(epoch, 0, lines.size) + lines.joinToString("")
+        val dynamic = if (pending === table) dynamicText else padDynamic(renderDynamic(pending))
+        val body = epochLine(epoch, 0, satellites) + lines
         if (dynamicOffset < 0) {
             val head = headerBefore()
             val bytes = (head + dynamic + headerAfter(epoch, snapshot.clock?.leapSecond)).toByteArray(Charsets.US_ASCII)
             val start = out.size
             out.append(bytes + body.toByteArray(Charsets.US_ASCII))
             dynamicOffset = start + head.toByteArray(Charsets.US_ASCII).size
-            commitTables(newTypes, newShifts, newSlots, dynamic)
+            table = pending
+            dynamicText = dynamic
         } else {
             // 动态区改了就先改头部（文件里已经有这些码了，状态也跟上）；后面写历元失败时两者仍然一致
             if (dynamic != dynamicText) out.overwrite(dynamicOffset, dynamic.toByteArray(Charsets.US_ASCII))
-            commitTables(newTypes, newShifts, newSlots, dynamic)
+            table = pending
+            dynamicText = dynamic
             out.append(body.toByteArray(Charsets.US_ASCII))
         }
         lastEpochNanos = epoch
         lastSerial = reference.serial
         phaseContinuity = continuity
-        stats = stats.copy(epochsWritten = stats.epochsWritten + 1, lastSatellites = lines.size)
+        stats = stats.copy(epochsWritten = stats.epochsWritten + 1, lastSatellites = satellites)
         return true
     }
-
-    private fun commitTables(
-        newTypes: Map<Char, MutableList<String>>,
-        newShifts: Map<Char, LinkedHashMap<String, Double>>,
-        newSlots: Map<Int, Int>,
-        dynamic: String,
-    ) {
-        types.clear(); newTypes.forEach { (k, v) -> types[k] = v.toMutableList() }
-        shifts.clear(); newShifts.forEach { (k, v) -> shifts[k] = LinkedHashMap(v) }
-        slots.clear(); slots.putAll(newSlots)
-        dynamicText = dynamic
-    }
-
-    private fun sortedTypes(map: Map<Char, List<String>>): Map<Char, List<String>> =
-        RINEX_SYSTEM_ORDER.filter { it in map }.associateWith { map.getValue(it) }
 
     private fun headerBefore(): String = buildString {
         append(headerLine(String.format(Locale.ROOT, "%9.2f", 3.05).padEnd(20) + "OBSERVATION DATA".padEnd(20) + "M", "RINEX VERSION / TYPE"))

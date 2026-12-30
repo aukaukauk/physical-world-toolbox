@@ -63,15 +63,28 @@ object SensorListLogic {
      *
      * @param title 已知类型的中文名（「加速度计」）；不认识的类型返回 null。
      */
-    fun filter(items: List<SensorListItem>, query: String, title: (SensorEntry) -> String?): List<SensorListItem> {
-        val words = query.trim().lowercase(Locale.ROOT).split(WHITESPACE).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return items
-        return items.filter { item ->
-            val e = item.entry
-            val haystack = listOfNotNull(e.name, e.vendor, e.stringType, title(e), e.type.toString())
-                .joinToString("\u0000")
-                .lowercase(Locale.ROOT)
-            words.all { it in haystack }
+    class Filter(private val items: List<SensorListItem>, title: (SensorEntry) -> String?) {
+        // 只有真的打字才拼索引。英文大小写、字段边界、默认编号都沿用原来的匹配方式。
+        private val fields by lazy {
+            items.map { item ->
+                val e = item.entry
+                val label = title(e)
+                buildString(e.name.length + e.vendor.length + e.stringType.length + (label?.length ?: 0) + 14) {
+                    append(e.name).append('\u0000').append(e.vendor).append('\u0000').append(e.stringType)
+                    label?.let { append('\u0000').append(it) }
+                    append('\u0000').append(e.type)
+                }.lowercase(Locale.ROOT)
+            }
+        }
+
+        fun match(query: String): List<SensorListItem> {
+            val text = query.trim()
+            if (text.isEmpty()) return items
+            val term = text.lowercase(Locale.ROOT)
+            val haystacks = fields
+            if (term.none { it.isWhitespace() }) return items.filterIndexed { i, _ -> term in haystacks[i] }
+            val words = term.split(WHITESPACE).filter { it.isNotEmpty() }
+            return items.filterIndexed { i, _ -> words.all { it in haystacks[i] } }
         }
     }
 

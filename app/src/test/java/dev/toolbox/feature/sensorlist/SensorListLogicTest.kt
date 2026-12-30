@@ -93,15 +93,33 @@ class SensorListLogicTest {
 
     @Test
     fun `filter matches every word across name, vendor, string type, title and type number`() {
-        assertEquals(items, SensorListLogic.filter(items, "  ", noTitle))
-        assertEquals(listOf("BMI Accelerometer", "BMI Gyroscope"), names(SensorListLogic.filter(items, "bosch", noTitle)))
-        assertEquals(listOf("BMI Gyroscope"), names(SensorListLogic.filter(items, "BMI gyro", noTitle)))
-        assertEquals(listOf("Light"), names(SensorListLogic.filter(items, "光线", titles)))
-        assertEquals(emptyList<String>(), names(SensorListLogic.filter(items, "光线", noTitle)))
+        val noTitleIndex = SensorListLogic.Filter(items, noTitle)
+        val translated = SensorListLogic.Filter(items, titles)
+        assertEquals(items, noTitleIndex.match("  "))
+        assertEquals(listOf("BMI Accelerometer", "BMI Gyroscope"), names(noTitleIndex.match("bosch")))
+        assertEquals(listOf("BMI Gyroscope"), names(noTitleIndex.match("BMI gyro")))
+        assertEquals(listOf("Light"), names(translated.match("光线")))
+        assertEquals(emptyList<String>(), names(noTitleIndex.match("光线")))
         // 清单里厂商私有的按字符串类型排：amd 在 pickup 前面
-        assertEquals(listOf("amd", "pickup"), names(SensorListLogic.filter(items, "qti.sensor", noTitle)))
-        assertEquals(listOf("amd"), names(SensorListLogic.filter(items, "65601", noTitle)))
-        assertEquals(emptyList<String>(), names(SensorListLogic.filter(items, "bosch light", noTitle)))
+        assertEquals(listOf("amd", "pickup"), names(noTitleIndex.match("qti.sensor")))
+        assertEquals(listOf("amd"), names(noTitleIndex.match("65601")))
+        assertEquals(emptyList<String>(), names(noTitleIndex.match("bosch light")))
+    }
+
+    @Test
+    fun `blank queries avoid the index and translated labels are built just once per list`() {
+        var reads = 0
+        val f = SensorListLogic.Filter(items) { entry ->
+            reads++
+            titles(entry)
+        }
+        assertEquals(items, f.match(" \t"))
+        assertEquals(0, reads)
+        assertEquals(listOf("Light"), names(f.match("光线")))
+        assertEquals(listOf("BMI Gyroscope"), names(f.match(" \tBoSCH\nGYro ")))
+        assertEquals(items, f.match(""))
+        assertEquals(items.size, reads)
+        assertEquals(entries, SensorListing.build(raws, SensorListing.instanceKeys(raws)))
     }
 
     @Test

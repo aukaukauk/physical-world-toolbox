@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +51,7 @@ fun InstrumentPanel(
     clipContent: Boolean = !contentPadding.keepsOffCorners(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "panel-bg")
+    val bg by controlColorState(containerColor, ToolboxTheme.motion.stateChange(), label = "panel-bg")
     val shape = ToolboxTheme.shapes.panel
     Column(
         modifier = modifier
@@ -85,7 +84,7 @@ fun InstrumentStage(
     clipContent: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "stage-bg")
+    val bg by controlColorState(containerColor, ToolboxTheme.motion.stateChange(), label = "stage-bg")
     val shape = ToolboxTheme.shapes.stage
     Box(
         modifier = modifier

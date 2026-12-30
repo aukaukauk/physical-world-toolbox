@@ -87,6 +87,7 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
 
     /** 上次给出去的拷贝；之后又有新的点就作废。 */
     private var copied: StickTrail? = null
+    private var measured: Roundness? = null
 
     /** 最近的位置；还没收到过数据时是 (0, 0)。 */
     var x = 0f
@@ -112,11 +113,16 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
         val r = hypot(x, y)
         if (r >= StickMath.ROUNDNESS_MIN_RADIUS) {
             val s = StickMath.sectorOf(x, y)
-            if (r > sectorMax[s]) sectorMax[s] = r
+            if (r > sectorMax[s]) {
+                sectorMax[s] = r
+                measured = null
+            }
         }
     }
 
-    fun roundness(): Roundness {
+    fun roundness(): Roundness = measured ?: measureRoundness().also { measured = it }
+
+    private fun measureRoundness(): Roundness {
         var filled = 0
         var sum = 0.0
         for (r in sectorMax) {
@@ -137,10 +143,12 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
         copied?.let { return it }
         val outX = FloatArray(count)
         val outY = FloatArray(count)
-        for (i in 0 until count) {
-            val j = (head + i) % capacity
-            outX[i] = xs[j]
-            outY[i] = ys[j]
+        val first = minOf(count, capacity - head)
+        xs.copyInto(outX, 0, head, head + first)
+        ys.copyInto(outY, 0, head, head + first)
+        if (first < count) {
+            xs.copyInto(outX, first, 0, count - first)
+            ys.copyInto(outY, first, 0, count - first)
         }
         return StickTrail(outX, outY).also { copied = it }
     }
@@ -150,6 +158,7 @@ class StickTracker(private val capacity: Int = TRAIL_CAPACITY) {
         head = 0
         count = 0
         copied = null
+        measured = null
         sectorMax.fill(EMPTY_SECTOR)
     }
 

@@ -6,8 +6,9 @@ import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.minFrameIntervalNanos
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
@@ -45,11 +46,12 @@ internal fun <K, V : Any> latestReadings(
     val board = ReadingBoard(slots, same)
     val interval = minFrameIntervalNanos(LIST_REFRESH_HZ)
     var last = nanoClock()
+    // 通道只传刷新通知。上一条还没被接走时，保留它就够了，实际数据仍由 refresh 逐格取最新值。
     channelFlow<Unit> {
         slots.forEachIndexed { i, slot ->
             launch { slot.readings.collect { if (board.put(i, it)) trySend(Unit) } }
         }
-    }.conflate().collect {
+    }.buffer(1, BufferOverflow.DROP_LATEST).collect {
         board.refresh()?.let { emit(it) }
         last = clock.awaitPacedFrame(last, interval)
     }

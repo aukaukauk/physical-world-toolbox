@@ -70,13 +70,15 @@ data class RttSession(
         for (r in round.results) {
             val old = updated[r.bssid] ?: RttTrack(r.bssid)
             val success = r.status == RttResultStatus.SUCCESS && r.distanceMm != null
-            val kept = old.samples.filter { now - it.timeMillis <= HISTORY_WINDOW_MILLIS }
+            val input = old.samples
+            val kept = ArrayList<RttSample>(input.size + if (success) 1 else 0)
+            for (i in input.indices) {
+                val sample = input[i]
+                if (now - sample.timeMillis <= HISTORY_WINDOW_MILLIS) kept.add(sample)
+            }
+            if (success) kept.add(RttSample(now, r.distanceMm / 1000.0, r.stdDevMm?.let { it / 1000.0 }, r.rssiDbm))
             updated[r.bssid] = old.copy(
-                samples = if (success) {
-                    kept + RttSample(now, r.distanceMm / 1000.0, r.stdDevMm?.let { it / 1000.0 }, r.rssiDbm)
-                } else {
-                    kept
-                },
+                samples = kept,
                 lastStatus = r.status,
                 lastAttempted = if (success) r.attempted else old.lastAttempted,
                 lastSuccessful = if (success) r.successful else old.lastSuccessful,
@@ -98,11 +100,20 @@ fun median(values: List<Double>): Double? {
 
 /** 稳定读数：[nowMillis] 往前 [MEDIAN_WINDOW_MILLIS] 以内、最近 [MEDIAN_COUNT] 次成功测量的中位数，和用了几次。 */
 fun stableDistance(track: RttTrack?, nowMillis: Long): Pair<Double, Int>? {
-    val recent = track?.samples.orEmpty()
-        .filter { nowMillis - it.timeMillis <= MEDIAN_WINDOW_MILLIS }
-        .takeLast(MEDIAN_COUNT)
-    val m = median(recent.map { it.distanceM }) ?: return null
-    return m to recent.size
+    val samples = track?.samples ?: return null
+    if (samples.isEmpty()) return null
+    val recent = DoubleArray(minOf(samples.size, MEDIAN_COUNT))
+    var n = 0
+    for (i in samples.lastIndex downTo 0) {
+        val sample = samples[i]
+        if (nowMillis - sample.timeMillis > MEDIAN_WINDOW_MILLIS) continue
+        recent[n++] = sample.distanceM
+        if (n == recent.size) break
+    }
+    if (n == 0) return null
+    recent.sort(0, n)
+    val m = n / 2
+    return (if (n % 2 == 1) recent[m] else (recent[m - 1] + recent[m]) / 2.0) to n
 }
 
 /** 测不了的原因。null 是还在读取（扫描、可用状态都还没来）。 */
@@ -194,6 +205,8 @@ data class RttFocus(
     val okRounds: Int = 0,
     val lastStatus: RttResultStatus? = null,
     val history: List<RttPoint> = emptyList(),
+    /** 窗口结束的时间。末尾没有成功读数时，给曲线留出相应的空白。 */
+    val endMillis: Long? = null,
 )
 
 /**
@@ -233,17 +246,22 @@ data class WifiRttUiState(
  * 主读数对应哪个接入点：用户点过、而且还在列表里就用它；否则是信号最强的支持测距的接入点。
  */
 fun focusOf(aps: List<WifiAccessPoint>, choice: String?): String? {
-    val supported = aps.filter { it.rangeable }
-    return supported.firstOrNull { it.bssid == choice }?.bssid
-        ?: supported.maxWithOrNull(compareBy<WifiAccessPoint> { it.rssiDbm }.thenByDescending { it.bssid })?.bssid
+    var best: WifiAccessPoint? = null
+    for (ap in aps) {
+        if (!ap.rangeable) continue
+        if (ap.bssid == choice) return ap.bssid
+        if (best == null || WifiRttMath.strength.compare(ap, best) < 0) best = ap
+    }
+    return best?.bssid
+}
+
+private val rttOrder = Comparator<WifiAccessPoint> { a, b ->
+    if (a.rangeable == b.rangeable) WifiRttMath.strength.compare(a, b)
+    else if (a.rangeable) -1 else 1
 }
 
 /** 列表顺序：支持的在前，各自按信号从强到弱，一样强按 BSSID（顺序稳定）。 */
-fun orderedAps(aps: List<WifiAccessPoint>): List<WifiAccessPoint> = aps.sortedWith(
-    compareByDescending<WifiAccessPoint> { it.rangeable }
-        .thenByDescending { it.rssiDbm }
-        .thenBy { it.bssid },
-)
+fun orderedAps(aps: List<WifiAccessPoint>): List<WifiAccessPoint> = aps.sortedWith(rttOrder)
 
 /**
  * 页面状态。
@@ -251,6 +269,7 @@ fun orderedAps(aps: List<WifiAccessPoint>): List<WifiAccessPoint> = aps.sortedWi
  * @param scan 扫描快照；没有权限、还没收到为 null。
  * @param available `WifiRttManager.isAvailable`；还没收到为 null。
  * @param focusChoice 用户点选的接入点。
+ * @param stoppedAtMillis 用户停止的时刻。停止以后冻结窗口。
  */
 fun buildRttState(
     supported: Boolean,
@@ -261,26 +280,37 @@ fun buildRttState(
     focusChoice: String?,
     session: RttSession,
     maxPeers: Int,
+    stoppedAtMillis: Long = 0L,
 ): WifiRttUiState {
     val block = rttBlock(supported, permissionReady, scan?.state, available)
     val scanReady = scan?.state == WifiScanState.READY
     val aps = if (scanReady) scan.accessPoints else emptyList()
-    val focusBssid = focusOf(aps, focusChoice)
-    val now = session.lastRoundMillis ?: 0L
     val ordered = orderedAps(aps)
-    val supportedAps = ordered.filter { it.rangeable }
-    val unsupported = ordered.filterNot { it.rangeable }
-    val rangingNow = running && block == RttBlock.NONE
-    val targets = if (rangingNow) WifiRttMath.targets(aps, focusBssid, maxPeers).toSet() else emptySet()
-    fun row(ap: WifiAccessPoint): RttApRow {
+    val supportedCount = ordered.indexOfFirst { !it.rangeable }.takeIf { it >= 0 } ?: ordered.size
+    val unsupportedCount = ordered.size - supportedCount
+    val focusIndex = if (supportedCount == 0) -1 else {
+        val chosen = if (focusChoice != null) ordered.indexOfFirst { it.bssid == focusChoice } else -1
+        if (chosen in 0 until supportedCount) chosen else 0
+    }
+    val focusAp = ordered.getOrNull(focusIndex)
+    val focusBssid = focusAp?.bssid
+    // 扫描和测距使用同一个 elapsedRealtime 时钟。正在测距却没新一轮时，扫描仍每秒报告时间。
+    val last = session.lastRoundMillis ?: 0L
+    val now = maxOf(last, if (running) (scan?.timestampNanos ?: 0L) / 1_000_000L else stoppedAtMillis)
+    val stableFocus = stableDistance(session.tracks[focusBssid], now)
+    val rangingNow = running && block == RttBlock.NONE && maxPeers > 0
+    // 结果按 BSSID 去过重。测距和列表按同一强度顺序，焦点若排在上限之外就占一个名额。
+    val targetLimit = if (rangingNow && focusIndex >= maxPeers) maxPeers - 1 else maxPeers
+    fun row(index: Int): RttApRow {
+        val ap = ordered[index]
         val track = session.tracks[ap.bssid]
-        val stable = stableDistance(track, now)
+        val stable = if (index == focusIndex) stableFocus else stableDistance(track, now)
         val ranging = when {
             !ap.rangeable -> RowRanging.IDLE
             stable != null -> RowRanging.OK
             track?.lastStatus == RttResultStatus.NOT_IN_SCAN -> RowRanging.GONE
             track?.lastStatus != null && track.lastStatus != RttResultStatus.SUCCESS -> RowRanging.FAILED
-            ap.bssid in targets -> RowRanging.WAITING
+            rangingNow && (index == focusIndex || index < targetLimit) -> RowRanging.WAITING
             else -> RowRanging.IDLE
         }
         return RttApRow(
@@ -296,10 +326,16 @@ fun buildRttState(
             distanceM = stable?.first,
         )
     }
-    val focus = focusBssid?.let { b ->
-        val ap = aps.first { it.bssid == b }
+    val focus = focusAp?.let { ap ->
+        val b = ap.bssid
         val track = session.tracks[b]
-        val stable = stableDistance(track, now)
+        val stable = stableFocus
+        val samples = track?.samples.orEmpty()
+        val history = ArrayList<RttPoint>(samples.size)
+        for (i in samples.indices) {
+            val v = samples[i]
+            if (now - v.timeMillis <= HISTORY_WINDOW_MILLIS) history.add(RttPoint(v.timeMillis, v.distanceM.toFloat()))
+        }
         val latest = track?.latest
         RttFocus(
             bssid = b,
@@ -314,7 +350,8 @@ fun buildRttState(
             rounds = track?.rounds ?: 0,
             okRounds = track?.okRounds ?: 0,
             lastStatus = track?.lastStatus,
-            history = track?.samples.orEmpty().map { RttPoint(it.timeMillis, it.distanceM.toFloat()) },
+            history = history,
+            endMillis = if (history.isNotEmpty()) now else null,
         )
     }
     val nowNanos = scan?.timestampNanos
@@ -323,9 +360,9 @@ fun buildRttState(
     return WifiRttUiState(
         block = block,
         running = running,
-        rows = supportedAps.map(::row) + unsupported.take(UNSUPPORTED_SHOWN).map(::row),
-        hiddenUnsupported = (unsupported.size - UNSUPPORTED_SHOWN).coerceAtLeast(0),
-        supportedCount = supportedAps.size,
+        rows = List(supportedCount + minOf(unsupportedCount, UNSUPPORTED_SHOWN), ::row),
+        hiddenUnsupported = (unsupportedCount - UNSUPPORTED_SHOWN).coerceAtLeast(0),
+        supportedCount = supportedCount,
         focus = focus,
         failure = session.lastFailure.takeIf { running },
         resultAgeSeconds = if (newest != null && nowNanos != null) ((nowNanos - newest) / 1_000_000_000L).coerceAtLeast(0L) else null,

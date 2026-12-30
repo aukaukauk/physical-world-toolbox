@@ -3,8 +3,6 @@ package dev.toolbox.feature.scope
 import androidx.compose.runtime.Immutable
 import dev.toolbox.core.fixed
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
@@ -133,11 +131,24 @@ object ScopeMath {
      */
     fun frequencyFromCrossings(crossings: DoubleArray, n: Int, sampleRateHz: Int): Double? {
         if (n < 3 || sampleRateHz <= 0) return null
-        val intervals = DoubleArray(n - 1) { crossings[it + 1] - crossings[it] }
-        val sorted = intervals.sortedArray()
-        val median = sorted[sorted.size / 2]
-        if (median <= 0.0) return null
-        for (d in intervals) if (abs(d - median) > FREQUENCY_TOLERANCE * median) return null
+        var lo = Double.POSITIVE_INFINITY
+        var hi = Double.NEGATIVE_INFINITY
+        for (i in 1 until n) {
+            val d = crossings[i] - crossings[i - 1]
+            lo = min(lo, d)
+            hi = max(hi, d)
+        }
+        // 中位数必在 [lo, hi] 内。整段宽度连最小值的容差都没超过时，任何中位数都满足。
+        // 宽度大于最大值的两倍容差时，两端不可能同时合格。只提前排除超过三倍的，边界仍按原定义判。
+        val width = hi - lo
+        if (lo.isFinite() && hi.isFinite() && (lo <= 0 || width > 3 * FREQUENCY_TOLERANCE * hi)) return null
+        if (!(lo > 0 && width <= FREQUENCY_TOLERANCE * lo)) {
+            val sorted = DoubleArray(n - 1) { crossings[it + 1] - crossings[it] }
+            sorted.sort()
+            val median = sorted[sorted.size / 2]
+            if (median <= 0.0) return null
+            for (d in sorted) if (abs(d - median) > FREQUENCY_TOLERANCE * median) return null
+        }
         val span = crossings[n - 1] - crossings[0]
         if (span <= 0.0) return null
         return sampleRateHz * (n - 1) / span
@@ -148,7 +159,7 @@ object ScopeMath {
         if (count <= 0) return 0f
         if (t <= 0.0) return x[0]
         if (t >= count - 1) return x[count - 1]
-        val i = floor(t).toInt()
+        val i = t.toInt()
         val f = (t - i).toFloat()
         return x[i] + (x[i + 1] - x[i]) * f
     }
@@ -174,12 +185,14 @@ object ScopeMath {
         var sum = 0.0
         for (i in 0 until count) sum += x[i]
         val mean = sum / count
-        var peakAbs = 0.0
+        // 非有限输入会使至少一项 (x[i] - mean) 为 NaN，和逐项 max 一样不触发。
+        var peakAbs = if (mean.isFinite()) 0.0 else Double.NaN
         var squares = 0.0
         for (i in 0 until count) {
             val v = x[i] - mean
             squares += v * v
-            peakAbs = max(peakAbs, abs(v))
+            val magnitude = abs(v)
+            if (magnitude > peakAbs) peakAbs = magnitude
         }
         val meanSquare = squares / count
 
@@ -213,8 +226,11 @@ object ScopeMath {
             var lo = v
             var hi = v
             if (step > 1.0) {
-                val a = max(0, ceil(t - half).toInt())
-                val b = min(count - 1, floor(t + half).toInt())
+                // 右端非负，截断就是向下取整。左端取非负范围内第一个不小于边界的整数。
+                val from = t - half
+                val first = from.toInt()
+                val a = if (from <= 0.0) 0 else if (first < from) first + 1 else first
+                val b = min(count - 1, (t + half).toInt())
                 for (i in a..b) {
                     val s = x[i]
                     if (s < lo) lo = s

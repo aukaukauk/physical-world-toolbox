@@ -1,5 +1,6 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.measure.NO_READING_TEXT
 import kotlin.math.abs
 import kotlin.math.asin
@@ -93,12 +94,12 @@ internal object UprightMath {
      * 圆点相对仪表中心的位置（350 边长的仪表区，y 向下为正）。圆点跑向高的一边：正好立着时停在最上面那条边的圈里，
      * 歪一点就沿圆走开一大截，歪得多了渐渐慢下来，到 45° 正好在两条边中间。所以换边的时候圆点是连着走的，不跳。
      */
-    fun railOffset(angle: Float): Pair<Float, Float> {
-        if (!angle.isFinite()) return 0f to 0f
+    fun railOffset(angle: Float): DialPoint {
+        if (!angle.isFinite()) return DialPoint(0f, 0f)
         val near = (angle / 90f).roundToInt() * 90f
         val off = angle - near
         val at = Math.toRadians((near + 45f * tanh(off * GAIN / 45f)).toDouble())
-        return (RAIL_RADIUS * sin(at)).toFloat() to (-RAIL_RADIUS * cos(at)).toFloat()
+        return DialPoint((RAIL_RADIUS * sin(at)).toFloat(), (-RAIL_RADIUS * cos(at)).toFloat())
     }
 
     /** 坡度换成每米高差：「40 mm」。按显示出来的度数（一位小数）算，写着 0.0° 时就是 0。 */

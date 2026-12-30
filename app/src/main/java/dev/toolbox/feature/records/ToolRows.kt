@@ -1,7 +1,6 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.TofValues
-import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RowWindow
@@ -13,12 +12,14 @@ import dev.toolbox.feature.altitude.AltitudeRecording
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
 import dev.toolbox.feature.attitude.AttitudeMath
+import dev.toolbox.feature.compass.COMPASS_MAX_SKEW
 import dev.toolbox.feature.gyroangle.GyroAngleMath
 import dev.toolbox.feature.gyroangle.GyroIntegrator
 import dev.toolbox.feature.gyroangle.Rotation
 import dev.toolbox.feature.level.LevelMode
 import dev.toolbox.feature.level.UprightMath
 import dev.toolbox.feature.sky.SkyMath
+import dev.toolbox.feature.speed.PressureSpeed
 import dev.toolbox.feature.speed.SpeedRecording
 import dev.toolbox.feature.steps.StepTracker
 import java.util.concurrent.atomic.AtomicLong
@@ -56,7 +57,12 @@ internal object ToolRows {
         RecordColumn("edge", "立放时下边的坡度（右边高为正；平放时留空）", "°"),
     )
 
-    val GYRO_ANGLE = listOf(RecordColumn("angle", "转角（从开始录制时的朝向算起，0–180）", "°"))
+    val GYRO_ANGLE = listOf(
+        RecordColumn("angle", "转角（从本段开始时的朝向算起，0–180）", "°"),
+        RecordColumn("angle_segment", "转角段号（从 1 开始，读数中断后重新置零并换段）", null),
+    )
+
+    val SPEED = SpeedRecording.COLUMNS + RecordColumn("speed_mps_segment", "速度段号（0 表示缺测，恢复后换段）", null)
 
     val STEPS = listOf(
         RecordColumn("steps", "步数（从开始录制算起）", "步"),
@@ -83,9 +89,10 @@ internal object ToolRows {
     )
 
     fun attitude(r: SensorReading): SourceRow {
-        val attitude = AttitudeMath.upVector(r.values)?.let { AttitudeMath.fromUp(it) }
-        val flat = attitude != null && !AttitudeMath.isNearVertical(attitude.pitch)
-        return row(r.timestampNanos, attitude?.pitch, attitude?.roll?.takeIf { flat }, if (flat) HeadingMath.fromRotationVector(r.values) else null)
+        val values = AttitudeMath.raw(r.values) { pitch, roll, heading ->
+            doubleArrayOf(pitch.toDouble(), roll.toDouble(), heading.toDouble())
+        } ?: DoubleArray(ATTITUDE.size) { Double.NaN }
+        return SourceRow(r.timestampNanos, values)
     }
 
     /**
@@ -96,12 +103,16 @@ internal object ToolRows {
     fun compass(
         readings: Flow<SensorReading>,
         magnetic: Flow<SensorReading>,
+        onChange: Boolean = false,
+        available: () -> Boolean = { true },
         heading: (values: FloatArray, field: FloatArray?) -> Float?,
     ): Flow<SourceRow> = channelFlow {
-        val field = AtomicReference<FloatArray?>()
-        launch { magnetic.collect { field.set(it.values) } }
+        val field = AtomicReference<SensorReading?>()
+        launch { magnetic.collect(field::set) }
         readings.collect { r ->
-            val now = field.get()
+            val now = field.get()?.takeIf {
+                available() && (onChange || r.timestampNanos - it.timestampNanos in -COMPASS_MAX_SKEW..COMPASS_MAX_SKEW)
+            }?.values
             send(row(r.timestampNanos, heading(r.values, now), now?.let(::length)))
         }
     }
@@ -113,7 +124,7 @@ internal object ToolRows {
         readings.collect { r ->
             val tilt = TiltMath.fromGravity(r.values)
             if (tilt == null) {
-                emit(row(r.timestampNanos, null, null, null, null))
+                emit(SourceRow(r.timestampNanos, DoubleArray(LEVEL.size) { Double.NaN }))
                 return@collect
             }
             mode = UprightMath.mode(tilt.total, mode)
@@ -123,16 +134,20 @@ internal object ToolRows {
             } else {
                 null
             }
-            emit(row(r.timestampNanos, tilt.total, tilt.x, tilt.y, edge))
+            val values = doubleArrayOf(tilt.total.toDouble(), tilt.x.toDouble(), tilt.y.toDouble(), edge.orNaN())
+            emit(SourceRow(r.timestampNanos, values))
         }
     }
 
-    fun gyroAngle(readings: Flow<SensorReading>): Flow<SourceRow> = flow {
+    fun gyroAngle(readings: Flow<SensorReading>, startNanos: Long = Long.MIN_VALUE): Flow<SourceRow> = flow {
         val integrator = GyroIntegrator()
         readings.collect { r ->
+            if (r.timestampNanos < startNanos) return@collect
             val v = r.values
             if (v.size < 3 || !(v[0] + v[1] + v[2]).isFinite()) return@collect
-            emit(row(r.timestampNanos, GyroAngleMath.angleDegrees(Rotation.IDENTITY, integrator.step(v[0], v[1], v[2], r.timestampNanos).rotation)))
+            val pose = integrator.step(v[0], v[1], v[2], r.timestampNanos)
+            val angle = GyroAngleMath.angleDegrees(Rotation.IDENTITY, pose.rotation)
+            emit(SourceRow(r.timestampNanos, doubleArrayOf(angle.toDouble(), pose.generation.toDouble())))
         }
     }
 
@@ -141,13 +156,19 @@ internal object ToolRows {
      *
      * @param clock `elapsedRealtimeNanos`。
      */
-    fun steps(counter: Flow<SensorReading>, detector: Flow<SensorReading>?, alive: () -> Boolean, clock: () -> Long): Flow<SourceRow> = channelFlow {
+    fun steps(
+        counter: Flow<SensorReading>,
+        detector: Flow<SensorReading>?,
+        alive: () -> Boolean,
+        clock: () -> Long,
+        startNanos: Long? = null,
+    ): Flow<SourceRow> = channelFlow {
         val tracker = StepTracker()
         // 两个传感器和每秒一次的，不在同一条协程里
         val lock = Any()
-        synchronized(lock) { tracker.activate(clock()) }
+        synchronized(lock) { tracker.activate(startNanos ?: clock()) }
         launch { counter.collect { r -> synchronized(lock) { tracker.onCounter(r.values[0], clock()) } } }
-        if (detector != null) launch { detector.collect { synchronized(lock) { tracker.onDetector(clock()) } } }
+        if (detector != null) launch { detector.collect { r -> synchronized(lock) { tracker.onDetector(r.timestampNanos) } } }
         while (true) {
             delay(SECOND_MILLIS)
             val now = clock()
@@ -185,17 +206,28 @@ internal object ToolRows {
     }
 
     /** 速度表的一行带着气压计算的垂直速度；没有气压计时 [pressure] 为 null。 */
-    fun speed(fixes: Flow<GnssLocation>, pressure: Flow<SensorReading>?, clock: () -> Long): Flow<SourceRow> = channelFlow {
-        val vertical = AtomicReference<Double?>()
-        if (pressure != null) {
-            launch {
-                val estimator = VerticalSpeedEstimator()
-                pressure.collect { vertical.set(verticalSpeed(estimator, it)) }
-            }
-        }
+    fun speed(
+        fixes: Flow<GnssLocation>,
+        pressure: Flow<SensorReading>?,
+        available: () -> Boolean = { true },
+        clock: () -> Long,
+    ): Flow<SourceRow> = channelFlow {
+        val vertical = PressureSpeed()
+        if (pressure != null) launch { pressure.collect { vertical.update(it) } }
+        // 合并多路时，有段号才表示这一行确实收到过速度源的事件。段号为零是明确缺测。
+        // 在合并后的单个收集协程中换段，即使定时窗口只留下恢复后的读数也能看出中断。
+        var segment = 0
+        var known = false
         fixes.withEmptyRows(clock, { it.timestampNanos }) { fix ->
-            DoubleArray(SpeedRecording.COLUMNS.size).also { SpeedRecording.fill(fix, vertical.get(), it) }
-        }.collect(::send)
+            val speed = if (pressure != null && available()) vertical.at(fix?.timestampNanos ?: clock()) else null
+            DoubleArray(SPEED.size).also { SpeedRecording.fill(fix, speed, it) }
+        }.collect { sample ->
+            val measured = sample.values[0].isFinite()
+            if (measured && !known) segment++
+            known = measured
+            sample.values[SPEED.lastIndex] = if (known) segment.toDouble() else 0.0
+            send(sample)
+        }
     }
 
     fun altitude(readings: Flow<SensorReading>, qnhHpa: Double): Flow<SourceRow> = flow {
@@ -215,7 +247,7 @@ internal object ToolRows {
     private fun length(v: FloatArray): Float? =
         if (v.size < 3) null else sqrt(v[0].toDouble() * v[0] + v[1].toDouble() * v[1] + v[2].toDouble() * v[2]).toFloat()
 
-    private fun row(nanos: Long, vararg values: Float?) = SourceRow(nanos, DoubleArray(values.size) { values[it].orNaN() })
+    private fun row(nanos: Long, a: Float?, b: Float?) = SourceRow(nanos, doubleArrayOf(a.orNaN(), b.orNaN()))
 
     private fun Number?.orNaN(): Double = this?.toDouble()?.takeIf { it.isFinite() } ?: Double.NaN
 }

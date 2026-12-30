@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -112,14 +114,19 @@ fun ToolTile(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            FlowRow(
-                modifier = Modifier.padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                nameText()
-                if (!available && statusLabel != null) StatusTag(statusLabel)
+            if (available || statusLabel == null) {
+                // 一个标题自己就会换行，不需要额外的流式布局。
+                Box(Modifier.padding(bottom = 6.dp)) { nameText() }
+            } else {
+                FlowRow(
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    nameText()
+                    StatusTag(statusLabel)
+                }
             }
             detail?.invoke()
         }
@@ -145,8 +152,8 @@ private data object WideCell : TileGridScope {
 }
 
 /**
- * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行的高度取各格 **实际测量** 的最高值
- * （和 [ReadingCardRow] 一样，不靠固有高度，换行的文字不会被裁）。最后一行不满时右边留空。
+ * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行都和最高的格子一样高。
+ * 最后一行不满时右边留空。
  *
  * [widenLast]：最后一行只剩一格时（两列里放单数张卡），让它横跨整行，不在半行里孤零零地放一张。
  * 这一格的 [TileGridScope.isWide] 为 true，内容要换成横排的版式（[ToolTile] 的 `wide`），不要把竖排的卡片硬拉宽。
@@ -158,6 +165,7 @@ private data object WideCell : TileGridScope {
  * }
  * ```
  *
+ * @param plainTitles 全是可用的工具卡时没有状态标签，两行普通文字可以直接量固有高度。其他情况保留实际测量。
  * @param item 第 i 格的内容，一般是一个 [ToolTile]。
  */
 @Composable
@@ -167,17 +175,43 @@ fun TileGrid(
     columns: Int = 2,
     spacing: Dp = ToolboxDimens.TileGap,
     widenLast: Boolean = false,
+    plainTitles: Boolean = false,
     item: @Composable TileGridScope.(index: Int) -> Unit,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
-        (0 until itemCount).chunked(columns).forEach { row ->
-            if (widenLast && columns > 1 && row.size == 1) {
-                // 只可能是最后一行：前面的行都是满的
-                EqualHeightRow(spacing = spacing, columns = 1) { WideCell.item(row.single()) }
+        for (first in 0 until itemCount step columns) {
+            val end = minOf(first + columns, itemCount)
+            val wide = widenLast && columns > 1 && end == first + 1
+            val scope = if (wide) WideCell else NormalCell
+            val cells: @Composable () -> Unit = {
+                for (i in first until end) scope.item(i)
+            }
+            val count = if (wide) 1 else columns
+            if (end == first + 1 || plainTitles) {
+                SimpleTileRow(spacing, count, cells)
             } else {
-                EqualHeightRow(spacing = spacing, columns = columns) {
-                    row.forEach { NormalCell.item(it) }
-                }
+                EqualHeightRow(spacing, count, cells)
+            }
+        }
+    }
+}
+
+/** 单格直接量一次；并排的纯文字卡片用实际列宽查询每格文字的完整高度，不再组合一排不可见的副本。 */
+@Composable
+private fun SimpleTileRow(spacing: Dp, columns: Int, content: @Composable () -> Unit) {
+    Layout(content = content) { children, constraints ->
+        val gap = spacing.roundToPx()
+        val width = constraints.maxWidth
+        val cell = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
+        if (children.size == 1) {
+            val card = children.single().measure(Constraints.fixedWidth(cell))
+            layout(width, card.height) { card.placeRelative(0, 0) }
+        } else {
+            val height = children.maxOfOrNull { it.minIntrinsicHeight(cell) } ?: 0
+            val fixed = Constraints.fixed(cell, height)
+            val cards = children.map { it.measure(fixed) }
+            layout(width, height) {
+                cards.forEachIndexed { i, card -> card.placeRelative(i * (cell + gap), 0) }
             }
         }
     }

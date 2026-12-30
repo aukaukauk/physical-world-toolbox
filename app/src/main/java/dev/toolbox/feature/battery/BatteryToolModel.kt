@@ -6,7 +6,6 @@ import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus
 import dev.toolbox.core.source.battery.CurrentDirection
-import java.util.Locale
 import kotlin.math.abs
 
 /*
@@ -128,46 +127,36 @@ data class SessionStats(
 
     fun add(s: BatterySample): SessionStats {
         val prev = previous
-        var next = copy(
+        val elapsed = if (prev != null) s.timeNanos - prev.timeNanos else 0L
+        val dt = if (elapsed in 1L..SESSION_GAP_NANOS) elapsed else 0L
+        val hours = dt / NANOS_PER_HOUR
+        // 上一个样本在这段时间里一直有效。峰值和温度则看当前样本，间隔过长也能刷新。
+        val amps = if (dt > 0L) prev?.currentMilliAmps else null
+        var charged = chargedMilliAmpHours
+        var drained = drainedMilliAmpHours
+        if (amps != null) {
+            if (amps >= 0f) charged += amps * hours else drained -= amps * hours
+        }
+        val power = if (dt > 0L) prev?.signedWatts else null
+        val current = s.signedWatts
+        return SessionStats(
             startNanos = startNanos ?: s.timeNanos,
-            previous = s,
-            firstLevel = firstLevel ?: s.levelPercent,
-            lastLevel = s.levelPercent ?: lastLevel,
+            coveredNanos = coveredNanos + dt,
+            chargedMilliAmpHours = charged,
+            drainedMilliAmpHours = drained,
+            chargedWattHours = if (power != null && power >= 0f) chargedWattHours + power * hours else chargedWattHours,
+            drainedWattHours = if (power != null && power < 0f) drainedWattHours - power * hours else drainedWattHours,
+            powerNanos = if (power != null) powerNanos + dt else powerNanos,
+            signedWattNanos = if (power != null) signedWattNanos + power.toDouble() * dt else signedWattNanos,
+            peakChargeWatts = if (current != null && current > 0f) maxOfNullable(peakChargeWatts, current) else peakChargeWatts,
+            peakDrainWatts = if (current != null && current < 0f) maxOfNullable(peakDrainWatts, -current) else peakDrainWatts,
             minCelsius = minOfNullable(minCelsius, s.temperatureCelsius),
             maxCelsius = maxOfNullable(maxCelsius, s.temperatureCelsius),
+            firstLevel = firstLevel ?: s.levelPercent,
+            lastLevel = s.levelPercent ?: lastLevel,
+            interruptions = if (elapsed > SESSION_GAP_NANOS) interruptions + 1 else interruptions,
+            previous = s,
         )
-        s.signedWatts?.let { w ->
-            next = if (w >= 0f) {
-                next.copy(peakChargeWatts = if (w > 0f) maxOfNullable(next.peakChargeWatts, w) else next.peakChargeWatts)
-            } else {
-                next.copy(peakDrainWatts = maxOfNullable(next.peakDrainWatts, -w))
-            }
-        }
-        if (prev == null) return next
-        val dt = s.timeNanos - prev.timeNanos
-        if (dt <= 0L) return next
-        if (dt > SESSION_GAP_NANOS) return next.copy(interruptions = interruptions + 1)
-        next = next.copy(coveredNanos = coveredNanos + dt)
-        val hours = dt / NANOS_PER_HOUR
-        prev.currentMilliAmps?.let { i ->
-            next = if (i >= 0f) {
-                next.copy(chargedMilliAmpHours = next.chargedMilliAmpHours + i * hours)
-            } else {
-                next.copy(drainedMilliAmpHours = next.drainedMilliAmpHours - i * hours)
-            }
-        }
-        prev.signedWatts?.let { w ->
-            next = next.copy(
-                powerNanos = next.powerNanos + dt,
-                signedWattNanos = next.signedWattNanos + w.toDouble() * dt,
-            )
-            next = if (w >= 0f) {
-                next.copy(chargedWattHours = next.chargedWattHours + w * hours)
-            } else {
-                next.copy(drainedWattHours = next.drainedWattHours - w * hours)
-            }
-        }
-        return next
     }
 }
 
@@ -441,7 +430,15 @@ fun clockText(nanos: Long): String {
     val h = total / 3600
     val m = (total % 3600) / 60
     val s = total % 60
-    return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
+    return buildString(12) {
+        if (h > 0) {
+            append(h).append(':')
+            if (m < 10) append('0')
+        }
+        append(m).append(':')
+        if (s < 10) append('0')
+        append(s)
+    }
 }
 
 // ── 功率曲线 ──
@@ -452,8 +449,27 @@ const val TRAIL_CAPACITY = 2_600
 /**
  * 功率曲线的一份快照（不可变）：时间（ms）和带正负号的功率（W）。NaN 是断点，曲线画到这里断开。
  */
-class PowerTrailSnapshot(val timesMillis: LongArray, val watts: FloatArray) {
-    val size: Int get() = timesMillis.size
+class PowerTrailSnapshot internal constructor(
+    private val times: LongArray,
+    private val values: FloatArray,
+    private val start: Int,
+    val size: Int,
+    internal val owner: Any,
+    internal val first: Long,
+) {
+    constructor(timesMillis: LongArray, watts: FloatArray) : this(timesMillis, watts, 0, timesMillis.size, Any(), 0)
+
+    /** 需要整份数组时才复制。画图按下标读快照，不能看到发布以后追加的样本。 */
+    val timesMillis: LongArray get() = times.copyOfRange(start, start + size)
+    val watts: FloatArray get() = values.copyOfRange(start, start + size)
+
+    fun timeAt(index: Int): Long = times[position(index)]
+    fun wattsAt(index: Int): Float = values[position(index)]
+
+    private fun position(index: Int): Int {
+        if (index !in 0 until size) throw IndexOutOfBoundsException(index.toString())
+        return start + index
+    }
 
     companion object {
         val EMPTY = PowerTrailSnapshot(LongArray(0), FloatArray(0))
@@ -461,7 +477,7 @@ class PowerTrailSnapshot(val timesMillis: LongArray, val watts: FloatArray) {
 }
 
 /**
- * 最近 [windowMillis] 的功率，环形缓冲。比通用的滚动历史简单：读数固定每秒 4 条，不用抽稀；
+ * 最近 [windowMillis] 的功率，连续追加的定长窗口。比通用的滚动历史简单：读数固定每秒 4 条，不用抽稀；
  * 要的是在中断处（退到后台再回来、本机这一条没有电流）留一个 NaN 断点，曲线不把中断前后连成一条斜线。
  *
  * 只保留窗口里的点，外加窗口左边最近的一个（曲线从左边缘接进来）。时间倒退时清空。不是线程安全的。
@@ -474,26 +490,29 @@ class PowerTrail(
         require(capacity >= 4) { "容量至少 4" }
     }
 
-    private val times = LongArray(capacity)
-    private val values = FloatArray(capacity)
+    // 已发布的区间不再回写。写到末尾再搬一次有效区间，平时只追加一个点并记录窗口边界。
+    private var times = LongArray(minOf(capacity, 64))
+    private var values = FloatArray(times.size)
+    private var source = Any()
+    private var first = 0L
+    private var published: PowerTrailSnapshot? = null
     private var head = 0
     private var count = 0
-    private var lastNanos: Long? = null
+    private var lastNanos = 0L
 
     val size: Int get() = count
 
     fun add(timeNanos: Long, watts: Float?) {
-        val before = lastNanos
-        if (before != null && timeNanos < before) clear()
+        if (count > 0 && timeNanos < lastNanos) clear()
         val prev = lastNanos
         lastNanos = timeNanos
         val t = timeNanos / 1_000_000L
-        val lastValue = if (count > 0) values[slot(count - 1)] else Float.NaN
+        val lastValue = if (count > 0) values[head + count - 1] else Float.NaN
         if (watts == null || !watts.isFinite()) {
             if (count > 0 && !lastValue.isNaN()) push(t, Float.NaN)
             return
         }
-        if (prev != null && timeNanos - prev > SESSION_GAP_NANOS && !lastValue.isNaN()) {
+        if (!lastValue.isNaN() && timeNanos - prev > SESSION_GAP_NANOS) {
             push(prev / 1_000_000L + 1L, Float.NaN)
         }
         push(t, watts)
@@ -502,37 +521,44 @@ class PowerTrail(
 
     fun snapshot(): PowerTrailSnapshot {
         if (count == 0) return PowerTrailSnapshot.EMPTY
-        val ts = LongArray(count) { times[slot(it)] }
-        val ws = FloatArray(count) { values[slot(it)] }
-        return PowerTrailSnapshot(ts, ws)
+        return published ?: PowerTrailSnapshot(times, values, head, count, source, first).also { published = it }
     }
 
     fun clear() {
+        times = LongArray(minOf(capacity, 64))
+        values = FloatArray(times.size)
+        source = Any()
+        first = 0
+        published = null
         head = 0
         count = 0
-        lastNanos = null
+        lastNanos = 0L
+    }
+
+    private fun drop() {
+        first++
+        head++
+        count--
     }
 
     private fun push(t: Long, v: Float) {
-        if (count == capacity) {
-            head = (head + 1) % capacity
-            count--
+        if (count == capacity) drop()
+        if (head + count == times.size) {
+            val length = maxOf(64, count * 2)
+            times = times.copyInto(LongArray(length), startIndex = head, endIndex = head + count)
+            values = values.copyInto(FloatArray(length), startIndex = head, endIndex = head + count)
+            head = 0
         }
-        val s = slot(count)
-        times[s] = t
-        values[s] = v
+        times[head + count] = t
+        values[head + count] = v
         count++
+        published = null
     }
 
     private fun prune(now: Long) {
         val start = now - windowMillis
-        while (count >= 2 && times[slot(1)] <= start) {
-            head = (head + 1) % capacity
-            count--
-        }
+        while (count >= 2 && times[head + 1] <= start) drop()
     }
-
-    private fun slot(i: Int) = (head + i) % capacity
 }
 
 // ── 一次会话 ──

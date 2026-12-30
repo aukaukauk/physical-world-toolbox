@@ -266,6 +266,14 @@ private fun cornerRadiusWithin(radius: Float, budget: Float): Float = if (radius
  */
 private const val CapsuleSnapPx = 0.5f
 
+// 卡片展开时半径每帧都变，大部分帧的平滑度仍是默认值。只复用角度相同的三角函数，
+// 半径参与的浮点运算顺序不变。胶囊、过渡到直角等场合仍按实际角度算。
+private const val DefaultAngle = 45f * DefaultCornerSmoothing
+private val defaultBeta = Math.toRadians(DefaultAngle.toDouble()).toFloat()
+private val defaultSin = sin(defaultBeta)
+private val defaultCos = cos(defaultBeta)
+private val defaultTanHalf = tan(defaultBeta / 2f)
+
 /**
  * 一个角沿一条边实际用的平滑度，[budget] 是这条边的一半。半径先截到 [budget] 以内；过渡段 (1 + 平滑度) × 半径
  * 也要放得下，放不下就把平滑度降到正好放得下（保住半径，少平滑一点，和 Figma 的默认处理一样）。
@@ -362,8 +370,8 @@ private fun SmoothCornerPathSink.corner(
     val betaOut = 45f * xiOut
     // 圆弧的终点到顶点：沿去路 r(1 − sinβ)、往角里 r(1 − cosβ)，和去路那一侧过渡段的起点是同一个点
     val beta = Math.toRadians(betaOut.toDouble()).toFloat()
-    val along = r * (1f - sin(beta))
-    val inward = r * (1f - cos(beta))
+    val along = r * (1f - if (xiOut == DefaultCornerSmoothing) defaultSin else sin(beta))
+    val inward = r * (1f - if (xiOut == DefaultCornerSmoothing) defaultCos else cos(beta))
     arcTo(cx, cy, r, edgeDegrees + betaIn, 90f - betaIn - betaOut, vx + along * outX - inward * inX, vy + along * outY - inward * inY)
     // 去路这一侧：沿去路量（out），离开这条边往角里是来路的反方向（-in）
     if (xiOut > 0f) transition(vx, vy, outX, outY, -inX, -inY, r, xiOut, towardArc = false)
@@ -385,14 +393,16 @@ private fun SmoothCornerPathSink.transition(
     towardArc: Boolean,
 ) {
     val beta = Math.toRadians((45f * xi).toDouble()).toFloat()
-    val sinB = sin(beta)
-    val cosB = cos(beta)
+    val common = xi == DefaultCornerSmoothing
+    val sinB = if (common) defaultSin else sin(beta)
+    val cosB = if (common) defaultCos else cos(beta)
     val p = (1f + xi) * r
     // Figma 推导里的 arcSectionLength：两侧 β 相同时圆弧两端在边方向上的跨度
     val arcSpan = r * (cosB - sinB)
     // 贝塞尔末段（第三个控制点 → 圆弧端点）沿边、离开边的分量
-    val c = r * tan(beta / 2f) * cosB
-    val d = r * tan(beta / 2f) * sinB
+    val span = r * if (common) defaultTanHalf else tan(beta / 2f)
+    val c = span * cosB
+    val d = span * sinB
     // 末端曲率 (2/3)·b·sinβ / |P3 − P2|² = 1 / r，|P3 − P2| = r·tan(β/2)，化简得下式
     val b = 1.5f * r * sinB / ((1f + cosB) * (1f + cosB))
     val a = p - arcSpan - c - d - b

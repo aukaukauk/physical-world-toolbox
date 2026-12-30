@@ -11,8 +11,40 @@ package dev.toolbox.core.source.bluetooth
 /**
  * 一段不可变的字节。数据类里直接放 `ByteArray` 时 `equals` 比的是引用，这里按内容比较。
  */
-class BleBytes(bytes: ByteArray) {
-    private val data = bytes.copyOf()
+class BleBytes internal constructor(bytes: ByteArray, start: Int, end: Int) {
+    constructor(bytes: ByteArray) : this(bytes, 0, bytes.size)
+
+    private val data = bytes.copyOfRange(start, end)
+
+    /** 保存的键直接引用不可变存储。查询键临时借用输入，只在查表期间有效。 */
+    internal class PacketKey(stored: BleBytes? = null, private var code: Int = 0) {
+        private var bytes = stored?.data
+        private var length = stored?.size ?: 0
+
+        fun find(map: Map<PacketKey, BleAdContent>, input: ByteArray, size: Int, hash: Int): BleAdContent? {
+            check(bytes == null)
+            bytes = input
+            length = size
+            code = hash
+            return try {
+                map[this]
+            } finally {
+                bytes = null
+            }
+        }
+
+        override fun hashCode(): Int = code
+
+        override fun equals(other: Any?): Boolean {
+            if (other === this) return true
+            if (other !is PacketKey || other.code != code || other.length != length) return false
+            val a = bytes ?: return false
+            val b = other.bytes ?: return false
+            if (a.size == b.size && a.size == length) return a.contentEquals(b)
+            for (i in 0 until length) if (a[i] != b[i]) return false
+            return true
+        }
+    }
 
     val size: Int get() = data.size
 
@@ -21,8 +53,18 @@ class BleBytes(bytes: ByteArray) {
 
     fun isEmpty(): Boolean = data.isEmpty()
 
+    /** 只向目标复制，不交出内部数组。 */
+    internal fun copyInto(destination: ByteArray, offset: Int) {
+        data.copyInto(destination, destinationOffset = offset)
+    }
+
     /** 从 [from] 起（含）到 [to]（不含）的一段。 */
-    fun slice(from: Int, to: Int = size): BleBytes = BleBytes(data.copyOfRange(from.coerceIn(0, size), to.coerceIn(from.coerceIn(0, size), size)))
+    fun slice(from: Int, to: Int = size): BleBytes {
+        val start = from.coerceIn(0, size)
+        val end = to.coerceIn(start, size)
+        // 常规读取从第 0 个字节开始。内容不可变，只有真正截取一段时才需要复制。
+        return if (start == 0 && end == size) this else BleBytes(data, start, end)
+    }
 
     /** 大写十六进制，两位一组、空格分开：「4C 00 02 15」。 */
     fun hex(): String {
@@ -173,14 +215,16 @@ private fun sameKind(a: BleAdSegment, b: BleAdSegment): Boolean {
 }
 
 /** 去掉广播包末尾的填充：系统给的缓冲区总是补零补满，长度字节为 0 之后都不是内容。 */
-fun trimAdvertising(bytes: ByteArray): ByteArray {
+fun trimAdvertising(bytes: ByteArray): ByteArray = bytes.copyOf(advertisingLength(bytes))
+
+private fun advertisingLength(bytes: ByteArray): Int {
     var at = 0
     while (at < bytes.size) {
         val length = bytes[at].toInt() and 0xFF
         if (length == 0) break
         at += length + 1
     }
-    return bytes.copyOf(minOf(at, bytes.size))
+    return minOf(at, bytes.size)
 }
 
 /** 蓝牙基础 UUID 的后半段：16 位、32 位的短 UUID 都是 `0000xxxx-0000-1000-8000-00805f9b34fb` 的简写。 */
@@ -304,14 +348,25 @@ class BleAdContent(val bytes: BleBytes, val data: BleAdData?)
  * 最多记 [capacity] 种，满了先丢最久没再收到的。不是线程安全的，调用方加锁。
  */
 class BleAdContents(private val capacity: Int = BLE_AD_CONTENTS_KEPT) {
-    private val known = object : LinkedHashMap<BleBytes, BleAdContent>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<BleBytes, BleAdContent>?): Boolean = size > capacity
+    // 每个扫描会话单独持有，和表一起受调用者的锁保护。校验值仅用于选桶，命中须核对全部内容。
+    private val index = java.util.zip.CRC32()
+    private val query = BleBytes.PacketKey()
+    private val known = object : LinkedHashMap<BleBytes.PacketKey, BleAdContent>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<BleBytes.PacketKey, BleAdContent>?): Boolean = size > capacity
     }
 
     /** [bytes] 是 `ScanRecord.getBytes()` 给的整个缓冲区。 */
     fun of(bytes: ByteArray): BleAdContent {
-        val raw = BleBytes(trimAdvertising(bytes))
-        return known.getOrPut(raw) { BleAdContent(raw, parseBleAdvertising(bytes)) }
+        val size = advertisingLength(bytes)
+        index.reset()
+        index.update(bytes, 0, size)
+        val code = index.value.toInt()
+        query.find(known, bytes, size, code)?.let { return it }
+        // 只在未命中时复制内容。查询对象永远不放入表中，缓存键只引用下方的新副本。
+        val raw = BleBytes(bytes, 0, size)
+        val result = BleAdContent(raw, parseBleAdvertising(bytes))
+        known[BleBytes.PacketKey(raw, code)] = result
+        return result
     }
 
     fun clear() = known.clear()
@@ -333,7 +388,7 @@ private fun le(bytes: ByteArray, at: Int, count: Int): Long {
     return v
 }
 
-private fun slice(bytes: ByteArray, from: Int, to: Int): BleBytes = BleBytes(bytes.copyOfRange(from, to))
+private fun slice(bytes: ByteArray, from: Int, to: Int): BleBytes = BleBytes(bytes, from, to)
 
 /** 广播里的 128 位 UUID 是小端存的：倒过来才是通常的写法。 */
 private fun uuid128(bytes: ByteArray, at: Int): String = uuidText(HEX_LOWER) { bytes[at + 15 - it].toInt() and 0xFF }
@@ -402,16 +457,26 @@ const val MIN_INTERVAL_SAMPLES = 4
  * @param arrivalsNanos 收到广播的时间（同一时间基准），不要求排好序。
  */
 fun estimateAdvertisingIntervalMillis(arrivalsNanos: LongArray): Int? {
-    if (arrivalsNanos.size < 2) return null
-    val sorted = arrivalsNanos.sortedArray()
-    val events = ArrayList<Long>(sorted.size)
-    for (t in sorted) {
-        if (events.isEmpty() || t - events.last() > SAME_EVENT_NANOS) events += t
+    if (arrivalsNanos.size <= MIN_INTERVAL_SAMPLES) return null
+    return estimateSortedGaps(arrivalsNanos.copyOf(), arrivalsNanos.size)
+}
+
+/** 只操作工作区的前 [count] 项。间隔数永远小于已读时间数，可以原地写回已读的位置。 */
+internal fun estimateSortedGaps(work: LongArray, count: Int): Int? {
+    if (count <= MIN_INTERVAL_SAMPLES) return null
+    work.sort(0, count)
+    var first = work[0]
+    var gaps = 0
+    for (i in 1 until count) {
+        val t = work[i]
+        val gap = t - first
+        if (gap > SAME_EVENT_NANOS) {
+            work[gaps++] = gap
+            first = t
+        }
     }
-    val gaps = ArrayList<Long>(events.size)
-    for (k in 1 until events.size) gaps += events[k] - events[k - 1]
-    if (gaps.size < MIN_INTERVAL_SAMPLES) return null
-    gaps.sort()
-    val q = gaps[(gaps.size - 1) / 4]
+    if (gaps < MIN_INTERVAL_SAMPLES) return null
+    work.sort(0, gaps)
+    val q = work[(gaps - 1) / 4]
     return ((q + 500_000L) / 1_000_000L).toInt()
 }

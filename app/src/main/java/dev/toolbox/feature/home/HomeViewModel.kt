@@ -105,6 +105,10 @@ class HomeViewModel(
         allowed.value = permissions
     }
 
+    fun clearAllowed() {
+        allowed.value = null
+    }
+
     /** 跟着设置变的那部分。 */
     private fun structureOf(preferences: AppPreferences) = HomeUiState(
         liveTiles = HomeTiles.resolve(preferences.homeTiles, available),

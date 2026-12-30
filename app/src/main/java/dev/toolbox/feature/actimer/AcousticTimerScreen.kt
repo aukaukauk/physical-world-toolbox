@@ -1,6 +1,5 @@
 package dev.toolbox.feature.actimer
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +59,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberGlidingValue
 import dev.toolbox.ui.components.rememberPhrase
@@ -317,7 +317,7 @@ private fun HistoryCard(history: List<TimerRecord>, onClear: () -> Unit) {
         title = stringResource(R.string.actimer_history),
         trailing = {
             val canClear = history.isNotEmpty()
-            val clearColor by animateColorAsState(
+            val clearColor by controlColorState(
                 if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
                 ToolboxTheme.motion.controlColor(),
                 label = "actimer-clear",

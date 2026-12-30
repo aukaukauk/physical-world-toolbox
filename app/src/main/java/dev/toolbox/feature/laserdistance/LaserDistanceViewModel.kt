@@ -79,6 +79,7 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
 
     // 写数字用的回差，只在拼状态那一路里用
     private val steady = SteadyDistance()
+    private val reset = MutableStateFlow(0)
 
     /** 每条读数都进 [LaserSmoother]，每秒最多发 60 次。锁定期间画面停着，用不到读数，传感器先关掉，解除时再打开。 */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,7 +97,9 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
             .stateInScreenWhenChanged<Trajectory<Float>?>(viewModelScope, null)
 
     val state: StateFlow<LaserDistanceUiState> =
-        combine(frames, hold.droppedAfterRelease { it.releasedAt }) { f, h -> build(f.state, h) }
+        combine(frames, hold.droppedAfterRelease { it.releasedAt }, tracker.expiry(), reset) { f, h, _, _ ->
+            build(f.state, h)
+        }
             .stateInScreenWhenChanged(viewModelScope, LaserDistanceUiState(available = available))
 
     /** 锁定现在显示的距离 / 继续测量。 */
@@ -105,13 +108,19 @@ class LaserDistanceViewModel(readings: Flow<FloatArray>?) : ViewModel() {
         val next = if (now != null && now.releasedAt == null) {
             Hold(now.mm, releasedAt = System.nanoTime())
         } else {
+            val at = System.nanoTime()
+            val reopening = now?.releasedAt?.let { tracker.awaitingAfter(it, at) } == true
+            if (!reopening && tracker.signal(at) != LaserSignal.OK) return
             Hold(state.value.liveMm ?: return)
         }
         tracker.paused = next.releasedAt == null
         hold.value = next
     }
 
-    fun resetShortest() = tracker.resetShortest()
+    fun resetShortest() {
+        tracker.resetShortest()
+        reset.value++
+    }
 
     private fun build(smoothed: LaserSmoothed, hold: Hold?): LaserDistanceUiState {
         val now = System.nanoTime()

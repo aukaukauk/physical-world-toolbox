@@ -156,7 +156,7 @@ private fun NfcDisabledPreview() = NfcPreviewFrame(availability = NfcAvailabilit
 @Preview(name = "管理标签", widthDp = 390, heightDp = 844)
 @Composable
 private fun NfcManagePreview() = ToolboxTheme(reducedMotion = true) {
-    ManageSheet(visible = true, tag = tagRead(chip = chipFacts(previewNtag213Inspection())), actions = NfcActions(), onDismiss = {})
+    ManageSheet(visible = true, tag = tagRead(chip = chipFacts(previewNtag213Inspection())), actions = NfcActions(), openedAt = 1, onDismiss = {})
 }
 
 @Preview(name = "芯片细节", widthDp = 390, heightDp = 1200, backgroundColor = 0xFFF4F2EE, showBackground = true)

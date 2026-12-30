@@ -3,6 +3,7 @@ package dev.toolbox.feature.records
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.csvHeader
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import kotlin.math.floor
 import kotlin.math.max
@@ -12,6 +13,105 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+
+private const val PAGE = 64
+
+/** 连续 64 段。分片不覆盖的时间区间不建表；合并时完全属于一方的页直接转交。 */
+internal class PreviewPage(private val columns: Int) {
+    val lo = DoubleArray(columns * PAGE) { Double.NaN }
+    val hi = DoubleArray(columns * PAGE) { Double.NaN }
+    val tail = FloatArray(columns * PAGE) { Float.NaN }
+
+    // 到达顺序和桶的顺序不同时才需要这些编号。零表示还未发生逆序，届时右边较新。
+    private var order: LongArray? = null
+
+    private fun orders(): LongArray = order ?: LongArray(tail.size).also { order = it }
+
+    fun forgetOrder() {
+        order = null
+    }
+
+    fun mark(offset: Int, values: DoubleArray, serial: Long) {
+        val age = orders()
+        for (c in 0 until columns) if (values[c].isFinite()) age[c * PAGE + offset] = serial
+    }
+
+    fun shift(delta: Long) {
+        val age = orders()
+        for (i in tail.indices) if (!tail[i].isNaN()) age[i] += delta
+    }
+
+    fun add(offset: Int, values: DoubleArray) {
+        var i = offset
+        for (c in 0 until columns) {
+            val v = values[c]
+            if (v.isFinite()) {
+                lo[i] = minIgnoringNaN(lo[i], v)
+                hi[i] = maxIgnoringNaN(hi[i], v)
+                tail[i] = v.toFloat()
+            }
+            i += PAGE
+        }
+    }
+
+    fun absorb(other: PreviewPage) {
+        val source = other.order
+        val dest = if (source != null) orders() else null
+        for (i in lo.indices) {
+            lo[i] = minIgnoringNaN(lo[i], other.lo[i])
+            hi[i] = maxIgnoringNaN(hi[i], other.hi[i])
+            if (!other.tail[i].isNaN()) {
+                tail[i] = other.tail[i]
+                if (source != null) dest!![i] = source[i]
+            }
+        }
+    }
+
+    /** 前半页可原地折叠，后半页此时已读完，可覆盖。 */
+    fun combine(left: PreviewPage?, right: PreviewPage?) {
+        val age = if (left?.order != null || right?.order != null) orders() else null
+        for (c in 0 until columns) {
+            val base = c * PAGE
+            for (j in 0 until PAGE) {
+                val page = if (j < PAGE / 2) left else right
+                val k = base + j
+                if (page == null) {
+                    lo[k] = Double.NaN
+                    hi[k] = Double.NaN
+                    tail[k] = Float.NaN
+                    if (age != null) age[k] = 0L
+                } else {
+                    val a = base + (2 * j % PAGE)
+                    val z = a + 1
+                    lo[k] = minIgnoringNaN(page.lo[a], page.lo[z])
+                    hi[k] = maxIgnoringNaN(page.hi[a], page.hi[z])
+                    val stamps = page.order
+                    val pick = if (page.tail[z].isNaN() || stamps != null && stamps[a] > stamps[z]) a else z
+                    tail[k] = page.tail[pick]
+                    if (age != null) age[k] = stamps?.get(pick) ?: 0L
+                }
+            }
+        }
+    }
+
+    fun copy(): PreviewPage = PreviewPage(columns).also {
+        lo.copyInto(it.lo)
+        hi.copyInto(it.hi)
+        tail.copyInto(it.tail)
+    }
+}
+
+private fun minIgnoringNaN(a: Double, b: Double) = when {
+    a.isNaN() -> b
+    b.isNaN() -> a
+    else -> min(a, b)
+}
+
+private fun maxIgnoringNaN(a: Double, b: Double) = when {
+    a.isNaN() -> b
+    b.isNaN() -> a
+    else -> max(a, b)
+}
 
 /**
  * 整段记录降采样后的样子：时间轴分成 [bucketCount] 段，每段每列记最低、最高和最后一个。
@@ -26,23 +126,23 @@ class RecordPreview internal constructor(
     val bucketCount: Int,
     val usedBuckets: Int,
     private val hasRows: BooleanArray,
-    private val mins: Array<DoubleArray>,
-    private val maxs: Array<DoubleArray>,
-    private val lasts: Array<FloatArray>,
+    val columnCount: Int,
+    private val pages: Array<PreviewPage?>,
     val rows: Long,
     val lastTimeSeconds: Double?,
 ) {
-    val columnCount: Int get() = mins.size
-
     fun hasRows(bucket: Int): Boolean = hasRows[bucket]
 
     /** 这一段这一列的最低值；这一段这一列都没有读数时是 NaN。 */
-    fun min(column: Int, bucket: Int): Double = mins[column][bucket]
+    fun min(column: Int, bucket: Int): Double =
+        pages[bucket / PAGE]?.lo?.get(column * PAGE + bucket % PAGE) ?: Double.NaN
 
-    fun max(column: Int, bucket: Int): Double = maxs[column][bucket]
+    fun max(column: Int, bucket: Int): Double =
+        pages[bucket / PAGE]?.hi?.get(column * PAGE + bucket % PAGE) ?: Double.NaN
 
     /** 这一段这一列最后来的那个值，只用来画图；没有读数时是 NaN。 */
-    fun last(column: Int, bucket: Int): Float = lasts[column][bucket]
+    fun last(column: Int, bucket: Int): Float =
+        pages[bucket / PAGE]?.tail?.get(column * PAGE + bucket % PAGE) ?: Float.NaN
 
     /** 这一段的中点（秒）。 */
     fun centerSeconds(bucket: Int): Double = (bucket + 0.5) * bucketSeconds
@@ -51,11 +151,14 @@ class RecordPreview internal constructor(
     fun range(column: Int): Pair<Double, Double>? {
         var lo = Double.POSITIVE_INFINITY
         var hi = Double.NEGATIVE_INFINITY
-        for (b in 0 until usedBuckets) {
-            val a = mins[column][b]
-            val z = maxs[column][b]
-            if (!a.isNaN()) lo = min(lo, a)
-            if (!z.isNaN()) hi = max(hi, z)
+        for (page in pages) {
+            if (page == null) continue
+            for (i in column * PAGE until (column + 1) * PAGE) {
+                val a = page.lo[i]
+                val z = page.hi[i]
+                if (!a.isNaN()) lo = min(lo, a)
+                if (!z.isNaN()) hi = max(hi, z)
+            }
         }
         return if (lo <= hi) lo to hi else null
     }
@@ -78,12 +181,11 @@ class PreviewDownsampler(
 
     private var width = initialBucketSeconds
     private val hasRows = BooleanArray(bucketCount)
-    private val mins = Array(columns) { DoubleArray(bucketCount) { Double.NaN } }
-    private val maxs = Array(columns) { DoubleArray(bucketCount) { Double.NaN } }
-    private val lasts = Array(columns) { FloatArray(bucketCount) { Float.NaN } }
+    private val pages = arrayOfNulls<PreviewPage>((bucketCount + PAGE - 1) / PAGE)
     private var used = 0
     private var rows = 0L
     private var last = Double.NaN
+    private var serial = 0L
 
     /** 加一行。时间不是有限的非负数时只计行数。[values] 里 NaN 表示这一格没有读数。 */
     fun add(timeSeconds: Double, values: DoubleArray) {
@@ -98,39 +200,29 @@ class PreviewDownsampler(
         val i = b.toInt()
         hasRows[i] = true
         if (i + 1 > used) used = i + 1
-        for (c in 0 until columns) {
-            val v = values[c]
-            if (v.isNaN() || v.isInfinite()) continue
-            val lo = mins[c][i]
-            mins[c][i] = if (lo.isNaN()) v else min(lo, v)
-            val hi = maxs[c][i]
-            maxs[c][i] = if (hi.isNaN()) v else max(hi, v)
-            lasts[c][i] = v.toFloat()
-        }
+        val page = i / PAGE
+        val block = pages[page] ?: PreviewPage(columns).also { pages[page] = it }
+        block.add(i % PAGE, values)
+        // 同桶覆盖天然按文件顺序。若较早的桶收到更晚的行，合并时需逐列判定谁最后到。
+        if (serial != 0L || i + 1 < used) block.mark(i % PAGE, values, ++serial)
     }
 
     private fun merge() {
-        val half = bucketCount / 2
-        for (k in 0 until half) {
-            val a = 2 * k
-            val z = a + 1
-            hasRows[k] = hasRows[a] || hasRows[z]
-            for (c in 0 until columns) {
-                mins[c][k] = minIgnoringNaN(mins[c][a], mins[c][z])
-                maxs[c][k] = maxIgnoringNaN(maxs[c][a], maxs[c][z])
-                lasts[c][k] = if (lasts[c][z].isNaN()) lasts[c][a] else lasts[c][z]
-            }
+        val next = (used + 1) / 2
+        for (i in 0 until next) hasRows[i] = hasRows[i * 2] || hasRows[i * 2 + 1]
+        hasRows.fill(false, next, used)
+        val count = (used + PAGE - 1) / PAGE
+        val remaining = (count + 1) / 2
+        for (i in 0 until remaining) {
+            val left = pages[2 * i]
+            val right = if (2 * i + 1 < count) pages[2 * i + 1] else null
+            val merged = left ?: right?.let { PreviewPage(columns) }
+            merged?.combine(left, right)
+            pages[i] = merged
         }
-        for (k in half until bucketCount) {
-            hasRows[k] = false
-            for (c in 0 until columns) {
-                mins[c][k] = Double.NaN
-                maxs[c][k] = Double.NaN
-                lasts[c][k] = Float.NaN
-            }
-        }
+        pages.fill(null, remaining, count)
         width *= 2
-        used = (used + 1) / 2
+        used = next
     }
 
     /**
@@ -141,42 +233,42 @@ class PreviewDownsampler(
         require(bucketCount == other.bucketCount && columns == other.columns) { "两份的段数、列数不一样" }
         while (width < other.width) merge()
         while (other.width < width) other.merge()
-        for (k in 0 until other.used) {
-            hasRows[k] = hasRows[k] || other.hasRows[k]
-            for (c in 0 until columns) {
-                mins[c][k] = minIgnoringNaN(mins[c][k], other.mins[c][k])
-                maxs[c][k] = maxIgnoringNaN(maxs[c][k], other.maxs[c][k])
-                if (!other.lasts[c][k].isNaN()) lasts[c][k] = other.lasts[c][k]
-            }
+        val first = other.hasRows.indexOfFirst { it }
+        val reversed = first >= 0 && first + 1 < used
+        val offset = if (reversed || serial != 0L || other.serial != 0L) serial + 1 else 0L
+        serial = offset + other.serial
+        for (k in 0 until other.used) hasRows[k] = hasRows[k] || other.hasRows[k]
+        for (k in pages.indices) {
+            val right = other.pages[k] ?: continue
+            if (offset != 0L) right.shift(offset)
+            val left = pages[k]
+            if (left == null) pages[k] = right else left.absorb(right)
+            other.pages[k] = null
         }
         used = max(used, other.used)
         rows += other.rows
         last = maxIgnoringNaN(last, other.last)
     }
 
-    fun result(): RecordPreview = RecordPreview(
+    /** 调用方还能继续添加读数，给出独立快照。 */
+    fun result(): RecordPreview = snapshot(copy = true)
+
+    /** 只给读文件的最后一步：把数组交给预览，以后不能再操作这个采样器。 */
+    internal fun takeResult(): RecordPreview {
+        if (serial != 0L) for (page in pages) page?.forgetOrder()
+        return snapshot(copy = false)
+    }
+
+    private fun snapshot(copy: Boolean): RecordPreview = RecordPreview(
         bucketSeconds = width,
         bucketCount = bucketCount,
         usedBuckets = used,
-        hasRows = hasRows.copyOf(),
-        mins = Array(columns) { mins[it].copyOf() },
-        maxs = Array(columns) { maxs[it].copyOf() },
-        lasts = Array(columns) { lasts[it].copyOf() },
+        hasRows = if (copy) hasRows.copyOf() else hasRows,
+        columnCount = columns,
+        pages = if (copy) Array(pages.size) { pages[it]?.copy() } else pages,
         rows = rows,
         lastTimeSeconds = last.takeUnless { it.isNaN() },
     )
-
-    private fun minIgnoringNaN(a: Double, b: Double) = when {
-        a.isNaN() -> b
-        b.isNaN() -> a
-        else -> min(a, b)
-    }
-
-    private fun maxIgnoringNaN(a: Double, b: Double) = when {
-        a.isNaN() -> b
-        b.isNaN() -> a
-        else -> max(a, b)
-    }
 }
 
 /**
@@ -198,27 +290,57 @@ object CsvPreviewReader {
     /** 一次读多少字节。 */
     private const val BLOCK_BYTES = 256 * 1024
 
+    // 同一时刻可能有多份分桶表和输入块，给 GC、录制和页面留出余量。
+    internal fun maxParts(columns: Int, buckets: Int, blockBytes: Int, heapBytes: Long): Int {
+        val tableBytes = buckets.toLong() * (columns * 20L + 1L)
+        val bytes = tableBytes + blockBytes + columns * 128L
+        return (heapBytes / 4 / bytes).coerceIn(1L, MAX_PARTS.toLong()).toInt()
+    }
+
+    // 用末尾的一条完整记录预估所有分片都要达到的段宽，避免从 10 ms 开始反复合并。
+    // 不依赖按时间排序；更早的行时间更大时，仍由 add() 按相同规则扩大段宽。
+    private fun initialWidth(file: File, header: Long, length: Long, buckets: Int): Double {
+        var width = 0.01
+        if (length < BLOCK_BYTES || buckets < 2) return width
+        val tail = ByteArray(4096)
+        RandomAccessFile(file, "r").use { input ->
+            input.seek(header + length - tail.size)
+            if (input.read(tail) != tail.size) return width
+        }
+        // 若有半行，跳过它和空行，从最后一条有两端分隔符的记录取时间。
+        var end = tail.lastIndex
+        while (end >= 0 && !lineBreak(tail[end])) end--
+        while (end > 0 && lineBreak(tail[end - 1])) end--
+        var start = end
+        while (start > 0 && !lineBreak(tail[start - 1])) start--
+        if (start <= 0) return width
+        val seconds = parseRow(tail, start, end, DoubleArray(0))
+        if (seconds.isFinite()) while (floor(seconds / width) >= buckets) width *= 2
+        return width
+    }
+
     /** 取消时（页面离开）及时停下。 */
-    suspend fun read(file: File, columns: List<RecordColumn>, buckets: Int = BUCKETS): RecordPreview =
-        read(file, columns, buckets, PART_BYTES, BLOCK_BYTES)
+    suspend fun read(
+        file: File, columns: List<RecordColumn>, buckets: Int = BUCKETS, limitBytes: Long = Long.MAX_VALUE,
+    ): RecordPreview = read(file, columns, buckets, PART_BYTES, BLOCK_BYTES, limitBytes)
 
     /** @param partBytes 一份至少多大。单元测试里换成很小的。 */
-    internal suspend fun read(file: File, columns: List<RecordColumn>, buckets: Int, partBytes: Long, blockBytes: Int): RecordPreview = coroutineScope {
+    internal suspend fun read(
+        file: File, columns: List<RecordColumn>, buckets: Int, partBytes: Long, blockBytes: Int, limitBytes: Long = Long.MAX_VALUE,
+    ): RecordPreview = coroutineScope {
         val header = csvHeader(columns).size.toLong()
-        val length = (file.length() - header).coerceAtLeast(0)
-        val parts = (length / partBytes).coerceIn(1, MAX_PARTS.toLong())
+        val length = (minOf(file.length(), limitBytes) - header).coerceAtLeast(0)
+        val width = initialWidth(file, header, length, buckets)
+        val bound = maxParts(columns.size, buckets, blockBytes, Runtime.getRuntime().maxMemory())
+        val parts = (length / partBytes).coerceIn(1, bound.toLong())
         fun edge(part: Int) = header + length * part / parts
         List(parts.toInt()) { i ->
             async {
-                PreviewDownsampler(buckets, columns.size).also { sampler ->
-                    val values = DoubleArray(columns.size)
-                    lines(file, edge(i), edge(i + 1), midway = i > 0, blockBytes) { text, start, end ->
-                        val time = parseRow(text, start, end, values)
-                        if (!time.isNaN()) sampler.add(time, values)
-                    }
+                PreviewDownsampler(buckets, columns.size, width).also { sampler ->
+                    lines(file, edge(i), edge(i + 1), midway = i > 0, blockBytes, limitBytes, sampler, DoubleArray(columns.size))
                 }
             }
-        }.awaitAll().reduce { all, part -> all.also { it.absorb(part) } }.result()
+        }.awaitAll().reduce { all, part -> all.also { it.absorb(part) } }.takeResult()
     }
 
     /**
@@ -226,11 +348,16 @@ object CsvPreviewReader {
      *
      * @param midway [from] 可能在一行中间：那半行归前一份。
      */
-    private inline fun CoroutineScope.lines(
-        file: File, from: Long, until: Long, midway: Boolean, blockBytes: Int, row: (text: ByteArray, start: Int, end: Int) -> Unit,
+    private fun CoroutineScope.lines(
+        file: File, from: Long, until: Long, midway: Boolean, blockBytes: Int, limitBytes: Long,
+        sampler: PreviewDownsampler, values: DoubleArray,
     ) {
+        if (from >= until) return
         RandomAccessFile(file, "r").use { input ->
             var block = ByteArray(blockBytes)
+            // 本应用的 CSV 每格即使写成最小非零 double 的普通小数也不到 340 字节。
+            // 保留充足余量，避免损坏的长段（例如整段读成零）让缓冲区无限倍增。
+            val maxRow = maxOf(BLOCK_BYTES.toLong(), 512L * (values.size + 1L))
             // 往回多读一个字节：它是换行的话，[from] 正好是一行的开头
             var skipping = midway
             // block 开头在文件里的位置
@@ -240,23 +367,37 @@ object CsvPreviewReader {
             var kept = 0
             while (true) {
                 ensureActive()
-                val read = input.read(block, kept, block.size - kept)
+                // 文件长度异常时，最后一条半行即使碰巧能解析成数字也不能进曲线。
+                val remaining = limitBytes - position - kept
+                if (remaining <= 0) return
+                val read = input.read(block, kept, minOf((block.size - kept).toLong(), remaining).toInt())
                 val size = kept + max(read, 0)
+                // 从块尾回退到最后一个完整行，只把一条跨块的尾巴留到下一次。
+                // 文件正常结束时容许最后一行没有换行；limitBytes 截断时沿用只读完整行的规则。
+                var limit = size
+                if (read >= 0) while (limit > 0 && !lineBreak(block[limit - 1])) limit--
                 var start = 0
-                // 读到头了：最后一行后面可能没有换行，当作有
-                for (i in kept until if (read < 0) size + 1 else size) {
-                    if (i < size && block[i] != LINE_FEED && block[i] != CARRIAGE_RETURN) continue
-                    if (!skipping && i > start) row(block, start, i)
-                    skipping = false
-                    start = i + 1
+                while (start < limit) {
+                    if (skipping) {
+                        while (start < limit && !lineBreak(block[start])) start++
+                        skipping = false
+                    } else if (!lineBreak(block[start])) {
+                        start = fields(block, start, limit, values) { time ->
+                            if (!time.isNaN()) sampler.add(time, values)
+                        }
+                    }
+                    start++
+                    if (start < limit && block[start] == LINE_FEED) start++
                     if (position + start >= until) return
                 }
                 if (read < 0) return
                 block.copyInto(block, 0, start, size)
                 position += start
                 kept = size - start
-                // 一行比一块还长
-                if (kept == block.size) block = block.copyOf(block.size * 2)
+                if (kept == block.size) {
+                    if (kept >= maxRow) throw IOException("录制数据行过长")
+                    block = block.copyOf(minOf(kept * 2L, maxRow).toInt())
+                }
             }
         }
     }
@@ -266,23 +407,72 @@ object CsvPreviewReader {
      * 返回第一列的秒数；空行或第一列不是数时返回 NaN。
      */
     internal fun parseRow(text: ByteArray, start: Int, end: Int, out: DoubleArray): Double {
-        out.fill(Double.NaN)
+        var seconds = Double.NaN
+        fields(text, start, end, out) { seconds = it }
+        return seconds
+    }
+
+    private fun lineBreak(byte: Byte): Boolean = byte == LINE_FEED || byte == CARRIAGE_RETURN
+    private fun delimiter(byte: Byte): Boolean = byte == COMMA || lineBreak(byte)
+
+    /** 一趟同时找分隔符、解析普通小数，返回行末位置。调用方只传入完整行。 */
+    private inline fun fields(text: ByteArray, start: Int, end: Int, out: DoubleArray, accept: (Double) -> Unit): Int {
         var time = Double.NaN
         var from = start
         var index = -1
+        var to = start
         while (from <= end && index < out.size) {
-            var to = from
-            while (to < end && text[to] != COMMA) to++
+            if (index >= 0 && from < end && text[from] == COMMA) {
+                out[index++] = Double.NaN
+                to = from++
+                continue
+            }
+            val negative = from < end && text[from] == MINUS
+            val first = if (negative) from + 1 else from
+            to = first
+            var digits = 0L
+            while (to < end) {
+                val digit = text[to] - ZERO
+                if (digit !in 0..9) break
+                digits = digits * 10 + digit
+                to++
+            }
+            var decimals = 0
+            val point = to < end && text[to] == POINT
+            if (point) {
+                val fraction = ++to
+                while (to < end) {
+                    val digit = text[to] - ZERO
+                    if (digit !in 0..9) break
+                    digits = digits * 10 + digit
+                    to++
+                }
+                decimals = to - fraction
+            }
+            val count = to - first - if (point) 1 else 0
+            val value = when {
+                count in 1..MAX_EXACT_DIGITS && (to == end || delimiter(text[to])) ->
+                    (if (negative) -digits.toDouble() else digits.toDouble()) / POWERS_OF_TEN[decimals]
+                else -> {
+                    // 非普通小数、位数过多（包括整数累加可能溢出的情况），重新按完整字段判断。
+                    while (to < end && !delimiter(text[to])) to++
+                    decimal(text, from, to)
+                }
+            }
             if (index < 0) {
-                time = decimal(text, from, to)
-                if (time.isNaN()) return time
+                time = value
+                if (time.isNaN()) break
             } else {
-                out[index] = decimal(text, from, to)
+                out[index] = value
             }
             index++
+            if (to == end || text[to] != COMMA) break
             from = to + 1
         }
-        return time
+        if (index < out.size) out.fill(Double.NaN, maxOf(0, index))
+        accept(time)
+        while (to < end && !lineBreak(text[to])) to++
+        return to
     }
 
     private fun decimal(text: ByteArray, start: Int, end: Int): Double {

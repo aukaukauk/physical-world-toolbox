@@ -1,6 +1,6 @@
 package dev.toolbox.feature.steps
 
-import java.util.Locale
+import dev.toolbox.core.record.RecordFormat
 import kotlin.math.roundToLong
 
 /** 页面在数哪一段。 */
@@ -59,7 +59,11 @@ class StepTracker {
     /** (时刻, 这一刻的 [total])，步频用。 */
     private val history = ArrayDeque<Pair<Long, Int>>()
     private val detectorTimes = ArrayDeque<Long>()
-    private val minutes = HashMap<Long, Int>()
+    // 只会展示最近 24 分钟。每格带分钟号，跨很久回来时不会显示上一轮的步数。
+    private val minuteIds = LongArray(MINUTE_BARS) { -1L }
+    private val counts = IntArray(MINUTE_BARS)
+    private var cachedMinute = -1L
+    private var cachedBars: List<Int?> = emptyList()
 
     private var mode = StepMode.FREE
     private var walkStart = 0L
@@ -99,7 +103,10 @@ class StepTracker {
         if (delta > 0) {
             total += delta
             val m = minuteOf(nanos)
-            minutes[m] = (minutes[m] ?: 0) + delta
+            val index = (m % MINUTE_BARS).toInt()
+            counts[index] = if (minuteIds[index] == m) counts[index] + delta else delta
+            minuteIds[index] = m
+            cachedMinute = -1L
         }
         if (catchUp) {
             // 补上的是不在前台期间的步数：不进步频的窗口
@@ -110,11 +117,29 @@ class StepTracker {
         while (history.size > 2 && history[1].first < nanos - HISTORY_NANOS) history.removeFirst()
     }
 
-    /** 步伐检测报了一步。 */
+    /** 按步伐发生的时刻入窗。重新订阅时的旧值和只变精度的重发，不是新的一步。 */
     fun onDetector(nanos: Long) {
-        if (start == null) return
-        detectorTimes.addLast(nanos)
-        while (detectorTimes.isNotEmpty() && detectorTimes.first() < nanos - HISTORY_NANOS) detectorTimes.removeFirst()
+        if (start == null || nanos < observedSince) return
+        if (detectorTimes.isEmpty() || detectorTimes.last() < nanos) {
+            detectorTimes.addLast(nanos)
+        } else {
+            val after = after(nanos)
+            if (after > 0 && detectorTimes[after - 1] == nanos) return
+            detectorTimes.add(after, nanos)
+        }
+        val keepSince = detectorTimes.last() - HISTORY_NANOS
+        while (detectorTimes.first() < keepSince) detectorTimes.removeFirst()
+    }
+
+    /** 第一个严格晚于 [nanos] 的检测事件。 */
+    private fun after(nanos: Long): Int {
+        var low = 0
+        var high = detectorTimes.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (detectorTimes[mid] <= nanos) low = mid + 1 else high = mid
+        }
+        return low
     }
 
     /** 清零：从现在重新算，柱状图也清空；进行中或停住的步行记录作废。 */
@@ -122,7 +147,8 @@ class StepTracker {
         start = nanos
         observedSince = nanos
         total = 0
-        minutes.clear()
+        minuteIds.fill(-1L)
+        cachedMinute = -1L
         detectorTimes.clear()
         history.clear()
         if (lastCounter != null) history.addLast(nanos to 0)
@@ -165,7 +191,8 @@ class StepTracker {
         if (window < MIN_CADENCE_WINDOW_NANOS) return null
         val from = nanos - window
         val steps = if (detectorTimes.isNotEmpty()) {
-            detectorTimes.count { it > from && it <= nanos }
+            val end = if (detectorTimes.last() <= nanos) detectorTimes.size else after(nanos)
+            end - after(from)
         } else {
             total - totalAt(from)
         }
@@ -188,10 +215,16 @@ class StepTracker {
 
     private fun minuteBars(start: Long, nanos: Long): List<Int?> {
         val current = ((nanos - start) / MINUTE_NANOS).coerceAtLeast(0L)
-        return List(MINUTE_BARS) { i ->
-            val m = current - (MINUTE_BARS - 1) + i
-            if (m < 0) null else minutes[m] ?: 0
+        if (current != cachedMinute) {
+            cachedBars = List(MINUTE_BARS) { i ->
+                val m = current - (MINUTE_BARS - 1) + i
+                if (m < 0) return@List null
+                val index = (m % MINUTE_BARS).toInt()
+                if (minuteIds[index] == m) counts[index] else 0
+            }
+            cachedMinute = current
         }
+        return cachedBars
     }
 
     companion object {
@@ -212,19 +245,16 @@ class StepTracker {
         const val DEFAULT_STRIDE_CM = 70
 
         /** 步数，千位分隔。 */
-        fun formatSteps(steps: Int): String = String.format(Locale.ROOT, "%,d", steps)
+        fun formatSteps(steps: Int): String = RecordFormat.rows(steps.toLong())
 
         /** 步长（米），两位小数。 */
-        fun formatStride(cm: Int): String = String.format(Locale.ROOT, "%d.%02d", cm / 100, cm % 100)
+        fun formatStride(cm: Int): String {
+            val fraction = cm % 100
+            return if (fraction in 0..9) "${cm / 100}.0$fraction" else "${cm / 100}.$fraction"
+        }
 
         /** 用时：不到一小时 m:ss，否则 h:mm:ss。 */
-        fun formatDuration(nanos: Long): String {
-            val total = nanos / 1_000_000_000L
-            val h = total / 3600
-            val m = (total % 3600) / 60
-            val s = total % 60
-            return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
-        }
+        fun formatDuration(nanos: Long): String = RecordFormat.duration(nanos / 1_000_000L)
 
         /** 估算距离（米）。 */
         fun distanceMeters(steps: Int, strideCm: Int): Double = steps * strideCm / 100.0

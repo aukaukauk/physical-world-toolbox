@@ -69,7 +69,16 @@ class BackgroundRecorderTest {
         steady: Boolean = false,
         lost: Flow<Boolean> = emptyFlow(),
         reopen: () -> Unit = {},
-    ) = RecordedSource(id.key, listOf(RecordColumn("v", id.name, "u")), rows, onChange, steady, lost = lost, reopen = reopen)
+    ) = RecordedSource(id.key, listOf(RecordColumn("v", id.name, "u")), { rows }, onChange, steady, lost = lost, reopen = reopen)
+
+    @Test fun transformsReceiveTheSameStartUsedForCsvElapsedTime() = runBlocking {
+        val current = RecordedSource(
+            DataSourceId.PRESSURE.key, listOf(RecordColumn("v", "气压", "hPa")),
+            { began -> flowOf(SourceRow(began, doubleArrayOf(999.0))) },
+        )
+        start(plan(current, duration = 250))
+        assertEquals(listOf("0.000000,999"), lines(finished()))
+    }
 
     /** 一直在报的数据源：每 [everyMillis] 一条。 */
     private fun steady(value: Double, everyMillis: Long = 5): Flow<SourceRow> = flow {
@@ -113,7 +122,7 @@ class BackgroundRecorderTest {
 
     @Test fun toolsAreNamedAndEverythingTheyReadStaysOpen() = runBlocking {
         val columns = listOf(RecordColumn("v", "速度", "m/s"))
-        val speed = RecordedSource(DataSourceId.GNSS.key, columns, steady(1.0), tool = ToolId.SPEEDOMETER, others = setOf(DataSourceId.PRESSURE.key))
+        val speed = RecordedSource(DataSourceId.GNSS.key, columns, { steady(1.0) }, tool = ToolId.SPEEDOMETER, others = setOf(DataSourceId.PRESSURE.key))
         val both = plan(speed, source(DataSourceId.LIGHT, steady(5.0)), duration = 100)
         assertEquals(setOf(DataSourceId.GNSS.key, DataSourceId.PRESSURE.key, DataSourceId.LIGHT.key), both.keys)
         start(both)
@@ -128,7 +137,7 @@ class BackgroundRecorderTest {
     }
 
     @Test fun oneToolAloneCountsAsRecordedByThatTool() = runBlocking {
-        start(plan(RecordedSource(DataSourceId.LIGHT.key, listOf(RecordColumn("v", "照度", "lx")), steady(5.0), tool = ToolId.LIGHT_METER), duration = 100))
+        start(plan(RecordedSource(DataSourceId.LIGHT.key, listOf(RecordColumn("v", "照度", "lx")), { steady(5.0) }, tool = ToolId.LIGHT_METER), duration = 100))
         assertEquals(ToolId.LIGHT_METER, finished().tool)
     }
 
@@ -538,6 +547,43 @@ class BackgroundRecorderTest {
         assertEquals(listOf(7.0, 7.0), listOf(next(), next()))
         window.lost()
         assertTrue(next().isNaN())
+    }
+
+    @Test fun explicitMissingSamplesSurviveTicksAndPartialWindows() {
+        for (interval in listOf(500L, 1000L, 5000L)) {
+            val step = interval * 1_000_000
+            val rows = mutableListOf<Pair<Long, Double?>>()
+            val m = RowMixer(listOf(1), listOf(LatestWindow())) { t, v -> rows += t to v[0].takeIf { it.isFinite() } }
+            m.tick(0) // 真的没收到过事件
+            m.collect(0, doubleArrayOf(3.0))
+            m.tick(step)
+            m.collect(0, doubleArrayOf(Double.NaN))
+            m.tick(step * 2)
+            m.tick(step * 3)
+            m.collect(0, doubleArrayOf(9.0))
+            m.tick(step * 4)
+            m.collect(0, doubleArrayOf(Double.NaN))
+            m.finish(step * 5)
+            assertEquals(listOf(step to 3.0, step * 2 to null, step * 4 to 9.0, step * 5 to null), rows)
+        }
+    }
+
+    @Test fun mergeKeepsTheFirstArrivalOrderWhenTheRingsWrap() {
+        val saved = mutableListOf<DoubleArray>()
+        val m = RowMixer(listOf(1, 1, 1), List(3) { LatestWindow() }) { _, v -> saved += v.copyOf() }
+        repeat(2_300) { i ->
+            val t = i * RowMixer.MIN_GAP_NANOS
+            // 同时到达和晚 400 毫秒的放在一起。三个环各自绕过多次。
+            m.add(2, t, doubleArrayOf(-i.toDouble()))
+            if (i >= 40) m.add(1, t - 400_000_000L, doubleArrayOf((i - 40).toDouble()))
+            m.add(0, t, doubleArrayOf(i.toDouble()))
+        }
+        m.finish(24_000_000_000L)
+        assertEquals(2300, saved.size)
+        saved.forEachIndexed { i, v ->
+            val middle = if (i >= 2260) Double.NaN else i.toDouble()
+            assertTrue(v.contentEquals(doubleArrayOf(i.toDouble(), middle, -i.toDouble())))
+        }
     }
 
     @Test fun mixerPutsLateReadingsBackInTheirRowAndNeverGoesBack() {

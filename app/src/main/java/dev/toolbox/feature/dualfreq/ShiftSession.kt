@@ -18,9 +18,11 @@ class PhasePicker {
      * 这一历元每颗星选定那一路的载波相位。这一历元没有那一路的星不出现在结果里：
      * 同频段另一种码的那一路也不拿来顶替（ADR 差一个常数，顶上就是一个假台阶）。
      */
-    fun pick(observations: List<GnssObservation>): Map<Int, PhaseObs> {
+    fun pick(observations: List<GnssObservation>): Map<Int, PhaseObs> = pick(groupSignals(observations))
+
+    internal fun pick(groups: Map<Int, List<GnssObservation>>): Map<Int, PhaseObs> {
         val result = HashMap<Int, PhaseObs>()
-        observations.groupBy { satelliteKey(it.constellationType, it.svid) }.forEach { (key, list) ->
+        groups.forEach { (key, list) ->
             val signal = chosen.getOrPut(key) {
                 val best = list.maxWith(
                     compareBy<GnssObservation> { isLowBand(bandOf(it.constellationType, it.carrierFrequencyHz)) }
@@ -28,10 +30,9 @@ class PhasePicker {
                 )
                 Signal(bandOf(best.constellationType, best.carrierFrequencyHz), best.codeType)
             }
-            val o = list
-                .filter { bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band && it.codeType == signal.codeType }
-                .maxByOrNull { it.cn0DbHz }
-                ?: return@forEach
+            val o = list.strongestSignal {
+                it.codeType == signal.codeType && bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band
+            } ?: return@forEach
             result[key] = PhaseObs(o.adrMeters, hasUsablePhase(o))
         }
         return result
@@ -70,7 +71,12 @@ class PhaseContinuity {
     }
 
     /** 连续的、而且知道方向的星有几颗。 */
-    fun count(directions: Map<Int, SatDirection>): Int = runs.count { (key, run) -> run >= MIN_RUN && key in directions }
+    fun count(directions: Map<Int, SatDirection>, nowNanos: Long = lastNanos ?: 0L): Int {
+        val previous = lastNanos ?: return 0
+        // 也可能一直收不到下一次 update。刷新提示和按下开始，都按同一段允许的间隔判断。
+        if (nowNanos - previous > MAX_GAP_NANOS) return 0
+        return runs.count { (key, run) -> run >= MIN_RUN && key in directions }
+    }
 
     companion object {
         const val MIN_RUN: Int = 3

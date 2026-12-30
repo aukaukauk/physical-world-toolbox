@@ -6,6 +6,38 @@ import org.junit.Test
 
 class ChartAxisTest {
 
+    @Test
+    fun `irregular gaps use elapsed time and ties favor the earlier sample`() {
+        val data = TimeSeriesBuffer(capacity = 6, lineCount = 2)
+        data.add(0L, 2f)
+        data.add(999L, Float.NaN)
+        data.add(1000L, floatArrayOf(Float.NaN, 12f))
+        assertEquals(2, nearestIndex(data, 999L))
+        assertEquals(0, nearestIndex(data, 500L))
+        data.add(1001L, Float.NaN)
+        data.add(1002L, Float.NaN)
+        data.add(4000L, 4f)
+        assertEquals(2, nearestIndex(data, 1002L))
+        assertEquals(5, nearestIndex(data, 3999L))
+        data.add(4100L, Float.NaN)
+        assertEquals(1, nearestIndex(data, 0L))
+        assertEquals(4, nearestIndex(data, Long.MAX_VALUE))
+    }
+
+    @Test
+    fun `shared label buffers keep stable order across frames`() {
+        val order = IntArray(4)
+        val out = FloatArray(4)
+        val values = floatArrayOf(19f, 18f, 20f, 18f)
+        repeat(50) { frame ->
+            values[2] = (frame % 21).toFloat()
+            val expected = spreadLabels(values, 12f, 0f, 100f)
+            val actual = spreadLabels(values, 12f, 0f, 100f, order, out)
+            assertArrayEquals(expected, actual, 0f)
+            assertEquals(values.indices.sortedBy { values[it] }, order.toList())
+        }
+    }
+
     private fun ticks(lo: Float, hi: Float) = AxisTicks.of(lo, hi).let { t -> t.values.map { tickText(it, t.step) } }
 
     @Test

@@ -13,7 +13,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -26,7 +28,8 @@ import kotlin.math.hypot
 internal data class BubblePose(val x: Float, val y: Float, val vx: Float, val vy: Float, val visible: Boolean) {
 
     /** 顺着运动方向拉长多少（0 = 正圆），越快越长，最多 [MAX_STRETCH]。 */
-    val stretch: Float get() = MAX_STRETCH * (1f - exp(-hypot(vx, vy) / STRETCH_SPEED))
+    val stretch: Float
+        get() = if (vx == 0f && vy == 0f) 0f else MAX_STRETCH * (1f - exp(-hypot(vx, vy) / STRETCH_SPEED))
 
     /** 和 [other] 画出来看不出差别：位置差不到半个像素，拉长的程度也几乎一样。 */
     fun looksLike(other: BubblePose): Boolean =
@@ -212,24 +215,37 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
     val reduced = ToolboxTheme.motion.reduced
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { motion.forget() }
     LaunchedEffect(reduced) {
-        snapshotFlow { latest() }.collectLatest { current ->
+        var active: Trajectory<LevelBubble>? = null
+        var frames: Job? = null
+        snapshotFlow { latest() }.collect { current ->
+            active = current
             if (current == null) {
+                frames?.cancel()
+                frames = null
                 pose.value = BubblePose.Hidden
-                return@collectLatest
+                return@collect
             }
             if (reduced) {
                 pose.value = BubblePose.at(current.at(System.nanoTime()))
-                return@collectLatest
+                return@collect
             }
             val now = System.nanoTime()
             motion.arrive(now)
-            // 都和上次画出来的比，慢慢挪也不会漏掉
-            if (motion.atRest && current.isSettled(now) && BubblePose.at(current.at(now)).looksLike(pose.value)) return@collectLatest
-            while (true) {
-                val t = withFrameNanos { it }
-                val next = motion.step(t, current.at(t))
-                if (!next.looksLike(pose.value)) pose.value = next
-                if (current.isSettled(t) && motion.atRest) break
+            // 都和上次画出来的比，慢慢挪也不会漏掉。
+            if (motion.atRest && current.isSettled(now) && BubblePose.at(current.at(now)).looksLike(pose.value)) {
+                frames?.cancel()
+                frames = null
+                return@collect
+            }
+            // 连续输入只更换下一帧要用的轨迹。等帧中的任务不用随着每份读数取消、再启动。
+            if (frames?.isActive != true) frames = launch(start = CoroutineStart.UNDISPATCHED) {
+                while (true) {
+                    val t = withFrameNanos { it }
+                    val track = active ?: break
+                    val next = motion.step(t, track.at(t))
+                    if (!next.looksLike(pose.value)) pose.value = next
+                    if (track.isSettled(t) && motion.atRest) break
+                }
             }
         }
     }

@@ -273,13 +273,16 @@ fun SearchScreen(
                                     .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
-                        items(shown.results, key = { it.id }) { result ->
+                        items(shown.results, key = { it.id }) { row ->
+                            // 查询变化时让标题、高亮和状态都相同的行沿用旧参数。
+                            val result = remember(row) { row }
+                            val target = result.target
                             SearchResultRow(
                                 result = result,
                                 onClick = {
                                     keyboard?.hide()
                                     focusManager.clearFocus()
-                                    onResult(result.target)
+                                    onResult(target)
                                 },
                                 modifier = Modifier.motionSwapItem(this, ToolboxTheme.motion),
                             )
@@ -371,12 +374,17 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
     ) {
         IconDot(result.target.icon, categoryColor)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
+            val heading = typography.segment.headingLineBreak()
+            if (result.highlights.isEmpty()) {
+                Text(result.title, style = heading, color = colors.ink)
+            } else {
                 // 浅灰行上分类色（设备本体的灰蓝）可能看不出来，用白底高亮
-                text = highlightedTitle(result.title, result.highlights, if (ready) categoryColor else colors.card),
-                style = typography.segment.headingLineBreak(),
-                color = colors.ink,
-            )
+                val accent = if (ready) categoryColor else colors.card
+                val title = remember(result.title, result.highlights, accent) {
+                    highlightedTitle(result.title, result.highlights, accent)
+                }
+                Text(title, style = heading, color = colors.ink)
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),

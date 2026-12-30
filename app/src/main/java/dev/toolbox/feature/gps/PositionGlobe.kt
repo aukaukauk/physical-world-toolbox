@@ -313,7 +313,7 @@ private class TurningGlobe(mesh: LandMesh, graticule: List<GlobeLine>) {
                 for (i in colors.indices) colors[i] = if (triangles.isSolid(i)) color else color and 0xFFFFFF
             }
             canvas.drawVertices(
-                Canvas.VertexMode.TRIANGLES, triangles.positions.size, triangles.positions, 0, null, 0, colors, 0,
+                Canvas.VertexMode.TRIANGLES, triangles.used * 2, triangles.positions, 0, null, 0, colors, 0,
                 triangles.indices, 0, triangles.count, paint,
             )
         }

@@ -80,17 +80,36 @@ data class TempoSegment(
  * 改拍号时小节从那一拍重新数。保留最近几段，生成器在缓冲里补画上一拍的尾巴、页面查「此刻是第几拍」时都查得到。
  * 不可变，跨线程交出去是安全的。纯计算，单元测试覆盖。
  */
-class BeatSchedule private constructor(val segments: List<TempoSegment>) {
+class BeatSchedule private constructor() {
+    // 只在发布前填最后一段，旧段此后只读。最多留四个独立的段，不反向引用旧节拍表。
+    private class Part {
+        var beat = 0L
+        var frame = 0L
+        var framesPerBeat = 0.0
+        var barStartBeat = 0L
+        var meter = Meter.FOUR_FOUR
+        var accents = meter.accents
+        var ticks = 1
 
-    // 音频线程上每个缓冲都要查好几次：按下标从后往前找，不建迭代器
-    private fun segmentForBeat(k: Long): TempoSegment {
-        for (i in segments.lastIndex downTo 1) if (segments[i].beat <= k) return segments[i]
-        return segments[0]
+        fun frameOf(k: Long): Long = frame + ((k - beat) * framesPerBeat).roundToLong()
+        fun frameOf(k: Long, tick: Int): Long = frame + ((k - beat + tick.toDouble() / ticks) * framesPerBeat).roundToLong()
     }
 
-    private fun segmentForFrame(f: Long): TempoSegment {
-        for (i in segments.lastIndex downTo 1) if (segments[i].frame <= f) return segments[i]
-        return segments[0]
+    private val parts = ArrayList<Part>(KEEP)
+
+    /** 显式导出时才展开，音频和振动线程只查下面的时间换算。 */
+    val segments: List<TempoSegment>
+        get() = parts.map { TempoSegment(it.beat, it.frame, it.framesPerBeat, it.barStartBeat, it.meter, it.accents, it.ticks) }
+
+    // 音频线程上每个缓冲都要查好几次：按下标从后往前找，不建迭代器
+    private fun segmentForBeat(k: Long): Part {
+        for (i in parts.lastIndex downTo 1) if (parts[i].beat <= k) return parts[i]
+        return parts[0]
+    }
+
+    private fun segmentForFrame(f: Long): Part {
+        for (i in parts.lastIndex downTo 1) if (parts[i].frame <= f) return parts[i]
+        return parts[0]
     }
 
     /** 第 [k] 拍开始的帧号。 */
@@ -139,19 +158,31 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
         meter: Meter? = null,
         accents: List<Accent>? = null,
         ticks: Int? = null,
-    ): BeatSchedule {
-        val base = segmentForBeat(atBeat)
-        val next = TempoSegment(
-            beat = atBeat,
-            frame = base.frameOf(atBeat),
-            framesPerBeat = bpm?.let { MetronomeMath.framesPerBeat(it, sampleRate) } ?: base.framesPerBeat,
-            barStartBeat = if (meter != null && meter != base.meter) atBeat else base.barStartBeat,
-            meter = meter ?: base.meter,
-            accents = accents ?: if (meter != null && meter != base.meter) meter.accents else base.accents,
-            ticks = ticks ?: base.ticks,
-        )
-        val kept = segments.filter { it.beat < atBeat }.takeLast(KEEP - 1)
-        return BeatSchedule(kept + next)
+    ): BeatSchedule = Change(bpm, meter, accents?.toList(), ticks).finish(this, atBeat, sampleRate)
+
+    /** 请求线程分配下一张表。排拍的线程只计算生效帧和小节起点，不分配、也不修改已经发布的表。 */
+    internal class Change(val bpm: Double?, val meter: Meter?, val accents: List<Accent>?, val ticks: Int?) {
+        private val result = BeatSchedule()
+        private val next = Part()
+
+        fun finish(before: BeatSchedule, atBeat: Long, sampleRate: Int): BeatSchedule {
+            val parts = result.parts
+            check(parts.isEmpty())
+            val base = before.segmentForBeat(atBeat)
+            next.beat = atBeat
+            next.frame = base.frameOf(atBeat)
+            next.framesPerBeat = if (bpm == null) base.framesPerBeat else MetronomeMath.framesPerBeat(bpm, sampleRate)
+            next.barStartBeat = if (meter != null && meter != base.meter) atBeat else base.barStartBeat
+            next.meter = meter ?: base.meter
+            next.accents = accents ?: if (meter != null && meter != base.meter) meter.accents else base.accents
+            next.ticks = ticks ?: base.ticks
+            // 同一拍被改多次，只保留最后一次。
+            var count = before.parts.size
+            while (count > 0 && before.parts[count - 1].beat >= atBeat) count--
+            for (i in maxOf(0, count - KEEP + 1) until count) parts.add(before.parts[i])
+            parts.add(next)
+            return result
+        }
     }
 
     companion object {
@@ -166,7 +197,15 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
             accents: List<Accent> = meter.accents,
             ticks: Int = 1,
         ): BeatSchedule =
-            BeatSchedule(listOf(TempoSegment(0, firstFrame, MetronomeMath.framesPerBeat(bpm, sampleRate), 0, meter, accents, ticks)))
+            BeatSchedule().apply {
+                val first = Part()
+                first.frame = firstFrame
+                first.framesPerBeat = MetronomeMath.framesPerBeat(bpm, sampleRate)
+                first.meter = meter
+                first.accents = accents.toList()
+                first.ticks = ticks
+                parts.add(first)
+            }
     }
 }
 

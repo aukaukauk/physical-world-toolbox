@@ -10,6 +10,13 @@ class CoordinateMathTest {
     // ── 十进制度、度分秒 ──
 
     @Test
+    fun smallSignedCoordinatesAndDecimalTiesKeepAllDigits() {
+        assertEquals("-0.000000, 0.000001", CoordinateMath.clipboardText(-0.0, 0.0000005, CoordinateFormat.DECIMAL))
+        assertEquals("0°00′00.01″ S", CoordinateMath.dms(-0.000003, 'N', 'S'))
+        assertEquals("180°00′00.00″ W", CoordinateMath.dms(-179.999999999, 'E', 'W'))
+    }
+
+    @Test
     fun `decimal degrees use six decimals and hemisphere letters`() {
         assertEquals("40.748441° N", CoordinateMath.decimal(40.748441, 'N', 'S'))
         assertEquals("73.985664° W", CoordinateMath.decimal(-73.985664, 'E', 'W'))

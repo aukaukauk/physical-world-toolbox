@@ -12,6 +12,31 @@ import org.junit.Test
 
 class BarcodeEncoderTest {
 
+    @Test
+    fun builtInQrExamplesKeepAllOptionsAndIgnoreInactiveSecrets() {
+        for (level in QrLevel.entries) {
+            val text = BarcodeInputs(text = BarcodeMath.SAMPLE_TEXT, level = level)
+            val expected = BarcodeEncoder.qr(text.text, level).grid!!
+            assertTrue(expected.cells.contentEquals(BarcodeEncoder.build(text.copy(password = "另一个标签")).grid!!.cells))
+            for (security in WifiSecurity.entries) for (hidden in listOf(true, false)) {
+                val wifi = BarcodeInputs(
+                    kind = CodeKind.WIFI,
+                    ssid = BarcodeMath.SAMPLE_SSID,
+                    password = BarcodeMath.SAMPLE_PASSWORD,
+                    level = level,
+                    security = security,
+                    hidden = hidden,
+                )
+                val raw = BarcodeEncoder.qr(BarcodeEncoder.wifiContent(wifi), level).grid!!
+                assertTrue(raw.cells.contentEquals(BarcodeEncoder.build(wifi).grid!!.cells))
+                val other = wifi.copy(ssid = "工作室")
+                val once = BarcodeEncoder.build(other).grid!!
+                assertTrue(!raw.cells.contentEquals(once.cells))
+                assertTrue(once !== BarcodeEncoder.build(other).grid)
+            }
+        }
+    }
+
     /** 把模块阵画成灰度图（黑 0、白 255），四周留 [quiet] 个模块的静区；一维码画 [rows] 行高。 */
     private fun render(grid: ModuleGrid, quiet: Int, scale: Int, rows: Int = 0): PlanarYUVLuminanceSource {
         val linear = grid.height == 1

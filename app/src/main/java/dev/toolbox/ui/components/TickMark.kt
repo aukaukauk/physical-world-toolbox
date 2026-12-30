@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -20,7 +19,7 @@ enum class TickState { NONE, IN_USE, SELECTED }
 @Composable
 fun TickMark(state: TickState, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val color by animateColorAsState(
+    val color by controlColorState(
         when (state) {
             TickState.NONE -> colors.inkSecondary.copy(alpha = 0f)
             TickState.IN_USE -> colors.inkSecondary.copy(alpha = 0.4f)

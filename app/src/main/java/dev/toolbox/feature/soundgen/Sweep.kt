@@ -44,13 +44,15 @@ data class SweepPlan(
 
     /** 第 [frame] 帧的瞬时频率。 */
     fun frequencyAt(frame: Long): Double {
-        val t = progressAt(frame)
-        return when (mode) {
-            SweepMode.LOG -> lowHz * ratio.pow(t)
-            SweepMode.LINEAR -> lowHz + (highHz - lowHz) * t
-        }
+        return sweepHz(mode, progressAt(frame), lowHz, highHz, ratio)
     }
 }
+
+private fun sweepHz(mode: SweepMode, t: Double, low: Double, high: Double, ratio: Double): Double =
+    when (mode) {
+        SweepMode.LOG -> low * ratio.pow(t)
+        SweepMode.LINEAR -> low + (high - low) * t
+    }
 
 /** 扫频的纯计算：范围、时长、频率的写法。单元测试覆盖。 */
 object SweepMath {
@@ -71,21 +73,37 @@ object SweepMath {
  */
 class SweepGenerator(private val sampleRate: Int) : AudioGenerator {
 
-    @Volatile
-    var sweep: SweepSettings = SweepSettings()
+    // 请求线程准备参数。音频线程只填起点并发布，供界面读取的不可变快照由读者按需构造。
+    private class Prepared(val settings: SweepSettings, rate: Int) {
+        val duration = settings.seconds.toLong() * rate
+        @Volatile var start = 0L
+        @Volatile private var cached: SweepPlan? = null
 
-    /** 当前这一轮的安排（页面用它算「现在扫到哪」）；还没开始时为 null。 */
-    @Volatile
-    var plan: SweepPlan? = null
-        private set
+        fun snapshot(): SweepPlan {
+            val from = start
+            val p = cached
+            if (p != null && p.startFrame == from) return p
+            return SweepPlan(from, duration, settings.mode).also { cached = it }
+        }
+    }
+
+    @Volatile private var requested = Prepared(SweepSettings(), sampleRate)
+    @Volatile private var playing: Prepared? = null
+
+    var sweep: SweepSettings
+        get() = requested.settings
+        set(value) {
+            if (requested.settings != value) requested = Prepared(value, sampleRate)
+        }
+
+    val plan: SweepPlan? get() = playing?.snapshot()
+    internal val active: Boolean get() = playing != null
 
     private var phase = 0.0
-    private var planned: SweepSettings? = null
 
     /** 下一次 [render] 从头扫起。只在音频线程上调用。 */
     fun restart() {
-        plan = null
-        planned = null
+        playing = null
     }
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
@@ -94,16 +112,24 @@ class SweepGenerator(private val sampleRate: Int) : AudioGenerator {
             restart()
             phase = 0.0
         }
-        val settings = sweep
-        var p = plan
-        if (p == null || settings != planned) {
-            p = SweepPlan(startFrame, settings.seconds.toLong() * sampleRate, settings.mode)
-            plan = p
-            planned = settings
+        val wanted = requested
+        var p = playing
+        if (p == null || wanted.settings != p.settings) {
+            require(wanted.duration > 0)
+            wanted.start = startFrame
+            p = wanted
+            playing = wanted
         }
+        val length = p.duration
+        val low = SweepMath.SWEEP_LOW_HZ
+        val high = SweepMath.SWEEP_HIGH_HZ
+        val mode = p.settings.mode
+        // 下一帧只需加一，跨周期再回到零。每个缓冲都按帧号重新定位，不累计时间误差。
+        var position = (startFrame - p.start).coerceAtLeast(0) % length
         for (i in 0 until frames) {
             out[i] = sin(2 * PI * phase).toFloat()
-            phase += p.frequencyAt(startFrame + i) / sampleRate
+            phase += sweepHz(mode, position.toDouble() / length, low, high, high / low) / sampleRate
+            if (++position == length) position = 0
             if (phase >= 1.0) phase -= 1.0
         }
     }

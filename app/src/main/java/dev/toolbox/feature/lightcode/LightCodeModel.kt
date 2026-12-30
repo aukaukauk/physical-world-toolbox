@@ -24,7 +24,10 @@ object TransferSpeed {
 }
 
 /** 选好的文件：名字、大小（数据本身在 ViewModel 里）。 */
-data class PickedFile(val name: String, val size: Int)
+data class PickedFile(val name: String, val size: Int) {
+    // 块数、轮长和速度提示会多次读取，文件没有变就不必反复清洗名字和编码。
+    internal val nameBytes = safeFileName(name).toByteArray(Charsets.UTF_8).size
+}
 
 /** 读文件出的问题。 */
 enum class FileIssue { TOO_LARGE, UNREADABLE }
@@ -51,19 +54,21 @@ data class SendUiState(
     val fps: Int = TransferSpeed.DEFAULT,
     val playing: Boolean = false,
 ) {
+    private val useSample = text.isBlank()
+
     /** 实际要发的文字：没写（只有空格、换行也算）时发 [SAMPLE_TEXT]。 */
-    val sendText: String get() = if (text.isBlank()) SAMPLE_TEXT else text
+    val sendText: String get() = if (useSample) SAMPLE_TEXT else text
 
     /** 要传的数据字节数；还没有内容时为 null。文字没写时是默认内容的字节数。 */
     val dataBytes: Int?
         get() = when (kind) {
-            PayloadKind.TEXT -> if (text.isBlank()) SAMPLE_BYTES else textBytes
+            PayloadKind.TEXT -> if (useSample) SAMPLE_BYTES else textBytes
             PayloadKind.FILE -> file?.size
         }
 
     /** 容器里文件名占的字节（文字为 0）。 */
     val nameBytes: Int
-        get() = if (kind == PayloadKind.FILE) file?.let { safeFileName(it.name).toByteArray(Charsets.UTF_8).size } ?: 0 else 0
+        get() = if (kind == PayloadKind.FILE) file?.nameBytes ?: 0 else 0
 
     private val maxBytes: Int
         get() = if (kind == PayloadKind.TEXT) TransferContainer.MAX_TEXT_BYTES else TransferContainer.MAX_DATA_BYTES

@@ -73,7 +73,11 @@ fun CategoryScreen(
             Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
                 SectionTitle(text = stringResource(section.title))
                 // 一栏是单数张时，最后一张横跨整行（横排版式），不在半行里孤零零地放一张
-                TileGrid(itemCount = section.cards.size, widenLast = true) { i ->
+                TileGrid(
+                    itemCount = section.cards.size,
+                    widenLast = true,
+                    plainTitles = section.cards.all { it.clickable },
+                ) { i ->
                     val card = section.cards[i]
                     CatalogToolTile(
                         card = card,

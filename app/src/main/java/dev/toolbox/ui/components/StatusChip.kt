@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,8 +70,8 @@ fun StatusChip(
     modifier: Modifier = Modifier,
 ) {
     val motion = ToolboxTheme.motion
-    val bg by animateColorAsState(containerColor, motion.stateChange(), label = "chip-bg")
-    val fg by animateColorAsState(contentColor, motion.stateChange(), label = "chip-fg")
+    val bg by controlColorState(containerColor, motion.stateChange(), label = "chip-bg")
+    val fg by controlColorState(contentColor, motion.stateChange(), label = "chip-fg")
     PillText(
         text = text,
         style = ToolboxTheme.typography.chip.headingLineBreak(),

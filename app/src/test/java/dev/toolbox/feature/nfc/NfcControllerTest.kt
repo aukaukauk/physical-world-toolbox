@@ -278,6 +278,88 @@ class NfcControllerTest {
         assertEquals(ReadOutcome.Bank(BankCardOutcome.NotCpuCard), tap(c, FakeTag()).read)
     }
 
+    @Test fun `a confirmation opened for a previous read never arms an action on the replacement`() = runTest {
+        val c = controller()
+        val previous = tap(c, FakeTag()).finished
+        val next = FakeTag(uidHex = "04:02", summary = { tagSummary().copy(uidHex = "04:02") })
+        tap(c, next)
+        for (operation in listOf(TagJob.ERASE, TagJob.LOCK, TagJob.COPY, TagJob.SET_PASSWORD, TagJob.CLEAR_PASSWORD)) {
+            c.armManage(operation, expectedRead = previous)
+            assertNull(c.state.value.armed)
+        }
+        tap(c, next)
+        assertTrue(next.calls.isEmpty())
+        c.armManage(TagJob.ERASE, expectedRead = c.state.value.finished)
+        tap(c, next)
+        assertEquals(listOf("erase"), next.calls)
+    }
+
+    @Test fun `writing to the source drops its obsolete content, including unverified and mismatching writes`() = runTest {
+        val after = listOf(textRecord("after"))
+        for (back in listOf(after, null, listOf(textRecord("other")))) {
+            val c = controller()
+            tap(c, FakeTag())
+            c.selectMode(NfcMode.WRITE)
+            c.armWrite(after)
+            tap(c, FakeTag(back = back))
+            c.selectMode(NfcMode.READ)
+            assertNull(c.state.value.read)
+            c.armManage(TagJob.COPY)
+            assertNull(c.state.value.armed)
+            assertTrue(c.state.value.waiting)
+        }
+    }
+
+    @Test fun `writing another tag or rejecting a write keeps the original source`() = runTest {
+        val after = listOf(textRecord("after"))
+        for (target in listOf(FakeTag(uidHex = "04:02", back = after), FakeTag(writeResult = NdefWriteResult.ReadOnly))) {
+            val c = controller()
+            val old = tap(c, FakeTag()).read
+            c.selectMode(NfcMode.WRITE)
+            c.armWrite(after)
+            tap(c, target)
+            c.selectMode(NfcMode.READ)
+            assertEquals(old, c.state.value.read)
+        }
+    }
+
+    @Test fun `a callback overlapping the end of a copy cannot claim it again`() = runTest {
+        val c = controller()
+        tap(c, FakeTag())
+        c.armManage(TagJob.COPY)
+        val next = FakeTag(uidHex = "04:02")
+        val late = FakeTag(uidHex = "04:03")
+        val between = object : NfcTagHandle by late {
+            override val uidHex: String get() {
+                testScheduler.runCurrent()
+                return late.uidHex
+            }
+        }
+        c.onTag(next)
+        c.onTag(between)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, next.written.size)
+        assertTrue(late.written.isEmpty())
+        assertNull(c.state.value.busy)
+        assertNull(c.state.value.armed)
+    }
+
+    @Test fun `a result completed after leaving the write tab stays out of a new visit`() = runTest {
+        val c = controller()
+        val after = listOf(textRecord("after"))
+        val tag = FakeTag(back = after)
+        c.selectMode(NfcMode.WRITE)
+        c.armWrite(after)
+        c.onTag(tag)
+        c.selectMode(NfcMode.READ)
+        c.selectMode(NfcMode.WRITE)
+        testScheduler.advanceUntilIdle()
+        assertEquals(listOf(after), tag.written)
+        assertEquals(1, c.state.value.finished)
+        assertNull(c.state.value.done)
+        assertNull(c.state.value.busy)
+    }
+
     // ── 写入 ──
 
     @Test fun `a tag is written only after asking and only once`() = runTest {

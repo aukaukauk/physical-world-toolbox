@@ -1,7 +1,6 @@
 package dev.toolbox.core.nfc
 
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 
@@ -88,21 +87,37 @@ fun parseNdefMessage(bytes: ByteArray): List<NdefRecordData> {
     return records
 }
 
-/** 原始字节编码与 Android 写标签使用同一套逻辑记录约束。 */
-internal fun validateNdefRecords(records: List<NdefRecordData>) {
+/** 核对写标签与原始编码共用的约束，直接给出编码后的字节数。 */
+internal fun validateNdefRecords(records: List<NdefRecordData>): Int {
+    var bytes = 0L
     checkFormat(records.isNotEmpty(), "NDEF 消息至少需要一条记录")
     for ((tnf, type, id, payload) in records) {
         checkFormat(tnf != 7, "编码不能使用保留的 TNF")
         checkFormat(type.size <= 255 && id.size <= 255, "类型或标识超过 255 字节")
         checkFields(tnf, type.size, id.size, payload.size.toLong())
+        // 标志和类型长度各一字节，载荷长度一或四字节，有标识时再加一个长度字节。
+        bytes += 2L + type.size + payload.size + (if (payload.size <= 255) 1 else 4)
+        if (id.isNotEmpty()) bytes += 1 + id.size
     }
+    checkFormat(bytes <= Int.MAX_VALUE, "消息过大")
+    return bytes.toInt()
 }
 
 /** 编码为一条完整消息，载荷在 255 字节以内时使用短记录，无标识时省略标识长度。 */
-fun encodeNdefMessage(records: List<NdefRecordData>): ByteArray {
-    validateNdefRecords(records)
-    val bytes = ByteArrayOutputStream()
-    val output = DataOutputStream(bytes)
+fun encodeNdefMessage(records: List<NdefRecordData>): ByteArray = encode(records, file = false)
+
+/** 模拟标签文件以两字节大端长度开头，直接与消息一起写入。 */
+internal fun encodeNdefFile(records: List<NdefRecordData>): ByteArray = encode(records, file = true)
+
+private fun encode(records: List<NdefRecordData>, file: Boolean): ByteArray {
+    val size = validateNdefRecords(records)
+    checkFormat(!file || size <= 65535, "消息长度超出两字节范围")
+    val output = ByteArray(if (file) size + 2 else size)
+    var at = 0
+    if (file) {
+        output[at++] = (size ushr 8).toByte()
+        output[at++] = size.toByte()
+    }
     records.forEachIndexed { index, record ->
         val (tnf, type, id, payload) = record
         var flags = tnf
@@ -110,13 +125,22 @@ fun encodeNdefMessage(records: List<NdefRecordData>): ByteArray {
         if (index == records.lastIndex) flags = flags or ME
         if (payload.size <= 255) flags = flags or SR
         if (id.isNotEmpty()) flags = flags or IL
-        output.writeByte(flags)
-        output.writeByte(type.size)
-        if (payload.size <= 255) output.writeByte(payload.size) else output.writeInt(payload.size)
-        if (id.isNotEmpty()) output.writeByte(id.size)
-        output.write(type)
-        output.write(id)
-        output.write(payload)
+        output[at++] = flags.toByte()
+        output[at++] = type.size.toByte()
+        if (payload.size > 255) {
+            output[at++] = (payload.size ushr 24).toByte()
+            output[at++] = (payload.size ushr 16).toByte()
+            output[at++] = (payload.size ushr 8).toByte()
+        }
+        output[at++] = payload.size.toByte()
+        if (id.isNotEmpty()) output[at++] = id.size.toByte()
+        type.copyInto(output, at)
+        at += type.size
+        id.copyInto(output, at)
+        at += id.size
+        payload.copyInto(output, at)
+        at += payload.size
     }
-    return bytes.toByteArray()
+    check(at == output.size)
+    return output
 }

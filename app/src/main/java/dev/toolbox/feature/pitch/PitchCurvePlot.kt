@@ -52,7 +52,7 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
     val traced by rememberStructure(state) { state.value.traced }
     // 此刻有没有声音：末端的圆点跟着它
     val sounding = rememberStructure(state, latest) {
-        !state.value.paused && state.value.reading != null && !latest.value.values.last().isNaN()
+        !state.value.paused && state.value.reading != null && !latest.value.lastHz.isNaN()
     }
 
     val low by animateFloatAsState(window.low.toFloat(), motion.layoutChange(), label = "pitch-axis-low")
@@ -64,8 +64,11 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
 
     LiveCanvas(modifier) {
         val now = latest.value
-        if (now.traced) last.curve = now
-        val end = now.values.last()
+        if (now.traced && now !== last.curve) {
+            now.copyInto(last.values)
+            last.curve = now
+        }
+        val end = now.lastHz
         if (sounding.value && !end.isNaN()) last.endHz = end
 
         // 曲线上几百个点都要换算，纵轴的上下限一帧只取一次
@@ -105,7 +108,7 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
         }
         clipRect(left = left, right = right) {
             // 末端留出圆点的半径，圆点不被裁掉；NaN 处断开，单独一个点画成小圆点
-            val values = last.curve.values
+            val values = last.values
             val dot = DotRadius.toPx()
             val step = (right - left - dot) / (values.size - 1)
             line.draw(this, colors.ink.copy(alpha = colors.ink.alpha * curvePresence.value), 3.dp.toPx(), left, right) {
@@ -130,6 +133,7 @@ internal fun PitchCurvePlot(state: State<PitchUiState>, curve: StateFlow<PitchCu
 /** 淡出时接着画的那一份：最后一条有点的曲线和最后的末端（还没有过是 NaN）。只在绘制时读写，不是状态。 */
 private class LastDrawn {
     var curve = PitchCurve.EMPTY
+    val values = FloatArray(PitchHistory.TRACE_POINTS) { Float.NaN }
     var endHz = Float.NaN
 }
 

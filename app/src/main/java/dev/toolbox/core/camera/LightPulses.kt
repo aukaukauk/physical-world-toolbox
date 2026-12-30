@@ -17,8 +17,8 @@ data class LightEdge(val atNanos: Long, val on: Boolean, val index: Int = -1)
  * 按单调时钟依次执行一串边沿，「频闪灯」的频闪和摩斯电码共用。
  *
  * **不漂移**：每个边沿的时刻都是「起点 + 偏移」，不是「上一个边沿 + 间隔」，执行耗时、调度抖动只影响单个边沿，
- * 不会一路累积；跑一小时和跑一秒的误差一样。等待用 [delay]（毫秒精度，向上取整），所以单个边沿最多晚约 1 ms
- * 再加上 [apply] 自己的耗时。
+ * 不会一路累积；跑一小时和跑一秒的误差一样。等待用 [delay]（毫秒精度，向上取整），所以取整本身多等不到 1 ms。
+ * 线程调度和 [apply] 还能带来额外延迟，因此恢复后要重读时钟。
  *
  * @param nowNanos 单调时钟（`System.nanoTime` / `SystemClock.elapsedRealtimeNanos`，测试里用虚拟时间）。
  * @param startNanos 序列起点，默认是现在。
@@ -40,9 +40,11 @@ suspend fun runLightEdges(
         val edge = edges.next()
         val due = startNanos + edge.atNanos
         val wait = due - nowNanos()
-        if (wait > 0) {
-            delay((wait + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI)
-        } else if (edge.on && -wait > lateToleranceNanos) {
+        if (wait > 0) delay((wait + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI)
+        // 等待期间也可能错过窗口。关灯和不允许丢字的序列始终执行。
+        if (edge.on && lateToleranceNanos != Long.MAX_VALUE &&
+            (if (wait > 0) nowNanos() - due else -wait) > lateToleranceNanos
+        ) {
             skipped++
             continue
         }
@@ -59,11 +61,13 @@ private const val NANOS_PER_MILLI = 1_000_000L
  */
 fun periodicEdges(periodNanos: Double, onNanos: Double): Sequence<LightEdge> {
     require(periodNanos > 0 && onNanos > 0 && onNanos < periodNanos)
-    return generateSequence(0L) { it + 1 }.flatMap { k ->
-        val start = k * periodNanos
-        sequenceOf(
-            LightEdge(Math.round(start), on = true, index = k.toInt()),
-            LightEdge(Math.round(start + onNanos), on = false, index = k.toInt()),
-        )
+    return sequence {
+        var k = 0L
+        while (true) {
+            val start = k * periodNanos
+            yield(LightEdge(Math.round(start), on = true, index = k.toInt()))
+            yield(LightEdge(Math.round(start + onNanos), on = false, index = k.toInt()))
+            k++
+        }
     }
 }

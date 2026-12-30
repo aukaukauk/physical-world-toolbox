@@ -47,7 +47,7 @@ class BarcodeViewModel(
             level = options.choice(OptionKey.LEVEL, QrLevel.M),
         ),
     )
-    private val fullscreenRequested = MutableStateFlow(false)
+    private val fullscreenRequested = MutableStateFlow<BarcodeInputs?>(null)
 
     /**
      * 刚打开时的码：第一帧就要画，等不到 [compute]。内容没改过时一直用它：再编一遍的结果是另一个对象，
@@ -64,7 +64,7 @@ class BarcodeViewModel(
         .flowOn(compute)
 
     val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { s, full ->
-        s.copy(fullscreen = full && s.valid)
+        s.copy(fullscreen = full == s.inputs && s.valid)
     }.stateInScreen(viewModelScope, first)
 
     fun selectKind(kind: CodeKind) {
@@ -85,9 +85,9 @@ class BarcodeViewModel(
         edit { it.copy(level = value) }
     }
 
-    /** 只在结果有效时进全屏；内容在全屏期间改不了，所以不用担心中途变无效。 */
+    /** 点击时编码可能还在队列里。只为此刻的输入打开全屏，等到对应的码有效才显示。 */
     fun setFullscreen(on: Boolean) {
-        fullscreenRequested.value = on && state.value.valid
+        fullscreenRequested.value = if (on) inputs.value else null
     }
 
     /**
@@ -97,7 +97,7 @@ class BarcodeViewModel(
         val old = inputs.value
         val new = change(old)
         if (new == old) return
-        fullscreenRequested.value = false
+        fullscreenRequested.value = null
         inputs.value = new
     }
 }

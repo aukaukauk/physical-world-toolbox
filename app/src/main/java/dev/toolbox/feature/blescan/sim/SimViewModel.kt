@@ -44,15 +44,18 @@ class SimViewModel(
         SimUiState(
             present = present,
             bluetoothOn = present && bluetoothOn(),
+            customReady = false,
             config = SimConfig(
                 kind = options.choice(OptionKey.SIM_KIND, SimKind.HEART),
                 withName = options.flag(OptionKey.SIM_NAME, false),
+                custom = emptyList(),
             ),
         ),
     )
     val state: StateFlow<SimUiState> = mutableState.asStateFlow()
 
     private var permissionReady = false
+    private var positions = emptyList<HostKey>()
 
     /** 这一轮已经把广播交给了广播器。 */
     private var advertising = false
@@ -63,7 +66,10 @@ class SimViewModel(
     init {
         viewModelScope.launch {
             val saved = withContext(io) { store.load() }
-            if (saved != null) mutableState.update { if (it.running) it else it.copy(config = it.config.copy(custom = saved)) }
+            // 加载期间可以模拟其他种类。不能把示例当成已保存的自定义服务开放给编辑器或广播器。
+            val custom = saved ?: DEFAULT_CUSTOM
+            positions = customKeys(custom)
+            mutableState.update { it.copy(config = it.config.copy(custom = custom), customReady = true) }
         }
         viewModelScope.launch { host.state.collect(::onHost) }
         viewModelScope.launch { advertiser.state.collect(::onAdvertiser) }
@@ -80,6 +86,8 @@ class SimViewModel(
 
     private fun start() {
         val st = mutableState.value
+        // 删完最后一个特征或切到空配置时，也走和开始按钮相同的条件。
+        if (!st.hasServices) return stop()
         if (!st.present || !permissionReady || !bluetoothOn()) return
         advertising = false
         pausedTicks = 0
@@ -120,11 +128,14 @@ class SimViewModel(
 
     /** 对方写进来的值也显示在列表里。 */
     private fun absorb(stats: HostStats) = mutableState.update { st ->
-        val fresh = stats.written.filter { (key, value) -> st.stats.written[key] != value }
-        val custom = if (st.config.kind != SimKind.CUSTOM || fresh.isEmpty()) {
-            st.config.custom
-        } else {
-            st.config.custom.mapIndexed { i, item -> fresh[customKey(st.config.custom, i)]?.let { item.copy(value = it) } ?: item }
+        // 读取只更新计数，不应重放已有写入。本机编辑后，对方重写相同字节仍要显示新值。
+        if (st.config.kind != SimKind.CUSTOM || stats.writes == st.stats.writes) {
+            return@update st.copy(stats = stats)
+        }
+        val custom = st.config.custom.mapIndexed { i, item ->
+            val key = positions[i]
+            val write = stats.written[key]
+            if (write != null && st.stats.written[key] != write) item.copy(value = write.value) else item
         }
         st.copy(stats = stats, config = st.config.copy(custom = custom))
     }
@@ -191,13 +202,17 @@ class SimViewModel(
 
     /** 改第 [index] 个特征；[index] 等于个数时是新加一个。 */
     fun save(index: Int, item: SimCharacteristic) {
-        val list = mutableState.value.config.custom.toMutableList()
+        val state = mutableState.value
+        if (!state.customReady) return
+        val list = state.config.custom.toMutableList()
         if (index in list.indices) list[index] = item else if (list.size < MAX_CUSTOM) list += item else return
         setCustom(list, index)
     }
 
     fun delete(index: Int) {
-        val list = mutableState.value.config.custom.toMutableList()
+        val state = mutableState.value
+        if (!state.customReady) return
+        val list = state.config.custom.toMutableList()
         if (index !in list.indices) return
         list.removeAt(index)
         setCustom(list, (index - 1).coerceAtLeast(0))
@@ -205,6 +220,7 @@ class SimViewModel(
 
     private fun setCustom(list: List<SimCharacteristic>, selected: Int) {
         store.save(list)
+        positions = customKeys(list)
         change { it.copy(custom = list) }
         mutableState.update { it.copy(selected = selected.coerceIn(0, (list.size - 1).coerceAtLeast(0))) }
     }

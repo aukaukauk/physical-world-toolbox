@@ -173,6 +173,7 @@ internal class DiceTrayState(
     private val random: Random = Random.Default,
 ) {
     private class Flying(val pieces: List<TrayPiece>, val flight: DiceFlight, val number: Int?) {
+        val moving = pieces.filterIndexed { i, _ -> flight.paths[i] != null }
         var seconds = 0f
         var told = number == null
     }
@@ -257,7 +258,8 @@ internal class DiceTrayState(
             pieces[i].body.x = x
             pieces[i].body.y = y
         }
-        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(pieces.map { it.body }, table, 1f / 60) }
+        val bodies = pieces.map { it.body }
+        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(bodies, table, 1f / 60) }
         mark(state)
         shownThrow = state.lastThrow?.number ?: 0
         pieces.forEach {
@@ -348,6 +350,9 @@ internal class DiceTrayState(
             stale.forEach { it.body.pose = it.rest() }
         }
         if (reduced) finishNow()
+        // 一次清掉一批，既不每帧扫描，也不保留已被撤回上限淘汰的旧位置。
+        if (layouts.size > 2 * DiceUiState.MAX_STEPS) layouts.keys.removeAll { !state.canRestoreThrow(it) }
+        if (left.size > 2 * DiceUiState.MAX_STEPS) left.keys.removeAll { !state.canRestoreDie(it) }
     }
 
     /** 每颗要停在哪一面，照着 [state] 来。 */
@@ -424,7 +429,8 @@ internal class DiceTrayState(
         }
         radius = radiusGoal
         val table = table()
-        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(pieces.map { it.body }, table, 1f / 60) }
+        val bodies = pieces.map { it.body }
+        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(bodies, table, 1f / 60) }
         awake = false
         frame++
     }
@@ -435,6 +441,11 @@ internal class DiceTrayState(
         val bodies = List(4) { MovingDie(table.left, table.top, Quat.Identity) }
         repeat(3) { DiceMotion.plan(bodies, bodies.map { Quat.Identity }, table, 1f, 1f, Random(it)) }
     }
+
+    // 这几份暂存只在主线程的一帧内使用，不交给异步的落点规划。
+    private val bodies = ArrayList<MovingDie>(DiceMath.MAX_DICE)
+    private val moving = ArrayList<Boolean>(DiceMath.MAX_DICE)
+    private val sorted = ArrayList<TrayPiece>(DiceMath.MAX_DICE)
 
     /** 往前走 [seconds]。 */
     fun advance(seconds: Float, onStopped: (Int) -> Unit) {
@@ -460,7 +471,7 @@ internal class DiceTrayState(
         val table = table()
         val now = flying
         val back = returning
-        val inFlight = (now?.let { f -> f.pieces.filterIndexed { i, _ -> f.flight.paths[i] != null } } ?: back?.pieces).orEmpty().toSet()
+        val inFlight = (now?.moving ?: back?.pieces).orEmpty()
         if (back != null) {
             back.seconds += seconds
             val t = min(1f, back.seconds / RETURN_SECONDS)
@@ -478,35 +489,68 @@ internal class DiceTrayState(
             if (now.seconds >= now.flight.seconds) flying = null
             changing = true
         }
-        var loose = pieces.filter { it !in inFlight }
-        val roll = rolling
-        if (roll != null && now == null) {
+        val roll = rolling?.takeIf { now == null }
+        if (roll != null) {
             roll.since += seconds
-            val all = pieces.filter { !it.leaving }
-            DiceMotion.roll(all.map { it.body }, all.map { it.dieId in roll.dice }, table, roll.strength, seconds)
-            loose = loose.filter { it.dieId !in roll.dice }
+            bodies.clear()
+            moving.clear()
+            for (i in pieces.indices) {
+                val p = pieces[i]
+                if (p.leaving) continue
+                bodies.add(p.body)
+                moving.add(p.dieId in roll.dice)
+            }
+            DiceMotion.roll(bodies, moving, table, roll.strength, seconds)
             changing = true
         }
-        if (shaking && now == null) {
-            DiceMotion.rattle(loose.map { it.body }, loose.map { it.holdGoal == 0f && !it.leaving }, table, seconds, random)
+        val rattle = shaking && now == null
+        bodies.clear()
+        moving.clear()
+        for (i in pieces.indices) {
+            val p = pieces[i]
+            if (p in inFlight || (roll != null && p.dieId in roll.dice)) continue
+            if (!rattle && p.leaving) continue
+            bodies.add(p.body)
+            if (rattle) moving.add(p.holdGoal == 0f && !p.leaving)
+        }
+        if (rattle) {
+            DiceMotion.rattle(bodies, moving, table, seconds, random)
             changing = true
-        } else if (loose.isNotEmpty() && DiceMotion.settle(loose.filter { !it.leaving }.map { it.body }, table, seconds)) {
+        } else if (bodies.isNotEmpty() && DiceMotion.settle(bodies, table, seconds)) {
             changing = true
         }
         frame++
         awake = changing
     }
 
-    /** 离人近的（靠下的）后画，盖住远的。 */
-    fun drawOrder(): List<TrayPiece> = pieces.sortedBy { it.body.y }
+    /** 离人近的（靠下的）后画。相同高度按原来的次序。返回值只在本帧绘制时有效。 */
+    fun drawOrder(): List<TrayPiece> {
+        sorted.clear()
+        for (i in pieces.indices) {
+            val p = pieces[i]
+            var at = i
+            while (at > 0 && sorted[at - 1].body.y.compareTo(p.body.y) > 0) at--
+            sorted.add(at, p)
+        }
+        return sorted
+    }
 
     /** 手指点中的是哪颗；[reach] 是最小的触摸半径。 */
-    fun dieAt(at: Offset, reach: Float): Int? = pieces
-        .filter { !it.leaving }
-        .map { it to hypot(it.body.x - at.x, it.body.y - radius * 0.42f - at.y) }
-        .filter { (_, d) -> d <= max(radius * 1.1f, reach) }
-        .minByOrNull { it.second }
-        ?.first?.dieId
+    fun dieAt(at: Offset, reach: Float): Int? {
+        val limit = max(radius * 1.1f, reach)
+        var best = Float.POSITIVE_INFINITY
+        var id: Int? = null
+        for (i in pieces.indices) {
+            val p = pieces[i]
+            if (p.leaving) continue
+            val d = hypot(p.body.x - at.x, p.body.y - radius * 0.42f - at.y)
+            if (d <= limit && d < best) {
+                best = d
+                id = p.dieId
+            }
+        }
+        return id
+    }
 
     private companion object {
         /** 数字最多歪这么多（弧度），左右各一半。 */

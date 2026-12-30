@@ -177,8 +177,10 @@ class NewRecordingViewModel(
             sources.microphone?.let { mic ->
                 RecordedSource(
                     mic.key, MicRecording.COLUMNS,
-                    mic.readings.map { frame ->
-                        SourceRow(frame.timestampNanos, DoubleArray(MicRecording.COLUMNS.size).also { MicRecording.fill(frame.samples, frame.audioSource, it) })
+                    { start ->
+                        mic.readings.since(start).map { frame ->
+                            SourceRow(frame.timestampNanos, DoubleArray(MicRecording.COLUMNS.size).also { MicRecording.fill(frame.samples, frame.audioSource, it) })
+                        }
                     },
                     steady = true,
                     window = MicWindow(),
@@ -197,7 +199,11 @@ class NewRecordingViewModel(
         return RecordedSource(
             source.key,
             SensorRecording.columns(spec, type, name, text),
-            source.at(interval).map { r -> SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) }) },
+            { start ->
+                source.during(interval, start).map { r ->
+                    SourceRow(r.timestampNanos, DoubleArray(spec.width).also { SensorRecording.fill(spec, r.values, r.accuracy, it) })
+                }
+            },
             onChange = source.reportsOnChange,
             steady = source.reportsSteadily,
             lost = source.lost,

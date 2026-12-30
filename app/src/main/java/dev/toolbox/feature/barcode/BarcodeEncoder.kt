@@ -14,7 +14,39 @@ import com.google.zxing.qrcode.encoder.Encoder
  */
 object BarcodeEncoder {
 
-    fun build(inputs: BarcodeInputs): CodeResult = when (inputs.kind) {
+    /**
+     * 首屏同步编码示例。只记工具内置的固定组合，惰性闭包只捕获枚举或布尔值，
+     * 不让用户输入（尤其是其他标签的 Wi-Fi 密码）跟着缓存活到页面以外。
+     */
+    private object Examples {
+        val text = QrLevel.entries.map { level -> lazy { qr(BarcodeMath.SAMPLE_TEXT, level) } }
+        val wifi = WifiSecurity.entries.map { security ->
+            listOf(false, true).map { hidden ->
+                QrLevel.entries.map { level ->
+                    lazy {
+                        val content = BarcodeMath.wifiPayload(BarcodeMath.SAMPLE_SSID, BarcodeMath.SAMPLE_PASSWORD, security, hidden)
+                        qr(content, level)
+                    }
+                }
+            }
+        }
+        val ean by lazy { encode(BarcodeInputs(kind = CodeKind.EAN13, ean = BarcodeMath.SAMPLE_EAN)) }
+        val code128 by lazy { encode(BarcodeInputs(kind = CodeKind.CODE128, code128 = BarcodeMath.SAMPLE_CODE128)) }
+    }
+
+    fun build(inputs: BarcodeInputs): CodeResult {
+        when (inputs.kind) {
+            CodeKind.TEXT -> if (inputs.text == BarcodeMath.SAMPLE_TEXT) return Examples.text[inputs.level.ordinal].value
+            CodeKind.WIFI -> if (inputs.ssid == BarcodeMath.SAMPLE_SSID && inputs.password == BarcodeMath.SAMPLE_PASSWORD) {
+                return Examples.wifi[inputs.security.ordinal][if (inputs.hidden) 1 else 0][inputs.level.ordinal].value
+            }
+            CodeKind.EAN13 -> if (inputs.ean == BarcodeMath.SAMPLE_EAN) return Examples.ean
+            CodeKind.CODE128 -> if (inputs.code128 == BarcodeMath.SAMPLE_CODE128) return Examples.code128
+        }
+        return encode(inputs)
+    }
+
+    private fun encode(inputs: BarcodeInputs): CodeResult = when (inputs.kind) {
         CodeKind.WIFI -> BarcodeMath.checkWifi(inputs.ssid, inputs.password, inputs.security)
             ?: qr(wifiContent(inputs), inputs.level)
         // 只有空格、换行时也当没填：摘要压掉空白后什么都看不出，用户无从核对编进去的是什么

@@ -29,32 +29,41 @@ class MetronomeClock(
     var schedule: BeatSchedule = BeatSchedule.start(bpm.toDouble(), meter, sampleRate, accents = accents, ticks = division.ticks)
         private set
 
-    /** 拍号和它的轻重一起换，不会拿旧拍号的轻重去配新拍号。 */
-    private class Bar(val meter: Meter, val accents: List<Accent>)
+    private val pending = AtomicReference<BeatSchedule.Change?>(null)
 
-    private val pendingBpm = AtomicReference<Int?>(null)
-    private val pendingBar = AtomicReference<Bar?>(null)
-    private val pendingDivision = AtomicReference<Division?>(null)
+    fun requestBpm(bpm: Int) = request(bpm = bpm.toDouble())
 
-    fun requestBpm(bpm: Int) = pendingBpm.set(bpm)
+    /** 换拍号，或者只换这个拍号的轻重。先拍快照，避免发布后还跟着调用方的列表变化。 */
+    fun requestMeter(meter: Meter, accents: List<Accent> = meter.accents) =
+        request(meter = meter, accents = accents.toList())
 
-    /** 换拍号，或者只换这个拍号的轻重。 */
-    fun requestMeter(meter: Meter, accents: List<Accent> = meter.accents) = pendingBar.set(Bar(meter, accents))
+    fun requestDivision(division: Division) = request(ticks = division.ticks)
 
-    fun requestDivision(division: Division) = pendingDivision.set(division)
+    // 总把拍号和轻重一起替换。只在请求线程重试，音频线程一次取走整组改动。
+    private fun request(
+        bpm: Double? = null,
+        meter: Meter? = null,
+        accents: List<Accent>? = null,
+        ticks: Int? = null,
+    ) {
+        do {
+            val old = pending.get()
+            val next = BeatSchedule.Change(
+                bpm ?: old?.bpm, meter ?: old?.meter, accents ?: old?.accents, ticks ?: old?.ticks,
+            )
+        } while (!pending.compareAndSet(old, next))
+    }
 
     /**
      * [nextFrame] 是还没排的第一帧（音频线程：这个缓冲的 `startFrame`；只振动时：此刻对应的帧）。
      * 有待生效的改动时，从 [nextFrame] 以后开始的第一拍起换上。
      */
     fun advance(nextFrame: Long) {
-        val bpm = pendingBpm.getAndSet(null)
-        val bar = pendingBar.getAndSet(null)
-        val division = pendingDivision.getAndSet(null)
-        if (bpm == null && bar == null && division == null) return
+        if (pending.get() == null) return
+        val request = pending.getAndSet(null) ?: return
         val s = schedule
         val at = s.beatAt(nextFrame - 1) + 1
-        schedule = s.withChange(at, sampleRate, bpm?.toDouble(), bar?.meter, bar?.accents, division?.ticks)
+        schedule = request.finish(s, at, sampleRate)
     }
 }
 
@@ -81,8 +90,9 @@ class MetronomeGenerator(sampleRate: Int, private val clock: MetronomeClock) : A
         if (!sound) return
         val s = clock.schedule
         val end = startFrame + frames
-        // 从可能还在响的那一拍开始（上一拍的尾巴跨进了这个缓冲）
-        var k = maxOf(0L, s.beatAt(startFrame - clickFrames + 1))
+        // 主拍已经响完，三连音等细分仍可能在这个缓冲里。无细分时才直接跨到下一拍。
+        val previous = s.beatAt(startFrame - clickFrames)
+        var k = if (previous >= 0 && s.ticksOf(previous) > 1) previous else maxOf(0L, previous + 1)
         while (true) {
             val beatFrame = s.frameOf(k)
             if (beatFrame >= end) break
@@ -93,8 +103,12 @@ class MetronomeGenerator(sampleRate: Int, private val clock: MetronomeClock) : A
                 Accent.MUTE -> null
             }
             if (click != null) {
-                add(click, beatFrame, out, startFrame, end)
-                for (j in 1 until s.ticksOf(k)) add(tick, s.frameOf(k, j), out, startFrame, end)
+                if (beatFrame + click.size > startFrame) add(click, beatFrame, out, startFrame, end)
+                for (j in 1 until s.ticksOf(k)) {
+                    val at = s.frameOf(k, j)
+                    if (at >= end) break
+                    if (at + tick.size > startFrame) add(tick, at, out, startFrame, end)
+                }
             }
             k++
         }

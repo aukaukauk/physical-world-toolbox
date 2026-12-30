@@ -39,6 +39,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SwapPane
@@ -84,6 +85,7 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
                     vm.onPickerMissing()
                 }
             },
+            onReload = vm::retryLoad,
             onOpenRemote = vm::openRemote,
             onSignal = vm::tapSignal,
             onDeleteRemote = vm::deleteRemote,
@@ -107,6 +109,7 @@ data class IrLibraryActions(
     val onRenameRemote: (String) -> Unit,
     val onRenameSignal: (Int, String) -> Unit,
     val onDeleteKey: () -> Unit,
+    val onReload: () -> Unit = {},
 ) {
     companion object {
         val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
@@ -154,6 +157,7 @@ internal data class LibraryBarSpec(val text: Int, val onClick: () -> Unit, val e
 internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec {
     val open = state.open
     return when {
+        state.loadFailed -> LibraryBarSpec(R.string.irlibrary_retry_load, actions.onReload)
         open == null -> LibraryBarSpec(
             if (state.importing) R.string.irlibrary_importing else R.string.irlibrary_import,
             actions.onImport,
@@ -176,7 +180,7 @@ private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
     ) { notice ->
         NoteBar(
             text = noticeText(notice),
-            tone = if (notice is LibraryNotice.ImportFailed) NoteTone.Caution else NoteTone.Plain,
+            tone = if (notice is LibraryNotice.ImportFailed || notice == LibraryNotice.DeleteFailed) NoteTone.Caution else NoteTone.Plain,
         )
     }
 }
@@ -203,6 +207,7 @@ private fun noticeText(notice: LibraryNotice): String = when (notice) {
             ImportFailure.SAVE_FAILED -> R.string.irlibrary_fail_save
         },
     )
+    LibraryNotice.DeleteFailed -> stringResource(R.string.irlibrary_delete_failed)
     is LibraryNotice.Deleted -> stringResource(R.string.irlibrary_deleted, notice.title)
 }
 
@@ -213,17 +218,25 @@ private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     // 一般一下就读完，久了才写「正在读」
-    val longWait = rememberLongWait(!state.loaded)
+    val longWait = rememberLongWait(!state.loaded && !state.loadFailed)
     ControlCard {
         AnimatedContent(
             targetState = state,
             modifier = Modifier.fillMaxWidth(),
             transitionSpec = { motion.contentSwap() },
-            contentKey = { if (it.loaded) it.remotes.isEmpty() else null },
+            contentKey = {
+                when {
+                    it.loadFailed -> R.string.irlibrary_load_failed
+                    !it.loaded -> R.string.irlibrary_list_loading
+                    it.remotes.isEmpty() -> R.string.irlibrary_list_empty
+                    else -> R.string.irlibrary_row_action
+                }
+            },
             label = "irlibrary-list",
         ) { shown ->
             SwapPane(10.dp) {
                 when {
+                    shown.loadFailed -> Text(stringResource(R.string.irlibrary_load_failed), style = typography.note, color = colors.alert)
                     !shown.loaded -> FadingText(
                         stringResource(R.string.irlibrary_list_loading).takeIf { longWait },
                         style = typography.note,
@@ -235,9 +248,10 @@ private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
                         gap = 10.dp,
                         above = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val fades = rememberRowFades()
                                 shown.remotes.forEach { entry ->
                                     // 导入的新文件淡入
-                                    key(entry.id) { MotionRow(lookahead = null) { RemoteRow(entry) { onOpen(entry.id) } } }
+                                    key(entry.id) { fades.MotionRow(lookahead = null) { RemoteRow(entry) { onOpen(entry.id) } } }
                                 }
                             }
                         },
@@ -316,6 +330,10 @@ internal fun IrLibraryPreviewFrame(state: IrLibraryUiState) {
         )
     }
 }
+
+@Preview(name = "列表 · 读取失败", widthDp = 390, heightDp = 1000)
+@Composable
+private fun IrLibraryLoadFailedPreview() = IrLibraryPreviewFrame(IrLibraryUiState(carrierRanges = PreviewRanges, loadFailed = true))
 
 @Preview(name = "列表 · 空", widthDp = 390, heightDp = 1000)
 @Composable

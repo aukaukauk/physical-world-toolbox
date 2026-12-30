@@ -65,9 +65,6 @@ class CellSignalViewModel(
     @Volatile
     private var latestCells: SimCellsSnapshot? = null
 
-    /** 刚点了开始、还没记过一行：录制器一开始就先记一行当时的读数。只在主线程上读写。 */
-    private var seedPending = false
-
     /** 精确位置权限和定位开关都到位后由页面置 true。 */
     fun setActive(value: Boolean) {
         active.value = value
@@ -90,16 +87,14 @@ class CellSignalViewModel(
                 .map { (it as? RecorderState.Recording)?.recordId }
                 .distinctUntilChanged()
                 .collect { id ->
-                    if (id == null || !seedPending) return@collect
-                    seedPending = false
-                    signal.value?.let { recorder.append(CellRecording.row(it, latestCells), SystemClock.elapsedRealtimeNanos()) }
+                    if (id == null) return@collect
+                    signal.value?.let { recorder.seedIfEmpty(id, CellRecording.row(it, latestCells)) }
                 }
         }
     }
 
     private fun record(reading: CellularReading) {
         if (!recorder.isRecording) return
-        seedPending = false
         recorder.append(CellRecording.row(reading, latestCells), reading.timestampNanos)
     }
 
@@ -111,7 +106,6 @@ class CellSignalViewModel(
         if (recorder.state.value.isActive) {
             recorder.stop()
         } else {
-            seedPending = true
             recorder.start(ToolId.CELLULAR, toolName, CellRecording.COLUMNS, sourceKey = CellRecording.SOURCE_KEY)
         }
     }

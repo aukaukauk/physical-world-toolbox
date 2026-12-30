@@ -94,7 +94,28 @@ class IrLibraryViewModel(
     )
     val state: StateFlow<IrLibraryUiState> = _state.asStateFlow()
 
-    private val saveLock = Mutex()
+    // 快速退出再进入时，新页面读索引也要排在上一次离开时的写入之后。
+    private companion object {
+        val saveLock = Mutex()
+    }
+
+    /** 已经交付给存储的操作要做完再释放锁；原文和索引的 I/O 都在后台线程。 */
+    private suspend fun <T> commit(block: suspend () -> T): T =
+        withContext(NonCancellable) { saveLock.withLock { block() } }
+
+    private suspend fun write(block: IrLibraryStore.() -> Unit): Boolean = withContext(io) {
+        try {
+            store.block()
+            true
+        } catch (_: IOException) {
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            // 存储不可用、访问被拒绝或文件系统不支持替换。
+            false
+        }
+    }
 
     /** RC5 / RC6 的翻转位，每发一次翻一次。 */
     private var toggle = false
@@ -104,15 +125,30 @@ class IrLibraryViewModel(
     private var openJob: Job? = null
 
     /** 读索引。导入要等它读完，才知道满没满、新遥控器排在哪些后面。 */
-    private val loadJob: Job = viewModelScope.launch {
+    private var loadJob = readIndex()
+
+    private fun readIndex(): Job = viewModelScope.launch {
         val index = withContext(io) {
             try {
-                store.loadIndex()
+                saveLock.withLock { store.loadIndex() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                null
             } catch (_: RuntimeException) {
-                LibraryIndex()
+                null
             }
         }
-        _state.update { it.copy(loaded = true, index = index) }
+        _state.update {
+            if (index == null) it.copy(loadFailed = true) else it.copy(loaded = true, index = index)
+        }
+    }
+
+    /** 读不了与还没有清单是两种状态。等重读成功才能增删，避免把旧清单覆盖掉。 */
+    fun retryLoad() {
+        if (!_state.value.loadFailed) return
+        _state.update { it.copy(loadFailed = false, notice = null, saveNotice = null) }
+        loadJob = readIndex()
     }
 
     // ── 列表这一层 ──
@@ -132,19 +168,28 @@ class IrLibraryViewModel(
         _state.update { it.copy(importing = true, notice = null) }
         viewModelScope.launch {
             loadJob.join()
+            if (!_state.value.loaded) {
+                _state.update { it.copy(importing = false) }
+                return@launch
+            }
             val notice = if (_state.value.full) {
                 LibraryNotice.ImportFailed(ImportFailure.FULL)
             } else {
                 when (val read = withContext(io) { readImport(document) }) {
                     is ImportRead.Failed -> LibraryNotice.ImportFailed(read.reason)
-                    is ImportRead.Ok -> save(read)
+                    is ImportRead.Ok -> {
+                        val unsendable = withContext(io) {
+                            read.remote.signals.count { prepareSignal(it, emitter.hasEmitter, emitter.carrierRanges).block != null }
+                        }
+                        commit { save(read, unsendable) }
+                    }
                 }
             }
             _state.update { it.copy(importing = false).withNotice(notice) }
         }
     }
 
-    private suspend fun save(read: ImportRead.Ok): LibraryNotice {
+    private suspend fun save(read: ImportRead.Ok, unsendable: Int): LibraryNotice {
         val index = _state.value.index
         if (index.remotes.size >= MAX_REMOTES) return LibraryNotice.ImportFailed(ImportFailure.FULL)
         val id = newRemoteId(wallMillis(), index.remotes.map { it.id }.toSet())
@@ -156,17 +201,8 @@ class IrLibraryViewModel(
             count = signals.size,
             protocol = dominantProtocol(signals),
         )
-        // 每个键都编一遍才知道发不发得了，键多时要一会儿，和写文件一起在后台做
-        val unsendable = withContext(io) {
-            try {
-                store.writeRemote(id, read.text)
-                signals.count { prepareSignal(it, emitter.hasEmitter, emitter.carrierRanges).block != null }
-            } catch (_: IOException) {
-                null
-            }
-        } ?: return LibraryNotice.ImportFailed(ImportFailure.SAVE_FAILED)
+        if (!write { add(entry, read.text) }) return LibraryNotice.ImportFailed(ImportFailure.SAVE_FAILED)
         _state.update { it.copy(index = it.index.withRemote(entry)) }
-        persist()
         return LibraryNotice.Imported(entry.title, signals.size, unsendable, read.remote.skippedAt, read.remote.truncated)
     }
 
@@ -179,20 +215,25 @@ class IrLibraryViewModel(
     fun openRemote(id: String) {
         val s = _state.value
         if (s.open != null || openJob?.isActive == true) return
-        val entry = s.index.remote(id) ?: return
+        if (s.index.remote(id) == null) return
         openJob = viewModelScope.launch {
-            // 原文大的有几百 KB，拆开、把每个键编一遍要上百毫秒：在后台做完再给页面
-            val opened = withContext(io) { buildOpenRemote(entry, readSignals(id), emitter.hasEmitter, emitter.carrierRanges) }
-            _state.update {
-                it.copy(
-                    open = opened,
-                    failure = null,
-                    deleteArmed = false,
-                    notice = null,
-                    editing = false,
-                    selectedKey = null,
-                    writeFailed = false,
-                )
+            saveLock.withLock {
+                val entry = _state.value.index.remote(id) ?: return@withLock
+                val failed = edits[id]?.remote
+                val opened = failed ?: withContext(io) {
+                    buildOpenRemote(entry, readSignals(id), emitter.hasEmitter, emitter.carrierRanges)
+                }
+                _state.update {
+                    it.copy(
+                        open = opened,
+                        failure = null,
+                        deleteArmed = false,
+                        notice = null,
+                        editing = false,
+                        selectedKey = null,
+                        writeFailed = failed != null,
+                    )
+                }
             }
         }
     }
@@ -201,6 +242,8 @@ class IrLibraryViewModel(
     private fun readSignals(id: String): List<LibrarySignal>? {
         val text = try {
             store.readRemote(id)
+        } catch (_: IOException) {
+            null
         } catch (_: RuntimeException) {
             null
         }
@@ -209,6 +252,7 @@ class IrLibraryViewModel(
 
     /** 回到列表这一层：正在发的停掉，没写的改动写掉。 */
     fun closeRemote() {
+        openJob?.cancel()
         stopAll()
         armJob?.cancel()
         _state.update {
@@ -281,25 +325,31 @@ class IrLibraryViewModel(
         }
         armJob?.cancel()
         stopAll()
-        if (pending?.first == open.id) pending = null
         _state.update {
             it.copy(
-                index = it.index.withoutRemote(open.id),
                 open = null,
                 editing = false,
                 selectedKey = null,
-                lastSent = it.lastSent?.takeIf { last -> last.remoteId != open.id },
                 failure = null,
                 deleteArmed = false,
+                keyDeleteArmed = false,
+                notice = null,
             )
-                .withNotice(LibraryNotice.Deleted(open.title))
         }
-        persist()
-        viewModelScope.launch(io) {
-            try {
-                store.deleteRemote(open.id)
-            } catch (_: RuntimeException) {
-                // 删不掉的原文只占一点空间，索引里已经没有它了
+        viewModelScope.launch {
+            commit {
+                if (write { remove(open.id) }) {
+                    edits.remove(open.id)
+                    _state.update {
+                        it.copy(
+                            index = it.index.withoutRemote(open.id),
+                            lastSent = it.lastSent?.takeUnless { last -> last.remoteId == open.id },
+                            writeFailed = false,
+                        ).withNotice(LibraryNotice.Deleted(open.title))
+                    }
+                } else {
+                    _state.update { it.withNotice(LibraryNotice.DeleteFailed) }
+                }
             }
         }
     }
@@ -343,15 +393,15 @@ class IrLibraryViewModel(
         val title = cleanTitle(text) ?: return
         val open = _state.value.open ?: return
         if (title == open.title) return
+        val updated = open.copy(entry = open.entry.copy(title = title))
         _state.update { s ->
-            val entry = open.entry.copy(title = title)
             s.copy(
-                index = s.index.updated(open.id) { it.copy(title = title) },
-                open = s.open?.copy(entry = entry),
+                index = s.index.updated(open.id) { updated.entry },
+                open = updated,
                 lastSent = s.lastSent?.let { if (it.remoteId == open.id) it.copy(remoteTitle = title) else it },
             )
         }
-        persist()
+        scheduleWrite(updated, keys = false)
     }
 
     /** 改选中的键的名字。空的不改；停手 [RENAME_SETTLE_MILLIS] 后写存储。 */
@@ -362,8 +412,9 @@ class IrLibraryViewModel(
         if (info.name == name) return
         val renamed = info.copy(signal = info.signal.copy(name = name))
         val signals = open.signals.toMutableList().also { it[index] = renamed }
-        _state.update { it.copy(open = open.copy(signals = signals)) }
-        scheduleWrite(open.id, signals.map { it.signal }, RENAME_SETTLE_MILLIS)
+        val updated = open.copy(signals = signals)
+        _state.update { it.copy(open = updated) }
+        scheduleWrite(updated, keys = true)
     }
 
     /** 删除选中的键：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。只剩一个键时不能删（删文件用「删除文件」）。 */
@@ -383,57 +434,56 @@ class IrLibraryViewModel(
         }
         val signals = open.signals.toMutableList().also { it.removeAt(index) }
         val entry = open.entry.copy(count = signals.size, protocol = dominantProtocol(signals.map { it.signal }))
+        val updated = OpenRemote(entry, signals)
         _state.update {
             it.copy(
-                open = OpenRemote(entry, signals),
+                open = updated,
                 index = it.index.updated(open.id) { _ -> entry },
                 selectedKey = index.coerceAtMost(signals.size - 1),
                 keyDeleteArmed = false,
             )
         }
-        persist()
-        scheduleWrite(open.id, signals.map { it.signal }, 0)
+        scheduleWrite(updated, keys = true, immediate = true)
     }
 
-    /** 等着写进存储的一份遥控器（编号和全部键）；写完或者被更新的一份取代时清掉。 */
-    private var pending: Pair<String, List<LibrarySignal>>? = null
+    /** 只保留尚未成功落盘的版本。快速切换文件时，前一个文件的回写不会覆盖后一个。 */
+    private class Edit(var remote: OpenRemote, val keys: Boolean, var writing: Boolean = false)
+    private val edits = mutableMapOf<String, Edit>()
     private var writeJob: Job? = null
 
-    /** 过 [delayMillis] 把这一份写进存储；期间再改就重新计时，只写最新的一份。 */
-    private fun scheduleWrite(id: String, signals: List<LibrarySignal>, delayMillis: Long) {
-        pending = id to signals
+    private fun scheduleWrite(remote: OpenRemote, keys: Boolean, immediate: Boolean = false) {
+        edits[remote.id] = Edit(remote, keys || edits[remote.id]?.keys == true)
         writeJob?.cancel()
-        writeJob = viewModelScope.launch {
-            delay(delayMillis)
-            writePending()
+        if (immediate) {
+            flushWrite()
+        } else {
+            writeJob = viewModelScope.launch {
+                delay(RENAME_SETTLE_MILLIS)
+                writeJob = null
+                flushWrite()
+            }
         }
     }
 
-    /**
-     * 有等着写的就立即写。离开页面时 ViewModel 随后就会被清掉，所以这一次写不跟着页面取消（[NonCancellable]）：
-     * 只写一个几 KB 的文件，很快结束。
-     */
+    /** 等待期间可以取消计时；开始写入后即使离开页面也写到结束。失败时保留改动供重试。 */
     private fun flushWrite() {
-        if (pending == null) return
         writeJob?.cancel()
-        writeJob = viewModelScope.launch(NonCancellable) { writePending() }
-    }
-
-    private suspend fun writePending() {
-        val (id, signals) = pending ?: return
-        pending = null
-        val ok = writeSignals(id, signals)
-        _state.update { it.copy(writeFailed = !ok) }
-    }
-
-    /** 把 [signals] 写成编号是 [id] 的原文。写不进去时返回 false。 */
-    private suspend fun writeSignals(id: String, signals: List<LibrarySignal>): Boolean = withContext(io) {
-        saveLock.withLock {
-            try {
-                store.writeRemote(id, encodeRemoteFile(signals))
-                true
-            } catch (_: IOException) {
-                false
+        val id = _state.value.open?.id ?: return
+        val change = edits[id] ?: return
+        if (change.writing) return
+        change.writing = true
+        viewModelScope.launch(NonCancellable) {
+            saveLock.withLock {
+                if (edits[id] !== change) return@withLock
+                val remote = change.remote
+                val ok = write {
+                    edit(remote.entry, if (change.keys) remote.signals.map { it.signal } else null)
+                }
+                if (edits[id] !== change) return@withLock
+                if (ok) edits.remove(id) else change.writing = false
+                _state.update { s ->
+                    if (s.open == null || s.open.id == id) s.copy(writeFailed = !ok) else s
+                }
             }
         }
     }
@@ -449,7 +499,12 @@ class IrLibraryViewModel(
         _state.update { it.copy(saving = true) }
         viewModelScope.launch {
             loadJob.join()
-            val notice = trySave(signal, target)
+            val notice = if (_state.value.loaded) {
+                commit { trySave(signal, target) }
+            } else {
+                SaveNotice.Failed(SaveFailure.LOAD_FAILED)
+            }
+            currentCoroutineContext().ensureActive()
             _state.update { it.copy(saving = false, saveNotice = notice, saveSeq = it.saveSeq + 1) }
             if (notice is SaveNotice.Saved) onSaved(notice.remoteId)
         }
@@ -463,12 +518,12 @@ class IrLibraryViewModel(
             } else {
                 val id = newRemoteId(wallMillis(), index.remotes.map { it.id }.toSet())
                 val title = cleanTitle(target.title) ?: untitled(index.remotes.size + 1)
-                if (!writeSignals(id, listOf(signal))) {
+                val keys = listOf(signal)
+                val entry = RemoteEntry(id, title, fileName = "", count = 1, protocol = dominantProtocol(keys))
+                if (!write { add(entry, encodeRemoteFile(keys)) }) {
                     SaveNotice.Failed(SaveFailure.SAVE_FAILED)
                 } else {
-                    val entry = RemoteEntry(id, title, fileName = "", count = 1, protocol = dominantProtocol(listOf(signal)))
                     _state.update { it.copy(index = it.index.withRemote(entry)) }
-                    persist()
                     SaveNotice.Saved(id, title, signal.name)
                 }
             }
@@ -478,35 +533,35 @@ class IrLibraryViewModel(
 
     private suspend fun appendSignal(id: String, signal: LibrarySignal): SaveNotice {
         val entry = _state.value.index.remote(id) ?: return SaveNotice.Failed(SaveFailure.LOST)
-        // 打开着的就用内存里的（可能有还没写的改名）；否则读存着的原文
-        val open = _state.value.open?.takeIf { it.id == id && !it.lost }
+        val before = edits[id]
+        val open = before?.remote ?: _state.value.open?.takeIf { it.id == id && !it.lost }
         val current = open?.signals?.map { it.signal } ?: withContext(io) { readSignals(id) }
         if (current == null) return SaveNotice.Failed(SaveFailure.LOST)
         if (current.size >= MAX_SIGNALS) return SaveNotice.Failed(SaveFailure.TOO_MANY_KEYS)
         val signals = current + signal
-        if (pending?.first == id) pending = null
-        if (!writeSignals(id, signals)) return SaveNotice.Failed(SaveFailure.SAVE_FAILED)
         val updated = entry.copy(count = signals.size, protocol = dominantProtocol(signals))
+        if (!write { edit(updated, signals) }) return SaveNotice.Failed(SaveFailure.SAVE_FAILED)
+
+        // 追加期间也可能改了文件名或某个键。只编译并追加新键，让下一次写入带上它。
+        val changed = edits[id]?.takeUnless { it === before }
+        val latest = changed?.remote ?: open
+        val appended = latest?.let {
+            val info = prepareSignal(signal, emitter.hasEmitter, emitter.carrierRanges)
+            val all = it.signals + info
+            val merged = if (changed == null) updated else it.entry.copy(
+                count = all.size, protocol = dominantProtocol(all.map { item -> item.signal }),
+            )
+            OpenRemote(merged, all)
+        }
+        if (changed == null) edits.remove(id) else changed.remote = checkNotNull(appended)
         _state.update { s ->
+            val showing = s.open?.id == id
             s.copy(
-                index = s.index.updated(id) { _ -> updated },
-                open = s.open?.takeIf { it.id == id }?.let { buildOpenRemote(updated, signals, s.hasEmitter, s.carrierRanges) } ?: s.open,
+                index = s.index.updated(id) { appended?.entry ?: updated },
+                open = if (showing && appended != null) appended else s.open,
+                writeFailed = if (showing && changed == null) false else s.writeFailed,
             )
         }
-        persist()
         return SaveNotice.Saved(id, updated.title, signal.name)
-    }
-
-    /** 把内存里最新的索引写盘。每次都写当时最新的，先后乱了也不会把旧的写回去。 */
-    private fun persist() {
-        viewModelScope.launch(io) {
-            saveLock.withLock {
-                try {
-                    store.saveIndex(_state.value.index)
-                } catch (_: IOException) {
-                    // 写不进去（存储满了）：内存里的照常用，下次改动再试
-                }
-            }
-        }
     }
 }

@@ -2,7 +2,6 @@ package dev.toolbox.feature.level
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -60,6 +59,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlFloatState
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPresence
@@ -247,12 +247,12 @@ private fun LevelStage(frame: LevelFrame, state: State<LevelUiState>, bubble: ()
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val level = frame.isLevel
-    val pour = animateFloatAsState(if (level) 1f else 0f, motion.statePour(), label = "level-pour")
-    val ringScale = animateFloatAsState(if (level) 1.1f else 1f, motion.control(), label = "level-ring")
+    val pour = controlFloatState(if (level) 1f else 0f, motion.statePour(), label = "level-pour")
+    val ringScale = controlFloatState(if (level) 1.1f else 1f, motion.control(), label = "level-ring")
 
     val standing = frame.mode != LevelMode.FLAT
     // 0 平放，1 立着
-    val stand = animateFloatAsState(if (standing) 1f else 0f, motion.layoutChange(), label = "level-stand")
+    val stand = controlFloatState(if (standing) 1f else 0f, motion.layoutChange(), label = "level-stand")
     val turn = rememberEdgeTurn(frame.edge.takeIf { standing })
 
     val presence = rememberPresence(frame.present)

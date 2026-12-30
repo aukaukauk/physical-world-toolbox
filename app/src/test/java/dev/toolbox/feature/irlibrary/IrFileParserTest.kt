@@ -181,11 +181,34 @@ class IrFileParserTest {
     }
 
     @Test
+    fun `raw duration accepts decimal digits and separators and rejects overflow or an isolated sign`() {
+        val start = "Filetype: IR signals file\nname: 测试\ntype: raw\nfrequency: 38000\ndata: "
+        val valid = ok(start + "  +1\t１２３\u000B2147483647\r\n")
+        assertEquals(SignalBody.Raw(38_000, listOf(1, 123, Int.MAX_VALUE)), valid.signals.single().body)
+        for (bad in listOf("+", "4 +", "40 0", "-5", "2147483648", "1 3.3", "1000000000000000000000000")) {
+            assertEquals(ImportError.NO_SIGNALS, failed(start + bad))
+        }
+    }
+
+    @Test
+    fun `last field wins without moving line numbers when the data line is too long`() {
+        val start = "\uFEFF  # 顶部注释\n\n Filetype: IR signals file\r\nname: 灯\n   \nname: 键\n"
+        val text = start + "frequency: 38000\ndata: " + "1 ".repeat(250_000) + "\ndata: 97 31\ntype: raw"
+        val file = ok(text)
+        assertEquals(listOf(4), file.skippedAt)
+        assertEquals(SignalBody.Raw(38_000, listOf(97, 31)), file.signals.single().body)
+    }
+
+    @Test
     fun `address bytes are read low byte first as an unsigned number`() {
         assertEquals(0x87EEL, parseLeBytes("EE 87 00 00"))
         assertEquals(0xFFFFFFFFL, parseLeBytes("FF FF FF FF"))
         assertEquals(null, parseLeBytes("EE 87 00"))
         assertEquals(null, parseLeBytes("EE 87 00 0G"))
         assertEquals(null, parseLeBytes("E 87 00 00"))
+        assertEquals(0xff01abL, parseLeBytes("  ab\t01  ff  00\r"))
+        assertEquals(null, parseLeBytes("00 00 00 00 01"))
+        assertEquals(null, parseLeBytes("00 00 00 ０３"))
+        assertEquals(null, parseLeBytes("00 00 0000"))
     }
 }

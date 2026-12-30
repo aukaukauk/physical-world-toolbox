@@ -1,5 +1,6 @@
 package dev.toolbox.feature.rtt
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
@@ -15,13 +16,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
@@ -39,9 +40,10 @@ import kotlinx.coroutines.flow.update
 class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRttRanger) : ViewModel() {
 
     private val active = MutableStateFlow(false)
-    private val running = MutableStateFlow(false)
+    // 开始和停止是两次独立操作。短时间内停、开可能合并成同一个布尔值，每次开始用单独的标识。
+    private class Run(val token: Any? = null, val data: RttSession = RttSession(), val stoppedAtMillis: Long = 0L)
+    private val run = MutableStateFlow(Run())
     private val focusChoice = MutableStateFlow<String?>(null)
-    private val session = MutableStateFlow(RttSession())
     private val rescans = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private val supported = wifi != null && ranger.supported
@@ -49,17 +51,19 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
     /** 权限和定位开关都到位后由页面置 true；收回时停止测距。 */
     fun setActive(value: Boolean) {
         active.value = value
-        if (!value) running.value = false
+        if (!value) stop()
     }
 
     /** 「开始测距」/「停止」。开始时清空上一次的记录。 */
     fun toggleRunning() {
-        if (running.value) {
-            running.value = false
-        } else if (active.value && supported) {
-            session.value = RttSession()
-            running.value = true
-        }
+        if (run.value.token != null) stop()
+        else if (active.value && supported) run.value = Run(Any())
+    }
+
+    private fun stop() {
+        if (run.value.token == null) return
+        val now = SystemClock.elapsedRealtime()
+        run.update { previous -> Run(data = previous.data, stoppedAtMillis = now) }
     }
 
     /** 点列表里一个支持测距的接入点：主读数换成它。 */
@@ -84,24 +88,39 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         if (on && supported) ranger.availability().map<Boolean, Boolean?> { it }.onStart { emit(null) } else flowOf(null)
     }
 
-    /** 这一轮要测的接入点；不在测、测不了时为空（测距循环等着，不发请求）。 */
-    private val targets = combine(scans, available, focusChoice) { scan, avail, choice ->
-        val aps = scan?.accessPoints?.takeIf { scan.state == WifiScanState.READY } ?: emptyList()
+    /** 扫描每秒报一次时钟。接入点没变，不重复计算下一轮目标。 */
+    private val accessPoints = scans.map { scan ->
+        scan?.accessPoints?.takeIf { scan.state == WifiScanState.READY }.orEmpty()
+    }.distinctUntilChanged()
+
+    /** 这一轮要测的接入点；测不了时为空（测距循环等着，不发请求）。 */
+    private val targets = combine(accessPoints, available, focusChoice) { aps, avail, choice ->
         if (avail != true) emptyList() else WifiRttMath.targets(aps, focusOf(aps, choice), ranger.maxPeers)
     }.distinctUntilChanged()
 
-    /** 正在测距时每轮结果记进 [session]。只发 Unit，让 [state] 的收集带着测距一起开关。 */
-    private val ranging = running.flatMapLatest { on ->
-        if (on) ranger.rounds(targets).onEach { round -> session.update { it + round } }.map { } else emptyFlow()
-    }.onStart { emit(Unit) }
+    /** 和页面共用生命周期。结果只经 [run] 刷新一次界面，不另外发送一份刷新通知。 */
+    private val ranging = flow {
+        emit(Unit)
+        run.map { it.token }.distinctUntilChanged().collectLatest { token ->
+            if (token == null) return@collectLatest
+            ranger.rounds(targets).collect { round ->
+                run.update { previous ->
+                    if (previous.token === token) Run(token, previous.data + round) else previous
+                }
+            }
+        }
+    }
 
     val state: StateFlow<WifiRttUiState> = if (!supported) {
         flowOf(WifiRttUiState(block = RttBlock.UNSUPPORTED))
     } else {
-        combine(active, scans, available, running, focusChoice) { a, s, av, r, f -> Inputs(a, s, av, r, f) }
-            .combine(session) { i, s -> i to s }
-            .combine(ranging) { pair, _ -> pair }
-            .map { (i, s) -> shown(buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers)) }
+        combine(active, scans, available, run, focusChoice) { a, s, av, r, f -> Inputs(a, s, av, r, f) }
+            .combine(ranging) { i, _ ->
+                shown(buildRttState(
+                    true, i.active, i.scan, i.available, i.run.token != null, i.focus,
+                    i.run.data, ranger.maxPeers, i.run.stoppedAtMillis,
+                ))
+            }
     }.stateInScreenWhenChanged(
         viewModelScope,
         WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED),
@@ -119,7 +138,7 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         val active: Boolean,
         val scan: WifiScanSnapshot?,
         val available: Boolean?,
-        val running: Boolean,
+        val run: Run,
         val focus: String?,
     )
 }

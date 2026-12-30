@@ -9,7 +9,6 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
-import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.perFrame
@@ -163,6 +162,7 @@ class DualFreqReducer {
             }
             is DualFreqEvent.Stopped -> {
                 sessionStart = null
+                continuity.reset()
                 now = maxOf(now, event.nanos)
                 shift.cancel()
             }
@@ -203,6 +203,7 @@ class DualFreqReducer {
             if (nanos < statusNanos) return
             statusNanos = nanos
             rawStatus = snapshot.status
+            continuity.reset()
             return
         }
         if (nanos < start) return
@@ -211,16 +212,17 @@ class DualFreqReducer {
         now = maxOf(now, nanos)
         everRunning = true
         val observations = snapshot.observations
-        if (detectSince == null && satelliteCount(observations) >= DETECT_MIN_SATELLITES) detectSince = nanos
+        val groups = groupSignals(observations)
+        if (detectSince == null && groups.size >= DETECT_MIN_SATELLITES) detectSince = nanos
         if (!sawPhase && observations.any(::hasUsablePhase)) sawPhase = true
         val serial = snapshot.reference?.serial
         // 电离层页签的「单频」「只有伪距」看真正配出来的双频对：任意两个频点、任意一条的载波相位都不算数
-        val pairs = pairer.pairs(observations)
+        val pairs = pairer.pairs(groups)
         if (pairs.isNotEmpty()) sawPair = true
         if (!sawPairPhase && pairs.any { it.gfPhaseMeters != null }) sawPairPhase = true
         tec.update(TecEpoch(snapshot.timestampNanos, serial, pairs), directions)
         ionoDirty = true
-        val phases = picker.pick(observations)
+        val phases = picker.pick(groups)
         continuity.update(snapshot.timestampNanos, serial, phases)
         shift.epoch(snapshot.timestampNanos, serial, phases, directions)
     }
@@ -245,7 +247,7 @@ class DualFreqReducer {
             shift = ShiftView(
                 step = shift.step(now),
                 secondsLeft = shift.secondsLeft(now),
-                continuous = continuity.count(directions),
+                continuous = continuity.count(directions, now),
                 outcome = shift.outcome,
             ),
         )
@@ -257,9 +259,6 @@ class DualFreqReducer {
 
         /** 一个历元里至少看到这么多颗卫星，才开始算那 15 秒。 */
         const val DETECT_MIN_SATELLITES: Int = 4
-
-        private fun satelliteCount(observations: List<GnssObservation>): Int =
-            observations.mapTo(HashSet()) { satelliteKey(it.constellationType, it.svid) }.size
     }
 }
 

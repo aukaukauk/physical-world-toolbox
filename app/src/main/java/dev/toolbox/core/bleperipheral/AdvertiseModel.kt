@@ -272,7 +272,7 @@ fun encodeBleAdvertising(data: BleAdData): ByteArray {
 }
 
 /** [BleBytes] 的一份可改的副本。 */
-fun BleBytes.toByteArray(): ByteArray = ByteArray(size) { this[it].toByte() }
+fun BleBytes.toByteArray(): ByteArray = ByteArray(size).also { copyInto(it, 0) }
 
 private fun littleEndian(value: Long, count: Int): List<Byte> = List(count) { ((value shr (8 * it)) and 0xFF).toByte() }
 

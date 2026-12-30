@@ -81,9 +81,9 @@ class TouchpadGestures(private val sink: TouchpadSink) {
     private val starts = mutableMapOf<Long, TouchPoint>()
     private var startMillis = 0L
     private var fingers = 0
-    private var travel = 0f
+    private var canTap = true
 
-    /** 已经滚过、缩放过、划过：抬手时不再算轻点。 */
+    /** 已经滚过、缩放过、划过，后到的手指不再触发第二次划动。 */
     private var acted = false
 
     /** 轻点按下的左键还没松。 */
@@ -102,15 +102,19 @@ class TouchpadGestures(private val sink: TouchpadSink) {
             startMillis = millis
             mode = Mode.UNDECIDED
             fingers = 0
-            travel = 0f
+            canTap = true
             acted = false
             starts.clear()
         }
-        for (p in points) {
-            val start = starts.getOrPut(p.id) { p }
-            travel = max(travel, hypot(p.x - start.x, p.y - start.y))
+        // 确认手势后就不会再当成轻点，不必在每个采样点查起点、算距离。
+        if (canTap && !acted) {
+            for (p in points) {
+                val start = starts.getOrPut(p.id) { p }
+                canTap = hypot(p.x - start.x, p.y - start.y) < TAP_MAX_DP
+                if (!canTap) break
+            }
         }
-        if (points.map { it.id } != last.map { it.id }) {
+        if (points.size != last.size || points.indices.any { points[it].id != last[it].id }) {
             fingersChanged(points)
         } else {
             moved(points)
@@ -134,13 +138,17 @@ class TouchpadGestures(private val sink: TouchpadSink) {
     }
 
     private fun moved(points: List<TouchPoint>) {
-        val dx = meanX(points) - meanX(last)
-        val dy = meanY(points) - meanY(last)
         when (mode) {
             Mode.UNDECIDED -> decide(points)
-            Mode.MOVE, Mode.DRAG -> sink.move(dx, dy)
-            Mode.SCROLL_X -> sink.scroll(dx, 0f)
-            Mode.SCROLL_Y -> sink.scroll(0f, dy)
+            Mode.MOVE, Mode.DRAG -> {
+                val dx = meanX(points) - meanX(last)
+                val dy = meanY(points) - meanY(last)
+                // 移动门槛小于轻点允许的抖动。确实移动过就不再补一次点击。
+                if (dx != 0f || dy != 0f) canTap = false
+                sink.move(dx, dy)
+            }
+            Mode.SCROLL_X -> sink.scroll(meanX(points) - meanX(last), 0f)
+            Mode.SCROLL_Y -> sink.scroll(0f, meanY(points) - meanY(last))
             Mode.ZOOM -> sink.zoom(spread(points) - spread(last))
             Mode.DONE -> Unit
         }
@@ -176,7 +184,7 @@ class TouchpadGestures(private val sink: TouchpadSink) {
 
     private fun finish(millis: Long) {
         val limit = if (fingers > 1) MULTI_TAP_MAX_MILLIS else TAP_MAX_MILLIS
-        val tap = !acted && travel < TAP_MAX_DP && millis - startMillis in 0 until limit
+        val tap = canTap && !acted && millis - startMillis in 0 until limit
         last = emptyList()
         if (held) {
             letGo()
@@ -212,9 +220,16 @@ class TouchpadGestures(private val sink: TouchpadSink) {
         sink.button(MOUSE_LEFT, false)
     }
 
-    private fun meanX(points: List<TouchPoint>) = points.sumOf { it.x.toDouble() }.toFloat() / points.size
+    // onTouch 收到的是按次序排列的触点。每帧求当前值和上一帧的均值，沿用 Double 累加的顺序。
+    private inline fun mean(points: List<TouchPoint>, coordinate: (TouchPoint) -> Float): Float {
+        var sum = 0.0
+        for (i in points.indices) sum += coordinate(points[i]).toDouble()
+        return sum.toFloat() / points.size
+    }
 
-    private fun meanY(points: List<TouchPoint>) = points.sumOf { it.y.toDouble() }.toFloat() / points.size
+    private fun meanX(points: List<TouchPoint>) = mean(points) { it.x }
+
+    private fun meanY(points: List<TouchPoint>) = mean(points) { it.y }
 
     private fun spread(points: List<TouchPoint>) = hypot(points[0].x - points[1].x, points[0].y - points[1].y)
 

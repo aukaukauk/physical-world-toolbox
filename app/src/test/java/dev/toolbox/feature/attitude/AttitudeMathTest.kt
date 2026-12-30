@@ -32,6 +32,40 @@ class AttitudeMathTest {
         )
     }
 
+    @Test
+    fun rawAnglesAndFilterInputsKeepTheOriginalRounding() {
+        val rng = kotlin.random.Random(211)
+        val out = FloatArray(3)
+        repeat(12_000) { i ->
+            val q = when (i % 12) {
+                0 -> floatArrayOf(Float.NaN, 0f, 0f)
+                1 -> floatArrayOf(1f, 0f)
+                2 -> rotation(1.0, 0.0, 0.0, 89.99)
+                3 -> floatArrayOf(Float.MAX_VALUE, 0f, 1f)
+                else -> FloatArray(3 + i % 3) { rng.nextFloat() * 2 - 1 }
+            }
+            val reference = AttitudeMath.upVector(q)
+            val heading = HeadingMath.fromRotationVector(q)
+            var called = false
+            AttitudeMath.project(q, out) { h ->
+                called = true
+                assertEquals(heading, h)
+                for (k in out.indices) assertEquals(reference!![k].toRawBits(), out[k].toRawBits())
+            }
+            assertEquals(reference != null, called)
+            val a = reference?.let { AttitudeMath.fromUp(it) }
+            val result = AttitudeMath.raw(q) { p, r, h -> floatArrayOf(p, r, h) }
+            if (a == null) {
+                assertNull(result)
+            } else {
+                val flat = !AttitudeMath.isNearVertical(a.pitch)
+                assertEquals(a.pitch.toRawBits(), result!![0].toRawBits())
+                assertEquals((if (flat) a.roll else Float.NaN).toRawBits(), result[1].toRawBits())
+                assertEquals((if (flat && heading != null) heading else Float.NaN).toRawBits(), result[2].toRawBits())
+            }
+        }
+    }
+
     private fun attitudeOf(q: FloatArray): Attitude = AttitudeMath.fromUp(AttitudeMath.upVector(q)!!)!!
 
     @Test

@@ -27,8 +27,16 @@ enum class HistorySpan(val windowNanos: Long, val refreshHz: Int) {
  * 由页面的 ViewModel 持有，不跟着订阅走：页面退到后台再回来，之前那一段还在，中间断开不连线（[breakLine]）。
  * 线程安全。
  */
-class SpanHistory(val axes: Int) {
-    private val histories = HistorySpan.entries.map { RollingHistory(axes, it.windowNanos) }
+class SpanHistory private constructor(val axes: Int, spans: List<HistorySpan>) {
+    constructor(axes: Int) : this(axes, HistorySpan.entries)
+
+    companion object {
+        /** 分量逐行显示时固定只画十秒，没有时间窗开关。录制和导出有各自的缓冲。 */
+        fun tenSeconds(axes: Int) = SpanHistory(axes, listOf(HistorySpan.TEN_SECONDS))
+    }
+
+    private val histories = Array(spans.size) { RollingHistory(axes, spans[it].windowNanos) }
+    private var active: RollingHistory? = null
 
     val latestNanos: Long? @Synchronized get() = histories.first().latestNanos
 
@@ -40,7 +48,14 @@ class SpanHistory(val axes: Int) {
     fun breakLine() = histories.forEach { it.breakLine() }
 
     @Synchronized
-    fun snapshot(span: HistorySpan): HistorySnapshot = histories[span.ordinal].snapshot()
+    fun snapshot(span: HistorySpan): HistorySnapshot {
+        val history = histories[span.ordinal]
+        if (active !== history) {
+            active?.dropCache()
+            active = history
+        }
+        return history.snapshot()
+    }
 }
 
 /**

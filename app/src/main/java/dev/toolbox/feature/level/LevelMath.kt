@@ -1,6 +1,7 @@
 package dev.toolbox.feature.level
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.measure.NO_READING_TEXT
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -73,9 +74,9 @@ internal object LevelMath {
      * 气泡中心相对仪表中心的位置，单位是 350 边长仪表区里的长度，y 向下为正（屏幕坐标）。
      * 气泡跑向高的一边：右边高 → 向右，顶边高 → 向上。离中心超过 [BUBBLE_MAX_RADIUS] 时沿原方向贴边。
      */
-    fun bubbleOffset(xDegrees: Float, yDegrees: Float): Pair<Float, Float> {
+    fun bubbleOffset(xDegrees: Float, yDegrees: Float): DialPoint {
         // 没有有效读数时气泡停在中心，不画到 NaN 坐标上
-        if (!xDegrees.isFinite() || !yDegrees.isFinite()) return 0f to 0f
+        if (!xDegrees.isFinite() || !yDegrees.isFinite()) return DialPoint(0f, 0f)
         var dx = xDegrees * BUBBLE_UNITS_PER_DEGREE
         var dy = -yDegrees * BUBBLE_UNITS_PER_DEGREE
         val r = hypot(dx, dy)
@@ -83,7 +84,7 @@ internal object LevelMath {
             dx *= BUBBLE_MAX_RADIUS / r
             dy *= BUBBLE_MAX_RADIUS / r
         }
-        return dx to dy
+        return DialPoint(dx, dy)
     }
 
     /** 带符号的一位小数：「+1.2°」「−0.8°」，四舍五入后为 0 时写「0.0°」。负号用 U+2212。NaN / 无穷大写「—」。 */

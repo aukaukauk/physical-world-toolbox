@@ -16,13 +16,12 @@ import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreenWhenChanged
-import dev.toolbox.feature.altitude.BaroMath
-import dev.toolbox.feature.altitude.VerticalSpeedEstimator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -30,7 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -110,9 +109,12 @@ class SpeedometerViewModel(
     @Volatile
     private var lastFixNanos: Long? = null
 
-    /** 最近一次气压计算出的垂直速度，录制的每一行都带上。 */
+    /** 只有气压计仍工作、且和这一行相隔不远的斜率才可使用。 */
     @Volatile
-    private var lastVerticalMps: Double? = null
+    private var pressureSpeed: PressureSpeed? = null
+
+    private fun verticalAt(nanos: Long) =
+        if (pressure?.status?.value == SensorStatus.Listening) pressureSpeed?.at(nanos) else null
 
     /**
      * 权限和定位开关到位后由页面置 true，此时才订阅卫星定位。录制中变成 false（收回了权限、关了定位）：
@@ -133,7 +135,7 @@ class SpeedometerViewModel(
                     f.speedMetersPerSecond?.let { synchronized(stats) { stats.add(f.timestampNanos, it.toDouble()) } }
                     lastFixNanos = f.timestampNanos
                     if (recorder.isRecording) {
-                        SpeedRecording.fill(f, lastVerticalMps, fixRow)
+                        SpeedRecording.fill(f, verticalAt(f.timestampNanos), fixRow)
                         recorder.append(fixRow, f.timestampNanos)
                     }
                 }
@@ -147,15 +149,17 @@ class SpeedometerViewModel(
     // 手机放着不动，页面也要跟着一秒更新十次
     private val vertical: Flow<Double?> = pressure?.let { source ->
         flow {
-            val estimator = VerticalSpeedEstimator()
-            source.readings.collect { r ->
-                val altitude = BaroMath.altitude(r.x.toDouble())
-                emit(if (altitude != null) estimator.update(r.timestampNanos, altitude) else estimator.value)
+            val fit = PressureSpeed()
+            pressureSpeed = fit
+            try {
+                source.readings.collect { r -> emit(fit.update(r)) }
+            } finally {
+                pressureSpeed = null
             }
         }
-            .onEach { lastVerticalMps = it }
-            .distinctUntilChangedBy { it?.let(SpeedMath::formatVertical) }
+            .distinctUntilChanged(SpeedMath::sameVerticalText)
             .perFrame(TimerFrameClock, maxHz = LIST_REFRESH_HZ)
+            .combine(source.status) { v, status -> v.takeIf { status == SensorStatus.Listening } }
             .onStart { emit(null) }
     } ?: flowOf(null)
 
@@ -164,7 +168,7 @@ class SpeedometerViewModel(
             val now = SystemClock.elapsedRealtimeNanos()
             // 信号断了（或者还没定位）：这一秒补一行定位留空的
             if (recorder.isRecording && SpeedRecording.needsEmptyRow(lastFixNanos, now)) {
-                SpeedRecording.fill(null, lastVerticalMps, emptyRow)
+                SpeedRecording.fill(null, verticalAt(now), emptyRow)
                 recorder.append(emptyRow, now)
             }
             emit(now)
@@ -184,7 +188,7 @@ class SpeedometerViewModel(
                 lostSeconds = lost,
                 maxMps = max,
                 avgMps = avg,
-                verticalMps = v,
+                verticalMps = v?.takeIf { verticalAt(now) != null },
                 unit = c.unit,
             )
         }

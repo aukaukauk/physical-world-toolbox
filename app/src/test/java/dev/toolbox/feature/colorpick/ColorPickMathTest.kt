@@ -11,6 +11,17 @@ import java.io.File
 
 class ColorPickMathTest {
 
+    @Test
+    fun colorNamesMatchAFullScan() {
+        val refs = ColorNames.COLORS.map(ColorMath::rgbToLab)
+        for (r in 0..255 step 17) for (g in 0..255 step 17) for (b in 0..255 step 17) {
+            val sample = Rgb(r, g, b)
+            val lab = ColorMath.rgbToLab(sample)
+            val expected = refs.indices.minBy { ColorMath.deltaE2000(lab, refs[it]) }
+            assertEquals(sample.toString(), expected, ColorNames.nearestIndex(sample))
+        }
+    }
+
     private val names: List<String> by lazy {
         // 单元测试的工作目录是 app 模块
         val xml = File("src/main/res/values/strings_colorpick.xml").readText()

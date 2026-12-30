@@ -113,7 +113,12 @@ object SensorListing {
     private val SPACES = Regex("""\s+""")
 
     /** 去掉名称里的唤醒字样，用来判断两个实例是不是同一个传感器的两个版本。 */
-    fun baseName(name: String): String = name.replace(WAKE_MARK, " ").trim().replace(SPACES, " ")
+    fun baseName(name: String): String {
+        val clean = if (name.contains('w', ignoreCase = true)) name.replace(WAKE_MARK, " ") else name
+        val trimmed = clean.trim()
+        // 保留原正则对内部空白的定义。普通单空格不用再拆开拼回。
+        return if (trimmed.contains("  ") || trimmed.any { it in '\t'..'\r' }) trimmed.replace(SPACES, " ") else trimmed
+    }
 
     /**
      * 每个原始传感器自己的键（不合并），顺序和 [raw] 一致。
@@ -125,34 +130,53 @@ object SensorListing {
             val base = SourceKey.Sensor(s.type, s.name, s.vendor, s.isWakeUp, 0)
             val n = seen.getOrDefault(base, 0)
             seen[base] = n + 1
-            base.copy(ordinal = n)
+            if (n == 0) base else base.copy(ordinal = n)
         }
     }
 
     /** 去重后的清单。 */
-    fun build(raw: List<RawSensor>): List<SensorEntry> {
-        val keys = instanceKeys(raw)
+    fun build(raw: List<RawSensor>, keys: List<SourceKey.Sensor> = instanceKeys(raw)): List<SensorEntry> {
+        require(keys.size == raw.size)
         // 合并的分组键：类型、厂商、去掉唤醒字样的名称、同唤醒型里的第几个
         data class GroupKey(val type: Int, val vendor: String, val base: String, val nth: Int)
 
         val nthCounter = HashMap<Pair<GroupKey, Boolean>, Int>()
-        val groups = LinkedHashMap<GroupKey, MutableList<Int>>()
+        // 每个序号最多各有一个唤醒和非唤醒实例，直接保留代表下标。
+        class Group(var representative: Int, var paired: Boolean = false)
+        val groups = HashMap<GroupKey, Group>()
         raw.forEachIndexed { i, s ->
             val g0 = GroupKey(s.type, s.vendor, baseName(s.name).lowercase(), 0)
             val counterKey = g0 to s.isWakeUp
             val nth = nthCounter.getOrDefault(counterKey, 0)
             nthCounter[counterKey] = nth + 1
-            groups.getOrPut(g0.copy(nth = nth)) { mutableListOf() } += i
+            val key = if (nth == 0) g0 else g0.copy(nth = nth)
+            val group = groups[key]
+            if (group == null) {
+                groups[key] = Group(i)
+            } else {
+                group.paired = true
+                if (!raw[group.representative].isDefault && (s.isDefault || !s.isWakeUp)) group.representative = i
+            }
         }
 
-        val entries = groups.values.map { members ->
-            val rep = members.firstOrNull { raw[it].isDefault }
-                ?: members.firstOrNull { !raw[it].isWakeUp }
-                ?: members.first()
+        // 类型编号非负，按数字比较与按补零后的十进制字符串比较同序。
+        class Ranked(val entry: SensorEntry, val index: Int) {
+            val home = HOME_ORDER[entry.type]
+            val bucket = when {
+                home != null -> 0
+                entry.isVendorPrivate -> 3
+                entry.typeInfo != null -> 1
+                else -> 2
+            }
+            val vendor = if (bucket == 3) entry.stringType + "\u0000" + entry.name else ""
+        }
+
+        val entries = groups.values.map { group ->
+            val rep = group.representative
             val s = raw[rep]
             val typeInfo = SensorTypes.of(s.type, s.stringType)
             val builtin = typeInfo?.dataSource?.takeIf { s.isDefault }
-            SensorEntry(
+            val entry = SensorEntry(
                 key = builtin?.let { SourceKey.Builtin(it) } ?: keys[rep],
                 type = s.type,
                 stringType = s.stringType,
@@ -162,29 +186,23 @@ object SensorListing {
                 isVendorPrivate = SensorTypes.isVendorType(s.type),
                 reportingMode = s.reportingMode,
                 isWakeUp = s.isWakeUp,
-                hasWakeUpVariant = members.any { raw[it].isWakeUp } && members.any { !raw[it].isWakeUp },
+                hasWakeUpVariant = group.paired,
                 isDefault = s.isDefault,
                 info = s.info,
-            ) to rep
+            )
+            Ranked(entry, rep)
         }
-        return entries
-            .sortedWith(compareBy<Pair<SensorEntry, Int>>({ orderBucket(it.first) }, { orderWithinBucket(it.first) })
-                .thenBy { it.second })
-            .map { it.first }
+        return entries.sortedWith { a, b ->
+            var order = a.bucket.compareTo(b.bucket)
+            if (order == 0) {
+                order = if (a.bucket == 3) a.vendor.compareTo(b.vendor)
+                else (a.home ?: a.entry.type).compareTo(b.home ?: b.entry.type)
+            }
+            if (order == 0) a.index.compareTo(b.index) else order
+        }.map { it.entry }
     }
 
-    private val HOME_ORDER: List<Int> = DataSourceId.entries.mapNotNull { SensorTypes.typeOf(it) }
-
-    private fun orderBucket(e: SensorEntry): Int = when {
-        e.type in HOME_ORDER -> 0
-        e.isVendorPrivate -> 3
-        e.typeInfo != null -> 1
-        else -> 2
-    }
-
-    private fun orderWithinBucket(e: SensorEntry): String = when (orderBucket(e)) {
-        0 -> HOME_ORDER.indexOf(e.type).toString().padStart(4, '0')
-        1, 2 -> e.type.toString().padStart(10, '0')
-        else -> e.stringType + "\u0000" + e.name
+    private val HOME_ORDER: Map<Int, Int> = buildMap {
+        for (id in DataSourceId.entries) SensorTypes.typeOf(id)?.let { putIfAbsent(it, size) }
     }
 }

@@ -14,31 +14,55 @@ import kotlin.math.sqrt
  */
 class Rotation(val w: Double, val x: Double, val y: Double, val z: Double) {
 
-    operator fun times(o: Rotation) = Rotation(
-        w * o.w - x * o.x - y * o.y - z * o.z,
-        w * o.x + x * o.w + y * o.z - z * o.y,
-        w * o.y - x * o.z + y * o.w + z * o.x,
-        w * o.z + x * o.y - y * o.x + z * o.w,
-    )
+    operator fun times(o: Rotation) = multiply(w, x, y, z, o.w, o.x, o.y, o.z, ::Rotation)
+
+    /** 一次积分仍按「增量四元数 → 右乘 → 归一化」的顺序算，只把最后的姿态放进快照。 */
+    internal fun advance(rx: Double, ry: Double, rz: Double): Rotation = vector(rx, ry, rz) { a, b, c, d ->
+        multiply(w, x, y, z, a, b, c, d, ::unit)
+    }
+
+    /** 相对朝向只供这次读数用，不必构造逆四元数和乘积。 */
+    internal inline fun <T> relative(to: Rotation, read: (Double, Double, Double, Double) -> T): T =
+        multiply(w, -x, -y, -z, to.w, to.x, to.y, to.z, read)
 
     /** 反着转回去。 */
     fun inverse() = Rotation(w, -x, -y, -z)
 
     /** 连乘上万次以后长度会走样，每一步拉回 1。 */
-    fun normalized(): Rotation {
-        val n = sqrt(w * w + x * x + y * y + z * z)
-        return if (n > 0.0 && n.isFinite()) Rotation(w / n, x / n, y / n, z / n) else IDENTITY
-    }
+    fun normalized(): Rotation = unit(w, x, y, z)
 
     companion object {
         val IDENTITY = Rotation(1.0, 0.0, 0.0, 0.0)
 
+        internal inline fun <T> multiply(
+            w: Double, x: Double, y: Double, z: Double,
+            a: Double, b: Double, c: Double, d: Double,
+            read: (Double, Double, Double, Double) -> T,
+        ): T = read(
+            w * a - x * b - y * c - z * d,
+            w * b + x * a + y * d - z * c,
+            w * c - x * d + y * a + z * b,
+            w * d + x * c - y * b + z * a,
+        )
+
+        private fun unit(w: Double, x: Double, y: Double, z: Double): Rotation {
+            val n = sqrt(w * w + x * x + y * y + z * z)
+            return if (n > 0.0 && n.isFinite()) Rotation(w / n, x / n, y / n, z / n) else IDENTITY
+        }
+
         /** 绕 ([rx], [ry], [rz]) 这个方向转，转的弧度是这个向量的长度。 */
-        fun ofVector(rx: Double, ry: Double, rz: Double): Rotation {
+        fun ofVector(rx: Double, ry: Double, rz: Double): Rotation = vector(rx, ry, rz) { w, x, y, z ->
+            if (w == 1.0 && x == 0.0 && y == 0.0 && z == 0.0) IDENTITY else Rotation(w, x, y, z)
+        }
+
+        private inline fun vector(
+            rx: Double, ry: Double, rz: Double,
+            read: (Double, Double, Double, Double) -> Rotation,
+        ): Rotation {
             val angle = sqrt(rx * rx + ry * ry + rz * rz)
-            if (angle < 1e-12) return IDENTITY
+            if (angle < 1e-12) return read(1.0, 0.0, 0.0, 0.0)
             val k = sin(angle / 2.0) / angle
-            return Rotation(cos(angle / 2.0), rx * k, ry * k, rz * k)
+            return read(cos(angle / 2.0), rx * k, ry * k, rz * k)
         }
     }
 }
@@ -92,13 +116,11 @@ class GyroIntegrator {
             elapsed == 0L -> return GyroPose(generation, rotation)
             else -> {
                 val dt = elapsed / NANOS_PER_SECOND
-                rotation = (
-                    rotation * Rotation.ofVector(
-                        ((lastX + x) / 2.0 - bias[0]) * dt,
-                        ((lastY + y) / 2.0 - bias[1]) * dt,
-                        ((lastZ + z) / 2.0 - bias[2]) * dt,
-                    )
-                    ).normalized()
+                rotation = rotation.advance(
+                    ((lastX + x) / 2.0 - bias[0]) * dt,
+                    ((lastY + y) / 2.0 - bias[1]) * dt,
+                    ((lastZ + z) / 2.0 - bias[2]) * dt,
+                )
             }
         }
         lastNanos = timestampNanos
@@ -175,11 +197,18 @@ class GyroIntegrator {
 object GyroAngleMath {
 
     /** 从 [from] 转到 [to] 一共转了多少度（0–180）。绕哪个方向转都算；转过半圈以后往回减。 */
-    fun angleDegrees(from: Rotation, to: Rotation): Float {
-        val r = from.inverse() * to
-        val v = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
-        return Math.toDegrees(2.0 * atan2(v, abs(r.w))).toFloat()
+    fun angleDegrees(from: Rotation, to: Rotation): Float = from.relative(to) { w, x, y, z ->
+        degrees(w, sqrt(x * x + y * y + z * z))
     }
+
+    /** 页面同时显示角度和方向。相对转动只算一次，显示到零时再按规则抑制方向。 */
+    internal inline fun <T> reading(from: Rotation, to: Rotation, read: (Float, Boolean) -> T): T =
+        from.relative(to) { w, x, y, z ->
+            val v = sqrt(x * x + y * y + z * z)
+            read(degrees(w, v), clockwise(w, z, v))
+        }
+
+    internal fun degrees(w: Double, v: Double): Float = Math.toDegrees(2.0 * atan2(v, abs(w))).toFloat()
 
     /**
      * 从屏幕这一面看，手机是不是顺时针转过去的。只给示意图定画在哪一边用：
@@ -190,10 +219,12 @@ object GyroAngleMath {
      */
     fun isClockwise(from: Rotation, to: Rotation, shown: Float = Float.NaN): Boolean {
         if (shown == 0f) return false
-        val r = from.inverse() * to
-        val v = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
+        return from.relative(to) { w, x, y, z -> clockwise(w, z, sqrt(x * x + y * y + z * z)) }
+    }
+
+    internal fun clockwise(w: Double, z: Double, v: Double): Boolean {
         if (v < 1e-9) return false
-        val axisZ = (if (r.w < 0.0) -r.z else r.z) / v
+        val axisZ = (if (w < 0.0) -z else z) / v
         return axisZ < -CLOCKWISE_AXIS
     }
 

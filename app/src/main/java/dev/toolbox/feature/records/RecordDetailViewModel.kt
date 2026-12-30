@@ -191,7 +191,7 @@ class RecordDetailViewModel(
                     }
                     emit(PreviewState.Loading)
                     val result = try {
-                        withContext(io) { CsvPreviewReader.read(s.csvFile(m.id), m.columns) }
+                        withContext(io) { RecentPreview.read(s.csvFile(m.id), m) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -217,7 +217,10 @@ class RecordDetailViewModel(
         val s = loaded.value ?: return
         viewModelScope.launch {
             val ok = runCatching { withContext(io) { s.delete(recordId) } }.isSuccess
-            if (ok) deleted.value = true else say(DetailMessage.DELETE_FAILED)
+            if (ok) {
+                RecentPreview.forget(recordId)
+                deleted.value = true
+            } else say(DetailMessage.DELETE_FAILED)
         }
     }
 

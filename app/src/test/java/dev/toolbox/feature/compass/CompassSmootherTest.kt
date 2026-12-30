@@ -12,6 +12,34 @@ class CompassSmootherTest {
 
     private fun ms(v: Long) = v * 1_000_000L
 
+    @Test fun aMissingFieldInvalidatesOnlyTheCalculationsThatNeedIt() {
+        val field = CompassInput.Field(floatArrayOf(0f, 30f, -40f), SensorAccuracy.HIGH, ms(10))
+        val independent = CompassSmoother(false)
+        independent.update(field, ms(1))
+        val latest = independent.update(CompassInput.Heading(50f, ms(4000)), ms(2))!!
+        assertEquals(50f, latest.heading!!.at(ms(2)), 0f)
+        assertNull(latest.field)
+        assertNull(latest.accuracy)
+        assertNull(independent.update(field, ms(3))) // 迟到的旧值不能把它重新点亮
+        val gone = independent.update(CompassInput.DirectionLost, ms(4))!!
+        assertNull(gone.heading)
+        assertFalse(gone.upright)
+
+        fun gravity(t: Long) = CompassInput.Gravity(floatArrayOf(0f, 0f, 9.81f), ms(t))
+        val fallback = CompassSmoother(true)
+        fallback.update(field, ms(1))
+        assertNotNull(fallback.update(gravity(20), ms(2))!!.heading)
+        val noNorth = fallback.update(gravity(4000), ms(3))!!
+        assertNull(noNorth.heading)
+        assertNull(noNorth.field)
+        assertFalse(noNorth.upright)
+
+        val keeps = CompassSmoother(true, fieldOnChange = true)
+        keeps.update(field, ms(1))
+        assertNotNull(keeps.update(gravity(4000), ms(2))!!.heading)
+        assertNull(keeps.update(CompassInput.FieldLost, ms(3))!!.heading)
+    }
+
     @Test
     fun `heading turns the short way past north and field and accuracy come along`() {
         val smoother = CompassSmoother(fromVectors = false)

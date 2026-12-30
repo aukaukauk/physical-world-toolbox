@@ -141,6 +141,9 @@ class WifiScanTest {
         val old = a.copy(rssiDbm = -80, lastSeenNanos = 1)
         val new = a.copy(rssiDbm = -60, lastSeenNanos = 2)
         assertEquals(listOf(new), WifiScanMath.dedupe(listOf(old, new)))
+        val other = old.copy(bssid = "00:11:22:33:44:77")
+        val tied = new.copy(ssid = "同一时间的另一条")
+        assertEquals(listOf(new, other), WifiScanMath.dedupe(listOf(old, other, new, tied, other)))
     }
 
     // ── 主动扫描的次数安排 ──

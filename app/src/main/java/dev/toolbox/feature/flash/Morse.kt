@@ -90,12 +90,15 @@ object Morse {
     /** 按时间排好的亮灭边沿，无限循环。[LightEdge.index] 是点划在 [MorseMessage.marks] 里的下标。 */
     fun edges(message: MorseMessage, unitNanos: Long): Sequence<LightEdge> {
         if (message.marks.isEmpty()) return emptySequence()
-        return generateSequence(0L) { it + message.units }.flatMap { base ->
-            message.marks.asSequence().flatMapIndexed { index, m ->
-                sequenceOf(
-                    LightEdge((base + m.start) * unitNanos, on = true, index = index),
-                    LightEdge((base + m.start + m.length) * unitNanos, on = false, index = index),
-                )
+        return sequence {
+            var base = 0L
+            while (true) {
+                for (index in message.marks.indices) {
+                    val m = message.marks[index]
+                    yield(LightEdge((base + m.start) * unitNanos, on = true, index = index))
+                    yield(LightEdge((base + m.start + m.length) * unitNanos, on = false, index = index))
+                }
+                base += message.units
             }
         }
     }

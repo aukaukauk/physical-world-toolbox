@@ -19,18 +19,31 @@ object OuiMath {
 
     /** 「aa:bb:cc:dd:ee:ff」（冒号或横线分隔，大小写都行）→ 6 个字节；格式不对为 null。 */
     fun bytesOf(mac: String?): IntArray? {
-        val parts = mac?.trim()?.split(':', '-') ?: return null
-        if (parts.size != 6) return null
-        val out = IntArray(6)
-        for ((i, p) in parts.withIndex()) {
-            if (p.length != 2) return null
-            out[i] = p.toIntOrNull(16) ?: return null
+        val packed = address(mac)
+        if (packed < 0) return null
+        return IntArray(6) { i -> (packed ushr ((5 - i) * 8)).toInt() and 0xFF }
+    }
+
+    /** 地址占低 48 位，格式不对返回 -1。比对周围热点时不必为每个地址拆出六个子串。 */
+    internal fun address(mac: String?): Long {
+        val text = mac?.trim() ?: return -1L
+        if (text.length != 17) return -1L
+        var result = 0L
+        for (i in 0..15 step 3) {
+            if (i != 0 && text[i - 1] != ':' && text[i - 1] != '-') return -1L
+            // 两个字符的分组原来由 toIntOrNull(16) 解析，也接受 +A 这样的写法。
+            val hi = if (text[i] == '+') 0 else text[i].digitToIntOrNull(16) ?: return -1L
+            val lo = text[i + 1].digitToIntOrNull(16) ?: return -1L
+            result = (result shl 8) or (hi * 16L + lo)
         }
-        return out
+        return result
     }
 
     /** 前三字节拼成的 OUI；格式不对为 null。 */
-    fun ouiOf(bssid: String?): Int? = bytesOf(bssid)?.let { (it[0] shl 16) or (it[1] shl 8) or it[2] }
+    fun ouiOf(bssid: String?): Int? {
+        val mac = address(bssid)
+        return if (mac < 0) null else (mac ushr 24).toInt()
+    }
 
     /** 是本地管理地址（第一字节 `and 0x02`）。格式不对的算否。 */
     fun isLocal(bssid: String?): Boolean = ouiOf(bssid)?.let { it and LOCAL_BIT != 0 } ?: false

@@ -303,14 +303,12 @@ internal abstract class LineTape(val phase: Float) : PenTrace() {
     private var runStart = 0
     private var dirty = 0
 
-    /** 第一个和最后一个定下来的采样，以及中间每隔几十个记一个：下一份数据里对得上，才接着往下画。 */
-    private var firstTime = 0L
-    private var firstValue = 0f
-    private var lastTime = 0L
-    private var lastValue = 0f
-    private var committed = 0
-    private val probeTimes = LongArray(PROBES)
-    private val probeValues = FloatArray(PROBES)
+    /** 按来源、连续段和点的序号对齐。时间可重复，末两个还会回写，不能靠少量采样猜测曲线没变。 */
+    private var buffer: TimeSeriesBuffer? = null
+    private var segment = 0L
+    private var series = -1
+    private var firstNumber = 0L
+    private var nextNumber = 0L
 
     /** 临时的那几笔开始之前的样子。 */
     private var saved = FloatArray(0)
@@ -344,10 +342,8 @@ internal abstract class LineTape(val phase: Float) : PenTrace() {
         }
         this.plot = plot
         val stable = maxOf(count - TAIL, next)
-        for (i in next until stable) {
-            commit(i, data.timeAt(i), data.valueAt(line, i))
-            add(plot, data.timeAt(i), data.valueAt(line, i))
-        }
+        for (i in next until stable) add(plot, data.timeAt(i), data.valueAt(line, i))
+        nextNumber = data.firstNumber + stable
         mark()
         for (i in stable until count) add(plot, data.timeAt(i), data.valueAt(line, i))
         closeRun()
@@ -357,47 +353,20 @@ internal abstract class LineTape(val phase: Float) : PenTrace() {
     fun forget() {
         plot = null
         size = 0
-        committed = 0
+        buffer = null
     }
 
     /** 从哪个采样接着画；接不上（数据换了、清空过、放不下了）时为 −1。 */
     private fun resume(data: TimeSeriesBuffer, line: Int, first: Int, plot: PlotMapping): Int {
-        if (committed == 0) return -1
-        val firstNow = data.timeAt(first)
-        // 数据从窗口中间才开始：开头必须就是当初开头的那一个；否则只要开头还在窗口左边就行
-        if (firstNow > plot.from) {
-            if (firstNow != firstTime || !same(data.valueAt(line, first), firstValue)) return -1
-        } else if (firstTime > firstNow) {
-            return -1
-        }
-        val at = find(data, line, lastTime, lastValue)
-        if (at < 0) return -1
-        for (k in 0 until minOf(PROBES, committed / PROBE_EVERY)) {
-            // 早就滚出窗口的不用对
-            if (probeTimes[k] > firstNow && find(data, line, probeTimes[k], probeValues[k]) < 0) return -1
-        }
+        if (buffer !== data || segment != data.segment || series != line || nextNumber <= firstNumber) return -1
+        val begin = data.firstNumber + first
+        if (begin < firstNumber || (data.timeAt(first) > plot.from && begin != firstNumber)) return -1
+        val at = nextNumber - data.firstNumber
+        if (at <= first || at > data.size - TAIL) return -1
         val end = plot.pixels(data.timeAt(data.size - 1) - baseTime) + (TAIL + 1) * runOverhead()
         if (end - savedOrigin >= columns) return -1
-        return at + 1
+        return at.toInt()
     }
-
-    /** 时间是 [time]、值是 [value] 的那个采样（同一毫秒里有几个时取最后一个对得上的）；没有时为 −1。 */
-    private fun find(data: TimeSeriesBuffer, line: Int, time: Long, value: Float): Int {
-        var lo = 0
-        var hi = data.size
-        while (lo < hi) {
-            val mid = (lo + hi) ushr 1
-            if (data.timeAt(mid) <= time) lo = mid + 1 else hi = mid
-        }
-        var i = lo - 1
-        while (i >= 0 && data.timeAt(i) == time) {
-            if (same(data.valueAt(line, i), value)) return i
-            i--
-        }
-        return -1
-    }
-
-    private fun same(a: Float, b: Float) = a == b || (a.isNaN() && b.isNaN())
 
     /** 多一笔最多多占几列：两头的圆头，加上前后各一列全透明的。 */
     private fun runOverhead() = 2 * outer + 4f
@@ -422,21 +391,11 @@ internal abstract class LineTape(val phase: Float) : PenTrace() {
         runStart = 0
         dirty = 0
         drawing = false
-        committed = 0
-        firstTime = data.timeAt(first)
-        firstValue = data.valueAt(line, first)
+        buffer = data
+        series = line
+        segment = data.segment
+        firstNumber = data.firstNumber + first
         savedTo = -1
-    }
-
-    private fun commit(index: Int, time: Long, value: Float) {
-        if (committed % PROBE_EVERY == PROBE_EVERY - 1) {
-            val k = (committed / PROBE_EVERY) % PROBES
-            probeTimes[k] = time
-            probeValues[k] = value
-        }
-        committed++
-        lastTime = time
-        lastValue = value
     }
 
     private fun add(plot: PlotMapping, time: Long, value: Float) {
@@ -549,8 +508,6 @@ internal abstract class LineTape(val phase: Float) : PenTrace() {
     internal companion object {
         /** 最后这么多个采样还可能变。 */
         const val TAIL = 2
-        private const val PROBES = 8
-        private const val PROBE_EVERY = 64
     }
 }
 

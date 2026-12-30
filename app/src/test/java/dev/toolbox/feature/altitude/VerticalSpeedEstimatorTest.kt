@@ -78,6 +78,22 @@ class VerticalSpeedEstimatorTest {
     }
 
     @Test
+    fun `accuracy updates keep the fit without double counting a height`() {
+        val regular = VerticalSpeedEstimator()
+        val duplicated = VerticalSpeedEstimator()
+        repeat(2000) { i ->
+            val t = 4_123_456_789L + i * stepNanos
+            val h = 300.0 + i / 3.0 + (i and 7)
+            val expected = regular.update(t, h)
+            assertEquals(expected, duplicated.update(t, h))
+            if (i % 3 == 0) assertEquals(expected, duplicated.update(t, h))
+        }
+        assertNotNull(duplicated.value)
+        // 同一时刻却改变了高度，继续视为时序异常。
+        assertNull(duplicated.update(4_123_456_789L + 1999 * stepNanos, 0.0))
+    }
+
+    @Test
     fun `time going backwards starts over`() {
         val estimator = VerticalSpeedEstimator()
         estimator.feed(5.0) { it }

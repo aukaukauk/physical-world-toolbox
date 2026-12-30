@@ -1,6 +1,7 @@
 package dev.toolbox.core
 
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,6 +35,44 @@ class DecimalsTest {
         }
         // 界面里大多是 Float：展开成 Double 以后离边界很近
         for (k in -2_000..2_000) check((k * 0.05f).toDouble(), 1)
+    }
+
+    @Test
+    fun `exact binary halves and their neighbors round like the platform near each magnitude limit`() {
+        for (digits in 0..6) {
+            val unit = 2 shl digits
+            val limit = (1e9 * (unit / Math.pow(10.0, digits.toDouble()))).toInt()
+            for (n in listOf(1, 3, 15, 99, 999, limit - 3, limit - 1, limit + 1)) {
+                for (v in listOf(n.toDouble() / unit, -n.toDouble() / unit)) {
+                    check(v, digits)
+                    check(Math.nextDown(v), digits)
+                    check(Math.nextUp(v), digits)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `independent writers handle signed zeros and the longest possible carry`() {
+        val pool = Executors.newFixedThreadPool(4)
+        try {
+            val checks = List(4) { writer ->
+                pool.submit {
+                    for (digits in 0..6) {
+                        val scale = Math.pow(10.0, digits.toDouble())
+                        for (n in 0..101) {
+                            check(n / scale, digits)
+                            check(-n.toDouble() / scale, digits)
+                        }
+                        for (n in 0..200) check((writer * 1_000_000 - n * 13.0) / scale, digits)
+                        check(-999_999_999.75 / scale, digits)
+                    }
+                }
+            }
+            checks.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test

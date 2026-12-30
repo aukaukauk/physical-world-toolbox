@@ -62,6 +62,10 @@ class SampleClock(
     var restartReason: RestartReason? = null
         private set
 
+    /** 偏移已经偏高，但还不能区分读线程迟到和真正丢样。回到底线或确认中断后解除。 */
+    var pendingLoss: Boolean = false
+        private set
+
     private var lastTimestamp = NO_TIMESTAMP
     private var baseline = 0.0
     private val recent = DoubleArray(lossWindowFrames)
@@ -90,13 +94,15 @@ class SampleClock(
         if (reason == null) {
             baseline = min(baseline + (timestampNanos - last) * BASELINE_LEAK, offset)
             push(offset)
-            if (recentCount >= lossWindowFrames && recentMin() - baseline > lossThresholdNanos) {
+            pendingLoss = offset - baseline > lossThresholdNanos
+            if (pendingLoss && recentCount >= lossWindowFrames && recentMin() - baseline > lossThresholdNanos) {
                 reason = RestartReason.LOST_SAMPLES
             }
         }
         if (reason != null) {
             // 丢了采样：之后的偏移都抬高了，基线取最近这些帧的下限；其余情况从这一帧重新算
             baseline = if (reason == RestartReason.LOST_SAMPLES) recentMin() else offset
+            pendingLoss = false
             recentCount = 0
             recentPos = 0
             push(baseline)

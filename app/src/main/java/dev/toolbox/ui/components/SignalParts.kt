@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,7 +60,6 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /*
@@ -162,6 +163,48 @@ class SlidingListScope internal constructor(internal val scope: CoroutineScope) 
     internal var slideSpec: FiniteAnimationSpec<Float> = snap()
     internal var fadeSpec: FiniteAnimationSpec<Float> = snap()
     internal val place = PlaceOnScreen()
+
+    // 一次放置后，等布局结束再问窗口位置。还没开始的这批共用一次淡入，晚到的行另起一批。
+    private var pending: ArrayList<SignalFade>? = null
+
+    internal fun appear(row: SignalFade) {
+        val waiting = pending
+        if (waiting != null) {
+            waiting.add(row)
+            return
+        }
+        val batch = arrayListOf(row)
+        pending = batch
+        scope.launch {
+            pending = null
+            val window = place.window()
+            val visible = ArrayList<SignalFade>()
+            // 一起提交离屏行的透明度，保证相应的图层能收到变化。
+            Snapshot.withMutableSnapshot {
+                for (i in batch.indices) {
+                    val item = batch[i]
+                    if (!item.active) continue
+                    if (window == null || window.intersects(item.top, item.bottom)) {
+                        visible.add(item)
+                    } else {
+                        item.alpha.floatValue = 1f
+                    }
+                }
+            }
+            if (visible.isEmpty()) return@launch
+            runRowFade(fadeSpec) { value ->
+                for (i in visible.indices) {
+                    val item = visible[i]
+                    if (item.active) item.alpha.floatValue = value
+                }
+            }
+        }
+    }
+}
+
+internal class SignalFade(val top: Int, val bottom: Int) {
+    val alpha = mutableFloatStateOf(0f)
+    var active = true
 }
 
 /**
@@ -171,9 +214,21 @@ class SlidingListScope internal constructor(internal val scope: CoroutineScope) 
  */
 @Composable
 fun SlidingListScope.SlidingRow(slot: Int = 0, content: @Composable () -> Unit) {
-    val slide = if (ToolboxTheme.motion.reduced) null else remember(this) { RowSlide(this) }
-    if (slide != null) SideEffect { slide.slot = slot }
-    Box(if (slide == null) Modifier else Modifier.layoutId(slide)) { content() }
+    SignalItem(slot, content)
+}
+
+/** 同一组连续的设备，序号由放置时的实际顺序决定。换位不必让所有设备跟着重组。 */
+@Composable
+internal fun SlidingListScope.RankedSignalRow(content: @Composable () -> Unit) {
+    SignalItem(null, content)
+}
+
+@Composable
+private fun SlidingListScope.SignalItem(slot: Int?, content: @Composable () -> Unit) {
+    val ranked = slot == null
+    val slide = if (ToolboxTheme.motion.reduced) null else remember(this, ranked) { RowSlide(this, ranked) }
+    if (slide != null && slot != null) SideEffect { slide.slot = slot }
+    Box(if (slide == null) Modifier else remember(slide) { Modifier.layoutId(slide) }) { content() }
 }
 
 /** 和 Column 一样从上往下排，每一行怎么走到那里交给它的 [RowSlide]。 */
@@ -184,11 +239,15 @@ private object SlidingListPolicy : MeasurePolicy {
         val ahead = isLookingAhead
         return layout(constraints.constrainWidth(rows.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(rows.sumOf { it.height })) {
             var y = 0
+            var rank = 0
             rows.forEachIndexed { i, row ->
                 val slide = measurables[i].layoutId as? RowSlide
+                // 普通行（例如「未识别」）隔开两组，各组独立从零数。
+                if (slide?.ranked != true) rank = 0
                 if (slide == null || ahead) {
                     row.placeRelative(0, y)
                 } else {
+                    if (slide.ranked) slide.slot = rank++
                     slide.moveTo(y, IntSize(row.width, row.height))
                     row.placeRelativeWithLayer(0, y, layerBlock = slide.layer)
                 }
@@ -199,7 +258,7 @@ private object SlidingListPolicy : MeasurePolicy {
 }
 
 /** 一行的滑动和淡入，由 [SlidingListPolicy] 在放这一行的时候推动。只在主线程用。 */
-private class RowSlide(private val list: SlidingListScope) {
+private class RowSlide(private val list: SlidingListScope, val ranked: Boolean = false) {
     /** 排第几个，见 [SlidingRow]。 */
     var slot = 0
 
@@ -208,8 +267,7 @@ private class RowSlide(private val list: SlidingListScope) {
     private var size: IntSize? = null
     private var placedSlot = 0
 
-    private var fade = Animatable(0f)
-    private var fading: Job? = null
+    private lateinit var fade: SignalFade
 
     /** 看上去在哪儿；null 是不用滑，就在 [y]。 */
     private var shown: Animatable<Float, AnimationVector1D>? = null
@@ -230,18 +288,14 @@ private class RowSlide(private val list: SlidingListScope) {
         // 自己的大小变了（多一行说明）时直接到位；放的时候读状态不能让布局盯上
         val slides = !fresh && size == before && Snapshot.withoutReadObservation { list.slides }
         shown = if (slides) slide(from, y, size.height) else null
-        layer = layerAt(y, fade, shown)
+        layer = layerAt(y, fade.alpha, shown)
     }
 
     /** 换一个从 0 开始的，这一帧就已经是透明的。 */
     private fun appear(y: Int, height: Int) {
-        fading?.cancel()
-        val fade = Animatable(0f)
-        this.fade = fade
-        fading = list.scope.launch {
-            // 窗口外面的行没人看得见，不用一帧一帧走
-            if (list.place.shows(y, y + height)) fade.animateTo(1f, list.fadeSpec) else fade.snapTo(1f)
-        }
+        if (::fade.isInitialized) fade.active = false
+        fade = SignalFade(y, y + height)
+        list.appear(fade)
     }
 
     /** 还在滑的带着现在的位置和速度转向 [to]。 */
@@ -260,10 +314,10 @@ private class RowSlide(private val list: SlidingListScope) {
 
     private fun layerAt(
         y: Int,
-        fade: Animatable<Float, AnimationVector1D>,
+        fade: MutableFloatState,
         shown: Animatable<Float, AnimationVector1D>?,
     ): GraphicsLayerScope.() -> Unit = {
-        alpha = fade.value
+        alpha = fade.floatValue
         translationY = if (shown != null && list.slides) (shown.value.roundToInt() - y).toFloat() else 0f
     }
 }
@@ -272,12 +326,18 @@ private class RowSlide(private val list: SlidingListScope) {
 internal class PlaceOnScreen {
     var at: LayoutCoordinates? = null
 
-    /** 从 [top] 到 [bottom]（离这块内容顶部多少像素）有没有在窗口里的；还不知道放在哪儿时当作有。在布局之外问。 */
-    fun shows(top: Int, bottom: Int): Boolean {
-        val at = at?.takeIf { it.isAttached } ?: return true
-        val y = at.positionInRoot().y
-        return y + bottom > 0f && y + top < at.findRootCoordinates().size.height
+    class Window(private val y: Float, private val height: Int) {
+        fun intersects(top: Int, bottom: Int): Boolean = y + bottom > 0f && y + top < height
     }
+
+    /** 放好这一批以后只沿父布局找一次根窗口，不跨帧保存位置。 */
+    fun window(): Window? {
+        val at = at?.takeIf { it.isAttached } ?: return null
+        return Window(at.positionInRoot().y, at.findRootCoordinates().size.height)
+    }
+
+    /** 从 [top] 到 [bottom]（离这块内容顶部多少像素）有没有在窗口里的。还不知道放在哪儿时当作有。 */
+    fun shows(top: Int, bottom: Int): Boolean = window()?.intersects(top, bottom) ?: true
 }
 
 /**
@@ -364,21 +424,24 @@ private fun SignalRowBody(
 @Composable
 private fun SignalLevel(level: Float?) {
     val colors = ToolboxTheme.colors
-    val settle = ToolboxTheme.motion.readingSettle<Float>()
     val target = level ?: 0f
-    val shown = remember { Animatable(target) }
+    val initial = remember { DeferredAnimation(target) }
+    val shown = initial.forChange(target != initial.initial)
     val place = remember { PlaceOnScreen() }
-    LaunchedEffect(target) {
-        when {
-            target == shown.targetValue -> Unit
-            place.shows(0, place.at?.size?.height ?: 0) -> shown.animateTo(target, settle)
-            else -> shown.snapTo(target)
+    if (shown != null) {
+        val settle = ToolboxTheme.motion.readingSettle<Float>()
+        LaunchedEffect(target) {
+            when {
+                target == shown.targetValue -> Unit
+                place.shows(0, place.at?.size?.height ?: 0) -> shown.animateTo(target, settle)
+                else -> shown.snapTo(target)
+            }
         }
     }
     val presence = rememberPresence(level != null)
     LiveCanvas(Modifier.size(12.dp, 36.dp).onPlaced { place.at = it }) {
         val radius = CornerRadius(size.width / 2)
-        val h = size.width + (size.height - size.width) * shown.value.coerceIn(0f, 1f)
+        val h = size.width + (size.height - size.width) * (shown?.value ?: initial.initial).coerceIn(0f, 1f)
         drawRoundRect(colors.track, cornerRadius = radius)
         drawRoundRect(colors.ink, Offset(0f, size.height - h), Size(size.width, h), radius, alpha = presence.value)
     }

@@ -13,12 +13,14 @@ class RinexWriterTest {
     private class MemoryOutput : RinexOutput {
         val text = StringBuilder()
         var appends = 0
+        var overwrites = 0
         override val size: Long get() = text.length.toLong()
         override fun append(bytes: ByteArray) {
             appends++
             text.append(String(bytes, Charsets.US_ASCII))
         }
         override fun overwrite(position: Long, bytes: ByteArray) {
+            overwrites++
             val s = String(bytes, Charsets.US_ASCII)
             require(position + s.length <= text.length)
             text.replace(position.toInt(), position.toInt() + s.length, s)
@@ -223,6 +225,43 @@ class RinexWriterTest {
             assertEquals(-rate, d1[k], 0.002)
         }
         java.io.File("build").takeIf { it.isDirectory }?.let { java.io.File(it, "rinex-sample.obs").writeText(out.text.toString()) }
+    }
+
+    @Test fun addingASlotDoesNotMoveAnyEarlierSample() {
+        val writer = RinexObsWriter(info)
+        val out = MemoryOutput()
+        fun rows(k: Int) = listOf(gps(1), gps(2, hz = l5)) + List(k) { idx ->
+            gps(idx + 1, hz = 1602e6 + 562500.0 * (idx - 4), type = RawConstellation.GLONASS)
+        }
+        assertTrue(writer.write(snap(start, rows(8)), out))
+        val first = body(out.text.toString())
+        assertTrue(writer.write(snap(start + 1_000_000_000L, rows(8).reversed()), out))
+        assertEquals(0, out.overwrites)
+        assertTrue(writer.write(snap(start + 2_000_000_000L, rows(9)), out))
+        assertEquals(1, out.overwrites)
+        assertEquals(2, headerLines(out.text.toString()).count { it.labelIs("GLONASS SLOT / FRQ #") })
+        assertEquals(first, body(out.text.toString()).take(first.size))
+    }
+
+    @Test fun roundingAtAFourteenColumnBoundaryMatchesTheOriginalFormatter() {
+        val rng = kotlin.random.Random(8812)
+        val width = " ".repeat(14)
+        fun compare(n: Double) {
+            val text = String.format(java.util.Locale.ROOT, "%14.3f", n)
+            assertEquals(n.toString(), if (text.length > 14) width else text, f14(n))
+        }
+        for (n in listOf(0.0, -0.0, -0.0005, 9999999999.9995, -999999999.9995)) {
+            compare(n)
+            compare(Math.nextUp(n))
+            compare(Math.nextDown(n))
+        }
+        repeat(2048) {
+            val x = (rng.nextLong(-1_000_000_000_000L, 10_000_000_000_000L) + .5) / 1000
+            compare(x)
+            compare(Math.nextDown(x))
+            compare(Math.nextUp(x))
+            compare(rng.nextDouble(-1e9, 1e10))
+        }
     }
 
     @Test fun formattingHelpers() {

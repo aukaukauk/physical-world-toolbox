@@ -136,6 +136,44 @@ class StepTrackerTest {
     }
 
     @Test
+    fun `detector time excludes replay, counts late steps and ignores duplicate reports`() {
+        val tracker = StepTracker()
+        tracker.activate(t0)
+        tracker.onCounter(0f, t0)
+        tracker.onDetector(t0 - s)
+        tracker.onCounter(3f, t0 + 3 * s)
+        // 旧检测事件也不能压过累计计步器给出的步频。
+        assertEquals(36f, tracker.snapshot(t0 + 5 * s).cadence!!, 0f)
+        tracker.onDetector(t0 + 4 * s)
+        tracker.onDetector(t0 + s)
+        tracker.onDetector(t0 + s)
+        tracker.onDetector(t0 + 8 * s)
+        assertEquals(24f, tracker.snapshot(t0 + 5 * s).cadence!!, 0f)
+        assertEquals(3f, tracker.snapshot(t0 + 24 * s).cadence!!, 0f)
+        tracker.reset(t0 + 40 * s)
+        tracker.onDetector(t0 + 39 * s)
+        assertEquals(0f, tracker.snapshot(t0 + 45 * s).cadence!!, 0f)
+    }
+
+    @Test
+    fun `minute slots wrap, preserve snapshots and clear on reset`() {
+        val tracker = StepTracker()
+        tracker.activate(t0)
+        tracker.onCounter(1000f, t0)
+        tracker.onCounter(1012f, t0 + s)
+        val old = tracker.snapshot(t0 + 5 * s)
+        val later = t0 + 48 * StepTracker.MINUTE_NANOS
+        tracker.onCounter(1020f, later)
+        val current = tracker.snapshot(later)
+        assertEquals(12, old.minuteBars.last())
+        assertEquals(8, current.minuteBars.last())
+        assertTrue(current.minuteBars.dropLast(1).all { it == 0 })
+        tracker.reset(later)
+        assertEquals(0, tracker.snapshot(later).minuteBars.last())
+        assertEquals(8, current.minuteBars.last())
+    }
+
+    @Test
     fun `formatting`() {
         assertEquals("6,482", StepTracker.formatSteps(6482))
         assertEquals("0", StepTracker.formatSteps(0))

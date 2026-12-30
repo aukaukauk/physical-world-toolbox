@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
@@ -145,8 +144,8 @@ fun SmallPillButton(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     // 底色在绘制阶段读
-    val container = animateColorAsState(if (enabled) containerColor else colors.track, motion.controlColor(), label = "small-pill-bg")
-    val content by animateColorAsState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "small-pill-fg")
+    val container = controlColorState(if (enabled) containerColor else colors.track, motion.controlColor(), label = "small-pill-bg")
+    val content by controlColorState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "small-pill-fg")
     // 只有数字变了（计数、进度）直接换，不过渡
     val label = rememberValueSwap(text.filterNot(Char::isDigit), text)
     val spoken = AnnotatedString(text)

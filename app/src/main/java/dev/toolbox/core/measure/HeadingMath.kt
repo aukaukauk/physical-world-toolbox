@@ -1,5 +1,6 @@
 package dev.toolbox.core.measure
 
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -19,17 +20,28 @@ object HeadingMath {
      * @param values 系统给的数组：x、y、z，可能还有 w（cos(θ/2)）和精度估计。没有 w 时按单位四元数补出来。
      * @return 0 ≤ 方向角 < 360；读数不足三个分量、含 NaN / 无穷大或手机竖直时返回 null。
      */
-    fun fromRotationVector(values: FloatArray): Float? {
+    fun fromRotationVector(values: FloatArray): Float? = withQuaternion(values, ::fromQuaternion)
+
+    /** 姿态仪还需要同一读数的「向上」方向。校验和补 w 只做一次，不额外分配四元数。 */
+    internal inline fun <T> withQuaternion(values: FloatArray, read: (x: Double, y: Double, z: Double, w: Double) -> T): T? {
         if (values.size < 3) return null
         for (i in 0 until minOf(4, values.size)) if (!values[i].isFinite()) return null
         val x = values[0].toDouble()
         val y = values[1].toDouble()
         val z = values[2].toDouble()
         val w = if (values.size >= 4) values[3].toDouble() else sqrt((1.0 - x * x - y * y - z * z).coerceAtLeast(0.0))
+        return read(x, y, z, w)
+    }
+
+    internal fun fromQuaternion(x: Double, y: Double, z: Double, w: Double): Float? =
+        azimuth(x, y, z, w).takeIf { it.isFinite() }
+
+    /** 用于原始数值列，竖直时直接给出缺测记号，省去中间对象。 */
+    internal fun azimuth(x: Double, y: Double, z: Double, w: Double): Float {
         // 旋转矩阵（设备 → 世界）的 R[0][1] 和 R[1][1]，见 SensorManager.getRotationMatrixFromVector
         val r01 = 2 * x * y - 2 * z * w
         val r11 = 1 - 2 * x * x - 2 * z * z
-        if (hypot(r01, r11) < MIN_HORIZONTAL) return null
+        if (vertical(r01, r11)) return Float.NaN
         return AngleMath.normalize(Math.toDegrees(atan2(r01, r11)).toFloat())
     }
 
@@ -65,7 +77,7 @@ object HeadingMath {
         val nz = gz / normA
         // M = A × H：指向北（水平分量）
         val my2 = nz * hx - nx * hz
-        if (hypot(hy, my2) < MIN_HORIZONTAL) return null
+        if (vertical(hy, my2)) return null
         return AngleMath.normalize(Math.toDegrees(atan2(hy, my2)).toFloat())
     }
 
@@ -83,6 +95,10 @@ object HeadingMath {
      * 每个方位占 45°，以正方位为中心（337.5°–22.5° 是北）。
      */
     fun octant(heading: Float): Int = (Math.round(AngleMath.normalize(heading) / 45f) % 8)
+
+    // 任一分量已达阈值时长度一定够。临界值仍用 hypot，和原判据逐位一致。
+    private fun vertical(x: Double, y: Double): Boolean =
+        abs(x) < MIN_HORIZONTAL && abs(y) < MIN_HORIZONTAL && hypot(x, y) < MIN_HORIZONTAL
 
     /** 手机竖直时方位角的水平分量接近 0，此时不给方向。 */
     private const val MIN_HORIZONTAL = 1e-3

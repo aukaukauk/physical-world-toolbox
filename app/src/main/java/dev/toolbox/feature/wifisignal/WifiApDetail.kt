@@ -157,9 +157,9 @@ fun vendorOf(bssid: String, oui: OuiIndex): ApVendor? {
  * （置本地管理位派生出来的）或最后一个字节（顺序加一），中间四个字节相同。两个地址相同也算。
  */
 fun sameDevice(a: String, b: String): Boolean {
-    val x = OuiMath.bytesOf(a) ?: return false
-    val y = OuiMath.bytesOf(b) ?: return false
-    return (1..4).all { x[it] == y[it] }
+    val x = OuiMath.address(a)
+    val y = OuiMath.address(b)
+    return x >= 0 && y >= 0 && (x ushr 8).toInt() == (y ushr 8).toInt()
 }
 
 /**

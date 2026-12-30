@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -77,6 +76,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -112,6 +112,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PasteClearButton
@@ -127,6 +128,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.icon
 import dev.toolbox.ui.components.pressable
@@ -443,7 +445,7 @@ private fun Cable(plugged: Boolean, lit: Boolean, modifier: Modifier = Modifier)
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val push = animateFloatAsState(if (plugged) 1f else 0f, motion.control(), label = "usb-plug")
-    val light = animateColorAsState(if (lit) colors.inkFill else colors.ink.copy(alpha = 0.25f), motion.stateChange(), label = "usb-light")
+    val light = controlColorState(if (lit) colors.inkFill else colors.ink.copy(alpha = 0.25f), motion.stateChange(), label = "usb-light")
     val metal = colors.card.copy(alpha = 0.5f)
     Canvas(modifier) {
         val u = 1.dp.toPx()
@@ -541,6 +543,7 @@ private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, on
         title = stringResource(R.string.usb_devices_title),
         trailing = { Text(stringResource(R.string.usb_devices_count, devices.size), style = typography.label, color = colors.inkSecondary) },
     ) {
+        val fades = rememberRowFades()
         val rowMotion = rememberRowMotion()
         // 插拔时新设备淡入，其余的滑到新位置
         LookaheadScope {
@@ -551,12 +554,12 @@ private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, on
                     key(d.name) {
                         val isSelected = d.name == selected
                         // 选中的底色过渡过去，不是一下跳过去
-                        val background by animateColorAsState(
+                        val background by controlColorState(
                             if (isSelected) category.container else colors.track,
                             ToolboxTheme.motion.controlColor(),
                             label = "usb-device",
                         )
-                        MotionRow(lookahead) {
+                        fades.MotionRow(lookahead) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -984,26 +987,49 @@ private fun TerminalScreen(terminal: State<TerminalUi>, open: Boolean, modifier:
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         } else {
-            val longest = remember(lines) { lines.maxOf { if (it.kind == LineKind.RX) it.columns else 0 } }
-            val style = rememberFittedText(longest, constraints.maxWidth).scaledBy(zoom)
+            val pages = remember(list) { TerminalLayout() }
+            // 新数据通常只换首尾两组。先按当前滚动位置分组，接收宽度沿用未变组的结果。
+            val updated = remember(list, lines) {
+                pages.shown.next(lines, pinned = list.firstVisibleItemIndex == 0)
+            }
+            val fitted = rememberFittedText(updated.longest, constraints.maxWidth)
+            val style = remember(fitted, zoom) { if (zoom == 1f) fitted else fitted.scaledBy(zoom) }
             val row = with(LocalDensity.current) { style.lineHeight.toPx() }
+            val geometry = remember(style, constraints.maxWidth, LocalDensity.current) { Any() }
+            val blocks = remember(list, lines, geometry) {
+                if (pages.geometry == null || pages.geometry === geometry) return@remember updated
+                // 可用宽度、字号或缩放变了，按上一遍实际排版的行高重找锚点。
+                val index = list.firstVisibleItemIndex
+                val anchor = if (index > 0) {
+                    pages.shown.position(index, list.firstVisibleItemScrollOffset).anchor
+                } else null
+                pages.shown.next(lines, pinned = index == 0, anchor = anchor)
+            }
             // 列表按行认位置：底下多出几行，它停在原来那一行上，新的落到底边下面。要跟时赶在排版之前改停到最底下，
             // 和新行同一帧到位，不用动画去追
             SideEffect {
                 val index = list.firstVisibleItemIndex
                 val offset = list.firstVisibleItemScrollOffset
+                val position = pages.shown.position(index, offset)
+                pages.shown = blocks
                 val follow = tail.shouldFollow(
                     first = lines.first().id,
                     last = lines.last().id,
-                    below = (index - 1).coerceAtLeast(0),
-                    cut = offset,
+                    below = position.below,
+                    cut = position.cut,
                     row = row,
                     scrolling = list.isScrollInProgress,
                     backToEnd = list.lastScrolledBackward,
                     now = SystemClock.uptimeMillis(),
                 )
                 // 正好停在最底下的自己会跟（下面那条线），不去动它：一动，页面带着这里滑的惯性就断了
-                if (follow && (index > 0 || offset > 0)) list.requestScrollToItem(0)
+                if (follow && (index > 0 || offset > 0)) {
+                    list.requestScrollToItem(0)
+                } else if (pages.geometry !== geometry && position.anchor != null && position.cut != offset) {
+                    val target = blocks.reversed.indexOfFirst { it.lines.last().id == position.anchor }
+                    if (target >= 0) list.requestScrollToItem(target + 1, position.cut)
+                }
+                pages.geometry = geometry
             }
             LazyColumn(
                 modifier = Modifier
@@ -1016,19 +1042,59 @@ private fun TerminalScreen(terminal: State<TerminalUi>, open: Boolean, modifier:
             ) {
                 // 最底下垫一条看不见的线：停在底下时列表认的是它，新行插在它上面，画面自然跟着走
                 item(key = "end") { Spacer(Modifier.height(1.dp)) }
-                items(lines.asReversed(), key = { it.id }) { line ->
-                    Text(
-                        text = coloredText(line),
-                        style = style,
-                        color = when (line.kind) {
-                            LineKind.RX -> colors.track
-                            LineKind.TX -> txColor
-                            LineKind.INFO -> colors.onViewfinder
-                        },
-                    )
+                items(blocks.reversed, key = { it.key }) { group ->
+                    TerminalGroup(group, style, txColor)
                 }
             }
         }
+    }
+}
+
+/** 每个文本仍由自己的 Text 以原约束度量和绘制。只把它们作为一个列表项按原高度排在一起。 */
+@Composable
+private fun TerminalGroup(group: TerminalBlocks.Group, style: TextStyle, txColor: Color) {
+    val colors = ToolboxTheme.colors
+    Layout(content = {
+        for (line in group.lines) {
+            key(line.id) {
+                TerminalRow(
+                    line = line,
+                    style = style,
+                    color = when (line.kind) {
+                        LineKind.RX -> colors.track
+                        LineKind.TX -> txColor
+                        LineKind.INFO -> colors.onViewfinder
+                    },
+                )
+            }
+        }
+    }) { measurables, constraints ->
+        var width = 0
+        var height = 0
+        val rows = measurables.mapIndexed { index, measurable ->
+            val row = measurable.measure(constraints)
+            if (!isLookingAhead) group.heights[index] = row.height
+            width = maxOf(width, row.width)
+            height += row.height
+            row
+        }
+        layout(width, height) {
+            var y = 0
+            for (row in rows) {
+                row.placeRelative(0, y)
+                y += row.height
+            }
+        }
+    }
+}
+
+/** 滚动时没变的行可以跳过。没有 ANSI 颜色时不创建带标注的字符串，事件文案仍跟随语言设置。 */
+@Composable
+private fun TerminalRow(line: TerminalLine, style: TextStyle, color: Color) {
+    if (line.spans.isEmpty()) {
+        Text(text = lineText(line), style = style, color = color)
+    } else {
+        Text(text = coloredText(line), style = style, color = color)
     }
 }
 
@@ -1118,8 +1184,9 @@ private fun SendRow(
     val typography = ToolboxTheme.typography
     val text = field.text.toString()
     val hex = settings.mode == TerminalMode.HEX
-    val hexInvalid = hex && text.isNotBlank() && TerminalInput.hex(text) == null
-    val canSend = open && if (hex) TerminalInput.hex(text) != null else text.isNotEmpty() || settings.ending != LineEnding.NONE
+    val valid = remember(hex, text) { hex && TerminalInput.validHex(text) }
+    val hexInvalid = hex && !valid && text.isNotBlank()
+    val canSend = open && if (hex) valid else text.isNotEmpty() || settings.ending != LineEnding.NONE
     val description = stringResource(R.string.usb_term_input_description)
     val send = {
         if (canSend) {

@@ -76,6 +76,46 @@ class LaserTrackerTest {
     }
 
     @Test
+    fun shortestDoesNotCombineIsolatedSamplesAcrossSilence() {
+        feed(300f)
+        now += 1_000_000_000L
+        feed(400f)
+        assertNull(tracker.shortestMm)
+        feed(420f)
+        assertEquals(420f, tracker.shortestMm)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun expiryWakesOnLossAndThenSleepsUntilTheNextReading() = runTest {
+        val here = { currentTime * 1_000_000L }
+        val events = mutableListOf<LaserSignal>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            tracker.expiry(here).collect { events.add(tracker.signal(here())) }
+        }
+        tracker.accept(TofSample(845f, .7f), here())
+        advanceTimeBy(350)
+        tracker.accept(null, here())
+        advanceTimeBy(150)
+        assertEquals(LaserSignal.OK, tracker.signal(here()))
+        advanceTimeBy(10)
+        assertEquals(LaserSignal.LOST, events.last())
+        advanceTimeBy(360)
+        assertEquals(LaserSignal.WAITING, events.last())
+        val count = events.size
+        advanceTimeBy(10_000)
+        assertEquals(count, events.size)
+        repeat(40) {
+            tracker.accept(TofSample(895f, .6f), here())
+            advanceTimeBy(37)
+        }
+        assertEquals(count, events.size)
+        advanceTimeBy(500)
+        assertTrue(events.size > count)
+        assertEquals(LaserSignal.WAITING, events.last())
+    }
+
+    @Test
     fun signalBridgesShortGapsOnly() {
         assertEquals(LaserSignal.WAITING, tracker.signal(now))
         feed(2000f, sigma = 2f)

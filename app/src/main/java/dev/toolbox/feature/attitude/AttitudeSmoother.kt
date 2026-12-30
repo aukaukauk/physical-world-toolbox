@@ -1,6 +1,5 @@
 package dev.toolbox.feature.attitude
 
-import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.measure.OneEuroFilter
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.OneEuroVectorFilter
@@ -35,12 +34,11 @@ internal class AttitudeSmoothed(
 internal class AttitudeSmoother : Smoother<SensorReading, AttitudeSmoothed> {
     private val up = OneEuroVectorFilter(Smoothing.ROTATION, maxSize = 3)
     private val heading = OneEuroFilter(Smoothing.HEADING)
+    private val vector = FloatArray(3)
 
     override fun update(value: SensorReading, nanos: Long): AttitudeSmoothed? {
-        val u = AttitudeMath.upVector(value.values)
-        if (u != null) {
-            up.update(u, nanos)
-            val h = HeadingMath.fromRotationVector(value.values)
+        AttitudeMath.project(value.values, vector) { h ->
+            up.update(vector, nanos)
             if (h == null) heading.reset() else heading.update(h, nanos)
         }
         val s = up.state ?: return null

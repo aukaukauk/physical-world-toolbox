@@ -102,19 +102,16 @@ fun smoothRssi(previous: Float?, rssiDbm: Int, dtNanos: Long, tauNanos: Long = B
  * 地址末两段（「3A:9F」），界面上前面再加「…」。完整地址不上屏。
  * 不是「XX:XX:…」这种格式的（理论上不会有）只取最后五个字符，太短的原样返回。统一成大写。
  */
-fun macTail(address: String): String {
-    val parts = address.trim().split(':')
-    val tail = if (parts.size >= 2 && parts.takeLast(2).all { it.length == 2 }) {
-        parts.takeLast(2).joinToString(":")
-    } else {
-        address.trim().takeLast(5)
-    }
-    return tail.uppercase()
+fun macTail(address: String): String = address.trim().takeLast(5).uppercase()
+
+internal val bleSignalComparator = Comparator<BleDevice> { a, b ->
+    val diff = b.rssiDbm.compareTo(a.rssiDbm)
+    if (diff != 0) diff else a.address.compareTo(b.address)
 }
 
 /** 按信号从强到弱；一样强时按地址，顺序每次都一样，表格不会无故换行。 */
 fun rankByRssi(devices: Collection<BleDevice>): List<BleDevice> =
-    devices.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address })
+    devices.sortedWith(bleSignalComparator)
 
 /**
  * 扫描到的设备表：同一个地址的广播合并成一台，RSSI 平滑，名称和「可连接」记住最近见过的，
@@ -144,8 +141,13 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
 
         /** 最近一次合并进 [advertising] 的那一条拆出来的内容。 */
         private var lastContent: BleAdData? = null
+        // 广播包、扫描响应交替出现。一条内容已经证实不会改变合并结果时，也记住另一条。
+        private var alsoMerged: BleAdData? = null
+
+        var snapshot: BleDevice? = null
 
         fun arrived(advert: BleAdvert) {
+            snapshot = null
             advert.raw?.let { raw ->
                 val bytes = shared(raw)
                 if (packets.size >= BLE_PACKETS_KEPT) packets.removeFirst()
@@ -175,21 +177,37 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
          * 合并完没有变化时留着原来的对象：后面的翻译按 [advertising] 的引用记着，内容没变就不用重翻。
          */
         private fun merge(content: BleAdData) {
-            if (content === lastContent) return
-            lastContent = content
+            if (content === lastContent || content === alsoMerged) return
             val merged = content.mergedOver(advertising)
-            if (merged != advertising) advertising = merged
+            if (merged != advertising) {
+                advertising = merged
+                alsoMerged = null
+            } else {
+                alsoMerged = lastContent
+            }
+            lastContent = content
         }
 
-        fun interval(): Int? = estimateAdvertisingIntervalMillis(arrivals.copyOf(minOf(count, arrivals.size)))
+        fun interval(work: LongArray): Int? {
+            val used = minOf(count, arrivals.size)
+            if (used <= MIN_INTERVAL_SAMPLES) return null
+            arrivals.copyInto(work, endIndex = used)
+            return estimateSortedGaps(work, used)
+        }
     }
 
     private val entries = LinkedHashMap<String, Entry>()
+    private val intervalWork = LongArray(BLE_ARRIVALS_KEPT)
+    private var last: List<BleDevice>? = null
+    private var lastAt = 0L
+    private var oldestSeen = Long.MAX_VALUE
+    private var oldestConnectable = Long.MAX_VALUE
 
     val size: Int get() = entries.size
 
     /** 收到一条广播。名称只在这条带了非空名称时更新：广播包和扫描响应交替到达，只有一种带名称。 */
     fun add(advert: BleAdvert) {
+        last = null
         val name = advert.name?.trim()?.takeIf { it.isNotEmpty() }
         val e = entries[advert.address]
         if (e == null) {
@@ -211,34 +229,61 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
 
     /** 去掉超过 [ttlNanos] 没有广播的设备。 */
     fun prune(nowNanos: Long) {
-        entries.values.removeAll { nowNanos - it.lastSeen > ttlNanos }
+        if (last != null && nowNanos >= lastAt && nowNanos - oldestSeen <= ttlNanos) return
+        if (entries.values.removeAll { nowNanos - it.lastSeen > ttlNanos }) last = null
     }
 
-    fun clear() = entries.clear()
+    fun clear() {
+        last = null
+        entries.clear()
+    }
 
     /** 这台设备最近收到的包，旧的在前；不在表里为空。 */
     fun packets(address: String): List<BlePacket> = entries[address]?.packets?.toList().orEmpty()
 
     /** 当前的设备，按信号从强到弱（[rankByRssi]）。先 [prune] 再调用。 */
-    fun snapshot(nowNanos: Long): List<BleDevice> = rankByRssi(
-        entries.map { (address, e) ->
-            BleDevice(
+    fun snapshot(nowNanos: Long): List<BleDevice> {
+        // 没有新广播也可能刚过「可连接」的十秒期限，不能只按表的变动判断。
+        last?.let { old ->
+            if (nowNanos >= lastAt && nowNanos - oldestConnectable <= ttlNanos) return old
+        }
+        oldestConnectable = Long.MAX_VALUE
+        oldestSeen = Long.MAX_VALUE
+        val rows = ArrayList<BleDevice>(entries.size)
+        for ((address, e) in entries) {
+            oldestSeen = minOf(oldestSeen, e.lastSeen)
+            val connectable = e.canConnect(nowNanos)
+            if (connectable) oldestConnectable = minOf(oldestConnectable, checkNotNull(e.lastConnectable))
+            val known = e.snapshot
+            if (known != null && known.connectable == connectable) {
+                rows.add(known)
+                continue
+            }
+            val device = BleDevice(
                 address = address,
                 name = e.name,
                 rssiDbm = e.rssi,
-                connectable = e.lastConnectable?.let { nowNanos - it <= ttlNanos } == true,
+                connectable = connectable,
                 lastSeenNanos = e.lastSeen,
                 firstSeenNanos = e.firstSeen,
                 lastRssiDbm = e.lastRssi,
                 advertCount = e.count,
-                intervalMillis = e.interval(),
+                intervalMillis = e.interval(intervalWork),
                 txPowerDbm = e.scanTxPower ?: e.advertising?.txPowerDbm,
                 advertising = e.advertising,
                 extended = e.extended,
                 periodicIntervalMillis = e.periodicInterval,
             )
-        },
-    )
+            e.snapshot = device
+            rows.add(device)
+        }
+        rows.sortWith(bleSignalComparator)
+        lastAt = nowNanos
+        last = rows
+        return rows
+    }
+
+    private fun Entry.canConnect(nowNanos: Long) = lastConnectable?.let { nowNanos - it <= ttlNanos } == true
 }
 
 /**

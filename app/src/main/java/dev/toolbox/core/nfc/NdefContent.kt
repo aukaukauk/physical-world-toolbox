@@ -123,16 +123,42 @@ fun NdefRecordData.decode(): NdefContent {
 
 /** 创建 UTF-8 文本记录；语言标记为最多 63 字节的 RFC 3066 标记。 */
 fun textRecord(text: String, language: String = "zh"): NdefRecordData {
-    require(language.length <= 63 && languageTag.matches(language)) { "文本记录的语言标记无效" }
-    val body = text.replace("\r\n", "\n").replace('\r', '\n').replace("\n", "\r\n")
-    val payload = byteArrayOf(language.length.toByte()) + language.toByteArray(Charsets.US_ASCII) + body.toByteArray()
+    require(language.length <= 63 && (language == "zh" || languageTag.matches(language))) { "文本记录的语言标记无效" }
+    val body = normalizeLines(text).toByteArray()
+    val payload = ByteArray(1 + language.length + body.size)
+    payload[0] = language.length.toByte()
+    for (i in language.indices) payload[1 + i] = language[i].code.toByte()
+    body.copyInto(payload, 1 + language.length)
     return NdefRecordData(1, textType.copyOf(), byteArrayOf(), payload)
+}
+
+/** 只在发现单独的 CR 或 LF 后才建新串，已有的 CRLF 原样保留。 */
+private fun normalizeLines(text: String): String {
+    if ('\n' !in text && '\r' !in text) return text
+    var out: StringBuilder? = null
+    var start = 0
+    var i = 0
+    while (i < text.length) {
+        val c = text[i++]
+        if (c == '\r' && text.getOrNull(i) == '\n') {
+            i++
+        } else if (c == '\r' || c == '\n') {
+            if (out == null) out = StringBuilder(text.length)
+            out.append(text, start, i - 1).append("\r\n")
+            start = i
+        }
+    }
+    return out?.append(text, start, text.length)?.toString() ?: text
 }
 
 /** 使用最长匹配前缀创建 URI 短写；URI 的其余部分按 UTF-8 保存。 */
 fun uriRecord(uri: String): NdefRecordData {
     require(uri.isAbsoluteUri()) { "需要格式有效的绝对 URI" }
-    val code = uriPrefixes.indices.filter { uri.startsWith(uriPrefixes[it]) }.maxBy { uriPrefixes[it].length }
+    var code = 0
+    for (i in uriPrefixes.indices) {
+        val prefix = uriPrefixes[i]
+        if (prefix.length > uriPrefixes[code].length && uri.startsWith(prefix)) code = i
+    }
     val payload = byteArrayOf(code.toByte()) + uri.substring(uriPrefixes[code].length).toByteArray()
     return NdefRecordData(1, uriType.copyOf(), byteArrayOf(), payload)
 }

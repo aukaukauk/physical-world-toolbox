@@ -1,6 +1,7 @@
 package dev.toolbox.feature.barcode
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.utf8ByteCount
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -230,13 +231,16 @@ object BarcodeMath {
         inputs.kind == CodeKind.WIFI && inputs.security == WifiSecurity.WPA &&
             inputs.password.isNotEmpty() && inputs.password.length !in WPA_PASSWORD_LENGTH
 
-    fun utf8Size(s: String): Int = s.toByteArray(Charsets.UTF_8).size
+    /** 只计 UTF-8 字节数，不为粘贴进来的长文本另建整份字节数组。孤立代理沿用平台的替换规则。 */
+    fun utf8Size(s: String): Int = utf8ByteCount(s)
+
+    private val whitespace = Regex("\\s+")
 
     // ── 显示 ──
 
     /** 过长的文字中间省略，换行换成空格，让摘要只占一行。切口不落在代理对中间，免得表情符号被切成半个。 */
     fun ellipsizeMiddle(text: String, max: Int = SUMMARY_MAX_CHARS): String {
-        val flat = text.replace(Regex("\\s+"), " ").trim()
+        val flat = text.replace(whitespace, " ").trim()
         if (flat.length <= max) return flat
         var head = (max - 1) / 2 + (max - 1) % 2
         var tail = (max - 1) / 2

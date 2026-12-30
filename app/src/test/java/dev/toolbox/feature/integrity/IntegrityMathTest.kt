@@ -25,6 +25,18 @@ class IntegrityMathTest {
     }
 
     @Test
+    fun `one ordered top five feeds both the detector and the display`() {
+        val rng = kotlin.random.Random(99)
+        for (n in 0..160) {
+            val data = List(n) { i -> sat(i, if (i % 3 == 0) 40f else rng.nextFloat() * 60f) }
+            val reference = data.map { it.cn0DbHz.toDouble() }.sortedDescending().take(5)
+            val both = IntegrityMath.strongest(data)
+            assertEquals((reference.sum() + (5 - reference.size) * 10.0) / 5, both.forDetection, 0.0)
+            assertEquals(reference.takeIf { it.isNotEmpty() }?.average(), both.forDisplay)
+        }
+    }
+
+    @Test
     fun median() {
         assertEquals(3.0, IntegrityMath.median(listOf(5.0, 1.0, 3.0))!!, 1e-9)
         assertEquals(2.5, IntegrityMath.median(listOf(4.0, 1.0, 3.0, 2.0))!!, 1e-9)

@@ -1,7 +1,8 @@
 package dev.toolbox.feature.nfc
 
 import dev.toolbox.core.nfc.NdefRecordData
-import dev.toolbox.core.nfc.encodeNdefMessage
+import dev.toolbox.core.nfc.encodeNdefFile
+import dev.toolbox.core.nfc.validateNdefRecords
 import dev.toolbox.core.nfc.hce.NDEF_MESSAGE_MAX_BYTES
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
@@ -110,13 +111,15 @@ fun contentDraft(kind: ContentKind, inputs: ContentInputs): ContentDraft {
         }
         ContentKind.TEXT -> {
             if (inputs.text.isBlank()) return ContentDraft.Empty
+            // 换行统一成 CRLF 不会缩短文本。UTF-8 字节数也不会少于 UTF-16 码元数。
+            if (inputs.text.length > NDEF_MESSAGE_MAX_BYTES) return ContentDraft.Invalid(ContentProblem.TOO_LARGE)
             ContentDraft.Ready(listOf(textRecord(inputs.text)), 0)
         }
         ContentKind.WIFI -> wifiDraft(inputs)
         ContentKind.CONTACT -> contactDraft(inputs)
     }
     if (built !is ContentDraft.Ready) return built
-    val size = encodeNdefMessage(built.records).size
+    val size = validateNdefRecords(built.records)
     return if (size > NDEF_MESSAGE_MAX_BYTES) ContentDraft.Invalid(ContentProblem.TOO_LARGE) else built.copy(sizeBytes = size)
 }
 
@@ -127,7 +130,7 @@ private fun wifiDraft(inputs: ContentInputs): ContentDraft {
     val open = password.isEmpty()
     if (ssid.isEmpty() && open) return ContentDraft.Empty
     if (ssid.isEmpty()) return ContentDraft.Invalid(ContentProblem.SSID_MISSING)
-    if (ssid.toByteArray(Charsets.UTF_8).size > SSID_MAX_BYTES) return ContentDraft.Invalid(ContentProblem.SSID_TOO_LONG)
+    if (ssid.length > SSID_MAX_BYTES || ssid.toByteArray(Charsets.UTF_8).size > SSID_MAX_BYTES) return ContentDraft.Invalid(ContentProblem.SSID_TOO_LONG)
     if (!open) {
         if (password.any { it.code !in 0x20..0x7E }) return ContentDraft.Invalid(ContentProblem.PASSWORD_CHARS)
         if (password.length !in PASSWORD_MIN..PASSWORD_MAX) return ContentDraft.Invalid(ContentProblem.PASSWORD_LENGTH)
@@ -186,6 +189,9 @@ private fun contactDraft(inputs: ContentInputs): ContentDraft {
     if (name.isEmpty() && phone.isEmpty() && email.isEmpty()) return ContentDraft.Empty
     if (name.isEmpty()) return ContentDraft.Invalid(ContentProblem.NAME_MISSING)
     if (phone.isEmpty() && email.isEmpty()) return ContentDraft.Invalid(ContentProblem.CONTACT_MISSING)
+    if (name.length > NDEF_MESSAGE_MAX_BYTES || phone.length > NDEF_MESSAGE_MAX_BYTES || email.length > NDEF_MESSAGE_MAX_BYTES) {
+        return ContentDraft.Invalid(ContentProblem.TOO_LARGE)
+    }
     val record = NdefRecordData(
         2,
         VCARD_MIME.toByteArray(Charsets.US_ASCII),
@@ -198,8 +204,9 @@ private fun contactDraft(inputs: ContentInputs): ContentDraft {
 /** vCard 3.0 名片。空的电话、邮箱不写那一行。 */
 fun vcard(name: String, phone: String, email: String): String = buildString {
     append("BEGIN:VCARD\r\nVERSION:3.0\r\n")
-    append("FN:").append(vcardEscape(name)).append("\r\n")
-    append("N:").append(vcardEscape(name)).append(";;;;\r\n")
+    val escapedName = vcardEscape(name)
+    append("FN:").append(escapedName).append("\r\n")
+    append("N:").append(escapedName).append(";;;;\r\n")
     if (phone.isNotEmpty()) append("TEL:").append(vcardEscape(phone)).append("\r\n")
     if (email.isNotEmpty()) append("EMAIL:").append(vcardEscape(email)).append("\r\n")
     append("END:VCARD\r\n")
@@ -236,10 +243,7 @@ private fun vcardUnescape(value: String): String =
 private val ESCAPED = Regex("""\\(.)""")
 
 /** 要模拟的 NDEF 文件：两字节大端长度 + NDEF 消息。 */
-fun ndefFile(records: List<NdefRecordData>): ByteArray {
-    val message = encodeNdefMessage(records)
-    return byteArrayOf((message.size ushr 8).toByte(), message.size.toByte()) + message
-}
+fun ndefFile(records: List<NdefRecordData>): ByteArray = encodeNdefFile(records)
 
 /** 被读次数变化时的触感：多了一次出「确认」（对方读完了，可以拿开）；清零、不变不出。 */
 fun readHaptic(from: Int, to: Int): HapticKind? = if (to > from) HapticKind.CONFIRM else null

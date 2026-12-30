@@ -83,8 +83,7 @@ fun dualPairs(observations: List<GnssObservation>): List<FreqPair> = DualPairer(
 class DualPairer {
     private data class Signal(val band: String, val codeType: String?) {
         fun find(list: List<GnssObservation>): GnssObservation? =
-            list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) == band && it.codeType == codeType }
-                .maxByOrNull { it.cn0DbHz }
+            list.strongestSignal { it.codeType == codeType && bandOf(it.constellationType, it.carrierFrequencyHz) == band }
     }
 
     private class Lock(val low: Signal, val high: Signal)
@@ -94,15 +93,27 @@ class DualPairer {
     fun reset() = locks.clear()
 
     fun pairs(observations: List<GnssObservation>): List<FreqPair> =
-        observations
-            .groupBy { satelliteKey(it.constellationType, it.svid) }
-            .toSortedMap()
-            .mapNotNull { (key, list) -> pair(key, list) }
+        pairs(groupSignals(observations))
+
+    internal fun pairs(groups: Map<Int, List<GnssObservation>>): List<FreqPair> {
+        val result = ArrayList<FreqPair>(groups.size)
+        for ((key, list) in groups) pair(key, list)?.let(result::add)
+        result.sortBy { it.key }
+        return result
+    }
 
     private fun pair(key: Int, list: List<GnssObservation>): FreqPair? {
-        val ranged = list.filter { it.pseudorangeMeters?.isFinite() == true }
-        val low = strongest(ranged, LOW_BANDS) ?: return null
-        val high = strongest(ranged, HIGH_BANDS) ?: return null
+        var lo: GnssObservation? = null
+        var hi: GnssObservation? = null
+        for (o in list) {
+            if (o.pseudorangeMeters?.isFinite() != true) continue
+            when (bandOf(o.constellationType, o.carrierFrequencyHz)) {
+                in LOW_BANDS -> if (lo == null || o.cn0DbHz.compareTo(lo.cn0DbHz) > 0) lo = o
+                in HIGH_BANDS -> if (hi == null || o.cn0DbHz.compareTo(hi.cn0DbHz) > 0) hi = o
+            }
+        }
+        val low = lo ?: return null
+        val high = hi ?: return null
         val p1 = low.pseudorangeMeters ?: return null
         val p5 = high.pseudorangeMeters ?: return null
         val lock = locks[key] ?: Lock(
@@ -123,15 +134,27 @@ class DualPairer {
         )
     }
 
-    private fun strongest(list: List<GnssObservation>, bands: Set<String>): GnssObservation? =
-        list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) in bands }.maxByOrNull { it.cn0DbHz }
-
     /** 挑载波相位用哪一路：能用的优先，再按载噪比。 */
     private fun phaseCandidate(list: List<GnssObservation>, bands: Set<String>): GnssObservation? =
         list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) in bands }
             .maxWithOrNull(compareBy<GnssObservation> { hasUsablePhase(it) }.thenBy { it.cn0DbHz })
 
     private fun signalOf(o: GnssObservation) = Signal(bandOf(o.constellationType, o.carrierFrequencyHz), o.codeType)
+}
+
+/** 同一历元的双频配对、位移和能力判断只按卫星分一次组。 */
+internal fun groupSignals(observations: List<GnssObservation>) =
+    observations.groupBy { satelliteKey(it.constellationType, it.svid) }
+
+/** 选最强且符合指定信号的观测量，同分留先来的。 */
+internal inline fun List<GnssObservation>.strongestSignal(
+    matches: (GnssObservation) -> Boolean,
+): GnssObservation? {
+    var best: GnssObservation? = null
+    for (o in this) {
+        if (matches(o) && (best == null || o.cn0DbHz.compareTo(best.cn0DbHz) > 0)) best = o
+    }
+    return best
 }
 
 /** 低频档的频段名（给「每颗星取一条载波相位，优先 L1 档」用）。 */

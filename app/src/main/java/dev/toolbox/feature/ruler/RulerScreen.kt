@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -238,7 +239,8 @@ private fun LengthPane(state: RulerUiState, onMoveEdge: (RulerEdge, Float) -> Un
 
     val measurer = rememberTextMeasurer()
     val labelStyle = ToolboxTheme.typography.numericLabel.copy(color = colors.ink)
-    // 刻度数字按数字缓存：拖动时每帧都重画，不再逐个量字
+    // 数字会跟着测量线淡入淡出，单独记下要标数字的刻度，拖动时不用遍历所有短线。
+    val numbered = remember(rows) { rows.map { ticks -> ticks.filter { it.label != null } } }
     val labels = remember(measurer, labelStyle) { HashMap<Int, TextLayoutResult>() }
 
     val latest by rememberUpdatedState(Triple(topMm, bottomMm, maxMm))
@@ -283,18 +285,13 @@ private fun LengthPane(state: RulerUiState, onMoveEdge: (RulerEdge, Float) -> Un
         val bottom = zero + bottomMm * pxPerMm
         Canvas(Modifier.fillMaxSize()) {
             drawRect(tint, Offset(0f, top), Size(size.width, bottom - top))
-            rows.forEachIndexed { side, ticks ->
+        }
+        ScaleMarks(rows, zero, pxPerMm, colors.ink)
+        Canvas(Modifier.fillMaxSize()) {
+            numbered.forEachIndexed { side, ticks ->
                 val left = side == 0
                 ticks.forEach { tick ->
                     val y = zero + tick.mm * pxPerMm
-                    val length = tickLength(tick.level).toPx()
-                    val x = if (left) 0f else size.width
-                    drawLine(
-                        color = colors.ink.copy(alpha = tickAlpha(tick.level)),
-                        start = Offset(x, y),
-                        end = Offset(if (left) length else size.width - length, y),
-                        strokeWidth = (if (tick.level == TickLevel.MAJOR) MajorTickWidth else MinorTickWidth).toPx(),
-                    )
                     tick.label?.let { number ->
                         val text = labels.getOrPut(number) { measurer.measure(number.toString(), labelStyle) }
                         // 横线压过来时数字让开：越近越淡，不和线叠在一起
@@ -316,6 +313,27 @@ private fun LengthPane(state: RulerUiState, onMoveEdge: (RulerEdge, Float) -> Un
         }
         FollowingReadout(top, bottom, area) {
             Readout(shownMm, Modifier.widthIn(max = (this@BoxWithConstraints.maxWidth - ReadoutInset - ReadoutEnd).coerceAtLeast(0.dp)))
+        }
+    }
+}
+
+/** 刻度线夹在选区底色和数字之间。只有刻度、布局或颜色变化时才重新画这一层。 */
+@Composable
+private fun ScaleMarks(rows: List<List<RulerTick>>, zero: Float, pxPerMm: Float, ink: Color) {
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        rows.forEachIndexed { side, ticks ->
+            val left = side == 0
+            ticks.forEach { tick ->
+                val y = zero + tick.mm * pxPerMm
+                val length = tickLength(tick.level).toPx()
+                val x = if (left) 0f else size.width
+                drawLine(
+                    color = ink.copy(alpha = tickAlpha(tick.level)),
+                    start = Offset(x, y),
+                    end = Offset(if (left) length else size.width - length, y),
+                    strokeWidth = (if (tick.level == TickLevel.MAJOR) MajorTickWidth else MinorTickWidth).toPx(),
+                )
+            }
         }
     }
 }

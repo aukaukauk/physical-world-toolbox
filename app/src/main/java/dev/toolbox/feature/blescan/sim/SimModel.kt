@@ -97,11 +97,15 @@ fun simServices(config: SimConfig): List<HostService> = when (config.kind) {
     }
 }
 
-/** 自定义列表里的第 [index] 个在 [simServices] 里排在哪。 */
-fun customKey(custom: List<SimCharacteristic>, index: Int): HostKey? {
-    val item = custom.getOrNull(index) ?: return null
-    val service = custom.map { it.service }.distinct().indexOf(item.service)
-    return HostKey(service, custom.take(index).count { it.service == item.service })
+/** 按服务首次出现的顺序分组，记录每个特征在 [simServices] 中的位置。改值不改变顺序。 */
+internal fun customKeys(custom: List<SimCharacteristic>): List<HostKey> {
+    if (custom.isEmpty()) return emptyList()
+    val groups = HashMap<UUID, Int>()
+    val counts = IntArray(custom.size)
+    return custom.map { item ->
+        val service = groups.getOrPut(item.service) { groups.size }
+        HostKey(service, counts[service]++)
+    }
 }
 
 /** 只有值不一样：不用重开，换值就行。 */
@@ -208,7 +212,9 @@ data class SimUiState(
     val stats: HostStats = HostStats(),
     val trace: List<Float> = emptyList(),
     val selected: Int = 0,
+    val customReady: Boolean = true,
 ) {
+    val hasServices: Boolean get() = config.kind != SimKind.CUSTOM || (customReady && config.custom.isNotEmpty())
     val running: Boolean get() = phase != SimPhase.OFF
     val selectedCharacteristic: SimCharacteristic? get() = config.custom.getOrNull(selected)
 }

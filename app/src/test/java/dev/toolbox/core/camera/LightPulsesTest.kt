@@ -80,6 +80,24 @@ class LightPulsesTest {
     }
 
     @Test
+    fun delayCanResumeLateButOffAndMorseStillRun() = runTest {
+        for (late in listOf(2_000_000L, 2_000_001L, 30_000_000L)) {
+            for (tolerance in listOf(2_000_000L, Long.MAX_VALUE)) {
+                val due = 10_000_000L
+                var first = true
+                val received = ArrayList<Boolean>()
+                val skipped = runLightEdges(
+                    listOf(LightEdge(due, true), LightEdge(due + 2_000_000L, false)).iterator(),
+                    nowNanos = { if (first) { first = false; 9_000_000L } else due + late },
+                    startNanos = 0L, lateToleranceNanos = tolerance,
+                ) { received.add(it.on) }
+                assertEquals(if (late > tolerance) 1 else 0, skipped)
+                assertEquals(if (late > tolerance) listOf(false) else listOf(true, false), received)
+            }
+        }
+    }
+
+    @Test
     fun cancellingStopsImmediately() = runTest {
         var applied = 0
         val job = launch {

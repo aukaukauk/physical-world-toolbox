@@ -23,7 +23,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。[NO_READINGS] 是数据源一个也没打开过就停了。 */
-enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, SOURCE_LOST, NO_READINGS, INTERRUPTED, WRITE_ERROR }
+enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, SOURCE_LOST, NO_READINGS, INTERRUPTED, WRITE_ERROR, FILE_CHANGED }
 
 /**
  * 记录的附件（例如 GNSS 页的 RINEX 观测文件）：详情页单独一张卡，可以分享、保存。
@@ -83,9 +83,10 @@ data class RecordDetail(
     val lost: List<ChoiceLabel> = emptyList(),
     val sources: List<SourceKey> = emptyList(),
     val tools: List<ToolId?> = emptyList(),
+    val customTitle: Boolean = false,
 ) {
     /** 标题卡上写的名字：开始时间在下一行，默认标题里的时间不重复写。 */
-    val name: String get() = RecordTitles.withoutTime(title)
+    val name: String get() = if (customTitle) title else RecordTitles.withoutTime(title)
 }
 
 object RecordDetails {
@@ -112,6 +113,7 @@ object RecordDetails {
         return RecordDetail(
             id = meta.id,
             title = meta.title,
+            customTitle = meta.customTitle,
             tool = meta.tool,
             origin = origin,
             category = RecordOrigins.category(origin),
@@ -152,6 +154,7 @@ object RecordDetails {
     fun endReason(meta: RecordMeta): EndReason? = when (meta.status) {
         RecordStatus.RECORDING -> EndReason.RECORDING
         RecordStatus.INTERRUPTED -> EndReason.INTERRUPTED
+        RecordStatus.FILE_CHANGED -> EndReason.FILE_CHANGED
         RecordStatus.WRITE_FAILED -> EndReason.WRITE_ERROR
         RecordStatus.SOURCE_LOST -> if (meta.rowCount == 0L) EndReason.NO_READINGS else EndReason.SOURCE_LOST
         RecordStatus.LIMITED -> when (meta.stopReason) {

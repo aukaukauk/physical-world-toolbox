@@ -1,6 +1,7 @@
 package dev.toolbox.feature.readerprobe
 
 import dev.toolbox.core.nfc.hce.PollFrame
+import dev.toolbox.feature.nfc.compareHexPreviews
 import dev.toolbox.feature.nfc.hexPreview
 
 /** 认出来的帧名。页面按它取文案。 */
@@ -112,9 +113,13 @@ class PollingTracker {
     private val frames = ArrayDeque<PollFrame>()
     private var total = 0
     private var lastArrivalNanos: Long? = null
+    private var cached: ProbeSummary? = null
+    private val recent = ArrayList<PollFrame>(MAX_FRAMES)
+    private val gains = IntArray(MAX_FRAMES)
 
     fun add(batch: List<PollFrame>, arrivalNanos: Long) {
         if (batch.isEmpty()) return
+        cached = null
         for (frame in batch) {
             frames.addLast(frame)
             if (frames.size > MAX_FRAMES) frames.removeFirst()
@@ -125,25 +130,40 @@ class PollingTracker {
 
     fun clear() {
         frames.clear()
+        recent.clear()
+        cached = null
         total = 0
         lastArrivalNanos = null
     }
 
     fun snapshot(nowNanos: Long): ProbeSummary {
-        val last = frames.lastOrNull() ?: return ProbeSummary()
+        // 节拍只影响静默标志。三秒窗口跟最后一帧走，收到帧或清空之前不会移动。
+        val quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false
+        cached?.let { previous ->
+            if (previous.quiet == quiet) return previous
+            return previous.copy(quiet = quiet).also { cached = it }
+        }
+        val last = frames.lastOrNull() ?: return ProbeSummary().also { cached = it }
         val ref = last.timestampMicros
-        val recent = frames.filter { it.timestampMicros in (ref - RECENT_MICROS)..ref }
+        recent.clear()
+        var size = 0
+        for (frame in frames) {
+            if (frame.timestampMicros !in (ref - RECENT_MICROS)..ref) continue
+            recent.add(frame)
+            if (frame.gain >= 0) gains[size++] = frame.gain
+        }
         val types = CARD_TYPES.filter { t -> recent.any { it.type == t } }
-        val period = cyclePeriodMicros(cycleStarts(recent).map { recent[it].timestampMicros })
+        val starts = cycleStarts(recent)
+        val period = cyclePeriodMicros(starts.size) { recent[starts[it]].timestampMicros }
         return ProbeSummary(
             types = types,
             periodMicros = period,
-            gain = median(recent.map { it.gain }.filter { it >= 0 }),
-            quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false,
+            gain = median(gains, size),
+            quiet = quiet,
             kinds = kinds(recent),
             total = total,
             guess = if (period != null) guess(types) else null,
-        )
+        ).also { cached = it }
     }
 
     companion object {
@@ -173,40 +193,69 @@ class PollingTracker {
 
         /** 一轮的起点在 [recent] 里的下标。 */
         internal fun cycleStarts(recent: List<PollFrame>): List<Int> {
-            val fieldOn = recent.indices.filter { recent[it].type == PollFrame.FIELD_ON }
-            if (fieldOn.size >= 3) return fieldOn
-            val anchor = CARD_TYPES
-                .map { t -> t to recent.count { it.type == t } }
-                .filter { it.second > 0 }
-                // maxBy 遇到并列取第一个，正好是 A、B、F 的先后
-                .maxByOrNull { it.second }
-                ?.first
-                ?: return emptyList()
+            var on = 0
+            var a = 0
+            var b = 0
+            var f = 0
+            for (frame in recent) when (frame.type) {
+                PollFrame.FIELD_ON -> on++
+                PollFrame.TYPE_A -> a++
+                PollFrame.TYPE_B -> b++
+                PollFrame.TYPE_F -> f++
+            }
+            val anchor = when {
+                on >= 3 -> PollFrame.FIELD_ON
+                a + b + f == 0 -> return emptyList()
+                a >= b && a >= f -> PollFrame.TYPE_A
+                b >= f -> PollFrame.TYPE_B
+                else -> PollFrame.TYPE_F
+            }
             return recent.indices.filter { recent[it].type == anchor }
         }
 
         /** 相邻起点的时间差去掉 ≤ 0 和 > 2 秒的，取最后 15 个的中位数；不足 3 个时为 null。 */
-        internal fun cyclePeriodMicros(startTimes: List<Long>): Long? {
-            val gaps = startTimes.zipWithNext { a, b -> b - a }.filter { it in 1..MAX_CYCLE_MICROS }.takeLast(PERIOD_SAMPLES)
-            if (gaps.size < MIN_PERIOD_SAMPLES) return null
-            val sorted = gaps.sorted()
-            val mid = sorted.size / 2
-            return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
+        internal inline fun cyclePeriodMicros(count: Int, time: (Int) -> Long): Long? {
+            if (count <= MIN_PERIOD_SAMPLES) return null
+            val gaps = LongArray(PERIOD_SAMPLES)
+            var size = 0
+            var last = time(count - 1)
+            for (i in count - 2 downTo 0) {
+                val earlier = time(i)
+                val gap = last - earlier
+                last = earlier
+                if (gap in 1..MAX_CYCLE_MICROS) gaps[size++] = gap
+                if (size == PERIOD_SAMPLES) break
+            }
+            if (size < MIN_PERIOD_SAMPLES) return null
+            gaps.sort(0, size)
+            val mid = size / 2
+            return if (size % 2 == 1) gaps[mid] else (gaps[mid - 1] + gaps[mid]) / 2
         }
 
         /** 每一种寻卡帧留一个，顺序固定，免得列表跟着轮询来回换位置。场开关不是寻卡帧，不列。 */
         internal fun kinds(recent: List<PollFrame>): List<FrameKind> {
-            // 读卡器每轮发的都是那几种帧，3 秒里的一百多帧大多一模一样：先按内容去重，只给剩下的几种转文字
-            val unique = ArrayList<PollFrame>()
-            for (frame in recent) {
-                if (frame.type in POLL_TYPES && unique.none { it.type == frame.type && it.data.contentEquals(frame.data) }) unique += frame
+            // 屏幕只列前八种。保持一个很短的有序前缀，只格式化最终能显示的帧。
+            val shown = ArrayList<PollFrame>(MAX_KINDS)
+            next@ for (frame in recent) {
+                val type = POLL_TYPES.indexOf(frame.type)
+                if (type < 0) continue
+                var insert = 0
+                while (insert < shown.size) {
+                    val old = shown[insert]
+                    if (old.type == frame.type) {
+                        if (old.data.contentEquals(frame.data)) continue@next
+                        // describe 至多读前五字节。同类、同预览的标签也相同。
+                        val order = compareHexPreviews(old.data, frame.data)
+                        if (order == 0) continue@next
+                        if (order > 0) break
+                    } else if (POLL_TYPES.indexOf(old.type) > type) break
+                    insert++
+                }
+                if (insert == MAX_KINDS) continue
+                if (shown.size == MAX_KINDS) shown.removeAt(MAX_KINDS - 1)
+                shown.add(insert, frame)
             }
-            return unique
-                .map { FrameKind(it.type, describe(it), hexPreview(it.data)) }
-                // 很长的帧只写前面几个字节，后面不同的几帧写出来可能还是一样
-                .distinct()
-                .sortedWith(compareBy({ POLL_TYPES.indexOf(it.type) }, { it.hex }))
-                .take(MAX_KINDS)
+            return shown.map { FrameKind(it.type, describe(it), hexPreview(it.data)) }
         }
 
         internal fun guess(types: List<Char>): ReaderGuess? = when {
@@ -216,11 +265,12 @@ class PollingTracker {
             else -> ReaderGuess.ACCESS
         }
 
-        internal fun median(values: List<Int>): Int? {
-            if (values.isEmpty()) return null
-            val sorted = values.sorted()
-            val mid = sorted.size / 2
-            return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
+        /** 原地排序已用的部分，数组属于当前监听器。 */
+        internal fun median(values: IntArray, size: Int): Int? {
+            if (size == 0) return null
+            values.sort(0, size)
+            val mid = size / 2
+            return if (size % 2 == 1) values[mid] else (values[mid - 1] + values[mid]) / 2
         }
     }
 }

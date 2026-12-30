@@ -1,6 +1,9 @@
 package dev.toolbox.feature.readerprobe
 
 import dev.toolbox.core.nfc.hce.PollFrame
+import dev.toolbox.feature.nfc.compareHexPreviews
+import dev.toolbox.feature.nfc.hexPreview
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,6 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PollingTrackerTest {
+    private fun period(times: List<Long>) = PollingTracker.cyclePeriodMicros(times.size) { times[it] }
+
     private fun frame(type: Char, data: String = "", t: Long, gain: Int = -1) = PollFrame(type, data.hexToByteArray(), t, gain)
 
     private val reqa = "26"
@@ -61,18 +66,18 @@ class PollingTrackerTest {
 
     @Test fun `a long gap among the cycle starts does not move the median`() {
         val starts = listOf(0L, 152_000, 304_000, 5_304_000, 5_456_000, 5_608_000, 5_760_000)
-        assertEquals(152_000L, PollingTracker.cyclePeriodMicros(starts))
+        assertEquals(152_000L, period(starts))
     }
 
     @Test fun `a timestamp going backwards drops that gap`() {
         val starts = listOf(0L, 152_000, 304_000, 250_000, 402_000, 554_000)
-        assertEquals(152_000L, PollingTracker.cyclePeriodMicros(starts))
+        assertEquals(152_000L, period(starts))
     }
 
     @Test fun `the period uses only the last 15 gaps`() {
         val slow = (0..20).map { it * 300_000L }
         val fast = (1..15).map { slow.last() + it * 100_000L }
-        assertEquals(100_000L, PollingTracker.cyclePeriodMicros(slow + fast))
+        assertEquals(100_000L, period(slow + fast))
     }
 
     @Test fun `field on frames become the cycle start once there are three`() {
@@ -201,9 +206,61 @@ class PollingTrackerTest {
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('Z', "26", 0)))
     }
 
+    @Test fun `preview order includes truncation and unsigned bytes`() {
+        val rng = Random(2107)
+        val inputs = buildList {
+            for (size in listOf(0, 1, 2, 62, 63, 64, 65, 66, 128)) {
+                add(ByteArray(size) { if (it < 64) -128 else size.toByte() })
+                add(rng.nextBytes(size))
+            }
+            for (v in listOf(0, 1, 0x7f, 0x80, 0xfe, 0xff)) add(byteArrayOf(v.toByte()))
+        }
+        for (a in inputs) for (b in inputs) {
+            val shown = hexPreview(a).compareTo(hexPreview(b)).compareTo(0)
+            assertEquals(shown, compareHexPreviews(a, b).compareTo(0))
+        }
+    }
+
+    @Test fun `bounded kinds keep the same rows as full display sorting`() {
+        val rng = Random(814)
+        val order = "ABFU"
+        repeat(60) { batch ->
+            val pool = if (batch % 4 == 0) "F" else "ABFUOXZ"
+            val frames = List(PollingTracker.MAX_FRAMES) { i ->
+                val data = when (i % 5) {
+                    0 -> ByteArray(68) { if (it < 64) 0 else i.toByte() }
+                    1 -> byteArrayOf(6, 0, -1, -1)
+                    else -> rng.nextBytes(rng.nextInt(85))
+                }
+                PollFrame(pool.random(rng), data, i * 1_000L, i)
+            }
+            val expected = frames.filter { it.type in order }
+                .map { FrameKind(it.type, describe(it), hexPreview(it.data)) }.distinct()
+                .sortedWith(compareBy({ order.indexOf(it.type) }, { it.hex })).take(PollingTracker.MAX_KINDS)
+            assertEquals(expected, PollingTracker.kinds(frames))
+        }
+    }
+
+    @Test fun `quiet tick updates only the current snapshot and clear forgets cached data`() {
+        val tracker = PollingTracker().feed(alternatingAb(8))
+        val first = tracker.snapshot(0)
+        val due = PollingTracker.QUIET_NANOS
+        assertEquals(first, tracker.snapshot(due))
+        val quiet = tracker.snapshot(due + 1)
+        assertEquals(first.copy(quiet = true), quiet)
+        tracker.add(listOf(frame('F', sensf, 5_000_000)), due + 2)
+        val last = tracker.snapshot(due + 2)
+        assertEquals(listOf('F'), last.types)
+        assertFalse(last.quiet)
+        assertEquals(listOf('A', 'B'), first.types)
+        tracker.clear()
+        assertEquals(ProbeSummary(), tracker.snapshot(due + 4))
+        assertEquals(9, last.total)
+    }
+
     @Test fun `median of even and odd counts`() {
-        assertNull(PollingTracker.median(emptyList()))
-        assertEquals(140, PollingTracker.median(listOf(160, 120, 140)))
-        assertEquals(130, PollingTracker.median(listOf(120, 140)))
+        assertNull(PollingTracker.median(intArrayOf(), 0))
+        assertEquals(140, PollingTracker.median(intArrayOf(160, 120, 140, 0), 3))
+        assertEquals(130, PollingTracker.median(intArrayOf(120, 140), 2))
     }
 }

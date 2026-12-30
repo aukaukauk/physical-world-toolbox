@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +36,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 
 /** 预览窗口里的内容。[text] 和 [picture] 只有一个不是 null。 */
-private class PreviewContent(val fileName: String?, val text: String?, val picture: ImageBitmap?)
+private class PreviewContent(val fileName: String?, val text: ReceivedPreview.Text?, val picture: ImageBitmap?)
 
 /**
  * 收完后弹出的预览：图片或文本，下面是「复制」，文件还有「保存到…」。关掉以后可以从结果卡再打开。
@@ -53,7 +54,7 @@ internal fun ReceivedSheet(
 ) {
     val visible = receive.previewOpen && canPreview(receive, picture != null)
     val file = receive.progress.content as? TransferContent.File
-    val current = if (visible) PreviewContent(file?.name, (receive.preview as? ReceivedPreview.Text)?.text, picture) else null
+    val current = if (visible) PreviewContent(file?.name, receive.preview as? ReceivedPreview.Text, picture) else null
     // 收起的过程中内容还要留着
     val shown = rememberLastNonNull(current)
     ToolSheet(
@@ -64,7 +65,7 @@ internal fun ReceivedSheet(
         closeContentDescription = stringResource(R.string.lightcode_close_preview),
     ) {
         if (shown == null) return@ToolSheet
-        if (shown.picture != null) PreviewPicture(shown.picture) else PreviewText(shown.text.orEmpty())
+        if (shown.picture != null) PreviewPicture(shown.picture) else shown.text?.let { PreviewText(it) }
         FollowedBy(
             value = outcomeText(receive.outcome),
             gap = 10.dp,
@@ -115,11 +116,12 @@ private fun PreviewPicture(picture: ImageBitmap) {
 }
 
 @Composable
-private fun PreviewText(text: String) {
+private fun PreviewText(preview: ReceivedPreview.Text) {
+    val text = preview.text
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val scroll = rememberScrollState()
-    val shown = LightCodeFormat.previewText(text)
+    val shown = remember(text) { LightCodeFormat.previewText(text) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // 长文本在这一块里滚，按钮一直看得见
         Box(
@@ -131,7 +133,7 @@ private fun PreviewText(text: String) {
         ) {
             Text(shown, style = typography.body, color = colors.onInk)
         }
-        if (shown.length < text.length) {
+        if (preview.limited || shown.length < text.length) {
             Text(stringResource(R.string.lightcode_result_truncated), style = typography.note, color = colors.onInkSecondary)
         }
     }

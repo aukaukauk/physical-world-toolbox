@@ -185,25 +185,53 @@ fun primaryFrequencyHz(type: Int): Double = when (type) {
 fun bandOf(type: Int, carrierFrequencyHz: Double?): String {
     val hz = carrierFrequencyHz?.takeIf { it.isFinite() && it > 0.0 } ?: primaryFrequencyHz(type)
     val mhz = hz / 1e6
-    val candidates = BANDS.filter { it.type == type }.ifEmpty { GENERIC_BANDS }
-    val match = candidates
-        .filter { abs(mhz - it.centerMhz) <= it.toleranceMhz }
-        .minByOrNull { abs(mhz - it.centerMhz) }
-    return match?.name ?: mhz.roundToInt().toString()
+    val candidates = BAND_INDEX.getOrNull(type) ?: FALLBACK_BANDS
+    var best: Band? = null
+    var nearest = Double.POSITIVE_INFINITY
+    for (band in candidates) {
+        val delta = abs(mhz - band.centerMhz)
+        if (delta <= band.toleranceMhz && delta < nearest) {
+            nearest = delta
+            best = band
+        }
+    }
+    return best?.name ?: mhz.roundToInt().toString()
 }
+
+// 频段表固定。预分组，避免一个历元按相位、伪距、列表和告警反复分配候选列表。
+private val BAND_INDEX = Array(BANDS.maxOf { it.type } + 1) { type ->
+    BANDS.filter { it.type == type }.ifEmpty { GENERIC_BANDS }.toTypedArray()
+}
+private val FALLBACK_BANDS = GENERIC_BANDS.toTypedArray()
 
 /** 表格一行的键：星座、编号、频段。同一历元里同一颗星同一个频段只留一行。 */
 fun GnssObservation.rowKey(): String = "$constellationType:$svid:${bandOf(constellationType, carrierFrequencyHz)}"
 
 /** 这一历元里在两个及以上频段都有观测量的卫星有几颗。 */
-fun dualFrequencyCount(observations: List<GnssObservation>): Int =
-    observations
-        .groupBy { it.constellationType to it.svid }
-        .count { (_, list) -> list.map { bandOf(it.constellationType, it.carrierFrequencyHz) }.distinct().size >= 2 }
+fun dualFrequencyCount(observations: List<GnssObservation>): Int {
+    val firstBand = HashMap<Pair<Int, Int>, String>()
+    var dual = 0
+    for (o in observations) {
+        val key = o.constellationType to o.svid
+        val before = firstBand[key]
+        // 频段名不为空。空串表示已经见到第二种，第三种或同频重复都不用再判。
+        if (before == "") continue
+        val band = bandOf(o.constellationType, o.carrierFrequencyHz)
+        if (before == null) firstBand[key] = band
+        else if (before != band) {
+            firstBand[key] = ""
+            dual++
+        }
+    }
+    return dual
+}
 
 /** 按 C/N0 从高到低；一样时按行键，顺序每次都一样。 */
 fun sortedByCn0(observations: List<GnssObservation>): List<GnssObservation> =
-    observations.sortedWith(compareByDescending<GnssObservation> { it.cn0DbHz }.thenBy { it.rowKey() })
+    observations.sortedWith { a, b ->
+        val strength = b.cn0DbHz.compareTo(a.cn0DbHz)
+        if (strength != 0) strength else a.rowKey().compareTo(b.rowKey())
+    }
 
 /** 是不是 L1 这一档（1575.42 MHz：GPS L1、Galileo E1、北斗 B1C、QZSS / SBAS L1）。 */
 private fun isL1(hz: Double): Boolean = abs(hz / 1e6 - L1) <= 1.0

@@ -44,18 +44,25 @@ internal class RectMotion(initial: Rect) {
 
     private var velocity = AnimationVector4D(0f, 0f, 0f, 0f)
     private var lastFrame = Long.MIN_VALUE
+    private var lastPlayed = 0L
+
+    // 只有动画被打断才用得上速度。按最后真正画过的时刻求值，保留慢放、半途返回和同卡接力的速度。
+    private fun currentVelocity() = run?.getVelocityVectorFromNanos(lastPlayed) ?: velocity
+
     private var start = 0L
     private var run: TargetBasedAnimation<Rect, AnimationVector4D>? = null
 
     /** 接着 [other] 的位置和速度走。 */
     fun takeOver(other: RectMotion) {
         value = Snapshot.withoutReadObservation { other.value }
-        velocity = other.velocity
+        velocity = other.currentVelocity()
+        run = null
         lastFrame = other.lastFrame
     }
 
     /** 换一个目标；下一次 [step] 生效。 */
     fun redirect() {
+        velocity = currentVelocity()
         run = null
     }
 
@@ -79,7 +86,7 @@ internal class RectMotion(initial: Rect) {
             return -1L
         }
         value = anim.getValueFromNanos(played)
-        velocity = anim.getVelocityVectorFromNanos(played)
+        lastPlayed = played
         return played
     }
 
@@ -139,6 +146,12 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     private var handOpacity = 1f
 
     internal val moving: Boolean get() = goal != PageGoal.REST
+
+    /** 首页只在「工具」「数据源」页签且没有弹窗或选择时主动登记。导航库仍会停用页面的生命周期。 */
+    internal var parkedRootAllowed = false
+
+    /** 被子页盖严，组合还在，但不再布局和绘制。此时 current 与 target 一致，不算在途转场。 */
+    internal val covered: Boolean get() = !moving && current == EnterExitState.PostExit && target == current
 
     internal fun wear(card: PageCard, rect: Rect, bar: Rect?) {
         cardRect = rect
@@ -236,6 +249,8 @@ internal object PageBarFade {
 internal class PageLayers(
     /** 一页的浮动栏（连同阴影）占的地方，没有时为 null。 */
     private val findBar: (pageId: String) -> Rect? = { null },
+    /** 无测量、无弹窗的分类目录可以留在直接子页下面。 */
+    private val keepUnderChild: (String) -> Boolean = { false },
     private val findCard: (pageId: String, key: String) -> PageCard?,
 ) {
     private val _all = mutableStateListOf<PageLayer>()
@@ -313,6 +328,13 @@ internal class PageLayers(
 
     /** 最上面换成 [id] 这一页。[inStack] 判断一页还在不在返回栈里：不在就是返回。[reduced] 时直接换，没有动画。 */
     fun show(id: String, key: String?, reduced: Boolean, inStack: (String) -> Boolean) {
+        // 一次退多层、去掉中间页时，已经不在返回栈里的目录不能留着。
+        Snapshot.withoutReadObservation {
+            for (i in _all.lastIndex downTo 0) {
+                val parked = _all[i]
+                if (parked.covered && !inStack(parked.id)) _all.removeAt(i)
+            }
+        }
         if (id == topId) return
         val from = find(topId)
         topId = id
@@ -374,6 +396,7 @@ internal class PageLayers(
 
     private fun close(from: PageLayer, id: String, key: String?) {
         val to = find(id) ?: restored(id, key, EnterExitState.PreEnter).also { _all.add(0, it) }
+        if (to.covered) to.current = EnterExitState.PreEnter
         to.target = EnterExitState.Visible
         if (!from.moving) from.frame.takeOver(RectMotion(full))
         // 不知道从哪张卡片来的（进程重建后恢复、一次退了好几页）：横滑出去
@@ -416,8 +439,13 @@ internal class PageLayers(
             PageGoal.OPENING -> {
                 layer.goal = PageGoal.REST
                 layer.current = layer.target.takeIf { it == EnterExitState.Visible } ?: layer.current
-                // 盖住的都收掉；画在它里面的（刚从它上面返回的那页）留着
-                _all.removeAll { it !== layer && !it.isInside(layer) }
+                // 只留直接上层的目录和它下面的首页。跨过工具页、继续深入时连同目录一起移除。
+                val keep = find(layer.parentId)?.takeIf {
+                    !it.moving && it.target == EnterExitState.PostExit && (it.parkedRootAllowed || keepUnderChild(it.id))
+                }
+                keep?.current = EnterExitState.PostExit
+                val home = keep?.parentId?.let(::find)?.takeIf { it.parkedRootAllowed && it.covered }
+                _all.removeAll { it !== layer && it !== keep && it !== home && !it.isInside(layer) }
             }
             PageGoal.CLOSING -> {
                 _all.removeAll { it === layer || it.isInside(layer) }

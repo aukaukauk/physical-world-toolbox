@@ -36,9 +36,9 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * 定下来以后卡片关掉，页面等标签再贴一次。
  */
 @Composable
-internal fun ManageSheet(visible: Boolean, tag: ReadOutcome.Tag?, actions: NfcActions, onDismiss: () -> Unit) {
+internal fun ManageSheet(visible: Boolean, tag: ReadOutcome.Tag?, actions: NfcActions, openedAt: Int, onDismiss: () -> Unit) {
     // 正在确认或填密码的那一项；为 null 时是菜单
-    var step by remember { mutableStateOf<TagAction?>(null) }
+    var step by remember(openedAt) { mutableStateOf<TagAction?>(null) }
     LaunchedEffect(visible) { if (visible) step = null }
     val current = step
     ToolSheet(
@@ -50,7 +50,7 @@ internal fun ManageSheet(visible: Boolean, tag: ReadOutcome.Tag?, actions: NfcAc
     ) {
         if (tag == null) return@ToolSheet
         fun arm(job: TagJob, password: ByteArray = ByteArray(0)) {
-            actions.onManage(job, password)
+            actions.onManage(job, password, openedAt)
             onDismiss()
         }
         PanelSwap(target = current, key = { it }, label = "nfc-manage") { shown ->

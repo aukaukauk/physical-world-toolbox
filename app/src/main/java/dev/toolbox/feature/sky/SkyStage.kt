@@ -47,7 +47,6 @@ import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 
 /** 主图的两种看法：抬头看天，或者从太空看自己头顶的卫星。 */
@@ -80,7 +79,7 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
     // 弱的先画，强的压在上面
     val sorted = rememberStructure(state) { state.value.satellites.filter { it.hasPosition }.sortedBy { it.cn0DbHz } }
     val markerPath = remember { Path() }
-    val vector = remember { FloatArray(3) }
+    val projection = remember { SkyProjection() }
     // 地球的下半截、快落到地平线的卫星会画到图外面去：先画成方的，再用页面的底色把四个角盖圆
     val corners = remember { SmoothCornerCovers() }
     val shape = ToolboxTheme.shapes.stage
@@ -137,33 +136,26 @@ internal fun SkyStage(state: State<SkyViewUiState>, perspective: SkyPerspective,
                 val halo = lerp(lerp(category.container, colors.card, GLOBE_DISC_ALPHA), category.container, p)
                 val scale = lerp(1f, GLOBE_MARKER_SCALE, p)
 
-                /** 一颗卫星现在画在哪，和被地球挡住以后还露出多少。 */
-                fun placed(azimuth: Float, elevation: Float): Pair<Offset, Float> {
-                    val (x, y) = SkyMath.polar(azimuth, elevation)
-                    val sky = Offset(o.x + x * r, o.y + y * r)
-                    if (p == 0f || place == null) return sky to 1f
-                    SkyMath.onShell(place.latitude, place.longitude, azimuth, elevation, SHELL, vector)
-                    val (vx, vy, vz) = vector
-                    val gx = view.x(vx, vy)
-                    val gy = view.y(vx, vy, vz)
-                    val hidden = if (view.depth(vx, vy, vz) < 0f) ((1.04f - hypot(gx, gy)) / 0.06f).coerceIn(0f, 1f) else 0f
-                    return lerp(sky, Offset(o.x + gx * r, o.y + gy * r), p) to 1f - hidden * p
-                }
+                projection.project(satellites, place, view, o, r, p)
 
                 if (me != null) {
-                    for (sat in satellites) {
+                    for (i in satellites.indices) {
+                        val sat = satellites[i]
                         if (!sat.usedInFix) continue
-                        val (at, seen) = placed(sat.azimuthDegrees, sat.elevationDegrees)
+                        val at = projection.at(i)
+                        val seen = projection.seen(i)
                         val alpha = 0.75f * p * mark * seen * shares[sat.constellation.ordinal].value
                         if (alpha > 0f) drawCapsule(colors.card.copy(alpha = alpha), me, at, 1.5.dp.toPx())
                     }
                 }
                 // 变淡的在下面，选中的在上面
                 for (front in 0..1) {
-                    for (sat in satellites) {
+                    for (i in satellites.indices) {
+                        val sat = satellites[i]
                         val share = shares[sat.constellation.ordinal].value
                         if ((share >= 0.5f) != (front == 1)) continue
-                        val (at, seen) = placed(sat.azimuthDegrees, sat.elevationDegrees)
+                        val at = projection.at(i)
+                        val seen = projection.seen(i)
                         val visible = known * seen
                         if (visible <= 0f) continue
                         val diameter = SkyMath.markerDiameterDp(sat.cn0DbHz).dp.toPx() * scale
@@ -203,8 +195,6 @@ private fun lookFromSpace(at: GlobePlace) = GlobePlace((at.latitude - 54).coerce
 private const val GLOBE_CENTER_Y = 0.775f
 private const val GLOBE_RADIUS = 0.355f
 
-/** 卫星那层球壳的半径，地球半径是 1。真实的约 4.2，压缩过才放得下。 */
-private const val SHELL = 1.6f
 private const val GLOBE_MARKER_SCALE = 0.85f
 
 /** 「北」离图上沿的距离，和它与外圈之间的空；圆的下沿至少离图边多远。 */

@@ -10,6 +10,23 @@ import org.junit.Test
 class WifiOuiTest {
 
     @Test
+    fun `packed parsing preserves split semantics for separators signs and non ascii digits`() {
+        val sample = "A4:2B-B0:12:34:56"
+        fun original(value: String): List<Int>? {
+            val parts = value.trim().split(':', '-')
+            if (parts.size != 6 || parts.any { it.length != 2 }) return null
+            return parts.map { it.toIntOrNull(16) ?: return null }
+        }
+        for (i in sample.indices) for (c in "gG:1AaB+ -0Ｆ５\t\u0000") {
+            val v = "   " + sample.replaceRange(i, i + 1, c.toString()) + "\n"
+            assertEquals(original(v), OuiMath.bytesOf(v)?.toList())
+        }
+        assertTrue(sameDevice(sample, "02-2b:b0-12-34-ff"))
+        assertFalse(sameDevice(sample, "02-2b:b0-12-35-ff"))
+        assertFalse(sameDevice(sample, "02-2b:b0-12-34-fZ"))
+    }
+
+    @Test
     fun `oui is the first three bytes`() {
         assertEquals(0xA42BB0, OuiMath.ouiOf("a4:2b:b0:12:34:56"))
         assertEquals(0xA42BB0, OuiMath.ouiOf("A4-2B-B0-12-34-56"))

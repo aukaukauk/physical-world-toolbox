@@ -150,24 +150,34 @@ fun channelBlocks(
     reading: WifiReading?,
 ): List<ChannelBlock> {
     val blocks = ArrayList<ChannelBlock>()
-    fun addRanges(ranges: List<IntRange>, rssi: Int, current: Boolean) {
-        for (r in ranges) {
-            val from = WifiScanMath.chartPosition(band, r.first)
-            val to = WifiScanMath.chartPosition(band, r.last)
-            if (to > from) blocks += ChannelBlock(from, to, blockHeight(rssi), current)
-        }
+    fun add(center: Int, half: Int, rssi: Int, current: Boolean) {
+        val from = WifiScanMath.chartPosition(band, center - half)
+        val to = WifiScanMath.chartPosition(band, center + half)
+        if (to > from) blocks += ChannelBlock(from, to, blockHeight(rssi), current)
     }
     val current = connectedBssid?.lowercase()
-    val inBand = aps.filter { it.band == band }
-    val drawn = inBand.toMutableList()
+    val drawn = ArrayList<WifiAccessPoint>()
+    var includesCurrent = false
+    for (ap in aps) {
+        if (ap.band != band) continue
+        drawn.add(ap)
+        if (ap.bssid == current) includesCurrent = true
+    }
     val freq = reading?.frequencyMhz
     val rssi = reading?.rssiDbm
-    if (inBand.none { it.bssid == current } && reading?.link == WifiLink.CONNECTED && freq != null && rssi != null && WifiMath.bandOf(freq) == band) {
+    if (!includesCurrent && reading?.link == WifiLink.CONNECTED && freq != null && rssi != null && WifiMath.bandOf(freq) == band) {
         drawn += WifiAccessPoint(bssid = current.orEmpty(), ssid = null, rssiDbm = rssi, frequencyMhz = freq, width = reading.channelWidth)
     }
-    // 一样强时当前连接在前面
-    for (ap in drawn.sortedWith(compareByDescending<WifiAccessPoint> { it.rssiDbm }.thenBy { it.bssid == current.orEmpty() })) {
-        addRanges(WifiScanMath.occupiedRanges(ap), ap.rssiDbm, ap.bssid == current.orEmpty())
+    // 一样强时当前连接最后画，盖在其他块之上。其余保持扫描时的顺序。
+    drawn.sortWith { a, b ->
+        if (a.rssiDbm != b.rssiDbm) b.rssiDbm.compareTo(a.rssiDbm)
+        else (a.bssid == current.orEmpty()).compareTo(b.bssid == current.orEmpty())
+    }
+    for (ap in drawn) {
+        val half = WifiScanMath.segmentMhz(ap.width) / 2
+        val active = ap.bssid == current.orEmpty()
+        add(ap.centerMhz, half, ap.rssiDbm, active)
+        ap.centerMhz2?.let { add(it, half, ap.rssiDbm, active) }
     }
     return blocks
 }
@@ -253,6 +263,65 @@ fun buildWifiState(
             nowNanos = scan?.timestampNanos,
         ),
     )
+}
+
+/**
+ * 每个信号页独享，在合成状态的单个协程中使用。扫描源收到新结果时换整份列表。
+ * 同一份列表的时间跳动或连接信号改变时，仍更新详情的年龄和实时信号。
+ * 连接热点缺席时，信道图要从实时读数补一块，信号变化就得重算。
+ */
+internal class WifiPage {
+    private var last: WifiSignalUiState? = null
+    private var previous: WifiScanSnapshot? = null
+    private var choice: WifiBand? = null
+    private var includesCurrent = false
+    private var table: OuiIndex? = null
+    private var version = 0
+
+    fun show(
+        reading: WifiReading?, scan: WifiScanSnapshot?, continuous: Boolean, band: WifiBand?, selected: String?,
+        oui: OuiIndex?, sdk: Int,
+    ): WifiSignalUiState {
+        val prior = last
+        val old = prior?.reading
+        val ready = scan?.state == WifiScanState.READY
+        val same = prior != null && previous?.accessPoints === scan?.accessPoints &&
+            prior.scanState == scan?.state && previous?.newestResultNanos == scan?.newestResultNanos &&
+            choice == band && old?.link == reading?.link && old?.bssid == reading?.bssid &&
+            old?.frequencyMhz == reading?.frequencyMhz && old?.channelWidth == reading?.channelWidth &&
+            (includesCurrent || old?.rssiDbm == reading?.rssiDbm)
+        val next = if (same) {
+            val aps = if (ready) scan.accessPoints else emptyList()
+            val detail = prior.detail
+            val live = reading?.rssiDbm?.takeIf { prior.connected }
+            val nextDetail = if (detail != null && table === oui && version == sdk &&
+                detail.ap.bssid.equals(selected, ignoreCase = true)
+            ) {
+                detail.copy(
+                    liveRssiDbm = live?.takeIf { detail.status == ApDetailStatus.CONNECTED },
+                    ageSeconds = scanAgeSeconds(detail.ap, scan?.timestampNanos),
+                )
+            } else {
+                detailFor(selected, aps, old?.bssid?.takeIf { prior.connected }, oui, sdk, detail, live, scan?.timestampNanos)
+            }
+            prior.copy(
+                reading = reading?.takeIf { it.timestampNanos == 0L } ?: reading?.copy(timestampNanos = 0L),
+                continuous = continuous,
+                detail = nextDetail,
+            )
+        } else {
+            val result = buildWifiState(true, reading, scan, continuous, band, selected, prior?.detail, oui, sdk).keeping(prior)
+            val current = reading?.bssid?.lowercase()
+            includesCurrent = ready && current != null && scan.accessPoints.any { it.band == result.band && it.bssid == current }
+            result
+        }
+        last = next
+        previous = scan
+        table = oui
+        version = sdk
+        choice = band
+        return next
+    }
 }
 
 /** 整数 dBm，负号用「−」。 */

@@ -5,6 +5,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingLimits
 import dev.toolbox.core.record.csvHeader
+import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +23,26 @@ class CsvPreviewTest {
     @get:Rule val temp = TemporaryFolder()
 
     private fun parseRow(line: String, out: DoubleArray): Double = line.toByteArray().let { CsvPreviewReader.parseRow(it, 0, it.size, out) }
+
+    @Test fun wideTablesCapParallelismWithoutReducingBuckets() {
+        val block = 256 * 1024
+        val small = 64L * 1024 * 1024
+        assertEquals(1, CsvPreviewReader.maxParts(107, 8_000, block, small))
+        assertEquals(2, CsvPreviewReader.maxParts(107, 8_000, block, small * 3))
+        assertEquals(4, CsvPreviewReader.maxParts(16, 8_000, block, small))
+        assertEquals(4, CsvPreviewReader.maxParts(107, 8_000, block, small * 8))
+    }
+
+    @Test fun aDamagedRunOfZeroesCannotGrowTheBufferIndefinitely() {
+        val columns = listOf(RecordColumn("a", "A", null))
+        val file = temp.newFile("broken.csv")
+        val bytes = csvHeader(columns) + "0,5\r\n".encodeToByteArray() + ByteArray(300_000)
+        file.writeBytes(bytes)
+        assertThrows(IOException::class.java) {
+            runBlocking { CsvPreviewReader.read(file, columns, 32, 1, 512) }
+        }
+        assertArrayEquals(bytes, file.readBytes())
+    }
 
     @Test fun parsesRowsWithEmptyMissingAndExtraCells() {
         val out = DoubleArray(3)
@@ -102,6 +123,30 @@ class CsvPreviewTest {
         assertEquals(32.0, p.bucketSeconds, 0.0)
         assertEquals(-2.0 to 10.0, p.range(0))
         assertEquals(4, p.usedBuckets)
+    }
+
+    @Test fun lateRowsStayLastWhenCrossingPartAndPageBoundaries() {
+        for (split in 0..4) for (buckets in listOf(66, 126, 130, 8_000)) {
+            val one = PreviewDownsampler(buckets, 2)
+            val two = PreviewDownsampler(buckets, 2)
+            val input = listOf(
+                .651 to doubleArrayOf(-91.0, 4.0),
+                .649 to doubleArrayOf(-97.0, Double.NaN),
+                .641 to doubleArrayOf(Double.NaN, 7.0),
+                .631 to doubleArrayOf(-99.0, Double.NaN),
+            )
+            input.forEachIndexed { i, (time, row) -> (if (i < split) one else two).add(time, row) }
+            val saved = one.result()
+            one.absorb(two)
+            // 折叠到覆盖前两页，再写一行缺测，不能把原有的末值弄丢。
+            one.add(buckets * 1.28, doubleArrayOf(Double.NaN, Double.NaN))
+            val p = one.result()
+            assertEquals(-99f, p.last(0, 0), 0f)
+            assertEquals(7f, p.last(1, 0), 0f)
+            assertEquals(-91.0, p.max(0, 0), 0.0)
+            assertEquals(-99.0, p.min(0, 0), 0.0)
+            assertEquals(split.toLong(), saved.rows)
+        }
     }
 
     @Test fun theLastReadingOfABucketSurvivesMerging() {

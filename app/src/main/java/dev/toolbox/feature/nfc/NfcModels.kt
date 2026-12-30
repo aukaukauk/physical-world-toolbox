@@ -20,7 +20,7 @@ import dev.toolbox.core.nfc.ULTRALIGHT_C_KEY_PAGES
 import dev.toolbox.core.nfc.appendHexByte
 import dev.toolbox.core.nfc.pageRole
 import dev.toolbox.core.nfc.decode
-import dev.toolbox.core.nfc.encodeNdefMessage
+import dev.toolbox.core.nfc.validateNdefRecords
 import dev.toolbox.core.nfc.transit.OPAL_WEEKLY_TRIPS_CAP
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
@@ -301,7 +301,7 @@ fun tagFacts(summary: NfcTagSummary): TagFacts {
 internal fun messageSize(records: List<NdefRecordData>): Int? = when {
     records.isEmpty() -> 0
     else -> try {
-        encodeNdefMessage(records).size
+        validateNdefRecords(records)
     } catch (_: IllegalArgumentException) {
         null
     }
@@ -381,6 +381,15 @@ fun hexPreview(bytes: ByteArray, max: Int = HEX_PREVIEW_BYTES): String = buildSt
     if (bytes.size > max) append(" …")
 }
 
+// 每个字节显示两位十六进制，排序等价于无符号字节序。超过截断处只保留是否有省略号。
+internal fun compareHexPreviews(a: ByteArray, b: ByteArray): Int {
+    for (i in 0 until minOf(HEX_PREVIEW_BYTES, a.size, b.size)) {
+        val diff = (a[i].toInt() and 255) - (b[i].toInt() and 255)
+        if (diff != 0) return diff
+    }
+    return minOf(a.size, HEX_PREVIEW_BYTES + 1) - minOf(b.size, HEX_PREVIEW_BYTES + 1)
+}
+
 private val SCHEME_ONLY = listOf("tel:", "mailto:", "sms:", "smsto:", "geo:", "market:", "urn:", "sip:", "sips:")
 
 /**
@@ -390,8 +399,10 @@ private val SCHEME_ONLY = listOf("tel:", "mailto:", "sms:", "smsto:", "geo:", "m
 fun normalizeUri(input: String): String? {
     val s = input.trim()
     if (s.isEmpty()) return null
-    val lower = s.lowercase(Locale.ROOT)
-    return if ("://" in s || SCHEME_ONLY.any { lower.startsWith(it) }) s else "https://$s"
+    // 路径、参数或片段里可能嵌入另一个完整网址，只看第一个分隔符之前的协议。
+    val colon = s.indexOf("://")
+    if (colon >= 0 && (0 until colon).none { s[it] == '/' || s[it] == '?' || s[it] == '#' }) return s
+    return if (SCHEME_ONLY.any { s.startsWith(it, ignoreCase = true) }) s else "https://$s"
 }
 
 // ── 交通卡 ──

@@ -1,7 +1,6 @@
 package dev.toolbox.feature.datasource
 
 import android.content.Context
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.Category
@@ -13,6 +12,7 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
@@ -27,7 +27,6 @@ import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.core.stateInScreenWhenChanged
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -180,9 +179,6 @@ class SensorDetailViewModel(
      */
     private val seedsFirstRow = source != null && source.info.reportingMode != ReportingMode.CONTINUOUS
 
-    /** 刚点了开始、还没记过一行。 */
-    private val seedPending = AtomicBoolean(false)
-
     /**
      * 每一条读数都经过这里（状态流里、合并到每帧之前，传感器线程上一条接一条）：
      * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[recordHeld]）不经过这里。
@@ -197,7 +193,6 @@ class SensorDetailViewModel(
         buffer.rows.add(r.timestampNanos, buffer.row)
         val plan = recordPlan ?: return
         if (!recorder.isRecording) return
-        seedPending.set(false)
         if (plan.spec == spec) {
             recorder.append(buffer.row, r.timestampNanos)
         } else {
@@ -220,7 +215,6 @@ class SensorDetailViewModel(
         val length = latestLength ?: return
         val spec = SensorRecording.spec(layout, length)
         recordPlan = RecordPlan(spec)
-        seedPending.set(seedsFirstRow)
         recorder.start(
             tool = null,
             toolName = title,
@@ -272,7 +266,7 @@ class SensorDetailViewModel(
         .stateInScreenWhenChanged(viewModelScope, static.reduce(source?.status?.value, null))
 
     /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
-    private val spans = SpanHistory(layout.chartAxes.coerceAtLeast(1))
+    private val spans by lazy { SpanHistory(layout.chartAxes.coerceAtLeast(1)) }
 
     /**
      * 图表的历史快照：[chartSpan] 选的那一段，三段一直同时在记，切换时立刻有数据。
@@ -289,7 +283,8 @@ class SensorDetailViewModel(
             .distinctUntilChanged()
             .flowOn(SensorThread.dispatcher)
             .flatMapLatest { n ->
-                readings.recordHeld(SpanHistory(n), chartSpan, maxHz = if (n > 6) 15 else 30).flowOn(SensorThread.dispatcher)
+                readings.recordHeld(SpanHistory.tenSeconds(n), flowOf(HistorySpan.TEN_SECONDS), maxHz = if (n > 6) 15 else 30)
+                    .flowOn(SensorThread.dispatcher)
             }
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
         else -> readings
@@ -315,12 +310,12 @@ class SensorDetailViewModel(
                 .map { (it as? RecorderState.Recording)?.recordId }
                 .distinctUntilChanged()
                 .collect { id ->
-                    if (id == null || !seedPending.compareAndSet(true, false)) return@collect
+                    if (id == null || !seedsFirstRow) return@collect
                     val plan = recordPlan ?: return@collect
                     val r = latestReading ?: return@collect
                     val seed = DoubleArray(plan.spec.width)
                     SensorRecording.fill(plan.spec, r.values, r.accuracy, seed)
-                    recorder.append(seed, SystemClock.elapsedRealtimeNanos())
+                    recorder.seedIfEmpty(id, seed)
                 }
         }
     }

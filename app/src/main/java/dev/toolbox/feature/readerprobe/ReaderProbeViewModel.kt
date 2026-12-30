@@ -48,6 +48,7 @@ class ReaderProbeController(
 
     /** 正在用的端口；没进观察模式（也没在进）时为 null。 */
     private var engaged: ObservePort? = null
+    private var engagedSinceNanos = 0L
 
     /** 正在反复试着开观察模式的协程。 */
     private var entering: Job? = null
@@ -63,7 +64,12 @@ class ReaderProbeController(
     val state: Flow<ReaderProbeUiState> = combine(
         control,
         merge(
-            hub.frames.map { batch -> if (engaged != null) tracker.add(batch.frames, batch.arrivalNanos) },
+            hub.frames.map { batch ->
+                // 服务发出的上一批可能还排在队列里。按服务收帧的单调时钟隔离两轮，芯片时间起点不固定。
+                if (engaged != null && batch.arrivalNanos >= engagedSinceNanos) {
+                    tracker.add(batch.frames, batch.arrivalNanos)
+                }
+            },
             listeningTicks.map { },
         ).onStart { emit(Unit) },
     ) { c, _ -> ReaderProbeUiState(listening = c.listening, phase = c.phase, summary = tracker.snapshot(nanos())) }
@@ -100,6 +106,7 @@ class ReaderProbeController(
      */
     fun engage(port: ObservePort) {
         if (engaged != null || !control.value.listening) return
+        engagedSinceNanos = nanos()
         engaged = port
         control.update { it.copy(phase = ProbePhase.ENTERING) }
         port.prefer()

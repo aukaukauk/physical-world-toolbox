@@ -99,6 +99,40 @@ class TouchpadGesturesTest {
     }
 
     @Test
+    fun `short movement sent to the cursor must not also click on lift`() {
+        touch(fingers(1))
+        touch(fingers(1, 3f))
+        touch(fingers(1, 7f))
+        lift()
+        assertEquals(4f, log.movedX, 0f)
+        assertTrue(log.events.isEmpty())
+        assertFalse(pad.waiting)
+    }
+
+    @Test
+    fun `a short drag releases the button without a second click`() {
+        tap(1)
+        touch(fingers(1))
+        touch(fingers(1, 3f))
+        touch(fingers(1, 7f))
+        lift()
+        assertEquals(4f, log.movedX, 0f)
+        assertEquals(listOf("down1", "up1"), log.events)
+        assertFalse(pad.waiting)
+    }
+
+    @Test
+    fun `a stationary sample after crossing slop still allows a tap`() {
+        touch(fingers(1))
+        touch(fingers(1, 3f))
+        touch(fingers(1, 3f))
+        lift()
+        assertTrue(pad.waiting)
+        pad.settle()
+        assertEquals(listOf("down1", "up1"), log.events)
+    }
+
+    @Test
     fun `two taps make a double click`() {
         tap(1)
         tap(1)

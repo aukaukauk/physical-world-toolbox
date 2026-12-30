@@ -68,17 +68,29 @@ fun TimeSeriesBuffer.setFrom(snapshot: HistorySnapshot, axes: List<Int>, withMag
 /** [source] 给出第几条线取哪个分量（或 [MAGNITUDE]、[NONE]）；每条线只算一次。 */
 private fun TimeSeriesBuffer.fill(snapshot: HistorySnapshot, source: (line: Int) -> Int) {
     val sources = IntArray(lineCount) { source(it) }
-    replaceAll(
-        count = snapshot.size,
-        time = { snapshot.timeAt(it) / 1_000_000 },
-        value = { line, i ->
-            when (val a = sources[line]) {
-                MAGNITUDE -> snapshot.magnitudeAt(i)
-                NONE -> Float.NaN
-                else -> snapshot.valueAt(i, a)
-            }
-        },
-    )
+    val owner = snapshot.stream
+    if (owner == null) {
+        replaceAll(
+            count = snapshot.size,
+            time = { snapshot.timeAt(it) / 1_000_000 },
+            value = { line, i -> snapshot.chartValue(i, sources[line]) },
+        )
+    } else {
+        replaceWindow(
+            owner = owner,
+            firstSample = snapshot.firstSample,
+            count = snapshot.size,
+            columns = sources,
+            time = { snapshot.timeAt(it) / 1_000_000 },
+            value = { line, i -> snapshot.chartValue(i, sources[line]) },
+        )
+    }
+}
+
+private fun HistorySnapshot.chartValue(index: Int, source: Int): Float = when (source) {
+    MAGNITUDE -> magnitudeAt(index)
+    NONE -> Float.NaN
+    else -> valueAt(index, source)
 }
 
 /**

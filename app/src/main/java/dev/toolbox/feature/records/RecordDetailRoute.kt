@@ -543,6 +543,7 @@ private fun endReasonText(reason: EndReason): String = stringResource(
         EndReason.SOURCE_LOST -> R.string.records_end_source_lost
         EndReason.NO_READINGS -> R.string.records_end_no_readings
         EndReason.INTERRUPTED -> R.string.records_end_interrupted
+        EndReason.FILE_CHANGED -> R.string.records_end_file_changed
         EndReason.WRITE_ERROR -> R.string.records_end_write_error
     },
 )
@@ -655,6 +656,8 @@ private fun MessageStrip(message: DetailMessage, modifier: Modifier = Modifier) 
 
 // ── 预览 ──
 
+private fun RecordStatus.closedInPreview() = this == RecordStatus.COMPLETE || this == RecordStatus.SOURCE_LOST || this == RecordStatus.FILE_CHANGED
+
 private fun previewMeta(
     status: RecordStatus,
     tool: ToolId? = ToolId.SOUND_LEVEL,
@@ -671,11 +674,11 @@ private fun previewMeta(
         sourceKey = sourceKey,
         title = title,
         startedAtEpochMillis = System.currentTimeMillis() - 3_600_000,
-        endedAtEpochMillis = if (status == RecordStatus.COMPLETE || status == RecordStatus.SOURCE_LOST) System.currentTimeMillis() - 3_467_000 else null,
+        endedAtEpochMillis = if (status.closedInPreview()) System.currentTimeMillis() - 3_467_000 else null,
         columns = columns,
         rowCount = rows,
         fileBytes = if (rows == 0L) 52 else 125_000,
-        complete = status == RecordStatus.COMPLETE || status == RecordStatus.SOURCE_LOST,
+        complete = status.closedInPreview(),
         stopReason = when (status) {
             RecordStatus.COMPLETE -> dev.toolbox.core.record.RecordStopReason.USER
             RecordStatus.INTERRUPTED -> dev.toolbox.core.record.RecordStopReason.INTERRUPTED
@@ -684,6 +687,7 @@ private fun previewMeta(
         },
         attachment = attachment,
         gaps = gaps,
+        csvChange = if (status == RecordStatus.FILE_CHANGED) dev.toolbox.core.record.CsvChange(140_000, 7_900, 124_990) else null,
     ),
 )
 
@@ -768,6 +772,10 @@ private fun RecordDetailAttachmentPreview() = DetailPreview(
 @Preview(name = "记录详情", widthDp = 390, heightDp = 844)
 @Composable
 private fun RecordDetailPreview() = DetailPreview(previewMeta(RecordStatus.COMPLETE), previewChart())
+
+@Preview(name = "记录详情 · 文件长度变化", widthDp = 390, heightDp = 1100)
+@Composable
+private fun RecordDetailFileChangedPreview() = DetailPreview(previewMeta(RecordStatus.FILE_CHANGED), previewChart())
 
 @Preview(name = "记录详情 · 未正常结束 · 删除确认", widthDp = 360, heightDp = 1500, fontScale = 1.5f)
 @Composable

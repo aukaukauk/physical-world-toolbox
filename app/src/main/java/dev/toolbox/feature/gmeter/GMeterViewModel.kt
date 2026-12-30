@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.measure.Trajectory
@@ -92,8 +93,8 @@ class GMeterViewModel(
      * 小球的轨迹（g，x 右、y 上）：界面每个显示帧求值，在绘制阶段读。没有读数时为 null。
      * 放着不动时不再发（[visibleMotion]），界面也就不重画。
      */
-    val ball: StateFlow<Trajectory<Pair<Float, Float>?>> =
-        samples.map { s -> SmoothedFrame(s.state.map<FloatArray, Pair<Float, Float>?> { v -> ballOf(v) }, s.nanos) }
+    val ball: StateFlow<Trajectory<DialPoint?>> =
+        samples.map { s -> SmoothedFrame(s.state.map(GMeterMath::ballOf), s.nanos) }
             .visibleMotion(GMeterMath::pixelsBetween)
             .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(null))
 
@@ -123,11 +124,6 @@ class GMeterViewModel(
         if (!recorder.isRecording) return
         GMeterRecording.fill(reading.values, maximumRange, row)
         recorder.append(row, reading.timestampNanos)
-    }
-
-    private fun ballOf(v: FloatArray): Pair<Float, Float>? {
-        val g = GMeterMath.axesInG(v) ?: return null
-        return GMeterMath.ballPosition(g.x, g.y)
     }
 
     private fun textOf(values: FloatArray): GMeterUiState {

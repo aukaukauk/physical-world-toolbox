@@ -21,6 +21,10 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
     private val logEntries = ArrayDeque<KeyLogEntry>()
     private val recentKeys = LinkedHashMap<Long, KeyRecord>()
 
+    /** 按键快照的版本。方向键轴和实体键共用同一份记录。 */
+    internal var revision = 0L
+        private set
+
     var maxSimultaneous = 0
         private set
 
@@ -58,11 +62,14 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
 
     /** 页面看不见时调：松开事件可能丢，「正按着」一律清空。见过的键和最多同时按着的个数不动。 */
     fun clearPressed() {
+        if (pressedKeys.isEmpty()) return
+        revision++
         pressedKeys.clear()
     }
 
     /** 「清除按键记录」：忘掉按过的键、事件和最多同时按着的个数；还按着的键照旧算按着。 */
     fun clearHistory() {
+        revision++
         seenKeys.clear()
         seenKeys.putAll(pressedKeys)
         logEntries.clear()
@@ -72,6 +79,7 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
     }
 
     private fun record(entry: KeyLogEntry) {
+        revision++
         logEntries.addFirst(entry)
         while (logEntries.size > logSize) logEntries.removeLast()
     }

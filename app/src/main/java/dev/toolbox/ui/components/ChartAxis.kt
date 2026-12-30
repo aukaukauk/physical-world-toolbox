@@ -64,16 +64,31 @@ internal fun tickText(value: Float, step: Float): String {
  * 几个标签的中心各想放在 [wanted]（像素），两两至少隔 [gap]，整组留在 [top]..[bottom] 里。
  * 靠得太近时往两边让，上下顺序不变。
  */
-internal fun spreadLabels(wanted: FloatArray, gap: Float, top: Float, bottom: Float): FloatArray {
-    val order = wanted.indices.sortedBy { wanted[it] }
-    val out = wanted.copyOf()
+internal fun spreadLabels(
+    wanted: FloatArray,
+    gap: Float,
+    top: Float,
+    bottom: Float,
+    order: IntArray = IntArray(wanted.size),
+    out: FloatArray = FloatArray(wanted.size),
+): FloatArray {
+    // 常见只有 1～4 条线。对下标做稳定插入排序，让画布复用工作区，不再把每个下标装箱。
+    for (i in wanted.indices) {
+        var j = i
+        while (j > 0 && wanted[order[j - 1]].compareTo(wanted[i]) > 0) {
+            order[j] = order[j - 1]
+            j--
+        }
+        order[j] = i
+    }
     var floor = top
     for (i in order) {
         out[i] = maxOf(wanted[i], floor)
         floor = out[i] + gap
     }
     var ceiling = bottom
-    for (i in order.asReversed()) {
+    for (j in order.indices.reversed()) {
+        val i = order[j]
         out[i] = minOf(out[i], ceiling)
         ceiling = out[i] - gap
     }

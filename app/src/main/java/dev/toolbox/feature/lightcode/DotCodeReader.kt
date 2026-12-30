@@ -32,6 +32,7 @@ class DotCodeReader {
     private var stride = 0
 
     private val layout = DotCodeLayout
+    private val workspace = DotCodeCodec.Workspace()
     private val cells = layout.cellX.size
     private val features = FloatArray(cells * 3)
 
@@ -93,18 +94,30 @@ class DotCodeReader {
 
     private fun px(at: Int): Int = luma[at].toInt() and 0xFF
 
-    /** 双线性取亮度，画面外取边上的值。 */
-    private fun lumaAt(x: Float, y: Float): Float {
-        val cx = x.coerceIn(0f, width - 1.001f)
-        val cy = y.coerceIn(0f, height - 1.001f)
-        val ix = cx.toInt()
-        val iy = cy.toInt()
-        val fx = cx - ix
-        val fy = cy - iy
-        val at = iy * stride + ix
-        val top = px(at) * (1 - fx) + px(at + 1) * fx
-        val bottom = px(at + stride) * (1 - fx) + px(at + stride + 1) * fx
-        return top * (1 - fy) + bottom * fy
+    // 3×3 取色和 7×7 找圆心都在规则格点上双线性插值。横坐标每列只算一次，纵坐标每行只算一次。
+    private val pixelsX = IntArray(7)
+    private val mixX = FloatArray(7)
+
+    private inline fun samplePatch(x: Float, y: Float, step: Float, radius: Int, take: (Float) -> Unit) {
+        for (i in -radius..radius) {
+            val cx = (x + i * step).coerceIn(0f, width - 1.001f)
+            val ix = cx.toInt()
+            pixelsX[i + radius] = ix
+            mixX[i + radius] = cx - ix
+        }
+        for (j in -radius..radius) {
+            val cy = (y + j * step).coerceIn(0f, height - 1.001f)
+            val iy = cy.toInt()
+            val fy = cy - iy
+            val row = iy * stride
+            for (i in 0..radius * 2) {
+                val at = row + pixelsX[i]
+                val fx = mixX[i]
+                val top = px(at) * (1 - fx) + px(at + 1) * fx
+                val bottom = px(at + stride) * (1 - fx) + px(at + stride + 1) * fx
+                take(top * (1 - fy) + bottom * fy)
+            }
+        }
     }
 
     // ── 边框 ──
@@ -272,9 +285,11 @@ class DotCodeReader {
         // 不到 MIN_LINE_POINTS 个点的不算一条边
         var bestCount = MIN_LINE_POINTS - 1
         // 一条边上有好几十个点，隔一个试一个就够
-        for (i in 0 until RAYS step 2) {
+        for (pair in 0 until RAYS / 2) {
+            val i = pair * 2
             if (!edgeOk[i]) continue
-            for (gap in 6..30 step 8) {
+            for (attempt in 0..3) {
+                val gap = 6 + attempt * 8
                 val j = (i + gap) % RAYS
                 if (!edgeOk[j]) continue
                 if (!trial.passThrough(edgeX[i], edgeY[i], edgeX[j] - edgeX[i], edgeY[j] - edgeY[i])) continue
@@ -393,25 +408,22 @@ class DotCodeReader {
         repeat(4) {
             var bright = 0f
             var k = 0
-            for (j in -3..3) for (i in -3..3) {
-                val light = lumaAt(x + i * step, y + j * step)
+            samplePatch(x, y, step, 3) { light ->
                 patch[k++] = light
                 bright = maxOf(bright, light)
             }
             var sum = 0f
             var sx = 0f
             var sy = 0f
-            var weight = 0f
             k = 0
             for (j in -3..3) for (i in -3..3) {
-                val w = GAUSS[abs(i)] * GAUSS[abs(j)]
-                val dark = (bright - patch[k++]) * w
+                val dark = (bright - patch[k]) * WEIGHTS[k]
+                k++
                 sum += dark
                 sx += dark * i
                 sy += dark * j
-                weight += w
             }
-            if (sum < weight * bright * MIN_DOT_CONTRAST) return false
+            if (sum < WEIGHT_SUM * bright * MIN_DOT_CONTRAST) return false
             x += sx / sum * step * 1.5f
             y += sy / sum * step * 1.5f
             if (hypot(x - startX, y - startY) > pitch * 0.7f) return false
@@ -429,7 +441,7 @@ class DotCodeReader {
         for (cell in 0 until cells) {
             map.map(layout.centerX(cell), layout.centerY(cell), p)
             var sum = 0f
-            for (j in -1..1) for (i in -1..1) sum += lumaAt(p[0] + i * reach, p[1] + j * reach)
+            samplePatch(p[0], p[1], reach, 1) { sum += it }
             features[3 * cell] = sum / 9
             // 色度的一格盖住亮度的 2 × 2
             features[3 * cell + 1] = chromaAt(u, p[0] / 2 - 0.25f, p[1] / 2 - 0.25f)
@@ -461,22 +473,29 @@ class DotCodeReader {
         return layout.cellAt(x, y)
     }
 
+    // 版式和校色点数固定，四种转向的下标及每种颜色的个数也固定。
+    private val pilotAt = Array(4) { turn -> IntArray(layout.pilots.size) { 3 * turned(layout.pilots[it], turn) } }
+    private val counts = IntArray(DotCodeLayout.COLORS).also { for (color in layout.pilotColors) it[color]++ }
+    private val sums = DoubleArray(DotCodeLayout.COLORS * 3)
+
     /** 四个方向里，校色点同色的最聚拢的那个；都不聚拢说明没对准，返回 -1。 */
     private fun findTurn(): Int {
         var best = -1
         var bestSpread = pilotSpread() * ALIGNED_SPREAD
         for (turn in 0 until 4) {
             var spread = 0.0
-            val sum = DoubleArray(DotCodeLayout.COLORS * 3)
-            val count = IntArray(DotCodeLayout.COLORS)
-            for (pass in 0..1) for (i in layout.pilots.indices) {
-                val at = 3 * turned(layout.pilots[i], turn)
-                val color = layout.pilotColors[i]
-                if (pass == 0) count[color]++
-                for (c in 0 until 3) {
-                    if (pass == 0) sum[3 * color + c] += features[at + c].toDouble()
-                    else spread += abs(features[at + c] - sum[3 * color + c] / count[color])
-                }
+            sums.fill(0.0)
+            val indices = pilotAt[turn]
+            for (i in indices.indices) {
+                val at = indices[i]
+                val color = layout.pilotColors[i] * 3
+                for (c in 0..2) sums[color + c] += features[at + c].toDouble()
+            }
+            for (i in sums.indices) sums[i] /= counts[i / 3].toDouble()
+            for (i in indices.indices) {
+                val at = indices[i]
+                val color = layout.pilotColors[i] * 3
+                for (c in 0..2) spread += abs(features[at + c] - sums[color + c])
             }
             if (spread < bestSpread) {
                 bestSpread = spread
@@ -504,19 +523,19 @@ class DotCodeReader {
      * 第一遍只用校色点、不算渗色；读不出来再拿上一遍的结果当已知，把渗色也算进去重来一遍。
      */
     private fun classify(turn: Int): ByteArray? {
-        val f = upright
-        for (cell in 0 until cells) {
+        val f = if (turn == 0) features else upright
+        if (turn != 0) for (cell in 0 until cells) {
             val at = turned(cell, turn)
             for (c in 0 until 3) f[3 * cell + c] = features[3 * at + c]
         }
         val centers = pilotCenters(f)
         assign(f, centers, null, null)
-        DotCodeCodec.decode(colors)?.let { return it }
+        DotCodeCodec.decode(colors, workspace)?.let { return it }
         if (doubtful < MIXED_DOUBT) return null
         val near = neighbors(centers.values)
         val next = feedbackCenters(f, near) ?: return null
         assign(f, next, near, next.bleed)
-        return DotCodeCodec.decode(colors)
+        return DotCodeCodec.decode(colors, workspace)
     }
 
     /**
@@ -590,11 +609,13 @@ class DotCodeReader {
         )
     }
 
+    private var nearBuffer: FloatArray? = null
+
     /** 每个格子六个数：四邻三通道的平均、斜邻三通道的平均；边上缺的用所有颜色的平均代替。 */
     private fun neighbors(values: DoubleArray): FloatArray {
         val mean = FloatArray(3)
         for (k in 0 until DotCodeLayout.COLORS) for (c in 0 until 3) mean[c] += (values[3 * k + c] / DotCodeLayout.COLORS).toFloat()
-        val out = FloatArray(cells * 6)
+        val out = nearBuffer?.also { it.fill(0f) } ?: FloatArray(cells * 6).also { nearBuffer = it }
         for (cell in 0 until cells) {
             for (dy in -1..1) for (dx in -1..1) {
                 if (dx == 0 && dy == 0) continue
@@ -669,5 +690,7 @@ class DotCodeReader {
 
         /** 间隔 0.18、标准差 0.27 的高斯权重。 */
         val GAUSS = floatArrayOf(1f, 0.801f, 0.411f, 0.135f)
+        val WEIGHTS = FloatArray(49) { GAUSS[abs(it % 7 - 3)] * GAUSS[abs(it / 7 - 3)] }
+        val WEIGHT_SUM = WEIGHTS.sum()
     }
 }

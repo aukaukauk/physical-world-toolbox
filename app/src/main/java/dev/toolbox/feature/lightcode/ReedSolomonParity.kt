@@ -36,17 +36,158 @@ internal class ReedSolomonParity(private val count: Int) {
     }
 
     /** [words] 的前面是数据符号，后 [count] 个写成校验符号。 */
-    fun fill(words: IntArray) {
+    fun fill(words: IntArray, rest: IntArray = IntArray(words.size)) {
         val data = words.size - count
-        val rest = words.copyOf()
+        calculate(words, rest)
+        rest.copyInto(words, data, data)
+    }
+
+    /**
+     * 每个接收器独用，复用整帧的余数和出现误码才要用的短数组。无误码时只做一次和发送端相同的长除法。
+     * 有误码时在长度为校验项数的余数上算伴随式，和对整帧代入生成多项式的根等价。
+     */
+    inner class Reader(size: Int) {
+        private val rest = IntArray(size)
+        private val errors by lazy(LazyThreadSafetyMode.NONE) { Errors() }
+
+        /** 成功时把修正后的符号写回 [words]。失败后这帧必须丢弃。 */
+        fun correct(words: IntArray): Boolean {
+            val data = words.size - count
+            calculate(words, rest)
+            var bad = 0
+            for (i in data until words.size) {
+                rest[i] = rest[i] xor words[i]
+                bad = bad or rest[i]
+            }
+            if (bad == 0) return true
+            if (!errors.correct(words, rest, data)) return false
+            // 对改过的整帧再检查全部校验符号。
+            calculate(words, rest)
+            for (i in data until words.size) if (rest[i] != words[i]) return false
+            return true
+        }
+    }
+
+    /** 常规 RS 纠错。以下多项式的常数项在下标 0，和传输帧上最高次项在前的顺序相反。 */
+    private inner class Errors {
+        private val syndrome = IntArray(count)
+        private val locator = IntArray(count + 1)
+        private val previous = IntArray(count + 1)
+        private val saved = IntArray(count + 1)
+        private val evaluator = IntArray(count / 2)
+
+        fun correct(words: IntArray, rest: IntArray, data: Int): Boolean {
+            // 按多项式的项横着扫各个取值点，相邻点的指数相差幂次，内层不必连续查两张表。
+            syndrome.fill(0)
+            for (i in data until rest.size) {
+                if (rest[i] == 0) continue
+                val step = rest.lastIndex - i
+                var power = log[rest[i]] + step
+                for (j in syndrome.indices) {
+                    syndrome[j] = syndrome[j] xor exp[power]
+                    power += step
+                    if (power >= ORDER) power -= ORDER
+                }
+            }
+            val degree = locate()
+            if (degree !in 1..count / 2) return false
+            // 错值多项式取伴随式与定位多项式乘积的最低 degree 项。
+            for (i in 0 until degree) {
+                var c = syndrome[i]
+                for (j in 1..i) c = c xor times(locator[j], syndrome[i - j])
+                evaluator[i] = c
+            }
+            // 只遍历这一帧确有的点位。在定位多项式的根处用 Forney 公式求错值。
+            // 余数已经用完，借其位置存放各点的定位多项式值。
+            rest.fill(1)
+            for (i in 1..degree) {
+                if (locator[i] == 0) continue
+                var power = log[locator[i]]
+                for (j in rest.indices) {
+                    rest[j] = rest[j] xor exp[power]
+                    power -= i
+                    if (power < 0) power += ORDER
+                }
+            }
+            var found = 0
+            for (position in words.indices) {
+                if (rest[position] != 0) continue
+                val inverse = ORDER - position
+                var numerator = 0
+                var derivative = 0
+                for (i in degree - 1 downTo 0) {
+                    numerator = evaluator[i] xor timesPower(numerator, inverse)
+                    // 特征为 2，偶数次项的导数为零。
+                    derivative = timesPower(derivative, inverse)
+                    if ((i and 1) == 0) derivative = derivative xor locator[i + 1]
+                }
+                if (derivative == 0) return false
+                val at = words.lastIndex - position
+                words[at] = words[at] xor timesPower(numerator, ORDER - log[derivative])
+                if (++found == degree) return true
+            }
+            return false
+        }
+
+        /** Berlekamp–Massey 递推得到定位多项式。次数超过本码纠错上限时提前失败。 */
+        private fun locate(): Int {
+            locator.fill(0)
+            locator[0] = 1
+            previous.fill(0)
+            previous[0] = 1
+            var degree = 0
+            var oldDegree = 0
+            var shift = 1
+            var last = 1
+            for (i in syndrome.indices) {
+                var delta = syndrome[i]
+                for (j in 1..degree) delta = delta xor times(locator[j], syndrome[i - j])
+                if (delta != 0) {
+                    val longer = degree * 2 <= i
+                    if (longer) locator.copyInto(saved, endIndex = degree + 1)
+                    val scale = (log[delta] + ORDER - log[last]) % ORDER
+                    for (j in 0..oldDegree) locator[j + shift] = locator[j + shift] xor timesPower(previous[j], scale)
+                    if (longer) {
+                        saved.copyInto(previous, endIndex = degree + 1)
+                        oldDegree = degree
+                        degree = i + 1 - degree
+                        if (degree > count / 2) return degree
+                        last = delta
+                        shift = 0
+                    }
+                }
+                shift++
+            }
+            return degree
+        }
+    }
+
+    private fun times(a: Int, b: Int) = if (a == 0 || b == 0) 0 else exp[log[a] + log[b]]
+    private fun timesPower(a: Int, power: Int) = if (a == 0) 0 else exp[log[a] + power]
+
+    private fun calculate(words: IntArray, rest: IntArray) {
+        val data = words.size - count
+        words.copyInto(rest, 0, 0, data)
         rest.fill(0, data)
         for (i in 0 until data) {
             val lead = rest[i]
             if (lead == 0) continue
             val l = log[lead]
-            for (j in 0 until count) rest[i + 1 + j] = rest[i + 1 + j] xor exp[l + generator[j]]
+            var j = 0
+            // 四个独立的查表同时走，不需要常驻一张覆盖 4096 种符号的大表。
+            while (j <= count - 4) {
+                val offset = i + 1 + j
+                rest[offset] = rest[offset] xor exp[l + generator[j]]
+                rest[offset + 1] = rest[offset + 1] xor exp[l + generator[j + 1]]
+                rest[offset + 2] = rest[offset + 2] xor exp[l + generator[j + 2]]
+                rest[offset + 3] = rest[offset + 3] xor exp[l + generator[j + 3]]
+                j += 4
+            }
+            while (j < count) {
+                rest[i + 1 + j] = rest[i + 1 + j] xor exp[l + generator[j]]
+                j++
+            }
         }
-        rest.copyInto(words, data, data)
     }
 
     private companion object {

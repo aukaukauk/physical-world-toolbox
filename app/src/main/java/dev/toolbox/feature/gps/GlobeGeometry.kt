@@ -155,6 +155,19 @@ class GlobeProjector(private val land: WorldLand) {
 
     /** 整条都在背面的轮廓有没有绕正背面那一点一圈。 */
     private fun turns(from: Int, to: Int): Boolean {
+        // 所有点严格在原点同一侧时，轮廓不可能包住原点。压在坐标轴上的点仍交给角度求和。
+        var left = false
+        var right = false
+        var above = false
+        var below = false
+        for (i in from until to) {
+            if (px[i] <= 0f) left = true
+            if (px[i] >= 0f) right = true
+            if (py[i] <= 0f) above = true
+            if (py[i] >= 0f) below = true
+            if (left && right && above && below) break
+        }
+        if (!left || !right || !above || !below) return false
         var sum = 0f
         var last = atan2(py[to - 1], px[to - 1])
         for (i in from until to) {

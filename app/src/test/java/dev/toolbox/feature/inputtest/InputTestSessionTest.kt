@@ -337,6 +337,46 @@ class InputTestSessionTest {
     }
 
     @Test
+    fun `same id with new axes cancels drift instead of averaging two layouts`() {
+        val s = InputTestSession()
+        s.setDevices(listOf(pad(2)), 0)
+        s.onMotionSample(2, 0, sample(x = 0.3f))
+        assertTrue(s.startRest(0))
+        repeat(60) { s.restTick(it * 16L) }
+        s.setDevices(listOf(pad(2, padAxes.take(2))), 1_000)
+        assertFalse(s.restMeasuring)
+        s.onMotionSample(2, 1_000, floatArrayOf(0f, 0f))
+        assertFalse(s.restTick(2_000))
+        assertNull(s.snapshot(2_000).pad!!.rest)
+    }
+
+    @Test
+    fun `keys and axes follow relisting hat history and pause without changing older snapshots`() {
+        val s = InputTestSession()
+        s.setDevices(listOf(pad(1, declared = emptyList())), 0)
+        val idle = s.snapshot(0)
+        s.onMotionSample(1, 1, sample(hx = -1f, hy = 1f))
+        s.onKey(1, true, KeyEvent.KEYCODE_BUTTON_A, 22, "A")
+        val held = s.snapshot(1)
+        assertEquals(3, held.keys.pressedCount)
+        val diagonal = checkNotNull(held.pad)
+        assertEquals(setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_DOWN), diagonal.dpad)
+        assertEquals(held.keys, s.snapshot(2).keys)
+        s.setDevices(listOf(pad(1)), 3)
+        val declared = s.snapshot(3)
+        assertEquals(4, idle.keys.declaredTotal)
+        assertTrue(declared.keys.declaredTotal > held.keys.declaredTotal)
+        s.clearKeys()
+        assertTrue(s.snapshot(4).keys.log.isEmpty())
+        assertTrue(held.keys.log.isNotEmpty())
+        s.pause()
+        assertTrue(s.snapshot(5).pad!!.dpad.isEmpty())
+        assertEquals(0, s.snapshot(5).keys.pressedCount)
+        assertEquals(0f, idle.pad!!.axes[4].second)
+        assertEquals(-1f, diagonal.axes[4].second)
+    }
+
+    @Test
     fun `rest is cancelled by pause, by switching device and by unplugging`() {
         val s = InputTestSession()
         s.setDevices(listOf(pad(2), pad(5)), 0)

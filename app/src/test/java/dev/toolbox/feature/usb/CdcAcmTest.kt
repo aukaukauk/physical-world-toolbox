@@ -175,18 +175,79 @@ class CdcAcmTest {
 
     @Test
     fun splitsWritesIntoChunks() {
-        assertTrue(CdcAcm.chunks(ByteArray(0)).isEmpty())
-        val data = ByteArray(10) { it.toByte() }
-        val chunks = CdcAcm.chunks(data, chunk = 4)
-        assertEquals(listOf(4, 4, 2), chunks.map { it.size })
-        assertArrayEquals(data, chunks.reduce { acc, b -> acc + b })
-        assertEquals(1, CdcAcm.chunks(ByteArray(CdcAcm.WRITE_CHUNK)).size)
-        assertEquals(2, CdcAcm.chunks(ByteArray(CdcAcm.WRITE_CHUNK + 1)).size)
+        fun chunks(size: Int, chunk: Int = CdcAcm.WRITE_CHUNK): List<Int> {
+            val lengths = mutableListOf<Int>()
+            var total = 0
+            val sent = CdcAcm.write(size, chunk) { offset, n, _ ->
+                assertEquals(total, offset)
+                total += n
+                lengths += n
+                n
+            }
+            assertEquals(size, sent)
+            return lengths
+        }
+        assertTrue(chunks(0).isEmpty())
+        assertEquals(listOf(4, 4, 2), chunks(10, 4))
+        assertEquals(1, chunks(CdcAcm.WRITE_CHUNK).size)
+        assertEquals(2, chunks(CdcAcm.WRITE_CHUNK + 1).size)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun chunkSizeMustBePositive() {
-        CdcAcm.chunks(ByteArray(3), chunk = 0)
+        CdcAcm.write(3, chunk = 0) { _, _, _ -> 0 }
+    }
+
+    @Test
+    fun partialWritesDoNotSkipOrRepeatBytes() {
+        val input = ByteArray(16_387) { (it xor (it shr 8)).toByte() }
+        val random = kotlin.random.Random(83)
+        repeat(128) {
+            val output = java.io.ByteArrayOutputStream()
+            val n = CdcAcm.write(input.size, nanos = { 0L }) { start, count, timeout ->
+                assertTrue(count in 1..CdcAcm.WRITE_CHUNK)
+                assertEquals(1000, timeout)
+                val accepted = random.nextInt(1, count + 1)
+                output.write(input, start, accepted)
+                accepted
+            }
+            assertEquals(input.size, n)
+            assertArrayEquals(input, output.toByteArray())
+        }
+    }
+
+    @Test
+    fun noProgressErrorAndDeadlineStopAtTheLastAcknowledgedByte() {
+        for (last in listOf(0, -1, 8000, -2)) {
+            val offsets = mutableListOf<Int>()
+            val n = CdcAcm.write(9000, nanos = { 0L }) { start, _, _ ->
+                offsets += start
+                when {
+                    start == 0 -> 4096
+                    start == 4096 -> 7
+                    last == -2 -> error("断开")
+                    else -> last
+                }
+            }
+            assertEquals(4103, n)
+            assertEquals(listOf(0, 4096, 4103), offsets)
+        }
+        var time = 0L
+        val waits = mutableListOf<Int>()
+        val n = CdcAcm.write(10, nanos = { time }) { _, _, timeout ->
+            waits += timeout
+            time += 500_100_000L
+            1
+        }
+        assertEquals(2, n)
+        assertEquals(listOf(1000, 500), waits)
+    }
+
+    @Test
+    fun nonDefaultInterfaceMustBeSelectedBeforeOpening() {
+        assertTrue(CdcAcm.selectDataInterface(0) { error("默认接口不能切换") })
+        assertFalse(CdcAcm.selectDataInterface(1) { false })
+        assertTrue(CdcAcm.selectDataInterface(1) { true })
     }
 
     // ── 串口芯片 ──

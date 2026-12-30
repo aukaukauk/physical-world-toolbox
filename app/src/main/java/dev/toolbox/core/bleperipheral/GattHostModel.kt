@@ -37,6 +37,31 @@ sealed interface HostState {
     data object Failed : HostState
 }
 
+/** 对外只需要按特征取上一次远端写入。返回的快照在后续请求到达时仍有效。 */
+sealed interface HostWrites {
+    operator fun get(key: HostKey): HostWrite?
+
+    data object Empty : HostWrites {
+        override fun get(key: HostKey): HostWrite? = null
+    }
+}
+
+/** 字节相同也可能是另一次写入。只写过一个特征时，直接用这条记录作为快照。 */
+data class HostWrite(val key: HostKey, val sequence: Int, val value: BleBytes) : HostWrites {
+    override fun get(key: HostKey): HostWrite? = if (this.key == key) this else null
+}
+
+/** 各服务的特征在同一张表中按顺序排列。核对键，避免越界下标指向相邻服务中的特征。 */
+private class WriteSnapshot(
+    private val starts: IntArray,
+    private val entries: Array<HostWrite?>,
+) : HostWrites {
+    override fun get(key: HostKey): HostWrite? {
+        val start = starts.getOrNull(key.service) ?: return null
+        return entries.getOrNull(start + key.characteristic)?.get(key)
+    }
+}
+
 /**
  * 开着的时候发生过什么。
  *
@@ -48,7 +73,7 @@ data class HostStats(
     val devices: Int = 0,
     val reads: Int = 0,
     val writes: Int = 0,
-    val written: Map<HostKey, BleBytes> = emptyMap(),
+    val written: HostWrites = HostWrites.Empty,
 )
 
 /** 模拟设备的 GATT server。页面的 ViewModel 持有，测试里换假的。所有方法在主线程上调。 */
@@ -91,27 +116,73 @@ const val ATT_MAX_VALUE_BYTES = 512
  * 不交给 [connected]，不算进 [HostStats.devices]，除非它真的来读、写过。
  */
 class GattHostTable(private val services: List<HostService>) {
-    private val values = HashMap<HostKey, BleBytes>()
+    // 服务表在打开期间不变，同一套下标可用于当前值和远端写入历史。
+    private val starts = IntArray(services.size)
+    private val values = ArrayList<BleBytes>()
+    private val written: Array<HostWrite?>
+    private var single: HostWrite? = null
+    private var distinct = 0
     private val subscriptions = LinkedHashMap<String, MutableSet<HostKey>>()
     private val devices = LinkedHashSet<String>()
-    private val prepared = HashMap<String, MutableList<Prepared>>()
+    private val prepared = HashMap<String, LinkedHashMap<HostKey, Prepared>>()
     private var reads = 0
     private var writes = 0
-    private val written = HashMap<HostKey, BleBytes>()
+    private var published = HostStats()
 
-    private class Prepared(val key: HostKey, val offset: Int, val data: BleBytes)
+    // 对方可能很久都不提交，甚至一直覆盖同一个字节。每个特征只留当前的拼接结果。
+    private class Prepared {
+        private var single: BleBytes? = null
+        private var buffer: ByteArray? = null
+        private var size = 0
+        var gap = false
+            private set
+
+        fun append(offset: Int, part: BleBytes) {
+            if (gap) return
+            if (offset > size) {
+                gap = true
+                return
+            }
+            if (offset == 0 && part.size >= size) {
+                single = part
+                size = part.size
+                return
+            }
+            val bytes = buffer ?: ByteArray(ATT_MAX_VALUE_BYTES).also { buffer = it }
+            single?.copyInto(bytes, 0)
+            single = null
+            part.copyInto(bytes, offset)
+            size = maxOf(size, offset + part.size)
+        }
+
+        fun result(): BleBytes = single ?: BleBytes(checkNotNull(buffer), 0, size)
+    }
 
     init {
         services.forEachIndexed { s, service ->
-            service.characteristics.forEachIndexed { c, ch -> values[HostKey(s, c)] = ch.value }
+            starts[s] = values.size
+            for (ch in service.characteristics) values.add(ch.value)
         }
+        written = arrayOfNulls(values.size)
     }
 
-    val stats: HostStats get() = HostStats(devices.size, reads, writes, written.toMap())
+    private fun index(key: HostKey) = starts[key.service] + key.characteristic
+
+    // 读请求与设备进出只改计数。上次交给界面的记录一直只读，下一次写入后再整体替换。
+    val stats: HostStats
+        get() {
+            if (published.writes != writes) {
+                val snapshot = single ?: WriteSnapshot(starts, written.copyOf())
+                published = HostStats(devices.size, reads, writes, snapshot)
+            } else if (published.reads != reads || published.devices != devices.size) {
+                published = published.copy(devices = devices.size, reads = reads)
+            }
+            return published
+        }
 
     fun info(key: HostKey): HostCharacteristic? = services.getOrNull(key.service)?.characteristics?.getOrNull(key.characteristic)
 
-    fun value(key: HostKey): BleBytes? = values[key]
+    fun value(key: HostKey): BleBytes? = if (info(key) != null) values[index(key)] else null
 
     /** 按 UUID 找第一个，系统给回来的特征不是交出去的那个对象时用。 */
     fun find(service: UUID?, characteristic: UUID?): HostKey? {
@@ -136,16 +207,16 @@ class GattHostTable(private val services: List<HostService>) {
 
     /** 换一个值，返回要发的通知（[notify] 为假时没有）。 */
     fun set(key: HostKey, value: BleBytes, notify: Boolean): List<HostNotification> {
-        if (key !in values) return emptyList()
-        values[key] = value
+        if (info(key) == null) return emptyList()
+        values[index(key)] = value
         if (!notify) return emptyList()
         return subscriptions.filterValues { key in it }.keys.map { HostNotification(it, key, value) }
     }
 
     /** 读特征。长的值分几次读，只有从头开始的那次算一次读取。 */
     fun read(address: String, key: HostKey?, offset: Int): HostReply {
-        val value = key?.let { values[it] }
-        if (value == null || info(key)?.read != true) return HostReply(AttStatus.READ_NOT_PERMITTED)
+        if (key == null || info(key)?.read != true) return HostReply(AttStatus.READ_NOT_PERMITTED)
+        val value = values[index(key)]
         if (offset !in 0..value.size) return HostReply(AttStatus.INVALID_OFFSET)
         devices += address
         if (offset == 0) reads++
@@ -156,10 +227,11 @@ class GattHostTable(private val services: List<HostService>) {
     fun write(address: String, key: HostKey?, data: BleBytes, offset: Int, isPrepared: Boolean): HostReply {
         if (key == null || info(key)?.write != true) return HostReply(AttStatus.WRITE_NOT_PERMITTED)
         if (offset < 0) return HostReply(AttStatus.INVALID_OFFSET)
-        if (offset + data.size > ATT_MAX_VALUE_BYTES) return HostReply(AttStatus.INVALID_LENGTH)
+        if (offset > ATT_MAX_VALUE_BYTES - data.size) return HostReply(AttStatus.INVALID_LENGTH)
         devices += address
         if (isPrepared) {
-            prepared.getOrPut(address) { mutableListOf() } += Prepared(key, offset, data)
+            val pending = prepared.getOrPut(address) { LinkedHashMap() }
+            pending.getOrPut(key) { Prepared() }.append(offset, data)
         } else {
             store(key, data)
         }
@@ -169,27 +241,21 @@ class GattHostTable(private val services: List<HostService>) {
 
     /** 分段写收尾：[commit] 为假时全部作废。 */
     fun execute(address: String, commit: Boolean): HostReply {
-        val parts = prepared.remove(address).orEmpty()
-        if (!commit) return HostReply(AttStatus.SUCCESS)
-        for ((key, list) in parts.groupBy { it.key }) {
-            val buffer = ArrayList<Byte>()
-            for (part in list) {
-                if (part.offset > buffer.size) return HostReply(AttStatus.INVALID_OFFSET)
-                for (i in 0 until part.data.size) {
-                    val at = part.offset + i
-                    val byte = part.data[i].toByte()
-                    if (at < buffer.size) buffer[at] = byte else buffer += byte
-                }
-            }
-            store(key, BleBytes(buffer.toByteArray()))
-        }
+        val pending = prepared.remove(address)
+        if (!commit || pending == null) return HostReply(AttStatus.SUCCESS)
+        // 全部检查通过才一起提交。按每个特征首次出现的先后顺序分配写入序号。
+        if (pending.values.any { it.gap }) return HostReply(AttStatus.INVALID_OFFSET)
+        for ((key, part) in pending) store(key, part.result())
         return HostReply(AttStatus.SUCCESS)
     }
 
     private fun store(key: HostKey, value: BleBytes) {
-        values[key] = value
-        written[key] = value
-        writes++
+        val i = index(key)
+        values[i] = value
+        if (written[i] == null) distinct++
+        val entry = HostWrite(key, ++writes, value)
+        written[i] = entry
+        single = if (distinct == 1) entry else null
     }
 
     /** 写订阅开关（CCCD）：`01 00` 打开，`00 00` 关闭，别的不支持。 */

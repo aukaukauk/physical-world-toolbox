@@ -189,6 +189,16 @@ class HomeModelTest {
     }
 
     @Test
+    fun `fast tile comparisons include units, zero signs and directions`() {
+        val cases = listOf(-1e9f, -100.5f, -.25f, -.05f, -.004f, -0f, 0f, .003f, 22.49f, 22.5f, 359.6f, 9999.9f, 10000f, 10120f)
+        for (tile in LiveTile.entries) for (a in cases) for (b in cases) {
+            val expected = HomeFormat.liveNumber(tile, a) == HomeFormat.liveNumber(tile, b) &&
+                HomeFormat.liveCaption(tile, a) == HomeFormat.liveCaption(tile, b)
+            assertEquals("$tile $a $b", expected, HomeFormat.looksSame(tile, a, b))
+        }
+    }
+
+    @Test
     fun `home tiles show the same text as the level and compass screens`() {
         var v = 0f
         while (v < 45f) {

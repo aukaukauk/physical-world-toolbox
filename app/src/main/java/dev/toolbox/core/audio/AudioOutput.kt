@@ -156,6 +156,7 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         }
 
     private val lock = Any()
+    private val playback = PlaybackGate()
 
     @Volatile
     private var session: Session? = null
@@ -169,7 +170,7 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         if (released) return false
         val current = session
         if (current != null && !current.stopRequested) return true
-        val next = Session(generator, previous = current)
+        val next = Session(generator)
         session = next
         stateFlow.value = AudioOutputState.Starting
         next.thread.start()
@@ -205,13 +206,8 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         }
     }
 
-    /**
-     * 一次播放：从打开到释放。
-     *
-     * @param previous 上一次播放，开头等它释放完就放手。一直拿着的话，在同一页反复开始、停止，每一次连同它的生成器会串成一条，
-     * 离开页面才放得掉。
-     */
-    private inner class Session(private val generator: AudioGenerator, private var previous: Session?) {
+    /** 一次播放从打开到释放。等候中的会话不引用上一个会话，连续启停也不会串成链。 */
+    private inner class Session(private val generator: AudioGenerator) {
 
         val thread = Thread(::run, "audio-output")
 
@@ -241,10 +237,13 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         }
 
         private fun run() {
-            previous?.let { runCatching { it.thread.join(PREVIOUS_JOIN_MILLIS) } }
-            previous = null
-            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             if (stopRequested) return
+            if (!playback.play(PREVIOUS_WAIT_MILLIS, ::play)) requestStop(StopReason.OPEN_FAILED)
+        }
+
+        private fun play() {
+            if (stopRequested) return
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
 
             val attributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -266,26 +265,27 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
                 return
             }
             val routing = AudioRouting.OnRoutingChangedListener { router -> onRouted(router.routedDevice?.type) }
-            track.addOnRoutingChangedListener(routing, mainHandler)
+            var started = false
             try {
+                track.addOnRoutingChangedListener(routing, mainHandler)
+                if (stopRequested) return
                 track.play()
+                started = true
+                val initialRoute = track.routedDevice?.type?.let(OutputRoute::fromDeviceType)
+                route = initialRoute
+                publish(this, AudioOutputState.Playing(initialRoute ?: guessRoute()))
+                Log.i(
+                    TAG,
+                    "open rate=${config.sampleRate} ch=${config.channels} burst=$burst " +
+                        "buffer=${track.bufferSizeInFrames}/${track.bufferCapacityInFrames} route=$initialRoute",
+                )
+                loop(track, burst)
             } catch (e: IllegalStateException) {
-                Log.w(TAG, "play 失败", e)
+                Log.w(TAG, "播放设备不可用", e)
+                requestStop(if (started) StopReason.STREAM_ERROR else StopReason.OPEN_FAILED)
+            } finally {
                 cleanup(track, routing, noisy, focus)
-                requestStop(StopReason.OPEN_FAILED)
-                return
             }
-            val initialRoute = track.routedDevice?.type?.let(OutputRoute::fromDeviceType)
-            route = initialRoute
-            publish(this, AudioOutputState.Playing(initialRoute ?: guessRoute()))
-            Log.i(
-                TAG,
-                "open rate=${config.sampleRate} ch=${config.channels} burst=$burst " +
-                    "buffer=${track.bufferSizeInFrames}/${track.bufferCapacityInFrames} route=$initialRoute",
-            )
-
-            loop(track, burst)
-            cleanup(track, routing, noisy, focus)
             Log.i(TAG, "release reason=$stopReason")
         }
 
@@ -324,8 +324,10 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
                         k++
                     }
                 }
-                val written = track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING)
-                if (written < 0) {
+                val written = writePcm(buffer.size, channels) { offset, size ->
+                    track.write(buffer, offset, size, AudioTrack.WRITE_BLOCKING)
+                }
+                if (written != buffer.size) {
                     Log.w(TAG, "write 出错：$written")
                     requestStop(StopReason.STREAM_ERROR)
                     return
@@ -350,7 +352,10 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
             buffer.fill(0f)
             var silence = track.bufferSizeInFrames + burst
             while (silence > 0) {
-                if (track.write(buffer, 0, buffer.size, AudioTrack.WRITE_BLOCKING) < 0) break
+                val written = writePcm(buffer.size, channels) { offset, size ->
+                    track.write(buffer, offset, size, AudioTrack.WRITE_BLOCKING)
+                }
+                if (written != buffer.size) break
                 silence -= burst
             }
         }
@@ -430,9 +435,9 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
             focus: Focus,
         ) {
             clock = null
-            track.removeOnRoutingChangedListener(routing)
+            runCatching { track.removeOnRoutingChangedListener(routing) }
             runCatching { track.stop() }
-            track.release()
+            runCatching { track.release() }
             unregister(noisy)
             abandon(focus)
         }
@@ -489,7 +494,7 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         const val MAX_BURST = 1024
         const val INITIAL_BURSTS = 3
         const val CLOCK_CHECK_FRAMES = 1024L
-        const val PREVIOUS_JOIN_MILLIS = 1_000L
+        const val PREVIOUS_WAIT_MILLIS = 1_000L
     }
 
     /** 要焦点的结果：[request] 拿到了要在结束时归还；不要焦点的模式为 null。 */

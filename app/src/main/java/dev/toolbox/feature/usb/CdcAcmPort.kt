@@ -6,7 +6,6 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.util.Log
-import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -15,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 1. 打开设备连接，认领控制接口和数据接口（数据接口用备用设置时先切过去）；
  * 2. SET_LINE_CODING 设波特率和帧格式，SET_CONTROL_LINE_STATE 拉高 DTR、RTS（很多开发板要看到 DTR 才开始发）；
  * 3. 一条后台线程循环做批量读（每次最多等 [READ_TIMEOUT_MILLIS]），读到就回调 [onData]；
- * 4. 写入按 [CdcAcm.chunks] 分块做批量写；
+ * 4. 写入按 [CdcAcm.write] 分块做批量写；
  * 5. 关闭时停线程、拉低 DTR、释放接口、关连接。
  *
  * 读线程报错（设备拔掉）时回调 [onError] 并停止。所有调用都可能阻塞，别在主线程上调。
@@ -27,14 +26,14 @@ class CdcAcmPort private constructor(
     private val bulkIn: UsbEndpoint,
     private val bulkOut: UsbEndpoint,
     private val layout: AcmLayout,
-) : Closeable {
+) : SerialPort {
 
     private val running = AtomicBoolean(false)
     private var reader: Thread? = null
     private val writeLock = Any()
 
     /** 开始读。只调一次。 */
-    fun start(onData: (ByteArray) -> Unit, onError: () -> Unit) {
+    override fun start(onData: (ByteArray, Int) -> Unit, onError: () -> Unit) {
         if (!running.compareAndSet(false, true)) return
         val size = maxOf(bulkIn.maxPacketSize, 64) * 16
         reader = Thread({
@@ -42,8 +41,13 @@ class CdcAcmPort private constructor(
             var fastFailures = 0
             while (running.get()) {
                 val started = System.nanoTime()
-                val n = connection.bulkTransfer(bulkIn, buffer, buffer.size, READ_TIMEOUT_MILLIS)
-                if (n > 0) onData(buffer.copyOf(n))
+                val n = try {
+                    connection.bulkTransfer(bulkIn, buffer, buffer.size, READ_TIMEOUT_MILLIS)
+                } catch (_: RuntimeException) {
+                    if (running.get()) onError()
+                    break
+                }
+                if (n > 0 && running.get()) onData(buffer, n)
                 // 超时和出错都返回 −1：超时会等满 READ_TIMEOUT_MILLIS，设备拔掉以后则每次立刻返回。
                 // 连续很多次「立刻失败」才当作出错
                 fastFailures = if (n < 0 && System.nanoTime() - started < FAST_FAILURE_NANOS) fastFailures + 1 else 0
@@ -58,28 +62,29 @@ class CdcAcmPort private constructor(
         }
     }
 
-    /** 写入；返回写出去的字节数，失败为 −1。 */
-    fun write(bytes: ByteArray): Int = synchronized(writeLock) {
-        var total = 0
-        for (chunk in CdcAcm.chunks(bytes)) {
-            val n = connection.bulkTransfer(bulkOut, chunk, chunk.size, WRITE_TIMEOUT_MILLIS)
-            if (n < 0) return@synchronized -1
-            total += n
+    /** 写入；只有返回值等于原长度才算全部发送成功。 */
+    override fun write(bytes: ByteArray): Int = synchronized(writeLock) {
+        CdcAcm.write(bytes.size, timeoutMillis = WRITE_TIMEOUT_MILLIS) { offset, length, timeout ->
+            if (running.get()) connection.bulkTransfer(bulkOut, bytes, offset, length, timeout) else -1
         }
-        total
     }
 
     /** 改线路编码（开着的时候也能改）。成功返回 true。 */
-    fun setLineCoding(coding: LineCoding): Boolean = send(CdcAcm.setLineCoding(layout.controlInterface, coding)) >= 0
+    override fun setLineCoding(coding: LineCoding): Boolean = synchronized(writeLock) {
+        val request = CdcAcm.setLineCoding(layout.controlInterface, coding)
+        send(request) == request.length
+    }
 
     override fun close() {
         running.set(false)
         reader?.let { runCatching { it.join(READ_TIMEOUT_MILLIS * 3L) } }
         reader = null
-        runCatching { send(CdcAcm.setControlLineState(layout.controlInterface, dtr = false, rts = false)) }
-        runCatching { connection.releaseInterface(data) }
-        control?.let { c -> runCatching { connection.releaseInterface(c) } }
-        runCatching { connection.close() }
+        synchronized(writeLock) {
+            runCatching { send(CdcAcm.setControlLineState(layout.controlInterface, dtr = false, rts = false)) }
+            runCatching { connection.releaseInterface(data) }
+            control?.let { c -> runCatching { connection.releaseInterface(c) } }
+            runCatching { connection.close() }
+        }
         Log.i(TAG, "closed")
     }
 
@@ -90,7 +95,7 @@ class CdcAcmPort private constructor(
     enum class Failure { NO_LAYOUT, OPEN, CLAIM, LINE_CODING }
 
     sealed interface OpenResult {
-        data class Opened(val port: CdcAcmPort) : OpenResult
+        data class Opened(val port: SerialPort) : OpenResult
         data class Failed(val reason: Failure) : OpenResult
     }
 
@@ -112,21 +117,28 @@ class CdcAcmPort private constructor(
             val bulkIn = findEndpoint(data, layout.bulkIn.address) ?: return OpenResult.Failed(Failure.NO_LAYOUT)
             val bulkOut = findEndpoint(data, layout.bulkOut.address) ?: return OpenResult.Failed(Failure.NO_LAYOUT)
             val connection = runCatching { manager.openDevice(device) }.getOrNull() ?: return OpenResult.Failed(Failure.OPEN)
-            val claimedControl = control == null || connection.claimInterface(control, true)
-            val claimedData = connection.claimInterface(data, true)
-            if (!claimedControl || !claimedData) {
-                runCatching { connection.close() }
-                return OpenResult.Failed(Failure.CLAIM)
+            var opened = false
+            try {
+                if ((control != null && !connection.claimInterface(control, true)) ||
+                    !connection.claimInterface(data, true) ||
+                    !CdcAcm.selectDataInterface(layout.dataAlternateSetting) { connection.setInterface(data) }
+                ) {
+                    return OpenResult.Failed(Failure.CLAIM)
+                }
+                val port = CdcAcmPort(connection, control, data, bulkIn, bulkOut, layout)
+                if (!port.setLineCoding(coding)) {
+                    // 个别设备不认 SET_LINE_CODING（波特率对它没意义，比如原生 USB 的开发板），照样能收发，只记日志
+                    Log.w(TAG, "SET_LINE_CODING failed")
+                }
+                port.send(CdcAcm.setControlLineState(layout.controlInterface, dtr = true, rts = true))
+                Log.i(TAG, "opened ${coding.summary} if=${layout.controlInterface}/${layout.dataInterface}")
+                opened = true
+                return OpenResult.Opened(port)
+            } catch (_: RuntimeException) {
+                return OpenResult.Failed(Failure.OPEN)
+            } finally {
+                if (!opened) runCatching { connection.close() }
             }
-            if (layout.dataAlternateSetting != 0) runCatching { connection.setInterface(data) }
-            val port = CdcAcmPort(connection, control, data, bulkIn, bulkOut, layout)
-            if (!port.setLineCoding(coding)) {
-                // 个别设备不认 SET_LINE_CODING（波特率对它没意义，比如原生 USB 的开发板），照样能收发，只记日志
-                Log.w(TAG, "SET_LINE_CODING failed")
-            }
-            port.send(CdcAcm.setControlLineState(layout.controlInterface, dtr = true, rts = true))
-            Log.i(TAG, "opened ${coding.summary} if=${layout.controlInterface}/${layout.dataInterface}")
-            return OpenResult.Opened(port)
         }
 
         private fun findEndpoint(i: UsbInterface, address: Int): UsbEndpoint? =

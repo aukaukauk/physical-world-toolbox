@@ -38,25 +38,38 @@ data class CheckupReport(val groups: List<CheckupGroup>, val totalTools: Int, va
 
 /** 从目录和本机硬件生成体检结果。纯函数，单元测试覆盖。 */
 fun buildCheckupReport(catalog: ToolCatalog, present: Set<Hardware>): CheckupReport {
-    val used = catalog.all.flatMapTo(HashSet()) { tool -> tool.requires.flatMap { it.anyOf } }
+    // 每条要求只核对一次。按目录顺序把缺项记在对应的硬件下，多个备选项满足一项就不会阻挡工具。
+    val used = BooleanArray(Hardware.entries.size)
+    val blocked = arrayOfNulls<MutableList<Tool>>(Hardware.entries.size)
+    val unsupported = mutableListOf<Tool>()
+    for (tool in catalog.all) {
+        var supported = true
+        for (requirement in tool.requires) {
+            val missing = !requirement.isMetBy(present)
+            if (missing) supported = false
+            for (hardware in requirement.anyOf) {
+                val i = hardware.ordinal
+                used[i] = true
+                if (missing) {
+                    val tools = blocked[i] ?: ArrayList<Tool>().also { blocked[i] = it }
+                    if (tools.lastOrNull() !== tool) tools.add(tool)
+                }
+            }
+        }
+        if (!supported) unsupported.add(tool)
+    }
     val groups = HardwareGroup.entries.mapNotNull { group ->
-        val items = Hardware.entries.filter { it in used && it.group == group }.map { hardware ->
-            CheckupItem(
-                hardware = hardware,
-                present = hardware in present,
-                // 这一项所在的那条要求没满足的工具。「重力或加速度计」里有一个就算满足，另一个缺了不挡工具
-                blocked = catalog.all.filter { tool ->
-                    tool.requires.any { hardware in it.anyOf && !it.isMetBy(present) }
-                },
-            )
+        val items = buildList {
+            for (hardware in Hardware.entries) {
+                val i = hardware.ordinal
+                if (used[i] && hardware.group == group) {
+                    add(CheckupItem(hardware, hardware in present, blocked[i] ?: emptyList()))
+                }
+            }
         }
         if (items.isEmpty()) null else CheckupGroup(group, items)
     }
-    return CheckupReport(
-        groups = groups,
-        totalTools = catalog.all.size,
-        unsupported = catalog.all.filterNot { it.isSupportedOn(present) },
-    )
+    return CheckupReport(groups, catalog.all.size, unsupported)
 }
 
 internal val Hardware.group: HardwareGroup
@@ -143,11 +156,27 @@ enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
 
 /** 格子里要画的和本机有没有，本机没有的排在最后，两边各自按 [HardwareCell] 的顺序。没有工具用到的硬件不画，和报告一致。 */
 fun CheckupReport.cells(): List<Pair<HardwareCell, Boolean>> {
-    val items = groups.flatMap { it.items }.associateBy { it.hardware }
-    return HardwareCell.entries.mapNotNull { cell ->
-        val used = cell.anyOf.mapNotNull { items[it] }
-        if (used.isEmpty()) null else cell to used.any { it.present }
-    }.sortedByDescending { (_, present) -> present }
+    val items = arrayOfNulls<CheckupItem>(Hardware.entries.size)
+    for (group in groups) for (item in group.items) items[item.hardware.ordinal] = item
+
+    // 按枚举顺序分两组，先有后缺，省去每格的小列表和最后的排序。
+    val present = ArrayList<Pair<HardwareCell, Boolean>>()
+    val missing = ArrayList<Pair<HardwareCell, Boolean>>()
+    for (cell in HardwareCell.entries) {
+        var used = false
+        var found = false
+        for (hardware in cell.anyOf) {
+            val item = items[hardware.ordinal] ?: continue
+            used = true
+            if (item.present) {
+                found = true
+                break
+            }
+        }
+        if (found) present.add(cell to true) else if (used) missing.add(cell to false)
+    }
+    present.addAll(missing)
+    return present
 }
 
 /** 硬件体检页的两栏。 */

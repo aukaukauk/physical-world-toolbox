@@ -46,6 +46,23 @@ object YuvSampling {
         val top = max(rect.top, 0)
         val right = min(rect.right, y.width)
         val bottom = min(rect.bottom, y.height)
+        // 取色和色温的步长均为偶数，每一行最后取到的列和色度平面上的步长都是固定的。
+        // 非常规平面（边缘需要夹取）和奇数步长仍按逐点定义取样。
+        if (step % 2 == 0 && right > left && bottom > top &&
+            (right - 1) shr 1 < u.width && (bottom - 1) shr 1 < u.height
+        ) {
+            val columns = (right - left - 1) / step + 1
+            val rows = (bottom - top - 1) / step + 1
+            val count = rows * columns
+            val cx = left shr 1
+            val cy = top shr 1
+            return YuvMean(
+                y.sampleSum(left, top, columns, rows, step).toDouble() / count,
+                u.sampleSum(cx, cy, columns, rows, step / 2).toDouble() / count,
+                v.sampleSum(cx, cy, columns, rows, step / 2).toDouble() / count,
+                count,
+            )
+        }
         var sy = 0L
         var su = 0L
         var sv = 0L
@@ -66,6 +83,61 @@ object YuvSampling {
         }
         if (n == 0) return YuvMean(Double.NaN, Double.NaN, Double.NaN, 0)
         return YuvMean(sy.toDouble() / n, su.toDouble() / n, sv.toDouble() / n, n)
+    }
+
+    private fun PlaneView.sampleSum(left: Int, top: Int, columns: Int, rows: Int, step: Int): Long {
+        val dx = pixelStride * step
+        val dy = rowStride * step
+        val row = top * rowStride + left * pixelStride
+        if (dx == 2 || dx == 4) return groupSum(row, dx, dy, columns, rows)
+        return byteSum(row, dx, dy, columns, rows)
+    }
+
+    private fun PlaneView.byteSum(first: Int, dx: Int, dy: Int, columns: Int, rows: Int): Long {
+        var row = first
+        val pixels = buffer
+        var sum = 0L
+        repeat(rows) {
+            var at = row
+            repeat(columns) {
+                sum += pixels.get(at).toInt() and 0xff
+                at += dx
+            }
+            row += dy
+        }
+        return sum
+    }
+
+    /**
+     * 一次读八字节，步长 2 取第 0、2、4、6 个，步长 4 取第 0、4 个。
+     * 端序只影响移位方向对应的位置。每对的和最大 510，不会向相邻的 16 位进位。
+     * 绝对下标读取，不改相机的 position 和端序。
+     */
+    private fun PlaneView.groupSum(first: Int, dx: Int, dy: Int, columns: Int, rows: Int): Long {
+        var row = first
+        val pixels = buffer
+        val shift = if (pixels.order() == java.nio.ByteOrder.BIG_ENDIAN) (dx - 1) * 8 else 0
+        val mask = if (dx == 4) 0x000000ff000000ffL else 0x00ff00ff00ff00ffL
+        val group = 8 / dx
+        // 每行保留最后一个取样点，不跨越没有填充的行尾。
+        val blocks = (columns - 1) / group
+        val tail = columns - blocks * group
+        var sum = 0L
+        repeat(rows) {
+            var at = row
+            repeat(blocks) {
+                val lanes = (pixels.getLong(at) ushr shift) and mask
+                val pair = lanes + (lanes ushr 16)
+                sum += (pair and 0xffff) + ((pair ushr 32) and 0xffff)
+                at += 8
+            }
+            repeat(tail) {
+                sum += pixels.get(at).toInt() and 0xff
+                at += dx
+            }
+            row += dy
+        }
+        return sum
     }
 
     /**

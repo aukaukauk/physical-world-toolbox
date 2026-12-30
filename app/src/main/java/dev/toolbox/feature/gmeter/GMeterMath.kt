@@ -1,6 +1,7 @@
 package dev.toolbox.feature.gmeter
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -30,10 +31,18 @@ object GMeterMath {
 
     /** 一条加速度计读数（m/s²，至少三个分量）换成 g 的三个分量；不足三个分量或含非有限值时返回 null。 */
     fun axesInG(values: FloatArray): GVector? {
-        if (values.size < 3) return null
-        for (i in 0 until 3) if (!values[i].isFinite()) return null
+        if (!hasThreeAxes(values)) return null
         return GVector(toG(values[0]), toG(values[1]), toG(values[2]))
     }
+
+    /** 动画的每帧都从平滑轨迹取值。和读数检查相同的三轴，直接投影到表盘上。 */
+    fun ballOf(values: FloatArray): DialPoint? {
+        if (!hasThreeAxes(values)) return null
+        return ballPosition(toG(values[0]), toG(values[1]))
+    }
+
+    private fun hasThreeAxes(values: FloatArray): Boolean =
+        values.size >= 3 && values[0].isFinite() && values[1].isFinite() && values[2].isFinite()
 
     /** 任一轴的读数到了量程（[SATURATION_RATIO] × [maximumRange]，单位同读数）。量程未知（≤ 0）时返回 false。 */
     fun isSaturated(values: FloatArray, maximumRange: Float): Boolean {
@@ -47,20 +56,20 @@ object GMeterMath {
      * 小球的位置（单位 g，x 向右、y 向上为正）：手机横向、纵向两轴的读数；合成长度超过 [BALL_LIMIT_G] 时沿同一方向
      * 收到外圈上，方向不变。
      */
-    fun ballPosition(xG: Float, yG: Float): Pair<Float, Float> {
+    fun ballPosition(xG: Float, yG: Float): DialPoint {
         val r = sqrt(xG * xG + yG * yG)
-        if (r <= BALL_LIMIT_G || r == 0f) return xG to yG
+        if (r <= BALL_LIMIT_G || r == 0f) return DialPoint(xG, yG)
         val k = BALL_LIMIT_G / r
-        return xG * k to yG * k
+        return DialPoint(xG * k, yG * k)
     }
 
     /** 表盘上 1 g 有多长（dp），宁可估大。 */
     private const val DIAL_DP_PER_G = 150f
 
     /** 小球的两个位置（g）画出来差多少像素。 */
-    fun pixelsBetween(a: Pair<Float, Float>?, b: Pair<Float, Float>?): Float {
+    fun pixelsBetween(a: DialPoint?, b: DialPoint?): Float {
         if (a == null || b == null) return if (a == b) 0f else Float.POSITIVE_INFINITY
-        return hypot(a.first - b.first, a.second - b.second) * DIAL_DP_PER_G * MOTION_PX_PER_DP
+        return hypot(a.x - b.x, a.y - b.y) * DIAL_DP_PER_G * MOTION_PX_PER_DP
     }
 
     /** g 值，两位小数，负号用 U+2212；取整后是 0 时不带负号。 */

@@ -7,6 +7,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimeSeriesTest {
+    @Test
+    fun `a flat channel has distinct bounds even when a unit step is less than a float ulp`() {
+        for (v in listOf(-1e20f, -512f, 16f, 1000f, 99000f, -Float.MAX_VALUE, Float.MAX_VALUE)) {
+            val (a, b) = resolveRange(ChartRange.Auto(0f, padding = 0f), v, v)!!
+            assertTrue(a.isFinite() && b.isFinite() && a < b && v in a..b)
+            val plot = PlotMapping(0, 1000, 0f, 100f, a, b, 5f, 105f)
+            assertTrue(plot.y(v).isFinite())
+            if (kotlin.math.abs(v) < Float.MAX_VALUE) assertEquals(55f, plot.y(v), 0f)
+        }
+    }
+
+    @Test
+    fun `four values leave no old data in extra channels`() {
+        val a = TimeSeriesBuffer(1, 6)
+        a.add(0L, FloatArray(6) { 44f })
+        a.add(1L, 1f, 2f, 3f, 4f)
+        assertTrue(a.valueAt(4, 0).isNaN() && a.valueAt(5, 0).isNaN())
+    }
+
 
     @Test
     fun `ring buffer keeps the newest samples in order`() {

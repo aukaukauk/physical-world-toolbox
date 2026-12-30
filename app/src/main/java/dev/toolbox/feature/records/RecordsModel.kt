@@ -35,9 +35,10 @@ data class RecordListItem(
     val rowsText: String,
     val attachmentKind: String? = null,
     val stoppable: Boolean = false,
+    val customTitle: Boolean = false,
 ) {
     /** 行上写的名字：时间在下一行，默认标题里的时间不重复写。 */
-    val name: String get() = RecordTitles.withoutTime(title)
+    val name: String get() = if (customTitle) title else RecordTitles.withoutTime(title)
 
     /** 能选中（分享、删除）：录完了的。 */
     val selectable: Boolean get() = status != RecordStatus.RECORDING
@@ -60,11 +61,13 @@ sealed interface RecordsTabState {
  *
  * @property selected 长按选中的记录；不为空时在多选。
  * @property recording 正在后台录：不能再开始一次。
+ * @property failedDeletes 多选删除时没删掉的记录，在相应行提示。
  */
 data class RecordsUi(
     val tab: RecordsTabState = RecordsTabState.Loading,
     val selected: Set<String> = emptySet(),
     val recording: Boolean = false,
+    val failedDeletes: Set<String> = emptySet(),
 ) {
     val selecting: Boolean get() = selected.isNotEmpty()
 }
@@ -82,6 +85,17 @@ class RecordsActions(
 
 /** 存储里的元数据 → 列表行。纯函数，单元测试覆盖。 */
 object RecordsModel {
+
+    /** 列表每秒刷新时只临时记下选中的几项。全部找到就返回，不把全部历史再装进一个集合。 */
+    fun retainSelection(tab: RecordsTabState, selected: Set<String>): Set<String> {
+        if (selected.isEmpty()) return selected
+        if (tab !is RecordsTabState.Ready) return emptySet()
+        val missing = selected.toMutableSet()
+        for (item in tab.items) {
+            if (missing.remove(item.id) && missing.isEmpty()) return selected
+        }
+        return selected - missing
+    }
 
     /** @param live 正在录的那几条的 id。 */
     fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId, live: Set<String> = emptySet()): RecordsTabState.Ready {
@@ -101,6 +115,7 @@ object RecordsModel {
         return RecordListItem(
             id = meta.id,
             title = meta.title,
+            customTitle = meta.customTitle,
             tool = meta.tool,
             origin = origin,
             category = RecordOrigins.category(origin),

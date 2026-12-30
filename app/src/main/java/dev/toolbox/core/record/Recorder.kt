@@ -126,6 +126,11 @@ class Recorder(
         val id: String = recording.meta.value.id
         val rows = AtomicLong()
         var watcher: Job? = null
+
+        fun write(elapsed: Long, values: DoubleArray) {
+            recording.append(elapsed, values)
+            rows.incrementAndGet()
+        }
     }
 
     private val lock = Any()
@@ -146,6 +151,9 @@ class Recorder(
 
     /** 正在录（[append] 会被收下）。 */
     val isRecording: Boolean get() = session != null
+
+    /** 后台订阅在处理第一帧之前过滤重放，和 [append] 的起点一致。 */
+    internal val startedAtNanos: Long? get() = session?.startNanos
 
     /**
      * 开始录制。已经在开始、在录时什么也不做。
@@ -206,10 +214,38 @@ class Recorder(
      */
     fun append(values: DoubleArray, timestampNanos: Long = clock()) {
         val s = session ?: return
+        appendAccepted(s, values, timestampNanos)
+    }
+
+    /** 一个历元的 CSV 与附件要经过同一个起点判断。与停止互斥的部分只入队，写盘仍在各自的协程上。 */
+    internal fun appendWithAttachment(values: DoubleArray, timestampNanos: Long, block: (AttachmentSink) -> Unit) {
+        synchronized(lock) {
+            val s = session ?: return
+            if (appendAccepted(s, values, timestampNanos)) s.recording.appendAttachment(block)
+        }
+    }
+
+    /** 只表示通过了时间检查。队列满或写盘失败时仍由各写出器收尾并报告。 */
+    private fun appendAccepted(s: Session, values: DoubleArray, timestampNanos: Long): Boolean {
         val elapsed = timestampNanos - s.startNanos
-        if (elapsed < 0) return
-        s.recording.append(elapsed, values)
-        s.rows.incrementAndGet()
+        if (elapsed < 0) return false
+        // 只在第一行可能与补行竞争。读数既已合格，不管谁先到都要收下这份真实样本。
+        if (s.rows.get() == 0L) synchronized(s) { s.write(elapsed, values) } else s.write(elapsed, values)
+        return true
+    }
+
+    /**
+     * 「变了才报」的页面收到录制开始通知时，若还没记过读数，补一行当前状态。
+     * 过期回调既不计数也不取消补行。通知可能迟到，不能把上一段的初值记到新文件。
+     */
+    internal fun seedIfEmpty(recordId: String, values: DoubleArray) {
+        val s = session ?: return
+        if (s.id != recordId) return
+        synchronized(s) {
+            if (s.rows.get() != 0L) return
+            val elapsed = clock() - s.startNanos
+            if (elapsed >= 0L) s.write(elapsed, values)
+        }
     }
 
     /**

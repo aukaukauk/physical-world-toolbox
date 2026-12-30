@@ -7,7 +7,7 @@ import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.feature.blescan.BleIdentities
-import dev.toolbox.feature.blescan.stableSignalOrder
+import dev.toolbox.feature.blescan.SignalSequence
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -157,7 +157,8 @@ data class FinderTarget(val address: String, val tail: String, val name: String?
  */
 class FinderModel(initialTarget: String? = null) {
     private var snapshot: BleScanSnapshot? = null
-    private var pickOrder: List<String> = emptyList()
+    private val pickOrder = SignalSequence()
+    private var choices: List<FinderPickRow>? = null
     private val identities = BleIdentities()
     private var target: String? = initialTarget
     private var tracker = FinderTracker()
@@ -168,10 +169,12 @@ class FinderModel(initialTarget: String? = null) {
 
     /** 新的一份快照（每秒一份）。 */
     fun onSnapshot(s: BleScanSnapshot) {
+        if (snapshot?.devices !== s.devices || !pickOrder.reusable) {
+            pickOrder.update(s.devices, identities)
+            choices = null
+        }
         snapshot = s
         frozen = false
-        pickOrder = stableSignalOrder(pickOrder, s.devices)
-        identities.retain(s.devices)
         target?.let { reading = tracker.onSnapshot(s, it) }
     }
 
@@ -188,7 +191,8 @@ class FinderModel(initialTarget: String? = null) {
     /** 权限没了：全部清掉，目标保留。 */
     fun reset() {
         snapshot = null
-        pickOrder = emptyList()
+        pickOrder.clear()
+        choices = null
         identities.clear()
         tracker = FinderTracker()
         reading = FinderReading()
@@ -210,15 +214,11 @@ class FinderModel(initialTarget: String? = null) {
             modes = modes,
         )
         if (address == null) {
-            val rank = HashMap<String, Int>(pickOrder.size * 2)
-            pickOrder.forEachIndexed { i, a -> rank[a] = i }
-            val sorted = devices.sortedWith(
-                compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }.thenByDescending { it.rssiDbm }.thenBy { it.address },
-            )
-            return common.copy(
-                rows = sorted.take(FINDER_PICK_LIMIT).map { finderPickRow(it, identities.of(it).name) },
-                rowsCapped = sorted.size > FINDER_PICK_LIMIT,
-            )
+            val items = choices ?: List(minOf(pickOrder.rows.size, FINDER_PICK_LIMIT)) { i ->
+                val d = pickOrder.rows[i]
+                finderPickRow(d, identities.of(d).name)
+            }.also { choices = it }
+            return common.copy(rows = items, rowsCapped = devices.size > FINDER_PICK_LIMIT)
         }
         val heard = reading.device
         // 还没收到过时名称先用列表里的

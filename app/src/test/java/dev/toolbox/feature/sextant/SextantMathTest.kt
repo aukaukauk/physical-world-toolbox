@@ -200,4 +200,50 @@ class SextantMathTest {
         assertFalse(a.copy(recorded = 31.2f).frame == a.copy(recorded = 33f).frame)
         assertFalse(a.frame == a.copy(target = SextantTarget.NOON_SUN).frame)
     }
+
+    @Test
+    fun `window crosses page and ring boundaries without changing a retained result`() {
+        val random = kotlin.random.Random(918)
+        for (capacity in listOf(3, 31, 32, 33, 120, 256)) {
+            val buffer = GravityBuffer(capacity)
+            val history = mutableListOf<GravitySample>()
+            var retained: List<GravitySample>? = null
+            var retainedValues = emptyList<Float>()
+            repeat(1_000) { k ->
+                val time = k * 10_000L + if (k % 9 == 0) -30_000L else 0L
+                val raw = edgeGravity(random.nextDouble(0.0, 90.0))
+                history += GravitySample(time, raw.copyOf())
+                buffer.add(time, raw)
+                raw.fill(0f)
+                if (k % 43 == 0) {
+                    val from = time - 430_000L
+                    val to = time - 20_000L
+                    val reference = history.takeLast(capacity).filter { it.nanos in from..to }
+                    val observed = buffer.snapshot(from, to)
+                    assertEquals(reference.map { it.nanos }, observed.map { it.nanos })
+                    assertEquals(reference.flatMap { it.values.toList() }, observed.flatMap { it.values.toList() })
+                    for (target in SextantTarget.entries) {
+                        val angles = reference.mapNotNull { SextantMath.altitude(it.values, target) }
+                        val mean = if (angles.size >= SextantMath.MIN_STEADY_SAMPLES) angles.average().toFloat() else null
+                        assertEquals(mean, SextantMath.steadyAltitude(observed, from, to, target))
+                    }
+                    if (retained == null && observed.isNotEmpty()) {
+                        retained = observed
+                        retainedValues = observed.flatMap { it.values.toList() }
+                    }
+                }
+            }
+            assertEquals(retainedValues, checkNotNull(retained).flatMap { it.values.toList() })
+        }
+    }
+
+    @Test
+    fun `a previous angle can stay on screen but is not a new observation`() {
+        val waiting = SextantUiState(liveAltitude = 45f, waitingForReading = true)
+        assertEquals(45f, waiting.altitude!!, 0f)
+        assertFalse(waiting.canRecord)
+        assertFalse(waiting.frame.canRecord)
+        assertTrue(waiting.copy(waitingForReading = false).frame.canRecord)
+        assertTrue(waiting.copy(recorded = 42f).canRecord)
+    }
 }

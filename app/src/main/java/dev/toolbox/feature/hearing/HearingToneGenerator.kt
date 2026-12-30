@@ -119,7 +119,13 @@ class HearingToneGenerator(private val sampleRate: Int, cue: HearingCue) : Audio
                 step = playing.hz / sampleRate
             }
             val on = !switching && position >= onFrom && position < onUntil
-            val v = (envelope.next(on) * sin(2 * PI * phase)).toFloat()
+            val gain = envelope.next(on)
+            // 等答题时只推进相位，保留正弦在后半周乘出来的负零。非正常采样率仍走完整计算。
+            val v = if (gain == 0f && phase >= 0.0 && phase <= 1.0) {
+                if (phase > 0.5) -0f else 0f
+            } else {
+                (gain * sin(2 * PI * phase)).toFloat()
+            }
             position++
             if (repeatFrames > 0 && position >= repeatFrames) position = 0
             phase += step

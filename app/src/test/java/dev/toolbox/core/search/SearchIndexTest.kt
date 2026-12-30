@@ -9,6 +9,23 @@ class SearchIndexTest {
         SearchEntry(id, title, subtitle, keywords.toList())
 
     @Test
+    fun oneLetterMatchesInitialsBeforeVowelsAndKeepsExactKeywordPriority() {
+        val index = SearchIndex(listOf(
+            entry("vowel", "声"),
+            entry("initial", "二"),
+            entry("word", "甲", null, "二"),
+            entry("inside", "甲", null, "声"),
+            entry("prefix", "甲", null, "二声"),
+            entry("empty", "", null, " ", "Ｘ"),
+        ))
+        val hits = index.search("Ｅ")
+        assertEquals(listOf("initial", "vowel", "word", "prefix", "inside"), hits.map { it.entry.id })
+        assertEquals(listOf(62, 41, 23, 22, 21), hits.map { it.score })
+        assertEquals(listOf(0..0), hits[1].titleHighlights)
+        assertEquals("empty", index.search("x").single().entry.id)
+    }
+
+    @Test
     fun readingsExposePolyphonyWithoutDuplicateTones() {
         val expected = mapOf(
             '长' to listOf("chang", "zhang"), '量' to listOf("liang"), '调' to listOf("diao", "tiao"),

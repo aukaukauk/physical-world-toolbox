@@ -1,6 +1,5 @@
 package dev.toolbox.feature.sky
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,6 +36,7 @@ import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
@@ -99,10 +99,10 @@ private fun ConstellationColumn(
     } else {
         stringResource(R.string.sky_constellation_description, name, signal.count, signal.used, strongest)
     }
-    val fill by animateColorAsState(if (selected) colors.inkFill else Category.POSITION.color.container, motion.controlColor(), label = "sky-column")
+    val fill by controlColorState(if (selected) colors.inkFill else Category.POSITION.color.container, motion.controlColor(), label = "sky-column")
     // 选中的星座一颗也没有时没有柱子可以变深，换成底色变深
-    val track by animateColorAsState(if (selected && strongest == null) colors.inkFill else colors.track, motion.controlColor(), label = "sky-column-track")
-    val content by animateColorAsState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "sky-column-content")
+    val track by controlColorState(if (selected && strongest == null) colors.inkFill else colors.track, motion.controlColor(), label = "sky-column-track")
+    val content by controlColorState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "sky-column-content")
     val level = animateFloatAsState(signal.level, motion.readingSettle(), label = "sky-column-level")
     val strength = animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, motion.stateChange(), label = "sky-column-strength")
     val shape = ToolboxTheme.shapes.row

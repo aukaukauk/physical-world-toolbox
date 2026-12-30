@@ -38,25 +38,29 @@ internal class LandMesh private constructor(
 
         /** 从轮廓切出来，要几十毫秒，在后台算。 */
         fun of(land: WorldLand): LandMesh {
-            val triangles = ArrayList<MeshPoint>()
+            val triangles = ArrayList<MeshPoint>(land.pointCount * 7)
             val cutter = LandCutter()
             cutter.cut(land) { triangulate(it, triangles) }
-            val points = cutter.points.sortedBy { if (it.onCoast) 0 else 1 }
-            points.forEachIndexed { i, p -> p.index = i }
+            // 只需要稳定地让海岸点排在前面。给两段各自编号，无须排序或拷出第二张点表。
+            val points = cutter.points
             val coast = points.count { it.onCoast }
+            var first = 0
+            var second = coast
             val vectors = FloatArray(points.size * 3)
-            points.forEachIndexed { i, p ->
+            for (p in points) {
+                val i = if (p.onCoast) first++ else second++
+                p.index = i
                 vectors[i * 3] = p.x.toFloat()
                 vectors[i * 3 + 1] = p.y.toFloat()
                 vectors[i * 3 + 2] = p.z.toFloat()
             }
-            return LandMesh(
-                vectors,
-                coast,
-                next = IntArray(coast) { points[it].next?.index ?: -1 },
-                previous = IntArray(coast) { points[it].previous?.index ?: -1 },
-                triangles = IntArray(triangles.size) { triangles[it].index },
-            )
+            val next = IntArray(coast)
+            val previous = IntArray(coast)
+            for (p in points) if (p.onCoast) {
+                next[p.index] = p.next?.index ?: -1
+                previous[p.index] = p.previous?.index ?: -1
+            }
+            return LandMesh(vectors, coast, next, previous, IntArray(triangles.size) { triangles[it].index })
         }
     }
 }
@@ -131,57 +135,60 @@ private class LandCutter {
         fun below(p: MeshPoint) = (if (byLongitude) p.lon else p.lat) < line
         val low = ArrayList<List<MeshPoint>>()
         val high = ArrayList<List<MeshPoint>>()
-        // 断开以后的一段段，按开头的切口找
-        val lowPieces = LinkedHashMap<MeshPoint, List<MeshPoint>>()
-        val highPieces = LinkedHashMap<MeshPoint, List<MeshPoint>>()
-        val cuts = ArrayList<MeshPoint>()
+        // 每个切口只记往前走时在原轮廓上的起点。拼成闭环时直接读原轮廓，免去给整圈和各段各复制一份。
+        val cuts = ArrayList<Cut>()
         for (ring in rings) {
-            val side = below(ring[0])
-            if (ring.all { below(it) == side }) {
-                (if (side) low else high) += ring
-                continue
-            }
-            val whole = ArrayList<MeshPoint>(ring.size + 8)
-            val marks = ArrayList<Int>()
+            val start = cuts.size
+            var side = below(ring[0])
             for (i in ring.indices) {
-                val a = ring[i]
-                val b = ring[(i + 1) % ring.size]
-                whole += a
-                if (below(a) != below(b)) {
-                    marks += whole.size
-                    whole += cutPoint(a, b, line, byLongitude)
-                }
+                val after = if (i == ring.lastIndex) 0 else i + 1
+                val next = below(ring[after])
+                if (next == side) continue
+                val cut = Cut(cutPoint(ring[i], ring[after], line, byLongitude), ring, after, next)
+                if (cuts.size > start) cuts.last().end = cut
+                cuts += cut
+                side = next
             }
-            marks.forEachIndexed { k, from ->
-                val to = marks[(k + 1) % marks.size]
-                val steps = (to - from + whole.size - 1) % whole.size + 1
-                val piece = List(steps + 1) { whole[(from + it) % whole.size] }
-                (if (below(piece[1])) lowPieces else highPieces)[piece[0]] = piece
-                cuts += piece[0]
+            if (cuts.size == start) (if (side) low else high) += ring
+            else cuts.last().end = cuts[start]
+        }
+        if (cuts.isEmpty()) return low to high
+        // 两个切口不用排。保留原顺序另排一份，接回闭环时起点和顺序都不变。
+        val sorted = if (cuts.size == 2) cuts else cuts.sortedWith(if (byLongitude) BY_LAT else BY_LON)
+        var k = 0
+        while (k + 1 < sorted.size) {
+            val a = sorted[k]
+            val b = sorted[k + 1]
+            a.partner = b
+            b.partner = a
+            k += 2
+        }
+        for (cut in cuts) if (!cut.used) {
+            val ring = ArrayList<MeshPoint>()
+            var part: Cut? = cut
+            while (part != null && !part.used && part.low == cut.low) {
+                part.used = true
+                val source = part.ring
+                val end = part.end
+                ring += part.point
+                var i = part.after
+                do {
+                    ring += source[i]
+                    if (++i == source.size) i = 0
+                } while (i != end.after)
+                ring += end.point
+                part = end.partner
             }
+            (if (cut.low) low else high) += ring
         }
-        cuts.sortBy { if (byLongitude) it.lat else it.lon }
-        val partner = HashMap<MeshPoint, MeshPoint>()
-        for (k in 0 until cuts.size - 1 step 2) {
-            partner[cuts[k]] = cuts[k + 1]
-            partner[cuts[k + 1]] = cuts[k]
-        }
-        join(lowPieces, partner, low)
-        join(highPieces, partner, high)
         return low to high
     }
 
-    /** 一段走到头，从配对的切口接着走，直到回到开头。 */
-    private fun join(pieces: MutableMap<MeshPoint, List<MeshPoint>>, partner: Map<MeshPoint, MeshPoint>, into: MutableList<List<MeshPoint>>) {
-        while (pieces.isNotEmpty()) {
-            val ring = ArrayList<MeshPoint>()
-            var piece = pieces.remove(pieces.keys.first())
-            while (piece != null) {
-                ring += piece
-                piece = partner[piece.last()]?.let(pieces::remove)
-            }
-            into += ring
-        }
+    /** 从这个切口沿原轮廓走到 [end]，再接到 [end] 的配对切口。 */
+    private class Cut(val point: MeshPoint, val ring: List<MeshPoint>, val after: Int, val low: Boolean) {
+        lateinit var end: Cut
+        var partner: Cut? = null
+        var used = false
     }
 
     private fun cutPoint(a: MeshPoint, b: MeshPoint, line: Double, byLongitude: Boolean): MeshPoint {
@@ -202,6 +209,8 @@ private class LandCutter {
     private companion object {
         /** 轮廓上的点都在 0.02° 的整数倍上，格线错开半步，不会正好压着点。 */
         const val OFFSET = 0.01
+        val BY_LAT = Comparator<Cut> { a, b -> a.point.lat.compareTo(b.point.lat) }
+        val BY_LON = Comparator<Cut> { a, b -> a.point.lon.compareTo(b.point.lon) }
         const val MAP_EDGE = 179.99
     }
 }
@@ -234,11 +243,17 @@ private fun triangulate(outline: List<MeshPoint>, into: MutableList<MeshPoint>) 
         val b = left[i]
         val c = after(i)
         if (turn(a, b, c) >= 0) return false
-        return left.none { it !== a && it !== b && it !== c && turn(a, b, it) < 0 && turn(b, c, it) < 0 && turn(c, a, it) < 0 }
+        for (j in left.indices) {
+            val p = left[j]
+            if (p !== a && p !== b && p !== c && turn(a, b, p) < 0 && turn(b, c, p) < 0 && turn(c, a, p) < 0) return false
+        }
+        return true
     }
     while (left.size >= 3) {
         // 几个点挤在一条直线上时可能一只也找不到，去掉最平的那个角接着剪
-        val ear = left.indices.firstOrNull(::isEar) ?: left.indices.minBy { abs(turn(before(it), left[it], after(it))) }
+        var ear = 0
+        while (ear < left.size && !isEar(ear)) ear++
+        if (ear == left.size) ear = left.indices.minBy { abs(turn(before(it), left[it], after(it))) }
         if (turn(before(ear), left[ear], after(ear)) < 0) {
             into += before(ear)
             into += left[ear]
@@ -257,6 +272,10 @@ internal abstract class GlobeTriangles(vertices: Int, corners: Int) {
     abstract fun isSolid(vertex: Int): Boolean
 
     val vertexCount: Int get() = positions.size / 2
+
+    /** 画布只需要用到这之前的点（不含这个下标）。 */
+    var used: Int = vertexCount
+        protected set
 
     /** 每三个数是一个三角形，前 [count] 个有效。 */
     val indices = ShortArray(corners)
@@ -296,6 +315,8 @@ internal abstract class GlobeTriangles(vertices: Int, corners: Int) {
 internal class LandTriangles(private val mesh: LandMesh) : GlobeTriangles(mesh.size + mesh.coast, mesh.triangles.size + mesh.coast * 6) {
     private val behind = BooleanArray(mesh.size)
 
+    private val border = IntArray(mesh.coast)
+
     // 从每个点到下一个点的这段海岸，海在哪个方向
     private val seaX = FloatArray(mesh.coast)
     private val seaY = FloatArray(mesh.coast)
@@ -314,6 +335,7 @@ internal class LandTriangles(private val mesh: LandMesh) : GlobeTriangles(mesh.s
             seaX[i] = if (length > 0f) dy / length else 0f
             seaY[i] = if (length > 0f) -dx / length else 0f
         }
+        var head = mesh.size
         for (i in seaX.indices) {
             val p = mesh.previous[i]
             var x = seaX[i]
@@ -332,8 +354,13 @@ internal class LandTriangles(private val mesh: LandMesh) : GlobeTriangles(mesh.s
             val px = positions[i * 2]
             val py = positions[i * 2 + 1]
             move(i, px - x / 2, py - y / 2)
-            move(mesh.size + i, px + x / 2, py + y / 2)
+            // 只有在正面，才可能用到半透明的海岸。压紧这些顶点，减少逐帧传给画布的数据。
+            if (!behind[i]) {
+                border[i] = head
+                move(head++, px + x / 2, py + y / 2)
+            }
         }
+        used = head
         count = 0
         val t = mesh.triangles
         for (k in t.indices step 3) {
@@ -342,8 +369,8 @@ internal class LandTriangles(private val mesh: LandMesh) : GlobeTriangles(mesh.s
         for (i in seaX.indices) {
             val n = mesh.next[i]
             if (n < 0 || behind[i] || behind[n]) continue
-            triangle(i, mesh.size + i, n)
-            triangle(n, mesh.size + i, mesh.size + n)
+            triangle(i, border[i], n)
+            triangle(n, border[i], border[n])
         }
     }
 }
@@ -364,7 +391,8 @@ internal class GridTriangles(private val lines: List<GlobeLine>) :
         val inner = maxOf(width / 2 - 0.5f, 0f)
         count = 0
         var base = 0
-        for (line in lines) {
+        for (lineIndex in lines.indices) {
+            val line = lines[lineIndex]
             val last = line.size - 1
             for (i in 0..last) {
                 behind[i] = project(view, line.vectors, i, base, ox, oy, r)
@@ -374,6 +402,8 @@ internal class GridTriangles(private val lines: List<GlobeLine>) :
             for (i in 0..last) {
                 val from = maxOf(i - 1, 0)
                 val to = minOf(i + 1, last)
+                // 两段都沉到背面时，这一点不会出现在任何三角形里。投影坐标仍留给相邻点算法线。
+                if (behind[i] && behind[from] && behind[to]) continue
                 val dx = x[to] - x[from]
                 val dy = y[to] - y[from]
                 val length = sqrt(dx * dx + dy * dy)
@@ -383,7 +413,8 @@ internal class GridTriangles(private val lines: List<GlobeLine>) :
                 val along = if (i == 0) -0.5f else if (i == last) 0.5f else 0f
                 val cx = x[i] + ux * along
                 val cy = y[i] + uy * along
-                val v = base + i * ACROSS
+                val v = base
+                base += ACROSS
                 move(v, cx - uy * outer, cy + ux * outer)
                 move(v + 1, cx - uy * inner, cy + ux * inner)
                 move(v + 2, cx + uy * inner, cy - ux * inner)
@@ -394,8 +425,8 @@ internal class GridTriangles(private val lines: List<GlobeLine>) :
                     triangle(k - ACROSS + 1, k, k + 1)
                 }
             }
-            base += line.size * ACROSS
         }
+        used = base
     }
 
     private companion object {

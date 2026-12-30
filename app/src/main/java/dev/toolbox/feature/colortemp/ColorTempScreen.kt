@@ -1,7 +1,6 @@
 package dev.toolbox.feature.colortemp
 
 import android.content.res.Resources
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +70,7 @@ import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
@@ -278,7 +278,7 @@ private fun SourceList(current: Int?) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ColorTempMath.REFERENCE_KELVIN.forEachIndexed { i, kelvin ->
                 val on = i == current
-                val highlight = animateColorAsState(
+                val highlight = controlColorState(
                     if (on) colors.track else colors.track.copy(alpha = 0f),
                     ToolboxTheme.motion.controlColor(),
                     label = "colortemp-source",

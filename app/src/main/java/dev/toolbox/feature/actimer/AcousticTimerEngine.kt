@@ -44,6 +44,8 @@ data class TimerSnapshot(
     val levelDbfs: Float? = null,
     val ambientDbfs: Float? = null,
     val triggerDbfs: Float? = null,
+    /** 同一帧确认了多次计时，除最后一条以外的结果，按发生先后排列。 */
+    val earlierSeconds: List<Double> = emptyList(),
 )
 
 /**
@@ -65,6 +67,9 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
     private var startIndex = 0L
     private var lastResultSeconds: Double? = null
 
+    // 只有检测到可疑的采样时差才跨帧等待，确认连续前不能把结果写进历史。
+    private val pending = ArrayList<Double>()
+
     /**
      * 处理一帧麦克风采样。返回 null 表示这一帧是重放的旧帧，丢掉了（界面保持原样）。
      */
@@ -76,7 +81,8 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
             val d = detector
             if (d == null || d.sampleRateHz != sampleRateHz) detector = ClapDetector(sampleRateHz) else d.reset()
             silence.reset()
-            if (phase == TimerPhase.TIMING) notice = TimerNotice.INTERRUPTED
+            if (phase == TimerPhase.TIMING || pending.isNotEmpty()) notice = TimerNotice.INTERRUPTED
+            pending.clear()
             phase = TimerPhase.CALIBRATING
         }
         val d = detector ?: return null
@@ -87,7 +93,6 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
         if (phase == TimerPhase.CALIBRATING && d.ready) {
             phase = if (lastResultSeconds != null) TimerPhase.STOPPED else TimerPhase.WAITING
         }
-        var completed: Double? = null
         for (i in 0 until d.eventCount) {
             val onset = d.events[i]
             when (phase) {
@@ -97,15 +102,23 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
                 }
                 TimerPhase.TIMING -> {
                     val seconds = (onset - startIndex).toDouble() / sampleRateHz
-                    completed = seconds
-                    lastResultSeconds = seconds
-                    phase = TimerPhase.STOPPED
+                    if (seconds > MAX_SECONDS) {
+                        // 超时后的第一声属于下一轮，不能因为两者在同一帧里就把它算作上一轮的第二声。
+                        notice = TimerNotice.TIMEOUT
+                        startIndex = onset
+                    } else {
+                        pending.add(seconds)
+                        phase = TimerPhase.STOPPED
+                    }
                 }
                 TimerPhase.CALIBRATING -> Unit
             }
         }
+        val completed = if (clock.pendingLoss || pending.isEmpty()) null else pending.removeAt(pending.lastIndex)
+        val earlier = if (completed != null && pending.isNotEmpty()) pending.toList().also { pending.clear() } else emptyList()
+        if (completed != null) lastResultSeconds = completed
         val end = clock.position
-        if (phase == TimerPhase.TIMING && (end - startIndex).toDouble() / sampleRateHz > MAX_SECONDS) {
+        if (phase == TimerPhase.TIMING && (end - startIndex - d.lookbackSamples).toDouble() / sampleRateHz > MAX_SECONDS) {
             notice = TimerNotice.TIMEOUT
             phase = TimerPhase.WAITING
         }
@@ -114,7 +127,8 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
 
         val elapsed = if (phase == TimerPhase.TIMING) (end - startIndex).toDouble() / sampleRateHz else lastResultSeconds
         return TimerSnapshot(
-            phase = phase,
+            phase = if (phase == TimerPhase.STOPPED && lastResultSeconds == null) TimerPhase.WAITING else phase,
+            earlierSeconds = earlier,
             elapsedSeconds = elapsed,
             completedSeconds = completed,
             notice = notice,

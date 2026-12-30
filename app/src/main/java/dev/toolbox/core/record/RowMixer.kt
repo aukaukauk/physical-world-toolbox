@@ -58,29 +58,94 @@ class LatestWindow(private val keeps: Boolean = false) : RowWindow {
  * @param write 写一行；数组会重复用，收的人要自己复制。
  */
 class RowMixer(
-    private val widths: List<Int>,
+    widths: List<Int>,
     private val windows: List<RowWindow>,
-    private val write: (timestampNanos: Long, values: DoubleArray) -> Unit,
+    private val write: Writer,
 ) {
-    /** 一条读数。[at] 是它排在哪一刻：它自己的时刻，或者往后挪了一点。 */
-    private class Reading(val source: Int, val at: Long, var values: DoubleArray) {
-        /** 拼进行里了。 */
-        var placed = false
+    /** 传递原始时间戳，不给每一行分配 Long。 */
+    fun interface Writer {
+        operator fun invoke(timestampNanos: Long, values: DoubleArray)
     }
 
-    private val offsets = widths.runningFold(0, Int::plus)
-    private val row = DoubleArray(widths.sum()) { Double.NaN }
-    private var rowStart: Long? = null
+    /** 每个数据源里的时刻已经递增，单独排队。合行时只按各队第一条的时刻、到达顺序做归并。 */
+    private class Lane(val source: Int) : Comparable<Lane> {
+        // 500 毫秒、每秒最多 100 行。容量取二的幂，扩容也保持这个条件。
+        private var times = LongArray(64)
+        private var order = LongArray(times.size)
+        private var samples = arrayOfNulls<DoubleArray>(times.size)
+        private var head = 0
+        private var size = 0
+        private var latest = Long.MIN_VALUE
+        val at: Long get() = times[head]
+        val values: DoubleArray get() = samples[head]!!
+
+        override fun compareTo(other: Lane): Int {
+            val byTime = at.compareTo(other.at)
+            return if (byTime != 0) byTime else order[head].compareTo(other.order[other.head])
+        }
+
+        /** 队列从空变成非空时返回 true，要把它加到待归并的队列里。 */
+        fun add(timestamp: Long, values: DoubleArray, ticket: Long): Boolean {
+            val time = if (latest == Long.MIN_VALUE) timestamp else maxOf(timestamp, latest + MIN_GAP_NANOS)
+            if (size > 0 && time - timestamp > MIN_GAP_NANOS) {
+                samples[(head + size - 1) and times.lastIndex] = values
+                return false
+            }
+            if (size == times.size) grow()
+            val i = (head + size) and times.lastIndex
+            latest = time
+            times[i] = time
+            order[i] = ticket
+            samples[i] = values
+            size++
+            return size == 1
+        }
+
+        fun advance(): Boolean {
+            samples[head] = null
+            head = (head + 1) and times.lastIndex
+            size--
+            return size > 0
+        }
+
+        private fun grow() {
+            val oldHead = head
+            val mask = times.lastIndex
+            times = LongArray(size * 2) { if (it < size) times[(oldHead + it) and mask] else 0L }
+            order = LongArray(size * 2) { if (it < size) order[(oldHead + it) and mask] else 0L }
+            samples = Array(size * 2) { if (it < size) samples[(oldHead + it) and mask] else null }
+            head = 0
+        }
+    }
+
+    private val counts = widths.toIntArray()
+    private val offsets = IntArray(counts.size + 1).apply {
+        for (i in counts.indices) this[i + 1] = this[i] + counts[i]
+    }
+    private val row = DoubleArray(offsets.last()) { Double.NaN }
+    private var hasRow = false
     private var last = Long.MIN_VALUE
 
     /** 这一行里已经有了哪几个数据源的。 */
     private val taken = BooleanArray(widths.size)
 
-    /** 收到了、还没拼的，按 [Reading.at] 从早到晚。 */
-    private val waiting = ArrayDeque<Reading>()
+    private val lanes = arrayOfNulls<Lane>(widths.size)
+    private var ticket = 0L
 
-    /** 各数据源最近的一条。 */
-    private val latest = arrayOfNulls<Reading>(widths.size)
+    // 叶子按数据源编号，父节点只记两侧中更早的一条。某一列前进时只更新通向根的路径。
+    private val base = if (widths.size <= 1) 1 else Integer.highestOneBit(widths.size - 1) * 2
+    private val earliest = arrayOfNulls<Lane>(2 * base)
+
+    private fun update(source: Int, next: Lane?) {
+        var i = base + source
+        earliest[i] = next
+        while (i > 1) {
+            i = i ushr 1
+            val left = earliest[i * 2]
+            val right = earliest[i * 2 + 1]
+            earliest[i] = if (left == null || right != null && right < left) right else left
+        }
+    }
 
     /** 收到过的读数里最晚的时刻。 */
     private var newest = Long.MIN_VALUE
@@ -90,17 +155,8 @@ class RowMixer(
 
     /** 收下一条。[values] 要留一会儿，交进来以后不能再改。 */
     fun add(source: Int, timestampNanos: Long, values: DoubleArray) {
-        val before = latest[source]
-        val at = if (before == null) timestampNanos else maxOf(timestampNanos, before.at + MIN_GAP_NANOS)
-        if (before != null && !before.placed && at - timestampNanos > MIN_GAP_NANOS) {
-            before.values = values
-        } else {
-            val reading = Reading(source, at, values)
-            latest[source] = reading
-            var i = waiting.size
-            while (i > 0 && waiting[i - 1].at > at) i--
-            waiting.add(i, reading)
-        }
+        val lane = lanes[source] ?: Lane(source).also { lanes[source] = it }
+        if (lane.add(timestampNanos, values, ticket++)) update(source, lane)
         newest = maxOf(newest, timestampNanos)
         place(newest - SETTLE_NANOS)
     }
@@ -110,29 +166,29 @@ class RowMixer(
 
     /** 排在 [until] 以前的都拼进行里：比这还早的不会再来了。 */
     private fun place(until: Long) {
-        while (waiting.isNotEmpty() && waiting.first().at <= until) {
-            val reading = waiting.removeFirst()
+        while (true) {
+            val reading = earliest[1] ?: break
+            if (reading.at > until) break
             val source = reading.source
             // 晚到得太多，它那一行早就写下去了的，挪到现在这一行：时间不能倒着走
             val t = maxOf(reading.at, last)
-            val start = rowStart
-            if (start != null && (taken[source] || t - start >= MIN_GAP_NANOS)) flush()
-            if (rowStart == null) {
-                rowStart = t
+            if (hasRow && (taken[source] || t - last >= MIN_GAP_NANOS)) flush()
+            if (!hasRow) {
+                hasRow = true
                 last = t
             }
             taken[source] = true
-            reading.placed = true
-            reading.values.copyInto(row, offsets[source], 0, minOf(reading.values.size, widths[source]))
+            reading.values.copyInto(row, offsets[source], 0, minOf(reading.values.size, counts[source]))
+            update(source, if (reading.advance()) reading else null)
         }
-        rowStart?.let { if (until - it >= MIN_GAP_NANOS) flush() }
+        if (hasRow && until - last >= MIN_GAP_NANOS) flush()
     }
 
     private fun flush() {
-        val start = rowStart ?: return
-        rowStart = null
+        if (!hasRow) return
+        hasRow = false
         taken.fill(false)
-        write(start, row)
+        write(last, row)
         row.fill(Double.NaN)
     }
 
@@ -146,9 +202,11 @@ class RowMixer(
 
     /** 到点了：写一行。一个读数都没有时不写。 */
     fun tick(timestampNanos: Long) {
+        val received = collected
         collected = false
         windows.forEachIndexed { i, window -> window.take(row, offsets[i]) }
-        if (row.any { !it.isNaN() }) write(timestampNanos, row)
+        // 缺测也是一条读数。完全没有事件时，仍照写「变了才报」的已知值。
+        if (received || row.any { !it.isNaN() }) write(timestampNanos, row)
         row.fill(Double.NaN)
     }
 

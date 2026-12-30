@@ -59,7 +59,7 @@ class DataSources(
      */
     private val registry: Map<SourceKey, Sensor> = buildMap {
         val manager = sensorManager ?: return@buildMap
-        val keys = SensorListing.instanceKeys(system.raw)
+        val keys = system.instanceKeys
         system.sensors.forEachIndexed { i, sensor -> put(keys[i], sensor) }
         for (id in DataSourceId.entries) {
             val type = id.sensorType() ?: continue

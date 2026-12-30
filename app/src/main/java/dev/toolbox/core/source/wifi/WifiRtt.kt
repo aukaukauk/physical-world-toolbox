@@ -110,20 +110,27 @@ object WifiRttMath {
         else -> RttFailure.UNSPECIFIED
     }
 
+    /** 信号从强到弱，一样强按地址。选目标和显示列表沿用同一比较规则。 */
+    internal val strength = Comparator<WifiAccessPoint> { a, b ->
+        val rssi = b.rssiDbm.compareTo(a.rssiDbm)
+        if (rssi != 0) rssi else a.bssid.compareTo(b.bssid)
+    }
+
     /**
      * 这一轮发给哪些接入点：[focus]（页面上选中的）排第一，其余按信号从强到弱，最多 [maxPeers] 个
      * （系统规定一次请求最多几个，`RangingRequest.getMaxPeers()`）。只取能测距的（[WifiAccessPoint.rangeable]）。
      */
     fun targets(aps: List<WifiAccessPoint>, focus: String?, maxPeers: Int): List<String> {
         if (maxPeers <= 0) return emptyList()
-        return aps.filter { it.rangeable }
-            .sortedWith(
-                compareByDescending<WifiAccessPoint> { it.bssid == focus }
-                    .thenByDescending { it.rssiDbm }
-                    .thenBy { it.bssid },
-            )
-            .take(maxPeers)
-            .map { it.bssid }
+        val peers = ArrayList<WifiAccessPoint>()
+        for (ap in aps) if (ap.rangeable) peers.add(ap)
+        val order = if (focus == null) strength else Comparator { a, b ->
+            val left = a.bssid == focus
+            val right = b.bssid == focus
+            if (left == right) strength.compare(a, b) else if (left) -1 else 1
+        }
+        peers.sortWith(order)
+        return List(minOf(peers.size, maxPeers)) { peers[it].bssid }
     }
 
     // 系统常量（RangingResult / RangingResultCallback），抄在这里让纯计算不依赖 Android 类

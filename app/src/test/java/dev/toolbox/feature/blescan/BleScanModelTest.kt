@@ -312,6 +312,39 @@ class BleScanModelTest {
     }
 
     @Test
+    fun `dense history grows after wrapping and retains gaps and both endpoints`() {
+        val history = BleSignalHistory(windowNanos = 30 * sec)
+        val reference = ArrayList<RssiPoint>()
+        var now = 0L
+        val random = kotlin.random.Random(864)
+        repeat(1_400) { step ->
+            if (step == 900) {
+                now = 0L
+                reference.clear()
+            }
+            now += when (step % 180) {
+                in 0..50 -> 2 * sec
+                in 51..123 -> sec / 100
+                else -> random.nextInt(10) * sec / 8
+            }
+            val absent = step % 23 in 0..2
+            val rssi = -42f - (step % 19) / 4f
+            val data = if (absent) emptyList() else listOf(device("a", "样本", rssi, lastSeen = step.toLong()))
+            history.add(now, data)
+            if (!absent || reference.lastOrNull()?.value?.isFinite() == true) {
+                reference.add(RssiPoint(now / 1_000_000, if (absent) Float.NaN else rssi))
+            }
+            while (reference.isNotEmpty() && (reference.first().timeMillis < now / 1_000_000 - 30_000 ||
+                    reference.first().value.isNaN())) {
+                reference.removeAt(0)
+            }
+            assertEquals("step $step", reference, history.points("a"))
+        }
+        history.clear()
+        assertTrue(history.points("a").isEmpty())
+    }
+
+    @Test
     fun `span widens in 10 dB steps`() {
         assertEquals(BLE_BASE_SPAN, rssiSpan(emptyList()))
         assertEquals(BLE_BASE_SPAN, rssiSpan(listOf(RssiPoint(0, -70f), RssiPoint(1, Float.NaN))))
@@ -429,6 +462,31 @@ class BleScanModelTest {
         assertTrue(state.capped)
         assertEquals(BLE_MAX_ROWS + 20, state.matched)
         assertEquals(BLE_COLUMNS, state.levels.size)
+    }
+
+    @Test
+    fun `reusing the same devices advances time and does not pin settings or old rows`() {
+        val tracker = BleScanTracker()
+        val a = earbuds.copy(lastSeenNanos = 10 * sec)
+        val packet = snapshot(10 * sec, a, device("b", null, -50f))
+        val controls = BleControls(selected = a.address)
+        tracker.onSnapshot(packet)
+        val before = tracker.state(true, controls, natural)
+        assertEquals(0, before.detail!!.silentSeconds)
+        assertTrue(before.unknownRows.isEmpty())
+        tracker.onSnapshot(packet.copy(timestampNanos = 14 * sec))
+        val later = tracker.state(true, controls.copy(showUnknown = true), natural)
+        assertEquals(4, later.detail!!.silentSeconds)
+        assertEquals(before.detail.history, later.detail.history)
+        assertEquals(1, later.unknownRows.size)
+        val search = controls.copy(filter = BleFilter(query = "找不到"))
+        assertEquals(0, tracker.state(true, search, natural).matched)
+        tracker.onSnapshot(snapshot(15 * sec, a.copy(rssiDbm = -76f, lastSeenNanos = 15 * sec)))
+        val live = tracker.state(true, controls, natural)
+        assertEquals(-76, live.rows.single().rssiDbm)
+        assertEquals(0, live.unknownCount)
+        tracker.reset()
+        assertEquals(0, tracker.state(true, controls, natural).matched)
     }
 
     @Test

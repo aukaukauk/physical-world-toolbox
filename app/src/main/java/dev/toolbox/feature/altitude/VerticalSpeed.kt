@@ -18,8 +18,12 @@ class VerticalSpeedEstimator(
     private val minSpanNanos: Long = DEFAULT_MIN_SPAN_NANOS,
     private val maxGapNanos: Long = DEFAULT_MAX_GAP_NANOS,
 ) {
-    private val times = ArrayDeque<Long>()
-    private val heights = ArrayDeque<Double>()
+    // 窗口放在两块连续的数组里，避免两个队列一条样本装箱两次。
+    // 空间用完时至少留下半块给新样本，不在每次窗口移动时搬动数据。
+    private var times = LongArray(32)
+    private var heights = DoubleArray(32)
+    private var head = 0
+    private var end = 0
 
     /** 最近一次算出的垂直速度；还没有时为 null。 */
     var value: Double? = null
@@ -28,32 +32,45 @@ class VerticalSpeedEstimator(
     /** 输入一条气压高度（米），返回当前的垂直速度。 */
     fun update(timestampNanos: Long, altitudeMeters: Double): Double? {
         if (!altitudeMeters.isFinite()) return value
-        val last = times.lastOrNull()
-        if (last != null && (timestampNanos <= last || timestampNanos - last > maxGapNanos)) reset()
-        times.addLast(timestampNanos)
-        heights.addLast(altitudeMeters)
-        while (times.size > MIN_SAMPLES && timestampNanos - times.first() > windowNanos) {
-            times.removeFirst()
-            heights.removeFirst()
+        if (head < end) {
+            val last = times[end - 1]
+            // 系统只改精度时会重发同一次测量。不重复计入，也不破坏已经积累的窗口。
+            if (last == timestampNanos && heights[end - 1] == altitudeMeters) return value
+            if (timestampNanos <= last || timestampNanos - last > maxGapNanos) reset()
         }
+        while (end - head >= MIN_SAMPLES && timestampNanos - times[head] > windowNanos) head++
+        if (end == times.size) {
+            val n = end - head
+            val capacity = if (n * 2 >= end) end * 2 else end
+            val t = if (capacity == end) times else LongArray(capacity)
+            val h = if (capacity == end) heights else DoubleArray(capacity)
+            times.copyInto(t, 0, head, end)
+            heights.copyInto(h, 0, head, end)
+            times = t
+            heights = h
+            head = 0
+            end = n
+        }
+        times[end] = timestampNanos
+        heights[end++] = altitudeMeters
         value = slope()
         return value
     }
 
     fun reset() {
-        times.clear()
-        heights.clear()
+        head = 0
+        end = 0
         value = null
     }
 
     /** 最小二乘斜率（米 / 秒）。时间以窗口第一条为零点、换成秒，避免大数相减丢精度。 */
     private fun slope(): Double? {
-        val n = times.size
-        if (n < MIN_SAMPLES || times.last() - times.first() < minSpanNanos) return null
-        val t0 = times.first()
+        val n = end - head
+        if (n < MIN_SAMPLES || times[end - 1] - times[head] < minSpanNanos) return null
+        val t0 = times[head]
         var meanT = 0.0
         var meanH = 0.0
-        for (i in 0 until n) {
+        for (i in head until end) {
             meanT += (times[i] - t0) / 1e9
             meanH += heights[i]
         }
@@ -61,7 +78,7 @@ class VerticalSpeedEstimator(
         meanH /= n
         var sxy = 0.0
         var sxx = 0.0
-        for (i in 0 until n) {
+        for (i in head until end) {
             val dt = (times[i] - t0) / 1e9 - meanT
             sxy += dt * (heights[i] - meanH)
             sxx += dt * dt

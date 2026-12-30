@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class YuvSamplingTest {
 
@@ -14,6 +15,28 @@ class YuvSamplingTest {
         val bytes = ByteArray(rowStride * height) { 0x55 }
         for (y in 0 until height) for (x in 0 until width) bytes[y * rowStride + x * pixelStride] = value(x, y).toByte()
         return PlaneView(ByteBuffer.wrap(bytes), rowStride, pixelStride, width, height)
+    }
+
+    @Test
+    fun samplingMatchesPixelDefinitionForOddOriginsClippingAndStrides() {
+        val y = plane(53, 47, 1, 9) { x, row -> x * 13 + row }
+        val u = plane(27, 24, 2, 3) { x, row -> x + row * 17 }
+        val v = plane(27, 24, 3, 4) { x, row -> x * 29 + row * 5 }
+        for (step in 1..9) for (left in -1..3) for (top in -1..3) {
+            val rect = PixelRect(left, top, 57, 47)
+            var sy = 0L
+            var su = 0L
+            var sv = 0L
+            var n = 0
+            for (j in maxOf(0, top) until y.height step step) for (i in maxOf(0, left) until y.width step step) {
+                sy += y.at(i, j)
+                su += u.at(i / 2, j / 2)
+                sv += v.at(i / 2, j / 2)
+                n++
+            }
+            val expected = YuvMean(sy.toDouble() / n, su.toDouble() / n, sv.toDouble() / n, n)
+            assertEquals(expected, YuvSampling.mean(y, u, v, rect, step))
+        }
     }
 
     @Test
@@ -41,6 +64,30 @@ class YuvSamplingTest {
         assertEquals(170.0, m.v, 1e-9)
         val rgb = m.toRgb()
         assertEquals(ColorMath.yuvToRgb(120.0, 100.0, 170.0), rgb)
+    }
+
+    @Test
+    fun packedReadsStopAtTheFinalSampleAndHonorEachBuffersByteOrder() {
+        fun tight(w: Int, h: Int, stride: Int, order: ByteOrder, seed: Int): PlaneView {
+            val size = (w * h - 1) * stride + 1
+            val b = ByteBuffer.allocateDirect(size).order(order)
+            for (i in 0 until size) b.put(i, (i * 79 + seed).toByte())
+            b.position(3)
+            return PlaneView(b, w * stride, stride, w, h)
+        }
+        for (step in listOf(2, 4, 8)) for (start in 0..5) {
+            val y = tight(45, 5, 1, ByteOrder.BIG_ENDIAN, 34)
+            val u = tight(23, 3, 2, ByteOrder.LITTLE_ENDIAN, 114)
+            val v = tight(23, 3, 2, ByteOrder.BIG_ENDIAN, 209)
+            val mean = YuvSampling.mean(y, u, v, PixelRect(start, 0, 45, 5), step)
+            val points = (0..4 step step).flatMap { j -> (start..44 step step).map { i -> i to j } }
+            assertEquals(points.size, mean.count)
+            assertEquals(points.map { (i, j) -> y.at(i, j) }.average(), mean.y, 0.0)
+            assertEquals(points.map { (i, j) -> u.at(i / 2, j / 2) }.average(), mean.u, 0.0)
+            assertEquals(points.map { (i, j) -> v.at(i / 2, j / 2) }.average(), mean.v, 0.0)
+            for (plane in listOf(y, u, v)) assertEquals(3, plane.buffer.position())
+            assertEquals(ByteOrder.LITTLE_ENDIAN, u.buffer.order())
+        }
     }
 
     @Test

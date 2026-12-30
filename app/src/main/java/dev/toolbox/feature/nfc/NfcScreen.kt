@@ -147,7 +147,7 @@ class NfcActions(
     val onOpenSettings: () -> Unit = {},
     val onSelectMode: (NfcMode) -> Unit = {},
     val onReadBank: () -> Unit = {},
-    val onManage: (TagJob, ByteArray) -> Unit = { _, _ -> },
+    val onManage: (TagJob, ByteArray, Int) -> Unit = { _, _, _ -> },
     val onCancel: () -> Unit = {},
     val onOpenUri: (String) -> Unit = {},
     val onCopy: (String) -> Unit = {},
@@ -171,7 +171,8 @@ fun NfcScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    var showManage by rememberSaveable { mutableStateOf(false) }
+    // 确认只对打开菜单的那次读取有效。换卡、重建页面后要重新选操作。
+    var manageAt by remember { mutableStateOf<Int?>(null) }
     val accent = Category.WIRELESS.color.container
     val ready = availability == NfcAvailability.READY
     TransitionHaptic(state.finished, origin = "nfc") { from, to -> if (to > from) state.haptic else null }
@@ -179,6 +180,7 @@ fun NfcScreen(
     TransitionHaptic(content.reads, origin = "nfc-emulate", kind = ::readHaptic)
     KeepScreenOn(ready && content.emulating)
     val tag = state.read as? ReadOutcome.Tag
+    val showManage = manageAt == state.finished && tag != null && state.mode == NfcMode.READ
     ToolScaffold(
         title = stringResource(R.string.tool_nfc),
         onBack = actions.onBack,
@@ -187,7 +189,7 @@ fun NfcScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.nfc_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = nfcButton(state, content, availability, canEmulate, actions, onOpenManage = { showManage = true })?.let { button ->
+        bottomBar = nfcButton(state, content, availability, canEmulate, actions, onOpenManage = { manageAt = state.finished })?.let { button ->
             {
                 ToolActionRow(
                     primary = {
@@ -205,7 +207,13 @@ fun NfcScreen(
             }
         },
         overlay = {
-            ManageSheet(visible = showManage && tag != null, tag = rememberLastNonNull(tag), actions = actions, onDismiss = { showManage = false })
+            ManageSheet(
+                visible = showManage,
+                tag = rememberLastNonNull(tag.takeIf { showManage }),
+                actions = actions,
+                openedAt = rememberLastNonNull(manageAt) ?: -1,
+                onDismiss = { manageAt = null },
+            )
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },

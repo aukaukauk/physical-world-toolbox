@@ -1,5 +1,6 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.measure.DialPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -102,12 +103,12 @@ class UprightMathTest {
         var a = -180f
         while (a <= 180f) {
             val at = UprightMath.railOffset(a)
-            assertEquals(UprightMath.RAIL_RADIUS, hypot(at.first, at.second), 1e-2f)
-            assertTrue("$a", hypot(at.first - last.first, at.second - last.second) < 2.5f)
+            assertEquals(UprightMath.RAIL_RADIUS, hypot(at.x, at.y), 1e-2f)
+            assertTrue("$a", hypot(at.x - last.x, at.y - last.y) < 2.5f)
             last = at
             a += 0.1f
         }
-        assertEquals(0f to 0f, UprightMath.railOffset(Float.NaN))
+        assertEquals(DialPoint(0f, 0f), UprightMath.railOffset(Float.NaN))
     }
 
     @Test

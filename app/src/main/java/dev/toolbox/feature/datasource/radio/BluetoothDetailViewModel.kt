@@ -92,11 +92,12 @@ class BluetoothDetailViewModel(
 
     /** 每份快照都经过这里（在合并成界面状态之前）：录一行，或者因为权限、定位没了停止录制。 */
     private fun record(snapshot: BleScanSnapshot) {
-        if (!recorder.isRecording) return
+        // 建文件期间还不能追加，但必须接住中断。录制器会在文件就绪时按这个原因收尾。
         if (BluetoothRecording.stopsRecording(snapshot.state)) {
             recorder.stop(StopCause.SOURCE_LOST)
             return
         }
+        if (!recorder.isRecording) return
         BluetoothRecording.fill(snapshot, row)
         recorder.append(row, snapshot.timestampNanos)
     }

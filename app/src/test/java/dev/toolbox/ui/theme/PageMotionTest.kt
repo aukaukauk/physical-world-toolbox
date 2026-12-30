@@ -16,6 +16,27 @@ class PageMotionTest {
     private fun run(spec: FiniteAnimationSpec<Rect>, from: Rect, to: Rect) =
         TargetBasedAnimation(spec, Rect.VectorConverter, from, to)
 
+    @Test
+    fun `return and takeover use velocity at last scaled frame`() {
+        for (scale in listOf(0.5f, 1f, 2f)) for (takeOver in listOf(false, true)) {
+            val original = RectMotion(card)
+            original.step(0L, PageMotion.ContainerOpen, scale) { screen }
+            val played = original.step(73_000_000L, PageMotion.ContainerOpen, scale) { screen }
+            val target = if (takeOver) RectMotion(Rect.Zero).also { it.takeOver(original) } else original
+            if (!takeOver) target.redirect()
+            val expected = run(PageMotion.ContainerOpen, card, screen)
+            val back = TargetBasedAnimation(
+                PageMotion.ContainerClose, Rect.VectorConverter, expected.getValueFromNanos(played), card,
+                expected.getVelocityVectorFromNanos(played),
+            )
+            for (delta in 9..240 step 9) {
+                val elapsed = target.step(73_000_000L + delta * 1_000_000L, PageMotion.ContainerClose, scale) { card }
+                assertEquals(if (elapsed < 0) card else back.getValueFromNanos(elapsed), target.value)
+                if (elapsed < 0) break
+            }
+        }
+    }
+
     private fun progress(from: Float, to: Float, now: Float) = (now - from) / (to - from)
 
     @Test

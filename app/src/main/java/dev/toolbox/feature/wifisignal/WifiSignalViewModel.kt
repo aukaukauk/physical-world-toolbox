@@ -72,11 +72,8 @@ class WifiSignalViewModel internal constructor(
     /** 厂商表已经开始读了。只在主线程读写。 */
     private var ouiRequested = false
 
-    /**
-     * 上一份状态：选中的热点这次没扫到时接着显示它的详情，没变的列表、信道图接着用它的。
-     * 只在合成状态的那一个协程里读写（一次一份，不并发）。
-     */
-    private var last: WifiSignalUiState? = null
+    /** 只在合成状态的协程里读写。每个页面保留一份扫描结果。 */
+    private val page = WifiPage()
 
     /** 精确位置权限和定位开关都到位后由页面置 true。没了权限时回到列表。 */
     fun setActive(value: Boolean) {
@@ -117,11 +114,7 @@ class WifiSignalViewModel internal constructor(
         combine(readingFlow, scanFlow, continuous, bandChoice, pick) { r, s, c, b, (sel, table) ->
             Inputs(r?.copy(timestampNanos = 0L), s?.shownPart(detailOpen = sel != null), c, b, sel, table)
         }.distinctUntilChanged().map { i ->
-            buildWifiState(
-                true, i.reading, i.scan, i.continuous, i.band,
-                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui, sdkInt = sdkInt,
-            ).keeping(last).also {
-                last = it
+            page.show(i.reading, i.scan, i.continuous, i.band, i.selected, i.oui, sdkInt).also {
                 // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情
                 if (i.selected != null && it.detail == null) selected.compareAndSet(i.selected, null)
             }

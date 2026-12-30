@@ -30,12 +30,16 @@ class ClapDetector(val sampleRateHz: Int) {
 
     /** 1 ms 滑动窗口的平方和。 */
     private val window = max(8, (sampleRateHz * WINDOW_SECONDS).roundToInt())
+    /** 确认第二声是否在时限内时，要等可能回溯到该采样的窗口过去。 */
+    internal val lookbackSamples: Int get() = 2 * window - 1
     private val squares = DoubleArray(window)
     private var squarePos = 0
     private var windowSum = 0.0
+    private var roundSum = 0.0
 
-    /** 最近 [history] 个采样的滤波后幅度，找起点用。下标按采样序号取模。 */
-    private val history = FloatArray(window * 2 + 1)
+    /** 足够回看两个窗口的滤波后幅度。长度取 2 的幂，按采样序号的低位循环覆盖。 */
+    private val history = FloatArray(Integer.highestOneBit(window * 2) shl 1)
+    private val mask = history.lastIndex
 
     private val blockLength = max(1, sampleRateHz / 100)
     private var blockSum = 0.0
@@ -85,26 +89,35 @@ class ClapDetector(val sampleRateHz: Int) {
      */
     fun process(samples: FloatArray, start: Long) {
         eventCount = 0
-        framePeakMeanSquare = 0.0
         if (firstIndex == Long.MIN_VALUE) firstIndex = start
-        val hl = history.size
+        var roundSum = this.roundSum
+        var windowSum = this.windowSum
+        var squarePos = this.squarePos
+        var blockSum = this.blockSum
+        var blockCount = this.blockCount
+        var blockHeard = this.blockHeard
+        var inEvent = this.inEvent
+        var quietRun = this.quietRun
+        var peakSum = 0.0
         // 触发线只跟着环境声走，环境声 10 ms 才更新一次：更新了再算，不用每个采样都求一次幂
+        var calibrated = ready
         var trigger = triggerMeanSquare
+        var crossing = trigger * window
         for (i in samples.indices) {
             val index = start + i
             val y = highPass.process(samples[i].toDouble())
             val e = y * y
+            roundSum += e
             windowSum += e - squares[squarePos]
             squares[squarePos] = e
             squarePos++
             if (squarePos == window) {
                 squarePos = 0
-                // 滑动求和的舍入误差每圈清一次
-                var s = 0.0
-                for (v in squares) s += v
-                windowSum = s
+                // 从位置 0 顺序累加，与此刻重新遍历完整数组的加法顺序相同。
+                windowSum = roundSum
+                roundSum = 0.0
             }
-            history[(index % hl).toInt()] = abs(y).toFloat()
+            history[index.toInt() and mask] = abs(y).toFloat()
 
             blockSum += e
             if (samples[i] != 0f) blockHeard = true
@@ -113,18 +126,20 @@ class ClapDetector(val sampleRateHz: Int) {
                 // 麦克风回来时触发线就压在真实的底噪下面
                 if (blockHeard) {
                     updateAmbient(blockSum / blockLength)
+                    calibrated = ready
                     trigger = triggerMeanSquare
+                    crossing = trigger * window
                 }
                 blockSum = 0.0
                 blockCount = 0
                 blockHeard = false
             }
-            if (!ready) continue
+            if (!calibrated) continue
 
-            val meanSquare = max(0.0, windowSum / window)
-            if (meanSquare > framePeakMeanSquare) framePeakMeanSquare = meanSquare
+            if (windowSum > peakSum) peakSum = windowSum
             if (!inEvent) {
-                if (meanSquare > trigger && index - lastOnset >= minIntervalSamples) {
+                // 阈值为正。只在总和严格较小时跳过除法，等于或超过时仍按原式判定，保留舍入边界。
+                if (windowSum >= crossing && windowSum / window > trigger && index - lastOnset >= minIntervalSamples) {
                     val onset = findOnset(index, trigger)
                     if (onset - lastOnset >= minIntervalSamples) {
                         if (eventCount < events.size) events[eventCount++] = onset
@@ -134,10 +149,19 @@ class ClapDetector(val sampleRateHz: Int) {
                     }
                 }
             } else {
-                quietRun = if (meanSquare < trigger * RELEASE_FACTOR) quietRun + 1 else 0
+                quietRun = if (max(0.0, windowSum / window) < trigger * RELEASE_FACTOR) quietRun + 1 else 0
                 if (quietRun >= releaseSamples && index - lastOnset >= minIntervalSamples) inEvent = false
             }
         }
+        this.roundSum = roundSum
+        this.windowSum = windowSum
+        this.squarePos = squarePos
+        this.blockSum = blockSum
+        this.blockCount = blockCount
+        this.blockHeard = blockHeard
+        this.inEvent = inEvent
+        this.quietRun = quietRun
+        framePeakMeanSquare = peakSum / window
     }
 
     /** 采样不连续之后从头起步：滤波器、环境声、防抖都重来。阈值保留。 */
@@ -146,6 +170,7 @@ class ClapDetector(val sampleRateHz: Int) {
         squares.fill(0.0)
         squarePos = 0
         windowSum = 0.0
+        roundSum = 0.0
         history.fill(0f)
         blockSum = 0.0
         blockCount = 0
@@ -167,11 +192,10 @@ class ClapDetector(val sampleRateHz: Int) {
     private fun findOnset(index: Long, trigger: Double): Long {
         val ambient = ambientMeanSquare
         val level = max(0.5 * sqrt(trigger), ONSET_NOISE_SIGMAS * sqrt(ambient)).toFloat()
-        val from = max(index - 2 * window + 1, max(firstIndex, lastOnset + 1))
-        val hl = history.size
+        val from = max(index - lookbackSamples, max(firstIndex, lastOnset + 1))
         var j = from
         while (j <= index) {
-            if (history[(j % hl).toInt()] >= level) return j
+            if (history[j.toInt() and mask] >= level) return j
             j++
         }
         return index - window + 1

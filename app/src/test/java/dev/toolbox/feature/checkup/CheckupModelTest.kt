@@ -37,6 +37,22 @@ class CheckupModelTest {
     // ── 报告 ──
 
     @Test
+    fun `each missing requirement blocks its tools once in catalog order`() {
+        val rng = kotlin.random.Random(41)
+        repeat(256) {
+            val present = Hardware.entries.filter { rng.nextBoolean() }.toSet()
+            val report = buildCheckupReport(ToolCatalog, present)
+            assertEquals(ToolCatalog.all.filterNot { it.isSupportedOn(present) }, report.unsupported)
+            for (group in report.groups) for (item in group.items) {
+                val blocked = ToolCatalog.all.filter { tool ->
+                    tool.requires.any { item.hardware in it.anyOf && !it.isMetBy(present) }
+                }
+                assertEquals(blocked, item.blocked)
+            }
+        }
+    }
+
+    @Test
     fun `a phone with everything supports every tool`() {
         val report = buildCheckupReport(ToolCatalog, everything)
         assertEquals(ToolCatalog.all.size, report.totalTools)

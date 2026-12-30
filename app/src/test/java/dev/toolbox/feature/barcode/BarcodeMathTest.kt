@@ -8,6 +8,13 @@ import org.junit.Test
 
 class BarcodeMathTest {
 
+    @Test
+    fun byteCountMatchesThePlatformEvenForMalformedText() {
+        for (text in listOf("", "a\u007f\u0080\u07ff\u0800", "螺丝刀🍇", "🔍\uDC00", "\uD800x", "\uD800")) {
+            assertEquals(text.toByteArray(Charsets.UTF_8).size, BarcodeMath.utf8Size(text))
+        }
+    }
+
     // ── EAN-13 ──
 
     @Test

@@ -134,6 +134,9 @@ internal fun effectivePeriodMicros(samplingPeriod: Int, minDelayMicros: Int): In
  * 两边算出的键一定一致；几十个传感器逐个转一遍要几毫秒，也不用在启动时做两遍。
  */
 class SystemSensors(val sensors: List<Sensor>, val raw: List<RawSensor>) {
+    /** 同一份系统清单只编号一次。启动探测与后续订阅读同一组实例键。 */
+    internal val instanceKeys = SensorListing.instanceKeys(raw)
+
     companion object {
         val NONE = SystemSensors(emptyList(), emptyList())
 
@@ -173,7 +176,7 @@ class HardwareProbe(private val context: Context) {
         for ((hardware, type) in SENSOR_HARDWARE) {
             if (raw.any { it.type == type && it.isDefault }) present += hardware
         }
-        val sensors = SensorListing.build(raw)
+        val sensors = SensorListing.build(raw, system.instanceKeys)
         if (sensors.any { it.isUnexplained }) present += Hardware.VENDOR_SENSORS
         if (HardwareInventory(emptySet(), sensors).tof != null) present += Hardware.TOF
 

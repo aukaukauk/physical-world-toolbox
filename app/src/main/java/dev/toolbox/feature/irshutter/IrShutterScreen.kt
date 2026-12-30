@@ -3,7 +3,6 @@ package dev.toolbox.feature.irshutter
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +74,7 @@ import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WheelSheet
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.countItem
 import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.liveDraw
@@ -84,8 +84,6 @@ import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /** 红外快门入口。签名固定，导航图直接调用。 */
@@ -202,11 +200,13 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
             }
             return@ToolScaffold
         }
-        ShutterPanel(state, actions.onShootOnce)
+        // 倒计时只改变剩余时间。仅复用显示用的判断，发射仍由模型用当时的状态决定。
+        val decision = remember(state.brand, state.command, state.carrierRanges) { state.plan }
+        ShutterPanel(state, decision.first != null, actions.onShootOnce)
         val gap = ToolboxDimens.SectionGapCompact
         // 发不了、失败的说明紧跟在品牌下面：放在最底下会被底部按钮挡住
         FollowedBy(
-            value = shutterNote(state),
+            value = shutterNote(state, decision),
             gap = gap,
             above = {
                 ChoiceTiles(
@@ -219,7 +219,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
                 )
             },
         ) { NoteBar(text = it) }
-        val commands = state.commands
+        val commands = remember(state.brand) { state.commands }
         val commandNames = stringArrayResource(R.array.irshutter_commands)
         // 指令那一行会收起，和间隔放在同一个子项里，间距跟着它一起收
         Column(Modifier.fillMaxWidth()) {
@@ -280,7 +280,7 @@ private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
  * 拍过以后叶片张开，中间写已拍的张数。这个牌子在本机发不出去时整个变淡。
  */
 @Composable
-private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
+private fun ShutterPanel(state: IrShutterUiState, available: Boolean, onShoot: () -> Unit) {
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -289,12 +289,12 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
     val taken = shots?.let { stringResource(R.string.irshutter_taken_description, it) }
     val progress = rememberShotProgress(state)
     // 都在绘制阶段读
-    val ring = animateColorAsState(
+    val ring = controlColorState(
         if (state.running) category.onContainerSecondary.copy(alpha = 0.22f) else colors.ink,
         motion.controlColor(),
         label = "shutter-ring",
     )
-    val strength = animateFloatAsState(if (state.plan.first == null) 0.35f else 1f, motion.controlColor(), label = "shutter-strength")
+    val strength = animateFloatAsState(if (available) 1f else 0.35f, motion.controlColor(), label = "shutter-strength")
     val open = animateFloatAsState(if (state.running || shots != null) IRIS_OPEN else IRIS_IDLE, motion.control(), label = "shutter-iris")
     val blade = category.onContainerSecondary.copy(alpha = 0.18f)
     InstrumentPanel(containerColor = category.container) {
@@ -364,10 +364,7 @@ private fun DrawScope.drawIris(open: Float, blade: Color, line: Color) {
     val radius = size.minDimension / 2
     drawCircle(blade, radius)
     // 每条线从开口的一个角出发，经过下一个角，一直画到圆外
-    fun corner(i: Int): Offset {
-        val angle = Math.PI / 3 * i - Math.PI / 2
-        return center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (radius * open)
-    }
+    fun corner(i: Int): Offset = center + Offset(IrisDirections.x(i), IrisDirections.y(i)) * (radius * open)
     repeat(6) { i ->
         val from = corner(i)
         val along = corner(i + 1) - from
@@ -408,8 +405,8 @@ private fun rememberShotProgress(state: IrShutterUiState): FloatState {
  * 偏得多（超过 2%），相机可能收不到；间隔拍摄因为离开页面停了。
  */
 @Composable
-private fun shutterNote(state: IrShutterUiState): String? {
-    val (plan, block) = state.plan
+private fun shutterNote(state: IrShutterUiState, decision: Pair<ShutterPlan?, SendBlock?>): String? {
+    val (plan, block) = decision
     val from = plan?.snappedFromHz
     return when {
         block != null -> blockText(block, state.carrierRanges)

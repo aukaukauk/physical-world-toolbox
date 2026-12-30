@@ -48,6 +48,7 @@
     <string name="records_time_this_year">%1$d月%2$d日 %3$s</string>
     <string name="records_time_earlier">%1$d年%2$d月%3$d日 %4$s</string>
     <string name="records_status_recording">录制中</string>
+    <string name="records_status_file_changed">文件有变化</string>
     <string name="records_status_interrupted">未正常结束</string>
     <string name="records_status_failed">写入出错</string>
     <string name="records_status_limited">已达上限</string>
@@ -99,6 +100,7 @@
     <string name="records_broken_note">%1$s曾中断，中断期间无读\u2060数</string>
     <!-- 正在录、其中几个数据源现在断着 -->
     <string name="records_lost_note">%1$s中断，正在重新打开</string>
+    <string name="records_end_file_changed">CSV 大小与录完时不符。曲线只显示核对过的完整行。导出会保留现有文件，请检查末\u2060尾</string>
     <string name="records_end_interrupted">未正常结束（应用被关闭或崩溃）。已写入的完整行可以查看和导\u2060出</string>
     <string name="records_end_write_error">写入出错，自动停止。已写入的完整行可以查看和导\u2060出</string>
     <string name="records_end_attachment_limit">附件达到大小上限，自动停止；已写入的完整历元已保\u2060存</string>

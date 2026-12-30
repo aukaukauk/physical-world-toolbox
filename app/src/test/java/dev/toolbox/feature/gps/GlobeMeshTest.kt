@@ -17,6 +17,19 @@ class GlobeMeshTest {
     )
     private val mesh = LandMesh.of(land)
 
+    @Test
+    fun aLineCanDisappearCompletelyThenReturnWithoutOldCorners() {
+        val grid = GridTriangles(listOf(GlobeLine.parallel(30.0)))
+        repeat(4) {
+            grid.place(GlobeView(90.0, 0.0), OX, OY, R, WIDTH)
+            assertEquals(grid.vertexCount, grid.used)
+            assertEquals(120 * 18, grid.count)
+            grid.place(GlobeView(-90.0, 0.0), OX, OY, R, WIDTH)
+            assertEquals(0, grid.used)
+            assertEquals(0, grid.count)
+        }
+    }
+
     /** 这一点涂得多实：所在的三角形按三个顶点的不透明度插值，几个叠在一起时取最实的。 */
     private fun GlobeTriangles.coverage(x: Float, y: Float): Float {
         var most = 0f
@@ -99,8 +112,19 @@ class GlobeMeshTest {
         repeat(40) {
             val view = randomView(random)
             shape.place(view, OX, OY, R)
+            assertTrue(shape.used in mesh.size until shape.vertexCount)
+            for (k in 0 until shape.count) {
+                val v = shape.indices[k].toInt() and 0xffff
+                assertTrue(v < shape.used)
+            }
             assertTrue(shape.reach(OX, OY) <= R + 1.01f)
             grid.place(view, OX, OY, R, WIDTH)
+            assertTrue(grid.used in 1 until grid.vertexCount)
+            assertEquals(0, grid.used % 4)
+            for (k in 0 until grid.count) {
+                val v = grid.indices[k].toInt() and 0xffff
+                assertTrue(v < grid.used)
+            }
             assertTrue(grid.reach(OX, OY) <= R + WIDTH / 2 + 1.01f)
         }
     }

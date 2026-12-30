@@ -6,6 +6,9 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 
 /**
@@ -15,6 +18,7 @@ import kotlinx.coroutines.flow.transformLatest
 class LaserTracker {
     private var lastReliableNanos: Long? = null
     private var heardNanos: Long? = null
+    private val active = MutableStateFlow(false)
     private var previousMm: Float? = null
     private var shortest: Float? = null
 
@@ -34,6 +38,7 @@ class LaserTracker {
     /** 收一条读数，[sample] 为 null 表示解析不了。可信的返回距离（mm），不可信的返回 null。 */
     @Synchronized
     fun accept(sample: TofSample?, nanos: Long): Float? {
+        if (!heardNanos.within(nanos)) previousMm = null
         heardNanos = nanos
         val mm = sample?.takeIf { it.reliable }?.distanceMm
         if (mm != null) {
@@ -46,6 +51,7 @@ class LaserTracker {
             }
         }
         previousMm = mm
+        if (!active.value) active.value = true
         return mm
     }
 
@@ -54,6 +60,30 @@ class LaserTracker {
         lastReliableNanos.within(nanos) -> LaserSignal.OK
         heardNanos.within(nanos) -> LaserSignal.LOST
         else -> LaserSignal.WAITING
+    }
+
+    /**
+     * 平滑停稳、传感器又没再发，就没有下一帧来检查信号。只等下一次可能过期的时刻，
+     * 连续上报时不为每份读数重启定时器，完全断流后等新读数唤醒。
+     */
+    internal fun expiry(now: () -> Long = System::nanoTime): Flow<Unit> = flow {
+        emit(Unit)
+        while (true) {
+            if (!active.value) active.first { it }
+            val remaining = untilExpiry(now())
+            if (remaining != null) delay(remaining.nanoseconds)
+            if (signal(now()) != LaserSignal.OK) emit(Unit)
+        }
+    }
+
+    @Synchronized
+    private fun untilExpiry(now: Long): Long? {
+        val start = lastReliableNanos?.takeIf { it.within(now) } ?: heardNanos?.takeIf { it.within(now) }
+        if (start == null) {
+            active.value = false
+            return null
+        }
+        return TofValues.HOLD_NANOS - (now - start) + 1L
     }
 
     /**

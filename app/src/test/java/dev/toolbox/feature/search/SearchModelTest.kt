@@ -5,6 +5,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.search.SearchEntry
 import dev.toolbox.core.search.catalogSearchEntries
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
@@ -41,6 +42,26 @@ class SearchModelTest {
         }
         val entries by lazy { catalogSearchEntries(strings) }
         val everything by lazy { SearchCatalog(entries, HardwareInventory.EVERYTHING) }
+    }
+
+    @Test
+    fun sharedIdsKeepTheirOwnTitleSubtitleAndHighlight() {
+        val id = "tool:${ToolId.SOUND_LEVEL.name}"
+        val catalog = SearchCatalog(
+            listOf(
+                SearchEntry(id, "甲乙", "  ", listOf("ab")),
+                SearchEntry(id, "丙丁", "ab", listOf("甲")),
+                SearchEntry("unknown", "甲", null, listOf("ab")),
+            ),
+            HardwareInventory.EVERYTHING,
+        )
+        val matches = catalog.search("甲")
+        assertEquals(listOf("甲乙", "丙丁"), matches.map { it.title })
+        assertEquals(listOf(0..0), matches[0].highlights)
+        assertTrue(matches[1].highlights.isEmpty())
+        val aliases = catalog.search("a Ｂ")
+        assertEquals(listOf(null, "ab"), aliases.map { it.subtitle })
+        assertTrue(aliases.all { it.highlights.isEmpty() })
     }
 
     // ── id → 跳转目标 ──

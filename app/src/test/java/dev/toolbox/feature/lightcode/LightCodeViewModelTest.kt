@@ -319,6 +319,37 @@ class LightCodeViewModelTest {
     }
 
     @Test
+    fun `a background file result never interrupts text or replaces its session`() = runTest(dispatcher) {
+        for (result in listOf(FileRead.Ok("cloud.pdf", ByteArray(1000)), FileRead.TooLarge("large"), FileRead.Unreadable)) {
+            val vm = viewModel(io = slowIo(), clock = schedulerClock())
+            vm.loadFile { result }
+            vm.selectKind(PayloadKind.TEXT)
+            vm.setText("先把这段话发完")
+            vm.startSending()
+            fun current() = TransferFrame.parse(DotCodeCodec.decode(vm.sendFrame.value!!.colors)!!)!!
+            val first = current()
+            runCurrent()
+            assertFalse(vm.state.value.send.loading)
+            assertEquals(PayloadKind.TEXT, vm.state.value.send.kind)
+            assertTrue(vm.state.value.send.playing)
+            advanceTimeBy(1200)
+            val next = current()
+            assertTrue(next.seq > first.seq)
+            assertEquals(first.sessionId, next.sessionId)
+            vm.stopSending()
+            assertEquals(first.sessionId, current().sessionId)
+            vm.selectKind(PayloadKind.FILE)
+            val after = vm.state.value.send
+            assertEquals(result is FileRead.Ok, after.ready)
+            when (result) {
+                is FileRead.Ok -> assertEquals(PickedFile(result.name, result.data.size), after.file)
+                is FileRead.TooLarge -> assertEquals(FileIssue.TOO_LARGE, after.fileIssue)
+                FileRead.Unreadable -> assertEquals(FileIssue.UNREADABLE, after.fileIssue)
+            }
+        }
+    }
+
+    @Test
     fun `picking again while reading drops the first read`() = runTest(dispatcher) {
         val vm = viewModel(io = slowIo())
         vm.loadFile { FileRead.Ok("first.bin", ByteArray(100)) }
@@ -335,6 +366,33 @@ class LightCodeViewModelTest {
         assertTrue(k > 1)
         assertEquals(k, vm.sendFrame.value!!.k)
         vm.stopSending()
+    }
+
+    @Test
+    fun `an old frame cannot appear after selecting an empty file slot`() = runTest(dispatcher) {
+        val worker = StandardTestDispatcher(testScheduler)
+        var callbacks = 0
+        lateinit var vm: LightCodeViewModel
+        vm = LightCodeViewModel(
+            store = { _, _ -> error("没有写文件") },
+            compute = worker,
+            clock = { testScheduler.currentTime * 1_000_000L },
+            awaitFrame = {
+                // 收到时间戳后，发布这一帧前，用户切换到尚未选择文件的页面。
+                callbacks++
+                vm.selectKind(PayloadKind.FILE)
+                testScheduler.currentTime * 1_000_000L + 200_000_000L
+            },
+        )
+        vm.setText("上次内容")
+        runCurrent()
+        vm.startSending()
+        advanceTimeBy(1500)
+        runCurrent()
+        val state = vm.state.value.send
+        check(callbacks == 1)
+        check(!state.playing && !state.ready && state.kind == PayloadKind.FILE)
+        assertNull(vm.sendFrame.value)
     }
 
     // ── 接收 ──

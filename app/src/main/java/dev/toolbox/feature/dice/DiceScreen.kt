@@ -1,7 +1,6 @@
 package dev.toolbox.feature.dice
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +63,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.controlFloatState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
@@ -248,7 +249,7 @@ private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
 @Composable
 private fun Total(state: DiceUiState) {
     val resting = state.phase == DicePhase.RESTING
-    val alpha by animateFloatAsState(if (resting) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dice-total")
+    val alpha by controlFloatState(if (resting) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dice-total")
     val text = state.total?.let(DiceMath::formatTotal) ?: stringResource(R.string.value_missing)
     // 淡出的过程中还是旧的数
     val last = remember { arrayOf(text) }
@@ -283,6 +284,9 @@ private fun trayDescription(state: DiceUiState): String {
 @Composable
 private fun DiceDock(state: DiceUiState, actions: DiceActions) {
     val palette = rememberDicePalette()
+    val names = stringArrayResource(R.array.dice_kind_descriptions)
+    val marks = stringArrayResource(R.array.dice_kinds)
+    val spent = controlFloatState(if (state.canAdd) 0f else 1f, ToolboxTheme.motion.controlColor(), label = "dock-spent")
     Row(
         Modifier
             .fillMaxWidth()
@@ -293,6 +297,9 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
         DieKind.entries.forEach { kind ->
             DockCell(
                 kind = kind,
+                name = names[kind.ordinal],
+                mark = marks[kind.ordinal],
+                spentState = spent,
                 count = state.count(kind),
                 enabled = state.canAdd,
                 palette = palette,
@@ -306,6 +313,9 @@ private fun DiceDock(state: DiceUiState, actions: DiceActions) {
 @Composable
 private fun RowScope.DockCell(
     kind: DieKind,
+    name: String,
+    mark: String,
+    spentState: State<Float>,
     count: Int,
     enabled: Boolean,
     palette: DicePalette,
@@ -313,11 +323,10 @@ private fun RowScope.DockCell(
     onRemoveOne: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
-    val name = stringArrayResource(R.array.dice_kind_descriptions)[kind.ordinal]
     val countText = stringResource(R.string.dice_dock_count, count)
-    val lit by animateFloatAsState(if (count > 0) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dock-lit")
-    val spent by animateFloatAsState(if (enabled) 0f else 1f, ToolboxTheme.motion.controlColor(), label = "dock-spent")
-    val badge by animateFloatAsState(if (count > 0) 1f else 0f, ToolboxTheme.motion.control(), label = "dock-badge")
+    val lit by controlFloatState(if (count > 0) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dock-lit")
+    val spent by spentState
+    val badge by controlFloatState(if (count > 0) 1f else 0f, ToolboxTheme.motion.control(), label = "dock-badge")
     val last = remember { intArrayOf(count) }
     if (count > 0) last[0] = count
     Box(
@@ -336,7 +345,6 @@ private fun RowScope.DockCell(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val mark = stringArrayResource(R.array.dice_kinds)[kind.ordinal]
         Spacer(
             Modifier
                 .fillMaxSize()
@@ -362,7 +370,8 @@ private fun RowScope.DockCell(
             style = if (mark.length > 2) ToolboxTheme.typography.numericLabel else ToolboxTheme.typography.readingInline,
             color = lerp(lerp(palette.deep, palette.container, spent * DOCK_SPENT), palette.held.ink, lit),
         )
-        Box(
+        // 一次都没加过的种类没有角标。第一次加入仍从零放大，减到零后保留最后的数字让它缩回去。
+        if (last[0] > 0) Box(
             Modifier
                 .offset(x = 15.dp, y = (-17).dp)
                 .graphicsLayer {

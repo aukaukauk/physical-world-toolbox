@@ -43,6 +43,7 @@ enum class ReferenceStatus { OFF, LOCATING, READY, FAILED }
  * @property liveAltitude 当前瞄准线的仰角（平滑过、最后一位带回差，度）；还没有读数时为 null。记下以后停在那一刻。
  * @property recorded 记下来的仰角；没记时纬度跟着手机走。
  * @property declination 太阳赤纬（度），进页面和每次记录时按当时的时间算。
+ * @property waitingForReading 重测或换天体后还没有新读数。过渡期间可保留上次显示，但不能当作新结果。
  * @property referenceLatitude 定位给的纬度（度，北正南负），只在用户点了「对照定位」并拿到位置后有。
  */
 data class SextantUiState(
@@ -54,6 +55,7 @@ data class SextantUiState(
     val declination: Float = 0f,
     val reference: ReferenceStatus = ReferenceStatus.OFF,
     val referenceLatitude: Float? = null,
+    val waitingForReading: Boolean = false,
 ) {
     /** 仰角：记下来的，或者正在瞄的。 */
     val altitude: Float? get() = recorded ?: liveAltitude
@@ -77,7 +79,7 @@ data class SextantUiState(
         }
 
     /** 能按主按钮：重测随时可以，记录要有读数。 */
-    val canRecord: Boolean get() = recorded != null || liveAltitude != null
+    val canRecord: Boolean get() = recorded != null || liveAltitude != null && !waitingForReading
 
     /** 决定版式的部分：正在瞄的仰角只留下有没有（有就写成 0），怎么跳都不算变。页面按它重组，数字由写它们的地方自己读。 */
     internal val frame: SextantUiState get() = copy(liveAltitude = liveAltitude?.let { 0f })
@@ -109,7 +111,16 @@ class SextantViewModel(
         SextantSensor.NONE -> null
     }
 
+    /** 每次重新瞄准都从空的窗口开始。旧订阅即使正在退场也只能写自己的窗口。 */
+    private class Aim {
+        val buffer = GravityBuffer()
+
+        @Volatile
+        var latest: SmoothedFrame<OneEuroVectorState>? = null
+    }
+
     private data class Controls(
+        val aim: Aim = Aim(),
         val target: SextantTarget = SextantTarget.POLARIS,
         val sunSide: SunSide = SunSide.SOUTH,
         val recorded: Float? = null,
@@ -125,29 +136,23 @@ class SextantViewModel(
             declination = SextantMath.sunDeclination(now()),
         ),
     )
-    private val buffer = GravityBuffer()
     private var locateJob: Job? = null
 
     /** 文字最后一位（0.1°）的回差，只在文字那一路（单个收集者）里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
 
-    /** 最近一份平滑后的重力向量：没有足够的原始读数时记录用它，重测的头一条读数来之前也先用它。 */
-    @Volatile
-    private var latest: SmoothedFrame<OneEuroVectorState>? = null
-
-    // 记下以后画面停在记下的仰角上，用不到读数，传感器先关掉，重测时再打开。
-    // 关着的时候手里也留着最后一份：从后台回来再重测，头一条读数来之前不会闪一下「—」
+    // 记下后停传感器。重测时保留旧显示到第一份真读数到达，不能把旧显示当作新的记录。
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val frames = controls.map { it.recorded != null }
+    private val frames = controls.map { it.aim to (it.recorded != null) }
         .distinctUntilChanged()
-        .flatMapLatest { recorded ->
+        .flatMapLatest { (aim, recorded) ->
             if (recorded) {
-                latest?.let { flowOf(it) } ?: emptyFlow()
+                aim.latest?.let { flowOf(it) } ?: emptyFlow()
             } else {
                 (source?.readings ?: emptyFlow())
-                    .onEach { buffer.add(System.nanoTime(), it.values) }
+                    .onEach { aim.buffer.add(System.nanoTime(), it.values) }
                     .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
-                    .onEach { latest = it }
+                    .onEach { aim.latest = it }
             }
         }
 
@@ -157,7 +162,10 @@ class SextantViewModel(
             controls,
         ) { frame, c ->
             val live = frame?.let { SextantMath.altitude(it.state.at(it.nanos), c.target) }?.let(steadyText::apply)
-            SextantUiState(sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
+            SextantUiState(
+                sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude,
+                waitingForReading = c.aim.latest == null,
+            )
         }.stateInScreenWhenChanged(
             viewModelScope,
             controls.value.let { SextantUiState(sensor = sensorKind, target = it.target, sunSide = it.sunSide, declination = it.declination) },
@@ -165,7 +173,7 @@ class SextantViewModel(
 
     /** 换天体。两种瞄准方式不一样，记下的仰角作废。 */
     fun selectTarget(target: SextantTarget) {
-        controls.update { if (it.target == target) it else it.copy(target = target, recorded = null) }
+        controls.update { if (it.target == target) it else it.copy(target = target, recorded = null, aim = Aim()) }
         options.put(OptionKey.TARGET, target)
     }
 
@@ -183,10 +191,10 @@ class SextantViewModel(
     fun primary(pressNanos: Long?) {
         val c = controls.value
         if (c.recorded != null) {
-            controls.update { it.copy(recorded = null) }
+            controls.update { it.copy(recorded = null, aim = Aim()) }
             return
         }
-        val altitude = steadyBefore(pressNanos ?: System.nanoTime(), c.target) ?: return
+        val altitude = steadyBefore(pressNanos ?: System.nanoTime(), c) ?: return
         val declination = SextantMath.sunDeclination(now())
         controls.update { it.copy(recorded = altitude, declination = declination) }
     }
@@ -213,10 +221,13 @@ class SextantViewModel(
         controls.update { it.copy(reference = ReferenceStatus.OFF, referenceLatitude = null) }
     }
 
-    private fun steadyBefore(pressNanos: Long, target: SextantTarget): Float? {
+    private fun steadyBefore(pressNanos: Long, session: Controls): Float? {
+        val latest = session.aim.latest ?: return null
         val to = pressNanos - PRESS_GUARD_NANOS
-        return SextantMath.steadyAltitude(buffer.snapshot(), to - WINDOW_NANOS, to, target)
-            ?: latest?.let { SextantMath.altitude(it.state.at(it.nanos), target) }
+        val from = to - WINDOW_NANOS
+        val samples = session.aim.buffer.snapshot(from, to)
+        return SextantMath.steadyAltitude(samples, from, to, session.target)
+            ?: SextantMath.altitude(latest.state.at(latest.nanos), session.target)
     }
 
     private companion object {

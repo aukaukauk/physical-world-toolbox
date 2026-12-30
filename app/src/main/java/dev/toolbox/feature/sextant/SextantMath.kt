@@ -81,12 +81,14 @@ object SextantMath {
      * 所以不用按下之后的读数。读数不够 [MIN_STEADY_SAMPLES] 条时为 null（调用方用当前的平滑值）。
      */
     fun steadyAltitude(samples: List<GravitySample>, fromNanos: Long, toNanos: Long, target: SextantTarget): Float? {
-        val angles = samples.asSequence()
-            .filter { it.nanos in fromNanos..toNanos }
-            .mapNotNull { altitude(it.values, target) }
-            .toList()
-        if (angles.size < MIN_STEADY_SAMPLES) return null
-        return angles.average().toFloat()
+        var count = 0
+        var sum = 0.0
+        for (sample in samples) {
+            if (sample.nanos !in fromNanos..toNanos) continue
+            sum += altitude(sample.values, target) ?: continue
+            count++
+        }
+        return if (count < MIN_STEADY_SAMPLES) null else (sum / count).toFloat()
     }
 
     /** 算出的纬度和定位的纬度差多少千米（南北方向）。 */
@@ -132,20 +134,46 @@ class GravitySample(val nanos: Long, val values: FloatArray)
  * 最近一段原始重力读数的环形缓冲（记录时算「按下之前」的平均角度用）。传感器线程写、主线程读，加了锁。
  */
 class GravityBuffer(private val capacity: Int = DEFAULT_CAPACITY) {
-    private val items = ArrayDeque<GravitySample>(capacity)
+    // 刚瞄准时只用到一小段。按需增加固定大小的页，环绕后原地复用。
+    private class Page {
+        val times = LongArray(PAGE_SIZE)
+        val axes = FloatArray(PAGE_SIZE * 3)
+    }
+
+    private val pages = arrayOfNulls<Page>((capacity + PAGE_SIZE - 1) / PAGE_SIZE)
+    private var head = 0
+    private var size = 0
 
     fun add(nanos: Long, values: FloatArray) {
         if (values.size < 3) return
-        synchronized(items) {
-            if (items.size == capacity) items.removeFirst()
-            items.addLast(GravitySample(nanos, values.copyOf(3)))
+        synchronized(pages) {
+            val index = head / PAGE_SIZE
+            val slot = head % PAGE_SIZE
+            val page = pages[index] ?: Page().also { pages[index] = it }
+            page.times[slot] = nanos
+            values.copyInto(page.axes, destinationOffset = slot * 3, endIndex = 3)
+            if (++head == capacity) head = 0
+            if (size < capacity) size++
         }
     }
 
-    fun snapshot(): List<GravitySample> = synchronized(items) { items.toList() }
+    /** 只在记录时复制窗口内的三轴，计算仰角时不占用传感器线程的锁。 */
+    fun snapshot(from: Long = Long.MIN_VALUE, through: Long = Long.MAX_VALUE): List<GravitySample> = synchronized(pages) {
+        val result = ArrayList<GravitySample>()
+        var p = if (size == capacity) head else 0
+        repeat(size) {
+            val page = checkNotNull(pages[p / PAGE_SIZE])
+            val slot = p % PAGE_SIZE
+            val t = page.times[slot]
+            if (t in from..through) result.add(GravitySample(t, page.axes.copyOfRange(slot * 3, slot * 3 + 3)))
+            if (++p == capacity) p = 0
+        }
+        result
+    }
 
     private companion object {
         /** 60 Hz 下约 4 秒。 */
         const val DEFAULT_CAPACITY = 256
+        const val PAGE_SIZE = 32
     }
 }

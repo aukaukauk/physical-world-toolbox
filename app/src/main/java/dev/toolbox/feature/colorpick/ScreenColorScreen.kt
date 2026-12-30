@@ -70,11 +70,8 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 /** 贴屏这一边的回调。[onRest]：不测了，或者把铺满的颜色收起来。 */
@@ -336,6 +333,7 @@ private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, peek: (
     val content = if (contrast(fill, ink) >= contrast(fill, paper)) ink else paper
     val hole = rememberHole()
     val path = remember { Path() }
+    val outline = remember { PourOutline() }
     val foldLabel = stringResource(R.string.screencolor_fold)
     val name = colorName(color)
     val description = stringResource(R.string.colorpick_reading_description, color.hex, name)
@@ -382,7 +380,7 @@ private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, peek: (
                     drawRoundRect(fill, rect.topLeft, rect.size, CornerRadius(lerp(FULL_CORNER, SWATCH_CORNER, folded).dp.toPx()))
                 }
                 poured >= 1f -> drawRect(fill)
-                else -> drawPour(fill, hole(), poured, path)
+                else -> drawPour(fill, hole(), poured, path, outline)
             }
         }
         Column(
@@ -399,18 +397,15 @@ private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, peek: (
 }
 
 /** 边缘微微起伏的一团颜色，外面一圈淡的先到。 */
-private fun DrawScope.drawPour(color: Color, center: Offset, progress: Float, path: Path) {
+private fun DrawScope.drawPour(color: Color, center: Offset, progress: Float, path: Path, outline: PourOutline) {
     val far = hypot(max(center.x, size.width - center.x), size.height - center.y)
     val rim = 18.dp.toPx()
     // 起伏最多让边缘缩进约 6%，多铺一点才盖得满
     val radius = far * 1.08f * progress
+    outline.update(progress)
     fun blob(r: Float) {
         path.rewind()
-        for (i in 0 until POUR_POINTS) {
-            val a = 2 * PI.toFloat() * i / POUR_POINTS
-            val wave = 1 + 0.035f * sin(5 * a + 3 * progress) + 0.02f * sin(9 * a - 4 * progress)
-            val x = center.x + r * wave * cos(a)
-            val y = center.y + r * wave * sin(a)
+        outline.trace(center.x, center.y, r) { i, x, y ->
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
@@ -421,7 +416,6 @@ private fun DrawScope.drawPour(color: Color, center: Offset, progress: Float, pa
     drawPath(path, color)
 }
 
-private const val POUR_POINTS = 180
 private const val FULL_CORNER = 40f
 private const val SWATCH_CORNER = 14f
 

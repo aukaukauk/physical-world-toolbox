@@ -11,8 +11,13 @@ private fun fold(ch: Char): Char = when {
     else -> ch.lowercaseChar()
 }
 
-private fun normalize(value: String): String = buildString(value.length) {
-    for (ch in value) if (!ch.isWhitespace()) append(fold(ch))
+private fun normalize(value: String): String {
+    val first = value.indexOfFirst { it.isWhitespace() || it != fold(it) }
+    if (first < 0) return value
+    return buildString(value.length) {
+        append(value, 0, first)
+        for (i in first until value.length) if (!value[i].isWhitespace()) append(fold(value[i]))
+    }
 }
 
 private const val CONTAINS = 1
@@ -28,23 +33,92 @@ private fun match(start: Int, end: Int, length: Int, wholeStart: Boolean = start
         else -> PREFIX
     })
 
+// 字母和数字各占一位，其他字符共享高 28 位，冲突时仍按原文逐字匹配。
+private fun String.letters(): Long {
+    var mask = 0L
+    for (ch in this) {
+        val bit = when (ch) {
+            in 'a'..'z' -> ch - 'a'
+            in '0'..'9' -> 26 + (ch - '0')
+            else -> 36 + ch.code % 28
+        }
+        mask = mask or (1L shl bit)
+    }
+    return mask
+}
+
+/** 工作行属于一次查询。不同线程同时搜同一份目录时不共享，拼写根本不可能匹配时也不用申请。 */
+private class Query(val text: String) {
+    val letters = text.letters()
+    val phonetic = text.all { it.code < 128 }
+    val singleLetter = text.length == 1 && text[0] in 'a'..'z'
+    private var rows: Array<IntArray>? = null
+
+    fun work(): Array<IntArray> {
+        val previous = rows ?: return Array(2) { IntArray(text.length) }.also { rows = it }
+        // 第二行的每个位置都会先写后读。
+        previous[0].fill(0)
+        return previous
+    }
+}
+
 /** 每字保存独立读音；不枚举相邻多音字的组合。英文与标点在拼音序列里保持字面值。 */
 private class IndexedText(value: String) {
     val text = normalize(value)
-    private val rawOffsets = value.indices.filter { !value[it].isWhitespace() }.toIntArray()
-    private val readings = text.map(Pinyin::readings)
-    private val hasPinyin = readings.any { it.isNotEmpty() }
-    private val spellings = if (!hasPinyin) emptyList() else readings.mapIndexed { index, alternatives ->
-        alternatives.ifEmpty { listOf(text[index].toString()) }
+    private val rawOffsets = if (text.length == value.length) null else IntArray(text.length).also { offsets ->
+        var pos = 0
+        for (i in value.indices) if (!value[i].isWhitespace()) offsets[pos++] = i
     }
-    private val maxLength = spellings.sumOf { forms -> forms.maxOf { it.length } }
+    private val literalLetters = text.letters()
+    private val spellings: List<List<String>>
+    private val phoneticLetters: Long
+    private val maxLength: Int
 
-    fun literal(query: String): Match? {
+    init {
+        val readings = text.mapTo(ArrayList(text.length), Pinyin::readings)
+        spellings = if (readings.none { it.isNotEmpty() }) emptyList() else {
+            for (index in readings.indices) {
+                if (readings[index].isEmpty()) readings[index] = listOf(text[index].toString())
+            }
+            readings
+        }
+        var mask = 0L
+        var length = 0
+        for (forms in spellings) {
+            var longest = 0
+            for (i in forms.indices) {
+                val form = forms[i]
+                longest = maxOf(longest, form.length)
+                mask = mask or form.letters()
+            }
+            length += longest
+        }
+        phoneticLetters = mask
+        maxLength = length
+    }
+
+    fun canSpell(term: Query): Boolean =
+        term.phonetic && term.text.length <= maxLength && (term.letters and phoneticLetters) == term.letters
+
+    /** 单个拉丁字母只可能完整匹配、命中开头、或在内部出现。位图已精确记录字母，无需跑动态规划。 */
+    fun letterRank(term: Query): Int {
+        if (letters and term.letters == 0L) return 0
+        val ch = term.text[0]
+        val first = spellings.firstOrNull()
+        val prefix = text[0] == ch || first != null && first.indices.any { first[it][0] == ch }
+        return if (!prefix) CONTAINS else if (text.length == 1) EXACT else PREFIX
+    }
+
+    fun literal(term: Query): Match? {
+        if ((term.letters and literalLetters) != term.letters) return null
+        val query = term.text
         val start = text.indexOf(query)
         return if (start < 0) null else match(start, start + query.lastIndex, text.length)
     }
 
-    fun highlights(hit: Match): List<IntRange> = buildList {
+    val letters: Long get() = literalLetters or phoneticLetters
+
+    fun highlights(hit: Match): List<IntRange> = if (rawOffsets == null) listOf(hit.start..hit.end) else buildList {
         var first = rawOffsets[hit.start]
         var last = first
         for (index in hit.start + 1..hit.end) {
@@ -59,11 +133,12 @@ private class IndexedText(value: String) {
     }
 
     fun initials(query: String): Match? {
-        if (!hasPinyin || query.length > text.length) return null
-        for (start in 0..text.length - query.length) {
-            if (query.indices.all { q -> spellings[start + q].any { it[0] == query[q] } }) {
-                return match(start, start + query.lastIndex, text.length)
+        startLoop@ for (start in 0..text.length - query.length) {
+            for (q in query.indices) {
+                val forms = spellings[start + q]
+                if (forms.indices.none { forms[it][0] == query[q] }) continue@startLoop
             }
+            return match(start, start + query.lastIndex, text.length)
         }
         return null
     }
@@ -72,16 +147,26 @@ private class IndexedText(value: String) {
      * 从后往前逐字匹配，两个工作行只与查询长度有关。行中存结束字下标加一的二倍，
      * 最低位表示查询恰好到达音节末尾。保留最远的可行终点，便于识别完整别名。
      */
-    fun spelled(query: String): Match? {
-        if (!hasPinyin || query.length > maxLength) return null
-        var next = IntArray(query.length)
-        var current = IntArray(query.length)
+    fun spelled(term: Query): Match? {
+        val query = term.text
+        if (term.singleLetter) {
+            // 此处只查标题，首字母已经试过，剩下的匹配必定在音节内。
+            for (index in spellings.indices) {
+                val forms = spellings[index]
+                if (forms.indices.any { query[0] in forms[it] }) return Match(index, index, CONTAINS)
+            }
+            return null
+        }
+        val work = term.work()
+        var next = work[0]
+        var current = work[1]
         var best: Match? = null
         for (index in spellings.indices.reversed()) {
             val forms = spellings[index]
             for (q in query.indices) {
                 var end = 0
-                for (form in forms) {
+                for (i in forms.indices) {
+                    val form = forms[i]
                     if (query[q] != form[0]) continue
                     end = maxOf(end, advance(query, q, form, 0, index, next))
                     // 同一个字也可只输入首字母，下一字从完整的音节边界开始。
@@ -94,7 +179,8 @@ private class IndexedText(value: String) {
             val boundary = end > 0
             if (!boundary) {
                 // 全拼包含也可以从音节中间开始，例如 engji 匹配「声级」。
-                for (form in forms) {
+                for (i in forms.indices) {
+                    val form = forms[i]
                     for (offset in 1 until form.length) {
                         if (form[offset] == query[0]) end = maxOf(end, advance(query, 0, form, offset, index, next))
                     }
@@ -121,20 +207,32 @@ private class IndexedEntry(val entry: SearchEntry) {
     val title = IndexedText(entry.title)
     val keywords = entry.keywords.map(::IndexedText)
     val subtitle = entry.subtitle?.let(::normalize)
+    // 整条记录都没有的字，标题、拼音、各个别名和说明不必再各查一次。
+    private val letters = keywords.fold(title.letters or (subtitle?.letters() ?: 0L)) { mask, word -> mask or word.letters }
 
-    fun find(query: String, phonetic: Boolean): SearchHit? {
-        title.literal(query)?.let { return SearchHit(entry, 80 + it.rank, title.highlights(it)) }
+    fun find(term: Query): SearchHit? {
+        if (term.letters and letters != term.letters) return null
+        val query = term.text
+        title.literal(term)?.let { return SearchHit(entry, 80 + it.rank, title.highlights(it)) }
         if (entry.matchesSoundLevelUnit(query)) return SearchHit(entry, 70, emptyList())
-        if (phonetic) {
+        if (title.canSpell(term)) {
             title.initials(query)?.let { return SearchHit(entry, 60 + it.rank.coerceAtMost(PREFIX), title.highlights(it)) }
-            title.spelled(query)?.let { return SearchHit(entry, 40 + it.rank.coerceAtMost(PREFIX), title.highlights(it)) }
+            title.spelled(term)?.let { return SearchHit(entry, 40 + it.rank.coerceAtMost(PREFIX), title.highlights(it)) }
         }
         var keywordRank = 0
-        for (word in keywords) {
-            keywordRank = maxOf(keywordRank, word.literal(query)?.rank ?: 0)
+        for (i in keywords.indices) {
+            val word = keywords[i]
+            if (term.singleLetter) {
+                keywordRank = maxOf(keywordRank, word.letterRank(term))
+                if (keywordRank == EXACT) break
+                continue
+            }
+            keywordRank = maxOf(keywordRank, word.literal(term)?.rank ?: 0)
             if (keywordRank == EXACT) break
-            if (phonetic) {
-                keywordRank = maxOf(keywordRank, word.initials(query)?.rank ?: 0, word.spelled(query)?.rank ?: 0)
+            if (word.canSpell(term)) {
+                keywordRank = maxOf(keywordRank, word.initials(query)?.rank ?: 0)
+                if (keywordRank == EXACT) break
+                keywordRank = maxOf(keywordRank, word.spelled(term)?.rank ?: 0)
                 if (keywordRank == EXACT) break
             }
         }
@@ -150,11 +248,20 @@ class SearchIndex(entries: List<SearchEntry>) {
 
     /** 同分时标题短的优先，再按输入顺序。空查询和非正上限返回空列表。 */
     fun search(query: String, limit: Int = 20): List<SearchHit> {
+        if (limit <= 0) return emptyList()
         val term = normalize(query)
-        if (term.isEmpty() || limit <= 0) return emptyList()
-        val phonetic = term.all { it.code < 128 }
-        return index.mapNotNull { it.find(term, phonetic) }
-            .sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.entry.title.length })
-            .take(limit)
+        if (term.isEmpty()) return emptyList()
+        val search = Query(term)
+        val hits = ArrayList<SearchHit>()
+        for (i in index.indices) index[i].find(search)?.let(hits::add)
+        hits.sortWith(order)
+        return if (hits.size <= limit) hits else hits.take(limit)
+    }
+
+    private companion object {
+        val order = Comparator<SearchHit> { a, b ->
+            val score = b.score.compareTo(a.score)
+            if (score != 0) score else a.entry.title.length.compareTo(b.entry.title.length)
+        }
     }
 }

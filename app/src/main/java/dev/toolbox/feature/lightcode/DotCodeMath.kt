@@ -80,7 +80,8 @@ internal class LeastSquares(private val n: Int, private val outputs: Int) {
     fun add(row: DoubleArray, values: FloatArray, at: Int) {
         for (i in 0 until n) {
             if (row[i] == 0.0) continue
-            for (j in 0 until n) ata[i * n + j] += row[i] * row[j]
+            // AᵀA 对称，逐行累加时只算上三角。每一项的求和顺序不变。
+            for (j in i until n) ata[i * n + j] += row[i] * row[j]
             for (k in 0 until outputs) atb[i * outputs + k] += row[i] * values[at + k]
         }
         for (k in 0 until outputs) square[k] += values[at + k].toDouble() * values[at + k]
@@ -90,6 +91,7 @@ internal class LeastSquares(private val n: Int, private val outputs: Int) {
     /** 解按「未知数 × 列」排；方程退化时返回 null。 */
     fun solve(): DoubleArray? {
         val a = ata.copyOf()
+        for (i in 1 until n) for (j in 0 until i) a[i * n + j] = a[j * n + i]
         val b = atb.copyOf()
         for (c in 0 until n) {
             var p = c

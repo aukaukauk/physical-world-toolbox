@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -31,18 +32,53 @@ object Exports {
      *
      * @param fileName 文件名（带扩展名），用 [exportFileName] 生成。
      */
-    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis()): File {
-        val dir = File(context.cacheDir, DIR)
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建导出目录")
-        dir.listFiles()?.forEach { old -> if (nowMillis - old.lastModified() > KEEP_MILLIS) old.delete() }
-        return File(dir, fileName)
+    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis()): File =
+        File(prepare(context.cacheDir, nowMillis), fileName)
+
+    /**
+     * 接收的文件名由发送方决定，不能像一次性生成的导出那样以名字作为身份。
+     * 每次独占一个目录，文件名和扩展名仍照常显示。同名的旧接收即使晚写完也碰不到这一份。
+     */
+    internal fun receive(cache: File, fileName: String, bytes: ByteArray, nowMillis: Long = System.currentTimeMillis()): File {
+        require(fileName.isNotEmpty() && fileName != "." && fileName != ".." && File(fileName).name == fileName)
+        val root = prepare(cache, nowMillis)
+        val dir = Files.createTempDirectory(root.toPath(), RECEIVED).toFile()
+        val file = File(dir, fileName)
+        var done = false
+        try {
+            file.writeBytes(bytes)
+            done = true
+            return file
+        } finally {
+            if (!done) {
+                file.delete()
+                dir.delete()
+            }
+        }
     }
 
-    /** [file]（必须是 [newFile] 给的位置）给别的应用用的地址。 */
+    private fun prepare(cache: File, nowMillis: Long): File {
+        val dir = File(cache, DIR)
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("无法创建导出目录")
+        dir.listFiles()?.forEach { old ->
+            if (nowMillis - old.lastModified() > KEEP_MILLIS) {
+                // 只清理由这里建的单层接收目录。短期内发生重写的文件也要等够保留期。
+                if (old.name.startsWith(RECEIVED) && old.isDirectory) {
+                    old.listFiles()?.forEach { file ->
+                        if (file.isFile && nowMillis - file.lastModified() > KEEP_MILLIS) file.delete()
+                    }
+                }
+                old.delete()
+            }
+        }
+        return dir
+    }
+
+    /** [file]（[newFile] 或 [receive] 给的位置）给别的应用用的地址。 */
     fun uriOf(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.records", file, file.name)
 
-    /** 分享 [file]（必须是 [newFile] 给的位置）。接收的应用拿到临时的只读授权，看到的文件名就是 [file] 的名字。 */
+    /** 分享 [file]（[newFile] 或 [receive] 给的位置）。接收的应用拿到临时的只读授权，看到的文件名就是 [file] 的名字。 */
     fun shareIntent(context: Context, file: File, mimeType: String): Intent {
         val uri = uriOf(context, file)
         return Intent(Intent.ACTION_SEND).apply {
@@ -70,6 +106,7 @@ object Exports {
     }
 
     private const val DIR = "exports"
+    private const val RECEIVED = ".received-"
     private const val KEEP_MILLIS = 24L * 60 * 60 * 1000
 }
 

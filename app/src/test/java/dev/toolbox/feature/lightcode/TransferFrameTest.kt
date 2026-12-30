@@ -101,6 +101,10 @@ class TransferFrameTest {
         assertEquals("a_b_.txt", safeFileName("a\nb?.txt"))
         val long = safeFileName("名".repeat(40))
         assertEquals(32, long.length)
+        assertEquals("🔭".repeat(24), safeFileName("🔭".repeat(25)))
+        assertEquals("a".repeat(94), safeFileName("a".repeat(94) + "🔭.bin"))
+        assertEquals("a".repeat(93) + "字", safeFileName("a".repeat(93) + "字."))
+        assertEquals(" ", safeFileName(" "))
         assertTrue(long.toByteArray(Charsets.UTF_8).size <= TransferContainer.MAX_NAME_BYTES)
     }
 

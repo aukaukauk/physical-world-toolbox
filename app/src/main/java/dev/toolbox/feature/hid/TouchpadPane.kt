@@ -149,19 +149,26 @@ private fun Modifier.padGestures(sink: TouchpadSink, touches: MutableState<List<
                         gestures.settle()
                         continue
                     }
-                    // 手势被系统抢走时（比如三指截屏），收到的「抬起」是已经消费过的
-                    val stolen = event.changes.none { it.pressed } && event.changes.any { it.isConsumed }
-                    event.changes.forEach { it.consume() }
-                    val down = event.changes.filter { it.pressed }
-                    touches.value = down.map { it.position }
-                    if (stolen) {
-                        gestures.cancel()
-                    } else {
-                        gestures.onTouch(
-                            down.map { TouchPoint(it.id.value, it.position.x.toDp().value, it.position.y.toDp().value) },
-                            event.changes.maxOf { it.uptimeMillis },
-                        )
+                    // 手势被系统抢走时（比如三指截屏），收到的「抬起」是已经消费过的。
+                    // 一趟同时取绘制坐标、手势坐标和整批的最后时间。抬起的触点也计入时间。
+                    val changes = event.changes
+                    val positions = ArrayList<Offset>(changes.size)
+                    val points = ArrayList<TouchPoint>(changes.size)
+                    var consumed = false
+                    var millis = 0L
+                    for (i in changes.indices) {
+                        val change = changes[i]
+                        if (change.isConsumed) consumed = true
+                        millis = maxOf(millis, change.uptimeMillis)
+                        if (change.pressed) {
+                            val p = change.position
+                            positions.add(p)
+                            points.add(TouchPoint(change.id.value, p.x.toDp().value, p.y.toDp().value))
+                        }
+                        change.consume()
                     }
+                    touches.value = positions
+                    if (points.isEmpty() && consumed) gestures.cancel() else gestures.onTouch(points, millis)
                 }
             }
         } finally {

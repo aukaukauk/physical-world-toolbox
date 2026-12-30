@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -161,6 +162,8 @@ fun ReadingChart(
                     val unitText = unit?.let { texts.get(it, textStyle) }
                     // 坐标和单位只在纵轴范围、左边留的宽度变了时重画
                     val still = StillPicture()
+                    // 横屏大图画线尾标注时才需要，大小跟线数走。
+                    val labelSlots = if (ends != null) LabelSlots(lines.size) else null
                     onDrawBehind {
                         data.version
                         val latest = data.latestTime
@@ -176,6 +179,8 @@ fun ReadingChart(
                         plot.left = left
                         plot.right = right
                         plot.windowMillis = time.windowMillis
+                        // 临时布局或过窄的窗口还没有可用的绘图区，避免反向裁切和 coerceIn 空区间。
+                        if (right <= left || bottom <= top) return@onDrawBehind
                         fun x(t: Long) = right - ((latest ?: 0L) - t).toFloat() / time.windowMillis * (right - left)
                         fun y(v: Float) = bottom - (v.coerceIn(axis.lo, axis.hi) - axis.lo) / (axis.hi - axis.lo) * (bottom - top)
 
@@ -229,12 +234,13 @@ fun ReadingChart(
                                 drawCircle(lines[line].color, 4.dp.toPx(), Offset(atX, y(v)))
                             }
                         }
-                        if (ends != null) {
-                            val wanted = FloatArray(lines.size) { line ->
+                        if (ends != null && labelSlots != null) {
+                            val wanted = labelSlots.wanted
+                            for (line in lines.indices) {
                                 val v = if (line < data.lineCount) data.valueAt(line, data.size - 1) else Float.NaN
-                                if (v.isFinite()) y(v) else bottom
+                                wanted[line] = if (v.isFinite()) y(v) else bottom
                             }
-                            val placed = spreadLabels(wanted, 24.dp.toPx(), top, bottom)
+                            val placed = spreadLabels(wanted, 24.dp.toPx(), top, bottom, labelSlots.order, labelSlots.placed)
                             for (line in lines.indices) {
                                 val name = texts.get(ends.names.getOrElse(line) { "" }, nameStyle.copy(color = lines[line].color))
                                 drawText(name, topLeft = Offset(right + 14.dp.toPx(), placed[line] - name.size.height / 2f))
@@ -289,6 +295,12 @@ private suspend fun AwaitPointerEventScope.awaitPressKind(id: PointerId, start: 
         kind
     } ?: PressKind.HOLD
 
+private class LabelSlots(lines: Int) {
+    val wanted = FloatArray(lines)
+    val order = IntArray(lines)
+    val placed = FloatArray(lines)
+}
+
 /** 上一次画出来的图在哪里，按住时用它把手指的位置换成时间。只在绘制时写、手势里读，不是状态。 */
 private class PlotBounds {
     var left = 0f
@@ -298,6 +310,7 @@ private class PlotBounds {
 
     /** 离 [x] 最近的采样；断开处（全是 NaN）跳到旁边有数的那个。 */
     fun nearest(data: TimeSeriesBuffer, x: Float): Int {
+        if (right <= left) return ChartHold.NONE
         val latest = data.latestTime ?: return ChartHold.NONE
         val fraction = ((x - left) / (right - left).coerceAtLeast(1f)).coerceIn(0f, 1f)
         val t = latest - ((1f - fraction) * windowMillis).toLong()
@@ -307,20 +320,21 @@ private class PlotBounds {
 
 /** 时间上离 [t] 最近、至少有一条线有数的采样；一个都没有时是 −1。 */
 internal fun nearestIndex(data: TimeSeriesBuffer, t: Long): Int {
-    if (data.size == 0) return ChartHold.NONE
+    // 先按时间找到左右分界，再分别跳过缺测点。用时间差决定哪边近，不能用数组下标差代替。
     var lo = 0
-    var hi = data.size - 1
+    var hi = data.size
     while (lo < hi) {
         val mid = (lo + hi) ushr 1
         if (data.timeAt(mid) < t) lo = mid + 1 else hi = mid
     }
-    if (lo > 0 && t - data.timeAt(lo - 1) <= data.timeAt(lo) - t) lo--
     fun ok(i: Int) = (0 until data.lineCount).any { data.valueAt(it, i).isFinite() }
-    for (d in 0 until data.size) {
-        if (lo - d >= 0 && ok(lo - d)) return lo - d
-        if (lo + d < data.size && ok(lo + d)) return lo + d
-    }
-    return ChartHold.NONE
+    var left = lo - 1
+    var right = lo
+    while (left >= 0 && !ok(left)) left--
+    while (right < data.size && !ok(right)) right++
+    if (right == data.size) return if (left < 0) ChartHold.NONE else left
+    if (left < 0) return right
+    return if ((t - data.timeAt(left)).toULong() <= (data.timeAt(right) - t).toULong()) left else right
 }
 
 /**
@@ -406,9 +420,9 @@ private fun ReadingChartPreview() {
         val lines = listOf(ChartLines.x, ChartLines.y, ChartLines.z)
         val time = ChartTime(10_000, listOf("10 秒前", "5", "现在")) { "3.8 秒前" }
         Column {
-            ReadingChart(buffer, lines, time, ChartRange.AtLeast(-5f, 15f), "", Modifier.weight(1f), unit = "m/s²", hold = hold)
+            ReadingChart(buffer, lines, time, ChartRange.AtLeast(-5f, 15f), "", Modifier.fillMaxWidth().weight(1f), unit = "m/s²", hold = hold)
             ReadingChart(
-                buffer, lines, time, ChartRange.AtLeast(-5f, 15f), "", Modifier.weight(1f), unit = "m/s²",
+                buffer, lines, time, ChartRange.AtLeast(-5f, 15f), "", Modifier.fillMaxWidth().weight(1f), unit = "m/s²",
                 ends = ChartEnds(listOf("X", "Y", "Z")) { "+9.72" },
             )
         }

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.source.MOTION_PX_PER_DP
 import org.junit.Assert.assertEquals
@@ -95,8 +96,8 @@ class LevelMathTest {
             assertFalse(LevelMath.isLevel(bad))
             assertEquals("—", LevelMath.formatSigned(bad))
             assertEquals("—", LevelMath.formatMagnitude(bad))
-            assertEquals(0f to 0f, LevelMath.bubbleOffset(bad, 1f))
-            assertEquals(0f to 0f, LevelMath.bubbleOffset(1f, bad))
+            assertEquals(DialPoint(0f, 0f), LevelMath.bubbleOffset(bad, 1f))
+            assertEquals(DialPoint(0f, 0f), LevelMath.bubbleOffset(1f, bad))
         }
         // 置零后的重力含 NaN：倾角算不出来，不是一个 NaN 读数
         assertNull(TiltMath.fromGravity(LevelMath.relativeTo(gravityTilted(1.0, 1.0), floatArrayOf(Float.NaN, 0f, 9.8f))))

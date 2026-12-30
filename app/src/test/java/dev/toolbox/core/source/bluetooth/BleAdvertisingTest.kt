@@ -9,6 +9,59 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BleAdvertisingTest {
+    @Test
+    fun `slices clamp both ends and stay independent of caller buffers`() {
+        val input = byteArrayOf(-1, 0, 4, 5)
+        val value = BleBytes(input)
+        input.fill(99)
+        assertSame(value, value.slice(0))
+        assertSame(value, value.slice(-3, 20))
+        for (from in -2..6) for (to in -2..6) {
+            val start = from.coerceIn(0, 4)
+            val end = to.coerceIn(start, 4)
+            val expected = byteArrayOf(-1, 0, 4, 5).copyOfRange(start, end)
+            val sub = value.slice(from, to)
+            assertEquals(BleBytes(expected), sub)
+            val target = ByteArray(sub.size + 2)
+            sub.copyInto(target, 1)
+            assertEquals(BleBytes(expected), BleBytes(target).slice(1, target.size - 1))
+            target.fill(0)
+            assertEquals(BleBytes(expected), sub)
+        }
+    }
+
+    @Test
+    fun `the index checks all bytes and length when two packets land in one bucket`() {
+        val first = BleBytes(bytes(2, 1, 6))
+        val second = BleBytes(bytes(2, 1, 7))
+        val a = BleAdContent(first, null)
+        val b = BleAdContent(second, null)
+        val table = mapOf(BleBytes.PacketKey(first, 43) to a, BleBytes.PacketKey(second, 43) to b)
+        val probe = BleBytes.PacketKey()
+        repeat(2) {
+            assertSame(a, probe.find(table, bytes(2, 1, 6), 3, 43))
+            assertSame(b, probe.find(table, bytes(2, 1, 7, 0, 1), 3, 43))
+            assertNull(probe.find(table, bytes(2, 1, 5), 3, 43))
+            assertNull(probe.find(table, bytes(2, 1, 6, 1), 4, 43))
+            assertNull(probe.find(table, bytes(2, 1, 6), 2, 43))
+        }
+    }
+
+    @Test
+    fun `a scan buffer may be reused even after it was a cache hit`() {
+        val contents = BleAdContents()
+        val input = bytes(3, 255, 14, 0, 0, 1)
+        val expected = parseBleAdvertising(input)
+        val keep = contents.of(input)
+        assertSame(keep, contents.of(input))
+        input.fill(-1)
+        assertEquals(expected, keep.data)
+        assertEquals("03 FF 0E 00", keep.bytes.hex())
+        val again = contents.of(bytes(3, 255, 14, 0))
+        assertSame(keep, again)
+        contents.clear()
+        assertNotSame(keep, contents.of(bytes(3, 255, 14, 0)))
+    }
 
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 

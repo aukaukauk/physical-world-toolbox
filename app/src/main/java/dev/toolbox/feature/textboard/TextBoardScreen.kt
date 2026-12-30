@@ -3,7 +3,6 @@ package dev.toolbox.feature.textboard
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +84,7 @@ import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -94,6 +94,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.components.rememberValueSwap
@@ -355,8 +356,8 @@ private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
     val palette = state.palette.colors()
     // 换配色时底色和大字一起渐变，只在绘制阶段读
     val motion = ToolboxTheme.motion
-    val bg = animateColorAsState(palette.background, motion.stateChange(), label = "textboard-bg")
-    val fg = animateColorAsState(palette.text, motion.stateChange(), label = "textboard-fg")
+    val bg = controlColorState(palette.background, motion.stateChange(), label = "textboard-bg")
+    val fg = controlColorState(palette.text, motion.stateChange(), label = "textboard-fg")
     // 转过去时先淡出，转好再淡入
     val turn = rememberValueSwap(state.turns, state.turns)
     Column(
@@ -555,12 +556,13 @@ private fun PhrasesPage(state: TextBoardUiState, field: TextFieldState, actions:
                 )
             } else {
                 // 删掉一句时下面的滑上来补位
+                val fades = rememberRowFades()
                 val rowMotion = rememberRowMotion()
                 LookaheadScope {
                     val lookahead = this.takeIf { rowMotion }
                     Column {
                         phrases.forEachIndexed { i, phrase ->
-                            key(phrase) { MotionRow(lookahead) { PhraseRow(phrase, divider = i > 0, state.editingPhrases, actions) } }
+                            key(phrase) { fades.MotionRow(lookahead) { PhraseRow(phrase, divider = i > 0, state.editingPhrases, actions) } }
                         }
                     }
                 }

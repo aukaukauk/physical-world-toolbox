@@ -4,10 +4,12 @@ import dev.toolbox.core.bleperipheral.AdvertiseFailure
 import dev.toolbox.core.bleperipheral.AdvertiseSpec
 import dev.toolbox.core.bleperipheral.AdvertiserState
 import dev.toolbox.core.bleperipheral.GattHost
+import dev.toolbox.core.bleperipheral.GattHostTable
 import dev.toolbox.core.bleperipheral.HostKey
 import dev.toolbox.core.bleperipheral.HostService
 import dev.toolbox.core.bleperipheral.HostState
 import dev.toolbox.core.bleperipheral.HostStats
+import dev.toolbox.core.bleperipheral.HostWrite
 import dev.toolbox.core.bleperipheral.PeripheralAdvertiser
 import dev.toolbox.core.gatt.uuid16
 import dev.toolbox.core.settings.MemoryToolOptions
@@ -16,6 +18,7 @@ import dev.toolbox.core.source.bluetooth.BleBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -215,15 +218,77 @@ class SimViewModelTest {
         val vm = running()
         vm.setKind(SimKind.CUSTOM)
         val written = BleBytes(byteArrayOf(9))
-        host.state.value = HostState.Open(HostStats(devices = 1, writes = 1, written = mapOf(HostKey(0, 0) to written)))
+        host.state.value = HostState.Open(HostStats(devices = 1, writes = 1, written = HostWrite(HostKey(0, 0), 1, written)))
         assertEquals(written, vm.state.value.config.custom[0].value)
         assertEquals(1, vm.state.value.stats.devices)
         // 自己再改值以后，对方那次旧的写入不会冲掉它
         val mine = vm.state.value.config.custom[0].copy(value = BleBytes(byteArrayOf(5)))
         vm.save(0, mine)
-        host.state.value = HostState.Open(HostStats(devices = 1, reads = 1, writes = 1, written = mapOf(HostKey(0, 0) to written)))
+        host.state.value = HostState.Open(HostStats(devices = 1, reads = 1, writes = 1, written = HostWrite(HostKey(0, 0), 1, written)))
         assertEquals(mine, vm.state.value.config.custom[0])
         assertEquals(1, vm.state.value.stats.reads)
+    }
+
+    @Test
+    fun `only custom service editing and start wait for saved characteristics`() {
+        val disk = StandardTestDispatcher(dispatcher.scheduler)
+        val first = SimCharacteristic(uuid16(0xFFE0), uuid16(0xFFE1))
+        store.saved = listOf(first, first.copy(uuid = uuid16(0xFFE2)))
+        val vm = SimViewModel(host, advertiser, store, true, { true }, disk)
+        vm.setKind(SimKind.CUSTOM)
+        vm.setPermission(true)
+        vm.toggle()
+        vm.delete(0)
+        vm.save(1, first)
+        assertTrue(host.opened.isEmpty())
+        assertTrue(advertiser.specs.isEmpty())
+        assertTrue(!vm.state.value.customReady)
+        vm.setKind(SimKind.HEART)
+        vm.toggle()
+        assertTrue(vm.state.value.running)
+        dispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.customReady)
+        assertEquals(2, vm.state.value.config.custom.size)
+        assertEquals(store.saved, vm.state.value.config.custom)
+        vm.setKind(SimKind.CUSTOM)
+        assertEquals(uuid16(0xFFE0), host.opened.last().single().uuid)
+        assertEquals(2, host.opened.last().single().characteristics.size)
+    }
+
+    @Test
+    fun `deleting the final custom characteristic ends advertising`() {
+        val vm = running()
+        vm.setKind(SimKind.CUSTOM)
+        val opens = host.opened.size
+        vm.delete(0)
+        assertEquals(SimPhase.OFF, vm.state.value.phase)
+        assertEquals(HostState.Closed, host.state.value)
+        assertEquals(AdvertiserState.Idle, advertiser.state.value)
+        vm.toggle()
+        assertEquals(opens, host.opened.size)
+    }
+
+    @Test
+    fun `same payload written again after local edit is a new change for only that characteristic`() {
+        val other = DEFAULT_CUSTOM.single().copy(uuid = uuid16(0xFFF2))
+        store.saved = DEFAULT_CUSTOM + other
+        val vm = running()
+        vm.setKind(SimKind.CUSTOM)
+        val t = GattHostTable(host.opened.last())
+        fun write(i: Int) {
+            t.write("A", HostKey(0, i), BleBytes(byteArrayOf(9)), 0, false)
+            host.state.value = HostState.Open(t.stats)
+        }
+        write(0)
+        write(1)
+        val edit = vm.state.value.config.custom[0].copy(value = BleBytes(byteArrayOf(5)))
+        vm.save(0, edit)
+        t.set(HostKey(0, 0), edit.value, false)
+        write(1)
+        assertEquals(edit.value, vm.state.value.config.custom[0].value)
+        write(0)
+        assertEquals(BleBytes(byteArrayOf(9)), vm.state.value.config.custom[0].value)
+        assertEquals(t.value(HostKey(0, 0)), vm.state.value.config.custom[0].value)
     }
 
     @Test

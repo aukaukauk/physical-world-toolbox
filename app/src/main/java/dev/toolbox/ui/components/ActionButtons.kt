@@ -1,7 +1,6 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +83,7 @@ fun PrimaryActionButton(
     val motion = ToolboxTheme.motion
     val colorSpec: FiniteAnimationSpec<Color> = motion.controlColor()
     // 底色、圆角、圆点形状、阴影的轮廓都在绘制阶段读（[filled]、[floatingHalo]）：变形的那几百毫秒里只重画，不重组按钮
-    val container = animateColorAsState(
+    val container = controlColorState(
         targetValue = when {
             !enabled -> colors.track
             active -> activeContainerColor
@@ -94,7 +93,7 @@ fun PrimaryActionButton(
         animationSpec = colorSpec,
         label = "primary-bg",
     )
-    val content by animateColorAsState(
+    val content by controlColorState(
         targetValue = when {
             !enabled -> colors.inkSecondary
             active -> activeContentColor
@@ -167,8 +166,8 @@ fun SecondaryActionButton(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     // 底色在绘制阶段读
-    val container = animateColorAsState(if (enabled) colors.card else colors.track, motion.controlColor(), label = "secondary-bg")
-    val content by animateColorAsState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "secondary-fg")
+    val container = controlColorState(if (enabled) colors.card else colors.track, motion.controlColor(), label = "secondary-bg")
+    val content by controlColorState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "secondary-fg")
     // 只有数字变了（导出的百分比、日期）直接换，不过渡
     val label = rememberValueSwap(text.filterNot(Char::isDigit), text)
     val spoken = AnnotatedString(text)

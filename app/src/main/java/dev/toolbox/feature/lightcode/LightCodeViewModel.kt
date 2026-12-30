@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.camera.CameraFrame
 import dev.toolbox.core.camera.FrameAnalyzer
+import dev.toolbox.core.editedUtf8Size
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
@@ -73,6 +74,7 @@ class LightCodeViewModel(
     // 以下三个只在主线程读写
     private var fileData: ByteArray? = null
     private var sendJob: Job? = null
+    private val frameGate = Any()
     private var loadJob: Job? = null
     private var previewJob: Job? = null
 
@@ -102,7 +104,7 @@ class LightCodeViewModel(
 
     fun setText(text: String) {
         if (text == _state.value.send.text) return
-        editSend { it.copy(text = text, textBytes = text.toByteArray(Charsets.UTF_8).size) }
+        editSend(PayloadKind.TEXT) { it.copy(text = text, textBytes = editedUtf8Size(it.text, it.textBytes, text)) }
     }
 
     fun selectFps(fps: Int) {
@@ -124,15 +126,15 @@ class LightCodeViewModel(
             when (result) {
                 is FileRead.Ok -> {
                     fileData = result.data
-                    editSend { it.copy(file = PickedFile(result.name, result.data.size), fileIssue = null, loading = false) }
+                    editSend(PayloadKind.FILE) { it.copy(file = PickedFile(result.name, result.data.size), fileIssue = null, loading = false) }
                 }
                 is FileRead.TooLarge -> {
                     fileData = null
-                    editSend { it.copy(file = PickedFile(result.name, 0), fileIssue = FileIssue.TOO_LARGE, loading = false) }
+                    editSend(PayloadKind.FILE) { it.copy(file = PickedFile(result.name, 0), fileIssue = FileIssue.TOO_LARGE, loading = false) }
                 }
                 FileRead.Unreadable -> {
                     fileData = null
-                    editSend { it.copy(file = null, fileIssue = FileIssue.UNREADABLE, loading = false) }
+                    editSend(PayloadKind.FILE) { it.copy(file = null, fileIssue = FileIssue.UNREADABLE, loading = false) }
                 }
             }
         }
@@ -157,15 +159,18 @@ class LightCodeViewModel(
             // 就绪时已经查过大小，这里不该是 null；万一是，就当没开始
             val stream = TransferContainer.pack(content)
             if (stream == null) {
-                _state.update { it.copy(send = it.send.copy(playing = false)) }
+                synchronized(frameGate) {
+                    if (isActive) _state.update { it.copy(send = it.send.copy(playing = false)) }
+                }
                 return@launch
             }
             val encoder = FountainEncoder(stream, LightCodeFormat.blockSize, session)
+            val writer = DotCodeCodec.Writer()
             var seq = 0L
             var due = clock()
             while (isActive) {
                 // 先编好，再等到该换的那次刷新
-                val frame = SendFrame(encoder, seq)
+                val frame = SendFrame(writer.encode(encoder.frame(seq).toBytes()), seq, encoder.k)
                 if (seq > 0) {
                     // 离该换的时刻还远时先睡着，不用跟着屏幕每次刷新都醒一趟
                     val spare = due - WAKE_EARLY_NANOS - clock()
@@ -175,7 +180,12 @@ class LightCodeViewModel(
                     // 落后太多（被系统挂起过）：从现在重新计，不连着补发
                     if (now - due > MAX_LATE_NANOS) due = now
                 }
-                _sendFrame.value = frame
+                // 编码中、刚拿到帧时刻时都可能被取消。最后检查与发布一起做，
+                // 让停止返回后生成的预览不会再被旧播放覆盖。
+                synchronized(frameGate) {
+                    if (!isActive) return@launch
+                    _sendFrame.value = frame
+                }
                 seq++
                 due += 1_000_000_000L / _state.value.send.fps
             }
@@ -184,10 +194,16 @@ class LightCodeViewModel(
 
     /** 停止播放。点停止、退后台、离开页面、改内容都走这里。 */
     fun stopSending() {
-        sendJob?.cancel()
-        sendJob = null
+        // 已经在显示静态首帧，或首帧还在生成。退后台、切换页签时不用再次读同一份文件。
+        if (sendJob == null && !_state.value.send.playing) return
+        cancelPlayback()
         if (_state.value.send.playing) _state.update { it.copy(send = it.send.copy(playing = false)) }
         refreshPreview()
+    }
+
+    private fun cancelPlayback() {
+        synchronized(frameGate) { sendJob?.cancel() }
+        sendJob = null
     }
 
     /** 现在要发的内容；还不能发时为 null。 */
@@ -214,8 +230,8 @@ class LightCodeViewModel(
         val session = sessionId
         previewJob = viewModelScope.launch {
             val frame = withContext(compute) {
-                val stream = TransferContainer.pack(content) ?: return@withContext null
-                SendFrame(FountainEncoder(stream, LightCodeFormat.blockSize, session), 0)
+                val first = TransferContainer.firstFrame(content, session, LightCodeFormat.blockSize) ?: return@withContext null
+                SendFrame(DotCodeCodec.encode(first.toBytes()), first.seq, first.k)
             }
             // 已经被下一次刷新或开始播放取消时，这里不会走到
             _sendFrame.value = frame
@@ -225,13 +241,21 @@ class LightCodeViewModel(
     /** 退到后台：发送立即停。接收由相机会话自己停。 */
     fun onBackground() = stopSending()
 
-    private inline fun editSend(change: (SendUiState) -> SendUiState) {
+    private inline fun editSend(source: PayloadKind? = null, change: (SendUiState) -> SendUiState) {
         val before = _state.value.send
-        if (change(before) == before) return
+        val after = change(before)
+        if (after == before) return
+        // 慢文件在切回文字后才读完。留到下次切回文件再用，不能中断当前文字或换会话号。
+        if (source != null && source != before.kind) {
+            _state.update { it.copy(send = after) }
+            return
+        }
         // 码就画在内容上面：播放中改了内容先停下，免得播的和下面写的不是一回事
-        if (before.playing) stopSending()
+        if (before.playing) cancelPlayback()
         sessionId = random.nextInt(SESSION_IDS)
-        _state.update { it.copy(send = change(it.send)) }
+        // 一次提交，避免先为旧的文字或文件再生成一次预览。
+        val next = if (before.playing) after.copy(playing = false) else after
+        _state.update { it.copy(send = next) }
         refreshPreview()
     }
 

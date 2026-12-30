@@ -12,6 +12,7 @@ import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.category.ToolCardUi
+import java.util.IdentityHashMap
 
 /**
  * 搜索结果点开去哪。由 `catalogSearchEntries` 的条目 id 还原：工具是 `tool:<ToolId>`，数据源是 `source:<DataSourceId>`。
@@ -171,29 +172,28 @@ data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
  * 建好的索引加上每个条目的跳转目标和状态。构建有成本（拼音表、每个条目的读音），放在后台线程建一次、反复查。
  */
 class SearchCatalog(entries: List<SearchEntry>, hardware: HardwareInventory, preferences: AppPreferences = AppPreferences()) {
-    // 和分类页一致：用户关掉的工具搜不到；本机缺硬件的工具和数据源默认搜不到，设置里打开以后才进索引
-    private val targets: Map<String, Pair<SearchTarget, SearchResultStatus>> =
-        entries.mapNotNull { entry ->
-            SearchTarget.parse(entry.id)?.let { entry.id to (it to SearchResultStatus.of(it, hardware)) }
-        }.filter { (_, target) ->
-            val hidden = (target.first as? SearchTarget.Tool)?.id in preferences.hiddenTools
-            !hidden && (preferences.showUnsupported || !target.second.missingHardware)
-        }.toMap()
-
-    // 认不出 id 的条目不进索引
-    private val known = entries.filter { it.id in targets }
-    private val index = SearchIndex(known)
-
-    /** 全部命中的条目，按相关度排好。条目一共几十个，不截断。 */
-    fun search(query: String): List<SearchResultUi> = index.search(query, limit = known.size).mapNotNull { hit ->
-        val (target, status) = targets[hit.entry.id] ?: return@mapNotNull null
-        SearchResultUi(
-            id = hit.entry.id,
+    // 命中别名或说明时不需要高亮，同一条结果可直接复用。按索引传回的条目本身查找，
+    // 不用把关键词列表逐个算进哈希，相同 id 的不同标题也不会串在一起。
+    private val rows = IdentityHashMap<SearchEntry, SearchResultUi>(entries.size)
+    private val index = SearchIndex(entries.filter { entry ->
+        val target = SearchTarget.parse(entry.id) ?: return@filter false
+        if ((target as? SearchTarget.Tool)?.id in preferences.hiddenTools) return@filter false
+        val status = SearchResultStatus.of(target, hardware)
+        if (!preferences.showUnsupported && status.missingHardware) return@filter false
+        rows[entry] = SearchResultUi(
+            id = entry.id,
             target = target,
-            title = hit.entry.title,
-            subtitle = hit.entry.subtitle?.takeIf { it.isNotBlank() },
-            highlights = hit.titleHighlights,
+            title = entry.title,
+            subtitle = entry.subtitle?.takeIf { it.isNotBlank() },
+            highlights = emptyList(),
             status = status,
         )
+        true
+    })
+
+    /** 全部命中的条目，按相关度排好。条目一共几十个，不截断。 */
+    fun search(query: String): List<SearchResultUi> = index.search(query, limit = Int.MAX_VALUE).map { hit ->
+        val row = rows.getValue(hit.entry)
+        if (hit.titleHighlights.isEmpty()) row else row.copy(highlights = hit.titleHighlights)
     }
 }

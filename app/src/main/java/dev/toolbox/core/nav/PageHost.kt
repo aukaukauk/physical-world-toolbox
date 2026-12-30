@@ -16,8 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
@@ -96,10 +98,13 @@ internal fun PageHost(
     val entry = top ?: return
     BackBetweenPages(navController, entry.id)
 
-    val transitions = remember(navController) { PageTransitions() }
-    val layers = transitions.layers
     // 离开的页已经不在返回栈里，但动画走完之前还要画，条目留在这里
     val entries = remember(navController) { HashMap<String, NavBackStackEntry>() }
+    val transitions = remember(navController) {
+        // 分类页只订阅目录。首页在没有操作中的工具、数据源页签单独登记，两个目录都由导航库停用。
+        PageTransitions { id -> entries[id]?.destination?.route == Routes.CATEGORY }
+    }
+    val layers = transitions.layers
     layers.mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
     visible.forEach { entries[it.id] = it }
     layers.show(entry.id, pageKey(entry), ToolboxTheme.motion.reduced) { id -> backStack.any { it.id == id } }
@@ -180,6 +185,10 @@ private class BackGap(private val navController: NavHostController) : OnBackPres
     }
 }
 
+private val HideCoveredPage = Modifier.clearAndSetSemantics { }.layout { _, constraints ->
+    layout(constraints.minWidth, constraints.minHeight) { }
+}
+
 /** 一页：给它提供生命周期、保存的状态和转场阶段，外面套上转场的画法（[pageSurface]）。 */
 @Composable
 private fun PageSlot(
@@ -196,6 +205,8 @@ private fun PageSlot(
                 .fillMaxSize()
                 // 最上面的一页在上，先接到点击；正在离开的页只剩画布上的图
                 .zIndex(if (transitions.layers.topId == layer.id) 1f else 0f)
+                // 盖严后不放置任何后代，不留点击、焦点或无障碍节点。转场中的两页照常完整显示。
+                .then(if (layer.covered) HideCoveredPage else Modifier)
                 .pageSurface(transitions, layer),
         ) {
             entry.LocalOwnersProvider(saveable, content)

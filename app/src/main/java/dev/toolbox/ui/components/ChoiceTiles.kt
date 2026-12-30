@@ -2,7 +2,6 @@ package dev.toolbox.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,8 +55,8 @@ fun ChoiceTile(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val interaction = remember { MutableInteractionSource() }
-    val background by animateColorAsState(if (selected) colors.inkFill else colors.card, motion.controlColor(), label = "tile-bg")
-    val foreground by animateColorAsState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "tile-fg")
+    val background by controlColorState(if (selected) colors.inkFill else colors.card, motion.controlColor(), label = "tile-bg")
+    val foreground by controlColorState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "tile-fg")
     Column(
         modifier = modifier
             .selectable(

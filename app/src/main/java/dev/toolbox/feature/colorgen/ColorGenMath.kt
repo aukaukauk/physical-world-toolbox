@@ -175,11 +175,11 @@ internal object ColorGenMath {
      * 当前颜色变了以后，通道输入框里该换成什么；null 表示不动。规则见 [resync]。
      */
     fun resyncChannel(text: String, focused: Boolean, value: Int): String? =
-        resync(text, focused, (channelInput(text) as? ChannelInput.Value)?.value, value, value.toString())
+        resync(text, focused, value.toString()) { (channelInput(text) as? ChannelInput.Value)?.value == value }
 
     /** 当前颜色变了以后，HEX 输入框里该换成什么；null 表示不动。规则见 [resync]。 */
     fun resyncHex(text: String, focused: Boolean, color: Rgb): String? =
-        resync(text, focused, parseInput(text, final = false), color, color.hex)
+        resync(text, focused, color.hex) { parseInput(text, final = false) == color }
 
     /**
      * 输入框和当前颜色的同步：颜色变了（拖调色板、粘贴、在另一个框里改）时，
@@ -190,9 +190,9 @@ internal object ColorGenMath {
      *
      * 颜色没变时不调用：用户在框里删成空、输到一半，都不会被打断。
      */
-    private fun <T> resync(text: String, focused: Boolean, typed: T?, value: T, formatted: String): String? = when {
+    private inline fun resync(text: String, focused: Boolean, formatted: String, sameValue: () -> Boolean): String? = when {
         text == formatted -> null
-        focused && typed == value -> null
+        focused && sameValue() -> null
         else -> formatted
     }
 

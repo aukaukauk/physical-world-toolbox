@@ -32,14 +32,13 @@ class FinderBeeper(sampleRate: Int) : AudioGenerator {
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
         var p = if (pending.getAndSet(0) == 1) 0 else position
-        for (i in 0 until frames) {
-            if (p in click.indices) {
-                out[i] = click[p]
-                p++
-            } else {
-                out[i] = 0f
-            }
+        // 还没播完的提示声只可能占开头的一段，其余整片填静音。
+        val n = if (p < 0) 0 else minOf(frames, click.size - p)
+        if (n > 0) {
+            click.copyInto(out, 0, p, p + n)
+            p += n
         }
+        out.fill(0f, n, frames)
         position = if (p in click.indices) p else -1
     }
 

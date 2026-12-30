@@ -263,8 +263,9 @@ class IntegrityMonitor(
         lastStatusNanos = t
 
         val visible = SkyMath.visibleSatellites(snapshot.satellites)
-        val cn0Sample = cn0.add(t, IntegrityMath.cn0Top(visible), visible.size >= IntegrityMath.MIN_CN0_SATS)
-        IntegrityMath.cn0TopShown(visible)?.let { cn0Shown.add(t, it, false) }
+        val top = IntegrityMath.strongest(visible)
+        val cn0Sample = cn0.add(t, top.forDetection, visible.size >= IntegrityMath.MIN_CN0_SATS)
+        top.forDisplay?.let { cn0Shown.add(t, it, false) }
         val rawFresh = lastRawNanos?.let { abs(t - it) <= IntegrityMath.AGC_FRESH_NANOS } == true
         val l1Sample = lastAgcL1?.takeIf { rawFresh }?.let { agcL1.add(t, it, true) }
         val l5Sample = lastAgcL5?.takeIf { rawFresh }?.let { agcL5.add(t, it, true) }

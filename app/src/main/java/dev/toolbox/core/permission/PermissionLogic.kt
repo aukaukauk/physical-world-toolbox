@@ -55,6 +55,14 @@ object PermissionLogic {
         }
     }
 
+    /** 查询当前状态时，只有「已永久拒绝」的记录需要用系统提示标志复核。申请前后仍单独查。 */
+    internal inline fun snapshot(
+        permission: AppPermission,
+        granted: Map<String, Boolean>,
+        record: RequestRecord,
+        rationale: () -> Boolean,
+    ): PermissionStatus = resolve(permission, granted, record.permanentlyDenied && rationale(), record)
+
     private fun denialStatus(record: RequestRecord, permanent: Boolean): PermissionStatus = when {
         record.requestCount == 0 -> PermissionStatus.NotRequested
         permanent -> PermissionStatus.PermanentlyDenied

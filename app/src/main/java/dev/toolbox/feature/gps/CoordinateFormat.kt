@@ -1,6 +1,6 @@
 package dev.toolbox.feature.gps
 
-import java.util.Locale
+import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.atanh
@@ -26,14 +26,14 @@ data class UtmCoordinate(val zone: Int, val band: Char, val easting: Double, val
 /**
  * 经纬度的格式化和 UTM 换算。纯计算，不碰 Android，单元测试覆盖。
  *
- * 半球用 N / S / E / W 字母（和设计稿一致），角度符号 °′″，数字用 Locale.ROOT，不受系统语言影响。
+ * 半球用 N / S / E / W 字母（和设计稿一致），角度符号 °′″，数字与小数点不受系统语言影响。
  */
 object CoordinateMath {
 
     /** 十进制度：「40.748441° N」，6 位小数（约 0.1 m）。非有限值返回 null。 */
     fun decimal(degrees: Double, positive: Char, negative: Char): String? {
         if (!degrees.isFinite()) return null
-        return String.format(Locale.ROOT, "%.6f° %c", abs(degrees), hemisphere(degrees, positive, negative))
+        return "${fixed(abs(degrees), 6)}° ${hemisphere(degrees, positive, negative)}"
     }
 
     /**
@@ -46,11 +46,19 @@ object CoordinateMath {
         val d = hundredths / 360_000
         val m = hundredths % 360_000 / 6_000
         val s = hundredths % 6_000
-        return String.format(
-            Locale.ROOT,
-            "%d°%02d′%02d.%02d″ %c",
-            d, m, s / 100, s % 100, hemisphere(degrees, positive, negative),
-        )
+        return buildString(16) {
+            append(d).append('°')
+            twoDigits(m.toInt())
+            append('′')
+            twoDigits((s / 100).toInt())
+            append('.')
+            twoDigits((s % 100).toInt())
+            append("″ ").append(hemisphere(degrees, positive, negative))
+        }
+    }
+
+    private fun StringBuilder.twoDigits(n: Int) {
+        append('0' + n / 10).append('0' + n % 10)
     }
 
     private fun hemisphere(degrees: Double, positive: Char, negative: Char): Char = if (degrees < 0) negative else positive
@@ -63,8 +71,8 @@ object CoordinateMath {
             CoordinateFormat.DMS -> CoordinateLines(dms(latitude, 'N', 'S')!!, dms(longitude, 'E', 'W')!!)
             CoordinateFormat.UTM -> utm(latitude, longitude)?.let {
                 CoordinateLines(
-                    String.format(Locale.ROOT, "%d%c %d E", it.zone, it.band, it.easting.roundToLong()),
-                    String.format(Locale.ROOT, "%d N", it.northing.roundToLong()),
+                    "${it.zone}${it.band} ${it.easting.roundToLong()} E",
+                    "${it.northing.roundToLong()} N",
                 )
             }
         }
@@ -77,10 +85,10 @@ object CoordinateMath {
     fun clipboardText(latitude: Double, longitude: Double, format: CoordinateFormat): String? {
         if (!valid(latitude, longitude)) return null
         return when (format) {
-            CoordinateFormat.DECIMAL -> String.format(Locale.ROOT, "%.6f, %.6f", latitude, longitude)
+            CoordinateFormat.DECIMAL -> "${fixed(latitude, 6)}, ${fixed(longitude, 6)}"
             CoordinateFormat.DMS -> "${dms(latitude, 'N', 'S')} ${dms(longitude, 'E', 'W')}"
             CoordinateFormat.UTM -> utm(latitude, longitude)?.let {
-                String.format(Locale.ROOT, "%d%c %d %d", it.zone, it.band, it.easting.roundToLong(), it.northing.roundToLong())
+                "${it.zone}${it.band} ${it.easting.roundToLong()} ${it.northing.roundToLong()}"
             }
         }
     }

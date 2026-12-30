@@ -1,6 +1,7 @@
 package dev.toolbox.feature.speed
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedUnits
 import kotlin.math.abs
 
 /** 速度单位（设计稿的三个选项）。[perMeterPerSecond]：1 m/s 等于多少个这个单位。 */
@@ -91,6 +92,15 @@ object SpeedMath {
     /** 速度：一位小数。非有限值、负数返回 null。 */
     fun format(value: Double): String? =
         if (!value.isFinite() || value < 0.0) null else fixed(value, 1)
+
+    /** 比较一位小数的显示结果。普通气压样本不生成字符串，舍入边界仍交给原格式化器。 */
+    internal fun sameVerticalText(a: Double?, b: Double?): Boolean {
+        if (a == null || b == null) return a == b
+        val left = fixedUnits(a, 1)
+        val right = fixedUnits(b, 1)
+        if (left < 0 || right < 0) return formatVertical(a) == formatVertical(b)
+        return left == right && (left == 0 || (a < 0) == (b < 0))
+    }
 
     /** 垂直速度：带正负号一位小数，「+0.2」「−1.5」「0.0」。 */
     fun formatVertical(mps: Double): String? {

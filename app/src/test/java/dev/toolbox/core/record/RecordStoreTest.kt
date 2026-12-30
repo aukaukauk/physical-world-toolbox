@@ -2,6 +2,7 @@ package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.ToolId
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -31,6 +32,17 @@ class RecordStoreTest {
     private val column = RecordColumn("db", "声级", "dB")
     private fun RecordStore.begin(title: String = "声级计") = start(ToolId.SOUND_LEVEL, null, title, listOf(column))
     private fun sidecar(root: File, id: String) = File(root, "$id.properties")
+
+    @Test fun impossibleColumnCountIsRejectedBeforeBuildingTheColumnList() = runBlocking {
+        val root = temp.newFolder()
+        val valid = RecordStore(root).begin().stop()
+        val broken = sidecar(root, "incomplete")
+        broken.writeText("id=incomplete\ncolumns=12000\ncolumn.0.key=a\ncolumn.0.label=A\n")
+        val error = assertThrows(IllegalArgumentException::class.java) { loadMeta(broken) }
+        assertTrue(error.message.orEmpty().contains("列数"))
+        assertEquals(valid.id, RecordStore(root).records.value.single().id)
+        assertTrue(broken.exists())
+    }
 
     @Test fun csvUsesBomRfcQuotingAndLocaleIndependentPrecision() = runBlocking {
         // RFC 4180 第 2 节第 1、6、7 条：CRLF、带逗号/换行的引号字段、双写引号。
@@ -321,6 +333,83 @@ class RecordStoreTest {
             assertFalse(sidecar(root, id).exists())
             assertTrue(store.records.value.isEmpty())
             assertTrue(RecordStore(root).records.value.isEmpty())
+        }
+    }
+
+    @Test fun gapObserversCanRenameWithoutAnOlderWriteReplacingTheSidecar() = runBlocking {
+        for (session in listOf(true, false)) {
+            val root = temp.newFolder()
+            val store = RecordStore(root) { time }
+            val rec = store.begin()
+            val id = rec.meta.value.id
+            val gaps = listOf(RecordGap(0, 42))
+            val observer = async(Dispatchers.Unconfined) {
+                if (session) rec.meta.first { it.gaps == gaps }
+                else store.records.first { it.single().gaps == gaps }
+                store.rename(id, "改过的标题")
+            }
+            try {
+                rec.setGaps(gaps)
+                withTimeout(5_000) { observer.await() }
+                assertEquals("改过的标题", rec.meta.value.title)
+                assertEquals(rec.meta.value, store.records.value.single())
+                assertEquals(rec.meta.value, loadMeta(sidecar(root, id)))
+            } finally {
+                rec.stop()
+            }
+        }
+    }
+
+    @Test fun failedGapPersistenceKeepsItInMemoryAndRetriesAtFinish() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        val id = rec.meta.value.id
+        val gaps = listOf(RecordGap(0, 42))
+        val blocker = File(root, "$id.properties.tmp")
+        try {
+            assertTrue(blocker.mkdir())
+            assertThrows(IOException::class.java) { rec.setGaps(gaps) }
+            assertEquals(gaps, rec.meta.value.gaps)
+            assertEquals(gaps, store.records.value.single().gaps)
+            assertTrue(loadMeta(sidecar(root, id)).gaps.isEmpty())
+        } finally {
+            if (blocker.exists()) assertTrue(blocker.delete())
+            rec.stop()
+        }
+        assertEquals(gaps, RecordStore(root).records.value.single().gaps)
+    }
+
+    @Test fun writeErrorObserversSeeTheFinalRowsAndCanRenameOrDeleteImmediately() = runBlocking {
+        for (session in listOf(true, false)) for (remove in listOf(true, false)) {
+            val root = temp.newFolder()
+            var closing = false
+            // 让 CSV 正常写完一行，只在收尾的取时刻处触发写入失败处理。
+            val store = RecordStore(root) {
+                if (closing) throw IOException("模拟收尾失败")
+                time
+            }
+            val rec = store.begin()
+            val id = rec.meta.value.id
+            val observer = async(Dispatchers.Unconfined) {
+                val end = if (session) rec.meta.first { it.stopReason == RecordStopReason.WRITE_ERROR }
+                else store.records.first { it.single().stopReason == RecordStopReason.WRITE_ERROR }.single()
+                assertEquals(1L, end.rowCount)
+                if (remove) store.delete(id) else store.rename(id, "保留这一行")
+            }
+            rec.append(42, doubleArrayOf(1.0))
+            closing = true
+            assertTrue(runCatching { rec.stop() }.exceptionOrNull() is IOException)
+            withTimeout(5_000) { observer.await() }
+            val records = store.records.value
+            if (remove) {
+                assertTrue(records.isEmpty())
+                assertFalse(sidecar(root, id).exists())
+            } else {
+                assertEquals("保留这一行", records.single().title)
+                assertEquals(1L, records.single().rowCount)
+            }
+            assertEquals(records, RecordStore(root).records.value)
         }
     }
 

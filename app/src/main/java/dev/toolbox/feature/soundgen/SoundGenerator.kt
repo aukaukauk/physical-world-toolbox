@@ -61,6 +61,12 @@ class SoundGenerator(sampleRate: Int) : AudioGenerator {
             crossfadeLeft = crossfadeFrames
             if (wanted == SoundMode.SWEEP) sweep.restart()
         }
+        // 稳定播放时，普通长度的单个缓冲直接写输出。长缓冲仍每 1,024 帧再读一次可变参数。
+        if (crossfadeLeft == 0 && frames in 1..CHUNK_FRAMES) {
+            source(current).render(out, frames, startFrame)
+            if (current != SoundMode.SWEEP && sweep.active) sweep.restart()
+            return
+        }
         var done = 0
         while (done < frames) {
             val n = minOf(CHUNK_FRAMES, frames - done)
@@ -78,7 +84,7 @@ class SoundGenerator(sampleRate: Int) : AudioGenerator {
             done += n
         }
         // 扫频已经淡出：安排作废，页面上不再有「扫到哪」
-        if (current != SoundMode.SWEEP && crossfadeLeft == 0 && sweep.plan != null) sweep.restart()
+        if (current != SoundMode.SWEEP && crossfadeLeft == 0 && sweep.active) sweep.restart()
     }
 
     private fun source(mode: SoundMode): AudioGenerator = when (mode) {

@@ -2,6 +2,7 @@ package dev.toolbox.feature.gnsstime
 
 import dev.toolbox.core.fixed
 import dev.toolbox.core.source.gnss.NANOS_PER_SECOND
+import java.util.RandomAccess
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
@@ -20,7 +21,36 @@ import kotlin.math.roundToLong
 data class ClockSample(val ertNanos: Long, val wallMillis: Long)
 
 /** 曲线上的点：每 [bucketNanos] 一段取中位数。逐秒的钟差带着一两毫秒的抖动，十分钟画在一起只是一条粗带子，看不出走势。 */
-fun offsetTrend(points: List<OffsetPoint>, bucketNanos: Long = 5_000_000_000L): List<OffsetPoint> =
+fun offsetTrend(points: List<OffsetPoint>, bucketNanos: Long = 5_000_000_000L): List<OffsetPoint> {
+    if (points.isEmpty()) return emptyList()
+    val result = ArrayList<OffsetPoint>()
+    var offsets = LongArray(minOf(16, points.size))
+    var count = 0
+    var key = Math.floorDiv(points.first().ertNanos, bucketNanos)
+    var last = 0L
+    fun finish() {
+        offsets.sort(0, count)
+        result.add(OffsetPoint(last, (offsets[(count - 1) / 2] + offsets[count / 2]) / 2))
+        count = 0
+    }
+
+    // 通常按历元到达，只需一桶工作区。接收机时间戳偶尔倒退，跨桶时沿用按首次出现顺序分组的语义。
+    for (point in points) {
+        val bucket = Math.floorDiv(point.ertNanos, bucketNanos)
+        if (bucket != key) {
+            if (bucket < key) return groupedTrend(points, bucketNanos)
+            finish()
+            key = bucket
+        }
+        if (count == offsets.size) offsets = offsets.copyOf(count * 2)
+        offsets[count++] = point.offsetNanos
+        last = point.ertNanos
+    }
+    finish()
+    return result
+}
+
+private fun groupedTrend(points: List<OffsetPoint>, bucketNanos: Long): List<OffsetPoint> =
     points.groupBy { Math.floorDiv(it.ertNanos, bucketNanos) }.values.map { bucket ->
         val sorted = bucket.map { it.offsetNanos }.sorted()
         OffsetPoint(bucket.last().ertNanos, (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2)
@@ -188,21 +218,24 @@ object GnssTimeMath {
      */
     fun driftMsPerHour(points: List<OffsetPoint>): Double? {
         if (points.size < DRIFT_MIN_POINTS) return null
-        val t0 = points.first().ertNanos
-        val span = points.last().ertNanos - t0
+        val data = if (points is RandomAccess) points else points.toList()
+        val t0 = data.first().ertNanos
+        val span = data.last().ertNanos - t0
         if (span < DRIFT_MIN_SPAN_NANOS) return null
-        val y0 = points.first().offsetNanos
+        val y0 = data.first().offsetNanos
         var sx = 0.0
         var sy = 0.0
-        for (p in points) {
+        for (i in data.indices) {
+            val p = data[i]
             sx += (p.ertNanos - t0) / 1e9
             sy += (p.offsetNanos - y0) / 1e6
         }
-        val mx = sx / points.size
-        val my = sy / points.size
+        val mx = sx / data.size
+        val my = sy / data.size
         var sxy = 0.0
         var sxx = 0.0
-        for (p in points) {
+        for (i in data.indices) {
+            val p = data[i]
             val x = (p.ertNanos - t0) / 1e9 - mx
             val y = (p.offsetNanos - y0) / 1e6 - my
             sxy += x * y
@@ -212,11 +245,11 @@ object GnssTimeMath {
         return sxy / sxx * 3_600.0
     }
 
-    /** 线性插值的分位数（[p] 在 0..1），[sorted] 已排好序、不为空。 */
-    internal fun percentile(sorted: List<Long>, p: Double): Double {
-        val pos = p * (sorted.size - 1)
+    /** 线性插值的分位数（[p] 在 0..1），[sorted] 的前 [size] 个数已排好序、不为空。 */
+    internal fun percentile(sorted: LongArray, size: Int, p: Double): Double {
+        val pos = p * (size - 1)
         val lo = floor(pos).toInt()
-        val hi = minOf(lo + 1, sorted.size - 1)
+        val hi = minOf(lo + 1, size - 1)
         return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo)
     }
 }
@@ -228,7 +261,25 @@ object GnssTimeMath {
  */
 class OffsetTracker {
     private val window = ArrayDeque<Long>()
-    private val history = ArrayDeque<OffsetPoint>()
+    // 同一块数组只往后写。已经发布的读数只持有当时那一段，再来样本或清空也不会改旧窗口。
+    private var samples = arrayOfNulls<OffsetPoint>(64)
+    private var first = 0
+    private var end = 0
+    private val sorted = LongArray(GnssTimeMath.WINDOW_COUNT)
+
+    // 定位、授时历元、网络钟与秒针各自触发刷新，只有钟差样本改变时需要重新统计。
+    private var savedPoints: List<OffsetPoint>? = null
+    private var savedMedian: Long? = null
+    private var savedJitter: Long? = null
+    private var savedDrift: Double? = null
+    private var hasDrift = false
+
+    private fun invalidate() {
+        savedPoints = null
+        savedMedian = null
+        savedJitter = null
+        hasDrift = false
+    }
 
     /**
      * 加一个样本；离中位数超过 [jumpNanos] 时先清空。返回 true 表示这一个让窗口清空重来了。
@@ -237,40 +288,77 @@ class OffsetTracker {
     fun add(ertNanos: Long, offsetNanos: Long, jumpNanos: Long = GnssTimeMath.JUMP_NANOS): Boolean {
         val median = medianNanos
         val jumped = median != null && abs(offsetNanos - median) > jumpNanos
-        if (jumped) clear()
+        if (jumped) clear() else invalidate()
         window.addLast(offsetNanos)
         while (window.size > GnssTimeMath.WINDOW_COUNT) window.removeFirst()
-        history.addLast(OffsetPoint(ertNanos, offsetNanos))
-        while (history.isNotEmpty() && ertNanos - history.first().ertNanos > GnssTimeMath.DRIFT_WINDOW_NANOS) history.removeFirst()
+        while (first < end && ertNanos - samples[first]!!.ertNanos > GnssTimeMath.DRIFT_WINDOW_NANOS) first++
+        val kept = end - first
+        // 数组满了或采样突然变稀时才搬一次，过期元素不会随使用时间一直积攒。
+        if (end == samples.size || (first > 64 && kept < samples.size / 4)) {
+            samples = samples.copyInto(arrayOfNulls(maxOf(64, kept * 2)), startIndex = first, endIndex = end)
+            first = 0
+            end = kept
+        }
+        samples[end++] = OffsetPoint(ertNanos, offsetNanos)
         return jumped
     }
 
     fun clear() {
         window.clear()
-        history.clear()
+        samples = arrayOfNulls(64)
+        first = 0
+        end = 0
+        invalidate()
     }
 
     /** 最近 [GnssTimeMath.MEDIAN_COUNT] 个的中位数；还没有样本为 null。 */
     val medianNanos: Long?
         get() {
             if (window.isEmpty()) return null
-            val recent = window.toList().takeLast(GnssTimeMath.MEDIAN_COUNT).sorted()
-            val n = recent.size
-            return if (n % 2 == 1) recent[n / 2] else (recent[n / 2 - 1] + recent[n / 2]) / 2
+            if (savedMedian != null) return savedMedian
+            val n = minOf(window.size, GnssTimeMath.MEDIAN_COUNT)
+            for (i in 0 until n) sorted[i] = window[window.size - n + i]
+            sorted.sort(0, n)
+            val median = if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) / 2
+            savedMedian = median
+            return median
         }
 
     /** 窗口里 (P90 − P10) / 2；不足 3 个样本为 null。 */
     val jitterNanos: Long?
         get() {
             if (window.size < 3) return null
-            val sorted = window.sorted()
-            return ((GnssTimeMath.percentile(sorted, 0.9) - GnssTimeMath.percentile(sorted, 0.1)) / 2).roundToLong()
+            if (savedJitter != null) return savedJitter
+            val n = window.size
+            for (i in 0 until n) sorted[i] = window[i]
+            sorted.sort(0, n)
+            val jitter = ((GnssTimeMath.percentile(sorted, n, 0.9) - GnssTimeMath.percentile(sorted, n, 0.1)) / 2).roundToLong()
+            savedJitter = jitter
+            return jitter
         }
 
-    /** 最近 10 分钟的样本，旧的在前。 */
-    val points: List<OffsetPoint> get() = history.toList()
+    /** 最近 10 分钟的样本，旧的在前。固定范围的只读视图，后续添加不影响已发布的读数。 */
+    val points: List<OffsetPoint>
+        get() = savedPoints ?: Epochs(samples, first, end - first).also { savedPoints = it }
 
-    fun driftMsPerHour(): Double? = GnssTimeMath.driftMsPerHour(history)
+    private class Epochs(
+        private val data: Array<OffsetPoint?>,
+        private val first: Int,
+        override val size: Int,
+    ) : AbstractList<OffsetPoint>(), RandomAccess {
+        override fun get(index: Int): OffsetPoint {
+            if (index !in 0 until size) throw IndexOutOfBoundsException(index.toString())
+            return data[first + index]!!
+        }
+    }
+
+    fun driftMsPerHour(): Double? {
+        if (!hasDrift) {
+            savedDrift = GnssTimeMath.driftMsPerHour(points)
+            hasDrift = true
+        }
+        return savedDrift
+    }
 }
 
 /** 钟差读数：[value] 是数字，[seconds] 为 true 时单位是秒，否则是毫秒。 */

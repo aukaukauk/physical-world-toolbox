@@ -11,12 +11,14 @@ import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordedSource
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.SourceRow
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
@@ -32,7 +34,6 @@ import dev.toolbox.feature.altitude.AltitudeRecording
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.ReferenceStore
 import dev.toolbox.feature.battery.BatteryRecording
-import dev.toolbox.feature.battery.RowThrottle
 import dev.toolbox.feature.cellsignal.CellRecording
 import dev.toolbox.feature.colortemp.CctSensorReader
 import dev.toolbox.feature.colortemp.CctSensorRecording
@@ -49,7 +50,6 @@ import dev.toolbox.feature.sound.SoundRecording
 import dev.toolbox.feature.spectrum.SpectrumAnalyzer
 import dev.toolbox.feature.spectrum.SpectrumRecordRows
 import dev.toolbox.feature.spectrum.SpectrumRecording
-import dev.toolbox.feature.speed.SpeedRecording
 import dev.toolbox.feature.vibration.VibrationAnalyzer
 import dev.toolbox.feature.vibration.VibrationRecording
 import java.util.concurrent.atomic.AtomicLong
@@ -58,6 +58,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -115,66 +116,82 @@ class ToolRecordings(
     suspend fun of(tool: ToolId, interval: RecordInterval): RecordedSource? = when (tool) {
         ToolId.LIGHT_METER -> light(interval)
         ToolId.COLOR_TEMPERATURE -> hardware.backCct?.let { sources.sensor(it.key) }?.let { s ->
-            sensor(tool, s, CctSensorRecording.COLUMNS, colorTemperature(s.at(interval)))
+            sensor(tool, s, CctSensorRecording.COLUMNS) { start -> colorTemperature(s.during(interval, start)) }
         }
         ToolId.LASER_DISTANCE -> hardware.tof?.let { sources.sensor(it.key) }?.let { s ->
-            sensor(tool, s, ToolRows.DISTANCE, s.at(interval).map(ToolRows::distance))
+            sensor(tool, s, ToolRows.DISTANCE) { start -> s.during(interval, start).map(ToolRows::distance) }
         }
-        ToolId.SOUND_LEVEL -> sources.microphone?.let { microphone(tool, it, SoundRecording.COLUMNS, level(it), LevelWindow(means = setOf(0))) }
-        ToolId.SPECTRUM -> sources.microphone?.let {
+        ToolId.SOUND_LEVEL -> sources.microphone?.let { mic ->
+            microphone(tool, mic, SoundRecording.COLUMNS, LevelWindow(means = setOf(0))) { start -> level(mic, start) }
+        }
+        ToolId.SPECTRUM -> sources.microphone?.let { mic ->
             val levels = setOf(SpectrumRecording.TOTAL_DB) + SpectrumRecording.OCTAVE_CENTERS_HZ.indices.map { i -> SpectrumRecording.FIRST_OCTAVE + i }
             val window = LevelWindow(levels, SpectrumRecording.PEAK_DB, SpectrumRecording.PEAK_HZ, SpectrumRecording.CLIPPED)
-            microphone(tool, it, SpectrumRecording.COLUMNS, spectrum(it), window)
+            microphone(tool, mic, SpectrumRecording.COLUMNS, window) { start -> spectrum(mic, start) }
         }
         ToolId.G_METER -> sources.sensor(DataSourceId.ACCELEROMETER)?.let { s ->
-            sensor(tool, s, GMeterRecording.COLUMNS, s.at(interval).rows(GMeterRecording.COLUMNS) { r, out -> GMeterRecording.fill(r.values, s.info.maximumRange, out) })
+            sensor(tool, s, GMeterRecording.COLUMNS) { start ->
+                s.during(interval, start).rows(GMeterRecording.COLUMNS) { r, out -> GMeterRecording.fill(r.values, s.info.maximumRange, out) }
+            }
         }
         ToolId.ATTITUDE -> sources.sensor(DataSourceId.ROTATION_VECTOR)?.let { s ->
-            sensor(tool, s, ToolRows.ATTITUDE, s.at(interval).map(ToolRows::attitude))
+            sensor(tool, s, ToolRows.ATTITUDE) { start -> s.during(interval, start).map(ToolRows::attitude) }
         }
-        ToolId.VIBRATION_SPECTRUM -> sources.sensor(DataSourceId.ACCELEROMETER)?.let { sensor(tool, it, VibrationRecording.COLUMNS, vibration(it)) }
+        ToolId.VIBRATION_SPECTRUM -> sources.sensor(DataSourceId.ACCELEROMETER)?.let { s ->
+            sensor(tool, s, VibrationRecording.COLUMNS) { start -> vibration(s, start) }
+        }
         ToolId.PEDOMETER -> steps()
         ToolId.LEVEL -> (sources.sensor(DataSourceId.GRAVITY) ?: sources.sensor(DataSourceId.ACCELEROMETER))?.let { s ->
-            sensor(tool, s, ToolRows.LEVEL, ToolRows.level(s.at(interval)))
+            sensor(tool, s, ToolRows.LEVEL) { start -> ToolRows.level(s.during(interval, start)) }
         }
         // 角度是一条一条累加出来的，记得再稀也要按平时的快慢读
         ToolId.GYRO_ANGLE -> sources.sensor(DataSourceId.GYROSCOPE)?.let { s ->
-            sensor(tool, s, ToolRows.GYRO_ANGLE, ToolRows.gyroAngle(s.readings).flowOn(SensorThread.dispatcher))
+            sensor(tool, s, ToolRows.GYRO_ANGLE) { start -> ToolRows.gyroAngle(s.readings, start).flowOn(SensorThread.dispatcher) }
         }
         ToolId.COMPASS -> compass(interval)
         ToolId.ALTITUDE_PRESSURE -> sources.sensor(DataSourceId.PRESSURE)?.let { s ->
-            sensor(tool, s, AltitudeRecording.COLUMNS, ToolRows.altitude(s.at(interval, SLOWEST_PRESSURE_MICROS), seaLevelHpa()))
+            val qnh = seaLevelHpa()
+            sensor(tool, s, AltitudeRecording.COLUMNS) { start -> ToolRows.altitude(s.during(interval, start, SLOWEST_PRESSURE_MICROS), qnh) }
         }
         ToolId.GPS -> RecordedSource(
-            DataSourceId.GNSS.key, ToolRows.GPS, ToolRows.gps(sources.location.gnssLocations, sources.gnssStatus?.readings, clock), tool = tool,
+            DataSourceId.GNSS.key, ToolRows.GPS,
+            { start -> ToolRows.gps(sources.location.gnssLocations.since(start), sources.gnssStatus?.readings?.since(start), clock) },
+            tool = tool,
         )
         ToolId.SPEEDOMETER -> {
             val pressure = sources.sensor(DataSourceId.PRESSURE)
             RecordedSource(
-                DataSourceId.GNSS.key, SpeedRecording.COLUMNS,
-                ToolRows.speed(sources.location.gnssLocations, pressure?.at(interval, SLOWEST_PRESSURE_MICROS), clock),
+                DataSourceId.GNSS.key, ToolRows.SPEED,
+                { start ->
+                    ToolRows.speed(
+                        sources.location.gnssLocations.since(start), pressure?.during(interval, start, SLOWEST_PRESSURE_MICROS),
+                        available = { pressure?.status?.value == SensorStatus.Listening }, clock = clock,
+                    )
+                },
                 tool = tool, others = setOfNotNull(pressure?.key),
             )
         }
         ToolId.SKY_VIEW -> sources.gnssStatus?.let { gnss ->
-            RecordedSource(gnss.key, SkyRecording.COLUMNS, sky(gnss.readings, sources.location.gnssFixes), tool = tool)
+            RecordedSource(gnss.key, SkyRecording.COLUMNS, { start -> sky(gnss.readings.since(start), sources.location.gnssFixes.since(start)) }, tool = tool)
         }
         ToolId.CELLULAR -> cells()
         ToolId.WIFI_SIGNAL -> sources.wifi?.let { wifi ->
             val rows = wifi.readings.map { r -> row(r.timestampNanos, WifiDetailRecording.COLUMNS) { WifiDetailRecording.fill(r, it) } }
-            RecordedSource(wifi.key, WifiDetailRecording.COLUMNS, rows, tool = tool)
+            RecordedSource(wifi.key, WifiDetailRecording.COLUMNS, { rows }, tool = tool)
         }
         ToolId.BLE_SCAN -> sources.bluetooth?.let { scan ->
             RecordedSource(
                 scan.key, BluetoothRecording.COLUMNS,
-                scan.readings.mapNotNull { s ->
-                    if (BluetoothRecording.stopsRecording(s.state)) null else row(s.timestampNanos, BluetoothRecording.COLUMNS) { BluetoothRecording.fill(s, it) }
+                { start ->
+                    scan.readings.since(start).mapNotNull { s ->
+                        if (BluetoothRecording.stopsRecording(s.state)) null else row(s.timestampNanos, BluetoothRecording.COLUMNS) { BluetoothRecording.fill(s, it) }
+                    }
                 },
                 lost = scan.readings.map { BluetoothRecording.stopsRecording(it.state) },
                 tool = tool,
             )
         }
-        ToolId.BATTERY -> sources.battery?.let { RecordedSource(it.key, BatteryRecording.COLUMNS, battery(it), tool = tool) }
+        ToolId.BATTERY -> sources.battery?.let { b -> RecordedSource(b.key, BatteryRecording.COLUMNS, { start -> battery(b, start) }, tool = tool) }
         else -> null
     }
 
@@ -183,24 +200,32 @@ class ToolRecordings(
         val back = hardware.backLight?.takeIf { lightOptions.choice(OptionKey.SIDE, LightSide.FRONT) == LightSide.BACK }?.let { sources.sensor(it.key) }
         val source = back ?: sources.sensor(DataSourceId.LIGHT) ?: return null
         val columns = LightRecording.columns(if (back != null) LightSide.BACK else LightSide.FRONT)
-        return sensor(ToolId.LIGHT_METER, source, columns, source.at(interval).rows(columns) { r, out -> LightRecording.fill(out, r.x) })
+        return sensor(ToolId.LIGHT_METER, source, columns) { start ->
+            source.during(interval, start).rows(columns) { r, out -> LightRecording.fill(out, r.x) }
+        }
     }
 
     private fun compass(interval: RecordInterval): RecordedSource? {
         val magnetic = sources.sensor(DataSourceId.MAGNETIC_FIELD) ?: return null
         val rotation = sources.sensor(DataSourceId.ROTATION_VECTOR)
         val source = rotation ?: sources.sensor(DataSourceId.ACCELEROMETER) ?: return null
-        val rows = ToolRows.compass(source.at(interval), magnetic.at(interval)) { values, field ->
-            if (rotation != null) HeadingMath.fromRotationVector(values) else field?.let { HeadingMath.fromAccelerometerAndMagnetometer(values, it) }
+        return sensor(ToolId.COMPASS, source, ToolRows.COMPASS, others = setOf(magnetic.key)) { start ->
+            ToolRows.compass(
+                source.during(interval, start), magnetic.during(interval, start),
+                onChange = magnetic.reportsOnChange, available = { magnetic.status.value == SensorStatus.Listening },
+            ) { values, field ->
+                if (rotation != null) HeadingMath.fromRotationVector(values) else field?.let { HeadingMath.fromAccelerometerAndMagnetometer(values, it) }
+            }
         }
-        return sensor(ToolId.COMPASS, source, ToolRows.COMPASS, rows, others = setOf(magnetic.key))
     }
 
     private fun steps(): RecordedSource? {
         val counter = sources.sensor(DataSourceId.STEP_COUNTER) ?: return null
         val detector = hardware.sensors.firstOrNull { it.type == Sensor.TYPE_STEP_DETECTOR && it.isDefault }?.let { sources.sensor(it.key) }
-        val rows = ToolRows.steps(counter.readings, detector?.readings, alive = { counter.status.value !is SensorStatus.Unavailable }, clock)
-        return sensor(ToolId.PEDOMETER, counter, ToolRows.STEPS, rows, others = setOfNotNull(detector?.key))
+        return sensor(ToolId.PEDOMETER, counter, ToolRows.STEPS, others = setOfNotNull(detector?.key)) { start ->
+            // 计步器的累计值可作起始基准，单步事件只能取本次激活以后的。
+            ToolRows.steps(counter.readings, detector?.readings, alive = { counter.status.value !is SensorStatus.Unavailable }, clock, start)
+        }
     }
 
     private fun cells(): RecordedSource? {
@@ -211,7 +236,7 @@ class ToolRecordings(
             launch { cellular.simCells.collect(cells::set) }
             cellular.readings.collect { send(SourceRow(it.timestampNanos, CellRecording.row(it, cells.get()))) }
         }
-        return RecordedSource(cellular.key, CellRecording.COLUMNS, rows, onChange = true, tool = ToolId.CELLULAR)
+        return RecordedSource(cellular.key, CellRecording.COLUMNS, { rows }, onChange = true, tool = ToolId.CELLULAR)
     }
 
     private fun colorTemperature(readings: Flow<SensorReading>): Flow<SourceRow> = flow {
@@ -222,12 +247,11 @@ class ToolRecordings(
         }
     }
 
-    private suspend fun level(mic: MicrophoneSource): Flow<SourceRow> {
-        withContext(Dispatchers.IO) { sound.load() }
+    private fun level(mic: MicrophoneSource, start: Long): Flow<SourceRow> {
         return flow {
             val analyzer = SoundAnalyzer()
             analyzer.spectrumWanted = false
-            mic.readings.collect { frame ->
+            mic.readings.since(start).collect { frame ->
                 val offset = sound.offset(frame.audioSource)
                 analyzer.userCalibrationDb = offset
                 val result = analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos) ?: return@collect
@@ -236,12 +260,11 @@ class ToolRecordings(
         }.flowOn(Dispatchers.Default)
     }
 
-    private suspend fun spectrum(mic: MicrophoneSource): Flow<SourceRow> {
-        withContext(Dispatchers.IO) { sound.load() }
+    private fun spectrum(mic: MicrophoneSource, start: Long): Flow<SourceRow> {
         return flow {
             val analyzer = SpectrumAnalyzer()
             val rows = SpectrumRecordRows()
-            mic.readings.collect { frame ->
+            mic.readings.since(start).collect { frame ->
                 val offset = SoundMath.splOffset(frame.audioSource) + sound.offset(frame.audioSource)
                 analyzer.process(frame.samples, frame.sampleRateHz, offset, frame.timestampNanos) ?: return@collect
                 val ready = rows.add(
@@ -253,11 +276,11 @@ class ToolRecordings(
     }
 
     /** 和振动分析页的「标准」档一样：每秒 200 条进缓冲，每四分之一秒分析一次。 */
-    private fun vibration(source: SensorSource): Flow<SourceRow> = channelFlow {
+    private fun vibration(source: SensorSource, start: Long): Flow<SourceRow> = channelFlow {
         val analyzer = VibrationAnalyzer()
         val newest = AtomicLong()
         launch(SensorThread.dispatcher) {
-            source.readings(VIBRATION_PERIOD_MICROS).collect {
+            source.readings(VIBRATION_PERIOD_MICROS).since(start).collect {
                 analyzer.add(it.timestampNanos, it.values)
                 newest.set(it.timestampNanos)
             }
@@ -282,9 +305,9 @@ class ToolRecordings(
         }.collect(::send)
     }
 
-    private fun battery(source: BatterySource): Flow<SourceRow> = flow {
+    private fun battery(source: BatterySource, start: Long): Flow<SourceRow> = flow {
         val throttle = RowThrottle(BatteryRecording.MIN_ROW_INTERVAL_NANOS)
-        source.readings.collect { r ->
+        source.readings.since(start).collect { r ->
             if (throttle.tryPass(r.timestampNanos)) emit(row(r.timestampNanos, BatteryRecording.COLUMNS) { BatteryRecording.fill(r, it) })
         }
     }
@@ -297,8 +320,8 @@ class ToolRecordings(
         tool: ToolId,
         source: SensorSource,
         columns: List<RecordColumn>,
-        rows: Flow<SourceRow>,
         others: Set<SourceKey> = emptySet(),
+        rows: (Long) -> Flow<SourceRow>,
     ): RecordedSource = RecordedSource(
         source.key, columns, rows,
         onChange = source.reportsOnChange && tool != ToolId.PEDOMETER,
@@ -309,8 +332,16 @@ class ToolRecordings(
         others = others,
     )
 
-    private fun microphone(tool: ToolId, mic: MicrophoneSource, columns: List<RecordColumn>, rows: Flow<SourceRow>, window: LevelWindow) =
-        RecordedSource(mic.key, columns, rows, steady = true, window = window, lost = mic.lost, reopen = mic::retry, tool = tool)
+    private suspend fun microphone(
+        tool: ToolId,
+        mic: MicrophoneSource,
+        columns: List<RecordColumn>,
+        window: LevelWindow,
+        rows: (Long) -> Flow<SourceRow>,
+    ): RecordedSource {
+        withContext(Dispatchers.IO) { sound.load() }
+        return RecordedSource(mic.key, columns, rows, steady = true, window = window, lost = mic.lost, reopen = mic::retry, tool = tool)
+    }
 
     private fun Flow<SensorReading>.rows(columns: List<RecordColumn>, fill: (SensorReading, DoubleArray) -> Unit): Flow<SourceRow> =
         map { r -> row(r.timestampNanos, columns) { fill(r, it) } }
@@ -324,6 +355,14 @@ class ToolRecordings(
 
         inline fun row(nanos: Long, columns: List<RecordColumn>, fill: (DoubleArray) -> Unit) = SourceRow(nanos, DoubleArray(columns.size).also(fill))
     }
+}
+
+/** 在读数改变积分、频谱、计时等状态之前丢掉旧帧。变了才报的传感器需要补当前值。 */
+internal fun <T : Reading> Flow<T>.since(start: Long): Flow<T> = filter { it.timestampNanos >= start }
+
+internal fun SensorSource.during(interval: RecordInterval, start: Long, slowestMicros: Int = Int.MAX_VALUE): Flow<SensorReading> {
+    val stream = at(interval, slowestMicros)
+    return if (reportsOnChange) stream else stream.since(start)
 }
 
 /** 按 [interval] 要多快读多快，见 [NewRecording.periodMicros]；最慢不慢过 [slowestMicros]。 */

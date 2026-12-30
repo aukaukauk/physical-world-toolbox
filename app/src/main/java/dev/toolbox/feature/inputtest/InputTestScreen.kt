@@ -11,7 +11,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -96,6 +95,7 @@ import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.liveDraw
@@ -892,7 +892,7 @@ private fun KeyChipView(chip: KeyChip) {
         },
         label,
     )
-    val background by animateColorAsState(
+    val background by controlColorState(
         when (chip.state) {
             ChipState.IDLE -> colors.track
             ChipState.SEEN -> category.container
@@ -901,7 +901,7 @@ private fun KeyChipView(chip: KeyChip) {
         motion.controlColor(),
         label = "inputtest-chip",
     )
-    val content by animateColorAsState(
+    val content by controlColorState(
         if (chip.state == ChipState.PRESSED) colors.onInk else colors.ink,
         motion.controlColor(),
         label = "inputtest-chip-text",

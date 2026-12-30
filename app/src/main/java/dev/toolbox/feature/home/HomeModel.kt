@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedUnits
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.settings.AppPreferences
@@ -164,10 +165,14 @@ object HomeFormat {
      * 同一个倾角在首页和水平仪上显示同样的数字。
      */
     fun tilt(degrees: Float): String =
-        "${fixed(abs((degrees * 10f).roundToInt()) / 10f, 1)}°"
+        "${fixed(tiltTenths(degrees) / 10f, 1)}°"
+
+    private fun tiltTenths(degrees: Float) = abs((degrees * 10f).roundToInt())
 
     /** 方向角：取整，360° 写成 0°。和指南针页的写法一致。 */
-    fun heading(degrees: Float): String = "${AngleMath.normalize(degrees).roundToInt() % 360}°"
+    fun heading(degrees: Float): String = "${wholeDegrees(degrees)}°"
+
+    private fun wholeDegrees(degrees: Float) = AngleMath.normalize(degrees).roundToInt() % 360
 
     /** 一格常用读数的主数字（不带单位）。 */
     fun liveNumber(tile: LiveTile, value: Float): String = when (tile) {
@@ -195,8 +200,26 @@ object HomeFormat {
     }
 
     /** 两个读数写出来是不是一个样：数字和下面那一行都不变。 */
-    fun looksSame(tile: LiveTile, a: Float, b: Float): Boolean =
-        liveNumber(tile, a) == liveNumber(tile, b) && liveCaption(tile, a) == liveCaption(tile, b)
+    fun looksSame(tile: LiveTile, a: Float, b: Float): Boolean = when (tile) {
+        LiveTile.LIGHT -> when {
+            a >= 10_000f && b >= 10_000f -> sameNumber(a / 1000f, b / 1000f, 1)
+            a >= 10_000f || b >= 10_000f -> false
+            else -> a.roundToInt() == b.roundToInt()
+        }
+        LiveTile.LEVEL -> if (abs(a) <= 180f && abs(b) <= 180f) tiltTenths(a) == tiltTenths(b) else tilt(a) == tilt(b)
+        LiveTile.COMPASS -> wholeDegrees(a) == wholeDegrees(b) && compassPoint(a) == compassPoint(b)
+        LiveTile.G_FORCE -> sameNumber(a, b, 2)
+        LiveTile.PRESSURE, LiveTile.MAGNETIC, LiveTile.BATTERY_LEVEL -> sameNumber(a, b, 0)
+        LiveTile.BATTERY_TEMPERATURE -> sameNumber(a, b, 1)
+    }
+
+    // 用和实际显示相同的舍入单位比较。沿用 SourceFormat 的零不带负号约定。
+    private fun sameNumber(a: Float, b: Float, decimals: Int): Boolean {
+        val x = fixedUnits(a.toDouble(), decimals)
+        val y = fixedUnits(b.toDouble(), decimals)
+        if (x < 0 || y < 0) return SourceFormat.number(a, decimals) == SourceFormat.number(b, decimals)
+        return x == y && (x == 0 || (a < 0f) == (b < 0f))
+    }
 
     /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。和指南针页共用 [HeadingMath.octant]。 */
     @StringRes

@@ -113,6 +113,11 @@ class AnsiStyle {
 
     /** 执行一条「m」控制码，[params] 是它的参数。 */
     fun apply(params: String) {
+        if (!params.contains(';') && !params.contains(':')) {
+            val code = params.toIntOrNull() ?: if (params.isEmpty()) 0 else return
+            basic(code)
+            return
+        }
         val parts = params.split(';')
         var i = 0
         while (i < parts.size) {
@@ -123,14 +128,20 @@ class AnsiStyle {
                 continue
             }
             when (val code = part.toIntOrNull() ?: if (part.isEmpty()) 0 else return) {
-                0 -> reset()
-                1 -> bold = true
-                22 -> bold = false
-                in 30..37 -> set(index = code - 30)
-                39 -> set()
-                in 90..97 -> set(index = code - 90 + 8)
                 38, 48 -> i += extended(parts.subList(i, parts.size), foreground = code == 38)
+                else -> basic(code)
             }
+        }
+    }
+
+    private fun basic(code: Int) {
+        when (code) {
+            0 -> reset()
+            1 -> bold = true
+            22 -> bold = false
+            in 30..37 -> set(index = code - 30)
+            39 -> set()
+            in 90..97 -> set(index = code - 90 + 8)
         }
     }
 
@@ -244,7 +255,16 @@ object TerminalFit {
     private val SCALES: List<Float> = generateSequence(1f) { if (it > 0.2f) it - 0.01f else null }.toList()
 
     /** 一行占几列：汉字、全角符号占两列，行末的空格不算。 */
-    fun width(text: String): Int = text.trimEnd().let { it.length + it.count(::isWide) }
+    fun width(text: String): Int {
+        var end = text.length
+        while (end > 0 && text[end - 1].isWhitespace()) end--
+        var columns = end
+        for (i in 0 until end) {
+            val c = text[i]
+            if (c >= '\u1100' && isWide(c)) columns++
+        }
+        return columns
+    }
 
     private fun isWide(c: Char): Boolean =
         c in '\u1100'..'\u115F' || c in '\u2E80'..'\uA4CF' || c in '\uAC00'..'\uD7A3' ||

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.sound
 
+import java.lang.ref.SoftReference
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -63,7 +64,12 @@ class Fft(val size: Int) {
         require(re.size == size && im.size == size)
         var length = size
         for (w in twiddles) {
-            for (start in 0 until size step length) splitByFour(re, im, w, start, length / 4)
+            // 步长在运行时才知道，直接走分段，避免每级临时创建等差数列。
+            var start = 0
+            while (start < size) {
+                splitByFour(re, im, w, start, length / 4)
+                start += length
+            }
             length /= 4
         }
         // 最后一轮旋转因子都是 1
@@ -120,7 +126,8 @@ class Fft(val size: Int) {
     }
 
     private fun finishByFour(re: DoubleArray, im: DoubleArray) {
-        for (a in 0 until size step 4) {
+        var a = 0
+        while (a < size) {
             val aRe = re[a]
             val aIm = im[a]
             val bRe = re[a + 1]
@@ -145,11 +152,13 @@ class Fft(val size: Int) {
             im[a + 2] = leftIm + rightIm
             re[a + 3] = leftRe - rightRe
             im[a + 3] = leftIm - rightIm
+            a += 4
         }
     }
 
     private fun finishByTwo(re: DoubleArray, im: DoubleArray) {
-        for (a in 0 until size step 2) {
+        var a = 0
+        while (a < size) {
             val aRe = re[a]
             val aIm = im[a]
             val bRe = re[a + 1]
@@ -158,6 +167,40 @@ class Fft(val size: Int) {
             im[a] = aIm + bIm
             re[a + 1] = aRe - bRe
             im[a + 1] = aIm - bIm
+            a += 2
+        }
+    }
+}
+
+/**
+ * 只读的系数表。常用的两个长度（功率谱和补零自相关）各留一个可回收的引用。
+ * 两条线程同时初建最多各算一次；不共享输入、中间数组或结果，也不在分析循环里查表或加锁。
+ */
+private class RealPlan(val size: Int) {
+    val fft = Fft(size)
+    val cosTable = DoubleArray(size / 2 + 1) { cos(PI * it / size) }
+    val sinTable = DoubleArray(size / 2 + 1) { -sin(PI * it / size) }
+
+    companion object {
+        @Volatile private var pitch = SoftReference<RealPlan>(null)
+        fun correlation(size: Int): RealPlan {
+            if (size != SoundMath.FFT_SIZE) return RealPlan(size)
+            return pitch.get() ?: RealPlan(size).also { pitch = SoftReference(it) }
+        }
+    }
+}
+
+private class PowerPlan(size: Int) {
+    val real = RealPlan(size / 2)
+    // Hann 窗本来就由 Float 生成。乘法和求和仍用 Double，不再同时存两份系数。
+    val window = SoundMath.hannWindow(size)
+    val scale = 2.0 / (size.toDouble() * size * (window.sumOf { it.toDouble() * it } / size))
+
+    companion object {
+        @Volatile private var standard = SoftReference<PowerPlan>(null)
+        fun get(size: Int): PowerPlan {
+            if (size != SoundMath.FFT_SIZE) return PowerPlan(size)
+            return standard.get() ?: PowerPlan(size).also { standard = SoftReference(it) }
         }
     }
 }
@@ -174,13 +217,14 @@ class PowerSpectrum(val size: Int = SoundMath.FFT_SIZE) {
     }
 
     private val half = size / 2
-    private val fft = Fft(half)
-    private val window = SoundMath.hannWindow(size).let { hann -> DoubleArray(size) { hann[it].toDouble() } }
-    private val scale = 2.0 / (size.toDouble() * size * (window.sumOf { it * it } / size))
+    private val plan = PowerPlan.get(size)
+    private val fft = plan.real.fft
+    private val window = plan.window
+    private val scale = plan.scale
     private val re = DoubleArray(half)
     private val im = DoubleArray(half)
-    private val cosTable = DoubleArray(half / 2 + 1) { cos(2.0 * PI * it / size) }
-    private val sinTable = DoubleArray(half / 2 + 1) { -sin(2.0 * PI * it / size) }
+    private val cosTable = plan.real.cosTable
+    private val sinTable = plan.real.sinTable
 
     /** 结果的长度是 size / 2，下标 k 对应 k·采样率/size Hz。[out] 可以复用。 */
     fun compute(samples: FloatArray, out: DoubleArray = DoubleArray(size / 2)): DoubleArray {
@@ -189,6 +233,22 @@ class PowerSpectrum(val size: Int = SoundMath.FFT_SIZE) {
             re[i] = samples[2 * i].toDouble() * window[2 * i]
             im[i] = samples[2 * i + 1].toDouble() * window[2 * i + 1]
         }
+        return transform(out)
+    }
+
+    /** 完整环形窗。取样时按原来的单精度去直流，不用先把采样展开到第二个数组。 */
+    internal fun computeRing(samples: FloatArray, start: Int, mean: Float, out: DoubleArray) {
+        require(samples.size == size && start in samples.indices)
+        val mask = size - 1
+        for (i in 0 until half) {
+            val j = 2 * i
+            re[i] = (samples[(start + j) and mask] - mean).toDouble() * window[j]
+            im[i] = (samples[(start + j + 1) and mask] - mean).toDouble() * window[j + 1]
+        }
+        transform(out)
+    }
+
+    private fun transform(out: DoubleArray): DoubleArray {
         fft.scramble(re, im)
         val place = fft.place
         val dc = re[0] + im[0]
@@ -224,13 +284,14 @@ class PowerSpectrum(val size: Int = SoundMath.FFT_SIZE) {
  * 有状态（复用缓冲），不是线程安全的。
  */
 internal class Autocorrelation(val size: Int) {
-    private val fft = Fft(size)
+    private val plan = RealPlan.correlation(size)
+    private val fft = plan.fft
     private val re = DoubleArray(size)
     private val im = DoubleArray(size)
     private val powerRe = DoubleArray(size)
     private val powerIm = DoubleArray(size)
-    private val cosTable = DoubleArray(size / 2 + 1) { cos(PI * it / size) }
-    private val sinTable = DoubleArray(size / 2 + 1) { -sin(PI * it / size) }
+    private val cosTable = plan.cosTable
+    private val sinTable = plan.sinTable
 
     /** [x] 长度是 [size]；r(0) 到 r([maxLag]) 写进 [out]，[maxLag] 小于 [size]。 */
     fun compute(x: DoubleArray, out: DoubleArray, maxLag: Int) {

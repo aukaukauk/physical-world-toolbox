@@ -2,7 +2,6 @@ package dev.toolbox.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
@@ -213,7 +212,7 @@ fun SheetButton(
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    val bg by animateColorAsState(
+    val bg by controlColorState(
         targetValue = when {
             !enabled -> colors.trackOnInk
             primary -> accentColor
@@ -222,7 +221,7 @@ fun SheetButton(
         animationSpec = motion.controlColor(),
         label = "sheet-button-bg",
     )
-    val fg by animateColorAsState(if (enabled) colors.ink else colors.onInkSecondary, motion.controlColor(), label = "sheet-button-fg")
+    val fg by controlColorState(if (enabled) colors.ink else colors.onInkSecondary, motion.controlColor(), label = "sheet-button-fg")
     Box(
         modifier = modifier
             .heightIn(min = 52.dp)

@@ -168,13 +168,43 @@ object CdcAcm {
     fun sendBreak(controlInterface: Int, millis: Int) =
         ControlRequest(REQUEST_TYPE_OUT, SEND_BREAK, millis.coerceIn(0, 0xFFFF), controlInterface, null)
 
+    /** 需要备用接口的设备只有切换成功才能收发。默认设置不重复切，避免清空端点。 */
+    internal inline fun selectDataInterface(alternate: Int, select: () -> Boolean): Boolean =
+        alternate == 0 || select()
+
     /**
-     * 写入分块：每块不超过 [chunk] 字节。批量端点的包长由主机控制器自己拆，这里只是不让一次传输太大。
-     * 空数据返回空列表。
+     * 不复制分块。短写从实际接收的位置续传，一个逻辑块共用原来的超时时间。
+     * 返回系统已经确认的字节数；超时、零进度或失败就停在原处，绝不跳过或重放。
      */
-    fun chunks(data: ByteArray, chunk: Int = WRITE_CHUNK): List<ByteArray> {
-        require(chunk > 0) { "分块大小必须为正" }
-        if (data.isEmpty()) return emptyList()
-        return (data.indices step chunk).map { start -> data.copyOfRange(start, minOf(start + chunk, data.size)) }
+    internal inline fun write(
+        size: Int,
+        chunk: Int = WRITE_CHUNK,
+        timeoutMillis: Int = 1_000,
+        nanos: () -> Long = System::nanoTime,
+        transfer: (offset: Int, length: Int, timeout: Int) -> Int,
+    ): Int {
+        require(chunk > 0 && timeoutMillis > 0 && size >= 0)
+        var sent = 0
+        while (sent < size) {
+            val end = sent + minOf(size - sent, chunk)
+            val started = nanos()
+            var timeout = timeoutMillis
+            while (sent < end) {
+                val length = end - sent
+                val count = try {
+                    transfer(sent, length, timeout)
+                } catch (_: RuntimeException) {
+                    return sent
+                }
+                if (count !in 1..length) return sent
+                sent += count
+                if (sent < end) {
+                    val left = timeoutMillis * 1_000_000L - (nanos() - started)
+                    if (left <= 0) return sent
+                    timeout = ((left + 999_999L) / 1_000_000L).toInt()
+                }
+            }
+        }
+        return sent
     }
 }

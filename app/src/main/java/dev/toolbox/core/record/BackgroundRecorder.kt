@@ -28,7 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 后台录制里的一个数据源。
  *
  * @property key 数据源对象自己的键（`DataSource.key`）：退到后台时按它留着硬件。
- * @property rows 它的读数，订阅时打开硬件。从头到尾只订阅一次，断了也不退订。
+ * @property rows 根据本次录制的单调时钟起点创建读数流。有状态的分析在计算前就要过滤旧样本。
+ *   订阅时打开硬件。从头到尾只订阅一次，断了也不退订。
  * @property onChange 「变了才报」：一直没有新读数就是没变，每一行照写现在这个值；开始之前就有的那一条也算数。
  * @property steady 打开以后读数一定一直来（麦克风、加速度计）：来过又没了动静就算断，没报错也算。
  *   系统自己在后面重试、为了省电停了传感器，都不报错。不给 true 的只看 [lost]。
@@ -42,7 +43,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class RecordedSource(
     val key: SourceKey,
     val columns: List<RecordColumn>,
-    val rows: Flow<SourceRow>,
+    val rows: (startNanos: Long) -> Flow<SourceRow>,
     val onChange: Boolean = false,
     val steady: Boolean = false,
     val window: RowWindow = LatestWindow(keeps = onChange),
@@ -180,7 +181,7 @@ class BackgroundRecorder(
     }
 
     private suspend fun run(plan: BackgroundPlan) {
-        val began = clock()
+        val began = recorder.startedAtNanos ?: clock()
         val sources = plan.sources
         val every = plan.intervalMillis
         val mixer = RowMixer(sources.map { it.columns.size }, sources.map { it.window }) { t, values -> recorder.append(values, t) }
@@ -205,7 +206,7 @@ class BackgroundRecorder(
         // 全部并进一条协程：行是按顺序拼的
         val events = channelFlow {
             sources.forEachIndexed { i, source ->
-                launch { source.rows.collect { send(Event.Row(i, it)) } }
+                launch { source.rows(began).collect { send(Event.Row(i, it)) } }
                 launch {
                     watch(source, { heard.get(i) }) { lost, at -> send(if (lost) Event.Lost(i, at) else Event.Back(i, at)) }
                 }

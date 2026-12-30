@@ -8,6 +8,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** 导入的文件最大多少字节：遥控器文件一般几到几十 KB，再大不像是遥控器文件。 */
 const val MAX_IMPORT_BYTES = 512 * 1024
@@ -17,7 +19,7 @@ const val MAX_IMPORT_BYTES = 512 * 1024
  * 测试里换成内存实现；以后换存储做法时页面不用动。
  */
 interface IrLibraryStore {
-    /** 读索引；还没有时是空索引。 */
+    /** 只有从没创建过才返回空索引。读取失败抛 IOException，调用方不得用空索引覆盖。 */
     fun loadIndex(): LibraryIndex
 
     fun saveIndex(index: LibraryIndex)
@@ -35,30 +37,24 @@ interface IrLibraryStore {
  * 存在应用私有目录 `irlibrary/` 下：原文 `r_<编号>.txt`，索引 `index.txt`。
  * 写索引先写临时文件再改名，写到一半被杀掉也不会留下半个索引。清除应用数据会一起清掉。
  */
-class FileIrLibraryStore(context: Context) : IrLibraryStore {
-    private val dir by lazy { File(context.applicationContext.filesDir, "irlibrary") }
+class FileIrLibraryStore internal constructor(
+    directory: () -> File,
+    private val replace: (File, File) -> Unit = { from, to ->
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    },
+) : IrLibraryStore {
+    constructor(context: Context) : this({ File(context.applicationContext.filesDir, "irlibrary") })
+
+    private val dir by lazy(directory)
     private val indexFile get() = File(dir, "index.txt")
 
     override fun loadIndex(): LibraryIndex {
         val file = indexFile
-        if (!file.isFile) return LibraryIndex()
-        return try {
-            decodeIndex(file.readText(Charsets.UTF_8))
-        } catch (_: IOException) {
-            LibraryIndex()
-        }
+        if (Files.notExists(file.toPath())) return LibraryIndex()
+        return decodeIndex(file.readText(Charsets.UTF_8))
     }
 
-    override fun saveIndex(index: LibraryIndex) {
-        dir.mkdirs()
-        val tmp = File(dir, "index.tmp")
-        tmp.writeText(encodeIndex(index), Charsets.UTF_8)
-        if (!tmp.renameTo(indexFile)) {
-            // 有的文件系统不允许改名覆盖已有文件：先删再改
-            indexFile.delete()
-            if (!tmp.renameTo(indexFile)) throw IOException("rename failed")
-        }
-    }
+    override fun saveIndex(index: LibraryIndex) = write(indexFile, encodeIndex(index))
 
     override fun readRemote(id: String): String? = try {
         remoteFile(id).takeIf { it.isFile }?.readText(Charsets.UTF_8)
@@ -66,15 +62,17 @@ class FileIrLibraryStore(context: Context) : IrLibraryStore {
         null
     }
 
-    override fun writeRemote(id: String, text: String) {
-        dir.mkdirs()
-        val tmp = File(dir, "r_$id.tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        val target = remoteFile(id)
-        if (!tmp.renameTo(target)) {
-            // 改过的遥控器要覆盖已有的原文；有的文件系统不允许改名覆盖：先删再改
-            target.delete()
-            if (!tmp.renameTo(target)) throw IOException("rename failed")
+    override fun writeRemote(id: String, text: String) = write(remoteFile(id), text)
+
+    /** 同目录原子替换。写入或替换失败只清理这次的临时文件，原有索引和按键仍可读。 */
+    private fun write(target: File, text: String) {
+        Files.createDirectories(dir.toPath())
+        val file = File.createTempFile("irl-", ".tmp", dir)
+        try {
+            file.writeText(text, Charsets.UTF_8)
+            replace(file, target)
+        } finally {
+            file.delete()
         }
     }
 

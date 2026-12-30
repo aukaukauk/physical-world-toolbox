@@ -94,8 +94,10 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
             steadyFrom = c.reference
         }
         val from = c.reference?.takeIf { it.generation == pose.generation }?.rotation ?: Rotation.IDENTITY
-        val degrees = steadyText.apply(GyroAngleMath.angleDegrees(from, pose.rotation))
-        return GyroAngleUiState(liveAngle = degrees, liveClockwise = GyroAngleMath.isClockwise(from, pose.rotation, degrees))
+        return GyroAngleMath.reading(from, pose.rotation) { angle, clockwise ->
+            val degrees = steadyText.apply(angle)
+            GyroAngleUiState(liveAngle = degrees, liveClockwise = degrees != 0f && clockwise)
+        }
     }
 
     /** 把现在的朝向当零点，同时解除锁定。 */

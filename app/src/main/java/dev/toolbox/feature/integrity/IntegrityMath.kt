@@ -114,19 +114,38 @@ object IntegrityMath {
      * 强星平均 C/N0：[visible]（已经按卫星合并过的可见卫星）里最强 [TOP_COUNT] 颗的平均，
      * 不足 [TOP_COUNT] 颗的空位按 [CN0_FLOOR] 补。
      */
-    fun cn0Top(visible: List<Satellite>): Double {
-        val top = visible.map { it.cn0DbHz.toDouble() }.sortedDescending().take(TOP_COUNT)
-        return (top.sum() + (TOP_COUNT - top.size) * CN0_FLOOR) / TOP_COUNT
+    fun cn0Top(visible: List<Satellite>): Double = strongest(visible).forDetection
+
+    internal class Strongest(private val sum: Double, private val count: Int) {
+        val forDetection: Double get() = (sum + (TOP_COUNT - count) * CN0_FLOOR) / TOP_COUNT
+        val forDisplay: Double? get() = if (count > 0) sum / count else null
+    }
+
+    /** 同一批卫星的判定和显示共用前五名，保持原来从强到弱的求和顺序。 */
+    internal fun strongest(visible: List<Satellite>): Strongest {
+        val top = DoubleArray(TOP_COUNT)
+        var n = 0
+        for (sat in visible) {
+            val x = sat.cn0DbHz.toDouble()
+            if (n == TOP_COUNT && x.compareTo(top[n - 1]) <= 0) continue
+            if (n < TOP_COUNT) n++
+            var i = n - 1
+            while (i > 0 && x.compareTo(top[i - 1]) > 0) {
+                top[i] = top[i - 1]
+                i--
+            }
+            top[i] = x
+        }
+        var sum = 0.0
+        for (i in 0 until n) sum += top[i]
+        return Strongest(sum, n)
     }
 
     /**
      * 给人看的强星平均 C/N0：[visible] 里最强至多 [TOP_COUNT] 颗的真实平均，不补底；一颗都没有为 null。
      * 判定用的是 [cn0Top]（补底，卫星全没了时掉到底），这个只上卡片。
      */
-    fun cn0TopShown(visible: List<Satellite>): Double? {
-        val top = visible.map { it.cn0DbHz.toDouble() }.sortedDescending().take(TOP_COUNT)
-        return if (top.isEmpty()) null else top.average()
-    }
+    fun cn0TopShown(visible: List<Satellite>): Double? = strongest(visible).forDisplay
 
     /** 总体标准差；空列表为 null。 */
     fun standardDeviation(values: List<Double>): Double? {

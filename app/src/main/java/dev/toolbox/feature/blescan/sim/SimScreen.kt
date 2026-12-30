@@ -77,6 +77,7 @@ internal fun simPanel(state: SimUiState): SimPanel {
         SimKind.BATTERY -> SimPanel(simNumber(config), stringResource(R.string.blesim_unit_percent), null)
         SimKind.CLIMATE -> SimPanel(simNumber(config), stringResource(R.string.blesim_unit_celsius), null)
         SimKind.CUSTOM -> {
+            if (!state.customReady) return SimPanel(null, "", stringResource(R.string.blesim_loading))
             val item = state.selectedCharacteristic ?: return SimPanel(null, "", stringResource(R.string.blesim_no_characteristic))
             val view = valueView(item.uuid, item.value)
             when {
@@ -142,7 +143,7 @@ internal fun SimContent(state: SimUiState, actions: SimActions, onAdd: () -> Uni
             SimKind.CUSTOM -> Unit
         }
     }
-    if (custom) CustomList(state, actions, onAdd)
+    if (custom && state.customReady) CustomList(state, actions, onAdd)
     RowsTile {
         val copied = config.copied
         if (custom && copied != null) {

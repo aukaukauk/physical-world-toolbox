@@ -228,8 +228,9 @@ private fun ResultGrid(state: NoiseRngUiState, player: FusionPlayer, palette: Fu
             contentAlignment = Alignment.Center,
         ) {
             val secret = state.settings.mode.secret && (result != null || step != null)
+            val pen = remember { CellPen() }
             LiveCanvas(Modifier.fillMaxSize()) {
-                drawCells(palette, player, result?.trace, secret, dots, written?.rows ?: 0)
+                drawCells(palette, player, result?.trace, secret, dots, written?.rows ?: 0, pen)
             }
             if (written != null) {
                 // 行是自己排好的，不用 NumericText

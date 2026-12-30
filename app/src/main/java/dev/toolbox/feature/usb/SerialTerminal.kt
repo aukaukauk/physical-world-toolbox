@@ -38,14 +38,27 @@ data class TerminalLine(
     val spans: List<ColorSpan> = emptyList(),
 ) {
     /** 这一行占几列。每来一批数据都要在几百行里找最长的，数过的行记着，不再逐字数。只在主线程上读。 */
-    val columns: Int by lazy(LazyThreadSafetyMode.NONE) { TerminalFit.width(text) }
+    private var measured = -1
+    val columns: Int
+        get() {
+            if (measured < 0) measured = TerminalFit.width(text)
+            return measured
+        }
 }
 
 /** 正在写的一行：文字、每个字的颜色和光标。命令行回显时会退格、挪光标、改掉前面的字。 */
 private class OpenLine {
     private val chars = StringBuilder()
-    private val colors = ArrayList<Int>()
+    // 最后一格可能是代理对的前半，低代理项跟在它后面。
+    private val colors = IntArray(TerminalBuffer.LINE_LIMIT + 1)
     private var cursor = 0
+    private var colored = false
+
+    fun reset() {
+        chars.setLength(0)
+        cursor = 0
+        colored = false
+    }
 
     val text: String get() = chars.toString()
 
@@ -54,14 +67,9 @@ private class OpenLine {
 
     fun put(c: Char, color: Int) {
         pad()
-        if (cursor < chars.length) {
-            chars[cursor] = c
-            colors[cursor] = color
-        } else {
-            chars.append(c)
-            colors += color
-        }
-        cursor++
+        if (cursor < chars.length) chars[cursor] = c else chars.append(c)
+        colors[cursor++] = color
+        if (color != AnsiStyle.NONE) colored = true
     }
 
     /** 跳到下一个制表位（每 8 列一个）。一次最多挪 8 列，不受 [MAX_CURSOR] 限制，不然长行后半截的制表符会不见。 */
@@ -94,18 +102,22 @@ private class OpenLine {
     fun insert(n: Int) {
         if (cursor >= chars.length) return
         chars.insert(cursor, " ".repeat(n))
-        colors.addAll(cursor, List(n) { AnsiStyle.NONE })
-        if (chars.length > TerminalBuffer.LINE_LIMIT) cut(TerminalBuffer.LINE_LIMIT, chars.length)
+        val limit = minOf(chars.length, TerminalBuffer.LINE_LIMIT)
+        val to = minOf(cursor + n, limit)
+        colors.copyInto(colors, to, cursor, cursor + limit - to)
+        colors.fill(AnsiStyle.NONE, cursor, to)
+        if (chars.length > limit) chars.setLength(limit)
     }
 
     fun blank(n: Int) = blank(cursor, cursor + n)
 
     fun spans(): List<ColorSpan> {
+        if (!colored) return emptyList()
         val out = ArrayList<ColorSpan>()
         var start = 0
-        while (start < colors.size) {
+        while (start < chars.length) {
             var end = start + 1
-            while (end < colors.size && colors[end] == colors[start]) end++
+            while (end < chars.length && colors[end] == colors[start]) end++
             if (colors[start] != AnsiStyle.NONE) out += ColorSpan(start, end, colors[start])
             start = end
         }
@@ -115,7 +127,7 @@ private class OpenLine {
     private fun pad() {
         while (chars.length < cursor) {
             chars.append(' ')
-            colors += AnsiStyle.NONE
+            colors[chars.lastIndex] = AnsiStyle.NONE
         }
     }
 
@@ -127,8 +139,8 @@ private class OpenLine {
     }
 
     private fun cut(from: Int, to: Int) {
+        colors.copyInto(colors, from, to, chars.length)
         chars.delete(from, to)
-        colors.subList(from, to).clear()
     }
 
     private companion object {
@@ -156,9 +168,14 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         require(maxLines >= 1) { "至少一行" }
     }
 
-    private val lines = ArrayDeque<TerminalLine>()
+    private val lines = TerminalHistory(maxLines)
     private var nextId = 0L
+    private val reusable = OpenLine()
     private var openLine: OpenLine? = null
+    private var openId = -1L
+    private var snapshot: List<TerminalLine>? = null
+    private var mode: TerminalMode? = null
+    private val hexLine = CharArray(HEX_PER_LINE * 3 - 1) { ' ' }
 
     /** [openLine] 上有新写的、还没抄进 [lines]。 */
     private var uncommitted = false
@@ -169,62 +186,114 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     private val decoder: CharsetDecoder = Charsets.UTF_8.newDecoder()
         .onMalformedInput(CodingErrorAction.REPLACE)
         .onUnmappableCharacter(CodingErrorAction.REPLACE)
-    private var carry = ByteArray(0)
+    // 有些解码器把未完成的 UTF-8 留在解码器内，而不是留在 input 里。再给跨包的字符留两个位置。
+    private val input = ByteBuffer.allocate(2_048)
+    private val output = CharBuffer.allocate(input.capacity() + 2)
+    private var mayHavePartial = false
 
     fun snapshot(): List<TerminalLine> {
+        snapshot?.let { return it }
         if (uncommitted) commit()
-        return lines.toList()
+        return lines.snapshot().also { snapshot = it }
     }
 
-    fun receive(data: ByteArray, mode: TerminalMode) {
-        if (data.isEmpty()) return
+    fun receive(data: ByteArray, mode: TerminalMode, length: Int = data.size) {
+        require(length in 0..data.size)
+        if (length == 0) return
+        changeMode(mode)
+        snapshot = null
         when (mode) {
-            TerminalMode.TEXT -> receiveText(data)
-            TerminalMode.HEX -> receiveHex(data)
+            TerminalMode.TEXT -> receiveText(data, length)
+            TerminalMode.HEX -> receiveHex(data, length)
         }
     }
 
     fun sent(display: String) = add(LineKind.TX, display, closeOpen = true)
 
     fun info(event: TerminalEvent, detail: String = "") {
-        // 重新打开串口时，上一次没收完的控制码和颜色不带过来
-        if (event == TerminalEvent.OPENED) resetStyle()
+        when (event) {
+            TerminalEvent.OPENED, TerminalEvent.CLOSED, TerminalEvent.LOST, TerminalEvent.BACKGROUND -> finishInput()
+            else -> Unit
+        }
         add(LineKind.INFO, detail, closeOpen = true, event = event)
     }
 
+    /** 切模式不清旧行。半个字按坏字节显示，半条控制指令不能吞掉下一批文字。 */
+    fun changeMode(next: TerminalMode) {
+        if (mode == next) return
+        if (mode != null) finishInput()
+        mode = next
+    }
+
+    private fun finishInput() {
+        if (mayHavePartial) {
+            input.flip()
+            output.clear()
+            decoder.decode(input, output, true)
+            decoder.flush(output)
+            output.flip()
+            while (output.hasRemaining()) {
+                char(output.get())
+                uncommitted = true
+            }
+        }
+        if (uncommitted) commit()
+        openLine = null
+        openHex = 0
+        pendingCr = false
+        input.clear()
+        decoder.reset()
+        mayHavePartial = false
+        resetStyle()
+        snapshot = null
+    }
+
     fun clear() {
+        snapshot = null
         lines.clear()
         openLine = null
         uncommitted = false
         openHex = 0
         pendingCr = false
         resetStyle()
-        carry = ByteArray(0)
+        input.clear()
         decoder.reset()
+        mayHavePartial = false
     }
 
-    private fun receiveText(data: ByteArray) {
+    private fun receiveText(data: ByteArray, length: Int) {
         openHex = 0
-        val input = ByteBuffer.wrap(carry + data)
-        val out = CharBuffer.allocate(input.remaining() + 1)
-        decoder.decode(input, out, false)
-        carry = ByteArray(input.remaining()).also { input.get(it) }
-        out.flip()
-        while (out.hasRemaining()) {
-            val c = out.get()
-            // 绝大多数是普通的字，不为每个字建一个对象
-            if (scanner.isPlain(c)) {
-                char(c)
-                continue
-            }
+        var at = 0
+        if (!mayHavePartial) {
+            while (at < length && data[at] >= 0) accept(data[at++].toInt().toChar())
+        }
+        while (at < length) {
+            val count = minOf(input.remaining(), length - at)
+            input.put(data, at, count)
+            at += count
+            input.flip()
+            output.clear()
+            decoder.decode(input, output, false)
+            input.compact()
+            output.flip()
+            while (output.hasRemaining()) accept(output.get())
+        }
+        // ASCII 不可能是未完成序列的最后一个字节。上一包以非 ASCII 结束时，下一包先交解码器处理。
+        mayHavePartial = data[length - 1] < 0 || input.position() != 0
+        // 没写完的一行等有人来看（[snapshot]）再拼成字符串：设备一直不换行时，收一截就从头拼一次会越来越慢
+        uncommitted = openLine != null
+    }
+
+    private fun accept(c: Char) {
+        if (scanner.isPlain(c)) {
+            char(c)
+        } else {
             when (val token = scanner.next(c)) {
                 is AnsiToken.Text -> char(token.char)
                 is AnsiToken.Control -> control(token.params, token.final)
                 AnsiToken.Pending -> Unit
             }
         }
-        // 没写完的一行等有人来看（[snapshot]）再拼成字符串：设备一直不换行时，收一截就从头拼一次会越来越慢
-        uncommitted = openLine != null
     }
 
     private fun char(c: Char) {
@@ -249,10 +318,13 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     }
 
     private fun control(params: String, final: Char) {
+        if (final == 'm') {
+            style.apply(params)
+            return
+        }
         val first = params.substringBefore(';').toIntOrNull()
         val n = (first ?: 1).coerceIn(1, 512)
         when (final) {
-            'm' -> style.apply(params)
             'C' -> open().moveBy(n)
             'D' -> openLine?.moveBy(-n)
             'G' -> openLine?.moveTo(n - 1)
@@ -268,9 +340,10 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         }
     }
 
-    private fun open(): OpenLine = openLine ?: OpenLine().also {
+    private fun open(): OpenLine = openLine ?: reusable.also {
+        it.reset()
+        openId = nextId++
         openLine = it
-        add(LineKind.RX, "", closeOpen = false)
     }
 
     /**
@@ -286,7 +359,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     private fun commit() {
         uncommitted = false
         val open = openLine ?: return
-        lines.addLast(lines.removeLast().copy(text = open.text, spans = open.spans()))
+        lines.put(TerminalLine(openId, LineKind.RX, open.text, spans = open.spans()))
     }
 
     private fun resetStyle() {
@@ -300,40 +373,42 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         openLine = null
     }
 
-    private fun receiveHex(data: ByteArray) {
+    private fun receiveHex(data: ByteArray, length: Int) {
         if (uncommitted) commit()
         openLine = null
         pendingCr = false
         var from = 0
         // 一次写满一行，不是写一个字节就换一次字符串
-        while (from < data.size) {
-            val to = minOf(data.size, from + HEX_PER_LINE - openHex)
-            val row = StringBuilder(HEX_PER_LINE * 3)
-            if (openHex > 0) row.append(lines.last().text)
+        while (from < length) {
+            val to = minOf(length, from + HEX_PER_LINE - openHex)
+            // 空格固定在每第三格。接上次的未满行时，开头几字节已经在工作区里。
+            var cursor = openHex * 3
             for (i in from until to) {
-                if (row.isNotEmpty()) row.append(' ')
-                row.appendHex(data[i])
+                val b = data[i].toInt() and 0xFF
+                hexLine[cursor] = HEX_DIGITS[b shr 4]
+                hexLine[cursor + 1] = HEX_DIGITS[b and 15]
+                cursor += 3
             }
-            if (openHex == 0) add(LineKind.RX, row.toString(), closeOpen = false) else replaceLast(row.toString())
+            val row = hexLine.concatToString(0, cursor - 1)
+            if (openHex == 0) add(LineKind.RX, row, closeOpen = false) else replaceLast(row)
             openHex = (openHex + to - from) % HEX_PER_LINE
             from = to
         }
     }
 
     private fun add(kind: LineKind, text: String, closeOpen: Boolean, event: TerminalEvent? = null) {
+        snapshot = null
         if (closeOpen) {
             if (uncommitted) commit()
             openLine = null
             openHex = 0
             pendingCr = false
         }
-        lines.addLast(TerminalLine(nextId++, kind, text, event))
-        while (lines.size > maxLines) lines.removeFirst()
+        lines.put(TerminalLine(nextId++, kind, text, event))
     }
 
     private fun replaceLast(text: String) {
-        val last = lines.removeLast()
-        lines.addLast(last.copy(text = text))
+        lines.replaceText(text)
     }
 
     companion object {
@@ -428,26 +503,46 @@ object TerminalInput {
      * 有不是十六进制的字符、或者某一段是奇数个数字时为 null；空输入为 null。
      */
     fun hex(text: String): ByteArray? {
-        val tokens = text.split(SEPARATORS).filter { it.isNotEmpty() }
-        if (tokens.isEmpty()) return null
-        val out = ArrayList<Byte>()
-        for (raw in tokens) {
-            val t = if (raw.startsWith("0x") || raw.startsWith("0X")) raw.substring(2) else raw
-            if (t.isEmpty() || t.length % 2 != 0) return null
-            for (i in t.indices step 2) {
-                val hi = Character.digit(t[i], 16)
-                val lo = Character.digit(t[i + 1], 16)
-                if (hi < 0 || lo < 0) return null
-                out += ((hi shl 4) or lo).toByte()
-            }
+        val bytes = ByteArray(text.length / 2)
+        return when (val size = scanHex(text, bytes)) {
+            0 -> null
+            bytes.size -> bytes
+            else -> bytes.copyOf(size)
         }
-        return out.toByteArray()
     }
+
+    /** 编辑时只校验，点击发送才生成数据。 */
+    fun validHex(text: String): Boolean = scanHex(text, null) != 0
+
+    private fun scanHex(text: String, out: ByteArray?): Int {
+        var i = 0
+        var size = 0
+        while (i < text.length) {
+            if (text[i].separator()) {
+                i++
+                continue
+            }
+            if (text[i] == '0' && i + 1 < text.length && (text[i + 1] == 'x' || text[i + 1] == 'X')) i += 2
+            do {
+                if (i + 1 >= text.length) return 0
+                val hi = Character.digit(text[i++], 16)
+                val lo = Character.digit(text[i++], 16)
+                if (hi < 0 || lo < 0) return 0
+                if (out != null) out[size] = ((hi shl 4) or lo).toByte()
+                size++
+            } while (i < text.length && !text[i].separator())
+        }
+        return size
+    }
+
+    private fun Char.separator(): Boolean =
+        this == ' ' || this in '\t'..'\r' || this == ',' || this == ':' || this == ';' ||
+            (code > 127 && SEPARATORS.matches(toString()))
 
     /** 发出去的内容在终端里怎么显示：文本原样（行尾写成 ␍␊ 记号），十六进制按「48 65」写。 */
     fun display(bytes: ByteArray, mode: TerminalMode, text: String, ending: LineEnding): String = when (mode) {
         TerminalMode.TEXT -> "> " + text + ending.bytes.replace("\r", "␍").replace("\n", "␊")
-        TerminalMode.HEX -> buildString {
+        TerminalMode.HEX -> buildString(2 + bytes.size * 3) {
             append("> ")
             for (i in bytes.indices) {
                 if (i > 0) append(' ')

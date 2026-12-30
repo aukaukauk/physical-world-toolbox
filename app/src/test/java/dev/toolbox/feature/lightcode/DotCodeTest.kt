@@ -49,6 +49,19 @@ class DotCodeTest {
     // ── 编解码 ──
 
     @Test
+    fun successiveWritesAndReadsKeepTheirOwnOutput() {
+        val writer = DotCodeCodec.Writer()
+        val reader = DotCodeCodec.Workspace()
+        val sent = List(8) { frame(it) }
+        val colors = sent.map { writer.encode(it) }
+        val bytes = colors.map { DotCodeCodec.decode(it, reader) }
+        for (i in sent.indices) {
+            assertArrayEquals(DotCodeCodec.encode(sent[i]), colors[i])
+            assertArrayEquals(sent[i], bytes[i])
+        }
+    }
+
+    @Test
     fun `colours decode back to the same bytes`() {
         val bytes = frame(1)
         assertArrayEquals(bytes, DotCodeCodec.decode(DotCodeCodec.encode(bytes)))

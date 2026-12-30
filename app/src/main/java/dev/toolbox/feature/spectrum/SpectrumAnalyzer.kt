@@ -89,7 +89,6 @@ class SpectrumAnalyzer {
     private val spectrum = PowerSpectrum(SpectrumMath.FFT_SIZE)
     private val size = SpectrumMath.FFT_SIZE
     private val ring = FloatArray(size)
-    private val window = FloatArray(size)
     private var ringPos = 0
     private var ringFilled = 0
 
@@ -97,7 +96,8 @@ class SpectrumAnalyzer {
     private var binHz = 0f
     private var nyquist = 0f
     private var edges = FloatArray(0)
-    private var columnEdges = FloatArray(0)
+    private lateinit var bandPlan: SoundMath.BandPlan
+    private lateinit var columnPlan: SoundMath.BandPlan
 
     private val bins = DoubleArray(size / 2)
     private val live = DoubleArray(size / 2)
@@ -218,7 +218,9 @@ class SpectrumAnalyzer {
         binHz = SpectrumMath.binHz(rate)
         nyquist = rate / 2f
         edges = SpectrumMath.bandEdges(nyquist)
-        columnEdges = SpectrumMath.bandEdges(nyquist, SpectrumMath.SPECTROGRAM_COLUMNS)
+        bandPlan = SoundMath.BandPlan(bins.size, binHz, edges)
+        val columnEdges = SpectrumMath.bandEdges(nyquist, SpectrumMath.SPECTROGRAM_COLUMNS)
+        columnPlan = SoundMath.BandPlan(bins.size, binHz, columnEdges)
         clearBuffer()
         history.clear()
         snapshot = null
@@ -247,15 +249,12 @@ class SpectrumAnalyzer {
         }
     }
 
-    /** 缓冲按时间顺序展开、去掉直流（直流经窗函数会漏到最低的几个 bin），做 FFT。 */
+    /** 按时间顺序求均值。去直流放到加窗取样时，不改变减法精度和求和顺序。 */
     private fun transform() {
-        System.arraycopy(ring, ringPos, window, 0, size - ringPos)
-        System.arraycopy(ring, 0, window, size - ringPos, ringPos)
         var sum = 0.0
-        for (v in window) sum += v
-        val mean = (sum / size).toFloat()
-        for (i in window.indices) window[i] -= mean
-        spectrum.compute(window, bins)
+        for (i in ringPos until size) sum += ring[i]
+        for (i in 0 until ringPos) sum += ring[i]
+        spectrum.computeRing(ring, ringPos, (sum / size).toFloat(), bins)
     }
 
     private fun updateSpectrum(frameSeconds: Double) {
@@ -269,14 +268,14 @@ class SpectrumAnalyzer {
     }
 
     private fun bandLevels(offsetDb: Float): FloatArray {
-        SoundMath.aggregateBands(live, binHz, edges, bandPower)
+        bandPlan.read(live, bandPower)
         return FloatArray(SpectrumMath.BANDS) { SpectrumMath.levelDb(bandPower[it], offsetDb) }
     }
 
     /** 频谱图：这一帧计入当前行；满 [SpectrumMath.ROW_SECONDS] 就收成一行。用的是每帧的原始频谱，不是平滑过的。 */
     private fun addRowFrame(valid: Boolean, frameSamples: Int, offsetDb: Float) {
         if (valid) {
-            SoundMath.aggregateBands(bins, binHz, columnEdges, columnPower)
+            columnPlan.read(bins, columnPower)
             for (b in rowPower.indices) rowPower[b] += columnPower[b]
             rowValidFrames++
         }

@@ -3,6 +3,8 @@ package dev.toolbox.feature.colorpick
 import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Lab
 import dev.toolbox.core.camera.Rgb
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * 色名表：日常说法里的颜色名和一个代表色。名字在 `strings_colorpick.xml` 的 `colorpick_names` 里，
@@ -79,14 +81,37 @@ internal object ColorNames {
 
     private val labs: List<Lab> = COLORS.map(ColorMath::rgbToLab)
 
+    private val chroma = DoubleArray(labs.size) { hypot(labs[it].a, labs[it].b) }
+
     /** 和 [c] 色差最小的名字在表里的位置。 */
     fun nearestIndex(c: Rgb): Int {
         val lab = ColorMath.rgbToLab(c)
+        // 先按普通 Lab 距离选一个起点，尽早拿到较小的上界。最终仍按 CIEDE2000，比出并列时取原表靠前的。
         var best = 0
-        var bestDe = Double.MAX_VALUE
-        labs.forEachIndexed { i, ref ->
-            val de = ColorMath.deltaE2000(lab, ref)
-            if (de < bestDe) {
+        var nearest = Double.POSITIVE_INFINITY
+        for (i in labs.indices) {
+            val ref = labs[i]
+            val dl = lab.l - ref.l
+            val da = lab.a - ref.a
+            val db = lab.b - ref.b
+            val d = dl * dl + da * da + db * db
+            if (d < nearest) {
+                best = i
+                nearest = d
+            }
+        }
+        val cp = hypot(lab.a, lab.b)
+        var bestDe = ColorMath.deltaE2000(lab, labs[best], cp, chroma[best])
+        val first = best
+        for (i in labs.indices) {
+            if (i == first) continue
+            val ref = labs[i]
+            // 色差的色度项非负（|RT| ≤ 2），SL ≤ 1 + 0.015·|平均亮度 − 50|。
+            // 分母再放大一点留出浮点余量，只有光靠亮度差就不可能更近的颜色才能排除。
+            val limit = 1.0000001 + 0.015 * abs((lab.l + ref.l) / 2 - 50)
+            if (abs(lab.l - ref.l) > bestDe * limit) continue
+            val de = ColorMath.deltaE2000(lab, ref, cp, chroma[i])
+            if (de < bestDe || (de == bestDe && i < best)) {
                 bestDe = de
                 best = i
             }

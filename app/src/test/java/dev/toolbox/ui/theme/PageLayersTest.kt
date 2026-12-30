@@ -17,7 +17,10 @@ class PageLayersTest {
     private val inner = Rect(40f, 700f, 540f, 900f)
     private val cards = mutableMapOf(("home" to "light") to left, ("home" to "sound") to right, ("light" to "lux") to inner)
     private var bar: Rect? = null
-    private val layers = PageLayers(findBar = { bar }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r } } } }
+    private val directories = mutableSetOf<String>()
+    private val layers = PageLayers(findBar = { bar }, keepUnderChild = directories::contains) { page, key ->
+        cards[page to key]?.let { r -> PageCard().also { it.bounds = { r } } }
+    }
         .also { it.root = Size(1120f, 2436f) }
     private val stack = mutableListOf<String>()
     private var now = 1_000_000_000L
@@ -39,6 +42,124 @@ class PageLayersTest {
             layers.all.filter { it.moving }.forEach { if (!layers.step(it, now, 1f)) layers.finish(it) }
             onFrame()
         }
+    }
+
+    @Test
+    fun onlyOneSettledCategoryIsRetainedAndItComesBackInPlace() {
+        directories += "light"
+        push("home")
+        push("light")
+        play(800)
+        val original = layers.find("light")!!
+        push("lux")
+        assertFalse(original.covered)
+        play(800)
+        assertEquals(listOf("light", "lux"), layers.all.map { it.id })
+        assertTrue(original.covered)
+        assertFalse(original.moving)
+        assertEquals(original.target, original.current)
+        pop()
+        assertTrue(original === layers.find("light"))
+        assertFalse(original.covered)
+        assertEquals(EnterExitState.PreEnter, original.current)
+        play(800)
+        assertEquals(EnterExitState.Visible, original.current)
+        assertEquals(listOf("light"), layers.all.map { it.id })
+        push("lux")
+        play(800)
+        push("options")
+        play(800)
+        assertEquals(listOf("options"), layers.all.map { it.id })
+    }
+
+    @Test
+    fun toolHomeCanBeReusedBelowTheDirectoryButNotBelowAnotherTool() {
+        directories += "light"
+        push("home")
+        val home = layers.find("home")!!
+        home.parkedRootAllowed = true
+        push("light")
+        play(800)
+        assertTrue(home.covered)
+        val directory = layers.find("light")!!
+        push("lux")
+        play(800)
+        assertEquals(listOf("home", "light", "lux"), layers.all.map { it.id })
+        assertTrue(home.covered)
+        assertTrue(directory.covered)
+        pop()
+        play(800)
+        assertTrue(home.covered)
+        assertFalse(directory.covered)
+        pop()
+        play(800)
+        assertTrue(layers.find("home") === home)
+        assertFalse(home.covered)
+        push("light")
+        play(800)
+        push("lux")
+        play(800)
+        push("details")
+        play(800)
+        assertEquals(listOf("details"), layers.all.map { it.id })
+    }
+
+    @Test
+    fun retainedHomeAndCategoryAreBothDroppedIfTheStackWasReplaced() {
+        directories += "light"
+        push("home")
+        layers.find("home")!!.parkedRootAllowed = true
+        push("light")
+        play(800)
+        push("lux")
+        play(800)
+        stack.clear()
+        stack += "lux"
+        layers.show("lux", "lux", reduced = false) { it in stack }
+        assertEquals(listOf("lux"), layers.all.map { it.id })
+    }
+
+    @Test
+    fun retainedHomeComesBackWhenReturningBeforeTheCardWasFullyOpened() {
+        push("home")
+        val home = layers.find("home")!!
+        home.parkedRootAllowed = true
+        repeat(20) { i ->
+            push("light")
+            play(i * 37 + 16)
+            pop()
+            play(900)
+            assertEquals(listOf(home), layers.all.toList())
+            assertFalse(home.covered)
+            assertEquals(EnterExitState.Visible, home.current)
+        }
+        home.parkedRootAllowed = false
+        push("light")
+        play(800)
+        assertNull(layers.find("home"))
+    }
+
+    @Test
+    fun retainedPageIsDroppedOnMultiplePopsAndRapidReversals() {
+        directories += "light"
+        push("home")
+        push("light")
+        play(800)
+        push("lux")
+        play(800)
+        stack.remove("light")
+        pop()
+        assertNull(layers.find("light"))
+        play(800)
+        assertEquals(listOf("home"), layers.all.map { it.id })
+        push("light")
+        play(800)
+        push("lux")
+        play(100)
+        pop()
+        play(900)
+        assertEquals(listOf("light"), layers.all.map { it.id })
+        assertFalse(layers.find("light")!!.covered)
     }
 
     private fun height(id: String) = layers.find(id)!!.frame.value.height

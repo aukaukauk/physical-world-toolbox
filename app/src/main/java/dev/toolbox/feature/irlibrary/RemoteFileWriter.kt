@@ -3,7 +3,6 @@ package dev.toolbox.feature.irlibrary
 import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
-import java.util.Locale
 
 // 把一个遥控器写回文字：改了键名、删了键、存进一个自己填的键以后，存着的原文换成重新写出来的这一份。
 //
@@ -18,7 +17,9 @@ private const val FILE_HEADER = "Filetype: IR signals file\nVersion: 1\n"
 private const val RAW_DUTY_CYCLE = "0.330000"
 
 /** 把 [signals] 按顺序写成 .ir 文字。读回来（[parseRemoteFile]）和写之前一样。 */
-fun encodeRemoteFile(signals: List<LibrarySignal>): String = buildString {
+fun encodeRemoteFile(signals: List<LibrarySignal>): String = buildString(
+    FILE_HEADER.length + signals.sumOf { 104 + it.name.length + ((it.body as? SignalBody.Raw)?.timingsMicros?.size ?: 0) * 4 },
+) {
     append(FILE_HEADER)
     for (s in signals) {
         append("#\n")
@@ -27,14 +28,19 @@ fun encodeRemoteFile(signals: List<LibrarySignal>): String = buildString {
             is SignalBody.Parsed -> {
                 append("type: parsed\n")
                 append("protocol: ").append(body.protocol).append('\n')
-                append("address: ").append(formatLeBytes(body.address)).append('\n')
-                append("command: ").append(formatLeBytes(body.command)).append('\n')
+                append("address: ").appendLeBytes(body.address).append('\n')
+                append("command: ").appendLeBytes(body.command).append('\n')
             }
             is SignalBody.Raw -> {
                 append("type: raw\n")
                 append("frequency: ").append(body.carrierHz).append('\n')
                 append("duty_cycle: ").append(RAW_DUTY_CYCLE).append('\n')
-                append("data: ").append(body.timingsMicros.joinToString(" ")).append('\n')
+                append("data: ")
+                for (i in body.timingsMicros.indices) {
+                    if (i > 0) append(' ')
+                    append(body.timingsMicros[i])
+                }
+                append('\n')
             }
             is SignalBody.Irdb -> {
                 append("type: irdb\n")
@@ -48,8 +54,19 @@ fun encodeRemoteFile(signals: List<LibrarySignal>): String = buildString {
 }
 
 /** 0x87EE →「EE 87 00 00」：无符号 32 位数写成四个两位十六进制字节，低字节在前（[parseLeBytes] 的反向）。 */
-fun formatLeBytes(value: Long): String =
-    (0 until 4).joinToString(" ") { i -> String.format(Locale.ROOT, "%02X", (value ushr (8 * i)) and 0xFF) }
+fun formatLeBytes(value: Long): String = buildString(11) { appendLeBytes(value) }
+
+private const val HEX = "0123456789ABCDEF"
+
+private fun StringBuilder.appendLeBytes(value: Long): StringBuilder {
+    for (shift in 0..24 step 8) {
+        if (shift != 0) append(' ')
+        val byte = value.toInt() ushr shift
+        append(HEX[(byte ushr 4) and 15])
+        append(HEX[byte and 15])
+    }
+    return this
+}
 
 /** 键名：去掉换行和首尾空白，最多 [MAX_SIGNAL_NAME] 个字符；什么都不剩时为 null。 */
 fun cleanSignalName(text: String): String? =

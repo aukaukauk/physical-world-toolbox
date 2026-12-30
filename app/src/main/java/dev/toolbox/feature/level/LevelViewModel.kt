@@ -3,6 +3,7 @@ package dev.toolbox.feature.level
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroVectorState
 import dev.toolbox.core.measure.Smoothing
@@ -81,7 +82,7 @@ data class LevelBubble(val x: Float, val y: Float, val visible: Boolean, val ang
     val isUpright: Boolean get() = !angle.isNaN()
 
     /** 气泡中心相对仪表中心的位置，350 边长的仪表区，y 向下为正。 */
-    internal fun offset(): Pair<Float, Float> =
+    internal fun offset(): DialPoint =
         if (isUpright) UprightMath.railOffset(angle) else LevelMath.bubbleOffset(x, y)
 
     companion object {

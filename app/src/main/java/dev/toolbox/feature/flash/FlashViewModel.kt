@@ -283,12 +283,12 @@ class FlashViewModel(
     /** 在后台线程上一个边沿一个边沿地走：用闪光灯时开关灯，用屏幕时改 [lit]；发摩斯电码时顺带报发到哪了。 */
     private fun play(s: FlashUiState, edges: Sequence<LightEdge>, lateToleranceNanos: Long): Job {
         // 凭证在主线程拿：之后一停（halt），后台线程里晚到的开灯请求全部作废
-        val claim = torch.claim()
+        val claim = if (s.source == FlashSource.LAMP) torch.claim() else null
         val mine = synchronized(gate) { round }
         return viewModelScope.launch(Dispatchers.IO) {
             try {
                 runLightEdges(edges.iterator(), System::nanoTime, lateToleranceNanos = lateToleranceNanos) { e ->
-                    if (s.source == FlashSource.LAMP) light(e.on, claim, measure = s.mode == FlashMode.STROBE)
+                    if (claim != null) light(e.on, claim, mine, measure = s.mode == FlashMode.STROBE)
                     if (s.mode == FlashMode.MORSE) {
                         synchronized(gate) {
                             if (round == mine) {
@@ -300,23 +300,27 @@ class FlashViewModel(
                 }
             } finally {
                 withContext(NonCancellable) {
-                    // 已经被 halt() 收回时灯由那边管，这里不能再去关（可能关掉新一轮刚点亮的灯）
-                    if (synchronized(gate) { round == mine }) {
-                        torch.setOn(false)
-                        _lit.value = false
-                        _mark.value = -1
-                        _state.update { it.copy(running = false) }
+                    // 关灯可能等锁。控制器用凭证保护硬件，返回后再在同一把锁下检查并发布页面状态。
+                    if (claim != null) torch.setOn(false, claim)
+                    synchronized(gate) {
+                        if (round == mine) {
+                            _lit.value = false
+                            _mark.value = -1
+                            _state.update { it.copy(running = false) }
+                        }
                     }
                 }
             }
         }
     }
 
-    private suspend fun light(on: Boolean, claim: Long, measure: Boolean) {
+    private suspend fun light(on: Boolean, claim: Long, mine: Int, measure: Boolean) {
         when (val r = torch.setOn(on, claim = claim)) {
             is TorchResult.Done -> if (measure) measured(r.elapsedNanos)
             is TorchResult.Failed -> {
-                _state.update { it.copy(failure = r.reason) }
+                synchronized(gate) {
+                    if (round == mine) _state.update { it.copy(failure = r.reason) }
+                }
                 throw CancellationException("点灯失败")
             }
             TorchResult.Revoked -> throw CancellationException("已停止")

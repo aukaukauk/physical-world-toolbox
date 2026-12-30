@@ -2,8 +2,6 @@ package dev.toolbox.ui.components
 
 import android.icu.text.BreakIterator
 import android.icu.util.ULocale
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -298,10 +296,10 @@ private fun StepButton(
     val isEnabled by rememberUpdatedState(enabled)
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
-    val bg by animateColorAsState(if (plain) Color.Transparent else stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
+    val bg by controlColorState(if (plain) Color.Transparent else stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
     // 图标和底色一起渐变，不要底色在变、图标先跳
     val ink = if (plain) (if (enabled) colors.ink else colors.track) else stepContent(enabled, onInk)
-    val fg by animateColorAsState(ink, ToolboxTheme.motion.controlColor(), label = "step-fg")
+    val fg by controlColorState(ink, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
             .size(size)
@@ -444,7 +442,7 @@ fun IconToggleRow(
     val shape = ToolboxTheme.shapes.tile
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IconCellGap)) {
         icons.forEachIndexed { i, icon ->
-            val on = animateFloatAsState(if (checked[i]) 1f else 0f, motion.controlColor(), label = "icon-toggle")
+            val on = controlFloatState(if (checked[i]) 1f else 0f, motion.controlColor(), label = "icon-toggle")
             val painter = rememberVectorPainter(icon)
             Box(
                 modifier = Modifier
@@ -733,7 +731,7 @@ fun SwatchPicker(
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { i ->
                     val selected = i == selectedIndex
-                    val ring by animateColorAsState(if (selected) ink else Color.Transparent, motion.controlColor(), label = "swatch-ring")
+                    val ring by controlColorState(if (selected) ink else Color.Transparent, motion.controlColor(), label = "swatch-ring")
                     val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
@@ -876,7 +874,7 @@ internal fun SegmentRow(
                 val still = remember(indicator, index) { { indicator.selected == index } }
                 LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
                 // 没被选中块盖住时的颜色；被盖住多少就往白字插值多少（选中块滑过、拖过时跟着变）
-                val base = animateColorAsState(
+                val base = controlColorState(
                     targetValue = if (enabled) colors.ink else colors.inkSecondary,
                     animationSpec = motion.controlColor(),
                     label = "segment-fg",

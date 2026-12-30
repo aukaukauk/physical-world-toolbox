@@ -31,6 +31,7 @@
     <string name="blesim_panel_description">正在模拟的值：%1$s</string>
 
     <!-- 主读数区的一句话，最多六个字 -->
+    <string name="blesim_loading">正在读取自定义服务…</string>
     <string name="blesim_no_characteristic">暂无特征</string>
     <string name="blesim_empty_value">空</string>
     <string name="blesim_failed_large">广播内容过长</string>

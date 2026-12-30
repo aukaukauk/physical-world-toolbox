@@ -1,6 +1,5 @@
 package dev.toolbox.feature.settings
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +37,7 @@ import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.TickMark
 import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberStructure
@@ -120,9 +120,9 @@ private fun SlotCard(tile: LiveTile, selected: Boolean, live: () -> Map<LiveTile
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
-    val background by animateColorAsState(if (selected) colors.inkFill else colors.card, motion.controlColor(), label = "slot-bg")
-    val primary by animateColorAsState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "slot-fg")
-    val secondary by animateColorAsState(
+    val background by controlColorState(if (selected) colors.inkFill else colors.card, motion.controlColor(), label = "slot-bg")
+    val primary by controlColorState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "slot-fg")
+    val secondary by controlColorState(
         if (selected) colors.onInkSecondary else colors.inkSecondary, motion.controlColor(), label = "slot-label",
     )
     val interaction = remember { MutableInteractionSource() }

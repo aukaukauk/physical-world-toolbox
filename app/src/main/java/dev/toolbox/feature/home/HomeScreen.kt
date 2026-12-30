@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -92,6 +94,7 @@ import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.rememberGaugeGlide
+import dev.toolbox.ui.theme.LocalPageLayer
 import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -110,10 +113,12 @@ fun HomeRoute(nav: AppNavigator) {
     val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.live, it.background) }
     val records = recordsVm.state.collectAsStateWithLifecycle()
 
-    // 查权限要问好几次系统，只有「数据源」页签用得上，别的页签不查
-    if (state.tab == HomeTab.SOURCES) {
+    // 被盖严时拆掉位置开关接收器和权限观察者。返回要重新查权限，不能拿离开前的快照订阅。
+    val root = LocalPageLayer.current
+    if (state.tab == HomeTab.SOURCES && root?.covered != true) {
         val allowed = allowedPermissions()
-        LaunchedEffect(allowed) { vm.setAllowed(allowed) }
+        LaunchedEffect(vm, allowed) { vm.setAllowed(allowed) }
+        DisposableEffect(vm) { onDispose { vm.clearAllowed() } }
     }
 
     // 不在「工具」页签时，返回键先回到「工具」，再按才退出
@@ -124,6 +129,13 @@ fun HomeRoute(nav: AppNavigator) {
     val context = LocalContext.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     val picking by rememberStructure(records) { records.value.selecting }
+    // 盖住首页后，导航条目的生命周期仍会降到 CREATED，上面的三个收集器一起停。
+    // 工具和数据源都只留下目录。记录页可能有多选、删除确认，不留在背后。
+    val reusable = state.tab != HomeTab.RECORDS && !picking && !deleting
+    DisposableEffect(root, reusable) {
+        root?.parkedRootAllowed = reusable
+        onDispose { root?.parkedRootAllowed = false }
+    }
     val selecting = state.tab == HomeTab.RECORDS && picking
     BackHandler(enabled = selecting) { recordsVm.clearSelection() }
 
@@ -218,14 +230,8 @@ fun HomeScreen(
 
     // 顶部状态栏那一条不放内容（列表在它下面收住，滚动时不压住时间和电量），收住的地方是柔和过渡、不是一条直线；
     // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
-    val direction = LocalLayoutDirection.current
-    val padding = PaddingValues(
-        start = insets.calculateStartPadding(direction) + ToolboxDimens.ScreenPadding,
-        top = TopPadding,
-        end = insets.calculateEndPadding(direction) + ToolboxDimens.ScreenPadding,
-        bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
-    )
+    val insets = homeInsets()
+    val padding = insets.padding
     val motion = ToolboxTheme.motion
     // 每个列表停没停在最顶上：只在「是 / 否」变的时候通知，滚动时不让首页重组
     val atTop = listStates.map { s ->
@@ -239,7 +245,7 @@ fun HomeScreen(
             .background(ToolboxTheme.colors.background),
     ) {
         // 「工具」页签一屏放下：列表里能放内容的高度（去掉状态栏和上下内边距），色块按它伸缩
-        val fitHeight = maxHeight - insets.calculateTopPadding() - padding.calculateTopPadding() - padding.calculateBottomPadding()
+        val fitHeight = maxHeight - insets.top - padding.calculateTopPadding() - padding.calculateBottomPadding()
         // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
         // 过渡由各项自己做（animateEnterExit），外层不做：标题和搜索入口在两个列表里位置相同时原地不动，
         // 不会跟着正文闪一下
@@ -310,6 +316,36 @@ fun HomeScreen(
 
 /** 稿里首页顶部留白 28（工具页是 20）。 */
 private val TopPadding = 28.dp
+
+private data class HomeInsets(val top: Dp, val padding: PaddingValues)
+
+/**
+ * safeDrawing 包含软键盘。首页被完全盖住后不再订阅它的四个边，避免输入页弹键盘时每帧重组背后的首页。
+ * 开始收回的第一帧就重新取当前值；转场期间和首页可见时仍跟随窗口、手势条、方向和键盘变化。
+ */
+@Composable
+private fun homeInsets(): HomeInsets {
+    val page = LocalPageLayer.current
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val current by remember(page, insets, direction) {
+        val read = {
+            HomeInsets(
+                insets.calculateTopPadding(),
+                PaddingValues(
+                    start = insets.calculateStartPadding(direction) + ToolboxDimens.ScreenPadding,
+                    top = TopPadding,
+                    end = insets.calculateEndPadding(direction) + ToolboxDimens.ScreenPadding,
+                    bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
+                ),
+            )
+        }
+        derivedStateOf(structuralEqualityPolicy()) {
+            if (page?.covered == true) Snapshot.withoutReadObservation(read) else read()
+        }
+    }
+    return current
+}
 
 @Composable
 private fun TitleRow(title: String, onSearch: (() -> Unit)?, onSettings: () -> Unit, modifier: Modifier = Modifier) {

@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
@@ -104,11 +105,8 @@ class BatteryToolViewModel(
 
     /** 每条读数都经过这里（Default 线程上一条接一条）：在录时每秒最多追加一行。 */
     private fun record(r: BatteryReading) {
-        if (!recorder.isRecording) {
-            throttle.reset()
-            return
-        }
-        if (!throttle.tryPass(r.timestampNanos)) return
+        val start = recorder.startedAtNanos ?: return
+        if (!throttle.tryPass(r.timestampNanos, start)) return
         BatteryRecording.fill(r, row)
         recorder.append(row, r.timestampNanos)
     }

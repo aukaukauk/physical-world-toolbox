@@ -138,11 +138,27 @@ data class GamepadLayout(
 }
 
 /** 方向键轴换成按着的方向键：小于 −0.5 是左 / 上，大于 0.5 是右 / 下。 */
-fun hatKeys(hatX: Float, hatY: Float): Set<Int> = buildSet {
-    if (hatX < -HAT_THRESHOLD) add(KeyEvent.KEYCODE_DPAD_LEFT)
-    if (hatX > HAT_THRESHOLD) add(KeyEvent.KEYCODE_DPAD_RIGHT)
-    if (hatY < -HAT_THRESHOLD) add(KeyEvent.KEYCODE_DPAD_UP)
-    if (hatY > HAT_THRESHOLD) add(KeyEvent.KEYCODE_DPAD_DOWN)
+fun hatKeys(hatX: Float, hatY: Float): Set<Int> =
+    hats[hatPosition(hatX) + 3 * hatPosition(hatY)]
+
+private fun hatPosition(value: Float): Int = when {
+    value < -HAT_THRESHOLD -> 1
+    value > HAT_THRESHOLD -> 2
+    else -> 0
+}
+
+// 共九种方向组合。事件密集时按位置取只读集合，仍按先横后纵的顺序发键。
+private val hats = Array(9) { i ->
+    buildSet {
+        when (i % 3) {
+            1 -> add(KeyEvent.KEYCODE_DPAD_LEFT)
+            2 -> add(KeyEvent.KEYCODE_DPAD_RIGHT)
+        }
+        when (i / 3) {
+            1 -> add(KeyEvent.KEYCODE_DPAD_UP)
+            2 -> add(KeyEvent.KEYCODE_DPAD_DOWN)
+        }
+    }
 }
 
 private const val HAT_THRESHOLD = 0.5f

@@ -118,6 +118,22 @@ class LatestReadingsTest {
     }
 
     @Test
+    fun `one queued wakeup delivers the final value from every source including removals`() = runTest {
+        val cells = List(48) { source<Int?>() }
+        val out = record(latest(cells.mapIndexed { i, source -> ReadingSlot(i, source) { it } }))
+        after(10) { cells.forEach { check(it.tryEmit(-1)) } }
+        after(10) {
+            cells.forEachIndexed { i, flow ->
+                repeat(50) { check(flow.tryEmit(i * 100 + it)) }
+                if (i % 3 == 0) check(flow.tryEmit(null))
+            }
+        }
+        after(255) { }
+        assertEquals(cells.indices.filter { it % 3 != 0 }.associateWith { it * 100 + 49 }, out.last().second)
+        assertEquals(3, out.size)
+    }
+
+    @Test
     fun `ends when every source has ended`() = runTest {
         val none = emptyList<ReadingSlot<String, Int, Int>>()
         assertEquals(listOf(emptyMap<String, Int>()), latest(none).toList())

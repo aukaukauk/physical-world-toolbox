@@ -2,7 +2,6 @@ package dev.toolbox.feature.records
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -31,8 +31,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,6 +60,7 @@ import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionSwapItem
 import dev.toolbox.ui.components.pressable
@@ -116,7 +119,8 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
             item(key = "records-header") {
                 Header(
                     summary = stringResource(R.string.records_summary, state.items.size, state.totalBytesText),
-                    ui = ui,
+                    selected = ui.selected.size,
+                    recording = ui.recording,
                     actions = actions,
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
@@ -125,25 +129,46 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                 )
             }
             items(state.items, key = { "record-" + it.id }) { item ->
-                RecordListRow(
-                    item,
-                    onClick = {
-                        when {
-                            !ui.selecting -> actions.onOpen(item.id)
-                            item.selectable -> actions.onToggle(item.id)
-                        }
-                    },
+                RecordEntry(
+                    item = item,
+                    actions = actions,
                     picked = if (ui.selecting) item.id in ui.selected else null,
-                    onLongClick = { actions.onToggle(item.id) },
-                    onStop = { actions.onStop(item.id) },
-                    modifier = Modifier
-                        .motionSwapItem(this, ToolboxTheme.motion)
-                        .then(tabMotion)
-                        .padding(bottom = RowGap),
+                    deleteFailed = item.id in ui.failedDeletes,
+                    modifier = tabMotion,
                 )
             }
         }
     }
+}
+
+/** 进度每秒刷新。历史行只拿自己的内容和选择结果，避免所有点击回调都捕获新的一整份清单。 */
+@Composable
+private fun LazyItemScope.RecordEntry(
+    item: RecordListItem,
+    actions: RecordsActions,
+    picked: Boolean?,
+    deleteFailed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val id = item.id
+    val selectable = item.selectable
+    RecordListRow(
+        item,
+        onClick = {
+            when {
+                picked == null -> actions.onOpen(id)
+                selectable -> actions.onToggle(id)
+            }
+        },
+        picked = picked,
+        deleteFailed = deleteFailed,
+        onLongClick = { actions.onToggle(id) },
+        onStop = { actions.onStop(id) },
+        modifier = Modifier
+            .motionSwapItem(this, ToolboxTheme.motion)
+            .then(modifier)
+            .padding(bottom = RowGap),
+    )
 }
 
 /** 行间距 10（设计稿记录页 `gap: 10px`）。 */
@@ -152,17 +177,17 @@ private val HeaderGap = 8.dp
 
 /** 平时是总数和「新录制」（正在后台录时收起），多选时是选了几条和能做的事。 */
 @Composable
-private fun Header(summary: String, ui: RecordsUi, actions: RecordsActions, modifier: Modifier = Modifier) {
+private fun Header(summary: String, selected: Int, recording: Boolean, actions: RecordsActions, modifier: Modifier = Modifier) {
     val motion = ToolboxTheme.motion
     AnimatedContent(
-        targetState = ui.selecting,
+        targetState = selected > 0,
         modifier = modifier.fillMaxWidth(),
         transitionSpec = { motion.contentSwap() },
         label = "records-header",
     ) { selecting ->
         // 退出多选时旧的一份还在淡出：不写成「已选 0」
         val count = remember { intArrayOf(1) }
-        if (ui.selecting) count[0] = ui.selected.size
+        if (selected > 0) count[0] = selected
         FlowRow(
             modifier = Modifier
                 .leavingHidden(this)
@@ -186,7 +211,7 @@ private fun Header(summary: String, ui: RecordsUi, actions: RecordsActions, modi
                     SmallPillButton(stringResource(R.string.records_delete_cancel), actions.onCancelSelection)
                 }
             } else {
-                AnimatedVisibility(!ui.recording, enter = motion.fadeEnter(), exit = motion.fadeExit()) { NewButton(actions.onNew) }
+                AnimatedVisibility(!recording, enter = motion.fadeEnter(), exit = motion.fadeExit()) { NewButton(actions.onNew) }
             }
         }
     }
@@ -236,13 +261,14 @@ internal fun RecordListRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     picked: Boolean? = null,
+    deleteFailed: Boolean = false,
     onLongClick: () -> Unit = {},
     onStop: () -> Unit = {},
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val recording = !item.selectable
-    val outline by animateColorAsState(
+    val outline by controlColorState(
         if (picked == true) colors.inkFill else colors.inkFill.copy(alpha = 0f), ToolboxTheme.motion.controlColor(), label = "record-picked",
     )
     val openLabel = if (picked == null) stringResource(R.string.records_open_description, item.title) else null
@@ -276,7 +302,7 @@ internal fun RecordListRow(
                     style = typography.label,
                     color = colors.inkSecondary,
                 )
-                StatusTags(item.status, item.attachmentKind, Modifier.padding(top = 2.dp))
+                StatusTags(item.status, item.attachmentKind, deleteFailed, Modifier.padding(top = 2.dp))
             }
         }
         NumericText(
@@ -316,18 +342,22 @@ private fun StopButton(onStop: () -> Unit) {
 
 /** 浅灰小标签：带的附件（RINEX 观测文件是「RINEX」，别的是「附件」），几种没正常录完的。都没有时不占地方。 */
 @Composable
-private fun StatusTags(status: RecordStatus, attachmentKind: String?, modifier: Modifier = Modifier) {
+private fun StatusTags(status: RecordStatus, attachmentKind: String?, deleteFailed: Boolean, modifier: Modifier = Modifier) {
     val ended = when (status) {
         RecordStatus.INTERRUPTED -> R.string.records_status_interrupted
+        RecordStatus.FILE_CHANGED -> R.string.records_status_file_changed
         RecordStatus.WRITE_FAILED -> R.string.records_status_failed
         RecordStatus.LIMITED -> R.string.records_status_limited
         RecordStatus.SOURCE_LOST -> R.string.records_status_source_lost
         RecordStatus.RECORDING, RecordStatus.COMPLETE -> null
     }
-    if (ended == null && attachmentKind == null) return
+    if (ended == null && attachmentKind == null && !deleteFailed) return
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (attachmentKind != null) Tag(attachmentTag(attachmentKind), compact = true)
         if (ended != null) Tag(stringResource(ended), compact = true)
+        if (deleteFailed) {
+            Tag(stringResource(R.string.records_delete_failed), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, compact = true)
+        }
     }
 }
 

@@ -197,6 +197,44 @@ class DualFreqReducerTest {
     }
 
     @Test
+    fun `phase continuity expires even while the source stays silent`() {
+        val r = started()
+        for (s in 0..2) r.sceneEpoch(at(s.toDouble()), -25.0 + s)
+        r.handle(DualFreqEvent.Tick(at(5.0)))
+        assertEquals(7, r.state(true).shift.continuous)
+        r.handle(DualFreqEvent.Tick(at(5.0) + 1))
+        assertEquals(0, r.state(true).shift.continuous)
+        assertFalse(r.state(true).canStartShift)
+        for (s in 9..11) {
+            r.sceneEpoch(at(s.toDouble()), -25.0 + s)
+            assertEquals(s == 11, r.state(true).canStartShift)
+        }
+        // 最后一次刷新还有效，点击时已过期，也不能开始。
+        r.handle(DualFreqEvent.StartShift(at(14.0) + 1))
+        assertEquals(ShiftStep.IDLE, r.state(true).shift.step)
+    }
+
+    @Test
+    fun `a current source interruption resets readiness while stale status cannot`() {
+        val r = started()
+        for (s in 0..2) r.sceneEpoch(at(s.toDouble()), -25.0 + s)
+        fun denied(seconds: Double) = r.handle(
+            DualFreqEvent.Measurement(Fx.status(at(seconds), GnssRawStatus.NOT_ALLOWED)),
+        )
+        denied(1.5)
+        assertTrue(r.state(true).canStartShift)
+        denied(2.1)
+        assertFalse(r.state(true).canStartShift)
+        r.sceneEpoch(at(3.0), -22.0)
+        assertEquals(0, r.state(true).shift.continuous)
+        r.sceneEpoch(at(4.0), -21.0)
+        r.sceneEpoch(at(5.0), -20.0)
+        assertEquals(7, r.state(true).shift.continuous)
+        r.handle(DualFreqEvent.Stopped(at(5.1)))
+        assertEquals(0, r.state(true).shift.continuous)
+    }
+
+    @Test
     fun `a full experiment through the reducer gives a result`() {
         val r = started()
         // 先攒三个历元，载波相位连续

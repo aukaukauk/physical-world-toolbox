@@ -1,6 +1,5 @@
 package dev.toolbox.core.camera
 
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cbrt
@@ -55,16 +54,28 @@ object ColorMath {
 
     private fun channel(x: Double): Int = if (x.isNaN()) 0 else x.roundToInt().coerceIn(0, 255)
 
-    fun toHex(c: Rgb): String = String.format(Locale.ROOT, "#%02X%02X%02X", c.r, c.g, c.b)
+    private const val HEX = "0123456789ABCDEF"
+
+    fun toHex(c: Rgb): String = charArrayOf(
+        '#', HEX[c.r ushr 4], HEX[c.r and 15], HEX[c.g ushr 4], HEX[c.g and 15], HEX[c.b ushr 4], HEX[c.b and 15],
+    ).concatToString()
 
     /** 解析「#RGB」「#RRGGBB」（# 可省，大小写不限，两端空白忽略）；不合法返回 null。 */
     fun parseHex(text: String): Rgb? {
-        val s = text.trim().removePrefix("#")
-        if (s.any { it.digitToIntOrNull(16) == null }) return null
-        return when (s.length) {
-            3 -> Rgb(s[0].digitToInt(16) * 17, s[1].digitToInt(16) * 17, s[2].digitToInt(16) * 17)
-            6 -> Rgb(s.substring(0, 2).toInt(16), s.substring(2, 4).toInt(16), s.substring(4, 6).toInt(16))
-            else -> null
+        val s = text.trim()
+        val start = if (s.startsWith('#')) 1 else 0
+        val count = s.length - start
+        if (count != 3 && count != 6) return null
+        // 直接累积 3 或 6 个半字节，拖动调色板时无需为每个通道切子串再解析。
+        var value = 0
+        for (i in start until s.length) {
+            val digit = s[i].digitToIntOrNull(16) ?: return null
+            value = (value shl 4) or digit
+        }
+        return if (count == 3) {
+            Rgb((value ushr 8) * 17, ((value ushr 4) and 15) * 17, (value and 15) * 17)
+        } else {
+            Rgb(value ushr 16, (value ushr 8) and 255, value and 255)
         }
     }
 
@@ -112,11 +123,17 @@ object ColorMath {
     fun linearToSrgb(c: Double): Double =
         if (c <= 0.0031308) c * 12.92 else 1.055 * c.pow(1 / 2.4) - 0.055
 
+    /** 只有 8 位整数通道才能查表。连续的校准数据仍由 srgbToLinear 直接换算。 */
+    private object ByteChannels {
+        val linear = DoubleArray(256) { srgbToLinear(it / 255.0) }
+    }
+
     /** WCAG 的相对亮度，0（黑）..1（白）。 */
     fun relativeLuminance(c: Rgb): Double {
-        val r = srgbToLinear(c.r / 255.0)
-        val g = srgbToLinear(c.g / 255.0)
-        val b = srgbToLinear(c.b / 255.0)
+        val rgb = ByteChannels.linear
+        val r = rgb[c.r]
+        val g = rgb[c.g]
+        val b = rgb[c.b]
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
@@ -151,7 +168,8 @@ object ColorMath {
     }
 
     fun rgbToLab(c: Rgb): Lab {
-        val xyz = linearRgbToXyz(srgbToLinear(c.r / 255.0), srgbToLinear(c.g / 255.0), srgbToLinear(c.b / 255.0))
+        val rgb = ByteChannels.linear
+        val xyz = linearRgbToXyz(rgb[c.r], rgb[c.g], rgb[c.b])
         return xyzToLab(xyz[0], xyz[1], xyz[2])
     }
 
@@ -159,9 +177,10 @@ object ColorMath {
      * CIEDE2000 色差（Sharma、Wu、Dalal 2005 的写法），kL = kC = kH = 1。
      * 找「最接近的颜色名」用：比直接算 Lab 距离更接近人眼，蓝紫一带尤其明显。
      */
-    fun deltaE2000(p: Lab, q: Lab): Double {
-        val c1 = hypot(p.a, p.b)
-        val c2 = hypot(q.a, q.b)
+    fun deltaE2000(p: Lab, q: Lab): Double = deltaE2000(p, q, hypot(p.a, p.b), hypot(q.a, q.b))
+
+    /** 与一整张色表比较时，原始彩度可以各算一次。 */
+    internal fun deltaE2000(p: Lab, q: Lab, c1: Double, c2: Double): Double {
         val cMean = (c1 + c2) / 2
         val c7 = cMean.pow(7)
         val g = 0.5 * (1 - sqrt(c7 / (c7 + 25.0.pow(7))))

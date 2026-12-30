@@ -59,14 +59,48 @@ private const val IRDB_HEADER = "functionname,protocol,device,subdevice,function
 
 /** 认文件：第一个有内容的行以 `Filetype:` 开头的按 .ir 读，是 IRDB 的表头的按 .csv 读。 */
 fun parseRemoteFile(text: String): ParseResult {
-    val lines = splitLines(text)
-    val first = lines.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
-        ?: return ParseResult.Failed(ImportError.EMPTY)
-    return when {
-        first.startsWith("Filetype:", ignoreCase = true) -> parseFlipper(lines)
-        first.equals(IRDB_HEADER, ignoreCase = true) -> parseIrdb(lines)
-        else -> ParseResult.Failed(ImportError.NOT_RECOGNISED)
+    val lines = RemoteLines(text)
+    while (lines.next()) {
+        if (lines.comment) continue
+        return when {
+            lines.startsWith("Filetype:") -> parseFlipper(lines)
+            lines.length == IRDB_HEADER.length && lines.startsWith(IRDB_HEADER) -> parseIrdb(lines)
+            else -> ParseResult.Failed(ImportError.NOT_RECOGNISED)
+        }
     }
+    return ParseResult.Failed(ImportError.EMPTY)
+}
+
+/**
+ * 逐行移动两个下标。只在需要时取字段值，长的原始波形直接读原文；
+ * 到了键数上限不再切分后面的行。只按换行符拆，和 [splitLines] 一样。
+ */
+private class RemoteLines(val text: String) {
+    var number = 0
+        private set
+    var start = 0
+        private set
+    var end = 0
+        private set
+    private var cursor = if (text.startsWith('\uFEFF')) 1 else 0
+    val length get() = end - start
+    val comment get() = text[start] == '#'
+
+    fun next(): Boolean {
+        while (cursor < text.length) {
+            number++
+            start = cursor
+            val newline = text.indexOf('\n', start)
+            end = if (newline < 0) text.length else newline
+            cursor = end + 1
+            while (start < end && text[start].isWhitespace()) start++
+            while (start < end && text[end - 1].isWhitespace()) end--
+            if (start < end) return true
+        }
+        return false
+    }
+
+    fun startsWith(prefix: String) = length >= prefix.length && text.startsWith(prefix, start, ignoreCase = true)
 }
 
 /** 去掉开头的 BOM，按 `\n` 分行，每行去掉首尾空白（含 Windows 的 `\r`）。下标 + 1 就是行号。 */
@@ -80,8 +114,13 @@ private val FLIPPER_FILETYPES = setOf("ir signals file", "ir library file")
  * 除了 Flipper 的 `parsed`、`raw`，还认本应用改过的文件里的 `irdb`（IRDB 码表来的键）。
  * 文件中途再出现的 `Filetype:` / `Version:`（两个文件拼在一起）当成不认识的键忽略。
  */
-fun parseFlipper(lines: List<String>): ParseResult {
-    var headerSeen = false
+private fun parseFlipper(lines: RemoteLines): ParseResult {
+    val text = lines.text
+    val headerColon = lines.start + "Filetype".length
+    val fileType = text.substring(headerColon + 1, lines.end).trim().lowercase(Locale.ROOT)
+    if (text.substring(lines.start, headerColon).lowercase(Locale.ROOT) != "filetype" || fileType !in FLIPPER_FILETYPES) {
+        return ParseResult.Failed(ImportError.NOT_RECOGNISED)
+    }
     val signals = mutableListOf<LibrarySignal>()
     val skipped = mutableListOf<Int>()
     var truncated = false
@@ -99,26 +138,20 @@ fun parseFlipper(lines: List<String>): ParseResult {
         }
     }
 
-    for ((i, line) in lines.withIndex()) {
-        if (line.isEmpty() || line.startsWith("#")) continue
-        val colon = line.indexOf(':')
-        if (colon < 0) continue
-        val key = line.substring(0, colon).trim().lowercase(Locale.ROOT)
-        val value = line.substring(colon + 1).trim()
-        if (!headerSeen) {
-            // 第一行必须是 Filetype，而且是红外的那两种
-            if (key != "filetype" || value.lowercase(Locale.ROOT) !in FLIPPER_FILETYPES) {
-                return ParseResult.Failed(ImportError.NOT_RECOGNISED)
-            }
-            headerSeen = true
-            continue
-        }
+    while (lines.next()) {
+        if (lines.comment) continue
+        var colon = lines.start
+        while (colon < lines.end && text[colon] != ':') colon++
+        if (colon == lines.end) continue
+        val key = text.substring(lines.start, colon).trim().lowercase(Locale.ROOT)
+        var from = colon + 1
+        while (from < lines.end && text[from].isWhitespace()) from++
         if (key == "name") {
             finish()
             if (truncated) break
-            current = SignalFields(line = i + 1, name = value)
+            current = SignalFields(lines.number, text.substring(from, lines.end))
         } else {
-            current?.fields?.put(key, value)
+            current?.set(key, text, from, lines.end)
         }
     }
     finish()
@@ -128,30 +161,49 @@ fun parseFlipper(lines: List<String>): ParseResult {
 
 /** 一个 .ir 信号读到的原始字段，读完再校验。 */
 private class SignalFields(val line: Int, val name: String) {
-    val fields = mutableMapOf<String, String>()
+    private var type: String? = null
+    private var protocol: String? = null
+    private var address: String? = null
+    private var command: String? = null
+    private var frequency: String? = null
+    private var timings: List<Int>? = null
+    private var device: String? = null
+    private var subdevice: String? = null
+    private var function: String? = null
+
+    fun set(key: String, text: String, start: Int, end: Int) {
+        when (key) {
+            "type" -> type = text.substring(start, end)
+            "protocol" -> protocol = text.substring(start, end)
+            "address" -> address = text.substring(start, end)
+            "command" -> command = text.substring(start, end)
+            "frequency" -> frequency = text.substring(start, end)
+            "data" -> timings = parseTimings(text, start, end)
+            "device" -> device = text.substring(start, end)
+            "subdevice" -> subdevice = text.substring(start, end)
+            "function" -> function = text.substring(start, end)
+        }
+    }
 
     fun toSignal(): LibrarySignal? {
         if (name.isEmpty()) return null
-        val body = when (fields["type"]?.lowercase(Locale.ROOT)) {
+        val body = when (type?.lowercase(Locale.ROOT)) {
             "parsed" -> {
-                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
-                val address = fields["address"]?.let(::parseLeBytes) ?: return null
-                val command = fields["command"]?.let(::parseLeBytes) ?: return null
+                val protocol = protocol?.takeIf { it.isNotEmpty() } ?: return null
+                val address = address?.let(::parseLeBytes) ?: return null
+                val command = command?.let(::parseLeBytes) ?: return null
                 SignalBody.Parsed(protocol, address, command)
             }
             "raw" -> {
-                val carrier = fields["frequency"]?.toIntOrNull()?.takeIf { it > 0 } ?: return null
-                val tokens = fields["data"]?.split(WHITESPACE)?.filter { it.isNotEmpty() } ?: return null
-                if (tokens.isEmpty() || tokens.size > MAX_RAW_TIMINGS) return null
-                val timings = tokens.map { t -> t.toIntOrNull()?.takeIf { it > 0 } ?: return null }
-                SignalBody.Raw(carrier, timings)
+                val carrier = frequency?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+                SignalBody.Raw(carrier, timings ?: return null)
             }
             // 本应用改过的文件里，IRDB 码表来的键（见 encodeRemoteFile）
             "irdb" -> {
-                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
-                val device = fields["device"]?.toIntOrNull() ?: return null
-                val subdevice = fields["subdevice"]?.toIntOrNull() ?: return null
-                val function = fields["function"]?.toIntOrNull() ?: return null
+                val protocol = protocol?.takeIf { it.isNotEmpty() } ?: return null
+                val device = device?.toIntOrNull() ?: return null
+                val subdevice = subdevice?.toIntOrNull() ?: return null
+                val function = function?.toIntOrNull() ?: return null
                 SignalBody.Irdb(protocol, device, subdevice, function)
             }
             else -> return null
@@ -161,13 +213,57 @@ private class SignalFields(val line: Int, val name: String) {
 }
 
 private val WHITESPACE = Regex("\\s+")
-private val HEX_BYTE = Regex("[0-9A-Fa-f]{2}")
+
+// 常用的空格和制表符不建匹配器。其他字符遵循当前运行库原有的正则语义。
+private fun Char.isSeparator(): Boolean =
+    this == ' ' || this in '\t'..'\r' || (code > 127 && WHITESPACE.matches(toString()))
+
+private fun Char.hex(): Int = when (this) {
+    in '0'..'9' -> this - '0'
+    in 'A'..'F' -> this - 'A' + 10
+    in 'a'..'f' -> this - 'a' + 10
+    else -> -1
+}
 
 /** 「EE 87 00 00」→ 0x87EE：四个两位十六进制字节，低字节在前，读成无符号 32 位。别的写法返回 null。 */
 internal fun parseLeBytes(text: String): Long? {
-    val bytes = text.split(WHITESPACE).filter { it.isNotEmpty() }
-    if (bytes.size != 4 || bytes.any { !HEX_BYTE.matches(it) }) return null
-    return bytes.foldIndexed(0L) { i, acc, b -> acc or (b.toLong(16) shl (8 * i)) }
+    var i = 0
+    var value = 0L
+    for (shift in 0..24 step 8) {
+        while (i < text.length && text[i].isSeparator()) i++
+        if (i + 1 >= text.length) return null
+        val hi = text[i++].hex()
+        val lo = text[i++].hex()
+        if (hi < 0 || lo < 0 || i < text.length && !text[i].isSeparator()) return null
+        value = value or ((hi * 16L + lo) shl shift)
+    }
+    while (i < text.length && text[i].isSeparator()) i++
+    return value.takeIf { i == text.length }
+}
+
+/** 只读到超出段数的那一项。像 toIntOrNull 一样允许正号和十进制数字，拒绝零、负数和溢出。 */
+private fun parseTimings(text: String, start: Int, end: Int): List<Int>? {
+    val values = IntArray(minOf(MAX_RAW_TIMINGS, (end - start) / 2 + 1))
+    var i = start
+    var size = 0
+    while (i < end) {
+        if (text[i].isSeparator()) {
+            i++
+            continue
+        }
+        if (size == values.size) return null
+        if (text[i] == '+') i++
+        var value = 0L
+        while (i < end && !text[i].isSeparator()) {
+            val digit = text[i++].digitToIntOrNull() ?: return null
+            value = value * 10 + digit
+            if (value > Int.MAX_VALUE) return null
+        }
+        if (value == 0L) return null
+        values[size++] = value.toInt()
+    }
+    if (size == 0) return null
+    return (if (size == values.size) values else values.copyOf(size)).asList()
 }
 
 /**
@@ -175,20 +271,14 @@ internal fun parseLeBytes(text: String): Long? {
  * 表头之后每个非空行按逗号拆，最后四段是协议、D、S、F，前面的拼回去当名字（去掉两头的引号），
  * 这样名字里带逗号也不会错位。不足五段、数字不合法的行跳过并记下行号。
  */
-fun parseIrdb(lines: List<String>): ParseResult {
+private fun parseIrdb(lines: RemoteLines): ParseResult {
     val signals = mutableListOf<LibrarySignal>()
     val skipped = mutableListOf<Int>()
     var truncated = false
-    var headerSeen = false
-    for ((i, line) in lines.withIndex()) {
-        if (line.isEmpty()) continue
-        if (!headerSeen) {
-            headerSeen = line.equals(IRDB_HEADER, ignoreCase = true)
-            continue
-        }
-        val signal = irdbRow(line)
+    while (lines.next()) {
+        val signal = irdbRow(lines.text.substring(lines.start, lines.end))
         when {
-            signal == null -> skipped += i + 1
+            signal == null -> skipped += lines.number
             signals.size >= MAX_SIGNALS -> {
                 truncated = true
                 break
@@ -201,14 +291,16 @@ fun parseIrdb(lines: List<String>): ParseResult {
 }
 
 private fun irdbRow(line: String): LibrarySignal? {
-    val parts = line.split(',')
-    if (parts.size < 5) return null
-    val tail = parts.takeLast(4).map { it.trim() }
-    val protocol = tail[0].takeIf { it.isNotEmpty() } ?: return null
-    val device = tail[1].toIntOrNull() ?: return null
-    val subdevice = tail[2].toIntOrNull() ?: return null
-    val function = tail[3].toIntOrNull() ?: return null
-    val name = parts.dropLast(4).joinToString(",").trim().removeSurrounding("\"").trim()
+    val functionAt = line.lastIndexOf(',')
+    val subdeviceAt = line.lastIndexOf(',', functionAt - 1)
+    val deviceAt = line.lastIndexOf(',', subdeviceAt - 1)
+    val protocolAt = line.lastIndexOf(',', deviceAt - 1)
+    if (protocolAt <= 0) return null
+    val protocol = line.substring(protocolAt + 1, deviceAt).trim().takeIf { it.isNotEmpty() } ?: return null
+    val device = line.substring(deviceAt + 1, subdeviceAt).trim().toIntOrNull() ?: return null
+    val subdevice = line.substring(subdeviceAt + 1, functionAt).trim().toIntOrNull() ?: return null
+    val function = line.substring(functionAt + 1).trim().toIntOrNull() ?: return null
+    val name = line.substring(0, protocolAt).trim().removeSurrounding("\"").trim()
     if (name.isEmpty()) return null
     return LibrarySignal(name.take(MAX_SIGNAL_NAME), SignalBody.Irdb(protocol, device, subdevice, function))
 }

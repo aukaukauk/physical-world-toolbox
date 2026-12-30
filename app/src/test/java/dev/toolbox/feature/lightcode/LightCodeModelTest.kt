@@ -203,6 +203,23 @@ class LightCodeModelTest {
     }
 
     @Test
+    fun `file sizes are hints even when a stream advertises nothing or more than it can supply`() {
+        val bytes = ByteArray(150_001) { (it * 71).toByte() }
+        for (estimate in listOf(-1, 0, 1, 8192, bytes.size, Int.MAX_VALUE)) {
+            fun source() = object : ByteArrayInputStream(bytes) {
+                override fun available(): Int = if (estimate < 0) throw java.io.IOException("没有长度") else estimate
+                override fun read(target: ByteArray, off: Int, len: Int): Int = super.read(target, off, minOf(23, len))
+                fun used() = pos
+            }
+            assertArrayEquals(bytes, readAtMost(source(), bytes.size))
+            assertArrayEquals(bytes, readAtMost(source(), bytes.size + 12))
+            val short = source()
+            assertNull(readAtMost(short, 77776))
+            assertEquals(77777, short.used())
+        }
+    }
+
+    @Test
     fun `reading stops one byte past the limit`() {
         assertArrayEquals(byteArrayOf(1, 2, 3), readAtMost(ByteArrayInputStream(byteArrayOf(1, 2, 3)), 3))
         assertNull(readAtMost(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)), 3))

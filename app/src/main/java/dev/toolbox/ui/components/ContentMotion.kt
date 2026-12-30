@@ -3,7 +3,9 @@ package dev.toolbox.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,7 +36,9 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxDurations
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * 页面里「一块内容换成另一块」「多出一块、少掉一块」的过渡，工具页共用。规格都来自 ToolboxMotion，
@@ -113,14 +119,15 @@ class ValueSwap<T>(val shown: T, val alpha: () -> Float)
  */
 @Composable
 fun <T> rememberValueSwap(key: Any?, value: T, waiting: Boolean = value == null || value == ""): ValueSwap<T> {
-    val motion = ToolboxTheme.motion
     var shownKey by remember { mutableStateOf(key) }
     val last = remember { LastShown(value, waiting) }
     if (shownKey == key) {
         last.value = value
         last.waiting = waiting
     }
-    val alpha = remember { Animatable(1f) }
+    // 打开页面时所有读数已在目标透明度。第一次真的换内容时再创建动画和协程。
+    val alpha = last.fade.forChange(shownKey != key) ?: return ValueSwap(last.value) { 1f }
+    val motion = ToolboxTheme.motion
     LaunchedEffect(key) {
         val arriving = shownKey != key && last.waiting
         if (shownKey != key) {
@@ -134,7 +141,39 @@ fun <T> rememberValueSwap(key: Any?, value: T, waiting: Boolean = value == null 
 }
 
 /** [rememberValueSwap] 现在画着的内容，和它是不是「还没有内容」。只在组合里写，不触发重组。 */
-private class LastShown<T>(var value: T, var waiting: Boolean)
+private class LastShown<T>(var value: T, var waiting: Boolean) {
+    val fade = DeferredAnimation(1f)
+}
+
+/** 只推迟首次创建。一旦动过就沿用同一对象，淡出半途切回、到位后再次离开都从当时的值继续。 */
+internal class DeferredAnimation(val initial: Float) : State<Float> {
+    // 没有启动时只读初值，启动后调用方改读 Animatable 的状态。
+    override val value: Float get() = initial
+    private var animation: Animatable<Float, AnimationVector1D>? = null
+
+    fun forChange(changed: Boolean, label: String? = null): Animatable<Float, AnimationVector1D>? {
+        if (changed && animation == null) {
+            animation = if (label == null) Animatable(initial) else Animatable(
+                initial, Float.VectorConverter, visibilityThreshold = 0.01f, label = label,
+            )
+        }
+        return animation
+    }
+}
+
+/** 控件的比例、亮度：静止时直接返回初值，首次切换后保留同一条可中途掉头的动画。 */
+@Composable
+internal fun controlFloatState(targetValue: Float, animationSpec: FiniteAnimationSpec<Float>, label: String): State<Float> {
+    val start = remember { DeferredAnimation(targetValue) }
+    val moving = start.forChange(targetValue != start.initial, label) ?: return start
+    val scope = rememberCoroutineScope()
+    SideEffect {
+        if (moving.targetValue != targetValue) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            moving.animateTo(targetValue, animationSpec)
+        }
+    }
+    return moving.asState()
+}
 
 /**
  * [waiting] 是不是已经持续了一会儿。刚打开页面时读数马上就来，先写「—」再换成数字只是闪一下；
@@ -142,15 +181,14 @@ private class LastShown<T>(var value: T, var waiting: Boolean)
  */
 @Composable
 fun rememberLongWait(waiting: Boolean): Boolean {
+    // 离开等待分支时一起撤销延时、丢掉标志，下次等待重新计时。
+    if (!waiting) return false
     var long by remember { mutableStateOf(false) }
-    LaunchedEffect(waiting) {
-        long = false
-        if (waiting) {
-            delay(LONG_WAIT_MILLIS)
-            long = true
-        }
+    LaunchedEffect(Unit) {
+        delay(LONG_WAIT_MILLIS)
+        long = true
     }
-    return waiting && long
+    return long
 }
 
 /**
@@ -159,8 +197,17 @@ fun rememberLongWait(waiting: Boolean): Boolean {
  */
 @Composable
 fun rememberPresence(present: Boolean): State<Float> {
+    val target = if (present) 1f else 0f
+    val start = remember { DeferredAnimation(target) }
+    val alpha = start.forChange(target != start.initial) ?: return start
     val motion = ToolboxTheme.motion
-    return animateFloatAsState(if (present) 1f else 0f, if (present) motion.readingIn() else motion.valueOut(), label = "presence")
+    val scope = rememberCoroutineScope()
+    SideEffect {
+        if (target != alpha.targetValue) scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            alpha.animateTo(target, if (present) motion.readingIn() else motion.valueOut())
+        }
+    }
+    return alpha.asState()
 }
 
 /**
@@ -169,8 +216,10 @@ fun rememberPresence(present: Boolean): State<Float> {
  */
 @Composable
 fun rememberArrival(present: Boolean): State<Float> {
+    val target = if (present) 1f else 0f
+    val start = remember { DeferredAnimation(target) }
+    val arrival = start.forChange(target != start.initial) ?: return start
     val motion = ToolboxTheme.motion
-    val arrival = remember { Animatable(if (present) 1f else 0f) }
     LaunchedEffect(present, motion) {
         if (present) {
             arrival.animateTo(1f, motion.arrive())

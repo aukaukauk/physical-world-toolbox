@@ -2,16 +2,12 @@ package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.ToolId
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
-import java.math.BigDecimal
-import java.math.MathContext
-import java.math.RoundingMode
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.Properties
-
-private val precision = MathContext(9, RoundingMode.HALF_UP)
 
 internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     append('\uFEFF')
@@ -28,21 +24,21 @@ internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     append("\r\n")
 }.toByteArray(Charsets.UTF_8)
 
-internal fun csvRow(elapsedNanos: Long, values: DoubleArray): ByteArray = buildString {
-    append(BigDecimal.valueOf(elapsedNanos, 9).setScale(6, RoundingMode.HALF_UP).toPlainString())
-    for (value in values) {
-        append(',')
-        if (value.isFinite()) append(BigDecimal.valueOf(value).round(precision).stripTrailingZeros().toPlainString())
-    }
-    append("\r\n")
-}.toByteArray(Charsets.UTF_8)
+/** 单独要一行时返回独立数组。连续写文件在协程内复用同一个 [CsvRowEncoder]。 */
+internal fun csvRow(elapsedNanos: Long, values: DoubleArray): ByteArray {
+    val encoder = CsvRowEncoder(values.size)
+    val length = encoder.encode(elapsedNanos, values)
+    return encoder.bytes.copyOf(length)
+}
 
-internal fun saveMeta(file: File, meta: RecordMeta) {
+internal fun saveMeta(file: File, record: RecordMeta) {
+    val meta = record.forStorage()
     val p = Properties()
     p.setProperty("id", meta.id)
     meta.tool?.let { p.setProperty("tool", it.name) }
     meta.sourceKey?.let { p.setProperty("sourceKey", it) }
     p.setProperty("title", meta.title)
+    if (meta.customTitle) p.setProperty("customTitle", "true")
     p.setProperty("startedAt", meta.startedAtEpochMillis.toString())
     meta.endedAtEpochMillis?.let { p.setProperty("endedAt", it.toString()) }
     p.setProperty("rowCount", meta.rowCount.toString())
@@ -73,11 +69,48 @@ internal fun saveMeta(file: File, meta: RecordMeta) {
     }
 }
 
+/**
+ * 只有行数、长度在变时，追加一条旧版读取器也能忽略的属性。一次正常录制最多 119 条，
+ * 改名、记缺口、收尾或恢复时仍整份原子替换。附件长度另有提交边界，不混进这里。
+ * 上次整份替换留下了临时文件时，也按完整元数据重写。
+ */
+internal fun saveProgress(file: File, meta: RecordMeta) {
+    if (meta.attachment != null || meta.gaps.isNotEmpty() || meta.complete || meta.stopReason != null ||
+        !file.isFile || File(file.parentFile, file.name + ".tmp").exists()
+    ) {
+        saveMeta(file, meta)
+        return
+    }
+    // 开头的换行隔开上次可能没写完的尾巴。每条都有独立的键，截到任意一字节都不会覆盖上一条。
+    val pair = "${meta.fileBytes}/${meta.rowCount}"
+    file.appendText("\nflushed.$pair.known=$pair\n", Charsets.US_ASCII)
+}
+
+/** 只认键和值都完整且相互吻合的最后一条。CSV 仍由 [recoverCsv] 核对长度和换行位置。 */
+private fun RecordMeta.withProgress(properties: Properties): RecordMeta {
+    if (complete || stopReason != null || attachment != null || gaps.isNotEmpty()) return this
+    var bytes = fileBytes
+    var rows = rowCount
+    for ((key, value) in properties) {
+        if (key !is String || !key.startsWith("flushed.") || value !is String || key != "flushed.$value.known") continue
+        val size = value.substringBefore('/').toLongOrNull() ?: continue
+        val count = value.substringAfter('/', "").toLongOrNull() ?: continue
+        if (size > bytes && count > rows) {
+            bytes = size
+            rows = count
+        }
+    }
+    return if (bytes == fileBytes) this else copy(rowCount = rows, fileBytes = bytes)
+}
+
 internal fun loadMeta(file: File): RecordMeta {
     val p = Properties().apply { file.bufferedReader(Charsets.UTF_8).use(::load) }
     fun field(name: String): String = requireNotNull(p.getProperty(name)) { "元数据缺少 $name" }
     require(field("id") == file.nameWithoutExtension) { "录制文件标识不匹配" }
-    val columns = List(field("columns").toInt()) { i ->
+    // 每列至少有两个不同的字段（key 和 label）。先用文件里实际读到的属性数检查，再按列数分配。
+    val count = field("columns").toInt()
+    require(count in 0..p.size / 2) { "录制列数和元数据不匹配" }
+    val columns = List(count) { i ->
         RecordColumn(field("column.$i.key"), field("column.$i.label"), p.getProperty("column.$i.unit"))
     }
     return RecordMeta(
@@ -86,6 +119,7 @@ internal fun loadMeta(file: File): RecordMeta {
         tool = p.getProperty("tool")?.let { name -> ToolId.entries.firstOrNull { it.name == name } },
         sourceKey = p.getProperty("sourceKey"),
         title = field("title"),
+        customTitle = p.getProperty("customTitle") == "true",
         startedAtEpochMillis = field("startedAt").toLong(),
         endedAtEpochMillis = p.getProperty("endedAt")?.toLong(),
         columns = Collections.unmodifiableList(columns),
@@ -104,7 +138,7 @@ internal fun loadMeta(file: File): RecordMeta {
             )
         },
         gaps = RecordGaps.decode(p.getProperty("gaps")),
-    )
+    ).withProgress(p)
 }
 
 /**
@@ -130,9 +164,10 @@ internal fun recoverAttachment(file: File, meta: RecordMeta): RecordMeta {
 /**
  * 表头也可能含有带引号的换行。数据行均为数值，逐块扫描 CRLF 即可，最后一行只保留完整的。
  *
- * @param written 登记的行数和长度都已经写进文件了：从那里往后看就行，不把整个文件（最大 2 GB）重读一遍。
+ * @param written 本进程刚冲刷过的行数和长度，可以直接使用。
+ * @param checkpoint 重启后尝试接着旁文件登记的进度往下数。只信仍在录制的进度，而且要核对行尾。
  */
-internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false): RecordMeta {
+internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false, checkpoint: Boolean = false): RecordMeta {
     val header = csvHeader(meta.columns)
     var rowCount = 0L
     var lastComplete = header.size.toLong()
@@ -144,27 +179,22 @@ internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false):
         if (prefix.size < header.size) {
             data.write(header, prefix.size, header.size - prefix.size)
         } else {
-            if (written && meta.fileBytes in lastComplete..data.length()) {
+            // 一行至少有「0.000000」、每列前的逗号和 CRLF。文件比进度短、边界不是行尾、
+            // 或上次已经修复过而长度又变了，都从头数。核对失败后把读指针放回表头后面。
+            val resumed = checkpoint && !meta.complete && meta.stopReason == null &&
+                meta.fileBytes in lastComplete..data.length() &&
+                meta.rowCount in 1..((meta.fileBytes - lastComplete) / (10L + meta.columns.size)) &&
+                run {
+                    data.seek(meta.fileBytes - 2)
+                    data.read() == 13 && data.read() == 10
+                }
+            if (resumed || (written && meta.fileBytes in lastComplete..data.length())) {
                 rowCount = meta.rowCount
                 lastComplete = meta.fileBytes
-                data.seek(lastComplete)
             }
-            val buffer = ByteArray(64 * 1024)
-            var position = lastComplete
-            var cr = false
-            while (true) {
-                val size = data.read(buffer)
-                if (size < 0) break
-                for (i in 0 until size) {
-                    position++
-                    val b = buffer[i].toInt()
-                    if (cr && b == 10) {
-                        rowCount++
-                        lastComplete = position
-                    }
-                    cr = b == 13
-                }
-            }
+            val tail = completeRows(data, lastComplete, data.length())
+            rowCount += tail.rows
+            lastComplete = tail.bytes
         }
         if (data.length() != lastComplete) data.setLength(lastComplete)
     }
@@ -172,4 +202,54 @@ internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false):
         rowCount = rowCount, fileBytes = lastComplete, complete = false, endedAtEpochMillis = null,
         stopReason = if (meta.stopReason == RecordStopReason.WRITE_ERROR) meta.stopReason else RecordStopReason.INTERRUPTED,
     )
+}
+
+/** 正常收尾的文件只核对大小。异常时只读，按已登记的范围数完整行，既不补写表头，也不截尾。 */
+internal fun checkClosedCsv(file: File, meta: RecordMeta): RecordMeta {
+    val bytes = file.length()
+    if (bytes == meta.fileBytes) return meta
+    val header = csvHeader(meta.columns)
+    val limit = minOf(bytes, meta.fileBytes)
+    val readable = try {
+        if (limit < header.size) null else RandomAccessFile(file, "r").use { data ->
+            val prefix = ByteArray(header.size)
+            data.readFully(prefix)
+            if (prefix.contentEquals(header)) completeRows(data, header.size.toLong(), limit) else null
+        }
+    } catch (_: IOException) {
+        // 无法确认内容时不冒充完整记录。下次重开仍按原登记重试。
+        null
+    }
+    return meta.copy(
+        rowCount = readable?.rows ?: 0,
+        fileBytes = bytes,
+        csvChange = CsvChange(meta.fileBytes, meta.rowCount, readable?.bytes ?: 0),
+    )
+}
+
+private data class CompleteRows(val rows: Long, val bytes: Long)
+
+/** 从表头或上一个已知行尾读到指定边界。列名里可以有换行，不能从文件开头数。 */
+private fun completeRows(data: RandomAccessFile, from: Long, until: Long): CompleteRows {
+    data.seek(from)
+    var position = from
+    var lastComplete = from
+    var rows = 0L
+    var cr = false
+    if (from >= until) return CompleteRows(0, from)
+    val buffer = ByteArray(minOf(64 * 1024L, until - from).toInt())
+    while (position < until) {
+        val size = data.read(buffer, 0, minOf(buffer.size.toLong(), until - position).toInt())
+        if (size < 0) break
+        for (i in 0 until size) {
+            position++
+            val b = buffer[i].toInt()
+            if (cr && b == 10) {
+                rows++
+                lastComplete = position
+            }
+            cr = b == 13
+        }
+    }
+    return CompleteRows(rows, lastComplete)
 }

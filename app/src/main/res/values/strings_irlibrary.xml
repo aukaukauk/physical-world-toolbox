@@ -47,6 +47,7 @@
     <string name="irlibrary_panel_idle_description">文件里的键还没有发送过</string>
     <string name="irlibrary_panel_sent_description">最近发送：%1$s 的 %2$s</string>
     <string name="irlibrary_delete">删除文件</string>
+    <string name="irlibrary_delete_failed">文件未删除，请稍后重\u2060试。</string>
     <string name="irlibrary_delete_confirm">确认删除</string>
 
     <!-- 编辑 -->
@@ -58,6 +59,8 @@
     <string name="irlibrary_delete_key">删除此按键</string>
     <string name="irlibrary_cell_select">选中</string>
     <string name="irlibrary_panel_selected_description">选中的键：%1$s</string>
+    <string name="irlibrary_retry_load">重新读取</string>
+    <string name="irlibrary_load_failed">未能读取文件列表，请重新读\u2060取。</string>
     <string name="irlibrary_write_failed">修改未保存，存储空间可能不\u2060足。</string>
 
     <string name="irlibrary_failure">发射失败：%1$s</string>

@@ -76,6 +76,7 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PlainHeroReading
@@ -709,13 +710,14 @@ private fun SatellitesCard(iono: TecSnapshot) {
     val description = stringResource(R.string.dualfreq_sats_description)
     // 滑到一半的行伸到卡片外面的那截裁掉
     Column(Modifier.whiteTile().clipToBounds().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
+        val fades = rememberRowFades()
         val rowMotion = rememberRowMotion()
         // 按仰角排序，仰角慢慢变时偶尔两行换位：滑到新位置，不闪
         LookaheadScope {
             val lookahead = this.takeIf { rowMotion }
             Column {
                 iono.rows.forEach { row ->
-                    key(row.key) { MotionRow(lookahead) { SatelliteRow(row) } }
+                    key(row.key) { fades.MotionRow(lookahead) { SatelliteRow(row) } }
                 }
             }
         }

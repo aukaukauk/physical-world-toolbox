@@ -118,23 +118,39 @@ object TransferContainer {
     fun packedSize(nameBytes: Int, dataBytes: Int): Int = FIXED_BYTES + nameBytes + dataBytes
 
     /** 数据超过 [MAX_DATA_BYTES]、文字超过 [MAX_TEXT_BYTES] 时返回 null。文件名先过 [safeFileName]。 */
-    fun pack(content: TransferContent): ByteArray? {
+    fun pack(content: TransferContent): ByteArray? = packBytes(content, null)?.first
+
+    /** 第 0 帧就是容器的头一块，末尾补零。校验仍覆盖整个文件，不为预览分配完整容器和后面几千块。 */
+    internal fun firstFrame(content: TransferContent, session: Int, blockSize: Int): TransferFrame? {
+        require(blockSize >= FIXED_BYTES + MAX_NAME_BYTES)
+        val (bytes, length) = packBytes(content, blockSize) ?: return null
+        return TransferFrame(session, TransferFrame.blockCount(length, blockSize), length, 0L, bytes)
+    }
+
+    /** 完整容器或仅第一块，以及完整容器的字节数。 */
+    private fun packBytes(content: TransferContent, firstBlock: Int?): Pair<ByteArray, Int>? {
         val (kind, name, data) = when (content) {
             is TransferContent.Text -> Triple(KIND_TEXT, ByteArray(0), content.text.toByteArray(Charsets.UTF_8))
             is TransferContent.File -> Triple(KIND_FILE, safeFileName(content.name).toByteArray(Charsets.UTF_8), content.data)
         }
         if (data.size > (if (kind == KIND_TEXT) MAX_TEXT_BYTES else MAX_DATA_BYTES)) return null
-        val out = ByteArray(packedSize(name.size, data.size))
+        val length = packedSize(name.size, data.size)
+        val out = ByteArray(firstBlock ?: length)
         out[4] = kind.toByte()
         out[5] = name.size.toByte()
         name.copyInto(out, FIXED_BYTES)
-        data.copyInto(out, FIXED_BYTES + name.size)
-        val crc = crcOf(out, 4)
+        val offset = FIXED_BYTES + name.size
+        data.copyInto(out, offset, 0, minOf(data.size, out.size - offset))
+        val crc = CRC32().run {
+            update(out, 4, offset - 4)
+            update(data)
+            value
+        }
         out[0] = (crc ushr 24).toByte()
         out[1] = (crc ushr 16).toByte()
         out[2] = (crc ushr 8).toByte()
         out[3] = crc.toByte()
-        return out
+        return out to length
     }
 
     /** 校验不过、种类不认识、长度对不上时返回 null。 */
@@ -172,16 +188,23 @@ private val unsafeNameChars = Regex("""[\p{Cntrl}<>:"/\\|?*]""")
  */
 fun safeFileName(name: String): String {
     val cleaned = name.replace(unsafeNameChars, "_").trimStart('.')
-    val out = StringBuilder()
+    if (cleaned.isEmpty()) return TransferContainer.FALLBACK_NAME
+    // 一个 UTF-16 单元最多占三个字节。短名可以直接保留。
+    if (cleaned.length <= TransferContainer.MAX_NAME_BYTES / 3) return cleaned
     var bytes = 0
     var i = 0
     while (i < cleaned.length) {
         val cp = cleaned.codePointAt(i)
-        val size = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+        val size = when {
+            cp < 0x80 -> 1
+            cp < 0x800 -> 2
+            cp in 0xd800..0xdfff -> cleaned[i].toString().toByteArray(Charsets.UTF_8).size
+            cp <= 0xffff -> 3
+            else -> 4
+        }
         if (bytes + size > TransferContainer.MAX_NAME_BYTES) break
-        out.appendCodePoint(cp)
         bytes += size
         i += Character.charCount(cp)
     }
-    return out.toString().ifEmpty { TransferContainer.FALLBACK_NAME }
+    return cleaned.substring(0, i)
 }

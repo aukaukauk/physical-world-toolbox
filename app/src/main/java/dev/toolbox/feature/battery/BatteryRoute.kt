@@ -42,15 +42,20 @@ fun BatteryRoute(nav: AppNavigator) {
     )
 }
 
-/** 整段换成快照里的功率曲线；只重画图表。 */
+private val POWER_LINE = intArrayOf(0)
+
+/** 同一段采样按序号对齐。即使跳过了几份快照，也只补上尚未画出的尾段。 */
 internal fun TimeSeriesBuffer.setFrom(snapshot: PowerTrailSnapshot) {
     if (snapshot.size == 0) {
         clear()
         return
     }
-    replaceAll(
+    replaceWindow(
+        owner = snapshot.owner,
+        firstSample = snapshot.first,
         count = snapshot.size,
-        time = { snapshot.timesMillis[it] },
-        value = { _, i -> snapshot.watts[i] },
+        columns = POWER_LINE,
+        time = { snapshot.timeAt(it) },
+        value = { _, i -> snapshot.wattsAt(i) },
     )
 }

@@ -67,4 +67,77 @@ class ReceivedPreviewTest {
         assertNull(copyText(file(ByteArray(4)), ReceivedPreview.Image("image/png")))
         assertNull(copyText(null, null))
     }
+
+    @Test
+    fun `clipboard limit preserves whole text and the next byte switches to a file`() {
+        val size = TransferContainer.MAX_TEXT_BYTES
+        val whole = file(ByteArray(size) { 65 })
+        val preview = receivedPreview(whole) as ReceivedPreview.Text
+        assertFalse(preview.limited)
+        assertEquals("A".repeat(size), copyText(whole, preview))
+        val large = file(whole.data + 65.toByte())
+        val first = receivedPreview(large) as ReceivedPreview.Text
+        assertTrue(first.limited)
+        assertEquals("A".repeat(LightCodeFormat.TEXT_PREVIEW_CHARS), first.text)
+        assertNull(copyText(large, first))
+    }
+
+    @Test
+    fun `prefix drops one BOM and never splits a surrogate pair`() {
+        val max = LightCodeFormat.TEXT_PREVIEW_CHARS
+        for (len in listOf(max - 2, max - 1, max, max + 2, max + 3)) {
+            val text = " ".repeat(len) + "🧭\uFEFF" + "温".repeat(90_000)
+            val large = file(("\uFEFF" + text).toByteArray())
+            val shown = receivedPreview(large) as ReceivedPreview.Text
+            assertEquals(LightCodeFormat.previewText(text), shown.text)
+            assertTrue(shown.limited)
+        }
+    }
+
+    @Test
+    fun `late nonblank and trailing controls are checked even after preview fills`() {
+        val blank = "\uFEFF" + " \t\u2003\u00A0\r\n".repeat(40_000)
+        assertNull(receivedPreview(file(blank.toByteArray())))
+        val first = receivedPreview(file((blank + "X").toByteArray())) as ReceivedPreview.Text
+        assertTrue(first.text.isBlank())
+        assertTrue(first.limited)
+        val head = ByteArray(TransferContainer.MAX_TEXT_BYTES + 8) { 65 }
+        for (invalid in listOf(
+            bytes(0), bytes(0x7F), bytes(0xC2, 0x80), bytes(0xC2, 0x9F), bytes(0xC0, 0x80),
+            bytes(0xE2, 0x82), bytes(0xED, 0xA0, 0x80), bytes(0xF4, 0x90, 0x80, 0x80),
+        )) {
+            assertNull(receivedPreview(file(head + invalid)))
+        }
+    }
+
+    @Test
+    fun `long spaces retain a single late letter and reject invalid tails`() {
+        val blank = ByteArray(300_000) { 32 }
+        assertNull(receivedPreview(file(blank)))
+        for (i in 0..7) {
+            val prefix = blank.copyOfRange(0, blank.size - i)
+            val text = receivedPreview(file(prefix + "好".toByteArray())) as ReceivedPreview.Text
+            assertTrue(text.limited)
+            assertTrue(text.text.isBlank())
+            assertNull(receivedPreview(file(prefix + bytes(0xe0))))
+            assertNull(receivedPreview(file(prefix + bytes(0, 65))))
+        }
+    }
+
+    @Test
+    fun `every lane of the ASCII fast path agrees with the strict decoder`() {
+        val data = ByteArray(TransferContainer.MAX_TEXT_BYTES + 12) { 65 }
+        val offset = LightCodeFormat.TEXT_PREVIEW_CHARS + 4
+        // 定位到第一个快速扫描的字。包括高位字节、混入的空白、跨字节借位和进位。
+        for (lane in 0..7) {
+            for (c in listOf(0, 9, 10, 11, 13, 31, 32, 33, 126, 127, 128, 192, 255)) {
+                data.fill(32, offset, offset + 8)
+                data[offset + lane] = c.toByte()
+                assertEquals(c in 32..126 || c == 9 || c == 10 || c == 13, receivedPreview(file(data)) != null)
+            }
+            "🧭Ω☃".toByteArray().copyInto(data, offset + lane)
+            assertTrue(receivedPreview(file(data)) is ReceivedPreview.Text)
+            data.fill(65, offset, offset + 20)
+        }
+    }
 }

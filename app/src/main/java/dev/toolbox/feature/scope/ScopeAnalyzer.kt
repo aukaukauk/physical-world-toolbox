@@ -64,7 +64,7 @@ internal class ScopePitch {
 class ScopeCapture(val samples: FloatArray, val sampleRateHz: Int)
 
 /**
- * 示波器的分析：最近 [ScopeMath.BUFFER_SECONDS] 的采样放在环形缓冲里，每来一帧（20 ms）找一次触发点、取一段波形
+ * 示波器的分析：最近 [ScopeMath.BUFFER_SECONDS] 的采样按时间顺序存放，每来一帧（20 ms）找一次触发点、取一段波形
  * （[ScopeMath.analyze]），纵向量程自动（[ScaleTracker]）。
  *
  * - 数字静音的帧不进缓冲，并清空缓冲；持续 [NO_SIGNAL_HOLD_SECONDS] 报「没有收到声音信号」。
@@ -79,11 +79,9 @@ class ScopeAnalyzer {
     var timebase: Timebase = Timebase.MS_5
 
     private var sampleRate = 0
-    private var ring = FloatArray(0)
     private var linear = FloatArray(0)
     private var crossings = DoubleArray(0)
-    private var ringPos = 0
-    private var ringFilled = 0
+    private var filled = 0
     private var silentSamples = 0L
     private var lastTimestampNanos = NO_TIMESTAMP
     private val scaleTracker = ScaleTracker()
@@ -134,8 +132,7 @@ class ScopeAnalyzer {
             return ScopeFrame(null, false, scaleTracker.scale, tb, measurements, noSignal)
         }
         silentSamples = 0L
-        push(samples)
-        val count = copyLinear()
+        val count = push(samples)
         val snapshot = ScopeMath.analyze(linear, count, sampleRateHz, tb, crossings)
             ?: return ScopeFrame(null, false, scaleTracker.scale, tb, measurements, false)
         val scale = scaleTracker.update(snapshot.trace.peakAbs(), n.toDouble() / sampleRateHz)
@@ -146,18 +143,14 @@ class ScopeAnalyzer {
     /** 拷一份当前缓冲（按时间顺序），冻结用；缓冲是空的时为 null。 */
     @Synchronized
     fun capture(): ScopeCapture? {
-        if (ringFilled == 0 || sampleRate <= 0) return null
-        val out = FloatArray(ringFilled)
-        val size = ring.size
-        val start = if (ringFilled < size) 0 else ringPos
-        for (i in 0 until ringFilled) out[i] = ring[(start + i) % size]
-        return ScopeCapture(out, sampleRate)
+        if (filled == 0 || sampleRate <= 0) return null
+        // 与 process 持同一把锁。只拷贝缓冲的有效部分，之后的新帧不会再修改这份快照。
+        return ScopeCapture(linear.copyOf(filled), sampleRate)
     }
 
     private fun configure(rate: Int) {
         sampleRate = rate
         val size = (ScopeMath.BUFFER_SECONDS * rate).toInt().coerceAtLeast(2)
-        ring = FloatArray(size)
         linear = FloatArray(size)
         crossings = DoubleArray(size / 2 + 1)
         clear()
@@ -168,35 +161,18 @@ class ScopeAnalyzer {
 
     /** 采样不连续或静音：缓冲清空。读数的汇总也从头开始。 */
     private fun clear() {
-        ringPos = 0
-        ringFilled = 0
+        filled = 0
         resetBlock()
     }
 
-    private fun push(samples: FloatArray) {
-        val size = ring.size
-        var from = (samples.size - size).coerceAtLeast(0)
-        var remaining = samples.size - from
-        while (remaining > 0) {
-            val chunk = min(remaining, size - ringPos)
-            System.arraycopy(samples, from, ring, ringPos, chunk)
-            ringPos = (ringPos + chunk) % size
-            ringFilled = min(size, ringFilled + chunk)
-            from += chunk
-            remaining -= chunk
-        }
-    }
-
-    /** 环形缓冲按时间顺序展开到 [linear]，返回有效采样数。 */
-    private fun copyLinear(): Int {
-        val size = ring.size
-        if (ringFilled < size) {
-            System.arraycopy(ring, 0, linear, 0, ringFilled)
-            return ringFilled
-        }
-        System.arraycopy(ring, ringPos, linear, 0, size - ringPos)
-        System.arraycopy(ring, 0, linear, size - ringPos, ringPos)
-        return size
+    /** 每帧都要按时间顺序读全窗，就地把仍在窗口内的尾段移到开头，再接上新采样。 */
+    private fun push(samples: FloatArray): Int {
+        val incoming = min(samples.size, linear.size)
+        val keep = min(filled, linear.size - incoming)
+        if (keep > 0 && keep < filled) linear.copyInto(linear, 0, filled - keep, filled)
+        samples.copyInto(linear, keep, samples.size - incoming)
+        filled = keep + incoming
+        return filled
     }
 
     /** [count] 是 [linear] 里的有效采样数。基频只在汇总时算一次，不用每帧都算。 */
@@ -208,7 +184,8 @@ class ScopeAnalyzer {
         s.frequencyHz?.let { if (blockFrequencyCount < blockFrequencies.size) blockFrequencies[blockFrequencyCount++] = it }
         if (blockFrames >= BLOCK_FRAMES) {
             val frequency = if (blockFrequencyCount * 2 > blockFrames) {
-                blockFrequencies.copyOf(blockFrequencyCount).sorted()[blockFrequencyCount / 2]
+                blockFrequencies.sort(0, blockFrequencyCount)
+                blockFrequencies[blockFrequencyCount / 2]
             } else {
                 pitch.frequency(linear, count, sampleRate)
             }

@@ -145,10 +145,31 @@ object VibrationMath {
         if (first >= end) return null
         var best = first
         for (k in first until end) if (power[k] > power[best]) best = k
-        val band = power.copyOfRange(first, end).also { it.sort() }
-        val median = band[band.size / 2]
-        if (power[best] <= 0.0 || power[best] < median * prominence) return null
+        val peak = power[best]
+        if (peak <= 0.0 || belowThreshold(power, first, end, peak, prominence)) return null
         return SoundMath.interpolatedPeakHz(power, best, binHz.toFloat()).toDouble()
+    }
+
+    /**
+     * 只判断峰值够不够高。原来的中位数取升序下标 n/2（偶数取较大的），只要 n/2+1 项
+     * 不大于阈值就通过。保留原来的乘法和严格小于，避免除法在临界值上改变判定。
+     */
+    private fun belowThreshold(power: DoubleArray, first: Int, end: Int, peak: Double, prominence: Double): Boolean {
+        val middle = (end - first) / 2
+        if (prominence <= 0.0 || !prominence.isFinite()) {
+            val band = power.copyOfRange(first, end)
+            band.sort()
+            return peak < band[middle] * prominence
+        }
+        var low = 0
+        var missing = 0
+        for (k in first until end) {
+            val v = power[k]
+            if (v.isNaN()) missing++ else if (!(peak < v * prominence)) low++
+            if (low > middle) return false
+        }
+        // 浮点排序把 NaN 放在末尾。中位数本身是 NaN 时，原来的小于比较也不成立。
+        return middle < end - first - missing
     }
 
     /**
@@ -250,7 +271,14 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
     private var size = 0
 
     // 分析用的工作区，只有分析的那条线程用
-    private var spectrum: PowerSpectrum? = null
+    private class Workspace(val n: Int) {
+        val spectrum = PowerSpectrum(n)
+        val sum = DoubleArray(n / 2)
+        val bins = DoubleArray(n / 2)
+        val resampled = FloatArray(n)
+    }
+
+    private var work: Workspace? = null
     private var tt = LongArray(0)
     private var tx = FloatArray(0)
     private var ty = FloatArray(0)
@@ -305,15 +333,21 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
         val step = 1e9 / rate
         val start = tt[held - 1] - ((n - 1) * step).toLong()
 
-        val ps = spectrum?.takeIf { it.size == n } ?: PowerSpectrum(n).also { spectrum = it }
-        val sum = DoubleArray(n / 2)
-        val bins = DoubleArray(n / 2)
-        val resampled = FloatArray(n)
-        for (src in listOf(tx, ty, tz)) {
+        val scratch = work?.takeIf { it.n == n } ?: Workspace(n).also { work = it }
+        val sum = scratch.sum
+        val bins = scratch.bins
+        val resampled = scratch.resampled
+        sum.fill(0.0)
+        for (axis in 0..2) {
+            val src = when (axis) {
+                0 -> tx
+                1 -> ty
+                else -> tz
+            }
             VibrationMath.resample(tt, src, first, count, start, step, resampled)
             for (i in resampled.indices) resampled[i] = (resampled[i] / VibrationMath.STANDARD_GRAVITY).toFloat()
             VibrationMath.removeMean(resampled)
-            ps.compute(resampled, bins)
+            scratch.spectrum.compute(resampled, bins)
             for (k in sum.indices) sum[k] += bins[k]
         }
         // RMS 和峰值用原始读数算：线性插值本身是个低通（采样率 1/4 处幅度约 −2 dB，奈奎斯特处约 −8 dB），
@@ -334,26 +368,55 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
         )
     }
 
-    /** 环形缓冲按时间顺序拷到工作区（从下标 0 起），返回一共几条。 */
-    private fun copyOut(): Int = synchronized(lock) {
-        if (tt.size < size) {
-            tt = LongArray(capacity)
-            tx = FloatArray(capacity)
-            ty = FloatArray(capacity)
-            tz = FloatArray(capacity)
+    /**
+     * 时间戳严格递增。先用最新的 [RATE_PROBE_SAMPLES] 条估计窗口，再二分找到窗口左边的那一点。
+     * 复制范围同时覆盖估速和完整分析所需的数据。窗口长度的小数部分向上取整，防止恰好差不到一纳秒
+     * 时误以为还没攒够。和 [analyze] 一样保留用于插值的左邻。
+     */
+    private fun copyStart(): Int {
+        if (size <= RATE_PROBE_SAMPLES) return 0
+        val limit = size - RATE_PROBE_SAMPLES
+        val newest = t[(head + size - 1) % capacity]
+        val span = newest - t[(head + limit) % capacity]
+        if (span <= 0) return 0
+        val rate = (RATE_PROBE_SAMPLES - 1) * 1e9 / span
+        val n = VibrationMath.fftSizeFor(rate)
+        val target = newest - kotlin.math.ceil((n - 1) * 1e9 / rate).toLong()
+        var lo = 0
+        var hi = limit
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            if (t[(head + mid) % capacity] <= target) lo = mid else hi = mid - 1
         }
-        // 从最旧的一条到数组末尾是一段，绕回开头的是另一段
-        val older = minOf(size, capacity - head)
-        t.copyInto(tt, 0, head, head + older)
-        x.copyInto(tx, 0, head, head + older)
-        y.copyInto(ty, 0, head, head + older)
-        z.copyInto(tz, 0, head, head + older)
-        val newer = size - older
-        t.copyInto(tt, older, 0, newer)
-        x.copyInto(tx, older, 0, newer)
-        y.copyInto(ty, older, 0, newer)
-        z.copyInto(tz, older, 0, newer)
-        size
+        return lo
+    }
+
+    /** 只复制估速和分析都覆盖得到的后缀。 */
+    private fun copyOut(): Int = synchronized(lock) {
+        if (size == 0) return@synchronized 0
+        val offset = copyStart()
+        val held = size - offset
+        if (tt.size < held) {
+            val length = minOf(capacity, Integer.highestOneBit(maxOf(256, held) - 1) * 2)
+            tt = LongArray(length)
+            tx = FloatArray(length)
+            ty = FloatArray(length)
+            tz = FloatArray(length)
+        }
+        val start = (head + offset) % capacity
+        val older = minOf(held, capacity - start)
+        t.copyInto(tt, 0, start, start + older)
+        x.copyInto(tx, 0, start, start + older)
+        y.copyInto(ty, 0, start, start + older)
+        z.copyInto(tz, 0, start, start + older)
+        val newer = held - older
+        if (newer > 0) {
+            t.copyInto(tt, older, 0, newer)
+            x.copyInto(tx, older, 0, newer)
+            y.copyInto(ty, older, 0, newer)
+            z.copyInto(tz, older, 0, newer)
+        }
+        held
     }
 
     companion object {

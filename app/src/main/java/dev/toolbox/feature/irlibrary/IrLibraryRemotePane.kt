@@ -1,7 +1,6 @@
 package dev.toolbox.feature.irlibrary
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
@@ -40,6 +39,7 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -184,22 +184,37 @@ private fun DeleteFileButton(armed: Boolean, onDelete: () -> Unit) {
 private fun SignalGrid(state: IrLibraryUiState, open: OpenRemote, onSignal: (Int) -> Unit) {
     val signals = open.signals
     if (signals.isEmpty()) return
+    val highlighted = if (state.editing) state.selectedKey else state.sendingSignal
     Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-        signals.withIndex().chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                row.forEach { (index, signal) ->
-                    Box(Modifier.weight(1f)) {
-                        SignalKey(
-                            label = signal.name,
-                            block = signal.block,
-                            ranges = state.carrierRanges,
-                            editing = state.editing,
-                            highlighted = if (state.editing) state.selectedKey == index else state.sendingSignal == index,
-                            onClick = { onSignal(index) },
-                        )
-                    }
-                }
-                if (row.size == 1) Box(Modifier.weight(1f)) {}
+        for (i in signals.indices step 2) {
+            SignalPair(
+                first = i, left = signals[i], right = signals.getOrNull(i + 1),
+                ranges = state.carrierRanges, editing = state.editing,
+                highlighted = highlighted?.takeIf { it == i || it == i + 1 },
+                onSignal = onSignal,
+            )
+        }
+    }
+}
+
+/** 选择、发送换了按键时，其他行的入参保持不变。 */
+@Composable
+private fun SignalPair(
+    first: Int,
+    left: SignalInfo,
+    right: SignalInfo?,
+    ranges: List<IntRange>,
+    editing: Boolean,
+    highlighted: Int?,
+    onSignal: (Int) -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+        Box(Modifier.weight(1f)) {
+            SignalKey(left.name, left.block, ranges, editing, highlighted == first) { onSignal(first) }
+        }
+        Box(Modifier.weight(1f)) {
+            if (right != null) {
+                SignalKey(right.name, right.block, ranges, editing, highlighted == first + 1) { onSignal(first + 1) }
             }
         }
     }
@@ -221,22 +236,20 @@ private fun SignalKey(
     val colors = ToolboxTheme.colors
     val faded = block != null && !highlighted
     val description = if (block != null) stringResource(R.string.irlibrary_cell_unavailable, label, blockText(block, ranges)) else label
-    val bg by animateColorAsState(
+    val bg by controlColorState(
         targetValue = when {
             highlighted -> colors.inkFill
             faded -> colors.track.copy(alpha = 0.5f)
             else -> colors.track
         },
-        animationSpec = ToolboxTheme.motion.controlColor(),
         label = "irlibrary-key",
     )
-    val fg by animateColorAsState(
+    val fg by controlColorState(
         targetValue = when {
             highlighted -> colors.onInk
             faded -> colors.ink.copy(alpha = 0.3f)
             else -> colors.ink
         },
-        animationSpec = ToolboxTheme.motion.controlColor(),
         label = "irlibrary-key-text",
     )
     Box(

@@ -17,7 +17,9 @@ import dev.toolbox.core.settings.flag
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
@@ -126,15 +129,19 @@ class CompassViewModel(
 
     /** 几个传感器的读数按到达顺序合成一路，每条都进 [CompassSmoother]。 */
     private fun inputs(): Flow<CompassInput> {
-        val field = magnetometer!!.readings.map { CompassInput.Field(it.values, it.accuracy) }
-        return when (headingSource) {
-            HeadingSource.ROTATION_VECTOR -> merge(
-                rotation!!.readings.map { CompassInput.Heading(HeadingMath.fromRotationVector(it.values)) },
-                field,
-            )
-            HeadingSource.ACCEL_MAGNETOMETER -> merge(accelerometer!!.readings.map { CompassInput.Gravity(it.values) }, field)
-            HeadingSource.NONE -> emptyFlow()
+        val magnetic = magnetometer!!
+        val motion = rotation ?: accelerometer ?: return emptyFlow()
+        val field = magnetic.readings.map { CompassInput.Field(it.values, it.accuracy, it.timestampNanos) }
+        val direction = when (headingSource) {
+            HeadingSource.ROTATION_VECTOR -> motion.readings.map { CompassInput.Heading(HeadingMath.fromRotationVector(it.values), it.timestampNanos) }
+            HeadingSource.ACCEL_MAGNETOMETER -> motion.readings.map { CompassInput.Gravity(it.values, it.timestampNanos) }
+            HeadingSource.NONE -> return emptyFlow()
         }
+        return merge(
+            direction, field,
+            magnetic.status.filter { it is SensorStatus.Unavailable }.map { CompassInput.FieldLost },
+            motion.status.filter { it is SensorStatus.Unavailable }.map { CompassInput.DirectionLost },
+        )
     }
 
     // 方向角（360° 周期）和磁场强度各过一个 One Euro（Smoothing.HEADING / MAGNETIC_FIELD）。每条读数都进滤波器
@@ -144,7 +151,9 @@ class CompassViewModel(
         emptyFlow()
     } else {
         val fromVectors = headingSource == HeadingSource.ACCEL_MAGNETOMETER
-        inputs().smoothPerFrame({ CompassSmoother(fromVectors) })
+        val fieldOnChange = magnetometer.info.reportingMode == ReportingMode.ON_CHANGE
+        val directionOnChange = (rotation ?: accelerometer)?.info?.reportingMode == ReportingMode.ON_CHANGE
+        inputs().smoothPerFrame({ CompassSmoother(fromVectors, fieldOnChange, directionOnChange) })
     }.shareInScreen(viewModelScope)
 
     /** 文字最后一位的回差（方向角 1°、磁场 0.1 µT）。只在文字那一路（单个收集者）里用。 */

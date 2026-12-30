@@ -256,15 +256,20 @@ object WifiScanMath {
         val half = segmentMhz(ap.width) / 2
         val first = (ap.centerMhz - half)..(ap.centerMhz + half)
         val second = ap.centerMhz2?.let { (it - half)..(it + half) }
-        return listOfNotNull(first, second)
+        return if (second == null) listOf(first) else listOf(first, second)
     }
+
+    private val ranges24 = listOf(2400..2495)
+    private val ranges5 = java.util.Collections.unmodifiableList(listOf(5170..5330, 5490..5730, 5735..5895))
+    private val ranges6 = listOf(5925..7125)
+    private val ranges60 = listOf(57_240..70_200)
 
     /** 信道图每个频段画哪几段频率（MHz），从低到高。5 GHz 的信道分成三段，中间没有信道。 */
     fun chartRanges(band: WifiBand): List<IntRange> = when (band) {
-        WifiBand.GHZ_2_4 -> listOf(2400..2495)
-        WifiBand.GHZ_5 -> listOf(5170..5330, 5490..5730, 5735..5895)
-        WifiBand.GHZ_6 -> listOf(5925..7125)
-        WifiBand.GHZ_60 -> listOf(57_240..70_200)
+        WifiBand.GHZ_2_4 -> ranges24
+        WifiBand.GHZ_5 -> ranges5
+        WifiBand.GHZ_6 -> ranges6
+        WifiBand.GHZ_60 -> ranges60
     }
 
     /**
@@ -272,10 +277,22 @@ object WifiScanMath {
      * 各段按同一个比例画，段和段之间的空档最多占 [CHART_GAP_MHZ] 那么宽，省下的宽度留给有信道的地方。
      */
     fun chartPosition(band: WifiBand, frequencyMhz: Int): Float {
-        val ranges = chartRanges(band)
+        // 5 GHz 有两处空档，同一频率在一张图上反复用到。整数 MHz 的 726 个位置只算一遍。
+        if (band == WifiBand.GHZ_5 && frequencyMhz in fiveStart..fiveEnd) return fivePositions[frequencyMhz - fiveStart]
+        return position(chartRanges(band), frequencyMhz)
+    }
+
+    private val fiveStart = ranges5.first().first
+    private val fiveEnd = ranges5.last().last
+    private val fivePositions by lazy {
+        FloatArray(fiveEnd - fiveStart + 1) { position(ranges5, it + fiveStart) }
+    }
+
+    private fun position(ranges: List<IntRange>, frequencyMhz: Int): Float {
         var x = 0f
         var at = 0f
-        ranges.forEachIndexed { i, r ->
+        for (i in ranges.indices) {
+            val r = ranges[i]
             if (i > 0) {
                 val gap = r.first - ranges[i - 1].last
                 val drawn = minOf(gap, CHART_GAP_MHZ).toFloat()
@@ -320,14 +337,26 @@ object WifiScanMath {
      */
     fun ordered(aps: Collection<WifiAccessPoint>, connectedBssid: String?): List<WifiAccessPoint> {
         val current = connectedBssid?.lowercase()
-        return aps.sortedWith(
-            compareByDescending<WifiAccessPoint> { current != null && it.bssid == current }
-                .thenByDescending { it.rssiDbm }
-                .thenBy { it.bssid },
-        )
+        return aps.sortedWith { a, b ->
+            val left = a.bssid == current
+            val right = b.bssid == current
+            when {
+                left != right -> if (left) -1 else 1
+                a.rssiDbm != b.rssiDbm -> b.rssiDbm.compareTo(a.rssiDbm)
+                else -> a.bssid.compareTo(b.bssid)
+            }
+        }
     }
 
     /** 同一个 BSSID 出现多次（系统偶尔会给重复的）时留最新的那条。 */
-    fun dedupe(aps: List<WifiAccessPoint>): List<WifiAccessPoint> =
-        aps.groupBy { it.bssid }.map { (_, same) -> same.maxBy { it.lastSeenNanos } }
+    fun dedupe(aps: List<WifiAccessPoint>): List<WifiAccessPoint> {
+        if (aps.isEmpty()) return emptyList()
+        // 保留地址第一次出现的次序。时间相同也取第一条，与分组后 maxBy 的规则一致。
+        val newest = LinkedHashMap<String, WifiAccessPoint>(aps.size + aps.size / 3 + 1)
+        for (ap in aps) {
+            val old = newest[ap.bssid]
+            if (old == null || ap.lastSeenNanos > old.lastSeenNanos) newest[ap.bssid] = ap
+        }
+        return newest.values.toList()
+    }
 }

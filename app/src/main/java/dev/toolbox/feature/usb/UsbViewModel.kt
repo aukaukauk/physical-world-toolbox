@@ -2,7 +2,6 @@ package dev.toolbox.feature.usb
 
 import android.app.PendingIntent
 import android.hardware.camera2.CameraManager
-import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.SystemClock
 import android.util.Log
@@ -13,7 +12,8 @@ import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
-import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 页面下半部分看哪一块。 */
@@ -131,17 +133,33 @@ data class UsbUiState(
  *   数据再快界面也不会被淹没。退到后台、换设备、离开页面时关掉；不自动重开（重开会再拉一次 DTR，有些开发板因此复位）。
  * - 外接相机：只列出来；预览的打开关闭跟着页面组合和前后台走（[ExternalCameraPreview]），这里只记用户要不要看。
  *
- * @param usb 系统的 [UsbManager]；没有 USB 主机功能时为 null。
+ * @param enumerate 从系统列出设备；没有 USB 主机功能时为 null。
  * @param cameraManager 系统的 [CameraManager]，列外接相机用。
  */
-class UsbViewModel(
-    private val usb: UsbManager?,
+class UsbViewModel internal constructor(
+    private val enumerate: (() -> List<UsbAttachment>)?,
     private val cameraManager: CameraManager?,
     hostSupported: Boolean,
     private val options: ToolOptions = ToolOptions.None,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val elapsed: () -> Long = { SystemClock.elapsedRealtime() },
+    private val trace: (String) -> Unit = {},
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(UsbUiState(hostSupported = hostSupported && usb != null, settings = savedSettings()))
+    constructor(
+        usb: UsbManager?,
+        cameraManager: CameraManager?,
+        hostSupported: Boolean,
+        options: ToolOptions = ToolOptions.None,
+    ) : this(
+        enumerate = usb?.let { m -> { UsbHost.devices(m).map { SystemAttachment(m, it) } } },
+        cameraManager = cameraManager,
+        hostSupported = hostSupported,
+        options = options,
+        trace = { Log.i(TAG, it) },
+    )
+
+    private val _state = MutableStateFlow(UsbUiState(hostSupported = hostSupported && enumerate != null, settings = savedSettings()))
     val state: StateFlow<UsbUiState> = _state.asStateFlow()
 
     private val _terminal = MutableStateFlow(TerminalUi())
@@ -149,28 +167,31 @@ class UsbViewModel(
     /** 终端画面，单独一条流：收数据时只有终端重组。 */
     val terminal: StateFlow<TerminalUi> = _terminal.asStateFlow()
 
-    private var devices: Map<String, UsbDevice> = emptyMap()
+    private var devices: Map<String, UsbAttachment> = emptyMap()
     private val detailsCache = mutableMapOf<String, UsbDetails>()
     private var refreshJob: Job? = null
     private var detailsJob: Job? = null
+    private var reading: UsbDeviceSnapshot? = null
     private var camerasJob: Job? = null
 
     // ── 串口 ──
-    private var port: CdcAcmPort? = null
+    @Volatile
+    private var port: SerialPort? = null
     private var portDevice: String? = null
-    private var wantOpen = false
+    private var opening: Any? = null
+    private val commands = Mutex()
     private var openJob: Job? = null
     private var pumpJob: Job? = null
     private val bufferLock = Any()
     private val buffer = TerminalBuffer(MAX_LINES)
 
-    @Volatile
     private var receiveMode = _state.value.settings.mode
 
     /** 收到了还没画出来的数据：读线程放一个进去，[startPump] 取走。 */
     private val arrived = Channel<Unit>(Channel.CONFLATED)
-    private val rxBytes = AtomicLong()
-    private val txBytes = AtomicLong()
+    // 收字节数和对应的文字在 bufferLock 下同时更新；发字节数只在主线程更新。
+    private var rxBytes = 0L
+    private var txBytes = 0L
 
     init {
         refresh()
@@ -180,17 +201,22 @@ class UsbViewModel(
     // ── 设备列表 ──
 
     fun refresh() {
-        val m = usb ?: run {
+        val connected = enumerate ?: run {
             _state.update { it.copy(loaded = true) }
             return
         }
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
-            val found = withContext(Dispatchers.IO) { UsbHost.devices(m).map { it to UsbHost.snapshot(m, it) } }
-            devices = found.associate { (device, snapshot) -> snapshot.name to device }
-            detailsCache.keys.retainAll(devices.keys)
-            if (portDevice != null && portDevice !in devices) closePort(TerminalEvent.LOST, SerialStatus.Lost)
-            val snapshots = found.map { it.second }
+            val found = withContext(io) { connected() }
+            val previous = devices
+            devices = found.associateBy { it.snapshot.name }
+            fun stillHere(name: String): Boolean {
+                val device = devices[name]?.snapshot ?: return false
+                return device.hasPermission && device == previous[name]?.snapshot
+            }
+            detailsCache.keys.removeAll { !stillHere(it) }
+            if (portDevice?.let { !stillHere(it) } == true) closePort(TerminalEvent.LOST, SerialStatus.Lost)
+            val snapshots = found.map { it.snapshot }
             _state.update { s ->
                 val keep = s.selected?.takeIf { name -> snapshots.any { it.name == name } }
                 val selected = keep ?: snapshots.firstOrNull()?.name
@@ -202,7 +228,7 @@ class UsbViewModel(
                     permissionDenied = s.permissionDenied && keep != null,
                 )
             }
-            Log.i(TAG, "devices: ${snapshots.size}")
+            trace("devices: ${snapshots.size}")
             loadDetailsIfNeeded()
         }
     }
@@ -220,14 +246,13 @@ class UsbViewModel(
 
     /** 弹系统的授权窗。结果从广播回来（[onPermissionResult]）。 */
     fun requestPermission(intent: PendingIntent) {
-        val m = usb ?: return
         val device = _state.value.selected?.let(devices::get) ?: return
         _state.update { it.copy(permissionDenied = false) }
-        runCatching { m.requestPermission(device, intent) }.onFailure { Log.w(TAG, "requestPermission failed", it) }
+        runCatching { device.permission(intent) }.onFailure { Log.w(TAG, "requestPermission failed", it) }
     }
 
     fun onPermissionResult(deviceName: String?, granted: Boolean) {
-        Log.i(TAG, "permission ${if (granted) "granted" else "denied"}")
+        trace("permission ${if (granted) "granted" else "denied"}")
         if (!granted && (deviceName == null || deviceName == _state.value.selected)) {
             _state.update { it.copy(permissionDenied = true) }
         }
@@ -235,19 +260,26 @@ class UsbViewModel(
     }
 
     private fun loadDetailsIfNeeded() {
-        val m = usb ?: return
-        val snapshot = _state.value.device ?: return
-        val name = snapshot.name
-        if (!snapshot.hasPermission || detailsCache.containsKey(name)) return
-        val device = devices[name] ?: return
-        if (detailsJob?.isActive == true) return
-        _state.update { it.copy(detailsLoading = true) }
+        val snapshot = _state.value.device?.takeIf { it.hasPermission && it.name !in detailsCache }
+        if (snapshot != null && snapshot == reading && detailsJob?.isActive == true) return
+        detailsJob?.cancel()
+        reading = snapshot
+        val device = snapshot?.let { devices[it.name] }
+        _state.update { it.copy(detailsLoading = device != null) }
+        if (device == null) return
+        val name = device.snapshot.name
         detailsJob = viewModelScope.launch {
-            val details = withContext(Dispatchers.IO) { UsbHost.readDetails(m, device) } ?: UsbDetails()
-            detailsCache[name] = details
-            _state.update { if (it.selected == name) it.copy(details = details, detailsLoading = false) else it.copy(detailsLoading = false) }
-            // 读的时候用户换了设备：接着读新选中的
-            if (_state.value.selected != name) loadDetailsIfNeeded()
+            val details = withContext(io) {
+                try {
+                    device.details()
+                } catch (_: RuntimeException) {
+                    null
+                }
+            } ?: UsbDetails()
+            if (_state.value.device == snapshot) {
+                detailsCache[name] = details
+                _state.update { it.copy(details = details, detailsLoading = false) }
+            }
         }
     }
 
@@ -255,51 +287,66 @@ class UsbViewModel(
 
     /** 打开串口。从「设备」那一栏点的，顺便切到终端。 */
     fun openSerial() {
-        val m = usb ?: return
         val s = _state.value
         val name = s.selected ?: return
         val device = devices[name] ?: return
-        if (port != null || openJob?.isActive == true || s.chip != SerialChip.CDC_ACM) return
-        wantOpen = true
+        if (port != null || opening != null || s.chip != SerialChip.CDC_ACM || !device.snapshot.hasPermission) return
+        val request = Any()
+        opening = request
+        portDevice = name
         val coding = s.settings.coding
         _state.update { it.copy(serial = SerialStatus.Opening, tab = UsbTab.TERMINAL) }
-        openJob = viewModelScope.launch(Dispatchers.IO) {
-            val result = CdcAcmPort.open(m, device, coding)
-            // 不可取消：打开了就一定要么交给页面、要么关掉，不能丢在半路
-            withContext(Dispatchers.Main.immediate + NonCancellable) { onOpenResult(name, coding, result) }
+        openJob = viewModelScope.launch(io) {
+            val result = try {
+                device.open(coding)
+            } catch (_: RuntimeException) {
+                CdcAcmPort.OpenResult.Failed(CdcAcmPort.Failure.OPEN)
+            }
+            // 打开了就一定要么交给页面、要么关掉。迟到的结果不能动新会话的状态。
+            withContext(Dispatchers.Main.immediate + NonCancellable) { onOpenResult(request, coding, result) }
         }
     }
 
-    private fun onOpenResult(name: String, coding: LineCoding, result: CdcAcmPort.OpenResult) {
-        when (result) {
-            is CdcAcmPort.OpenResult.Opened -> {
-                val p = result.port
-                if (!wantOpen || _state.value.selected != name || devices[name] == null) {
-                    closeInBackground(p)
-                    return
-                }
-                port = p
-                portDevice = name
-                rxBytes.set(0)
-                txBytes.set(0)
-                p.start(onData = ::onData, onError = { onPortError(p) })
-                log(TerminalEvent.OPENED, coding.summary)
-                _state.update { it.copy(serial = SerialStatus.Open) }
-                startPump()
+    private suspend fun onOpenResult(request: Any, coding: LineCoding, result: CdcAcmPort.OpenResult) {
+        if (result is CdcAcmPort.OpenResult.Failed) {
+            if (opening === request) {
+                trace("open failed: ${result.reason}")
+                opening = null
+                portDevice = null
+                _state.update { it.copy(serial = SerialStatus.Failed(result.reason)) }
             }
-            is CdcAcmPort.OpenResult.Failed -> {
-                Log.w(TAG, "open failed: ${result.reason}")
-                if (wantOpen) _state.update { it.copy(serial = SerialStatus.Failed(result.reason)) }
-                wantOpen = false
-            }
+            return
         }
+        val p = (result as CdcAcmPort.OpenResult.Opened).port
+        var attempted = coding
+        var applied = coding
+        while (opening === request && attempted != _state.value.settings.coding) {
+            attempted = _state.value.settings.coding
+            if (configure(p, attempted)) applied = attempted
+        }
+        if (opening !== request) {
+            closeInBackground(p)
+            return
+        }
+        opening = null
+        txBytes = 0L
+        synchronized(bufferLock) {
+            rxBytes = 0L
+            port = p
+            buffer.info(TerminalEvent.OPENED, applied.summary)
+            if (attempted != applied) buffer.info(TerminalEvent.CODING_REJECTED, attempted.summary)
+        }
+        publish()
+        _state.update { it.copy(serial = SerialStatus.Open) }
+        startPump()
+        p.start(onData = { bytes, n -> onData(p, bytes, n) }, onError = { onPortError(p) })
     }
 
     fun closeSerial() = closePort(TerminalEvent.CLOSED, SerialStatus.Closed)
 
     /** 页面退到后台：串口关掉（预览由预览会话自己按前后台开关）。 */
     fun onBackground() {
-        if (port != null || wantOpen) closePort(TerminalEvent.BACKGROUND, SerialStatus.Closed)
+        if (port != null || opening != null) closePort(TerminalEvent.BACKGROUND, SerialStatus.Closed)
     }
 
     /** 发送。十六进制写错了、文本模式什么都没有（也没有行尾）时不发。 */
@@ -313,10 +360,18 @@ class UsbViewModel(
         if (bytes.isEmpty()) return
         synchronized(bufferLock) { buffer.sent(TerminalInput.display(bytes, settings.mode, text, settings.ending)) }
         publish()
-        viewModelScope.launch {
-            val n = withContext(Dispatchers.IO) { p.write(bytes) }
-            if (n < 0) log(TerminalEvent.WRITE_FAILED) else txBytes.addAndGet(n.toLong())
-            publish()
+        enqueue(p) {
+            val n = withContext(io) {
+                try {
+                    if (port === p) p.write(bytes) else 0
+                } catch (_: RuntimeException) {
+                    0
+                }
+            }
+            if (port === p) {
+                txBytes += n.coerceIn(0, bytes.size)
+                if (n != bytes.size) log(TerminalEvent.WRITE_FAILED) else publish()
+            }
         }
     }
 
@@ -342,14 +397,36 @@ class UsbViewModel(
         options.put(OptionKey.STOP_BITS, coding.stopBits)
         _state.update { it.copy(settings = it.settings.copy(coding = coding)) }
         val p = port ?: return
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { p.setLineCoding(coding) }
+        enqueue(p) {
+            val ok = configure(p, coding)
             if (port === p) log(if (ok) TerminalEvent.CODING_CHANGED else TerminalEvent.CODING_REJECTED, coding.summary)
         }
     }
 
+    /** 在主线程按点击顺序排队，拿到位置后才去 IO。已关掉的端口不再接受等待中的命令。 */
+    private fun enqueue(p: SerialPort, operation: suspend () -> Unit) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            commands.withLock {
+                if (port === p) operation()
+            }
+        }
+    }
+
+    private suspend fun configure(p: SerialPort, coding: LineCoding): Boolean = withContext(io) {
+        try {
+            p.setLineCoding(coding)
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
     fun setMode(mode: TerminalMode) {
-        receiveMode = mode
+        if (_state.value.settings.mode == mode) return
+        synchronized(bufferLock) {
+            buffer.changeMode(mode)
+            receiveMode = mode
+        }
+        publish()
         options.put(OptionKey.MODE, mode)
         _state.update { it.copy(settings = it.settings.copy(mode = mode)) }
     }
@@ -368,24 +445,28 @@ class UsbViewModel(
     }
 
     /** 读线程上调用。 */
-    private fun onData(bytes: ByteArray) {
-        synchronized(bufferLock) { buffer.receive(bytes, receiveMode) }
-        rxBytes.addAndGet(bytes.size.toLong())
+    private fun onData(p: SerialPort, bytes: ByteArray, length: Int) {
+        synchronized(bufferLock) {
+            if (port !== p) return
+            buffer.receive(bytes, receiveMode, length)
+            rxBytes += length
+        }
         arrived.trySend(Unit)
     }
 
     /** 读线程上调用：设备拔掉或读出错。 */
-    private fun onPortError(p: CdcAcmPort) {
+    private fun onPortError(p: SerialPort) {
         viewModelScope.launch {
             if (port === p) closePort(TerminalEvent.LOST, SerialStatus.Lost)
         }
     }
 
     private fun closePort(event: TerminalEvent, status: SerialStatus) {
-        val wasActive = port != null || wantOpen
-        wantOpen = false
-        val p = port
-        port = null
+        val wasActive = port != null || opening != null
+        opening = null
+        openJob?.cancel()
+        openJob = null
+        val p = synchronized(bufferLock) { port.also { port = null } }
         portDevice = null
         pumpJob?.cancel()
         pumpJob = null
@@ -397,18 +478,18 @@ class UsbViewModel(
     }
 
     /** 关串口要等读线程停下（最多几百毫秒），不在主线程上等。 */
-    private fun closeInBackground(p: CdcAcmPort) {
-        Thread({ p.close() }, "usb-serial-close").start()
+    private fun closeInBackground(p: SerialPort) {
+        viewModelScope.launch(io + NonCancellable) { p.close() }
     }
 
     /** 每 [PUMP_MILLIS] 毫秒一个时刻，收到过东西的才发布一次；串口开着没数据时一直睡着，不每秒醒二十次来看。 */
     private fun startPump() {
         pumpJob?.cancel()
         pumpJob = viewModelScope.launch {
-            val started = SystemClock.elapsedRealtime()
+            val started = elapsed()
             while (true) {
                 arrived.receive()
-                delay(PUMP_MILLIS - (SystemClock.elapsedRealtime() - started) % PUMP_MILLIS)
+                delay(PUMP_MILLIS - (elapsed() - started) % PUMP_MILLIS)
                 publish()
             }
         }
@@ -420,8 +501,7 @@ class UsbViewModel(
     }
 
     private fun publish() {
-        val lines = synchronized(bufferLock) { buffer.snapshot() }
-        _terminal.value = TerminalUi(lines, rxBytes.get(), txBytes.get(), cleared)
+        _terminal.value = synchronized(bufferLock) { TerminalUi(buffer.snapshot(), rxBytes, txBytes, cleared) }
     }
 
     // ── 外接相机 ──
@@ -445,9 +525,9 @@ class UsbViewModel(
     fun setPreview(on: Boolean) = _state.update { it.copy(previewOn = on && it.cameras.isNotEmpty()) }
 
     override fun onCleared() {
-        wantOpen = false
-        port?.let(::closeInBackground)
-        port = null
+        opening = null
+        val p = synchronized(bufferLock) { port.also { port = null } }
+        if (p != null) closeInBackground(p)
     }
 
     private companion object {

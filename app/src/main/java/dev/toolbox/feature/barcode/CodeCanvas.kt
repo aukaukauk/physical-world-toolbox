@@ -1,14 +1,20 @@
 package dev.toolbox.feature.barcode
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 /**
  * 模块阵：`true` = 黑。一维码 [height] = 1。不含静区。
@@ -44,6 +50,13 @@ internal fun ModuleGridCanvas(
     barLengthPx: Float? = null,
     background: Color = Color.White,
 ) {
+    // 每模块一个像素的透明底黑码。只在能按整数像素放大时用，最近邻取样；小数宽度仍逐行画。
+    val qr = remember(grid) {
+        if (grid.height <= 1) null else lazy(LazyThreadSafetyMode.NONE) {
+            val pixels = IntArray(grid.cells.size) { if (grid.cells[it]) android.graphics.Color.BLACK else 0 }
+            Bitmap.createBitmap(pixels, grid.width, grid.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+        }
+    }
     val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     Canvas(modifier.then(semantics)) {
         if (background != Color.Transparent) drawRect(background)
@@ -65,6 +78,13 @@ internal fun ModuleGridCanvas(
                     drawRect(Color.Black, Offset(p.originX + along, p.originY), Size(run, p.barLength))
                 }
             }
+        } else if (p.cell >= 1f && qr != null) {
+            drawImage(
+                image = qr.value,
+                dstOffset = IntOffset(p.originX.toInt(), p.originY.toInt()),
+                dstSize = IntSize(grid.width * p.cell.toInt(), grid.height * p.cell.toInt()),
+                filterQuality = FilterQuality.None,
+            )
         } else {
             for (y in 0 until grid.height) {
                 var x = 0

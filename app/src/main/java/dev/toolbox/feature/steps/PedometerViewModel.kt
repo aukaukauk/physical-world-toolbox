@@ -89,7 +89,7 @@ class PedometerViewModel(
         } else {
             merge(
                 c.readings.map { r -> synchronized(lock) { tracker.onCounter(r.values[0], clock()) } },
-                detector?.readings?.map { synchronized(lock) { tracker.onDetector(clock()) } } ?: emptyFlow(),
+                detector?.readings?.map { r -> synchronized(lock) { tracker.onDetector(r.timestampNanos) } } ?: emptyFlow(),
                 flow {
                     while (true) {
                         emit(Unit)

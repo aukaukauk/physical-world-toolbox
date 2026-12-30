@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -124,7 +125,15 @@ private fun DrawScope.drawLane(g: FusionGeometry, palette: FusionPalette, flow: 
  * @param trace 密码、密钥模式和还没有结果时为 null。
  * @param secret 有结果但不能画出来：所有格子一个样，也不扫描。
  */
-internal fun DrawScope.drawCells(palette: FusionPalette, player: FusionPlayer, trace: FusionTrace?, secret: Boolean, dots: BooleanArray?, window: Int) {
+internal fun DrawScope.drawCells(
+    palette: FusionPalette,
+    player: FusionPlayer,
+    trace: FusionTrace?,
+    secret: Boolean,
+    dots: BooleanArray?,
+    window: Int,
+    pen: CellPen,
+) {
     val clearing = player.step == FusionStep.GATHER
     val clock = player.time
     // 采集时画的还是上次的结果，淡到全空
@@ -132,13 +141,14 @@ internal fun DrawScope.drawCells(palette: FusionPalette, player: FusionPlayer, t
     val strength = if (clearing) (1 - clock).coerceIn(0f, 1f) else 1f
     val pitch = size.width / 16
     val cell = pitch * CELL_SHARE
+    val corner = 3.dp.toPx()
     val scan = if (player.step == FusionStep.REDUCE && !secret && trace != null && t < 4f) (t - 3) * 16 else -1f
     val look = CellLook()
     for (k in 0 until ToeplitzHash.OUT_BITS) {
         val col = k % 16
         val row = k / 16
         val center = Offset((col + 0.5f) * pitch, (row + 0.5f) * pitch)
-        if (strength < 1f) drawCell(Color.White, center, cell, cell, EMPTY_ALPHA * (1 - strength))
+        if (strength < 1f) drawCell(pen, corner, Color.White, center, cell, cell, EMPTY_ALPHA * (1 - strength))
         if (strength <= 0f) continue
         when {
             secret -> look.set(true, 1f, (t - 1).coerceIn(0f, 1f))
@@ -169,7 +179,7 @@ internal fun DrawScope.drawCells(palette: FusionPalette, player: FusionPlayer, t
             look.bit -> 1f
             else -> 0.92f
         }
-        drawCell(if (look.written >= 0.02f && look.bit) palette.bit else Color.White, center, side * max(0.08f, look.width), side, alpha * strength)
+        drawCell(pen, corner, if (look.written >= 0.02f && look.bit) palette.bit else Color.White, center, side * max(0.08f, look.width), side, alpha * strength)
     }
     if (scan >= 0) {
         val row = min(15, floor(scan).toInt())
@@ -183,13 +193,37 @@ internal fun DrawScope.drawCells(palette: FusionPalette, player: FusionPlayer, t
     }
 }
 
-private fun DrawScope.drawCell(color: Color, center: Offset, width: Float, height: Float, alpha: Float) = drawRoundRect(
-    color = color,
-    topLeft = Offset(center.x - width / 2, center.y - height / 2),
-    size = Size(width, height),
-    cornerRadius = CornerRadius(min(3.dp.toPx(), min(width, height) / 2)),
-    alpha = alpha,
-)
+/** 只用于本页方格，颜色或透明度变化时才需要更新画笔。 */
+internal class CellPen {
+    private val paint = Paint()
+    private var previous = Color.Unspecified
+    private var opacity = 0f
+
+    fun fill(color: Color, alpha: Float): Paint {
+        if (color != previous || alpha != opacity) {
+            paint.color = if (alpha == 1f) color else color.copy(alpha = color.alpha * alpha)
+            previous = color
+            opacity = alpha
+        }
+        return paint
+    }
+}
+
+/** 整格只填色。同一支画笔不参与文字和扫描框，不必为每个格子反复重设画笔样式。 */
+private fun DrawScope.drawCell(
+    pen: CellPen,
+    corner: Float,
+    color: Color,
+    center: Offset,
+    width: Float,
+    height: Float,
+    alpha: Float,
+) {
+    val left = center.x - width / 2
+    val top = center.y - height / 2
+    val radius = min(corner, min(width, height) / 2)
+    drawContext.canvas.drawRoundRect(left, top, left + width, top + height, radius, radius, pen.fill(color, alpha))
+}
 
 /** 写成字的结果有多显眼：窗口开了一半才浮出来，下次采集时淡掉。 */
 internal fun textAlpha(player: FusionPlayer): Float = when {
@@ -212,13 +246,13 @@ private class CellLook {
     /** 从 [from] 翻到 [to]，相同就不动。 */
     fun turn(from: Boolean, to: Boolean, progress: Float) {
         val f = progress.coerceIn(0f, 1f)
-        if (from == to) set(to, 1f, 1f) else set(if (f < 0.5f) from else to, abs(cos(PI.toFloat() * f)), 1f)
+        if (from == to) set(to, 1f, 1f) else set(if (f < 0.5f) from else to, flipWidth(f), 1f)
     }
 
     /** 翻成结果：亮的格子是 1，其余的像没写过。 */
     fun show(lit: Boolean, progress: Float) {
         val f = progress.coerceIn(0f, 1f)
-        width = abs(cos(PI.toFloat() * f))
+        width = flipWidth(f)
         if (f < 0.5f) return
         bit = lit
         written = if (lit) 1f else 0f
@@ -242,6 +276,10 @@ internal fun pouringSource(time: Float): Int = floor((time - 1) * SOURCES).toInt
 
 /** 离右下角（系统随机数那边）多远，0..1。 */
 private fun corner(col: Int, row: Int): Float = (hypot(15f - col, 15f - row) / 21.3f).coerceIn(0f, 1f)
+
+/** 翻转前后都是原宽，只为中间的帧算余弦。 */
+private fun flipWidth(t: Float): Float =
+    if (t == 0f || t == 1f) 1f else abs(cos(PI.toFloat() * t))
 
 private val SOURCES = NoiseSource.entries.size
 private val LAST_SOURCE = SOURCES - 1

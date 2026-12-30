@@ -4,9 +4,11 @@ import dev.toolbox.core.settings.MemoryToolOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -152,6 +154,35 @@ class BarcodeViewModelTest {
         vm.setFullscreen(true)
         assertFalse(vm.state.value.fullscreen)
         assertFalse(vm.state.value.valid)
+    }
+
+    @Test
+    fun `fullscreen waits for the requested payload and never exposes the previous code`() = runTest(dispatcher) {
+        val vm = BarcodeViewModel(compute = StandardTestDispatcher(testScheduler))
+        val shown = mutableListOf<String>()
+        backgroundScope.launch(dispatcher) { vm.state.collect { if (it.fullscreen) shown += it.shown.text } }
+        vm.setText("旧")
+        runCurrent()
+        assertEquals("旧", vm.state.value.shown.text)
+
+        vm.setText("新")
+        vm.setFullscreen(true)
+        assertFalse(vm.state.value.fullscreen)
+        runCurrent()
+        assertEquals(listOf("新"), shown)
+
+        vm.setText(" ")
+        vm.setFullscreen(true)
+        runCurrent()
+        assertFalse(vm.state.value.fullscreen)
+        assertEquals(listOf("新"), shown)
+
+        vm.setText("第三次")
+        vm.setFullscreen(true)
+        vm.setFullscreen(false)
+        runCurrent()
+        assertFalse(vm.state.value.fullscreen)
+        assertEquals(listOf("新"), shown)
     }
 
     @Test

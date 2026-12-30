@@ -35,6 +35,33 @@ class TimeSeriesBuffer(
     private val values = Array(lineCount) { FloatArray(capacity) }
     private var start = 0
 
+    // 有连续序号的不可变快照来自同一条历史时，按序号（而非时间）对齐。换线、清空和手写数据都会中断。
+    private var stream: Any? = null
+    private var streamStart = 0L
+    private var sources: IntArray? = null
+
+    /** 上一个版本去掉 [discarded] 个点后，有多少个点原样保留在这个版本的开头。 */
+    internal var retained = 0
+        private set
+    internal var discarded = 0
+        private set
+
+    /**
+     * 每条已稳定的采样由「连续段、段内序号」唯一标识。错过数帧或交替用两支笔画也能准确找回。
+     * 如果不能证明窗口靠前的点完全相同，整段作废。末两个点一直按未定稿处理。
+     */
+    internal var segment = 0L
+        private set
+    internal var firstNumber = 0L
+        private set
+
+    private fun advance() {
+        if (retained == 0) {
+            segment++
+            firstNumber = 0L
+        } else firstNumber += discarded
+    }
+
     /** 当前存了多少个采样。 */
     var size: Int = 0
         private set
@@ -76,6 +103,7 @@ class TimeSeriesBuffer(
         if (lineCount > 1) values[1][i] = v1
         if (lineCount > 2) values[2][i] = v2
         if (lineCount > 3) values[3][i] = v3
+        for (l in 4 until lineCount) values[l][i] = Float.NaN
         commit()
     }
 
@@ -99,11 +127,66 @@ class TimeSeriesBuffer(
     inline fun replaceAll(count: Int, time: (index: Int) -> Long, value: (line: Int, index: Int) -> Float) {
         val skip = (count - capacity).coerceAtLeast(0)
         val n = count - skip
-        for (k in 0 until n) {
-            writeTime(k, time(skip + k))
-            for (l in 0 until lineCount) writeValue(l, k, value(l, skip + k))
+        if (n == 0) {
+            clear()
+            return
         }
-        finishReplace(n)
+        val head = time(skip)
+        val drop = findStart(head, n)
+        var shared = if (drop < 0) 0 else size - drop - 2
+        // 重叠的旧数据还在原来下标或其右边，可边比较边往左写，无须镜像数组。
+        for (k in 0 until n) {
+            val t = if (k == 0) head else time(skip + k)
+            if (k < shared && timeAt(k + drop) != t) shared = 0
+            writeTime(k, t)
+            for (l in 0 until lineCount) {
+                val v = value(l, skip + k)
+                if (k < shared && valueAt(l, k + drop).toRawBits() != v.toRawBits()) shared = 0
+                writeValue(l, k, v)
+            }
+        }
+        finishReplace(n, shared, drop)
+    }
+
+    /** 找不到首点、旧环已绕回或新窗提前结束时从头画。重叠部分每一点还要逐一比对。 */
+    @PublishedApi
+    internal fun findStart(timeMillis: Long, count: Int): Int {
+        if (size <= 2 || start != 0) return -1
+        var i = 0
+        while (i < size - 2 && times[i] < timeMillis) i++
+        return if (i < size - 2 && times[i] == timeMillis && count >= size - i) i else -1
+    }
+
+    /** 同一来源的末两个点可能还在合成包络。只复用这两点以前的交集，并把所有新点、改过的点一次写完。 */
+    internal inline fun replaceWindow(
+        owner: Any,
+        firstSample: Long,
+        count: Int,
+        columns: IntArray,
+        time: (Int) -> Long,
+        value: (Int, Int) -> Float,
+    ) {
+        val n = minOf(count, capacity)
+        val skip = count - n
+        val first = firstSample + skip
+        val drop = first - streamStart
+        val follows = stream === owner && columns.contentEquals(sources) && drop in 0L..size.toLong() &&
+            first + n >= streamStart + size
+        discarded = if (follows) drop.toInt() else 0
+        retained = if (follows) (size - discarded - 2).coerceAtLeast(0) else 0
+        advance()
+        start = if (retained == 0) 0 else (start + discarded) % capacity
+        for (i in retained until n) {
+            val at = (start + i) % capacity
+            times[at] = time(skip + i)
+            for (line in 0 until lineCount) values[line][at] = value(line, skip + i)
+        }
+        stream = owner
+        sources = columns
+        streamStart = first
+        size = n
+        if (isEmpty != (n == 0)) isEmpty = n == 0
+        versionState++
     }
 
     @PublishedApi
@@ -117,7 +200,11 @@ class TimeSeriesBuffer(
     }
 
     @PublishedApi
-    internal fun finishReplace(count: Int) {
+    internal fun finishReplace(count: Int, shared: Int, drop: Int) {
+        stream = null
+        retained = shared
+        discarded = if (shared > 0) drop else 0
+        advance()
         start = 0
         size = count
         isEmpty = count == 0
@@ -125,12 +212,7 @@ class TimeSeriesBuffer(
     }
 
     /** 清空（例如切换了数据源）。 */
-    fun clear() {
-        start = 0
-        size = 0
-        isEmpty = true
-        versionState++
-    }
+    fun clear() = finishReplace(0, 0, 0)
 
     /** 第 [index] 个采样的时间，0 是最旧的。 */
     fun timeAt(index: Int): Long = times[physical(index)]
@@ -143,15 +225,21 @@ class TimeSeriesBuffer(
 
     private fun physical(index: Int): Int {
         if (index !in 0 until size) throw IndexOutOfBoundsException("index $index, size $size")
-        return (start + index) % capacity
+        val pos = start + index
+        return if (pos >= capacity) pos - capacity else pos
     }
 
-    private fun slot(): Int =
-        if (size < capacity) {
+    private fun slot(): Int {
+        stream = null
+        discarded = if (size == capacity) 1 else 0
+        retained = size - discarded
+        advance()
+        return if (size < capacity) {
             (start + size).also { size++ } % capacity
         } else {
             start.also { start = (start + 1) % capacity }
         }
+    }
 
     private fun commit() {
         if (isEmpty) isEmpty = false
@@ -159,6 +247,15 @@ class TimeSeriesBuffer(
     }
 
     companion object {
+        /** 离线图表已经按列排好。新缓冲里没有旧点要对齐，整列复制一次即可。 */
+        internal fun fromColumns(times: LongArray, values: Array<FloatArray>, size: Int): TimeSeriesBuffer {
+            val buffer = TimeSeriesBuffer(size.coerceAtLeast(1), values.size)
+            times.copyInto(buffer.times, endIndex = size)
+            for (line in values.indices) values[line].copyInto(buffer.values[line], endIndex = size)
+            buffer.finishReplace(size, 0, 0)
+            return buffer
+        }
+
         /**
          * 最多几条线。常见的是三轴加合成值（4 条）；按分量挑线时（`setFrom(snapshot, axes)`）
          * 厂商私有传感器的数组一般是 16 个分量，也有几十个的，所以留到 64。
@@ -230,13 +327,20 @@ internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, ref
             var span = hi - lo
             val minSpan = maxOf(range.minSpan, 1e-6f)
             if (span < minSpan) {
-                val mid = (hi + lo) / 2f
+                // 厂商原始通道没有规定量程。数值较大时加减 5e-7 仍是自身，会让像素映射除以零。
+                val mid = if (hi == lo) lo else (hi + lo) / 2f
                 lo = mid - minSpan / 2f
                 hi = mid + minSpan / 2f
                 span = minSpan
+                if (lo == mid || hi == mid) {
+                    val step = Math.ulp(mid)
+                    lo = (mid - step).coerceAtLeast(-Float.MAX_VALUE)
+                    hi = (mid + step).coerceAtMost(Float.MAX_VALUE)
+                    span = hi - lo
+                }
             }
             val pad = span * range.padding
-            return (lo - pad) to (hi + pad)
+            return (lo - pad).coerceAtLeast(-Float.MAX_VALUE) to (hi + pad).coerceAtMost(Float.MAX_VALUE)
         }
     }
 }

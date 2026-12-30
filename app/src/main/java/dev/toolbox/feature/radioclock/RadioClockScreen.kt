@@ -2,7 +2,6 @@ package dev.toolbox.feature.radioclock
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +73,7 @@ import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.curveGlyph
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.leavingHidden
@@ -334,13 +334,13 @@ private fun StationGrid(selected: TimeStation, codes: Array<String>, onSelect: (
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { station ->
                     val on = station == selected
-                    val fill by animateColorAsState(
+                    val fill by controlColorState(
                         if (on) colors.inkFill else colors.inkFill.copy(alpha = 0f),
                         motion.controlColor(),
                         label = "station-fill",
                     )
-                    val codeColor by animateColorAsState(if (on) colors.onInk else colors.ink, motion.controlColor(), label = "station-code")
-                    val placeColor by animateColorAsState(
+                    val codeColor by controlColorState(if (on) colors.onInk else colors.ink, motion.controlColor(), label = "station-code")
+                    val placeColor by controlColorState(
                         if (on) colors.onInkSecondary else colors.inkSecondary,
                         motion.controlColor(),
                         label = "station-place",

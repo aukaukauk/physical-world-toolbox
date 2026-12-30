@@ -39,30 +39,67 @@ class TimeCodeGenerator(
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
         val anchor = anchorMillis
         val table = schedule
-        for (i in 0 until frames) {
-            val target = if (anchor.isNaN()) {
-                0
+        var first = 0
+        while (first < frames) {
+            val end: Int
+            val target: Int
+            if (anchor.isNaN()) {
+                end = frames
+                target = 0
             } else {
-                // 先乘后除：格子边界在整帧上时（锚点取整百毫秒）算出来正好是整数，不会落到前一格
-                val t = anchor + (startFrame + i) * 1000.0 / sampleRate
+                val t = time(anchor, startFrame + first)
                 val sec = floor(t / 1000.0).toLong()
                 val slot = ((t - sec * 1000.0) / 100.0).toInt().coerceIn(0, 9)
-                if (table.maskAt(sec) shr slot and 1 == 1) 0 else edgeFrames
+                target = if (table.maskAt(sec) shr slot and 1 == 1) 0 else edgeFrames
+                // 通常一个缓冲在同一格里。跨界才按原来的逐帧时钟找第一个属于下一格的采样。
+                end = nextSlot(anchor, startFrame, first, frames, sec * 1000.0 + (slot + 1) * 100.0)
             }
-            level = when {
-                level < target -> level + 1
-                level > target -> level - 1
-                else -> level
+            var p = phase
+            var i = first
+            while (i < end && level != target) {
+                if (level < target) level++ else level--
+                val carrier = if (!square) sin(2 * PI * p).toFloat() else if (p < 0.5) 1f else -1f
+                out[i++] = if (level == 0) 0f else carrier * level / edgeFrames
+                p += step
+                if (p >= 1.0) p -= 1.0
             }
-            val carrier = if (square) {
-                if (phase < 0.5) 1f else -1f
+            // 斜坡之外电平不变。静音也逐帧推进相位，避免开声时产生相位误差。
+            if (level == 0) {
+                out.fill(0f, i, end)
+                while (i++ < end) {
+                    p += step
+                    if (p >= 1.0) p -= 1.0
+                }
+            } else if (square) {
+                while (i < end) {
+                    out[i++] = if (p < 0.5) 1f else -1f
+                    p += step
+                    if (p >= 1.0) p -= 1.0
+                }
             } else {
-                sin(2 * PI * phase).toFloat()
+                while (i < end) {
+                    out[i++] = sin(2 * PI * p).toFloat() * level / edgeFrames
+                    p += step
+                    if (p >= 1.0) p -= 1.0
+                }
             }
-            out[i] = if (level == 0) 0f else carrier * level / edgeFrames
-            phase += step
-            if (phase >= 1.0) phase -= 1.0
+            phase = p
+            first = end
         }
+    }
+
+    // 保持乘除顺序，避免格子边界正好落在某一帧时出现偏移。
+    private fun time(anchor: Double, frame: Long): Double = anchor + frame * 1000.0 / sampleRate
+
+    private fun nextSlot(anchor: Double, frame: Long, first: Int, frames: Int, limit: Double): Int {
+        if (time(anchor, frame + frames - 1) < limit) return frames
+        var low = first + 1
+        var high = frames - 1
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (time(anchor, frame + mid) < limit) low = mid + 1 else high = mid
+        }
+        return low
     }
 
     companion object {

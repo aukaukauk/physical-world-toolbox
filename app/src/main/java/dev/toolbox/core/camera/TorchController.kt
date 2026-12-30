@@ -33,7 +33,7 @@ sealed interface TorchResult {
     data class Done(val elapsedNanos: Long) : TorchResult
     data class Failed(val reason: TorchFailure) : TorchResult
 
-    /** 开灯请求已作废：拿凭证之后有人调用过 [TorchController.off]。灯没有被点亮。 */
+    /** 这一轮的请求已作废：取凭证后调用过 [TorchController.off]。不会改变新一轮的灯。 */
     data object Revoked : TorchResult
 }
 
@@ -128,8 +128,11 @@ class TorchController(context: Context) {
     private val lock = Any()
     private var generation = 0L
 
-    /** 本对象点亮过、还没关掉（锁里读写）。没点过、系统也说灯是灭的时，[off] 不再做系统调用。 */
+    /** 只关闭由本对象点亮的灯。系统回调也会报告其他应用点亮的手电。锁里读写。 */
     private var commandedOn = false
+
+    /** 开灯时系统抛错仍可能收到亮灯回调。保留原来在这种情况下尝试关灯的保护。 */
+    private var uncertainOn = false
 
     /**
      * 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。
@@ -144,11 +147,11 @@ class TorchController(context: Context) {
 
     /**
      * 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。
-     * 本对象没点过灯、系统回调也说灯是灭的时什么系统调用都不做（离开页面、退后台时常见，免得在转场里白等一次系统调用）。
+     * 本对象没请求过亮灯时不改外部手电状态。
      */
     fun off(): TorchResult = synchronized(lock) {
         generation++
-        if (!commandedOn && !_lit.value) {
+        if (!commandedOn && (!uncertainOn || !_lit.value)) {
             CameraArbiter.torchOff(this)
             return TorchResult.Done(0L)
         }
@@ -157,7 +160,7 @@ class TorchController(context: Context) {
 
     /**
      * 开或关，亮度用系统默认的一档。
-     * [claim] 给了且已作废（之后调用过 [off]）时不开灯，返回 [TorchResult.Revoked]。
+     * [claim] 给了且已作废（之后调用过 [off]）时既不开灯也不关灯，返回 [TorchResult.Revoked]。
      * 系统调用是阻塞的，在后台线程用。
      *
      * 开灯报占用、而本 app 刚放掉的相机还没关好时（刚离开相机工具就开灯），不马上报失败：等系统报手电能点（最多约 1 s）
@@ -167,7 +170,7 @@ class TorchController(context: Context) {
     suspend fun setOn(on: Boolean, claim: Long? = null): TorchResult {
         val seenReports = availableReports.value
         val (ticket, first) = synchronized(lock) {
-            if (on && claim != null && claim != generation) return TorchResult.Revoked
+            if (claim != null && claim != generation) return TorchResult.Revoked
             generation to setOnLocked(on)
         }
         if (!on) return first
@@ -188,8 +191,10 @@ class TorchController(context: Context) {
         if (on && (closed || !CameraArbiter.torchLit(this))) return TorchResult.Failed(TorchFailure.IN_USE)
         val start = System.nanoTime()
         return try {
+            if (on) uncertainOn = true
             m.setTorchMode(id, on)
             commandedOn = on
+            uncertainOn = false
             if (on) _preempted.value = false else CameraArbiter.torchOff(this)
             TorchResult.Done(System.nanoTime() - start)
         } catch (e: CameraAccessException) {

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.sound
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +60,7 @@ import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.abs
@@ -503,7 +503,7 @@ private fun StepPill(label: Int, description: Int, modifier: Modifier = Modifier
 @Composable
 private fun SheetCircleButton(icon: ImageVector, contentDescription: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
-    val bg by animateColorAsState(if (enabled) colors.card else colors.trackOnInk, ToolboxTheme.motion.controlColor(), label = "sheet-step-bg")
+    val bg by controlColorState(if (enabled) colors.card else colors.trackOnInk, ToolboxTheme.motion.controlColor(), label = "sheet-step-bg")
     Box(
         modifier = Modifier
             .size(48.dp)

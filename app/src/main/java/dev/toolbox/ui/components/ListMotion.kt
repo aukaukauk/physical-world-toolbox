@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateBounds
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -16,10 +18,16 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
@@ -31,6 +39,10 @@ import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /*
  * 列表里一项的增删、补位动效。规格都来自 ToolboxMotion，「减少动态效果」时什么也不做。
@@ -107,6 +119,67 @@ fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform { initia
 }
 
 /**
+ * 每批只从零淡入一次，无需每帧再跟踪速度、互斥和目标变化。
+ * 插值及结束条件仍由 Compose 的同一份规格决定，倍率与 animate 一样在每次等帧前读。
+ */
+internal suspend fun runRowFade(spec: FiniteAnimationSpec<Float>, draw: (Float) -> Unit) {
+    val fade = TargetBasedAnimation(spec, Float.VectorConverter, 0f, 1f)
+    val scale = coroutineContext[MotionDurationScale]
+    var start = Long.MIN_VALUE
+    do {
+        val factor = scale?.scaleFactor ?: 1f
+        val done = withFrameNanos { now ->
+            if (start == Long.MIN_VALUE) start = now
+            val elapsed = if (factor == 0f) fade.durationNanos else ((now - start) / factor).toLong()
+            draw(fade.getValueFromNanos(elapsed))
+            fade.isFinishedFromNanos(elapsed)
+        }
+    } while (!done)
+}
+
+/**
+ * 同一列表同时进场的行共用一次淡入。每个 key 第一次组合时加入这一批，下一次提交时开新批。
+ * 后插入的行从零开始，留下的行沿用原进度。最后一行离场就取消这一批，不更改补位或点按的动画。
+ */
+@Stable
+internal class RowFades(private val scope: CoroutineScope) {
+    private var pending: Batch? = null
+
+    // 每行在自己的位置 remember 同一批。Compose 会在每处进入或移除时各通知一次。
+    private inner class Batch(private val motion: ToolboxMotion) : RememberObserver {
+        val alpha = mutableFloatStateOf(0f)
+        private var rows = 0
+        private var job: Job? = null
+
+        override fun onRemembered() {
+            if (rows++ != 0) return
+            if (pending === this) pending = null
+            job = scope.launch {
+                runRowFade(motion.itemFade()) { alpha.floatValue = it }
+            }
+        }
+
+        override fun onForgotten() {
+            if (--rows == 0) job?.cancel()
+        }
+
+        override fun onAbandoned() {
+            if (pending === this) pending = null
+        }
+    }
+
+    @Composable
+    fun entrance(motion: ToolboxMotion): State<Float> =
+        remember(this) { pending ?: Batch(motion).also { pending = it } }.alpha
+}
+
+@Composable
+internal fun rememberRowFades(): RowFades {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { RowFades(scope) }
+}
+
+/**
  * 列表里的一行，放在 `key(…)` 里面，作为这一行最外层：
  * - [appear]：第一次出现时淡入（[ToolboxMotion.itemFade]，只改透明度，不动版面）。认不出是哪一项的行（按序号的键）传 false。
  * - [lookahead]：不为 null 时，别的行增删、换顺序后这一行滑到新位置（[rowBounds]）。传同一个 [LookaheadScope]，
@@ -115,7 +188,7 @@ fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform { initia
  * 消失不做动画：行直接移走，下面的行滑上来补位。每秒都在增删的扫描结果这样最轻，也不会留着已经不在的设备。
  */
 @Composable
-fun MotionRow(
+internal fun RowFades.MotionRow(
     lookahead: LookaheadScope?,
     modifier: Modifier = Modifier,
     appear: Boolean = true,
@@ -127,8 +200,7 @@ fun MotionRow(
         m = m.animateBounds(lookahead, boundsTransform = rowBounds(motion))
     }
     if (appear && !motion.reduced) {
-        val alpha = remember { Animatable(0f) }
-        LaunchedEffect(alpha) { alpha.animateTo(1f, motion.itemFade()) }
+        val alpha = entrance(motion)
         // 透明度在绘制阶段读：淡入的每一帧只重画这一行
         m = m.graphicsLayer { this.alpha = alpha.value }
     }

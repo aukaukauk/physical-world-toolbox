@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -109,19 +110,21 @@ fun BarcodeRoute(nav: AppNavigator) {
     BarcodeScreen(
         state = state,
         screen = rememberScreenSpec(),
-        actions = BarcodeActions(
-            onBack = nav::back,
-            onKind = vm::selectKind,
-            onSsid = vm::setSsid,
-            onPassword = vm::setPassword,
-            onSecurity = vm::selectSecurity,
-            onHidden = vm::setHidden,
-            onText = vm::setText,
-            onEan = vm::setEan,
-            onCode128 = vm::setCode128,
-            onLevel = vm::selectLevel,
-            onFullscreen = vm::setFullscreen,
-        ),
+        actions = remember(nav, vm) {
+            BarcodeActions(
+                onBack = nav::back,
+                onKind = vm::selectKind,
+                onSsid = vm::setSsid,
+                onPassword = vm::setPassword,
+                onSecurity = vm::selectSecurity,
+                onHidden = vm::setHidden,
+                onText = vm::setText,
+                onEan = vm::setEan,
+                onCode128 = vm::setCode128,
+                onLevel = vm::selectLevel,
+                onFullscreen = vm::setFullscreen,
+            )
+        },
     )
 }
 
@@ -171,6 +174,15 @@ fun BarcodeScreen(
     val fullscreenPx = grid?.let { BarcodeLayout.fullscreenModulePx(inputs.kind, it, screen) }
     val summary = BarcodeMath.summary(state.shown, result)
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
+    // 打字只改变内容。底部按钮、收起的全屏层和纠错设置无须为每一个字符重组。
+    val valid = state.valid
+    val fullscreen = state.fullscreen
+    val fullGrid = rememberUpdatedState(grid)
+    val fullDescription = rememberUpdatedState(description)
+    val kind = inputs.kind
+    val settings = remember(inputs.level, inputs.hidden, inputs.security) {
+        QrSettings(inputs.level, inputs.hidden, inputs.security)
+    }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val missing = stringResource(R.string.value_missing)
@@ -198,13 +210,13 @@ fun BarcodeScreen(
                             actions.onFullscreen(true)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = state.valid,
+                        enabled = valid,
                     )
                 },
             )
         },
         overlay = {
-            PickerSheet(picking?.let(wifiItems(inputs, actions)::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
+            PickerSheet(picking?.let { wifiItems(settings, actions).getOrNull(it) }, onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -215,11 +227,11 @@ fun BarcodeScreen(
                 usage = stringResource(R.string.barcode_info_usage),
             )
             FullscreenCode(
-                visible = state.fullscreen,
-                grid = grid,
-                kind = inputs.kind,
+                visible = fullscreen,
+                currentGrid = fullGrid,
+                kind = kind,
                 screen = screen,
-                contentDescription = description,
+                description = fullDescription,
                 onExit = { actions.onFullscreen(false) },
             )
         },
@@ -305,7 +317,7 @@ fun BarcodeScreen(
             val qrKind = rememberLastNonNull(inputs.kind.takeIf { it.isQr })
             AnimatedVisibility(visible = inputs.kind.isQr, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
-                    QrOptions(inputs, wifi = qrKind == CodeKind.WIFI, actions = actions, onOpen = { picking = it })
+                    QrOptions(settings, wifi = qrKind == CodeKind.WIFI, actions = actions, onOpen = { picking = it })
                 }
             }
             // 二维码和一维码的三格标签不同，整排换；同一排里只有数字和「自动」「—」之间过渡
@@ -385,8 +397,10 @@ private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
 }
 
 /** Wi-Fi 码的三项设置，点开 [PickerSheet] 选。 */
+private data class QrSettings(val level: QrLevel, val hidden: Boolean, val security: WifiSecurity)
+
 @Composable
-private fun wifiItems(inputs: BarcodeInputs, actions: BarcodeActions): List<PickerItem> = listOf(
+private fun wifiItems(inputs: QrSettings, actions: BarcodeActions): List<PickerItem> = listOf(
     PickerItem(
         label = stringResource(R.string.barcode_security_label),
         labels = stringArrayResource(R.array.barcode_wifi_security).toList(),
@@ -409,7 +423,7 @@ private fun wifiItems(inputs: BarcodeInputs, actions: BarcodeActions): List<Pick
 
 /** 二维码的设置：Wi-Fi 码有三项（[wifiItems]），并排三张卡；其他二维码只有纠错等级，直接一行选。 */
 @Composable
-private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActions, onOpen: (Int) -> Unit) {
+private fun QrOptions(inputs: QrSettings, wifi: Boolean, actions: BarcodeActions, onOpen: (Int) -> Unit) {
     val motion = ToolboxTheme.motion
     AnimatedContent(targetState = wifi, transitionSpec = { motion.contentSwap() }, label = "barcode-options") { three ->
         if (three) {
@@ -586,15 +600,17 @@ private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, sc
 @Composable
 private fun FullscreenCode(
     visible: Boolean,
-    grid: ModuleGrid?,
+    currentGrid: State<ModuleGrid?>,
     kind: CodeKind,
     screen: ScreenSpec,
-    contentDescription: String?,
+    description: State<String?>,
     onExit: () -> Unit,
 ) {
     BackHandler(enabled = visible, onBack = onExit)
     val motion = ToolboxTheme.motion
     AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        val grid = currentGrid.value
+        val contentDescription = description.value
         var hint by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) {
             delay(HINT_MILLIS)

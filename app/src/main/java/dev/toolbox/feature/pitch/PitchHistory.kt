@@ -4,9 +4,26 @@ package dev.toolbox.feature.pitch
  * 最近 10 秒的音高曲线：每帧一个点，旧的在前；没有声音的帧是 NaN（曲线在那里断开）。
  * 不比较内容：只要里面有点，每次输出都是新的一份；一个点都没有时总是 [EMPTY] 这同一份，图不用跟着重画。
  */
-class PitchCurve(val values: FloatArray) {
-    /** 里面有没有点。 */
-    val traced: Boolean = values.any { !it.isNaN() }
+class PitchCurve internal constructor(
+    private val previous: FloatArray,
+    private val current: FloatArray?,
+    private val written: Int,
+    val traced: Boolean,
+) {
+    constructor(values: FloatArray) : this(values, null, 0, values.any { !it.isNaN() })
+
+    /** 最近一点。判断末端是否有声不必展开整段。 */
+    internal val lastHz: Float get() = if (written == 0) previous.last() else checkNotNull(current)[written - 1]
+
+    /** 连续数组只在调用方确实需要时才创建。 */
+    val values: FloatArray
+        get() = if (current == null) previous else FloatArray(previous.size).also { copyInto(it) }
+
+    /** 旧段从 [written] 开始，新段只读发布前已经写完的部分。 */
+    internal fun copyInto(out: FloatArray) {
+        previous.copyInto(out, 0, written)
+        current?.copyInto(out, previous.size - written, 0, written)
+    }
 
     companion object {
         val EMPTY = PitchCurve(FloatArray(PitchHistory.TRACE_POINTS) { Float.NaN })
@@ -25,79 +42,78 @@ class PitchHistorySnapshot(val curve: PitchCurve, val window: CurveWindow)
  * 有状态，不是线程安全的：调用方保证同一时间只有一个线程在用。
  */
 class PitchHistory {
-    private val trace = FloatArray(TRACE_POINTS) { Float.NaN }
-    private var traceHead = 0
+    // 两个十秒段。一个写满才换一个，已写过的位置永不改写，界面留着的旧快照也不会变。
+    private var previous = FloatArray(TRACE_POINTS) { Float.NaN }
+    private var current = FloatArray(TRACE_POINTS)
+    private var written = 0
 
-    /** [trace] 里的点从小到大排好，纵轴按它取。 */
+    /** 窗口里的点从小到大排好，纵轴按它取。 */
     private val traceSorted = SortedWindow(TRACE_POINTS)
 
-    private val recent = ArrayDeque<Double>(3)
+    private val recent = DoubleArray(3)
+    private var recentCount = 0
     private var unvoicedSeconds = 0.0
 
     private var window = CurveWindow.SPEECH
 
     fun update(frame: PitchFrame): PitchHistorySnapshot {
-        val hz = frame.estimate?.frequencyHz?.takeIf { frame.status == PitchFrameStatus.PITCHED }
-        val point = if (hz != null) onVoiced(hz) else onUnvoiced(frame.seconds)
-        push(point?.toFloat() ?: Float.NaN)
+        val estimate = frame.estimate
+        val point = if (estimate != null && frame.status == PitchFrameStatus.PITCHED) {
+            onVoiced(estimate.frequencyHz).toFloat()
+        } else {
+            unvoicedSeconds += frame.seconds
+            Float.NaN
+        }
+        push(point)
         return snapshot()
     }
 
     /** 当前的输出（清空后、暂停时给界面用）。 */
     fun snapshot(): PitchHistorySnapshot {
         window = CurveMath.window(traceSorted.values, traceSorted.size, window)
-        val curve = if (traceSorted.size == 0) PitchCurve.EMPTY else PitchCurve(ordered())
+        val curve = if (traceSorted.size == 0) PitchCurve.EMPTY else PitchCurve(previous, current, written, traced = true)
         return PitchHistorySnapshot(curve, window)
     }
 
     fun clear() {
-        trace.fill(Float.NaN)
-        traceHead = 0
+        previous = FloatArray(TRACE_POINTS) { Float.NaN }
+        current = FloatArray(TRACE_POINTS)
+        written = 0
         traceSorted.clear()
-        recent.clear()
+        recentCount = 0
         unvoicedSeconds = 0.0
         window = CurveWindow.SPEECH
     }
 
     /** 曲线的末尾接上一个点，最老的那个出去。 */
     private fun push(point: Float) {
-        val gone = trace[traceHead]
+        if (written == TRACE_POINTS) {
+            previous = current
+            current = FloatArray(TRACE_POINTS)
+            written = 0
+        }
+        val gone = previous[written]
+        current[written++] = point
+        if (gone.toRawBits() == point.toRawBits()) return
         if (!gone.isNaN()) traceSorted.remove(gone.toDouble())
         if (!point.isNaN()) traceSorted.add(point.toDouble())
-        trace[traceHead] = point
-        traceHead = (traceHead + 1) % TRACE_POINTS
-    }
-
-    /** 环形缓冲按时间顺序展开。 */
-    private fun ordered(): FloatArray {
-        val out = FloatArray(TRACE_POINTS)
-        trace.copyInto(out, 0, traceHead, TRACE_POINTS)
-        trace.copyInto(out, TRACE_POINTS - traceHead, 0, traceHead)
-        return out
     }
 
     private fun onVoiced(hz: Double): Double {
-        if (unvoicedSeconds > RECENT_RESET_SECONDS) recent.clear()
+        if (unvoicedSeconds > RECENT_RESET_SECONDS) recentCount = 0
         unvoicedSeconds = 0.0
-        if (recent.size == 3) recent.removeFirst()
-        recent.addLast(hz)
-        return median(recent)
-    }
-
-    private fun onUnvoiced(seconds: Double): Double? {
-        unvoicedSeconds += seconds
-        return null
-    }
-
-    private fun median(values: ArrayDeque<Double>): Double = when (values.size) {
-        1 -> values[0]
-        2 -> (values[0] + values[1]) / 2
-        else -> {
-            val a = values[0]
-            val b = values[1]
-            val c = values[2]
-            maxOf(minOf(a, b), minOf(maxOf(a, b), c))
+        if (recentCount < 3) {
+            recent[recentCount++] = hz
+            if (recentCount == 1) return hz
+            if (recentCount == 2) return (recent[0] + recent[1]) / 2
+        } else {
+            recent[0] = recent[1]
+            recent[1] = recent[2]
+            recent[2] = hz
         }
+        val a = recent[0]
+        val b = recent[1]
+        return maxOf(minOf(a, b), minOf(maxOf(a, b), hz))
     }
 
     companion object {

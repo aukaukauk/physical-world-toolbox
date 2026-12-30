@@ -28,6 +28,9 @@ internal data class Tabletop(val left: Float, val top: Float, val right: Float, 
  * @property lift 离桌面多高，以半径为单位。
  */
 internal class MovingDie(var x: Float, var y: Float, var pose: Quat, var lift: Float = 0f) {
+    // 只在同一物理子步内用。避免每个子步为每颗骰子再建一个坐标对。
+    internal var beforeX = x
+    internal var beforeY = y
     var vx = 0f
     var vy = 0f
     var vLift = 0f
@@ -159,13 +162,15 @@ internal object DiceMotion {
         val bodies = dice.map { it.copy() }
         val moving = targets.map { it != null }
         val limit = MAX_SECONDS * SAMPLES_PER_SECOND
-        val spots = Array(dice.size) { FloatArray((limit + 1) * 3) }
+        val spots = Array(dice.size) { i -> if (moving[i]) FloatArray((limit + 1) * 3) else null }
         var count = 0
         while (true) {
-            bodies.forEachIndexed { i, d ->
-                spots[i][count * 3] = d.x
-                spots[i][count * 3 + 1] = d.y
-                spots[i][count * 3 + 2] = d.lift
+            for (i in bodies.indices) {
+                val path = spots[i] ?: continue
+                val d = bodies[i]
+                path[count * 3] = d.x
+                path[count * 3 + 1] = d.y
+                path[count * 3 + 2] = d.lift
             }
             count++
             if (count > limit || bodies.indices.all { !moving[it] || bodies[it].still }) break
@@ -173,7 +178,8 @@ internal object DiceMotion {
         }
         val paths = dice.indices.map { i ->
             val target = targets[i] ?: return@map null
-            DiePath(spots[i].copyOf(count * 3), poses(spots[i], count, dice[i].pose, target, table.radius))
+            val path = checkNotNull(spots[i])
+            DiePath(path.copyOf(count * 3), poses(path, count, dice[i].pose, target, table.radius))
         }
         // 倒着找：最后一次看得出还在动是什么时候。最后那一点点挪动不等，不然看着停了数字还不出来
         val slack = table.radius * 0.12f
@@ -226,7 +232,15 @@ internal object DiceMotion {
             d.y += d.vy * dt
             fall(d, dt)
         }
-        repeat(3) { for (i in dice.indices) for (j in i + 1 until dice.size) collide(dice[i], dice[j], moving[i], moving[j], table.radius) }
+        // 碰撞可能把邻居再推到一起。整轮没有移动任何一颗，余下几轮输入相同，才可以提前结束。
+        val spacing = SPACING * table.radius
+        for (pass in 0 until 3) {
+            var moved = false
+            for (i in dice.indices) for (j in i + 1 until dice.size) {
+                if (collide(dice[i], dice[j], moving[i], moving[j], spacing)) moved = true
+            }
+            if (!moved) break
+        }
         for (i in dice.indices) if (moving[i]) walls(dice[i], table)
     }
 
@@ -257,13 +271,16 @@ internal object DiceMotion {
         }
     }
 
-    private fun collide(a: MovingDie, b: MovingDie, aMoves: Boolean, bMoves: Boolean, radius: Float) {
-        if (!aMoves && !bMoves) return
+    private fun collide(a: MovingDie, b: MovingDie, aMoves: Boolean, bMoves: Boolean, spacing: Float): Boolean {
+        if (!aMoves && !bMoves) return false
+        // 任一方向的间距已经够了，圆心距离一定不小于它。挨得近的仍按原来的 hypot 算。
         val dx = b.x - a.x
+        if (abs(dx) >= spacing) return false
         val dy = b.y - a.y
+        if (abs(dy) >= spacing) return false
         val d = hypot(dx, dy)
-        val overlap = SPACING * radius - d
-        if (overlap <= 0f || d < 1e-3f) return
+        val overlap = spacing - d
+        if (overlap <= 0f || d < 1e-3f) return false
         val nx = dx / d
         val ny = dy / d
         // 不动的那颗不让，另一颗全让
@@ -274,12 +291,13 @@ internal object DiceMotion {
         b.x += nx * overlap * shareB
         b.y += ny * overlap * shareB
         val closing = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
-        if (closing >= 0f) return
+        if (closing >= 0f) return true
         val push = -closing * DIE_BOUNCE * 2f
         a.vx -= push * shareA * nx
         a.vy -= push * shareA * ny
         b.vx += push * shareB * nx
         b.vy += push * shareB * ny
+        return true
     }
 
     /**
@@ -303,9 +321,16 @@ internal object DiceMotion {
     private fun drive(dice: List<MovingDie>, moving: List<Boolean>, table: Tabletop, seconds: Float, friction: Float) {
         val steps = max(1, ceil(seconds / DT).toInt())
         repeat(steps) {
-            val from = dice.map { it.x to it.y }
+            for (i in dice.indices) {
+                val d = dice[i]
+                d.beforeX = d.x
+                d.beforeY = d.y
+            }
             step(dice, moving, table, seconds / steps, friction)
-            dice.forEachIndexed { i, d -> rolling(d.x - from[i].first, d.y - from[i].second, table.radius)?.let { d.pose = it * d.pose } }
+            for (i in dice.indices) {
+                val d = dice[i]
+                rolling(d.x - d.beforeX, d.y - d.beforeY, table.radius)?.let { d.pose = it * d.pose }
+            }
         }
     }
 
@@ -317,9 +342,11 @@ internal object DiceMotion {
      * @return 还在动。
      */
     fun settle(dice: List<MovingDie>, table: Tabletop, seconds: Float): Boolean {
-        val before = dice.map { it.x to it.y }
         val ease = min(1f, seconds * SETTLE_PER_SECOND)
-        dice.forEach { d ->
+        for (i in dice.indices) {
+            val d = dice[i]
+            d.beforeX = d.x
+            d.beforeY = d.y
             d.vx = 0f
             d.vy = 0f
             fall(d, seconds)
@@ -345,10 +372,11 @@ internal object DiceMotion {
             b.y += dy * k
         }
         var moved = 0f
-        dice.forEachIndexed { i, d ->
+        for (i in dice.indices) {
+            val d = dice[i]
             d.x += (d.x.coerceIn(table.left, table.right) - d.x) * ease
             d.y += (d.y.coerceIn(table.top, table.bottom) - d.y) * ease
-            moved = max(moved, hypot(d.x - before[i].first, d.y - before[i].second))
+            moved = max(moved, hypot(d.x - d.beforeX, d.y - d.beforeY))
         }
         return moved > 0.02f || dice.any { !it.still }
     }

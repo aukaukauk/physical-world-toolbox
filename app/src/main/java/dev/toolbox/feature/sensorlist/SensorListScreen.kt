@@ -70,6 +70,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.rememberRowFades
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -116,7 +117,8 @@ fun SensorListScreen(
     val titleTexts = titleIds.map { stringResource(it) }
     val titles = remember(titleIds, titleTexts) { titleIds.zip(titleTexts).toMap() }
     val titleOf: (SensorEntry) -> String? = remember(titles) { { e: SensorEntry -> e.typeInfo?.title?.let(titles::get) } }
-    val shown = remember(items, query, titleOf) { SensorListLogic.filter(items, query, titleOf) }
+    val index = remember(items, titleOf) { SensorListLogic.Filter(items, titleOf) }
+    val shown = remember(index, query) { index.match(query) }
     ToolScaffold(
         title = stringResource(R.string.tool_sensor_list),
         onBack = onBack,
@@ -189,6 +191,7 @@ fun SensorListScreen(
             )
         } else {
             // 搜索时留下的行滑到新位置，新出现的淡入，卡片跟着变高变矮
+            val fades = rememberRowFades()
             val rowMotion = rememberRowMotion()
             LookaheadScope {
                 val lookahead = this.takeIf { rowMotion }
@@ -200,8 +203,11 @@ fun SensorListScreen(
                         .padding(vertical = 8.dp),
                 ) {
                     shown.forEach { item ->
-                        key(item.index) {
-                            MotionRow(lookahead) { SensorRow(item.entry, titleOf(item.entry), onClick = { open = item.index }) }
+                        // 硬件附加参数晚到只改变详情。行本身只捕获静态清单项与原序号。
+                        val entry = item.entry
+                        val id = item.index
+                        key(id) {
+                            fades.MotionRow(lookahead) { SensorRow(entry, titleOf(entry), onClick = { open = id }) }
                         }
                     }
                 }

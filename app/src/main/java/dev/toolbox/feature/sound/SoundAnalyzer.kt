@@ -97,7 +97,7 @@ class SoundAnalyzer {
     private var fastMeanSquare = 0.0
     private var weightingRunning = false
 
-    /** 一帧 A 计权后的平方，复用（麦克风的帧长不变，只在第一帧分配一次）。 */
+    /** 起步时需用后半帧的均方初始化 Fast。只保留这一段，后续连续采样不再读写它。 */
     private var weighted = DoubleArray(0)
 
     /** 起步后还要跳过多少个采样才开始记最小 / 最大。 */
@@ -114,11 +114,11 @@ class SoundAnalyzer {
     private val spectrum = PowerSpectrum(SoundMath.FFT_SIZE)
     private val power = DoubleArray(SoundMath.FFT_SIZE / 2)
     private val edges = SoundMath.logBandEdges()
+    private lateinit var plan: SoundMath.BandPlan
     private val bands = DoubleArray(SoundMath.SPECTRUM_BANDS)
     private val ring = FloatArray(SoundMath.FFT_SIZE)
     private var ringPos = 0
     private var ringFilled = 0
-    private val fftInput = FloatArray(SoundMath.FFT_SIZE)
     private var lastSpectrum = SpectrumBars.EMPTY
 
     /**
@@ -193,43 +193,52 @@ class SoundAnalyzer {
         // 2. A 计权。起步时滤波器按第一个采样的稳态起步：当作之前一直是这个值，
         // 直流偏移不会激起阶跃响应（不用整帧的均值：低频信号在一帧里的均值不是直流）
         val filter = aWeighting
-        if (!weightingRunning) filter.settle(samples[0].toDouble())
-        if (weighted.size < n) weighted = DoubleArray(n)
-        val squares = weighted
         var weightedSum = 0.0
-        for (i in 0 until n) {
-            val y = filter.process(samples[i].toDouble())
-            val y2 = y * y
-            squares[i] = y2
-            weightedSum += y2
-        }
-
-        // 3. Fast 时间计权，逐个采样
-        var start = 0
         var e = fastMeanSquare
-        if (!weightingRunning) {
-            // 起步：LAF 直接取这一帧后半段的均方，而不是从 0 慢慢爬上来（那样开头一直偏低）。
-            // 不用前半段：滤波器刚起步的头几毫秒输出还没建立起来，偏小
-            start = n / 2
-            var s = 0.0
-            for (i in start until n) s += squares[i]
-            e = s / (n - start)
-            weightingRunning = true
-        }
-        // 最小 / 最大跳过起步后的 [MIN_MAX_SETTLE_SECONDS]：滤波器 20.6 Hz 的极点要几十毫秒才稳定，
-        // 麦克风刚打开时也常有渐入，不让这些把最小值拉低、最大值抬高。平均（LAeq）照常计入。
         val skip = min(settleSamplesLeft, n.toLong()).toInt()
         settleSamplesLeft -= skip
         val alpha = fastAlpha
         var lowest = Double.POSITIVE_INFINITY
         var highest = Double.NEGATIVE_INFINITY
-        for (i in start until n) {
-            e += alpha * (squares[i] - e)
-            if (i >= skip) {
-                if (e < lowest) lowest = e
-                if (e > highest) highest = e
+
+        // 3. Fast 时间计权。连续采样时和 A 计权一起逐点算，保留平方和与极值的顺序。
+        if (weightingRunning) {
+            for (i in samples.indices) {
+                val y = filter.process(samples[i].toDouble())
+                val square = y * y
+                weightedSum += square
+                e += alpha * (square - e)
+                if (i >= skip) {
+                    if (e < lowest) lowest = e
+                    if (e > highest) highest = e
+                }
             }
+        } else {
+            // 起步不用从零爬升。先把滤波器建立起来，再以这一帧后半段的均方初始化 LAF。
+            filter.settle(samples[0].toDouble())
+            val start = n / 2
+            if (weighted.size < n - start) weighted = DoubleArray(n - start)
+            var energy = 0.0
+            for (i in samples.indices) {
+                val y = filter.process(samples[i].toDouble())
+                val square = y * y
+                weightedSum += square
+                if (i >= start) {
+                    weighted[i - start] = square
+                    energy += square
+                }
+            }
+            e = energy / (n - start)
+            for (i in start until n) {
+                e += alpha * (weighted[i - start] - e)
+                if (i >= skip) {
+                    if (e < lowest) lowest = e
+                    if (e > highest) highest = e
+                }
+            }
+            weightingRunning = true
         }
+        // 只有极值要跳过起步后的稳定期，平均（LAeq）仍计入每个有效采样。
         fastMeanSquare = e
         val tracked = lowest <= highest
         stats.add(weightedSum, n, if (tracked) lowest else Double.NaN, if (tracked) highest else Double.NaN)
@@ -272,12 +281,9 @@ class SoundAnalyzer {
     private fun computeSpectrum(): SpectrumBars {
         val n = ring.size
         if (ringFilled < n) return SpectrumBars.EMPTY
-        // 环形缓冲按时间顺序展开：从最旧的（ringPos）到末尾，再接上开头
-        System.arraycopy(ring, ringPos, fftInput, 0, n - ringPos)
-        System.arraycopy(ring, 0, fftInput, n - ringPos, ringPos)
-        spectrum.compute(fftInput, power)
+        spectrum.computeRing(ring, ringPos, 0f, power)
         val binHz = sampleRate.toFloat() / n
-        SoundMath.aggregateBands(power, binHz, edges, bands)
+        plan.read(power, bands)
         val heights = FloatArray(bands.size) { SoundMath.bandHeight(bands[it]) }
         val peak = SoundMath.argMax(bands)
         val silent = peak < 0 || heights[peak] <= 0f
@@ -291,6 +297,7 @@ class SoundAnalyzer {
     /** 采样率或音源变了：按新采样率重新设计滤波器，所有按采样计的常数跟着换。 */
     private fun configure(sampleRateHz: Int) {
         sampleRate = sampleRateHz
+        plan = SoundMath.BandPlan(power.size, sampleRateHz.toFloat() / ring.size, edges)
         aWeighting = AWeightingFilter(sampleRateHz)
         fastAlpha = SoundMath.timeWeightingCoefficient(sampleRateHz)
         clipHoldSamples = (sampleRateHz * CLIP_HOLD_SECONDS).toLong()

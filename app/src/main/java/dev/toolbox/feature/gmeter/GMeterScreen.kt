@@ -34,6 +34,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.DialPoint
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
@@ -99,7 +100,7 @@ private data class GMeterFrame(
 @Composable
 fun GMeterScreen(
     state: State<GMeterUiState>,
-    ball: () -> Pair<Float, Float>?,
+    ball: () -> DialPoint?,
     onBack: () -> Unit,
     onRecord: () -> Unit,
     onRawData: () -> Unit,
@@ -184,7 +185,7 @@ private fun AxisCards(state: State<GMeterUiState>) {
 
 /** 主读数区：左上角合成值，下面是大表盘。 */
 @Composable
-private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () -> Pair<Float, Float>?) {
+private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () -> DialPoint?) {
     val typography = ToolboxTheme.typography
     val resources = LocalResources.current
     val total = { state.value.total?.let(GMeterMath::format) }
@@ -210,11 +211,11 @@ private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () ->
  * 正方形，最宽 [DialMaxSize]。
  */
 @Composable
-private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Modifier = Modifier) {
+private fun BigDial(ball: () -> DialPoint?, live: Boolean, modifier: Modifier = Modifier) {
     val presence = rememberPresence(live)
     val arrival = rememberArrival(live)
     // 小球最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
-    val last = remember { arrayOf(0f to 0f) }
+    val last = remember { arrayOf(DialPoint(0f, 0f)) }
     val ink = ToolboxTheme.colors.ink
     val secondary = Category.MOTION.color.onContainerSecondary
     val description = stringResource(R.string.gmeter_ball_description)
@@ -275,7 +276,7 @@ private val DialBall = 14.dp
 @Composable
 private fun GMeterPreviewFrame(
     state: GMeterUiState,
-    ball: Pair<Float, Float>?,
+    ball: DialPoint?,
     recording: RecorderState = RecorderState.Idle,
     showInfo: Boolean = false,
 ) {
@@ -291,7 +292,7 @@ private val liveState = GMeterUiState(axes = GVector(0.21f, -0.28f, 1.02f), tota
 
 @Preview(name = "手持晃动", widthDp = 390, heightDp = 844)
 @Composable
-private fun GMeterLivePreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f)
+private fun GMeterLivePreview() = GMeterPreviewFrame(liveState, DialPoint(0.21f, -0.28f))
 
 @Preview(name = "录制中 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
@@ -300,7 +301,7 @@ private fun GMeterRecordingPreview() = GMeterPreviewFrame(
         axes = GVector(0.02f, 0.01f, 0.99f),
         total = 0.99f,
     ),
-    0.02f to 0.01f,
+    DialPoint(0.02f, 0.01f),
     recording = RecorderState.Recording("p", 42_000_000_000, 2_520, 98_304),
 )
 
@@ -314,4 +315,4 @@ private fun GMeterNoSensorPreview() = GMeterPreviewFrame(GMeterUiState(available
 
 @Preview(name = "说明卡", widthDp = 390, heightDp = 844)
 @Composable
-private fun GMeterInfoPreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f, showInfo = true)
+private fun GMeterInfoPreview() = GMeterPreviewFrame(liveState, DialPoint(0.21f, -0.28f), showInfo = true)

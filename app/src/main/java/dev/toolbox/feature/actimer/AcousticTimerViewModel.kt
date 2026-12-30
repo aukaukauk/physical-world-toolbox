@@ -29,6 +29,20 @@ import kotlinx.coroutines.flow.update
 /** 历史里的一次计时：第几次、多少秒。 */
 data class TimerRecord(val number: Int, val seconds: Double)
 
+/** 同一帧可以确认多组先前等待判定的两声。按发生先后编号，最新的在最前，只截历史，不丢本轮编号。 */
+internal fun timerHistory(old: List<TimerRecord>, earlier: List<Double>, last: Double): List<TimerRecord> {
+    val limit = AcousticTimerViewModel.MAX_HISTORY
+    val first = (old.firstOrNull()?.number ?: 0) + 1
+    return buildList(minOf(limit, old.size + earlier.size + 1)) {
+        add(TimerRecord(first + earlier.size, last))
+        for (i in earlier.indices.reversed()) {
+            if (size == limit) break
+            add(TimerRecord(first + i, earlier[i]))
+        }
+        for (i in 0 until minOf(limit - size, old.size)) add(old[i])
+    }
+}
+
 /**
  * 声学秒表的界面状态。
  *
@@ -152,7 +166,7 @@ class AcousticTimerViewModel(
     private fun record(s: TimerSnapshot) {
         val done = s.completedSeconds
         if (done != null) {
-            history.update { list -> listOf(TimerRecord((list.firstOrNull()?.number ?: 0) + 1, done)) + list.take(MAX_HISTORY - 1) }
+            history.update { list -> timerHistory(list, s.earlierSeconds, done) }
             notice.value = null
         } else if (s.notice != null) {
             notice.value = s.notice

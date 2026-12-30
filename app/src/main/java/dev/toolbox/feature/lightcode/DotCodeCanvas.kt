@@ -62,6 +62,8 @@ private class DotPainter {
     private var holes: Bitmap? = null
     private var border: Bitmap? = null
     private var blocks: Bitmap? = null
+    // createBitmap 会拷走颜色；渲染线程可能仍在用上一张位图，但不会再访问这个填色数组。
+    private val pixels = IntArray(DotCodeLayout.GRID * DotCodeLayout.GRID)
 
     // 不插值：放大后每格是一块纯色，格子的交界正好在两个圆点之间，被遮罩盖住
     private val blockPaint = Paint().apply { isFilterBitmap = false }
@@ -96,7 +98,6 @@ private class DotPainter {
 
     /** 换成这一帧：每格一个像素的小图，没有格子的地方透明。每帧新建一张：上一张可能还在渲染线程上用。 */
     fun show(colors: ByteArray) {
-        val pixels = IntArray(DotCodeLayout.GRID * DotCodeLayout.GRID)
         for (cell in colors.indices) {
             pixels[layout.cellY[cell] * DotCodeLayout.GRID + layout.cellX[cell]] = OPAQUE or DotCodeLayout.palette[colors[cell].toInt()]
         }

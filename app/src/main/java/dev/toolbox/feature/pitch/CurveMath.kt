@@ -57,14 +57,15 @@ object CurveMath {
             // 数据放在正中，下限对到整格、不低于 0
             val span = step * DIVISIONS
             val low = (((from + to - span) / 2 / step).roundToInt() * step).coerceAtLeast(0)
-            val window = CurveWindow(low, low + span)
-            if (window.holds(from, to)) return window
+            if (holds(low, low + span, from, to)) return CurveWindow(low, low + span)
         }
         val step = STEPS_HZ.last()
         return CurveWindow(0, step * DIVISIONS)
     }
 
-    private fun CurveWindow.holds(from: Double, to: Double): Boolean {
+    private fun CurveWindow.holds(from: Double, to: Double) = holds(low, high, from, to)
+
+    private fun holds(low: Int, high: Int, from: Double, to: Double): Boolean {
         val margin = (high - low) * MARGIN
         return from >= low + margin && to <= high - margin
     }

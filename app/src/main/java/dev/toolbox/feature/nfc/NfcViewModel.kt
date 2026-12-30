@@ -14,7 +14,6 @@ import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -47,14 +46,13 @@ class NfcController(
     private val _state = MutableStateFlow(NfcUiState())
     val state: StateFlow<NfcUiState> = _state.asStateFlow()
 
-    private val busy = AtomicBoolean(false)
-
     /** 要等卡来做的事。点的那一刻就定下写什么，之后改输入框会取消，不会写进改到一半的内容。 */
-    @Volatile private var armed: Armed? = null
+    private var armed: Armed? = null
 
     /** 上次读完的银行卡。卡没拿稳会被重复发现，同一张不再重新认，免得把刚读到的结果换掉。 */
     @Volatile private var bankUid: String? = null
 
+    @Synchronized
     fun selectMode(mode: NfcMode) {
         if (_state.value.mode == mode) return
         armed = null
@@ -62,18 +60,23 @@ class NfcController(
     }
 
     /** 把 [records] 写进下一张贴上来的标签。 */
+    @Synchronized
     fun armWrite(records: List<NdefRecordData>) {
         if (_state.value.mode == NfcMode.WRITE) arm(Armed(TagJob.WRITE, records))
     }
 
     /** 读取刚认出来的银行卡。 */
+    @Synchronized
     fun armBankRead() {
-        if (_state.value.read.offersBankRead) arm(Armed(TagJob.BANK))
+        if (_state.value.mode == NfcMode.READ && _state.value.read.offersBankRead) arm(Armed(TagJob.BANK))
     }
 
     /** 对刚读到的标签做一件事；[password] 只有设密码、取消密码时用。 */
-    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) {
-        val tag = _state.value.read as? ReadOutcome.Tag ?: return
+    @Synchronized
+    fun armManage(job: TagJob, password: ByteArray = ByteArray(0), expectedRead: Int = _state.value.finished) {
+        val current = _state.value
+        if (current.mode != NfcMode.READ || current.finished != expectedRead) return
+        val tag = current.read as? ReadOutcome.Tag ?: return
         arm(Armed(job, tag.records, password, tag.facts.uid))
     }
 
@@ -84,6 +87,7 @@ class NfcController(
     }
 
     /** 不等了。已经贴上、正在做的那一件拦不住。 */
+    @Synchronized
     fun disarm() {
         armed = null
         _state.update { it.copy(armed = null) }
@@ -91,15 +95,19 @@ class NfcController(
 
     /** 读卡线程上的回调。 */
     fun onTag(tag: NfcTagHandle) {
-        val mode = _state.value.mode
-        val job = armed
-        if (mode == NfcMode.EMULATE || mode == NfcMode.WRITE && job == null) return
-        // 复制时原来那张可能还贴着：跳过它，接着等另一张
-        if (job?.job == TagJob.COPY && tag.uidHex == job.uid) return
-        if (job == null && _state.value.read is ReadOutcome.Bank && tag.uidHex == bankUid) return
-        if (!busy.compareAndSet(false, true)) return
-        val reads = job == null || job.job == TagJob.BANK
-        _state.update { it.copy(busy = if (reads) NfcBusy.READING else NfcBusy.WRITING) }
+        // 同一把锁保护界面选定的任务和读卡回调的接收。上一个任务结束时，已在途的回调不能再领一次。
+        // 只看发现时已有的编号，不拿锁做标签通信。
+        val job = synchronized(this) {
+            val current = _state.value
+            val next = armed
+            if (current.busy != null || current.mode == NfcMode.EMULATE) return
+            if (current.mode == NfcMode.WRITE && next == null) return
+            if (next?.job == TagJob.COPY && tag.uidHex == next.uid) return
+            if (next == null && current.read is ReadOutcome.Bank && tag.uidHex == bankUid) return
+            val reads = next == null || next.job == TagJob.BANK
+            _state.update { it.copy(busy = if (reads) NfcBusy.READING else NfcBusy.WRITING) }
+            next
+        }
         scope.launch(io) {
             try {
                 when {
@@ -108,7 +116,6 @@ class NfcController(
                     else -> manage(tag, job)
                 }
             } finally {
-                busy.set(false)
                 _state.update { it.copy(busy = null) }
             }
         }
@@ -193,19 +200,24 @@ class NfcController(
                 TagJob.BANK -> null
             }
         }
-        finish(job)
         val done = JobOutcome(job.job, problem)
-        // 标签被改过了，刚才读到的不再作数；复制动的是另一张
-        val changed = sameTagOnly && problem == null
-        val writeTab = job.job == TagJob.WRITE
-        _state.update {
-            it.copy(
-                // 写到一半换了页签，结果不写到别的页签上
-                done = if (writeTab == (it.mode == NfcMode.WRITE)) done else it.done,
-                read = if (changed) null else it.read,
-                finished = it.finished + 1,
-                haptic = done.haptic(),
-            )
+        // 「写入」也可能改的是刚读过的同一张。写入成功后，即使读回失败或内容不一致，也不能再复制旧摘要。
+        val written = job.job == TagJob.WRITE && (problem == null || problem == JobProblem.Unverified || problem == JobProblem.Mismatch)
+        val changedUid = if (written) tag.uidHex else null
+        synchronized(this) {
+            // 离开后又回到原页签也属于新的一次，旧任务只保留完成计数和实际触感。
+            val current = armed === job
+            if (current) armed = null
+            _state.update {
+                val same = changedUid != null && (it.read as? ReadOutcome.Tag)?.facts?.uid == changedUid
+                it.copy(
+                    armed = if (current) null else it.armed,
+                    done = if (current) done else it.done,
+                    read = if (same || (sameTagOnly && problem == null)) null else it.read,
+                    finished = it.finished + 1,
+                    haptic = done.haptic(),
+                )
+            }
         }
     }
 
@@ -216,6 +228,7 @@ class NfcController(
     }
 
     /** 这件事做完了；期间用户又定了别的事就不动它。 */
+    @Synchronized
     private fun finish(job: Armed) {
         if (armed !== job) return
         armed = null
@@ -261,7 +274,7 @@ class NfcViewModel(
 
     fun onTag(tag: NfcTagHandle) = tags.onTag(tag)
     fun armBankRead() = tags.armBankRead()
-    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) = tags.armManage(job, password)
+    fun armManage(job: TagJob, password: ByteArray, expectedRead: Int) = tags.armManage(job, password, expectedRead)
     fun cancel() = tags.disarm()
 
     fun armWrite() {

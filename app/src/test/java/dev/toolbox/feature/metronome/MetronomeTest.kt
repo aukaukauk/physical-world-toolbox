@@ -276,6 +276,21 @@ class MetronomeTest {
     }
 
     @Test
+    fun `subdivisions crossing buffer boundaries match rendering the whole bar at once`() {
+        val accents = Meter.SEVEN_EIGHT.accents.toMutableList().apply { this[1] = Accent.MUTE }
+        for (division in Division.entries) {
+            for (hz in listOf(44_100, 48_000)) {
+                val frames = hz * 4
+                fun generator() = MetronomeGenerator(hz, MetronomeClock(hz, 113, Meter.SEVEN_EIGHT, accents, division))
+                val reference = render(generator(), frames, frames)
+                for (block in listOf(64, 191, 512, 1_021, 4_097)) {
+                    assertArrayEquals("$hz Hz, $division, $block", reference, render(generator(), frames, block), 0f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `the fastest ticks do not overlap or clip`() {
         val clock = MetronomeClock(rate, MetronomeMath.MAX_BPM, Meter.SEVEN_EIGHT, division = Division.FOUR)
         assertTrue(render(MetronomeGenerator(rate, clock), 4 * rate).all { abs(it) <= 0.9f })

@@ -178,11 +178,11 @@ internal class SidesSpring(
  * 转场的公共状态：屏幕上的各页（[PageLayers]）和它们里面登记过的卡片。由导航图创建，通过 [LocalPageTransitions] 提供。
  */
 @Stable
-class PageTransitions {
+class PageTransitions(keepUnderChild: (String) -> Boolean = { false }) {
     /** 登记过的卡片：页面 id → 键 → 卡片（后登记的在后面）。只在主线程读写。 */
     private val cards = HashMap<String, HashMap<String, ArrayList<PageCard>>>()
 
-    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, findCard = ::card)
+    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, keepUnderChild = keepUnderChild, findCard = ::card)
     internal val canvases = PageCanvases()
 
     /** 各页底部的浮动栏：页面 id → 栏。由 [pageBar] 登记。 */

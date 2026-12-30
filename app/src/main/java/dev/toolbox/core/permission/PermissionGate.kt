@@ -61,6 +61,7 @@ class PermissionGate internal constructor(
     private var rationaleBeforeRequest = false
     internal var pausedDuringRequest = false
     internal var requesting = false
+    internal var wasAttached = false
 
     private val _requestResults = MutableSharedFlow<PermissionUiState>(extraBufferCapacity = 1)
 
@@ -144,7 +145,7 @@ class PermissionGate internal constructor(
 
     private fun currentState(): PermissionUiState {
         var record = store.read(permission)
-        val status = PermissionLogic.resolve(permission, grants(), rationale(), record)
+        val status = PermissionLogic.snapshot(permission, grants(), record, ::rationale)
         // 用户在系统设置里授权过：旧的「永久拒绝」不再成立。以后再被收回时先试着弹对话框，
         // 系统不弹的话 onResult 会重新判定为永久拒绝。
         if (status == PermissionStatus.Granted && record.permanentlyDenied) {
@@ -212,7 +213,11 @@ fun rememberPermissionGate(permission: AppPermission): PermissionGate {
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        gate.refresh()
+        // 已在前台时，注册就会收到 ON_RESUME。刚创建时也已同步查过，无需在同一帧连查两次。
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && gate.wasAttached) {
+            gate.refresh()
+        }
+        gate.wasAttached = true
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 

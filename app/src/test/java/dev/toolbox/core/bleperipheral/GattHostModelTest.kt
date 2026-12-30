@@ -40,9 +40,117 @@ class GattHostModelTest {
         val t = GattHostTable(services)
         assertEquals(AttStatus.SUCCESS, t.write("A", key, bytes(9), 0, isPrepared = false).status)
         assertEquals(bytes(9), t.value(key))
-        assertEquals(mapOf(key to bytes(9)), t.stats.written)
+        assertEquals(HostWrite(key, 1, bytes(9)), t.stats.written[key])
+        assertNull(t.stats.written[locked])
         assertEquals(AttStatus.WRITE_NOT_PERMITTED, t.write("A", locked, bytes(9), 0, isPrepared = false).status)
         assertEquals(AttStatus.INVALID_LENGTH, t.write("A", key, BleBytes(ByteArray(513)), 0, isPrepared = false).status)
+    }
+
+    @Test
+    fun `a gap in a later characteristic leaves every value and counter unchanged`() {
+        val a = services.single().characteristics[0]
+        val t = GattHostTable(listOf(services.single().copy(characteristics = listOf(a, a.copy(uuid = uuid16(0xFFF3))))))
+        val saved = t.stats
+        t.write("A", key, bytes(9), 0, true)
+        t.write("A", locked, bytes(4), 2, true)
+        assertEquals(AttStatus.INVALID_OFFSET, t.execute("A", true).status)
+        assertEquals(bytes(1, 2, 3), t.value(key))
+        assertEquals(bytes(1, 2, 3), t.value(locked))
+        assertEquals(0, t.stats.writes)
+        assertEquals(0, saved.devices)
+        assertEquals(1, t.stats.devices)
+
+        t.write("A", key, bytes(2, 3), 0, true)
+        t.write("A", locked, bytes(4), 0, true)
+        t.write("A", key, bytes(8, 9), 1, true)
+        assertEquals(AttStatus.SUCCESS, t.execute("A", true).status)
+        assertEquals(bytes(2, 8, 9), t.value(key))
+        assertEquals(bytes(4), t.value(locked))
+        assertEquals(2, t.stats.writes)
+        val last = t.stats
+        t.read("A", key, 0)
+        assertEquals(last.written, t.stats.written)
+        t.write("A", key, bytes(2, 8, 9), 0, false)
+        assertEquals(3, t.stats.written[key]?.sequence)
+        assertEquals(last.written[locked], t.stats.written[locked])
+        assertEquals(2, last.writes)
+        assertEquals(0, last.reads)
+    }
+
+    @Test
+    fun `snapshots keep the last remote write across services and local edits`() {
+        val ch = services.single().characteristics.first()
+        val second = HostKey(2, 0)
+        val table = GattHostTable(
+            listOf(
+                HostService(uuid16(0xFFF0), listOf(ch)),
+                HostService(uuid16(0xFFF1), emptyList()),
+                HostService(uuid16(0xFFF2), listOf(ch)),
+            ),
+        )
+        val empty = table.stats
+        table.write("A", second, bytes(3), 0, false)
+        val one = table.stats
+        table.write("B", second, bytes(3), 0, false)
+        val again = table.stats
+        table.write("A", key, bytes(4), 0, false)
+        val both = table.stats
+        table.set(second, bytes(9), notify = false)
+        assertEquals(bytes(9), table.value(second))
+        assertEquals(bytes(3), table.stats.written[second]?.value)
+        table.write("A", second, bytes(7), 0, false)
+        assertNull(empty.written[second])
+        assertNull(one.written[key])
+        assertEquals(HostWrite(second, 1, bytes(3)), one.written[second])
+        assertEquals(HostWrite(second, 2, bytes(3)), again.written[second])
+        assertEquals(again.written[second], both.written[second])
+        assertEquals(HostWrite(key, 3, bytes(4)), both.written[key])
+        assertEquals(HostWrite(second, 4, bytes(7)), table.stats.written[second])
+        for (invalid in listOf(locked, HostKey(1, 0), HostKey(-1, 0), HostKey(2, -1), HostKey(2, Int.MAX_VALUE))) {
+            assertNull(both.written[invalid])
+            assertNull(table.value(invalid))
+            assertTrue(table.set(invalid, bytes(6), notify = true).isEmpty())
+            assertEquals(AttStatus.WRITE_NOT_PERMITTED, table.write("B", invalid, bytes(), 0, false).status)
+        }
+        assertEquals(bytes(4), table.value(key))
+        assertEquals(bytes(7), table.value(second))
+    }
+
+    @Test
+    fun `repeated prepared overwrites preserve gaps and isolate subscribers`() {
+        val table = GattHostTable(services)
+        val initial = table.value(key)
+        val full = ByteArray(ATT_MAX_VALUE_BYTES) { it.toByte() }
+        val original = BleBytes(full)
+        assertEquals(original, table.write("A", key, original, 0, true).value)
+        table.write("B", key, bytes(1), 1, true)
+        table.write("B", key, bytes(2, 3), 0, true)
+        val part = bytes(7)
+        repeat(20_000) {
+            val offset = it % full.size
+            assertEquals(part, table.write("A", key, part, offset, true).value)
+            full[offset] = 7
+        }
+        assertEquals(AttStatus.INVALID_OFFSET, table.execute("B", true).status)
+        assertEquals(initial, table.value(key))
+        assertEquals(AttStatus.SUCCESS, table.execute("A", true).status)
+        assertEquals(BleBytes(full), table.value(key))
+        assertEquals(1, table.stats.writes)
+        table.write("A", key, bytes(4, 5), 0, true)
+        table.write("A", key, bytes(6), 1, true)
+        table.write("A", key, bytes(7, 8, 9), 0, true)
+        table.write("A", key, bytes(4), 2, true)
+        table.write("A", key, bytes(), 3, true)
+        assertEquals(AttStatus.SUCCESS, table.execute("A", true).status)
+        assertEquals(bytes(7, 8, 4), table.value(key))
+        table.write("A", key, bytes(), 0, true)
+        table.disconnected("A")
+        table.execute("A", true)
+        assertEquals(2, table.stats.writes)
+        table.write("A", key, bytes(), 0, true)
+        table.execute("A", true)
+        assertEquals(bytes(), table.value(key))
+        assertEquals(3, table.stats.writes)
     }
 
     @Test

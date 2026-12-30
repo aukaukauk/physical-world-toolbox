@@ -12,13 +12,16 @@ import dev.toolbox.core.source.Smoother
 /** 指南针的一条输入：几个传感器的读数合成一路，按到达顺序进 [CompassSmoother]。 */
 internal sealed interface CompassInput {
     /** 旋转向量算出的磁北方向角（度）；手机竖直、算不出时为 null。 */
-    class Heading(val degrees: Float?) : CompassInput
+    class Heading(val degrees: Float?, val stamp: Long = 0) : CompassInput
 
     /** 加速度计（退路算法用）。 */
-    class Gravity(val values: FloatArray) : CompassInput
+    class Gravity(val values: FloatArray, val stamp: Long = 0) : CompassInput
 
     /** 磁力计：磁场强度和精度都从这里来；退路算法也用它算方向角。 */
-    class Field(val values: FloatArray, val accuracy: SensorAccuracy) : CompassInput
+    class Field(val values: FloatArray, val accuracy: SensorAccuracy, val stamp: Long = 0) : CompassInput
+
+    data object FieldLost : CompassInput
+    data object DirectionLost : CompassInput
 }
 
 /** 平滑后的指南针读数在某一刻的值。 */
@@ -52,7 +55,11 @@ internal class CompassSmoothed(
  *
  * 不是线程安全的（[dev.toolbox.core.source.smoothPerFrame] 保证逐条调用）。
  */
-internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<CompassInput, CompassSmoothed> {
+internal class CompassSmoother(
+    private val fromVectors: Boolean,
+    private val fieldOnChange: Boolean = false,
+    private val directionOnChange: Boolean = false,
+) : Smoother<CompassInput, CompassSmoothed> {
     private val heading = OneEuroFilter(Smoothing.HEADING)
     private val field = OneEuroFilter(Smoothing.MAGNETIC_FIELD)
     private var gravity: FloatArray? = null
@@ -60,24 +67,78 @@ internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<Comp
     private var accuracy: SensorAccuracy? = null
     private var upright = false
 
+    private var lastField = Long.MIN_VALUE
+    private var lastDirection = Long.MIN_VALUE
+    private var visible = false
+
+    // 这里只比较来自物理传感器的时间戳。One Euro 使用的是另一只钟，不能相减。
+    private fun fieldLost() {
+        lastField = Long.MIN_VALUE
+        field.reset()
+        accuracy = null
+        magnetic = null
+        if (fromVectors) {
+            heading.reset()
+            upright = false
+        }
+    }
+
+    private fun directionLost() {
+        lastDirection = Long.MIN_VALUE
+        gravity = null
+        heading.reset()
+        upright = false
+    }
+
+    private fun directionArrived(stamp: Long): Boolean {
+        if (lastField != Long.MIN_VALUE) {
+            if (!directionOnChange && lastField - stamp > COMPASS_MAX_SKEW) return false
+            if (!fieldOnChange && stamp - lastField > COMPASS_MAX_SKEW) fieldLost()
+        }
+        lastDirection = stamp
+        return true
+    }
+
     override fun update(value: CompassInput, nanos: Long): CompassSmoothed? {
         when (value) {
-            is CompassInput.Heading -> feedHeading(value.degrees, nanos)
+            CompassInput.FieldLost -> fieldLost()
+            CompassInput.DirectionLost -> directionLost()
+            is CompassInput.Heading -> {
+                if (!directionArrived(value.stamp)) return null
+                feedHeading(value.degrees, nanos)
+            }
             is CompassInput.Gravity -> {
-                gravity = value.values.copyOf(3)
+                if (!directionArrived(value.stamp)) return null
+                gravity = store(gravity, value.values)
                 if (fromVectors) feedVectors(nanos)
             }
             is CompassInput.Field -> {
-                magnetic = value.values.copyOf(3)
+                if (lastDirection != Long.MIN_VALUE) {
+                    if (!fieldOnChange && lastDirection - value.stamp > COMPASS_MAX_SKEW) return null
+                    if (!directionOnChange && value.stamp - lastDirection > COMPASS_MAX_SKEW) directionLost()
+                }
+                lastField = value.stamp
                 accuracy = value.accuracy
                 field.update(SensorMath.magnitude(value.values), nanos)
-                if (fromVectors) feedVectors(nanos)
+                if (fromVectors) {
+                    magnetic = store(magnetic, value.values)
+                    feedVectors(nanos)
+                }
             }
         }
         val h = heading.state
         val f = field.state
-        if (h == null && f == null && !upright) return null
+        // 之前有内容时，发一条显式空状态；返回 null 会让 smoothPerFrame 继续沿用上一帧。
+        val ready = h != null || f != null || upright
+        if (!ready && !visible) return null
+        visible = ready
         return CompassSmoothed(h, f, accuracy, upright)
+    }
+
+    private fun store(previous: FloatArray?, input: FloatArray): FloatArray {
+        val vector = previous ?: FloatArray(3)
+        for (i in 0..2) vector[i] = input.getOrElse(i) { 0f }
+        return vector
     }
 
     private fun feedHeading(degrees: Float?, nanos: Long) {
@@ -92,3 +153,6 @@ internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<Comp
         feedHeading(HeadingMath.fromAccelerometerAndMagnetometer(g, m), nanos)
     }
 }
+
+/** 请求最慢每秒一次，连续源允许错开最多三个采样间隔。 */
+internal const val COMPASS_MAX_SKEW = 3_000_000_000L

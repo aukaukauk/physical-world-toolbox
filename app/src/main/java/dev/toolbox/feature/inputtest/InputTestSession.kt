@@ -103,12 +103,51 @@ data class InputTestUiState(
  *   换设备、设备被拔掉、页面看不见（[pause]）、再点一次（[cancelRest]）都会作废这次测量。
  */
 class InputTestSession {
-    private class DeviceState(var info: InputDeviceInfo, val addedAtMillis: Long) {
+    private class DeviceState(info: InputDeviceInfo, val addedAtMillis: Long) {
         val keys = KeyTracker()
         val pad: GamepadTracker? = if (info.kind == DeviceKind.GAMEPAD) GamepadTracker(info.axes, keys) else null
         var events = 0L
         var rest: RestOutcome? = null
+
+        // 换设备或重新枚举时，标准按键声明可能变化。两次枚举之间只需合并一次方向键。
+        var info = info
+            set(value) {
+                field = value
+                declared = declarations(value)
+                snapshot = null
+            }
+
+        private fun declarations(device: InputDeviceInfo) =
+            if (pad != null) declaredChips(device, pad.layout) else emptyList()
+
+        private var declared = declarations(info)
+        private var keyRevision = -1L
+        private var snapshot: Buttons? = null
+        private var sample = -1L
+        private var axisValues = emptyList<Pair<AxisInfo, Float>>()
+
+        fun buttons(): Buttons {
+            snapshot?.let { if (keyRevision == keys.revision) return it }
+            val view = keysView(keys, declared)
+            val dpad = if (pad == null || view.pressedCodes.isEmpty()) emptySet() else {
+                StandardButtons.DPAD.mapNotNullTo(LinkedHashSet()) { it.code.takeIf(view.pressedCodes::contains) }
+            }
+            val hasDpad = pad?.layout?.hat != null || declared.any { k -> StandardButtons.DPAD.any { it.code == k.code } }
+            keyRevision = keys.revision
+            return Buttons(view, dpad, hasDpad).also { snapshot = it }
+        }
+
+        // 无新采样时也要刷新频率和扳机状态，原始轴值这部分可以继续用。
+        fun axes(tracker: GamepadTracker): List<Pair<AxisInfo, Float>> {
+            if (sample != tracker.samples) {
+                sample = tracker.samples
+                axisValues = tracker.axes.map { it to tracker.value(it.axis) }
+            }
+            return axisValues
+        }
     }
+
+    private class Buttons(val view: KeysView, val dpad: Set<Int>, val hasDpad: Boolean)
 
     private class RestRun(val deviceId: Int, val startMillis: Long) {
         val left = ArrayList<StickPoint>()
@@ -150,6 +189,7 @@ class InputTestSession {
             val existing = states[info.id]
             // 同一个 id 换了种类或轴（重新连接成别的模式）就当新设备
             if (existing == null || existing.info.kind != info.kind || existing.info.axes != info.axes) {
+                if (restRun?.deviceId == info.id) restRun = null
                 states[info.id] = DeviceState(info, nowMillis)
             } else {
                 existing.info = info
@@ -273,11 +313,12 @@ class InputTestSession {
             nowMillis - s.addedAtMillis >= SLOW_HINT_MILLIS -> IdleHint.SLOW
             else -> IdleHint.WAITING
         }
+        val buttons = s.buttons()
         return InputTestUiState(
             devices = devices,
             selectedId = selectedId,
-            pad = pad?.let { padView(it, s.info, s.keys, s.rest, nowMillis) },
-            keys = keysView(s.keys, if (pad != null) declaredChips(s.info, pad.layout) else emptyList()),
+            pad = pad?.let { padView(it, s, buttons, nowMillis) },
+            keys = buttons.view,
             idle = idle,
             restMeasuring = restRun?.let { it.deviceId == selectedId } == true,
         )
@@ -294,7 +335,7 @@ class InputTestSession {
     private fun defaultSelection(): Int? =
         (devices.firstOrNull { it.kind == DeviceKind.GAMEPAD } ?: devices.firstOrNull())?.id
 
-    private fun padView(pad: GamepadTracker, info: InputDeviceInfo, keys: KeyTracker, rest: RestOutcome?, nowMillis: Long): PadView {
+    private fun padView(pad: GamepadTracker, state: DeviceState, buttons: Buttons, nowMillis: Long): PadView {
         fun stick(tracker: StickTracker?, axes: StickAxes?): StickView? {
             if (tracker == null || axes == null) return null
             return StickView(tracker.x, tracker.y, tracker.hasData, tracker.trail(), flatOf(pad, axes), tracker.roundness())
@@ -305,11 +346,11 @@ class InputTestSession {
             right = stick(pad.right, pad.layout.right),
             leftTrigger = pad.trigger(left = true, nowMillis),
             rightTrigger = pad.trigger(left = false, nowMillis),
-            dpad = StandardButtons.DPAD.filter { keys.isPressed(it.code) }.mapTo(LinkedHashSet()) { it.code },
-            hasDpad = pad.layout.hat != null || info.declaredKeys.any { k -> StandardButtons.DPAD.any { it.code == k.code } },
+            dpad = buttons.dpad,
+            hasDpad = buttons.hasDpad,
             rateHz = pad.rateHz(nowMillis),
-            axes = pad.axes.map { it to pad.value(it.axis) },
-            rest = rest,
+            axes = state.axes(pad),
+            rest = state.rest,
         )
     }
 
@@ -343,13 +384,15 @@ class InputTestSession {
         /** 胶囊：先是 [declared]（没按过也列），再接上声明之外按到过的键，最多 [MAX_CHIPS] 个。 */
         fun keysView(keys: KeyTracker, declared: List<KeyRef>): KeysView {
             val declaredCodes = declared.mapTo(HashSet()) { it.code }
-            val chips = ArrayList<KeyChip>()
+            val seenCodes = codes(keys.seen)
+            val pressedCodes = codes(keys.pressed)
+            val chips = ArrayList<KeyChip>(minOf(MAX_CHIPS, max(declared.size, keys.seen.size)))
             var declaredSeen = 0
             for (k in declared) {
-                val seen = keys.wasSeen(k.code)
+                val seen = if (k.code == KeyEvent.KEYCODE_UNKNOWN) keys.wasSeen(k.code) else k.code in seenCodes
                 if (seen) declaredSeen++
                 val state = when {
-                    keys.isPressed(k.code) -> ChipState.PRESSED
+                    k.code in pressedCodes || (k.code == KeyEvent.KEYCODE_UNKNOWN && keys.isPressed(k.code)) -> ChipState.PRESSED
                     seen -> ChipState.SEEN
                     else -> ChipState.IDLE
                 }
@@ -370,8 +413,8 @@ class InputTestSession {
                 seenCount = keys.seen.size,
                 log = keys.log,
                 recent = keys.recent.map { KeyChip(it.name, it.scanCode, if (it in pressed) ChipState.PRESSED else ChipState.SEEN) },
-                pressedCodes = codes(keys.pressed),
-                seenCodes = codes(keys.seen),
+                pressedCodes = pressedCodes,
+                seenCodes = seenCodes,
             )
         }
     }

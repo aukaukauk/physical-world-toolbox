@@ -8,6 +8,7 @@ import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
+import dev.toolbox.ui.components.TimeSeriesBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +27,42 @@ class WifiRttModelTest {
 
     private fun scan(aps: List<WifiAccessPoint>, state: WifiScanState = WifiScanState.READY) =
         WifiScanSnapshot(state, aps, 1_000_000_000L, WifiScanStatus(nextRequestMillis = 31_000L, throttleEnabled = true), 2_000_000_000L)
+
+    @Test
+    fun advancingScansAgeTheMedianAndChartWithoutAnotherResult() {
+        val aps = listOf(ap("a", -49))
+        val session = RttSession() + round(0, ok("a", 2500)) + round(1000, ok("a", 3000))
+        fun focusAt(ms: Long, running: Boolean = true, stop: Long = 0L): RttFocus {
+            val tick = scan(aps).copy(timestampNanos = ms * 1_000_000)
+            return buildRttState(true, true, tick, true, running, null, session, 10, stop).focus!!
+        }
+        assertEquals(3.0, focusAt(11_000L).medianM!!, 0.0)
+        val old = focusAt(11_001L)
+        assertNull(old.medianM)
+        assertEquals(2, old.history.size)
+        val buffer = TimeSeriesBuffer(128)
+        buffer.setRttHistory(old.history, old.endMillis)
+        assertEquals(3, buffer.size)
+        assertEquals(11_001L, buffer.latestTime)
+        assertTrue(buffer.valueAt(0, 2).isNaN())
+        assertEquals(3f, buffer.valueAt(0, 1), 0f)
+        assertEquals(1, focusAt(61_000L).history.size)
+        assertTrue(focusAt(61_001L).history.isEmpty())
+        assertEquals(2.75, focusAt(80_000L, false, 2_000L).medianM!!, 0.0)
+        assertNull(focusAt(80_000L, false, 76_000L).medianM)
+    }
+
+    @Test
+    fun waitingTargetsMatchTheActualRequestEvenWhenFocusRanksLast() {
+        val peers = List(16) { ap("ap$it", -30 - it, rtt = it % 3 != 0) }
+        for (focus in listOf("ap13", "ap1", "ap3", null)) {
+            for (limit in listOf(0, 1, 4, 20)) {
+                val sent = dev.toolbox.core.source.wifi.WifiRttMath.targets(peers, focusOf(peers, focus), limit)
+                val ui = buildRttState(true, true, scan(peers), true, true, focus, RttSession(), limit)
+                assertEquals(sent.toSet(), ui.rows.filter { it.ranging == RowRanging.WAITING }.map { it.bssid }.toSet())
+            }
+        }
+    }
 
     @Test
     fun `median handles odd even and empty`() {

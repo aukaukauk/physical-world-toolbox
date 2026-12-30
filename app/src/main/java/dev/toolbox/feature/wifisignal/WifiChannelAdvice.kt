@@ -102,10 +102,13 @@ fun adviceLoad(channelUtilization: Float?): Float =
 
 /** 重叠的 MHz ÷ 两者里窄的那个宽度，封顶 1。 */
 fun adviceOverlap(candidate: IntRange, ap: WifiAccessPoint): Float {
-    val ranges = WifiScanMath.occupiedRanges(ap)
-    val apWidth = ranges.sumOf { it.last - it.first }
+    // 每个热点会和多个候选信道比较。直接用中心频率和半宽，保留 80+80 的第二段。
+    val half = WifiScanMath.segmentMhz(ap.width) / 2
+    fun overlapAt(center: Int) = max(0, min(center + half, candidate.last) - max(center - half, candidate.first))
+    val second = ap.centerMhz2
+    val apWidth = if (second == null) 2 * half else 4 * half
     val candidateWidth = candidate.last - candidate.first
-    val overlap = ranges.sumOf { r -> max(0, min(r.last, candidate.last) - max(r.first, candidate.first)) }
+    val overlap = overlapAt(ap.centerMhz) + if (second == null) 0 else overlapAt(second)
     val narrow = min(apWidth, candidateWidth)
     if (narrow <= 0) return 0f
     return (overlap.toFloat() / narrow).coerceAtMost(1f)
@@ -140,8 +143,9 @@ fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: St
         var count = 0
         for (ap in neighbors) {
             val weight = adviceWeight(ap.rssiDbm)
+            if (weight <= 0f) continue
             val overlap = adviceOverlap(range, ap)
-            if (weight <= 0f || overlap <= 0f) continue
+            if (overlap <= 0f) continue
             score += weight * adviceLoad(ap.beacon?.channelUtilization) * overlap
             count++
         }

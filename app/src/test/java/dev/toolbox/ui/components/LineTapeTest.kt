@@ -205,6 +205,24 @@ class LineTapeTest {
     }
 
     @Test
+    fun `a single changed interior sample in the same buffer repaints the peak`() {
+        val chart = TimeSeriesBuffer(40)
+        val curve = Curve()
+        fun draw(peak: Float) {
+            chart.replaceAll(40, { it * 250L }, { _, k -> if (k == 21) peak else 0f })
+            curve.sync(chart, plot(chart))
+        }
+        draw(0f)
+        val flat = curve.shown
+        val y0 = (0 until flat.size).minOf { flat.positions[it * 8 + 1] }
+        draw(1.5f)
+        val shown = curve.shown
+        val y1 = (0 until shown.size).minOf { shown.positions[it * 8 + 1] }
+        assertTrue(y1 < y0 - 60f)
+        assertSame(curve, chart, plot(chart), "中间一个点改变")
+    }
+
+    @Test
     fun `other data, a cleared buffer or a new scale start over`() {
         val random = Random(13)
         val feed = Feed()

@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +42,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -108,6 +110,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.controlColorState
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberValueSwap
@@ -197,6 +200,9 @@ fun ColorGenScreen(
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val swatch = Color(state.color.argb)
+    val current = rememberUpdatedState(state.color)
+    val pasteProblem = state.pasteProblem
+    val fullscreen = state.fullscreen
     ToolScaffold(
         title = stringResource(R.string.tool_color_generator),
         onBack = onBack,
@@ -215,7 +221,7 @@ fun ColorGenScreen(
                     )
                 },
                 secondary = {
-                    val problem = state.pasteProblem
+                    val problem = pasteProblem
                     SecondaryActionButton(
                         text = stringResource(
                             when (problem) {
@@ -241,7 +247,7 @@ fun ColorGenScreen(
                 principle = stringResource(R.string.colorgen_info_principle),
                 usage = stringResource(R.string.colorgen_info_usage),
             )
-            FullscreenColor(visible = state.fullscreen, color = swatch, textOnInk = state.textOnInk, onExit = { onFullscreen(false) })
+            FullscreenColor(visible = fullscreen, color = current, onExit = { onFullscreen(false) })
         },
     ) {
         val fg = if (state.textOnInk) colors.ink else colors.onInk
@@ -255,7 +261,7 @@ fun ColorGenScreen(
             HexReading(color = state.color, copied = state.copied, textColor = fg, onCopy = onCopy)
         }
         HsvPickerCard(color = state.color, onColor = onColor)
-        ColorInputCard(color = state.color, onColor = onColor)
+        ColorInputCard(color = current, onColor = onColor)
     }
 }
 
@@ -314,6 +320,9 @@ private fun HsvPickerCard(color: Rgb, onColor: (Rgb) -> Unit) {
 private fun SaturationValueSquare(hsv: Hsv, onChange: (Float, Float) -> Unit) {
     val change by rememberUpdatedState(onChange)
     val ink = ToolboxTheme.colors.ink
+    // Brush 会按尺寸复用着色器，拖动只挪滑块、换底色。
+    val saturation = remember { Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f))) }
+    val brightness = remember { Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0f), Color.Black)) }
     val description = stringResource(R.string.colorgen_sv)
     val stateText = stringResource(R.string.colorgen_sv_state, (hsv.s * 100).roundToInt(), (hsv.v * 100).roundToInt())
     Canvas(
@@ -331,8 +340,8 @@ private fun SaturationValueSquare(hsv: Hsv, onChange: (Float, Float) -> Unit) {
     ) {
         val corner = CornerRadius(SquareCorner.toPx())
         drawRoundRect(Color.hsv(hsv.h, 1f, 1f), cornerRadius = corner)
-        drawRoundRect(Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f))), cornerRadius = corner)
-        drawRoundRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0f), Color.Black)), cornerRadius = corner)
+        drawRoundRect(saturation, cornerRadius = corner)
+        drawRoundRect(brightness, cornerRadius = corner)
         drawThumb(Offset(hsv.s * size.width, (1f - hsv.v) * size.height), Color(ColorGenMath.rgbOf(hsv).argb), ink)
     }
 }
@@ -362,17 +371,26 @@ private fun HueBar(hue: Float, onChange: (Float) -> Unit) {
                 val inset = HueTrackHeight.toPx() / 2f
                 fun at(p: Offset) = change(((p.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f) * HUE_MAX)
                 dragAnywhere(::at)
-            },
+            }
+            .then(HueTrack),
     ) {
-        val track = HueTrackHeight.toPx()
-        val inset = track / 2f
+        val inset = HueTrackHeight.toPx() / 2f
+        drawThumb(Offset(inset + hue / HUE_MAX * (size.width - 2 * inset), size.height / 2f), Color.hsv(hue, 1f, 1f), ink)
+    }
+}
+
+/** 不同实例各自按可用宽度计算渐变的两端。 */
+private val HueTrack = Modifier.drawWithCache {
+    val track = HueTrackHeight.toPx()
+    val inset = track / 2f
+    val brush = Brush.horizontalGradient(HueStops, startX = inset, endX = size.width - inset)
+    onDrawBehind {
         drawRoundRect(
-            Brush.horizontalGradient(HueStops, startX = inset, endX = size.width - inset),
+            brush,
             topLeft = Offset(0f, (size.height - track) / 2f),
             size = Size(size.width, track),
             cornerRadius = CornerRadius(inset),
         )
-        drawThumb(Offset(inset + hue / HUE_MAX * (size.width - 2 * inset), size.height / 2f), Color.hsv(hue, 1f, 1f), ink)
     }
 }
 
@@ -413,19 +431,23 @@ private val HueStops = listOf(0f, 60f, 120f, 180f, 240f, 300f, 0f).map { Color.h
  * 正在输入的框不会被自己刚改出来的颜色改写；离开输入框时恢复成当前颜色的写法。
  */
 @Composable
-private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
-    val current by rememberUpdatedState(color)
+private fun ColorInputCard(color: State<Rgb>, onColor: (Rgb) -> Unit) {
+    val initial = remember(color) { color.value }
     val apply by rememberUpdatedState(onColor)
     // 三个框分开写：rememberSaveable 放在循环里会共用同一个保存键
-    val rField = rememberTextFieldState(color.r.toString())
-    val gField = rememberTextFieldState(color.g.toString())
-    val bField = rememberTextFieldState(color.b.toString())
-    val fields = listOf(rField, gField, bField)
-    val hexField = rememberTextFieldState(color.hex)
+    val rField = rememberTextFieldState(remember { initial.r.toString() })
+    val gField = rememberTextFieldState(remember { initial.g.toString() })
+    val bField = rememberTextFieldState(remember { initial.b.toString() })
+    val fields = remember(rField, gField, bField) { listOf(rField, gField, bField) }
+    val hexField = rememberTextFieldState(remember { initial.hex })
     var hexInvalid by remember { mutableStateOf(false) }
     val descriptions = stringArrayResource(R.array.colorgen_channel_descriptions)
     // 同一时刻只有一个框在输入，提示取第一个不合法的
-    val invalidChannel = Channel.entries.firstOrNull { ColorGenMath.channelInput(fields[it.ordinal].text.toString()) is ChannelInput.Invalid }
+    val invalidChannel by remember(fields) {
+        derivedStateOf {
+            Channel.entries.firstOrNull { ColorGenMath.channelInput(fields[it.ordinal].text.toString()) is ChannelInput.Invalid }
+        }
+    }
     ControlCard {
         FollowedBy(
             value = invalidChannel,
@@ -441,7 +463,7 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
                             channel = ch,
                             invalid = ch == invalidChannel,
                             imeAction = if (ch == Channel.B) ImeAction.Done else ImeAction.Next,
-                            onValue = { apply(ColorGenMath.withChannel(current, ch, it)) },
+                            onValue = { apply(ColorGenMath.withChannel(color.value, ch, it)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -462,7 +484,7 @@ private fun ChannelField(
     label: String,
     description: String,
     state: TextFieldState,
-    color: Rgb,
+    color: State<Rgb>,
     channel: Channel,
     invalid: Boolean,
     imeAction: ImeAction,
@@ -471,19 +493,21 @@ private fun ChannelField(
 ) {
     val colors = ToolboxTheme.colors
     var focused by remember { mutableStateOf(false) }
-    val currentValue by rememberUpdatedState(ColorGenMath.channel(color, channel))
     val update by rememberUpdatedState(onValue)
     val focus = LocalFocusManager.current
     // 颜色变了、或者离开了这个框：按同步规则换文字。放在重组之后做，拿到的是最新的颜色。
     // 跟着整个颜色而不只是这个通道的值：框里空着或越界时拖了调色板、粘贴，这个通道的值可能没变（比如还是 255），
     // 也要换成新颜色的写法
-    LaunchedEffect(color, focused) {
-        ColorGenMath.resyncChannel(state.text.toString(), focused, ColorGenMath.channel(color, channel))
-            ?.let { state.setTextAndPlaceCursorAtEnd(it) }
+    LaunchedEffect(state, color, channel) {
+        snapshotFlow { color.value to focused }.collect { (rgb, editing) ->
+            ColorGenMath.resyncChannel(state.text.toString(), editing, ColorGenMath.channel(rgb, channel))
+                ?.let { state.setTextAndPlaceCursorAtEnd(it) }
+        }
     }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, color, channel) {
         snapshotFlow { state.text.toString() }.collect { text ->
-            (ColorGenMath.channelInput(text) as? ChannelInput.Value)?.value?.takeIf { it != currentValue }?.let(update)
+            val value = (ColorGenMath.channelInput(text) as? ChannelInput.Value)?.value
+            if (value != null && value != ColorGenMath.channel(color.value, channel)) update(value)
         }
     }
     InputBox(label = label, invalid = invalid, modifier = modifier) { decorator ->
@@ -514,21 +538,22 @@ private fun ChannelField(
  * 没按完成就离开，恢复成当前颜色。
  */
 @Composable
-private fun HexField(state: TextFieldState, color: Rgb, invalid: Boolean, onInvalid: (Boolean) -> Unit, onColor: (Rgb) -> Unit) {
+private fun HexField(state: TextFieldState, color: State<Rgb>, invalid: Boolean, onInvalid: (Boolean) -> Unit, onColor: (Rgb) -> Unit) {
     val colors = ToolboxTheme.colors
     var focused by remember { mutableStateOf(false) }
-    val currentColor by rememberUpdatedState(color)
     val apply by rememberUpdatedState(onColor)
     val setInvalid by rememberUpdatedState(onInvalid)
     val focus = LocalFocusManager.current
     val description = stringResource(R.string.colorgen_hex_field_description)
-    LaunchedEffect(color, focused) {
-        ColorGenMath.resyncHex(state.text.toString(), focused, color)?.let { state.setTextAndPlaceCursorAtEnd(it) }
+    LaunchedEffect(state, color) {
+        snapshotFlow { color.value to focused }.collect { (rgb, editing) ->
+            ColorGenMath.resyncHex(state.text.toString(), editing, rgb)?.let { state.setTextAndPlaceCursorAtEnd(it) }
+        }
     }
-    LaunchedEffect(state) {
+    LaunchedEffect(state, color) {
         snapshotFlow { state.text.toString() }.collect { text ->
             setInvalid(false)
-            ColorGenMath.parseInput(text, final = false)?.takeIf { it != currentColor }?.let(apply)
+            ColorGenMath.parseInput(text, final = false)?.takeIf { it != color.value }?.let(apply)
         }
     }
     InputBox(label = stringResource(R.string.colorgen_hex_label), invalid = invalid) { decorator ->
@@ -577,7 +602,7 @@ private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modif
     val typography = ToolboxTheme.typography
     val shape = ToolboxTheme.shapes.card
     // 底色在绘制阶段读
-    val background = animateColorAsState(
+    val background = controlColorState(
         if (invalid) colors.alert.copy(alpha = 0.12f) else colors.track,
         ToolboxTheme.motion.controlColor(),
         label = "colorgen-field",
@@ -634,12 +659,13 @@ private object HexInputTransformation : InputTransformation {
  * 开头几秒显示退出提示，随后淡出，只留纯色。
  */
 @Composable
-private fun FullscreenColor(visible: Boolean, color: Color, textOnInk: Boolean, onExit: () -> Unit) {
+private fun FullscreenColor(visible: Boolean, color: State<Rgb>, onExit: () -> Unit) {
     // 返回键只在全屏时拦（同原来：不全屏时不拦）
     BackHandler(enabled = visible, onBack = onExit)
     val motion = ToolboxTheme.motion
     AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        FullscreenColorContent(color, textOnInk, onExit)
+        val rgb = color.value
+        FullscreenColorContent(Color(rgb.argb), ColorGenMath.textOnInk(rgb), onExit)
     }
 }
 
