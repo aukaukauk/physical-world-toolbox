@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
@@ -54,6 +55,9 @@ enum class LiveTile(val tool: ToolId?, @StringRes val label: Int) {
     BATTERY_LEVEL(ToolId.BATTERY, R.string.home_tile_battery_level),
     BATTERY_TEMPERATURE(ToolId.BATTERY, R.string.home_tile_battery_temperature),
     ;
+
+    /** 点开的页面的路由。磁场没有对应的工具，打开磁力计的数据源页。页面从这一格展开也靠它，所以每一种都要有。 */
+    val route: String? get() = if (tool != null) Routes.tool(tool) else Routes.dataSource(DataSourceId.MAGNETIC_FIELD)
 
     companion object {
         /** 本机能显示哪几种，没有对应传感器的不出现。水平仪没有重力传感器时退回加速度计，和水平仪工具一样。 */
