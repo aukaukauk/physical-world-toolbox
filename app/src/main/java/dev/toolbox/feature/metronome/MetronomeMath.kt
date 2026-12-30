@@ -148,19 +148,6 @@ object MetronomeMath {
         else -> Accent.NORMAL
     }
 
-    /** 速度术语（按设计稿的分档）：下标对应 `metronome_tempo_names`。 */
-    fun tempoIndex(bpm: Int): Int = when {
-        bpm <= 60 -> 0
-        bpm <= 76 -> 1
-        bpm <= 108 -> 2
-        bpm <= 120 -> 3
-        bpm <= 168 -> 4
-        else -> 5
-    }
-
-    /** 每拍多少毫秒：「500 ms」。 */
-    fun formatBeatMillis(bpm: Int): String = "${(60_000.0 / bpm).roundToInt()} ms"
-
     /**
      * 一声「嗒」：[hz] 的正弦，1 ms 线性起音、时间常数 [decaySeconds] 的指数衰减，总长 [lengthSeconds]，峰值 [amplitude]。
      * 末尾 2 ms 再淡到 0，接下一拍时不会有台阶。

@@ -244,15 +244,8 @@ class MetronomeTest {
         assertEquals(31, slow.tap(1_950_000_000))
     }
 
-    // ── 文字 ──
-
     @Test
-    fun `tempo names and beat length`() {
-        assertEquals(0, MetronomeMath.tempoIndex(40))
-        assertEquals(3, MetronomeMath.tempoIndex(120))
-        assertEquals(5, MetronomeMath.tempoIndex(200))
-        assertEquals("500 ms", MetronomeMath.formatBeatMillis(120))
-        assertEquals("619 ms", MetronomeMath.formatBeatMillis(97))
+    fun `tempo range and beat length`() {
         assertEquals(30, MetronomeMath.clampBpm(10))
         assertEquals(260, MetronomeMath.clampBpm(400))
         assertEquals((60.0 * rate / 97).roundToLong(), MetronomeMath.framesPerBeat(97.0, rate).roundToLong())

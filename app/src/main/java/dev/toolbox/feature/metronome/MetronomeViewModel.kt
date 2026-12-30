@@ -41,9 +41,6 @@ data class MetronomeUiState(
     val outputs: List<BeatOutput> = BeatOutput.entries,
     val stopReason: StopReason? = null,
 ) {
-    val bpm: Int get() = settings.bpm
-    val canSlower: Boolean get() = bpm > MetronomeMath.MIN_BPM
-    val canFaster: Boolean get() = bpm < MetronomeMath.MAX_BPM
     val canChooseOutput: Boolean get() = outputs.size > 1
 }
 
@@ -152,9 +149,7 @@ class MetronomeViewModel(
         _state.update { it.copy(running = false) }
     }
 
-    fun step(up: Boolean) = setBpm(_state.value.bpm + if (up) 1 else -1)
-
-    /** 直接输入的速度，夹到 30–260 BPM。 */
+    /** 刻度拖到的、直接输入的速度，夹到 30–260 BPM。 */
     fun enterBpm(bpm: Int) = setBpm(bpm)
 
     private fun setBpm(bpm: Int) {
