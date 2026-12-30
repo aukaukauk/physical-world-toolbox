@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
  * 可以点开直接输入的主读数：平时和 [HeroReading] 一样是「440.0 Hz」，点一下原位变成输入，
@@ -106,7 +106,7 @@ fun EditableHeroReading(
 }
 
 /**
- * [StepperRow] 中间正在输入的数字：浅底只包数字，单位（和数字同一个字号）在浅底外面，整体居中。
+ * 居中的、正在输入的数字：浅底只包数字，单位（和数字同一个字号）在浅底外面，整体居中。
  * 放不下时数字和单位一起缩小，和平时的「−12 dB」缩小的方式一样。
  */
 @Composable

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 指南针。归 feature/compass 的作者所有。 -->
 <resources>
-    <string name="compass_back">返回</string>
-    <string name="compass_show_info">查看说明卡</string>
 
     <!-- 八方位，从北开始顺时针。表盘上的四个字取第 0、2、4、6 项 -->
     <string-array name="compass_directions">
@@ -38,9 +36,6 @@
 
     <string name="compass_no_sensor">本机缺少磁力计，无法使用。</string>
     <string name="compass_no_orientation_sensor">本机缺少旋转向量传感器和加速度计，无法使\u2060用。</string>
-
-    <string name="compass_hold">锁定方向</string>
-    <string name="compass_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
     <string name="compass_info_what">显示手机顶边所指的方向，以及周围的磁场强\u2060度。</string>
     <string name="compass_info_principle">磁力计测量地磁场的方向，加速度计和陀螺仪修正手机的倾斜与晃动。真北由磁北加上当地的磁偏角得\u2060出。</string>

@@ -25,20 +25,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -86,9 +82,9 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.feature.irlibrary.ContentImportDocument
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DeleteConfirm
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
@@ -96,24 +92,28 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.map
 import java.io.File
+import kotlinx.coroutines.flow.map
 
 /**
  * 蓝牙遥控入口。签名固定，导航图直接调用。
@@ -294,8 +294,17 @@ fun HidScreen(
     typingSent: () -> Int = { state.typingSent },
     scriptLine: () -> Int? = { state.scriptLine },
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val infoShown = rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
+    val mouse = listOf(
+        PickerItem(
+            stringResource(R.string.hid_system_label), stringArrayResource(R.array.hid_systems).toList(), state.touchpad.system.ordinal,
+        ) { actions.onSystem(HostSystem.entries[it]) },
+        PickerItem(
+            stringResource(R.string.hid_speed_label), stringArrayResource(R.array.hid_speeds).toList(), state.touchpad.speed.ordinal,
+        ) { actions.onSpeed(PointerSpeed.entries[it]) },
+    )
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     val place = if (scripts.editing != null) HidPlace.EDITOR else if (state.page != null) HidPlace.PAGE else HidPlace.HOME
     val category = Category.WIRELESS.color
     val motion = ToolboxTheme.motion
@@ -309,10 +318,19 @@ fun HidScreen(
             else -> stringResource(R.string.tool_bluetooth_hid)
         },
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.hid_show_info),
+        infoShown = infoShown,
+        info = ToolInfo(
+            Category.WIRELESS,
+            R.string.hid_info_what,
+            R.string.hid_info_principle,
+            R.string.hid_info_usage,
+            title = R.string.tool_bluetooth_hid,
+            more = listOf(
+                    InfoSection(stringResource(R.string.hid_info_gesture_label), stringResource(R.string.hid_info_gesture)),
+                    InfoSection(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
+                ),
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = place.ordinal,
         bottomBar = when {
@@ -321,28 +339,26 @@ fun HidScreen(
             else -> ({ LinkBar(state, scripts, panel, permissionReady, actions, scriptActions, scriptLine) { sheet = ScriptSheet.ADD } })
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_bluetooth_hid),
-                what = stringResource(R.string.hid_info_what),
-                principle = stringResource(R.string.hid_info_principle),
-                usage = stringResource(R.string.hid_info_usage),
-                more = listOf(
-                    InfoSection(stringResource(R.string.hid_info_gesture_label), stringResource(R.string.hid_info_gesture)),
-                    InfoSection(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
-                ),
-            )
             HostSheet(
                 // 正写着脚本、开着别的卡片时先不打扰
-                visible = state.picking && panel == HidPanel.MAIN && place != HidPlace.EDITOR && sheet == null && !showInfo,
+                visible = state.picking && panel == HidPanel.MAIN && place != HidPlace.EDITOR && sheet == null && !infoShown.value,
                 state = state,
                 onConnect = actions.onConnect,
                 onDiscoverable = actions.onRequestDiscoverable,
                 onDismiss = actions.onStop,
             )
-            ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onDismiss = { sheet = null })
+            PickerSheet(picking?.let(mouse::get), onDismiss = { picking = null }, accentColor = category.container)
+            var askingDelete by remember { mutableStateOf(false) }
+            ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onAskDelete = { askingDelete = true }, onDismiss = { sheet = null })
+            DeleteConfirm(
+                visible = askingDelete && scripts.editing != null,
+                question = stringResource(R.string.hid_script_delete_question),
+                onDelete = {
+                    askingDelete = false
+                    scriptActions.onDelete()
+                },
+                onDismiss = { askingDelete = false },
+            )
             TouchpadFullscreen(state.fullscreen, actions.touchpad, onExit = { actions.onFullscreen(false) })
         },
     ) {
@@ -364,7 +380,7 @@ fun HidScreen(
                         TopPanel(state, scripts, panel, permission, actions) {
                             PageStage(page, it, actions, scripts, scriptActions, typingSent, scriptLine)
                         }
-                        if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, actions, scriptActions)
+                        if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, mouse, onPick = { picking = it }, actions, scriptActions)
                     }
                     HidPlace.HOME -> {
                         TopPanel(state, scripts, panel, permission, actions) { HomeStage(it) }
@@ -471,11 +487,7 @@ private data class PanelTarget(val kind: HidPanel, val permission: PermissionUiS
 
 /** 不能用时代替读数区的一句原因。 */
 @Composable
-private fun MessagePanel(@StringRes text: Int) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(stringResource(text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-    }
-}
+private fun MessagePanel(@StringRes text: Int) = ReasonPanel(stringResource(text), Category.WIRELESS.color.container)
 
 /** 首页最上面那块：一台电脑，写着连没连、连着谁。连接状态变了读屏念出来。 */
 @Composable
@@ -709,7 +721,15 @@ private fun DrawScope.playPause(color: Color) {
 
 /** 遥控器上放不下的按键和设置；脚本页是全部脚本。 */
 @Composable
-private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState, actions: HidActions, scriptActions: ScriptActions) {
+private fun PageExtras(
+    page: HidTab,
+    state: HidUiState,
+    scripts: ScriptsUiState,
+    mouse: List<PickerItem>,
+    onPick: (Int) -> Unit,
+    actions: HidActions,
+    scriptActions: ScriptActions,
+) {
     val connected = state.link.connected
     when (page) {
         HidTab.PRESENTER, HidTab.TYPING -> Unit
@@ -718,18 +738,7 @@ private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState,
             // 对方开着相机时，音量加就是快门
             WideKey(R.string.hid_shutter, connected) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
         }
-        HidTab.MOUSE -> {
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_systems).toList(),
-                selectedIndex = state.touchpad.system.ordinal,
-                onSelect = { actions.onSystem(HostSystem.entries[it]) },
-            )
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_speeds).toList(),
-                selectedIndex = state.touchpad.speed.ordinal,
-                onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
-            )
-        }
+        HidTab.MOUSE -> PickerCards(mouse, onOpen = onPick)
         HidTab.SCRIPT -> ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect, onEdit = scriptActions.onEdit)
     }
 }
@@ -773,40 +782,15 @@ private fun TypingButton(typing: Boolean, sent: () -> Int, total: Int, enabled: 
 
 /** 要发的文字：多行，占满给它的地方，再长就在框里滚。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
 @Composable
-private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit, modifier: Modifier = Modifier) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(initial)
-    val update by rememberUpdatedState(onText)
-    val description = stringResource(R.string.hid_typing_field)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(colors.card, ToolboxTheme.shapes.tile),
-    ) {
-        val inset = Modifier.padding(start = 20.dp, end = PasteClearWidth, top = 18.dp, bottom = 18.dp)
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.hid_typing_hint), style = typography.unitMedium, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            readOnly = readOnly,
-            textStyle = typography.unitMedium.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-            // 点框里哪儿都能开始写
-            modifier = Modifier
-                .fillMaxSize()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 62.dp, enabled = !readOnly)
-    }
-}
+private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit, modifier: Modifier = Modifier) = ToolField(
+    field = rememberFieldText(initial, onText = onText),
+    description = stringResource(R.string.hid_typing_field),
+    modifier = modifier,
+    hint = stringResource(R.string.hid_typing_hint),
+    lineLimits = TextFieldLineLimits.MultiLine(),
+    keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+    readOnly = readOnly,
+)
 
 // ── 预览 ──
 

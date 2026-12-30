@@ -12,10 +12,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,20 +31,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPresence
@@ -94,7 +92,6 @@ private data class GMeterFrame(
  * @param ball 小球位置（g，x 右、y 上），每个显示帧都可能不同；只在绘制阶段调用。没有读数时为 null。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
- * @param showInfoInitially 一进来就打开说明卡，只给预览用。
  */
 @Composable
 fun GMeterScreen(
@@ -107,18 +104,14 @@ fun GMeterScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
-    showInfoInitially: Boolean = false,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(showInfoInitially) }
     val category = Category.MOTION.color
     val frame by rememberStructure(state) { state.value.run { GMeterFrame(available, present = total != null) } }
     ToolScaffold(
         title = stringResource(R.string.tool_g_meter),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.gmeter_show_info),
+        info = ToolInfo(Category.MOTION, R.string.gmeter_info_what, R.string.gmeter_info_principle, R.string.gmeter_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -136,22 +129,9 @@ fun GMeterScreen(
                 },
             )
         },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_g_meter),
-                what = stringResource(R.string.gmeter_info_what),
-                principle = stringResource(R.string.gmeter_info_principle),
-                usage = stringResource(R.string.gmeter_info_usage),
-            )
-        },
     ) {
         if (!frame.available) {
-            InstrumentPanel(category.container) {
-                Text(stringResource(R.string.gmeter_no_sensor), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.gmeter_no_sensor), category.container)
             return@ToolScaffold
         }
         DialPanel(state, frame.present, ball)
@@ -277,12 +257,10 @@ private fun GMeterPreviewFrame(
     state: GMeterUiState,
     ball: Pair<Float, Float>?,
     recording: RecorderState = RecorderState.Idle,
-    showInfo: Boolean = false,
 ) {
     ToolboxTheme(reducedMotion = true) {
         GMeterScreen(
             rememberUpdatedState(state), ball = { ball }, onBack = {}, onRecord = {}, onRawData = {}, recording = recording,
-            showInfoInitially = showInfo,
         )
     }
 }
@@ -312,6 +290,3 @@ private fun GMeterWaitingPreview() = GMeterPreviewFrame(GMeterUiState(), null)
 @Composable
 private fun GMeterNoSensorPreview() = GMeterPreviewFrame(GMeterUiState(available = false), null)
 
-@Preview(name = "说明卡", widthDp = 390, heightDp = 844)
-@Composable
-private fun GMeterInfoPreview() = GMeterPreviewFrame(liveState, 0.21f to -0.28f, showInfo = true)

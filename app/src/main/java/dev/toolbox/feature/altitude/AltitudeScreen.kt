@@ -1,9 +1,7 @@
 package dev.toolbox.feature.altitude
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -11,13 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -71,7 +65,6 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LineMesh
@@ -82,9 +75,13 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
-import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.Wheel
+import dev.toolbox.ui.components.WheelItem
+import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.faded
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -98,6 +95,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 海拔与气压趋势入口。签名固定，导航图直接调用。 */
@@ -149,8 +147,7 @@ fun AltitudeRoute(nav: AppNavigator) {
         state = state,
         trend = trend,
         onBack = nav::back,
-        onDecreaseReference = vm::decreaseReference,
-        onIncreaseReference = vm::increaseReference,
+        onReference = vm::setReference,
         onResetStandard = vm::resetToStandard,
         onCalibrateAltitude = vm::calibrateWithAltitude,
         onCalibrateGnss = {
@@ -180,8 +177,7 @@ fun AltitudeScreen(
     state: State<AltitudeUiState>,
     trend: State<TrendSnapshot>,
     onBack: () -> Unit,
-    onDecreaseReference: () -> Unit,
-    onIncreaseReference: () -> Unit,
+    onReference: (Double) -> Unit,
     onResetStandard: () -> Unit,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
@@ -190,17 +186,20 @@ fun AltitudeScreen(
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showCalibration by rememberSaveable { mutableStateOf(false) }
+    var pickingReference by rememberSaveable { mutableStateOf(false) }
     val frame by rememberStructure(state) { state.value.withoutReadings() }
     val hasReading by rememberStructure(state) { state.value.pressureHpa != null }
     val category = Category.POSITION.color
     ToolScaffold(
         title = stringResource(R.string.tool_altitude_pressure),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.altitude_show_info),
+        info = ToolInfo(
+            Category.POSITION,
+            R.string.altitude_info_what,
+            R.string.altitude_info_principle,
+            if (frame.gnssCalibrationSupported) R.string.altitude_info_usage else R.string.altitude_info_usage_manual,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -220,26 +219,19 @@ fun AltitudeScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_altitude_pressure),
-                what = stringResource(R.string.altitude_info_what),
-                principle = stringResource(R.string.altitude_info_principle),
-                usage = stringResource(
-                    if (frame.gnssCalibrationSupported) R.string.altitude_info_usage else R.string.altitude_info_usage_manual,
-                ),
-            )
             CalibrationSheet(
                 visible = showCalibration,
                 onDismiss = { showCalibration = false },
                 state = frame,
-                onDecrease = onDecreaseReference,
-                onIncrease = onIncreaseReference,
+                onReference = { pickingReference = true },
                 onResetStandard = onResetStandard,
                 onCalibrateAltitude = onCalibrateAltitude,
                 onCalibrateGnss = onCalibrateGnss,
+            )
+            WheelSheet(
+                item = referenceItem(frame.reference.qnhHpa, onReference).takeIf { pickingReference && showCalibration },
+                onDismiss = { pickingReference = false },
+                accentColor = category.container,
             )
         },
     ) {
@@ -414,15 +406,14 @@ private fun windowLabel(window: TrendWindow): Int = when (window) {
 
 /**
  * 校准卡：现在按什么校准过；按已知海拔校准的输入框；用卫星海拔校准（等待时按钮变成「取消等待」）、恢复标准大气；
- * 最下面是参考气压的步进器（每格 0.1 hPa，长按连续）。校准失败的原因在按钮下面展开，成功或重试后收起。
+ * 最下面是海平面气压，点开用滚轮改。校准失败的原因在按钮下面展开，成功或重试后收起。
  */
 @Composable
 private fun CalibrationSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
     state: AltitudeUiState,
-    onDecrease: () -> Unit,
-    onIncrease: () -> Unit,
+    onReference: () -> Unit,
     onResetStandard: () -> Unit,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
@@ -431,7 +422,6 @@ private fun CalibrationSheet(
     val typography = ToolboxTheme.typography
     val accent = Category.POSITION.color.container
     val reference = state.reference
-    val qnh = reference.qnhHpa
     val waiting = state.calibration == CalibrationStatus.WaitingForGnss
     ToolSheet(
         visible = visible,
@@ -475,30 +465,39 @@ private fun CalibrationSheet(
                 if (shown != null) Text(calibrationErrorText(shown), style = typography.body, color = colors.onInk)
             }
         }
-        StepperRow(
-            value = BaroMath.formatQnh(qnh),
-            caption = stringResource(R.string.altitude_reference_caption),
-            onDecrement = onDecrease,
-            onIncrement = onIncrease,
-            canDecrement = qnh > BaroMath.QNH_MIN,
-            canIncrement = qnh < BaroMath.QNH_MAX,
-            valueColor = colors.onInk,
-            captionColor = colors.onInkSecondary,
-            decrementContentDescription = stringResource(R.string.altitude_reference_decrease),
-            incrementContentDescription = stringResource(R.string.altitude_reference_increase),
-            onInk = true,
+        SheetButton(
+            text = stringResource(R.string.altitude_reference, BaroMath.formatQnh(reference.qnhHpa)),
+            onClick = onReference,
+            accentColor = accent,
+            primary = false,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+/** 海平面气压的滚轮：整数一列，一位小数一列。 */
+@Composable
+private fun referenceItem(hpa: Double, onReference: (Double) -> Unit): WheelItem {
+    val text = BaroMath.formatQnh(hpa)
+    val tenths = (hpa * 10).roundToInt()
+    return WheelItem(
+        label = stringResource(R.string.altitude_reference_title),
+        text = text,
+        wheels = listOf(
+            Wheel(R.string.altitude_reference_whole, first = BaroMath.QNH_MIN.toInt(), last = BaroMath.QNH_MAX.toInt(), showName = false),
+            Wheel(R.string.altitude_reference_tenth, last = 9, showName = false, prefix = "."),
+        ),
+        positions = listOf(tenths / 10, tenths % 10),
+        accepts = { (whole, tenth) -> BaroMath.isPlausibleQnh(whole + tenth / 10.0) },
+        onPick = { (whole, tenth) -> onReference(whole + tenth / 10.0) },
+    )
 }
 
 /** 已知海拔的输入框和「校准」。 */
 @Composable
 private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val field = rememberTextFieldState()
     val focus = LocalFocusManager.current
-    val fieldDescription = stringResource(R.string.altitude_known_field)
     val apply = {
         onCalibrate(AltitudeLogic.parseAltitude(field.text.toString()))
         focus.clearFocus()
@@ -508,30 +507,15 @@ private fun KnownAltitude(accent: Color, onCalibrate: (Double?) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .background(colors.trackOnInk, ToolboxTheme.shapes.pill)
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (field.text.isEmpty()) {
-                Text(stringResource(R.string.altitude_known_hint), style = typography.bodyStrong, color = colors.onInk)
-            }
-            BasicTextField(
-                state = field,
-                inputTransformation = AltitudeInputTransformation,
-                textStyle = typography.bodyStrong.copy(color = colors.onInk),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.onInk),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                onKeyboardAction = { apply() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = fieldDescription },
-            )
-        }
+        ToolField(
+            field = field,
+            description = stringResource(R.string.altitude_known_field),
+            modifier = Modifier.weight(1f),
+            hint = stringResource(R.string.altitude_known_hint),
+            keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            transformation = AltitudeInputTransformation,
+            onDone = apply,
+        )
         SheetButton(
             text = stringResource(R.string.altitude_known_apply),
             onClick = apply,
@@ -592,7 +576,7 @@ private fun previewTrend(seconds: Int): TrendSnapshot = TrendSnapshot(
 private fun AltitudePreview(state: AltitudeUiState, seconds: Int = 170, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
         val trend = remember(seconds) { previewTrend(seconds) }
-        AltitudeScreen(rememberUpdatedState(state), rememberUpdatedState(trend), {}, {}, {}, {}, {}, {}, {}, recording = recording)
+        AltitudeScreen(rememberUpdatedState(state), rememberUpdatedState(trend), {}, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 
@@ -621,7 +605,7 @@ private fun AltitudeCalibratedPreview() = AltitudePreview(
 
 @Composable
 private fun CalibrationPreview(state: AltitudeUiState) = ToolboxTheme(reducedMotion = true) {
-    CalibrationSheet(true, {}, state, {}, {}, {}, {}, {})
+    CalibrationSheet(true, {}, state, {}, {}, {}, {})
 }
 
 @Preview(name = "海拔 · 高原", widthDp = 390, heightDp = 844)

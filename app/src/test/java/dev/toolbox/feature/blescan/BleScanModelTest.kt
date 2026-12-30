@@ -13,6 +13,8 @@ import dev.toolbox.core.source.bluetooth.parseBleAdvertising
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.FactValue
+import dev.toolbox.ui.components.SeriesPoint
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -21,7 +23,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.roundToInt
 
 class BleScanModelTest {
 
@@ -271,7 +272,7 @@ class BleScanModelTest {
         // 这一秒没有新广播：不记点
         h.add(2 * sec, listOf(d))
         h.add(3 * sec, listOf(d.copy(rssiDbm = -62f, lastSeenNanos = 3 * sec)))
-        assertEquals(listOf(RssiPoint(1_000, -60f), RssiPoint(3_000, -62f)), h.points("A"))
+        assertEquals(listOf(SeriesPoint(1_000, -60f), SeriesPoint(3_000, -62f)), h.points("A"))
         assertEquals(-62f, h.lastKnown("A")!!.rssiDbm, 0f)
         assertTrue(h.points("B").isEmpty())
         assertNull(h.lastKnown("B"))
@@ -308,14 +309,6 @@ class BleScanModelTest {
         // 时间倒退：清空
         h.add(1 * sec, emptyList())
         assertEquals(0, h.size)
-    }
-
-    @Test
-    fun `span widens in 10 dB steps`() {
-        assertEquals(BLE_BASE_SPAN, rssiSpan(emptyList()))
-        assertEquals(BLE_BASE_SPAN, rssiSpan(listOf(RssiPoint(0, -70f), RssiPoint(1, Float.NaN))))
-        assertEquals(RssiSpan(-110f, -40f), rssiSpan(listOf(RssiPoint(0, -103f))))
-        assertEquals(RssiSpan(-100f, -30f), rssiSpan(listOf(RssiPoint(0, -35f))))
     }
 
     // ── 详情 ──

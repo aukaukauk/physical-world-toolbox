@@ -1,10 +1,6 @@
 package dev.toolbox.feature.flash
 
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,13 +30,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -50,18 +40,15 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.DragHeading
+import dev.toolbox.ui.components.DragRuler
 import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.rememberFlingAlong
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** 主读数区多高：两种模式一样高，换模式时下面的控件不动。 */
@@ -113,74 +100,39 @@ private val TickGap = 11.5.dp
 private const val TICK_HZ = 0.2
 
 /**
- * 频率刻度：左右拖或甩，中间那根针指着现在的频率，松手停在 0.1 Hz 的格点上。
+ * 频率刻度：一小格 [TICK_HZ]，松手停在 0.1 Hz 的格点上。拖动和回弹见 [DragRuler]。
  * 刻度只画到 [maxHz]：闪光灯闪不了那么快，拖到头就是到头了。
- * 位置只在绘制阶段读，拖的时候不重组，只重画刻度这一条。
  */
 @Composable
 private fun FrequencyRuler(hz: Double, maxHz: Double, onHz: (Double) -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
     val labelColor = Category.LIGHT_COLOR.color.onContainerSecondary
     val labelStyle = ToolboxTheme.typography.numericLabel
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val density = LocalDensity.current
-    val pxPerHz = with(density) { TickGap.toPx() } / TICK_HZ.toFloat()
-    val max by rememberUpdatedState(maxHz.toFloat())
-    val report by rememberUpdatedState(onHz)
-    var position by remember { mutableFloatStateOf(hz.toFloat()) }
-    val heading = remember(density) { DragHeading(density) }
-    val drag = rememberScrollableState { delta ->
-        heading.move(Offset(delta, 0f))
-        val before = position
-        // 往右拖，露出左边更小的频率
-        position = (before - delta / pxPerHz).coerceIn(StrobeMath.MIN_HZ.toFloat(), max)
-        report(StrobeMath.snap(position.toDouble()))
-        (before - position) * pxPerHz
-    }
-    // 松手以后，或者频率从别处改了（直接输入、闪光灯跟不上降下来）：滑到现在的频率
-    LaunchedEffect(hz, drag.isScrollInProgress) {
-        if (!drag.isScrollInProgress && position != hz.toFloat()) {
-            animate(position, hz.toFloat(), animationSpec = motion.layoutChange()) { value, _ -> position = value }
-        }
-    }
-    val description = stringResource(R.string.flash_ruler)
-    val stateText = stringResource(R.string.flash_ruler_state, StrobeMath.format(hz))
-    LiveCanvas(
-        modifier
-            .scrollable(drag, Orientation.Horizontal, flingBehavior = rememberFlingAlong(heading))
-            .clearAndSetSemantics {
-                contentDescription = description
-                stateDescription = stateText
-                progressBarRangeInfo = ProgressBarRangeInfo(hz.toFloat(), StrobeMath.MIN_HZ.toFloat()..maxHz.toFloat())
-                setProgress { target ->
-                    report(StrobeMath.snap(target.toDouble()))
-                    true
-                }
-            },
-        // 大字号下，下面的数字可能比画布低一点
-        bleed = 24.dp,
-    ) {
+    DragRuler(
+        value = (hz / TICK_HZ).toFloat(),
+        range = (StrobeMath.MIN_HZ / TICK_HZ).toFloat()..(maxHz / TICK_HZ).toFloat(),
+        gap = TickGap,
+        onDrag = { onHz(StrobeMath.snap(it * TICK_HZ)) },
+        description = stringResource(R.string.flash_ruler),
+        stateText = stringResource(R.string.flash_ruler_state, StrobeMath.format(hz)),
+        modifier = modifier,
+    ) { ruler ->
         val top = TickTop.toPx()
-        val gap = TickGap.toPx()
-        val half = size.width / 2 / gap + 2
-        val now = position / TICK_HZ.toFloat()
-        val first = ceil(maxOf(now - half, (StrobeMath.MIN_HZ / TICK_HZ).toFloat())).toInt()
-        // 上限正好是一格时别因为浮点误差少画一条
-        val last = floor(minOf(now + half, (maxHz / TICK_HZ).toFloat() + 0.01f)).toInt()
-        for (k in first..last) {
-            val x = center.x + (k - now) * gap
-            val long = k % 5 == 0
-            drawLine(
-                color = colors.onInk.copy(alpha = if (long) 1f else 0.6f),
-                start = Offset(x, top),
-                end = Offset(x, top + (if (long) TickLong else TickShort).toPx()),
-                strokeWidth = 4.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            if (k % 10 == 0) {
-                val label = measurer.measure((k / 5).toString(), labelStyle, softWrap = false, maxLines = 1)
-                drawText(label, labelColor, Offset(x - label.size.width / 2f, top + (TickLong + 12.dp).toPx()))
+        with(ruler) {
+            ticks(spare = 2f) { n, x, _ ->
+                val long = n % 5 == 0
+                drawLine(
+                    color = colors.onInk.copy(alpha = if (long) 1f else 0.6f),
+                    start = Offset(x, top),
+                    end = Offset(x, top + (if (long) TickLong else TickShort).toPx()),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                if (n % 10 == 0) {
+                    val label = measurer.measure((n / 5).toString(), labelStyle, softWrap = false, maxLines = 1)
+                    drawText(label, labelColor, Offset(x - label.size.width / 2f, top + (TickLong + 12.dp).toPx()))
+                }
             }
         }
         drawLine(colors.ink, Offset(center.x, 4.dp.toPx()), Offset(center.x, top + (TickLong + 4.dp).toPx()), 7.dp.toPx(), StrokeCap.Round)

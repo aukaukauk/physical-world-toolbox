@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- LaserDistanceRoute 的文案。资源名用 laserdistance_ 前缀。 -->
 <resources>
-    <string name="laserdistance_show_info">查看说明卡</string>
     <string name="laserdistance_no_sensor">本机缺少激光测距传感器，无法使\u2060用。</string>
 
     <!-- 读数区 -->
@@ -14,8 +13,6 @@
     <string name="laserdistance_spot">光斑直径</string>
 
     <!-- 按钮 -->
-    <string name="laserdistance_hold">锁定</string>
-    <string name="laserdistance_resume">继续测量</string>
     <string name="laserdistance_reset_shortest">重测最短</string>
 
     <!-- 说明卡 -->

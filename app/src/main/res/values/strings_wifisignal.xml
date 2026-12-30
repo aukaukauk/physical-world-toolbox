@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- WifiSignalRoute 的文案。资源名用 wifisignal_ 前缀。 -->
 <resources>
-    <string name="wifisignal_show_info">查看说明卡</string>
     <string name="wifisignal_rationale">需要精确位置权限并开启定位，用于扫描周围热点。仅在本页使用，不记录位\u2060置。</string>
     <string name="wifisignal_absent">本机缺少 Wi-Fi，无法使\u2060用。</string>
 

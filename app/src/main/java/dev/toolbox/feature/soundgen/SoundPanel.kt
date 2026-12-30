@@ -1,11 +1,7 @@
 package dev.toolbox.feature.soundgen
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,11 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,12 +20,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -40,7 +28,7 @@ import dev.toolbox.R
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.DragHeading
+import dev.toolbox.ui.components.DragRuler
 import dev.toolbox.ui.components.EditableHeroReading
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
@@ -50,15 +38,11 @@ import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.ShownReading
-import dev.toolbox.ui.components.rememberFlingAlong
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberLoopProgress
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** 扫频此刻的读数。只在文字变了的时候换，页面跟着少重组。 */
@@ -229,78 +213,41 @@ private const val LOOP_MILLIS = 1_500 * SoundPicture.SHIFT_CYCLE
 private const val AHEAD_ALPHA = 0.26f
 
 /**
- * 音名刻度：一格一个半音，左右拖或甩，中间的针指着现在的频率，松手停在整半音上。长线是没有升降号的音，下面写着音名。
- * 直接输入的频率不在整半音上时，针就停在两格之间。位置只在绘制阶段读，拖的时候不重组，只重画刻度这一条。
+ * 音名刻度：一格一个半音，松手停在整半音上。长线是没有升降号的音，下面写着音名；直接输入的频率不在整半音上时，针就停在两格之间。
+ * 拖动和回弹见 [DragRuler]。
  */
 @Composable
 internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val motion = ToolboxTheme.motion
     val measurer = rememberTextMeasurer(cacheSize = 32)
-    val density = LocalDensity.current
-    val gapPx = with(density) { TickGap.toPx() }
-    val report by rememberUpdatedState(onHz)
-    val target = ToneMath.semitones(hz).toFloat()
-    val shownHz by rememberUpdatedState(hz)
-    var position by remember { mutableFloatStateOf(target) }
-    val heading = remember(density) { DragHeading(density) }
-    val drag = rememberScrollableState { delta ->
-        heading.move(Offset(delta, 0f))
-        val before = position
-        // 往右拖，露出左边更低的音
-        position = (before - delta / gapPx).coerceIn(LOWEST, HIGHEST)
-        val next = ToneMath.noteHz(position.roundToInt())
-        if (next != shownHz) report(next)
-        (before - position) * gapPx
-    }
-    // 松手以后，或者频率从别处改了（直接输入）：滑到现在的频率
-    LaunchedEffect(target, drag.isScrollInProgress) {
-        if (!drag.isScrollInProgress && position != target) {
-            animate(position, target, animationSpec = motion.layoutChange()) { value, _ -> position = value }
-        }
-    }
-    val description = stringResource(R.string.soundgen_ruler)
-    val note = ToneMath.nearestNote(hz)?.label.orEmpty()
-    LiveCanvas(
-        modifier
-            .fillMaxWidth()
-            .height(RulerHeight)
-            .scrollable(drag, Orientation.Horizontal, flingBehavior = rememberFlingAlong(heading))
-            .clearAndSetSemantics {
-                contentDescription = description
-                stateDescription = note
-                progressBarRangeInfo = ProgressBarRangeInfo(target, LOWEST..HIGHEST)
-                setProgress { to ->
-                    report(ToneMath.noteHz(to.coerceIn(LOWEST, HIGHEST).roundToInt()))
-                    true
-                }
-            },
-        // 两头的音名有一半在外面
-        bleed = 24.dp,
-    ) {
-        val half = size.width / 2 / gapPx
-        val first = ceil(maxOf(position - half, LOWEST)).toInt()
-        val last = floor(minOf(position + half, HIGHEST)).toInt()
+    DragRuler(
+        value = ToneMath.semitones(hz).toFloat(),
+        range = LOWEST..HIGHEST,
+        gap = TickGap,
+        onDrag = { at -> ToneMath.noteHz(at.roundToInt()).let { if (it != hz) onHz(it) } },
+        description = stringResource(R.string.soundgen_ruler),
+        stateText = ToneMath.nearestNote(hz)?.label.orEmpty(),
+        modifier = modifier.fillMaxWidth().height(RulerHeight),
+    ) { ruler ->
+        val half = ruler.half(this)
         val labelTop = LabelTop.toPx()
-        for (n in first..last) {
-            val away = abs(n - position)
-            val x = center.x + (n - position) * gapPx
-            val name = ToneMath.noteName(n)
-            val natural = name.length == 1
-            // 越往两边越淡
-            val fade = 1f - (away / (half + 1f)).let { it * it }
-            drawLine(
-                color = colors.ink.copy(alpha = fade * if (natural) 0.75f else 0.3f),
-                start = Offset(x, TickTop.toPx()),
-                end = Offset(x, (if (natural) TickLong else TickShort).toPx()),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            if (natural) {
+        with(ruler) {
+            ticks { n, x, away ->
+                val name = ToneMath.noteName(n)
+                val natural = name.length == 1
+                // 越往两边越淡
+                val fade = 1f - (away / (half + 1f)).let { it * it }
+                drawLine(
+                    color = colors.ink.copy(alpha = fade * if (natural) 0.75f else 0.3f),
+                    start = Offset(x, TickTop.toPx()),
+                    end = Offset(x, (if (natural) TickLong else TickShort).toPx()),
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
                 // 中间的位置留给现在的音名，挨着它的淡掉
                 val clear = ((away - 1f) / 0.8f).coerceIn(0f, 1f)
-                if (clear > 0f) {
+                if (natural && clear > 0f) {
                     val text = if (name == "C") name + ToneMath.octave(n) else name
                     val label = measurer.measure(text, typography.numericAxis, softWrap = false, maxLines = 1)
                     drawText(label, colors.inkSecondary, Offset(x - label.size.width / 2f, labelTop + 6.dp.toPx()), alpha = fade * clear)
@@ -308,7 +255,7 @@ internal fun NoteRuler(hz: Double, onHz: (Double) -> Unit, modifier: Modifier = 
             }
         }
         drawLine(colors.inkFill, Offset(center.x, 3.dp.toPx()), Offset(center.x, (TickLong + 5.dp).toPx()), 6.dp.toPx(), StrokeCap.Round)
-        val near = position.roundToInt()
+        val near = ruler.position.roundToInt()
         val current = measurer.measure(ToneMath.noteName(near) + ToneMath.octave(near), typography.readingRow, softWrap = false, maxLines = 1)
         drawText(current, colors.ink, Offset(center.x - current.size.width / 2f, labelTop))
     }

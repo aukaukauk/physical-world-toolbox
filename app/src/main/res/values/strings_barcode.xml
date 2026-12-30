@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- BarcodeRoute 的文案。资源名用 barcode_ 前缀。 -->
 <resources>
-    <string name="barcode_show_info">查看说明卡</string>
 
     <!-- 读数区 -->
     <string name="barcode_preview_description">条码预览，内容：%1$s</string>

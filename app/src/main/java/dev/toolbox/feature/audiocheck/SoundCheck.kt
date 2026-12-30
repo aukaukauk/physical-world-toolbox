@@ -64,6 +64,7 @@ import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.components.RowChevron
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SectionLabel
@@ -550,28 +551,17 @@ private sealed interface PanelSlot {
 /** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。「重试」和主按钮一样，外接输出时置灰。 */
 @Composable
 private fun FailurePanel(failure: MicFailure, enabled: Boolean, onRetry: () -> Unit) {
-    InstrumentPanel(
+    RetryPanel(
+        text = stringResource(
+            when (failure) {
+                MicFailure.OPEN_FAILED -> R.string.audiocheck_mic_open_failed
+                MicFailure.STREAM_ERROR -> R.string.audiocheck_mic_stream_error
+            },
+        ),
         containerColor = Category.DEVICE.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.audiocheck_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.audiocheck_mic_stream_error
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.audiocheck_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-        )
-    }
+        onRetry = onRetry,
+        enabled = enabled,
+    )
 }
 
 // ── 预览用的数据，页面的预览在 feature/checkup ──

@@ -4,27 +4,16 @@ import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -36,14 +25,14 @@ import dev.toolbox.feature.irremote.IrRemoteActions
 import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
 import dev.toolbox.feature.irremote.SystemIrEmitter
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
+import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SwapPane
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.haptics.TransitionHaptic
@@ -87,12 +76,12 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
             },
             onOpenRemote = vm::openRemote,
             onSignal = vm::tapSignal,
-            onDeleteRemote = vm::deleteRemote,
+            onAskDelete = vm::askDelete,
+            onDelete = vm::delete,
             onEdit = vm::startEditing,
             onFinishEdit = vm::finishEditing,
             onRenameRemote = vm::renameRemote,
             onRenameSignal = vm::renameSignal,
-            onDeleteKey = vm::deleteSelectedKey,
         )
     }
 }
@@ -102,15 +91,16 @@ data class IrLibraryActions(
     val onImport: () -> Unit,
     val onOpenRemote: (String) -> Unit,
     val onSignal: (Int) -> Unit,
-    val onDeleteRemote: () -> Unit,
+    /** 问一声要不要删；传 null 是不删了。 */
+    val onAskDelete: (DeleteTarget?) -> Unit,
+    val onDelete: () -> Unit,
     val onEdit: () -> Unit,
     val onFinishEdit: () -> Unit,
     val onRenameRemote: (String) -> Unit,
     val onRenameSignal: (Int, String) -> Unit,
-    val onDeleteKey: () -> Unit,
 ) {
     companion object {
-        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
+        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, {}, { _, _ -> })
     }
 }
 
@@ -208,7 +198,8 @@ private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
     val motion = ToolboxTheme.motion
     // 一般一下就读完，久了才写「正在读」
     val longWait = rememberLongWait(!state.loaded)
-    ControlCard {
+    val note = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+    SignalList {
         AnimatedContent(
             targetState = state,
             modifier = Modifier.fillMaxWidth(),
@@ -220,22 +211,23 @@ private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
                 when {
                     !shown.loaded -> FadingText(
                         stringResource(R.string.irlibrary_list_loading).takeIf { longWait },
+                        modifier = note,
                         style = typography.note,
                         color = colors.inkSecondary,
                     )
-                    shown.remotes.isEmpty() -> Text(stringResource(R.string.irlibrary_list_empty), style = typography.note, color = colors.inkSecondary)
+                    shown.remotes.isEmpty() -> Text(stringResource(R.string.irlibrary_list_empty), note, style = typography.note, color = colors.inkSecondary)
                     else -> FollowedBy(
                         value = R.string.irlibrary_fail_full.takeIf { shown.full },
                         gap = 10.dp,
                         above = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column {
                                 shown.remotes.forEach { entry ->
                                     // 导入的新文件淡入
                                     key(entry.id) { MotionRow(lookahead = null) { RemoteRow(entry) { onOpen(entry.id) } } }
                                 }
                             }
                         },
-                    ) { Text(stringResource(it), style = typography.note, color = colors.inkSecondary) }
+                    ) { Text(stringResource(it), note, style = typography.note, color = colors.inkSecondary) }
                 }
             }
         }
@@ -244,35 +236,18 @@ private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
 
 @Composable
 private fun RemoteRow(entry: RemoteEntry, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val caption = stringResource(
         R.string.irlibrary_row_caption,
         entry.count,
         entry.protocol ?: stringResource(R.string.irlibrary_raw_protocol),
     )
-    val description = stringResource(R.string.irlibrary_row_description, entry.title, caption)
-    val divider = colors.background
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.irlibrary_row_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(entry.title, style = typography.bodyStrong, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+    ListRow(
+        title = entry.title,
+        caption = caption,
+        description = stringResource(R.string.irlibrary_row_description, entry.title, caption),
+        onClickLabel = stringResource(R.string.irlibrary_row_action),
+        onClick = onClick,
+    )
 }
 
 // ── 预览 ──
@@ -397,6 +372,5 @@ private fun IrLibraryEditLargeFontPreview() = IrLibraryPreviewFrame(
         open = previewOpenRemote(),
         editing = true,
         selectedKey = 3,
-        keyDeleteArmed = true,
     ),
 )

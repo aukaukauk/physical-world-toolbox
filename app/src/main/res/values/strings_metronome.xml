@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MetronomeRoute 的文案。资源名用 metronome_ 前缀。 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="metronome_show_info">查看说明卡</string>
 
     <!-- 顺序对应 Meter。拍号不是分数，不用 ¾ 这类分数字符 -->
     <string-array name="metronome_meters" tools:ignore="TypographyFractions">

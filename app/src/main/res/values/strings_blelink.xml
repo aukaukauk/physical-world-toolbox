@@ -94,7 +94,6 @@
     <string name="blelink_log_dropped">已断开</string>
 
     <!-- 说明卡 -->
-    <string name="blelink_info_show">查看说明卡</string>
     <string name="blelink_info_title">设备数据</string>
     <string name="blelink_info_what">显示这台设备公开的全部数据，支持读取、写入和订\u2060阅。</string>
     <string name="blelink_info_principle">低功耗蓝牙设备将数据划分为服务和特征，手机连接后逐项读取。能够识别的数据直接显示读数，其余显示为十六进\u2060制。</string>

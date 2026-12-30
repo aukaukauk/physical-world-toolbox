@@ -78,8 +78,10 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BackButton
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.PillRow
+import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.ToolboxIcons
@@ -200,7 +202,6 @@ fun SearchScreen(
             SearchField(
                 state = field,
                 placeholder = stringResource(R.string.search_placeholder),
-                clearContentDescription = stringResource(R.string.search_clear),
                 onClear = {
                     field.clearText()
                     focusRequester.requestFocus()
@@ -382,12 +383,12 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 // 浅灰行上的标签用白底，否则看不见
-                if (ready) Tag(kind, compact = true) else WhiteTag(kind)
+                if (ready) Tag(kind, compact = true) else StatusTag(kind)
                 // 大字下说明挤到标签下一行时平均分行，不让最后一个字（分类名的半个）单独成行
                 result.subtitle?.let { Text(it, style = typography.label.headingLineBreak(), color = colors.inkSecondary) }
             }
         }
-        if (statusLabel != null) WhiteTag(statusLabel)
+        if (statusLabel != null) StatusTag(statusLabel)
     }
 }
 
@@ -399,18 +400,6 @@ private fun highlightedTitle(title: String, highlights: List<IntRange>, color: C
         }
     }
 
-/** 白底小标签：和不可点工具卡、数据源行上的状态标签同一个样子（设计系统里那个是 internal）。 */
-@Composable
-private fun WhiteTag(text: String) {
-    Text(
-        text = text,
-        style = ToolboxTheme.typography.tag.headingLineBreak(),
-        color = ToolboxTheme.colors.ink,
-        modifier = Modifier
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
-}
 
 /** 28 dp 分类色圆里一个 18 dp 线条图标，和首页带图标的数据源行一样。装饰，读屏跳过。 */
 @Composable

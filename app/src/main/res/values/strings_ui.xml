@@ -25,6 +25,14 @@
     <string name="ui_wheel_ones">个位</string>
     <string name="ui_wheel_confirm">确定</string>
 
+    <!-- 各工具页共用的按钮：锁定读数、锁住后再点继续；打不开时重试 -->
+    <string name="ui_hold">锁定</string>
+    <string name="ui_held">已锁定\u00A0· 点击继续</string>
+    <string name="ui_hold_release">继续</string>
+    <string name="ui_retry">重试</string>
+    <string name="ui_delete">删除</string>
+    <string name="ui_delete_cancel">取消</string>
+
     <!-- 输入框右边的小图标 -->
     <string name="ui_field_paste">粘贴</string>
     <string name="ui_field_clear">清空</string>
@@ -39,6 +47,9 @@
     <!-- 说明卡：小标题和关闭按钮。第一段「是什么」不写小标题 -->
     <string name="ui_info_principle">原理</string>
     <string name="ui_info_usage">使用</string>
+    <string name="ui_info_show">查看说明卡</string>
+    <string name="ui_minute_ago">60\u00A0秒前</string>
+    <string name="ui_now">现在</string>
     <string name="ui_info_close">关闭说明卡</string>
 
     <!-- 主读数区点开成全屏，读屏念 -->

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 大字板（feature/textboard）的文案。资源名用 textboard_ 前缀。 -->
 <resources>
-    <string name="textboard_show_info">说明</string>
     <string name="textboard_info_what">将文字放大显示，供他人阅读。文字越少，字号越\u2060大。</string>
     <string name="textboard_info_usage">输入文字后点击「展示」，经常使用的句子可存为「常用语」。阳光下可更换「配色」，提高对比度。输入的内容不会保存，常用语仅保存在本\u2060机。</string>
 

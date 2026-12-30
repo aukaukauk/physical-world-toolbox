@@ -16,10 +16,10 @@ import dev.toolbox.feature.blescan.translate.BleTranslation
 import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.translate
 import dev.toolbox.feature.blescan.translate.translationKeywords
+import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.SeriesPoint
 import java.text.Collator
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
@@ -308,12 +308,8 @@ const val BLE_MAX_ROWS = 100
 
 // ── 信号历史 ──
 
-/** 曲线上的一个点（毫秒、dBm）。值为 NaN 时曲线在这里断开。 */
-data class RssiPoint(val timeMillis: Long, val value: Float)
-
 /** 曲线窗口：60 秒。 */
 const val BLE_HISTORY_WINDOW_NANOS = 60_000_000_000L
-const val BLE_HISTORY_WINDOW_MILLIS = 60_000L
 
 /**
  * 每台设备最近 [BLE_HISTORY_WINDOW_NANOS] 的信号（平滑后的 RSSI），每份快照（每秒）最多一个点。
@@ -376,9 +372,9 @@ class BleSignalHistory {
     }
 
     /** 一台设备的点（时间是毫秒，0 最旧）；没有记录为空。 */
-    fun points(address: String): List<RssiPoint> {
+    fun points(address: String): List<SeriesPoint> {
         val t = tracks[address] ?: return emptyList()
-        return t.times.indices.map { RssiPoint(t.times[it] / 1_000_000L, t.values[it]) }
+        return t.times.indices.map { SeriesPoint(t.times[it] / 1_000_000L, t.values[it]) }
     }
 
     /** 最近一次在表里时的样子；已经整个去掉的为 null。 */
@@ -391,18 +387,7 @@ class BleSignalHistory {
 }
 
 /** 曲线纵轴：平时 −100 到 −40 dBm；读数超出时按 10 dB 往外扩。 */
-data class RssiSpan(val lo: Float, val hi: Float)
-
-val BLE_BASE_SPAN = RssiSpan(-100f, -40f)
-
-fun rssiSpan(points: List<RssiPoint>): RssiSpan {
-    val finite = points.map { it.value }.filter { it.isFinite() }
-    if (finite.isEmpty()) return BLE_BASE_SPAN
-    return RssiSpan(
-        lo = minOf(BLE_BASE_SPAN.lo, floor(finite.min() / 10f) * 10f),
-        hi = maxOf(BLE_BASE_SPAN.hi, ceil(finite.max() / 10f) * 10f),
-    )
-}
+val BLE_BASE_RANGE = ChartRange.Fixed(-100f, -40f)
 
 // ── 设备详情 ──
 
@@ -425,9 +410,8 @@ data class BleDetail(
     val inRange: Boolean,
     val silentSeconds: Int,
     val seenSeconds: Int,
-    val history: List<RssiPoint>,
+    val history: List<SeriesPoint>,
 ) {
-    val span: RssiSpan get() = rssiSpan(history)
     val segments: List<SegmentItem> get() = segmentItems(device.advertising)
 }
 

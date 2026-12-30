@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- RadioClockRoute 的文案。资源名用 radioclock_ 前缀。 -->
 <resources>
-    <string name="radioclock_show_info">查看说明卡</string>
 
-    <string name="radioclock_status_unsupported">本机不支持</string>
     <string name="radioclock_unsupported_text">本机缺少声音输出，无法使&#8288;用。</string>
     <string name="radioclock_auto_stopped">已发送 30&#160;分钟，自动停&#8288;止。</string>
 

@@ -2,8 +2,6 @@ package dev.toolbox.feature.altitude
 
 import dev.toolbox.core.fixed
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -65,16 +63,6 @@ object BaroMath {
 
     /** 参考气压是否在允许范围内。 */
     fun isPlausibleQnh(hpa: Double): Boolean = hpa.isFinite() && hpa in QNH_MIN..QNH_MAX
-
-    /**
-     * 步进器加一格：先对齐到 0.1 hPa 的格子再走一格（标准大气 1013.25 → 1013.3，不是 1013.35），夹在允许范围内。
-     */
-    fun stepUp(hpa: Double): Double = ((floor(hpa * 10 + GRID_EPS) + 1) / 10).coerceIn(QNH_MIN, QNH_MAX)
-
-    /** 步进器减一格（1013.25 → 1013.2）。 */
-    fun stepDown(hpa: Double): Double = ((ceil(hpa * 10 - GRID_EPS) - 1) / 10).coerceIn(QNH_MIN, QNH_MAX)
-
-    private const val GRID_EPS = 1e-6
 
     // ── 格式 ──
 

@@ -97,8 +97,6 @@ class ToolboxTypography internal constructor(
     val readingPanelCompact: TextStyle,
     /** 76 / 700。表盘中心的读数（指南针）。 */
     val readingDial: TextStyle,
-    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（节拍器的速度）。 */
-    val readingStepperLarge: TextStyle,
     /** 64 / 700。较小的主读数（数据源详情页）。 */
     val readingLarge: TextStyle,
     /** 56 / 700。颜色值（颜色发生器的 HEX）。 */
@@ -192,7 +190,6 @@ internal val DefaultTypography = ToolboxTypography(
     readingPanel = numeric(96, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
     readingPanelCompact = numeric(80, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
     readingDial = numeric(76, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),
-    readingStepperLarge = numeric(72, FontWeight.Bold, lineHeight = 1.05f, letterSpacingPx = -1f),
     // v2 数据源详情页的字间距是 −2（v0.0.1 实现时没有稿，用的 −1.5）
     readingLarge = numeric(64, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),
     readingHex = numeric(56, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),

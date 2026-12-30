@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -33,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -44,7 +41,6 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +50,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -90,23 +85,23 @@ import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionCard
+import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
@@ -299,7 +294,6 @@ fun LightCodeScreen(
     picture: ImageBitmap? = null,
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val shownState by rememberStructure(state) { state.value.layout() }
     val send = shownState.send
@@ -323,10 +317,8 @@ fun LightCodeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_light_code),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.lightcode_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.lightcode_info_what, R.string.lightcode_info_principle, R.string.lightcode_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (slot == TransferSlot.UNSUPPORTED) {
             null
@@ -353,15 +345,6 @@ fun LightCodeScreen(
                 onDismiss = { actions.onPreview(false) },
                 onCopy = actions.onCopy,
                 onSave = actions.onSave,
-            )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_light_code),
-                what = stringResource(R.string.lightcode_info_what),
-                principle = stringResource(R.string.lightcode_info_principle),
-                usage = stringResource(R.string.lightcode_info_usage),
             )
         },
     ) {
@@ -560,50 +543,22 @@ private fun FileRow(send: SendUiState, actions: LightCodeActions) {
 /** 白卡片里各块的间距，和 [ControlCard] 自己的一样。 */
 private val CARD_GAP = 10.dp
 
-/**
- * 多行文字框：浅灰底、自绘占位字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。
- * 不进 saved state：文字最多几百 KB，写进系统保存的状态里会超出上限；转屏时 ViewModel 还在，初值照样取得回来。
- */
+/** 要发的文字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。 */
 @Composable
-private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val description = stringResource(R.string.lightcode_text_field)
-    Box(
-        modifier
-            .background(colors.track, ToolboxTheme.shapes.card),
-    ) {
-        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
-        if (field.text.isEmpty()) {
-            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            textStyle = typography.cardTitle.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd))
-    }
-}
+private fun TextFieldBox(field: TextFieldState, modifier: Modifier) = ToolField(
+    field = field,
+    description = stringResource(R.string.lightcode_text_field),
+    modifier = modifier,
+    hint = SendUiState.SAMPLE_TEXT,
+    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+    keyboard = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default),
+    containerColor = ToolboxTheme.colors.background,
+)
 
 // ── 接收 ──
 
 @Composable
-private fun UnsupportedPanel() {
-    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(R.string.lightcode_unsupported_text),
-            style = ToolboxTheme.typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
-        )
-    }
-}
+private fun UnsupportedPanel() = ReasonPanel(stringResource(R.string.lightcode_unsupported_text), Category.LIGHT_COLOR.color.container)
 
 @Composable
 private fun ReceivePanel(progress: () -> ReceiveProgress, preview: @Composable BoxScope.() -> Unit) {

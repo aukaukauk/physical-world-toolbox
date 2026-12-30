@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * 给曲线用的环形缓冲：最多 [capacity] 个采样，每个采样有一个时间戳和 [lineCount] 个值（多轴传感器一轴一条线）。
@@ -263,4 +265,14 @@ internal fun settleAutoRange(
     val slack = (needLo - nextLo) + (nextHi - needHi)
     if (slack <= (nextHi - nextLo) * AutoRangeSettle.LANDED_FRACTION) return exact()
     return AxisWindow(nextLo, nextHi, needLo, needHi, timeMillis, shrinking = true)
+}
+
+/** 曲线上的一个点（单调时钟的毫秒）。值为 NaN 时曲线在这里断开。 */
+data class SeriesPoint(val timeMillis: Long, val value: Float)
+
+/** 平时是这一段；[points] 超出时按 [step] 一级级往外扩。 */
+fun ChartRange.Fixed.widenedFor(points: List<SeriesPoint>, step: Float): ChartRange.Fixed {
+    val finite = points.map { it.value }.filter { it.isFinite() }
+    if (finite.isEmpty()) return this
+    return ChartRange.Fixed(minOf(min, floor(finite.min() / step) * step), maxOf(max, ceil(finite.max() / step) * step))
 }

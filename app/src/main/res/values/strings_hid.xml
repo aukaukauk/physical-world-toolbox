@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HidRoute 的文案。资源名用 hid_ 前缀。 -->
 <resources>
-    <string name="hid_show_info">查看说明卡</string>
     <string name="hid_info_what">将手机用作电脑、平板或电视盒子的键盘和鼠标，对方无需安装软\u2060件。</string>
     <string name="hid_info_principle">手机通过蓝牙 HID 协议模拟键盘和鼠标，对方会将其识别为普通外\u2060设。</string>
     <string name="hid_info_usage">点击「连接」选择设备。首次使用时，先点击「添加新设备」，再到对方的蓝牙设置中配对。曾经配对但无法连接时，在对方设备上删除本机后重新配对。「键入」仅支持英文、数字和常用符号。切换应用或锁屏后连接会断\u2060开。</string>
@@ -81,12 +80,14 @@
     <string name="hid_fullscreen">全屏</string>
     <string name="hid_exit_fullscreen">退出全屏</string>
     <string name="hid_fullscreen_hint">点击上方空白处退出</string>
+    <string name="hid_system_label">系统</string>
     <string-array name="hid_systems">
         <item>Windows</item>
         <item>Mac</item>
     </string-array>
     <string name="hid_left_button">左键</string>
     <string name="hid_right_button">右键</string>
+    <string name="hid_speed_label">指针速度</string>
     <string-array name="hid_speeds">
         <item>慢</item>
         <item>中</item>
@@ -122,7 +123,7 @@
     <string name="hid_script_done">完成</string>
     <string name="hid_script_more">更多</string>
     <string name="hid_script_export">导出文件</string>
-    <string name="hid_script_delete">删除</string>
+    <string name="hid_script_delete_question">删除此脚本？</string>
     <string name="hid_script_close">关闭</string>
     <string name="hid_script_not_text">不是文本文件，无法导入。</string>
     <string name="hid_script_too_big">文件超过 256\u00A0KB 上限，无法导\u2060入。</string>

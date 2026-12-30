@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -44,9 +43,9 @@ import dev.toolbox.feature.blescan.BleScanScreen
 import dev.toolbox.feature.blescan.BleScanUiState
 import dev.toolbox.feature.blescan.BleTab
 import dev.toolbox.feature.blescan.CountGraphicHeight
-import dev.toolbox.feature.blescan.WhiteCard
 import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
@@ -273,7 +272,7 @@ private fun FactCards(detail: BtDetail) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceClassCard(classes: List<BtServiceClass>) {
-    WhiteCard(description = stringResource(R.string.btclassic_classes_description)) {
+    ControlCard(description = stringResource(R.string.btclassic_classes_description)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -288,21 +287,14 @@ private fun ServiceClassCard(classes: List<BtServiceClass>) {
 private fun ServiceCard(services: List<BtService>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val dividerColor = colors.background
-    WhiteCard(description = stringResource(R.string.btclassic_services_description)) {
-        services.forEachIndexed { index, service ->
-            val divider = index > 0
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawBehind { if (divider) drawRect(dividerColor, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-                    .padding(top = if (divider) 10.dp else 0.dp)
-                    .semantics(mergeDescendants = true) {},
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                service.profile?.let { Text(stringResource(profileRes(it)), style = typography.bodyStrong, color = colors.ink) }
-                // 完整 UUID 很长，用会换行的 Text（同一个等宽数字样式）：NumericText 是单行裁切
-                Text(service.code, style = typography.numericCaption, color = colors.inkSecondary)
+    ControlCard(description = stringResource(R.string.btclassic_services_description)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            services.forEach { service ->
+                Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    service.profile?.let { Text(stringResource(profileRes(it)), style = typography.bodyStrong, color = colors.ink) }
+                    // 完整 UUID 很长，用会换行的 Text（同一个等宽数字样式）：NumericText 是单行裁切
+                    Text(service.code, style = typography.numericCaption, color = colors.inkSecondary)
+                }
             }
         }
     }

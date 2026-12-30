@@ -36,7 +36,6 @@ import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSection
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
@@ -45,6 +44,7 @@ import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -171,7 +171,6 @@ fun NfcScreen(
     actions: NfcActions,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 正在管理的那张标签的编号；没打开时为 null。读到另一张就关掉，确认的始终是打开时看着的那一张
     var managedUid by rememberSaveable { mutableStateOf<String?>(null) }
     val accent = Category.WIRELESS.color.container
@@ -186,10 +185,8 @@ fun NfcScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_nfc),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.nfc_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.nfc_info_what, R.string.nfc_info_principle, R.string.nfc_info_usage, more = cardNotices(state.read)),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = nfcButton(state, content, availability, canEmulate, actions, onOpenManage = { managedUid = tag?.facts?.uid })?.let { button ->
             {
@@ -210,16 +207,6 @@ fun NfcScreen(
         },
         overlay = {
             ManageSheet(visible = managed != null, tag = rememberLastNonNull(managed), actions = actions, onDismiss = { managedUid = null })
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = accent,
-                title = stringResource(R.string.tool_nfc),
-                what = stringResource(R.string.nfc_info_what),
-                principle = stringResource(R.string.nfc_info_principle),
-                usage = stringResource(R.string.nfc_info_usage),
-                more = cardNotices(state.read),
-            )
         },
     ) {
         Column {

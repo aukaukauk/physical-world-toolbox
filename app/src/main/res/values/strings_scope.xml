@@ -3,8 +3,6 @@
 <resources>
     <string name="scope_rationale">需要麦克风权限，用于显示声音波形。仅在本页采集，不录音、不保&#8288;存。</string>
 
-    <string name="scope_show_info">查看说明卡</string>
-
     <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
     <string name="scope_free_run">未触发</string>
@@ -20,15 +18,13 @@
     <string name="scope_axis_unit">FS</string>
     <string name="scope_axis_end">%1$d&#160;ms</string>
 
-    <string name="scope_peak_to_peak">峰&#8288;峰&#8288;值 (FS)</string>
-    <string name="scope_rms">RMS (dBFS)</string>
+    <string name="scope_peak_to_peak">峰&#8288;峰&#8288;值</string>
+    <string name="scope_unit_fs">FS</string>
+    <string name="scope_rms">RMS</string>
+    <string name="scope_unit_dbfs">dBFS</string>
 
     <string name="scope_timebase_title">时基</string>
     <string name="scope_timebase_option">%1$d&#160;ms/格</string>
-
-
-    <string name="scope_freeze">锁定</string>
-    <string name="scope_frozen">已&#8288;锁&#8288;定&#160;· 点&#8288;击&#8288;继&#8288;续</string>
 
     <!-- 说明卡 -->
     <string name="scope_info_what">显示声音的波形，以及峰峰值和均方根&#8288;值。</string>

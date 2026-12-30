@@ -21,10 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,13 +52,13 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PlainStepper
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
@@ -126,13 +124,10 @@ class DiceActions(
  */
 @Composable
 fun DiceScreen(state: DiceUiState, actions: DiceActions) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     ToolScaffold(
         title = stringResource(R.string.tool_dice),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.dice_show_info),
+        info = ToolInfo(Category.OTHER, R.string.dice_info_what, R.string.dice_info_principle, R.string.dice_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -147,17 +142,6 @@ fun DiceScreen(state: DiceUiState, actions: DiceActions) {
                 secondary = {
                     SecondaryActionButton(stringResource(R.string.dice_undo), actions.onUndo, enabled = state.canUndo)
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = Category.OTHER.color.container,
-                title = stringResource(R.string.tool_dice),
-                what = stringResource(R.string.dice_info_what),
-                principle = stringResource(R.string.dice_info_principle),
-                usage = stringResource(R.string.dice_info_usage),
             )
         },
     ) {

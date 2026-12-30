@@ -3,9 +3,6 @@
 <resources>
     <string name="sound_rationale">需要麦克风权限，用于测量声级。仅在本页和录制时采集，不录音，仅保存声级读&#8288;数。</string>
 
-    <string name="sound_back">返回</string>
-    <string name="sound_show_info">查看说明卡</string>
-
     <string name="sound_clipping">音量过大</string>
     <string name="sound_unit_dba">dB(A)</string>
     <string name="sound_level_description">声级 %1$s 分贝，A 计权，未校准</string>

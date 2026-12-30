@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- LightCodeRoute 的文案。资源名用 lightcode_ 前缀。 -->
 <resources>
-    <string name="lightcode_show_info">查看说明卡</string>
 
     <string name="lightcode_info_what">通过屏幕和摄像头，在两台手机之间传输文本或小文件，无需联网和配\u2060对。</string>
     <string name="lightcode_info_principle">发送端将内容分块，编码为连续变化的图案，接收端用摄像头逐帧识别。编码带有冗余，漏掉部分画面仍可还原。内容不加密，能拍到屏幕的设备均可接\u2060收。</string>

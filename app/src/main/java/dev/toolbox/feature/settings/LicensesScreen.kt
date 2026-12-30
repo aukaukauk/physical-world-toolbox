@@ -54,7 +54,6 @@ fun LicensesScreen(onBack: () -> Unit, onLicense: (LicenseText) -> Unit, modifie
     ToolScaffold(
         title = stringResource(R.string.settings_licenses),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         SettingGroup {
@@ -94,7 +93,6 @@ fun LicenseTextScreen(title: String, paragraphs: List<String>, onBack: () -> Uni
     ToolScaffold(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         shown.forEach { Text(it, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.ink) }

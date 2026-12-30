@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 传感器列表 -->
-    <string name="sensorlist_show_info">查看说明卡</string>
 
     <!-- 主读数区的构成条：来历和个数；读屏念整句 -->
     <string name="sensorlist_part_hardware">硬件\u00A0%1$d</string>
@@ -11,8 +9,6 @@
     <string name="sensorlist_count_description">共 %1$d 个传感器：%2$s</string>
 
     <string name="sensorlist_search_hint">名称、型号、厂商</string>
-    <string name="sensorlist_search_description">搜索传感器</string>
-    <string name="sensorlist_search_clear">清除</string>
 
     <string name="sensorlist_tag_dynamic">外接</string>
 

@@ -5,11 +5,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +20,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -32,13 +27,12 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.R
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.perf.traceMillis
+import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberPageLeaving
@@ -214,7 +208,7 @@ fun CameraPanelGate(
                 onAction = onPermissionAction,
                 containerColor = containerColor,
             )
-            is CameraPanel.Failure -> CameraFailurePanel(shown.reason, onRetry, containerColor, lens)
+            is CameraPanel.Failure -> RetryPanel(stringResource(cameraFailureText(shown.reason, lens)), containerColor, onRetry)
             CameraPanel.Content -> content()
         }
     }
@@ -225,28 +219,4 @@ private sealed interface CameraPanel {
     data class Prompt(val permission: PermissionUiState) : CameraPanel
     data class Failure(val reason: CameraFailure) : CameraPanel
     data object Content : CameraPanel
-}
-
-/**
- * 相机打不开时占主读数区的位置：说明原因，给「重试」。和声级计的麦克风出错面板一样的样子。
- * 被占用时相机空出来后会自动恢复，重试只是让用户不必等。
- */
-@Composable
-private fun CameraFailurePanel(failure: CameraFailure, onRetry: () -> Unit, containerColor: Color, lens: CameraLens) {
-    InstrumentPanel(
-        containerColor = containerColor,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(cameraFailureText(failure, lens)),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.camera_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }

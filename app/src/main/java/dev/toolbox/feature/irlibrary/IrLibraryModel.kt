@@ -218,18 +218,20 @@ sealed interface SaveNotice {
     }
 }
 
+/** 能删的两样东西：打开的文件、选中的键。 */
+enum class DeleteTarget { REMOTE, KEY }
+
 /**
  * 红外发射「文件」来源的界面状态（纯数据，预览里直接构造）。
  *
  * @property loaded 索引读完了。
  * @property open 打开的遥控器；在列表这一层时为 null。
  * @property sendingSignal 正在发的信号下标（那一格反色）。
- * @property deleteArmed 「删除文件」点了一次，3 秒内再点才删。
+ * @property asking 正在问要不要删什么；没在问时为 null。
  * @property failure 上一次发射失败时系统给的原因。
  * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
  * @property editing 打开的文件在编辑：点键是选中它，不发送。
  * @property selectedKey 编辑时选中的键（下标）。
- * @property keyDeleteArmed 「删除此按键」点了一次，3 秒内再点才删。
  * @property writeFailed 上一次改动没写进存储。
  * @property saving 正在把自己填的码存进文件。
  * @property saveSeq 每来一条新的 [saveNotice] 加一。
@@ -247,10 +249,9 @@ data class IrLibraryUiState(
     /** 最近一次发出去的键（主读数区画它）。回到列表、打开别的遥控器都留着；删掉它所在的遥控器时清掉。 */
     val lastSent: LastSent? = null,
     val failure: String? = null,
-    val deleteArmed: Boolean = false,
+    val asking: DeleteTarget? = null,
     val editing: Boolean = false,
     val selectedKey: Int? = null,
-    val keyDeleteArmed: Boolean = false,
     val writeFailed: Boolean = false,
     val saving: Boolean = false,
     val saveNotice: SaveNotice? = null,

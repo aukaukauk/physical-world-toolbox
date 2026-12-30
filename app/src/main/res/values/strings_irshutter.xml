@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- IrShutterRoute 的文案。资源名用 irshutter_ 前缀。 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="irshutter_show_info">查看说明卡</string>
     <!-- 型号里的连字符和数字是型号本身的写法 -->
     <string name="irshutter_info_what">用红外信号遥控相机拍照，支持单张拍摄和间隔拍\u2060摄。</string>
     <string name="irshutter_info_principle">手机发射与索尼、佳能、尼康、宾得、奥林巴斯原装遥控器相同的快门信号。相机不会返回结果，张数为已发送的次\u2060数。</string>

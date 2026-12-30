@@ -39,6 +39,8 @@ fun Modifier.whiteTile(): Modifier = this
  *
  * @param value 已格式化好的读数；为 null 时先空着，等久了写「—」。
  * @param sentence 不为 null 时不写读数，写这一句话（「信号丢失」）。
+ * @param caption 读数下面的一行说明（「还差 3 段」）。
+ * @param valueKind 读数是哪一种内容，换了种类时过渡一次（换了光源的频率上限）；平时数字跳动不过渡。
  * @param onClick 不为 null 时整块可以点，右边多一个箭头。
  * @param sharedKey 点了打开一页时传那一页的路由：页面从这一块展开、关闭时收回来（[sharedCard]）。
  */
@@ -49,6 +51,8 @@ fun ReadingTile(
     unit: String?,
     modifier: Modifier = Modifier,
     sentence: String? = null,
+    caption: String? = null,
+    valueKind: Any? = null,
     onClick: (() -> Unit)? = null,
     sharedKey: String? = null,
 ) {
@@ -64,7 +68,8 @@ fun ReadingTile(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
-            FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle, sentence = sentence, pace = DigitPace.CALM)
+            FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle, sentence = sentence, pace = DigitPace.CALM, valueKind = valueKind)
+            if (caption != null) Text(caption, style = typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
         }
         if (onClick != null) RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
     }
@@ -78,8 +83,10 @@ fun ReadingTile(
     unit: String?,
     modifier: Modifier = Modifier,
     sentence: String? = null,
+    caption: String? = null,
+    valueKind: Any? = null,
     onClick: (() -> Unit)? = null,
-) = ReadingTile(label, { value }, unit, modifier, sentence, onClick)
+) = ReadingTile(label, { value }, unit, modifier, sentence, caption, valueKind, onClick)
 
 /**
  * 一个读数：没有（null）时空着（等久了写「—」），有了淡入；数字跳动不过渡，由写数字的控件自己读（[LiveReading]）。
@@ -96,6 +103,7 @@ fun FadingReading(
     sentence: String? = null,
     sentenceScale: Float = SENTENCE_SCALE,
     pace: DigitPace = DigitPace.MAIN,
+    valueKind: Any? = null,
 ) {
     val reading = rememberLiveReading(null, pace, unit, value)
     val absent = reading.absent
@@ -109,7 +117,7 @@ fun FadingReading(
     }
     // 等久了写上的「—」也淡入
     val swap = rememberValueSwap(
-        key = kind to (kind == ReadingKind.NONE && long),
+        key = Triple(kind, kind == ReadingKind.NONE && long, valueKind),
         value = Triple(text, unit.takeIf { kind == ReadingKind.NUMBER }, kind),
         waiting = kind == ReadingKind.NONE,
     )

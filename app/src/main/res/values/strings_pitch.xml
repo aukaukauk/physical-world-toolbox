@@ -3,8 +3,6 @@
 <resources>
     <string name="pitch_rationale">需要麦克风权限，用于分析音高。仅在本页采集，不录音、不保&#8288;存。</string>
 
-    <string name="pitch_show_info">查看说明卡</string>
-
     <string-array name="pitch_views">
         <item>偏差</item>
         <item>曲线</item>
@@ -28,8 +26,6 @@
 
     <string name="pitch_reference_title">参考音</string>
 
-    <string name="pitch_pause">暂停</string>
-    <string name="pitch_paused">已&#x2060;暂&#x2060;停&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
     <string name="pitch_clear">清空</string>
 
     <!-- 说明卡 -->

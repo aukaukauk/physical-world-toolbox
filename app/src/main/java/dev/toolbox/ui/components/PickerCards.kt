@@ -42,14 +42,15 @@ class PickerItem(
  *
  * 一页有两三项互不相干的类别要选时用，免得几条一样的开关上下叠着；有大小顺序的量用 [SliderRow]，只有一项时用 [OptionLine]。
  *
+ * @param items 为 null 的那一格空着：几排卡片少一张时，剩下的不变宽。
  * @param onOpen 点了第几张。
  */
 @Composable
-fun PickerCards(items: List<PickerItem>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun PickerCards(items: List<PickerItem?>, onOpen: (Int) -> Unit, modifier: Modifier = Modifier) {
     val action = stringResource(R.string.ui_pick)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
         items.forEachIndexed { index, item ->
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (item == null) Spacer(Modifier.weight(1f)) else Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 ReadingCard(
                     label = item.label,
                     value = item.labels[item.selectedIndex],

@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -47,6 +49,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -62,12 +65,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.pageBar
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * 工具页顶栏：左边返回，中间标题，右边说明卡按钮「i」。
@@ -87,7 +92,6 @@ fun ToolTopBar(
     backContentDescription: String,
     modifier: Modifier = Modifier,
     onInfo: (() -> Unit)? = null,
-    infoContentDescription: String? = null,
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
     titleColor: Color = ToolboxTheme.colors.ink,
     action: (@Composable () -> Unit)? = null,
@@ -134,7 +138,7 @@ fun ToolTopBar(
         if (action != null) {
             action()
         } else if (onInfo != null) {
-            InfoButton(onClick = onInfo, contentDescription = infoContentDescription.orEmpty())
+            InfoButton(onClick = onInfo, contentDescription = stringResource(R.string.ui_info_show))
         } else {
             Spacer(Modifier.size(ToolboxDimens.MinTouchTarget))
         }
@@ -210,7 +214,9 @@ internal object TitleFit {
  *   操作行变高变矮（录制状态条展开、收起）时这段留白跟着平滑变化；[bottomBar] 从 null 变成有（数据源页收到第一条读数）
  *   时操作行从下面升起来，变回 null 时落下去，留白同样平滑过渡。
  *   键盘弹出时操作行停在键盘上方。
- * - [overlay] 画在最上层、铺满整屏（不受留白和系统栏约束），用来放 [InfoSheet] 这类浮层。
+ * - [info] 不为 null 时右上角有说明按钮，点开是 [InfoSheet]。[infoShown] 只在页面要知道它开没开时传。
+ *   说明卡是别的样子的页面（数据源的参数卡）改传 [onInfo]，自己画。
+ * - [overlay] 画在最上层、铺满整屏（不受留白和系统栏约束），用来放 [PickerSheet] 这类浮层；说明卡在它上面。
  * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
  *   传 [ToolboxDimens.SectionGapCompact]。
  * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
@@ -223,10 +229,9 @@ internal object TitleFit {
  * ```
  * ToolScaffold(
  *     title = stringResource(R.string.tool_level),
- *     onBack = onBack, backContentDescription = …,
- *     onInfo = { showInfo = true }, infoContentDescription = …,
+ *     onBack = onBack,
+ *     info = ToolInfo(Category.MOTION, R.string.level_info_what, R.string.level_info_principle, R.string.level_info_usage),
  *     bottomBar = { ToolActionRow(primary = { … }, secondary = { … }) },
- *     overlay = { InfoSheet(visible = showInfo, onDismiss = { showInfo = false }, …) },
  * ) {
  *     InstrumentStage(…) { … }
  *     ReadingCardRow { … }
@@ -237,10 +242,11 @@ internal object TitleFit {
 fun ToolScaffold(
     title: String,
     onBack: () -> Unit,
-    backContentDescription: String,
     modifier: Modifier = Modifier,
+    backContentDescription: String = stringResource(R.string.action_back),
+    info: ToolInfo? = null,
+    infoShown: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     onInfo: (() -> Unit)? = null,
-    infoContentDescription: String? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     sectionGap: Dp = ToolboxDimens.SectionGap,
@@ -281,8 +287,7 @@ fun ToolScaffold(
                             top = ToolboxDimens.ScreenPadding,
                             end = ToolboxDimens.ScreenPadding,
                         ),
-                    onInfo = onInfo,
-                    infoContentDescription = infoContentDescription,
+                    onInfo = if (info != null) ({ infoShown.value = true }) else onInfo,
                     titleStyle = titleStyle,
                     titleColor = titleColor,
                     action = action,
@@ -295,6 +300,7 @@ fun ToolScaffold(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
         CompositionLocalProvider(LocalPanelBackdrop provides backdrop) { overlay() }
+        if (info != null) InfoSheet(info, infoShown.value, onDismiss = { infoShown.value = false }, title)
     }
 }
 
@@ -581,9 +587,9 @@ private class VisibleViewport(
 private fun ToolTopBarLongTitlePreview() {
     ToolboxTheme(reducedMotion = true) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+            ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {})
             ToolTopBar("qti.sensor.amd_lite", {}, "返回")
-            ToolTopBar("加速度计", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+            ToolTopBar("加速度计", {}, "返回", onInfo = {})
         }
     }
 }
@@ -592,29 +598,15 @@ private fun ToolTopBarLongTitlePreview() {
 @Composable
 private fun ToolScaffoldPreview() {
     ToolboxTheme(reducedMotion = true) {
-        var info by remember { mutableStateOf(false) }
         val category = ToolboxTheme.categories.motion
         ToolScaffold(
             title = "水平仪",
             onBack = {},
-            backContentDescription = "返回",
-            onInfo = { info = true },
-            infoContentDescription = "查看说明卡",
+            info = ToolInfo(Category.MOTION, R.string.level_info_what, R.string.level_info_principle, R.string.level_info_usage),
             bottomBar = {
                 ToolActionRow(
                     primary = { PrimaryActionButton("锁定读数", {}) },
                     secondary = { SecondaryActionButton("置零", {}) },
-                )
-            },
-            overlay = {
-                InfoSheet(
-                    visible = info,
-                    onDismiss = { info = false },
-                    accentColor = category.container,
-                    title = "照度计",
-                    what = "测量环境光的强度，单位为 lx。",
-                    principle = "光线传感器测量照到手机上的光线，换算为照度。",
-                    usage = "屏幕朝向光源，不要遮挡传感器。",
                 )
             },
         ) {

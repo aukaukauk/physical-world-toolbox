@@ -15,6 +15,7 @@ import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.ui.components.SeriesPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

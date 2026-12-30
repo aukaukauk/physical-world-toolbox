@@ -56,7 +56,9 @@ data class SimConfig(
 
 val HEART_RANGE = 30..240
 val PERCENT_RANGE = 0..100
-val TEMPERATURE_RANGE = -400..1250
+/** 十分之一摄氏度。滑条拖得准的范围，按 [TEMPERATURE_STEP] 走。 */
+val TEMPERATURE_RANGE = -200..600
+const val TEMPERATURE_STEP = 5
 
 /** 第一次用时给的一个特征，能读、能写、能订阅。 */
 val DEFAULT_CUSTOM: List<SimCharacteristic> = listOf(

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 水平仪。归 feature/level 的作者所有。 -->
 <resources>
-    <string name="level_back">返回</string>
-    <string name="level_show_info">查看说明卡</string>
 
     <string name="level_status_not_level">未水平</string>
     <string name="level_status_level">已水平</string>
@@ -19,8 +17,7 @@
 
     <string name="level_no_sensor">本机缺少加速度计和重力传感器，无法使\u2060用。</string>
 
-    <string name="level_hold">锁定读数</string>
-    <string name="level_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
+    <string name="level_unit_mm">mm</string>
     <string name="level_zero">置零</string>
     <string name="level_zero_again">重新置零</string>
 

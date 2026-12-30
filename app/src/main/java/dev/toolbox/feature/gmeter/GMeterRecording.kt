@@ -5,7 +5,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
 
 /**
- * G 值仪表录什么：加速度计每来一条读数（约 60 Hz）记一行。
+ * G 值仪表录什么：加速度计的读数，每秒最多 100 行。
  *
  * 录的是原始读数换成 g（不平滑），不是页面上平滑过、带回差的文字：曲线要看到磕碰的尖峰。
  * 读数含重力，和页面一致。

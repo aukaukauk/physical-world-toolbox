@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorGenRoute 的文案。资源名用 colorgen_ 前缀。 -->
 <resources>
-    <string name="colorgen_show_info">查看说明卡</string>
 
     <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
     <string name="colorgen_copy_hex_action">复制 HEX 格式的颜色值</string>

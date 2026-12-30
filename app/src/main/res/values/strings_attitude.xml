@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AttitudeRoute 的文案。资源名用 attitude_ 前缀。 -->
 <resources>
-    <string name="attitude_show_info">查看说明卡</string>
 
     <string name="attitude_horizon_description">人工地平线。白色是天空，深色是地面，中间的横条是手机。</string>
     <string name="attitude_horizon_reading">俯仰 %1$s，横滚 %2$s</string>
@@ -10,8 +9,6 @@
     <string name="attitude_roll">横滚</string>
     <string name="attitude_heading">航向</string>
 
-    <string name="attitude_hold">锁定姿态</string>
-    <string name="attitude_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="attitude_no_sensor">本机缺少旋转向量传感器，无法使\u2060用。</string>
 
     <string name="attitude_info_what">显示手机的俯仰角、横滚角和航\u2060向。</string>

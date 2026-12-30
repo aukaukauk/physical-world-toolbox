@@ -10,9 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,7 +41,6 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
@@ -54,6 +51,7 @@ import dev.toolbox.ui.components.ReadingRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.fullUnitStyle
@@ -129,7 +127,6 @@ fun AcousticTimerScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     // 每一帧都变的都在 snapshot 和 track 里，去掉它们，剩下的变了才重组
@@ -138,9 +135,7 @@ fun AcousticTimerScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_acoustic_stopwatch),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.actimer_show_info),
+        info = ToolInfo(Category.SOUND, R.string.actimer_info_what, R.string.actimer_info_principle, R.string.actimer_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -161,15 +156,6 @@ fun AcousticTimerScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_acoustic_stopwatch),
-                what = stringResource(R.string.actimer_info_what),
-                principle = stringResource(R.string.actimer_info_principle),
-                usage = stringResource(R.string.actimer_info_usage),
-            )
             FullPanelLayer(full, category.container, available = permission.isReady && steady.failure == null, keepScreenOn = false) { TimerFull(state) }
         },
     ) {

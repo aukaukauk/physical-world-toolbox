@@ -28,15 +28,15 @@ import dev.toolbox.core.gatt.GattBond
 import dev.toolbox.core.gatt.GattPhy
 import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleBytes
-import dev.toolbox.feature.blescan.FactRow
-import dev.toolbox.feature.blescan.MenuRow
-import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.feature.blescan.SheetField
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FactLine
+import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -96,11 +96,11 @@ private fun MorePage(source: State<LinkUiState>, actions: LinkActions, onPage: (
     val info = state.selected?.let(state::info)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.connected) {
-            RowsTile {
+            SettingGroup {
                 val missing = stringResource(R.string.value_missing)
-                FactRow(stringResource(R.string.blelink_signal), state.rssiDbm?.let { stringResource(R.string.blelink_dbm, signed(it)) } ?: missing)
-                FactRow(stringResource(R.string.blelink_mtu), state.mtu?.let { stringResource(R.string.blelink_bytes, it) } ?: missing)
-                FactRow(
+                FactLine(stringResource(R.string.blelink_signal), state.rssiDbm?.let { stringResource(R.string.blelink_dbm, signed(it)) } ?: missing)
+                FactLine(stringResource(R.string.blelink_mtu), state.mtu?.let { stringResource(R.string.blelink_bytes, it) } ?: missing)
+                FactLine(
                     stringResource(R.string.blelink_bond),
                     stringResource(
                         when (state.bond) {
@@ -112,19 +112,19 @@ private fun MorePage(source: State<LinkUiState>, actions: LinkActions, onPage: (
                 )
                 // 能选时和上面几行在同一张卡片里：弹层是深色底，单独放出来标题看不清
                 if (state.phyOptions.size < 2) {
-                    FactRow(stringResource(R.string.blelink_phy), state.phy?.let { phyText(it) } ?: missing)
+                    FactLine(stringResource(R.string.blelink_phy), state.phy?.let { phyText(it) } ?: missing)
                 } else {
                     OptionLine(
                         label = stringResource(R.string.blelink_phy),
                         labels = state.phyOptions.map { phyText(it) },
                         selectedIndex = state.phyOptions.indexOf(state.phy),
                         onSelect = { actions.onPhy(state.phyOptions[it]) },
-                        modifier = Modifier.padding(start = 20.dp, end = 10.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = 18.dp, end = 10.dp, bottom = 10.dp),
                     )
                 }
             }
         }
-        RowsTile {
+        SettingGroup {
             // 主按钮已经是写入时这里不重复
             if (state.connected && info != null && info.canAnyWrite && primaryOp(info) != OpKind.WRITE) {
                 MenuRow(stringResource(R.string.blelink_write)) { onPage(LinkSheetPage.WRITE) }

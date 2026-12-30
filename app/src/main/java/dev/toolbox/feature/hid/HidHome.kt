@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,18 +30,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.blescan.MenuRow
-import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ListRow
+import dev.toolbox.ui.components.MenuRow
 import dev.toolbox.ui.components.RowChevron
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.pressable
@@ -227,7 +225,7 @@ internal fun HostSheet(visible: Boolean, state: HidUiState, onConnect: (HidHost)
         title = stringResource(R.string.hid_pick_title),
         closeContentDescription = stringResource(R.string.hid_script_close),
     ) {
-        RowsTile {
+        SettingGroup {
             state.shownHosts.forEach { host -> key(host.address) { HostRow(host) { onConnect(host) } } }
             MenuRow(stringResource(R.string.hid_discoverable), onClick = onDiscoverable)
         }
@@ -237,26 +235,15 @@ internal fun HostSheet(visible: Boolean, state: HidUiState, onConnect: (HidHost)
 /** 一台配对过的设备：名称和是哪一类；分不出类的写地址末两段。 */
 @Composable
 private fun HostRow(host: HidHost, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val name = host.name ?: stringResource(R.string.hid_host_unnamed)
     val caption = kindText(host.kind)?.let { stringResource(it) } ?: stringResource(R.string.hid_address_tail, macTail(host.address))
-    val description = stringResource(R.string.hid_host_description, name, caption)
-    Row(
-        modifier = Modifier
-            .pressable(onClickLabel = stringResource(R.string.hid_host_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(name, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
-    }
+    ListRow(
+        title = name,
+        caption = caption,
+        description = stringResource(R.string.hid_host_description, name, caption),
+        onClickLabel = stringResource(R.string.hid_host_action),
+        onClick = onClick,
+    ) { RowChevron(Modifier.graphicsLayer { rotationZ = -90f }) }
 }
 
 @StringRes

@@ -9,14 +9,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
@@ -33,12 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +60,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
@@ -193,7 +189,6 @@ fun RecordDetailScreen(
     ToolScaffold(
         title = stringResource(R.string.records_detail_title),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.records_back),
         sectionGap = ToolboxDimens.SectionGapCompact,
         action = if (detail?.canExport == true) {
             { CircleIconButton(ToolboxIcons.Trash, { confirming = true }, stringResource(R.string.records_delete)) }
@@ -460,11 +455,9 @@ private fun RenameField(
     modifier: Modifier = Modifier,
 ) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val field = rememberTextFieldState(initial)
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    val description = stringResource(R.string.records_rename_field)
     val save = {
         focusManager.clearFocus()
         onSave(field.text.toString())
@@ -476,25 +469,14 @@ private fun RenameField(
         focus.requestFocus()
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.track, ToolboxTheme.shapes.card)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            BasicTextField(
-                state = field,
-                textStyle = typography.bodyStrong.copy(color = colors.ink),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                onKeyboardAction = { save() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focus)
-                    .semantics { contentDescription = description },
-            )
-        }
+        ToolField(
+            field = field,
+            description = stringResource(R.string.records_rename_field),
+            modifier = Modifier.focusRequester(focus),
+            keyboard = KeyboardOptions(imeAction = ImeAction.Done),
+            containerColor = colors.background,
+            onDone = save,
+        )
         PillRow {
             SmallPillButton(
                 stringResource(R.string.records_rename_save),

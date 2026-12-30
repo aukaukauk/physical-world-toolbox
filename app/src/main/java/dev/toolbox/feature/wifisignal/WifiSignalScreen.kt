@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,7 +14,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -48,11 +46,10 @@ import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
-import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SignalRow
@@ -60,6 +57,7 @@ import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
@@ -109,15 +107,13 @@ fun WifiSignalScreen(
     onRawData: () -> Unit,
     onSelectAp: (String?) -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     ToolScaffold(
         title = stringResource(R.string.tool_wifi_signal),
         onBack = onBack,
         backContentDescription = stringResource(if (state.detail != null) R.string.wifisignal_ap_back_to_list else R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.wifisignal_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.wifisignal_info_what, R.string.wifisignal_info_principle, R.string.wifisignal_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (state.detail != null) 1 else 0,
         bottomBar = {
@@ -134,17 +130,6 @@ fun WifiSignalScreen(
                     )
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.wifisignal_raw), onClick = onRawData) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_wifi_signal),
-                what = stringResource(R.string.wifisignal_info_what),
-                principle = stringResource(R.string.wifisignal_info_principle),
-                usage = stringResource(R.string.wifisignal_info_usage),
             )
         },
     ) {
@@ -233,11 +218,7 @@ private fun ListContent(
 
 /** 本机没有 Wi-Fi：只说明这一点。 */
 @Composable
-private fun AbsentPanel() {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(stringResource(R.string.wifisignal_absent), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-    }
-}
+private fun AbsentPanel() = ReasonPanel(stringResource(R.string.wifisignal_absent), Category.WIRELESS.color.container)
 
 /** 主读数区：当前连接的信号强度和各信道的占用。Wi-Fi 关着、没连上时写原因。 */
 @Composable

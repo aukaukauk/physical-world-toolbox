@@ -3,8 +3,6 @@
 <resources>
     <string name="spectrum_rationale">需要麦克风权限，用于分析声音频率。仅在本页和录制时采集，不录音，仅保存峰值和频带电&#8288;平。</string>
 
-    <string name="spectrum_show_info">查看说明卡</string>
-
     <string name="spectrum_mode_recent">最近 8&#160;秒</string>
     <string name="spectrum_peak">峰值 %1$s</string>
     <string name="spectrum_listening">正在采集…</string>
@@ -13,10 +11,12 @@
     <string name="spectrum_description">频谱，%1$s，%2$s</string>
     <string name="spectrum_description_empty">频谱，暂无数据</string>
 
+    <string name="spectrum_unit_hz">Hz</string>
+    <string name="spectrum_unit_khz">kHz</string>
+    <string name="spectrum_unit_db">dB</string>
     <string name="spectrum_hz">%1$s&#160;Hz</string>
     <string name="spectrum_khz">%1$s&#160;kHz</string>
     <string name="spectrum_k">%1$s k</string>
-    <string name="spectrum_db">%1$s&#160;dB</string>
 
     <string name="spectrum_peak_frequency">峰值频率</string>
     <string name="spectrum_peak_level">峰值电平</string>

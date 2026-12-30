@@ -1,13 +1,13 @@
 package dev.toolbox.feature.level
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /** 手机立着时：放法和换边的回差、读数的正负、圆点的位置。 */
 class UprightMathTest {
@@ -112,10 +112,10 @@ class UprightMathTest {
 
     @Test
     fun `rise agrees with the shown angle`() {
-        assertEquals("0\u00A0mm", UprightMath.formatRise(0.04f))
-        assertEquals("40\u00A0mm", UprightMath.formatRise(2.3f))
-        assertEquals("40\u00A0mm", UprightMath.formatRise(-2.34f))
-        assertEquals("1000\u00A0mm", UprightMath.formatRise(45f))
+        assertEquals("0", UprightMath.formatRise(0.04f))
+        assertEquals("40", UprightMath.formatRise(2.3f))
+        assertEquals("40", UprightMath.formatRise(-2.34f))
+        assertEquals("1000", UprightMath.formatRise(45f))
         assertEquals("—", UprightMath.formatRise(Float.NaN))
     }
 

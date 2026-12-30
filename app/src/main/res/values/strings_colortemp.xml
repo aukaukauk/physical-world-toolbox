@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorTempRoute 的文案。资源名用 colortemp_ 前缀。 -->
 <resources>
-    <string name="colortemp_show_info">查看说明卡</string>
     <string name="colortemp_rationale">需要相机权限，用于分析光源颜色。仅在本页使用，不保存画\u2060面。</string>
 
     <string-array name="colortemp_references">
@@ -26,8 +25,8 @@
     <string name="colortemp_scale_high">10000\u00A0K</string>
 
     <string name="colortemp_lux">%1$s\u00A0lx</string>
-    <string name="colortemp_lux_front">前置照度 lx</string>
-    <string name="colortemp_lux_back">后置照度 lx</string>
+    <string name="colortemp_lux_front">前置照度</string>
+    <string name="colortemp_lux_back">后置照度</string>
     <string name="colortemp_lux_description">照度 %1$s 勒克斯</string>
     <string name="colortemp_source_kelvin">%1$s\u00A0K</string>
     <string name="colortemp_source_description">%1$s，约 %2$s\u00A0K</string>

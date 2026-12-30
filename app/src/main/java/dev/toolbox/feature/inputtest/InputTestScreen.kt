@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +35,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -49,13 +46,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -72,32 +67,29 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
+import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LinkRow
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
-import dev.toolbox.ui.components.TickMark
-import dev.toolbox.ui.components.TickState
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.liveDrawWithCache
-import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPacedText
 import dev.toolbox.ui.components.rememberPhrase
@@ -219,7 +211,6 @@ fun InputTestScreen(
     modifier: Modifier = Modifier,
     initialDetails: Boolean = false,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(initialDetails) }
     val category = Category.DEVICE.color
     val motion = ToolboxTheme.motion
@@ -235,22 +226,16 @@ fun InputTestScreen(
         onBack = { if (deeper) details = false else actions.onBack() },
         backContentDescription = stringResource(if (deeper) R.string.inputtest_details_back else R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.inputtest_show_info),
+        info = ToolInfo(
+            Category.DEVICE,
+            R.string.inputtest_info_what,
+            R.string.inputtest_info_principle,
+            R.string.inputtest_info_usage,
+            title = R.string.tool_input_test,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (deeper) 1 else 0,
         bottomBar = { BottomBar(slot, state, actions) },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_input_test),
-                what = stringResource(R.string.inputtest_info_what),
-                principle = stringResource(R.string.inputtest_info_principle),
-                usage = stringResource(R.string.inputtest_info_usage),
-            )
-        },
     ) {
         AnimatedContent(targetState = deeper, transitionSpec = { motion.pageSwap() }, label = "inputtest-depth") { inDetails ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
@@ -566,29 +551,16 @@ private fun DevicePicker(state: State<InputTestUiState>, onSelect: (Int) -> Unit
 @Composable
 private fun DeviceRow(device: InputDeviceInfo, numbered: Boolean, selected: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
-    val interaction = remember { MutableInteractionSource() }
     val name = device.name.ifBlank { stringResource(R.string.inputtest_device_unnamed) }
     val glyph = if (device.kind == DeviceKind.KEYBOARD) DeviceGlyph.KEYBOARD else DeviceGlyph.GAMEPAD
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick)
-            .pressScale(interaction)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Canvas(Modifier.size(26.dp)) { deviceGlyph(glyph, Offset.Zero, size.width, colors.ink, colors.card) }
-        Text(
-            if (numbered) name + "\u00A0" + device.controllerNumber else name,
-            style = ToolboxTheme.typography.bodyStrong,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        TickMark(if (selected) TickState.SELECTED else TickState.NONE)
-    }
+    ListRow(
+        title = if (numbered) name + "\u00A0" + device.controllerNumber else name,
+        caption = null,
+        selected = selected,
+        selectedColor = Category.DEVICE.color.container,
+        onClick = onClick,
+        leading = { Canvas(Modifier.size(26.dp)) { deviceGlyph(glyph, Offset.Zero, size.width, colors.ink, colors.card) } },
+    )
 }
 
 // ── 手柄下一层的卡片 ──
@@ -603,14 +575,12 @@ private fun RoundnessCards(state: State<InputTestUiState>) {
 
 @Composable
 private fun RoundnessCard(label: Int, stick: () -> StickView?) {
-    val percent = rememberPhrase(R.string.inputtest_percent)
-    val missing = stringResource(R.string.value_missing)
     // 还差几段才出数；0 是已经有数了，null 是没有这个摇杆
     val more by rememberStructure(stick) { stick()?.roundness?.let { if (it.error == null) it.missingSectors else 0 } }
-    ReadingCard(
+    ReadingTile(
         stringResource(label),
-        { stick()?.roundness?.error?.let { percent(InputTestFormat.percent1(it)) } ?: missing },
-        size = ReadingCardSize.Small,
+        { stick()?.roundness?.error?.let(InputTestFormat::percent1) },
+        stringResource(R.string.unit_percent),
         caption = when (val sectors = more) {
             null -> stringResource(R.string.inputtest_roundness_absent)
             0 -> null
@@ -686,7 +656,7 @@ private fun TriggersCard(state: State<InputTestUiState>) {
             arrows.isEmpty() -> stringResource(R.string.inputtest_dpad_none)
             else -> arrows.joinToString(" ")
         }
-        FieldRow(stringResource(R.string.inputtest_dpad)) { dpadText }
+        FactLine(stringResource(R.string.inputtest_dpad), dpadText, inset = 0.dp)
     }
 }
 
@@ -698,7 +668,7 @@ private fun TriggerRow(label: String, trigger: () -> TriggerView?) {
     val missing = stringResource(R.string.value_missing)
     val present by rememberStructure(trigger) { trigger() != null }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldRow(label) {
+        FactLine(label, inset = 0.dp, value = {
             trigger()?.let { t ->
                 resources.getString(
                     R.string.inputtest_trigger_value,
@@ -707,7 +677,7 @@ private fun TriggerRow(label: String, trigger: () -> TriggerView?) {
                     t.seenMax?.let { InputTestFormat.fixed(it, 2) } ?: missing,
                 )
             } ?: missing
-        }
+        })
         if (present) {
             Box(
                 Modifier
@@ -768,14 +738,14 @@ private fun AxesCard(state: State<InputTestUiState>) {
             val min = InputTestFormat.fixed(axis.min, 3)
             val max = InputTestFormat.fixed(axis.max, 3)
             val flat = if (axis.flat > 0f) InputTestFormat.fixed(axis.flat, 3) else null
-            FieldRow(axis.name) {
+            FactLine(axis.name, inset = 0.dp, value = {
                 val v = InputTestFormat.signed3(state.value.pad?.axes?.getOrNull(i)?.second ?: Float.NaN)
                 if (flat != null) {
                     resources.getString(R.string.inputtest_axis_value, v, min, max, flat)
                 } else {
                     resources.getString(R.string.inputtest_axis_value_no_flat, v, min, max)
                 }
-            }
+            })
         }
     }
 }
@@ -906,34 +876,7 @@ private fun KeyChipView(chip: KeyChip) {
     )
 }
 
-/** 键值行：左边名字，右边数值右对齐（写法照 NFC 页的字段行）。[value] 变了只换右边的字，一秒最多几次。 */
-@Composable
-private fun FieldRow(label: String, value: () -> String) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
-        FieldValue(value, Modifier.weight(1f))
-    }
-}
 
-@Composable
-private fun FieldValue(value: () -> String, modifier: Modifier) {
-    val text = rememberPacedText(source = value)
-    Text(
-        text(),
-        style = ToolboxTheme.typography.numericLabel,
-        color = ToolboxTheme.colors.ink,
-        textAlign = TextAlign.End,
-        modifier = modifier,
-    )
-}
 
 /** 白卡片里的一行说明字；[alert] 时用警示色（测的时候摇杆被推动了）。 */
 @Composable

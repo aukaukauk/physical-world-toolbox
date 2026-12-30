@@ -32,7 +32,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -72,6 +71,7 @@ import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
 import dev.toolbox.feature.irlibrary.IrNameField
+import dev.toolbox.feature.irlibrary.LibraryDeleteConfirm
 import dev.toolbox.feature.irlibrary.MAX_SIGNAL_NAME
 import dev.toolbox.feature.irlibrary.MAX_TITLE
 import dev.toolbox.feature.irlibrary.SaveFailure
@@ -85,11 +85,8 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -97,8 +94,11 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -209,7 +209,6 @@ fun IrRemoteScreen(
     libraryActions: IrLibraryActions,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
@@ -232,28 +231,17 @@ fun IrRemoteScreen(
             },
         ),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.irremote_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.irremote_info_what, R.string.irremote_info_principle, R.string.irremote_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.hasEmitter) null else {
             { BottomBar(bar, signal.view, actions.onCopy) }
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_ir_remote),
-                what = stringResource(R.string.irremote_info_what),
-                principle = stringResource(R.string.irremote_info_principle),
-                usage = stringResource(R.string.irremote_info_usage),
-            )
+            LibraryDeleteConfirm(library, libraryActions)
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.irremote_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.irremote_no_emitter), category.container)
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
@@ -772,42 +760,19 @@ private object DecInput : InputTransformation {
 // ── Pronto ──
 
 @Composable
-private fun ProntoField(text: String, onText: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val field = rememberTextFieldState(text)
-    val update by rememberUpdatedState(onText)
-    val description = stringResource(R.string.irremote_pronto_field)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.card, ToolboxTheme.shapes.card),
-    ) {
-        val inset = Modifier.padding(start = 16.dp, end = PasteClearWidth, top = 14.dp, bottom = 14.dp)
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.irremote_pronto_hint), style = ToolboxTheme.typography.body, color = colors.inkSecondary, modifier = inset)
-        }
-        BasicTextField(
-            state = field,
-            inputTransformation = ProntoInput,
-            textStyle = ToolboxTheme.typography.numericLabel.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Characters,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(inset)
-                .semantics { contentDescription = description },
-        )
-        PasteClearButton(field, Modifier.align(Alignment.TopEnd), height = 48.dp, transformation = ProntoInput)
-    }
-}
+private fun ProntoField(text: String, onText: (String) -> Unit) = ToolField(
+    field = rememberFieldText(text, onText = onText),
+    description = stringResource(R.string.irremote_pronto_field),
+    hint = stringResource(R.string.irremote_pronto_hint),
+    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 8),
+    keyboard = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Characters,
+        autoCorrectEnabled = false,
+        keyboardType = KeyboardType.Ascii,
+    ),
+    transformation = ProntoInput,
+    textStyle = ToolboxTheme.typography.numericLabel,
+)
 
 /** Pronto 输入：只留十六进制数字和空白，转大写。其余字符（逗号、引号）换成空格，粘贴来的码也能读。 */
 private object ProntoInput : InputTransformation {

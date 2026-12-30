@@ -105,6 +105,6 @@ internal object UprightMath {
     fun formatRise(roll: Float): String {
         if (!roll.isFinite()) return NO_READING_TEXT
         val shown = abs((roll * 10f).roundToInt()) / 10.0
-        return "${(tan(Math.toRadians(shown)) * 1000).roundToInt()}\u00A0mm"
+        return "${(tan(Math.toRadians(shown)) * 1000).roundToInt()}"
     }
 }

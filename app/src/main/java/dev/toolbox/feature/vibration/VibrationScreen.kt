@@ -11,10 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.lerp
@@ -45,16 +43,17 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.fullUnitStyle
@@ -134,7 +133,6 @@ fun VibrationScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -145,10 +143,8 @@ fun VibrationScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_vibration_spectrum),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.vibration_show_info),
+        info = ToolInfo(Category.MOTION, R.string.vibration_info_what, R.string.vibration_info_principle, R.string.vibration_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -161,22 +157,11 @@ fun VibrationScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_vibration_spectrum),
-                what = stringResource(R.string.vibration_info_what),
-                principle = stringResource(R.string.vibration_info_principle),
-                usage = stringResource(R.string.vibration_info_usage),
-            )
             FullPanelLayer(full, category.container, available = layout.available) { VibrationFull(state) }
         },
     ) {
         if (!layout.available) {
-            InstrumentPanel(category.container) {
-                Text(stringResource(R.string.vibration_no_sensor), style = typography.cardTitle, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.vibration_no_sensor), category.container)
             return@ToolScaffold
         }
         SpectrumPanel(full.still(state), full)

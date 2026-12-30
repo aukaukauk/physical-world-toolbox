@@ -44,20 +44,20 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.feature.blescan.CharacteristicRow
 import dev.toolbox.feature.blescan.DetailLines
 import dev.toolbox.feature.blescan.MessagePanel
 import dev.toolbox.feature.blescan.ValueGraphic
-import dev.toolbox.feature.blescan.ValueRow
 import dev.toolbox.feature.blescan.shareTextFile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.haptics.TransitionHaptic
@@ -191,7 +191,6 @@ fun LinkScreen(
     exportFailed: Boolean = false,
     initialSheet: LinkSheetPage? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(initialSheet) }
     val category = Category.WIRELESS.color
     val name by rememberStructure(state) { state.value.name }
@@ -204,22 +203,17 @@ fun LinkScreen(
     ToolScaffold(
         title = name ?: stringResource(R.string.blescan_unnamed),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.blelink_info_show),
+        info = ToolInfo(
+            Category.WIRELESS,
+            R.string.blelink_info_what,
+            R.string.blelink_info_principle,
+            R.string.blelink_info_usage,
+            title = R.string.blelink_info_title,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (kind != PanelKind.VALUE) null else ({ LinkButtons(state, actions, hasLog) { sheet = it } }),
         overlay = {
             LinkSheet(sheet, state, log, exportFailed, actions, onPage = { sheet = it })
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.blelink_info_title),
-                what = stringResource(R.string.blelink_info_what),
-                principle = stringResource(R.string.blelink_info_principle),
-                usage = stringResource(R.string.blelink_info_usage),
-            )
         },
     ) {
         PanelSwap(target = kind, key = { it }, label = "blelink-panel") { shown ->
@@ -301,7 +295,7 @@ private fun CharacteristicRow(state: State<LinkUiState>, item: CharKey, onSelect
     val title = char.label ?: characteristicTitle(info.uuid)
     val caption = (listOf(serviceName(service)) + propertyNames(info)).joinToString(" · ")
     val value = view?.let { it.main + it.unit.orEmpty() } ?: stringResource(R.string.blelink_no_value)
-    ValueRow(
+    CharacteristicRow(
         title = title,
         caption = caption,
         view = view,

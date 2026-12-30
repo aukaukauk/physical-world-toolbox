@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
@@ -64,15 +63,16 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.countItem
@@ -144,7 +144,6 @@ data class IrShutterActions(
 /** 红外快门页面（无状态）：最上面是大快门，点一下拍一张；下面选相机、指令，调间隔和张数；底部开始间隔拍摄。 */
 @Composable
 fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier: Modifier = Modifier) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 点开的是第几张卡，没点开时为 null
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     val interval = durationItem(
@@ -169,31 +168,18 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
     ToolScaffold(
         title = stringResource(R.string.tool_ir_shutter),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.irshutter_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.irshutter_info_what, R.string.irshutter_info_principle, R.string.irshutter_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.hasEmitter) null else {
             { BottomBar(state, actions) }
         },
         overlay = {
             WheelSheet(listOf(interval, shots).getOrNull(picking ?: -1), onDismiss = { picking = null }, accentColor = category.container)
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_ir_shutter),
-                what = stringResource(R.string.irshutter_info_what),
-                principle = stringResource(R.string.irshutter_info_principle),
-                usage = stringResource(R.string.irshutter_info_usage),
-            )
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.irshutter_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.irshutter_no_emitter), category.container)
             return@ToolScaffold
         }
         ShutterPanel(state, actions.onShootOnce)

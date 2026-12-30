@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 电子六分仪。归 feature/sextant 的作者所有。 -->
 <resources>
-    <string name="sextant_show_info">查看说明卡</string>
 
     <string name="sextant_unit_north">°N</string>
     <string name="sextant_unit_south">°S</string>

@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,15 +61,15 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.GlyphTiles
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSection
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.curveGlyph
 import dev.toolbox.ui.components.filled
@@ -157,7 +156,6 @@ fun RadioClockScreen(
     onSatellite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 走着的秒由写它的那几块自己去 state 里读，别的变了才重组整页
     val frame by rememberStructure(state) { state.value.run { copy(clock = clock?.copy(second = 0)) } }
     // 开始 / 停止发送各一下
@@ -168,10 +166,18 @@ fun RadioClockScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_radio_clock),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.radioclock_show_info),
+        info = ToolInfo(
+            Category.SOUND,
+            R.string.radioclock_info_what,
+            R.string.radioclock_info_principle,
+            R.string.radioclock_info_usage,
+            more = if (frame.satelliteSupported) {
+                    listOf(InfoSection(stringResource(R.string.radioclock_satellite_apply), stringResource(R.string.radioclock_info_satellite)))
+                } else {
+                    emptyList()
+                },
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!frame.supported) null else {
             @Composable {
@@ -200,28 +206,9 @@ fun RadioClockScreen(
                 )
             }
         },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_radio_clock),
-                what = stringResource(R.string.radioclock_info_what),
-                principle = stringResource(R.string.radioclock_info_principle),
-                usage = stringResource(R.string.radioclock_info_usage),
-                more = if (frame.satelliteSupported) {
-                    listOf(InfoSection(stringResource(R.string.radioclock_satellite_apply), stringResource(R.string.radioclock_info_satellite)))
-                } else {
-                    emptyList()
-                },
-            )
-        },
     ) {
         if (!frame.supported) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.radioclock_status_unsupported))
-                Text(stringResource(R.string.radioclock_unsupported_text), style = typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.radioclock_unsupported_text), category.container)
             return@ToolScaffold
         }
 

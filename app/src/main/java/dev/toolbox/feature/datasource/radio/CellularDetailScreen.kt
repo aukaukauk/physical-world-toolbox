@@ -30,7 +30,6 @@ import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.feature.datasource.ChartSection
-import dev.toolbox.feature.datasource.FactCard
 import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
@@ -46,6 +45,7 @@ import dev.toolbox.feature.datasource.sourceBarActions
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled

@@ -18,13 +18,10 @@ import dev.toolbox.R
 import dev.toolbox.core.bleperipheral.AdvertiseFailure
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.source.bluetooth.BleBytes
-import dev.toolbox.feature.blescan.FactRow
-import dev.toolbox.feature.blescan.MenuRow
+import dev.toolbox.feature.blescan.CharacteristicRow
 import dev.toolbox.feature.blescan.MultiChoice
-import dev.toolbox.feature.blescan.RowsTile
 import dev.toolbox.feature.blescan.SheetField
 import dev.toolbox.feature.blescan.ValueGraphic
-import dev.toolbox.feature.blescan.ValueRow
 import dev.toolbox.feature.blescan.link.MAX_ATTRIBUTE_BYTES
 import dev.toolbox.feature.blescan.link.ValueEditor
 import dev.toolbox.feature.blescan.link.ValueInput
@@ -39,9 +36,14 @@ import dev.toolbox.feature.blescan.link.valueView
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.DeleteConfirm
+import dev.toolbox.ui.components.FactLine
+import dev.toolbox.ui.components.MenuRow
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalList
-import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.SliderRow
+import dev.toolbox.ui.components.SwitchRow
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -133,50 +135,45 @@ internal fun SimContent(state: SimUiState, actions: SimActions, onAdd: () -> Uni
     )
     if (!custom) ControlCard {
         when (config.kind) {
-            SimKind.HEART -> Stepper(stringResource(R.string.blesim_value), config.heartRate, HEART_RANGE, 1, actions.onHeart)
-            SimKind.BATTERY -> Stepper(stringResource(R.string.blesim_value), config.battery, PERCENT_RANGE, 1, actions.onBattery)
+            SimKind.HEART -> SliderRow(
+                stringResource(R.string.blesim_heart), config.heartRate, HEART_RANGE,
+                config.heartRate.toString(), stringResource(R.string.blesim_unit_heart), actions.onHeart,
+            )
+            SimKind.BATTERY -> SliderRow(
+                stringResource(R.string.blesim_battery), config.battery, PERCENT_RANGE,
+                config.battery.toString(), stringResource(R.string.blesim_unit_percent), actions.onBattery,
+            )
             SimKind.CLIMATE -> {
-                Stepper(stringResource(R.string.blesim_temperature), config.temperature, TEMPERATURE_RANGE, TEMPERATURE_STEP, actions.onTemperature)
-                Stepper(stringResource(R.string.blesim_humidity, config.humidity), config.humidity, PERCENT_RANGE, 1, actions.onHumidity)
+                SliderRow(
+                    stringResource(R.string.blesim_temperature), config.temperature / TEMPERATURE_STEP,
+                    TEMPERATURE_RANGE.first / TEMPERATURE_STEP..TEMPERATURE_RANGE.last / TEMPERATURE_STEP,
+                    temperatureText(config.temperature), stringResource(R.string.blesim_unit_celsius),
+                    { actions.onTemperature(it * TEMPERATURE_STEP) },
+                )
+                SliderRow(
+                    stringResource(R.string.blesim_humidity), config.humidity, PERCENT_RANGE,
+                    config.humidity.toString(), stringResource(R.string.blesim_unit_percent), actions.onHumidity,
+                )
             }
             SimKind.CUSTOM -> Unit
         }
     }
     if (custom) CustomList(state, actions, onAdd)
-    RowsTile {
+    SettingGroup {
         val copied = config.copied
         if (custom && copied != null) {
-            FactRow(
+            MenuRow(
                 stringResource(R.string.blesim_copied, copied.from ?: stringResource(R.string.blesim_unnamed)),
-                stringResource(R.string.blesim_copied_drop),
+                value = stringResource(R.string.blesim_copied_drop),
                 onClick = actions.onDropCopy,
             )
         }
-        FactRow(
-            stringResource(R.string.blesim_name),
-            stringResource(if (config.withName) R.string.blesim_on else R.string.blesim_off),
-            checked = config.withName,
-            onClick = { actions.onWithName(!config.withName) },
-        )
-        FactRow(stringResource(R.string.blesim_connected), stringResource(R.string.blesim_devices, state.stats.devices))
-        FactRow(stringResource(R.string.blesim_reads), stringResource(R.string.blesim_times, state.stats.reads))
-        if (custom) FactRow(stringResource(R.string.blesim_writes), stringResource(R.string.blesim_times, state.stats.writes))
+        SwitchRow(stringResource(R.string.blesim_name), config.withName, actions.onWithName)
+        FactLine(stringResource(R.string.blesim_connected), stringResource(R.string.blesim_devices, state.stats.devices))
+        FactLine(stringResource(R.string.blesim_reads), stringResource(R.string.blesim_times, state.stats.reads))
+        if (custom) FactLine(stringResource(R.string.blesim_writes), stringResource(R.string.blesim_times, state.stats.writes))
     }
 }
-
-/** 温度一格 0.5 °C。 */
-private const val TEMPERATURE_STEP = 5
-
-@Composable
-private fun Stepper(label: String, value: Int, range: IntRange, step: Int, onStep: (Int) -> Unit) = StepperRow(
-    value = label,
-    caption = null,
-    onDecrement = { onStep(-step) },
-    onIncrement = { onStep(step) },
-    canDecrement = value > range.first,
-    canIncrement = value < range.last,
-    valueStyle = ToolboxTheme.typography.cardTitle,
-)
 
 @Composable
 private fun CustomList(state: SimUiState, actions: SimActions, onAdd: () -> Unit) {
@@ -186,7 +183,7 @@ private fun CustomList(state: SimUiState, actions: SimActions, onAdd: () -> Unit
             val title = characteristicTitle(item.uuid)
             val caption = (listOf(serviceName(item.service)) + propertyLabels().filterIndexed { p, _ -> item.has(p) }).joinToString(" · ")
             val view = valueView(item.uuid, item.value).takeIf { item.value.size > 0 }
-            ValueRow(
+            CharacteristicRow(
                 title = title,
                 caption = caption,
                 view = view,
@@ -219,6 +216,7 @@ private fun SimCharacteristic.has(property: Int): Boolean = when (property) {
 @Composable
 internal fun SimEditorSheet(index: Int?, custom: List<SimCharacteristic>, actions: SimActions, onDismiss: () -> Unit) {
     val shown = rememberLastNonNull(index)
+    var asking by remember(index) { mutableStateOf(false) }
     ToolSheet(
         visible = index != null,
         onDismiss = onDismiss,
@@ -236,12 +234,19 @@ internal fun SimEditorSheet(index: Int?, custom: List<SimCharacteristic>, action
                 actions.onSave(shown, it)
                 onDismiss()
             },
-            onDelete = {
-                actions.onDelete(shown)
-                onDismiss()
-            },
+            onDelete = { asking = true },
         )
     }
+    DeleteConfirm(
+        visible = asking && index != null,
+        question = stringResource(R.string.blesim_delete_question),
+        onDelete = {
+            shown?.let(actions.onDelete)
+            asking = false
+            onDismiss()
+        },
+        onDismiss = { asking = false },
+    )
 }
 
 @Composable
@@ -287,7 +292,7 @@ private fun Editor(initial: SimCharacteristic, canDelete: Boolean, onSave: (SimC
             modifier = Modifier.fillMaxWidth(),
             enabled = problem.isEmpty() && value != null,
         )
-        if (canDelete) SheetButton(stringResource(R.string.blesim_delete), onDelete, accent, primary = false, modifier = Modifier.fillMaxWidth())
+        if (canDelete) SheetButton(stringResource(R.string.ui_delete), onDelete, accent, primary = false, modifier = Modifier.fillMaxWidth())
     }
 }
 

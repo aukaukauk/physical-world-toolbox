@@ -4,8 +4,6 @@
     <string name="gps_rationale">需要精确位置权限，用于卫星定位。仅在本页使用，不在后台定\u2060位。</string>
     <string name="gps_no_gnss">本机缺少卫星定位，无法使\u2060用。</string>
 
-    <string name="gps_show_info">查看说明卡</string>
-
     <!-- 主读数区 -->
     <string name="gps_coordinates_description">纬度 %1$s，经度 %2$s</string>
 
@@ -47,10 +45,6 @@
 
     <string name="gps_time_utc">时间 UTC</string>
     <string name="gps_ttff">首次定位</string>
-
-    <!-- 底部按钮 -->
-    <string name="gps_lock">锁定</string>
-    <string name="gps_unlock">解锁</string>
 
     <!-- 说明卡 -->
     <string name="gps_info_what">显示经纬度、海拔、速度和移动方\u2060向。</string>

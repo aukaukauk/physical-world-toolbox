@@ -15,6 +15,7 @@ import dev.toolbox.feature.blescan.translate.FactUnit
 import dev.toolbox.feature.blescan.translate.FactValue
 import dev.toolbox.feature.blescan.translate.ValueCode
 import dev.toolbox.feature.blescan.translate.formatDecimal
+import dev.toolbox.ui.components.ControlCard
 
 /*
  * 广播翻译在蓝牙扫描页上的样子：详情里认出来的读数那张卡、列表行里跟在名称后面的读数，
@@ -29,7 +30,7 @@ import dev.toolbox.feature.blescan.translate.formatDecimal
 internal fun TranslationCard(translations: List<BleTranslation>) {
     if (translations.isEmpty()) return
     val resources = LocalResources.current
-    WhiteCard {
+    ControlCard {
         translations.forEachIndexed { index, t ->
             val lines = buildList {
                 t.facts.forEach {

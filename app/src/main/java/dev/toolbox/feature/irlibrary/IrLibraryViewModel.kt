@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.feature.irremote.IrEmitter
 import dev.toolbox.feature.irremote.SerialQueue
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,10 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
-
-/** 删除要点两次：第一次进入待确认，这么久之内再点才删。 */
-const val DELETE_CONFIRM_MILLIS = 3_000L
 
 /** 改键名时停手这么久才写存储；离开编辑、回到列表、退到后台时立即写。 */
 const val RENAME_SETTLE_MILLIS = 600L
@@ -171,7 +168,7 @@ class IrLibraryViewModel(
                 it.copy(
                     open = opened,
                     failure = null,
-                    deleteArmed = false,
+                    asking = null,
                     notice = null,
                     editing = false,
                     selectedKey = null,
@@ -194,9 +191,8 @@ class IrLibraryViewModel(
     /** 回到列表这一层：正在发的停掉，没写的改动写掉。 */
     fun closeRemote() {
         stopAll()
-        armJob?.cancel()
         _state.update {
-            it.copy(open = null, failure = null, deleteArmed = false, editing = false, selectedKey = null, keyDeleteArmed = false)
+            it.copy(open = null, failure = null, asking = null, editing = false, selectedKey = null)
         }
     }
 
@@ -208,8 +204,7 @@ class IrLibraryViewModel(
         val open = s.open ?: return
         val info = open.signals.getOrNull(index) ?: return
         if (s.editing) {
-            armJob?.cancel()
-            _state.update { it.copy(selectedKey = index, keyDeleteArmed = false, deleteArmed = false) }
+            _state.update { it.copy(selectedKey = index, asking = null) }
         } else if (info.block == null) {
             queue.offer(index)
         }
@@ -250,16 +245,27 @@ class IrLibraryViewModel(
 
     // ── 删除遥控器 ──
 
-    /** 删除打开的遥控器：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。 */
-    fun deleteRemote() {
-        val s = _state.value
-        val open = s.open ?: return
-        if (!s.deleteArmed) {
-            _state.update { it.copy(deleteArmed = true, keyDeleteArmed = false) }
-            disarmLater()
-            return
+    /** 问一声要不要删 [target]；传 null 是不删了。只剩一个键时不问（删文件用「删除文件」）。 */
+    fun askDelete(target: DeleteTarget?) = _state.update { s ->
+        val signals = s.open?.signals
+        val allowed = when (target) {
+            null, DeleteTarget.REMOTE -> true
+            DeleteTarget.KEY -> s.editing && signals != null && signals.size > 1 && s.selectedKey in signals.indices
         }
-        armJob?.cancel()
+        s.copy(asking = target.takeIf { allowed && signals != null })
+    }
+
+    /** 确认了，删掉问的那一样。 */
+    fun delete() {
+        when (_state.value.asking) {
+            DeleteTarget.REMOTE -> deleteRemote()
+            DeleteTarget.KEY -> deleteSelectedKey()
+            null -> Unit
+        }
+    }
+
+    private fun deleteRemote() {
+        val open = _state.value.open ?: return
         stopAll()
         if (pending?.first == open.id) pending = null
         _state.update {
@@ -270,7 +276,7 @@ class IrLibraryViewModel(
                 selectedKey = null,
                 lastSent = it.lastSent?.takeIf { last -> last.remoteId != open.id },
                 failure = null,
-                deleteArmed = false,
+                asking = null,
             )
                 .withNotice(LibraryNotice.Deleted(open.title))
         }
@@ -281,15 +287,6 @@ class IrLibraryViewModel(
             } catch (_: RuntimeException) {
                 // 删不掉的原文只占一点空间，索引里已经没有它了
             }
-        }
-    }
-
-    /** 过 [DELETE_CONFIRM_MILLIS] 没有再点：「删除文件」「删除此按键」都回到没点过的样子。 */
-    private fun disarmLater() {
-        armJob?.cancel()
-        armJob = viewModelScope.launch {
-            delay(DELETE_CONFIRM_MILLIS)
-            _state.update { it.copy(deleteArmed = false, keyDeleteArmed = false) }
         }
     }
 
@@ -307,13 +304,11 @@ class IrLibraryViewModel(
         val open = _state.value.open ?: return
         if (open.lost || _state.value.editing) return
         queue.cancelAll()
-        armJob?.cancel()
         _state.update {
             it.copy(
                 editing = true,
                 selectedKey = if (open.signals.isEmpty()) null else 0,
-                keyDeleteArmed = false,
-                deleteArmed = false,
+                asking = null,
                 sendingSignal = null,
             )
         }
@@ -322,9 +317,8 @@ class IrLibraryViewModel(
     /** 离开编辑：没写的改动立即写掉。 */
     fun finishEditing() {
         if (!_state.value.editing) return
-        armJob?.cancel()
         flushWrite()
-        _state.update { it.copy(editing = false, selectedKey = null, keyDeleteArmed = false, deleteArmed = false) }
+        _state.update { it.copy(editing = false, selectedKey = null, asking = null) }
     }
 
     /** 改文件名。去掉换行和首尾空白后是空的就不改（输入框里可以暂时清空）。 */
@@ -355,18 +349,11 @@ class IrLibraryViewModel(
         scheduleWrite(open.id, signals.map { it.signal }, RENAME_SETTLE_MILLIS)
     }
 
-    /** 删除选中的键：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。只剩一个键时不能删（删文件用「删除文件」）。 */
-    fun deleteSelectedKey() {
+    private fun deleteSelectedKey() {
         val s = _state.value
         val open = s.open ?: return
         val index = s.selectedKey ?: return
         if (!s.editing || open.signals.size <= 1 || index !in open.signals.indices) return
-        if (!s.keyDeleteArmed) {
-            _state.update { it.copy(keyDeleteArmed = true, deleteArmed = false) }
-            disarmLater()
-            return
-        }
-        armJob?.cancel()
         val signals = open.signals.toMutableList().also { it.removeAt(index) }
         val entry = open.entry.copy(count = signals.size, protocol = dominantProtocol(signals.map { it.signal }))
         _state.update {
@@ -374,7 +361,7 @@ class IrLibraryViewModel(
                 open = OpenRemote(entry, signals),
                 index = it.index.updated(open.id) { _ -> entry },
                 selectedKey = index.coerceAtMost(signals.size - 1),
-                keyDeleteArmed = false,
+                asking = null,
             )
         }
         persist()

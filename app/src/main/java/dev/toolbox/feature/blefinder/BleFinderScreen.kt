@@ -16,10 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -56,12 +54,11 @@ import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.GraphicPanel
-import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SignalRow
@@ -71,6 +68,7 @@ import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -157,7 +155,6 @@ fun BleFinderScreen(
     permission: PermissionUiState,
     actions: BleFinderActions,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val kind = bodyKind(state, permission)
     // 只在寻找时跟着提示开关出触感；进出选设备时这个分支重新进入组合，初始值不出，点一行不会振
@@ -168,22 +165,16 @@ fun BleFinderScreen(
         backContentDescription = stringResource(
             if (state.seeking && state.fromPicker) R.string.blefinder_back_to_pick else R.string.action_back,
         ),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.blefinder_show_info),
+        info = ToolInfo(
+            Category.WIRELESS,
+            R.string.blefinder_info_what,
+            R.string.blefinder_info_principle,
+            R.string.blefinder_info_usage,
+            title = R.string.tool_ble_finder,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (kind == BodyKind.SEEK) 1 else 0,
         bottomBar = if (state.present) ({ BottomActions(state, kind, actions) }) else null,
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_ble_finder),
-                what = stringResource(R.string.blefinder_info_what),
-                principle = stringResource(R.string.blefinder_info_principle),
-                usage = stringResource(R.string.blefinder_info_usage),
-            )
-        },
     ) {
         if (!state.present) {
             StatePanel(stringResource(R.string.blefinder_unsupported_text))
@@ -237,11 +228,7 @@ private fun bodyKind(state: BleFinderUiState, permission: PermissionUiState): Bo
 
 /** 本机没有蓝牙、蓝牙关着、被拦住时主读数区的一句说明。 */
 @Composable
-private fun StatePanel(text: String) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
-    }
-}
+private fun StatePanel(text: String) = ReasonPanel(text, Category.WIRELESS.color.container)
 
 /** 寻找时写在标题里的：广播名或认出来的名称，都没有时写「未命名」加地址尾。 */
 @Composable

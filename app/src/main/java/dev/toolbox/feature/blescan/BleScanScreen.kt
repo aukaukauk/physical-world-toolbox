@@ -15,7 +15,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,10 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +43,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -113,21 +105,21 @@ import dev.toolbox.feature.blescan.sim.SimViewModel
 import dev.toolbox.feature.blescan.sim.simPanel
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartLines
-import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.MinuteChartCard
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.ScrollingOptionGroup
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.SearchField
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
@@ -137,14 +129,15 @@ import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
-import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.minuteBuffer
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.widenedFor
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
@@ -287,10 +280,10 @@ fun BleScanRoute(nav: AppNavigator) {
                 }
             },
             onKind = simVm::setKind,
-            onHeart = simVm::stepHeart,
-            onBattery = simVm::stepBattery,
-            onTemperature = simVm::stepTemperature,
-            onHumidity = simVm::stepHumidity,
+            onHeart = simVm::setHeart,
+            onBattery = simVm::setBattery,
+            onTemperature = simVm::setTemperature,
+            onHumidity = simVm::setHumidity,
             onWithName = simVm::setWithName,
             onSelect = simVm::select,
             onSave = simVm::save,
@@ -362,7 +355,6 @@ fun BleScanScreen(
     initialPackets: Boolean = false,
     initialEditor: Int? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(initialMore) }
     // 正在编辑第几个自定义特征；等于个数时是新加一个
@@ -373,8 +365,24 @@ fun BleScanScreen(
         title = stringResource(R.string.tool_ble_scan),
         onBack = actions.onBack,
         backContentDescription = stringResource(if (body.isDetail) R.string.blescan_back_to_list else R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.blescan_show_info),
+        info = ToolInfo(
+            Category.WIRELESS,
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_what
+                        BleTab.PAIRABLE -> R.string.btclassic_info_what
+                        BleTab.SIMULATE -> R.string.blesim_info_what
+                    },
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_principle
+                        BleTab.PAIRABLE -> R.string.btclassic_info_principle
+                        BleTab.SIMULATE -> R.string.blesim_info_principle
+                    },
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_usage
+                        BleTab.PAIRABLE -> R.string.btclassic_info_usage
+                        BleTab.SIMULATE -> R.string.blesim_info_usage
+                    },
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (body.isDetail) 1 else 0,
         bottomBar = {
@@ -402,33 +410,6 @@ fun BleScanScreen(
                 custom = sim.config.custom,
                 actions = simActions,
                 onDismiss = { editing = null },
-            )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_ble_scan),
-                what = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_what
-                        BleTab.PAIRABLE -> R.string.btclassic_info_what
-                        BleTab.SIMULATE -> R.string.blesim_info_what
-                    },
-                ),
-                principle = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_principle
-                        BleTab.PAIRABLE -> R.string.btclassic_info_principle
-                        BleTab.SIMULATE -> R.string.blesim_info_principle
-                    },
-                ),
-                usage = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_usage
-                        BleTab.PAIRABLE -> R.string.btclassic_info_usage
-                        BleTab.SIMULATE -> R.string.blesim_info_usage
-                    },
-                ),
             )
         },
     ) {
@@ -617,13 +598,7 @@ private const val DRILL_SHIFT_DIVISOR = 10
 
 /** 主读数区位置上的一句说明（本机没有蓝牙、蓝牙关着、被拦住），可以带一个按钮。 */
 @Composable
-internal fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) {
-    val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
-        action?.invoke()
-    }
-}
+internal fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) = ReasonPanel(text, Category.WIRELESS.color.container, action = action)
 
 // ── 列表模式 ──
 
@@ -756,105 +731,53 @@ private const val COLUMN_FADE = 0.04f
 /** 秒数写成「分:秒」（「1:05」）。 */
 private fun elapsedText(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
-/** 「筛选」卡片：搜索、种类、排序、信号门槛、只看可连接，和原始数据的入口。选项自己说得清，组名只念给读屏。 */
 @Composable
 private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleScanActions, onDismiss: () -> Unit) {
     val filter = state.filter
     val accent = Category.WIRELESS.color.container
+    val items = listOf(
+        PickerItem(
+            label = stringResource(R.string.blescan_tr_group_label),
+            labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
+            selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
+            onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_sort_label),
+            labels = listOf(R.string.blescan_sort_signal, R.string.blescan_sort_name, R.string.blescan_sort_recent).map { stringResource(it) },
+            selectedIndex = state.sort.ordinal,
+            onSelect = { actions.onSort(BleSort.entries[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_signal_label),
+            labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
+            selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
+            onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
+        ),
+        PickerItem(
+            label = stringResource(R.string.blescan_type_label),
+            labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
+            selectedIndex = if (filter.connectableOnly) 1 else 0,
+            onSelect = { actions.onConnectableOnly(it == 1) },
+        ),
+    )
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     ToolSheet(
         visible = visible,
         onDismiss = onDismiss,
         accentColor = accent,
         title = stringResource(R.string.blescan_filter),
         closeContentDescription = stringResource(R.string.blescan_close_filter),
+        contentGap = ToolboxDimens.GridGap,
     ) {
-        ControlCard {
-            SearchField(filter.query, actions.onQuery)
-            Described(stringResource(R.string.blescan_tr_group_label)) {
-                ScrollingOptionGroup(
-                    labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
-                    selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
-                    onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_sort_label)) {
-                OptionGroup(
-                    labels = listOf(
-                        stringResource(R.string.blescan_sort_signal),
-                        stringResource(R.string.blescan_sort_name),
-                        stringResource(R.string.blescan_sort_recent),
-                    ),
-                    selectedIndex = state.sort.ordinal,
-                    onSelect = { actions.onSort(BleSort.entries[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_signal_label)) {
-                OptionGroup(
-                    labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
-                    selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
-                    onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Described(stringResource(R.string.blescan_type_label)) {
-                OptionGroup(
-                    labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
-                    selectedIndex = if (filter.connectableOnly) 1 else 0,
-                    onSelect = { actions.onConnectableOnly(it == 1) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        SearchField(filter.query, actions.onQuery, stringResource(R.string.blescan_search_hint))
+        items.chunked(2).forEachIndexed { row, pair -> PickerCards(pair, onOpen = { picking = row * 2 + it }) }
         SheetButton(stringResource(R.string.blescan_raw), actions.onRawData, accent, primary = false, modifier = Modifier.fillMaxWidth())
     }
+    PickerSheet(picking?.takeIf { visible }?.let(items::get), onDismiss = { picking = null }, accentColor = accent)
 }
 
-/** 一组选项外面套一层只给读屏的名称（屏幕上不显示）：念选项之前先念这一组是什么。 */
-@Composable
-private fun Described(description: String, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description },
-    ) { content() }
-}
 
-/** 搜索框：边输入边筛选。 */
-@Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(query)
-    val latest by rememberUpdatedState(onQuery)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { latest(it) }
-    }
-    val description = stringResource(R.string.blescan_search_description)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .background(colors.track, ToolboxTheme.shapes.card)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (field.text.isEmpty()) {
-            Text(stringResource(R.string.blescan_search_hint), style = typography.bodyStrong, color = colors.inkSecondary)
-        }
-        BasicTextField(
-            state = field,
-            textStyle = typography.bodyStrong.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            cursorBrush = SolidColor(colors.ink),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = description },
-        )
-    }
-}
 
 /**
  * 设备表。没有行、也没有要说的原因（刚开始、还没收到、按了停止）时整块不画；
@@ -1008,7 +931,7 @@ private fun DetailPanel(detail: BleDetail, recognized: String?) {
         HeroReading(
             value = value,
             unit = stringResource(R.string.unit_dbm),
-            style = typography.readingPanel,
+            style = typography.readingHero,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
         val name = device.name ?: stringResource(R.string.blescan_unnamed)
@@ -1021,35 +944,16 @@ private fun DetailPanel(detail: BleDetail, recognized: String?) {
     }
 }
 
-/** 最近 60 秒的信号曲线；纵轴两端的刻度写在图上，横轴两端写在图下面。 */
+/** 最近 60 秒的信号曲线。 */
 @Composable
 private fun HistoryCard(detail: BleDetail) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val points = detail.history
-    val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
+    val buffer = remember { minuteBuffer() }
     LaunchedEffect(points) {
         buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
     }
-    val span = detail.span
-    ControlCard {
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.blescan_chart_description),
-            windowMillis = BLE_HISTORY_WINDOW_MILLIS,
-            range = ChartRange.Fixed(span.lo, span.hi),
-            yLabels = { signed(it.roundToInt()) },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.blescan_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)
-            Text(stringResource(R.string.blescan_chart_now), style = typography.numericAxis, color = colors.inkSecondary)
-        }
-    }
+    MinuteChartCard(buffer, stringResource(R.string.blescan_chart_description), BLE_BASE_RANGE.widenedFor(points, step = 10f), yLabels = { signed(it.roundToInt()) })
 }
-
-/** 曲线缓冲容量：60 秒每秒最多一个点，加上断点的余量。 */
-private const val HISTORY_CAPACITY = 128
 
 /** 四格广播参数：发射功率、广播间隔；最近一次收到、出现了多久。 */
 @Composable
@@ -1104,21 +1008,6 @@ internal fun ItemBlock(title: String, tag: String?, lines: List<String>, divider
         // 十六进制、UUID 这类长串用会换行的 Text（同一个等宽数字样式）：NumericText 是单行裁切，窄屏或大字号下后半段会看不到
         lines.forEach { Text(it, style = typography.numericCaption, color = colors.inkSecondary) }
     }
-}
-
-// ── 共用 ──
-
-/** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。[description] 是读屏念的卡片名。 */
-@Composable
-internal fun WhiteCard(description: String? = null, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
 }
 
 // ── 预览 ──

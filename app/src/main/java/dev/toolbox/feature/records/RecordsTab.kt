@@ -38,34 +38,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.toolbox.core.nav.Routes
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DeleteConfirm
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PillRow
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.Tag
-import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionSwapItem
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.theme.sharedCard
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.sharedCard
 
 /**
  * 首页「记录」页签的内容：头部「N 条记录 · 占用 X」和「新录制」，下面按开始时间倒序一条一行，长按进入多选。
@@ -176,8 +175,8 @@ private fun Header(summary: String, ui: RecordsUi, actions: RecordsActions, modi
             if (selecting) {
                 PillRow {
                     SmallPillButton(stringResource(R.string.records_share_selected), actions.onShareSelected)
-                    SmallPillButton(stringResource(R.string.records_delete_confirm), actions.onDeleteSelected)
-                    SmallPillButton(stringResource(R.string.records_delete_cancel), actions.onCancelSelection)
+                    SmallPillButton(stringResource(R.string.ui_delete), actions.onDeleteSelected)
+                    SmallPillButton(stringResource(R.string.ui_delete_cancel), actions.onCancelSelection)
                 }
             } else {
                 AnimatedVisibility(!ui.recording, enter = motion.fadeEnter(), exit = motion.fadeExit()) { NewButton(actions.onNew) }
@@ -392,22 +391,14 @@ internal fun recordTimeText(time: RecordTime): String = when (time.kind) {
 internal fun recordTimeShown(time: RecordTime): String =
     RecordDetails.noBreak(recordTimeText(time), breakBetweenParts = time.kind == RecordTime.Kind.EARLIER)
 
-/** 删除前再问一次：列表多选、详情页右上角的删除共用。放在铺满整屏的容器里。 */
+/** 删除记录前再问一次：列表多选、详情页右上角的删除共用。放在铺满整屏的容器里。 */
 @Composable
-internal fun DeleteSheet(visible: Boolean, count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
-    // 卡片落下去的途中选择已经清空了：还写着刚才那个数
-    val shown = remember { intArrayOf(1) }
-    if (visible) shown[0] = count
-    ToolSheet(
-        visible = visible,
-        onDismiss = onDismiss,
-        accentColor = ToolboxTheme.colors.track,
-        title = if (shown[0] == 1) stringResource(R.string.records_delete_confirm_question) else stringResource(R.string.records_delete_many, shown[0]),
-        closeContentDescription = stringResource(R.string.records_delete_cancel),
-    ) {
-        PrimaryActionButton(stringResource(R.string.records_delete_confirm), onDelete, Modifier.fillMaxWidth(), active = true)
-    }
-}
+internal fun DeleteSheet(visible: Boolean, count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) = DeleteConfirm(
+    visible = visible,
+    question = if (count == 1) stringResource(R.string.records_delete_confirm_question) else stringResource(R.string.records_delete_many, count),
+    onDelete = onDelete,
+    onDismiss = onDismiss,
+)
 
 // ── 预览 ──
 

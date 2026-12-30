@@ -5,24 +5,18 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -41,18 +35,18 @@ import dev.toolbox.core.nfc.hce.PollFrame
 import dev.toolbox.feature.nfc.NfcSwitchEffect
 import dev.toolbox.feature.nfc.RingContent
 import dev.toolbox.feature.nfc.RingStage
-import dev.toolbox.feature.nfc.RowsCard
-import dev.toolbox.feature.nfc.ValueRow
 import dev.toolbox.feature.nfc.openNfcSettings
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberStructure
@@ -152,7 +146,6 @@ fun ReaderProbeScreen(
     modifier: Modifier = Modifier,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val ready = support == ProbeSupport.READY
@@ -162,10 +155,8 @@ fun ReaderProbeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_reader_probe),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.readerprobe_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.readerprobe_info_what, R.string.readerprobe_info_principle, R.string.readerprobe_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!ready && support != ProbeSupport.DISABLED) {
             null
@@ -195,17 +186,6 @@ fun ReaderProbeScreen(
                     },
                 )
             }
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_reader_probe),
-                what = stringResource(R.string.readerprobe_info_what),
-                principle = stringResource(R.string.readerprobe_info_principle),
-                usage = stringResource(R.string.readerprobe_info_usage),
-            )
         },
     ) {
         Column {
@@ -287,18 +267,18 @@ private fun ProbeCards(state: ReaderProbeUiState) {
     val kinds = rememberLastNonNull(summary.kinds.takeIf { it.isNotEmpty() }).orEmpty()
     val resize = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold))
     Column {
-        RowsCard(resize) {
-            ValueRow(stringResource(R.string.readerprobe_guess), summary.guess?.let { stringResource(guessName(it)) } ?: if (counting) "\u3000" else missing)
-            ValueRow(
+        FactCard(resize) {
+            FactLine(stringResource(R.string.readerprobe_guess), summary.guess?.let { stringResource(guessName(it)) } ?: if (counting) "\u3000" else missing)
+            FactLine(
                 stringResource(R.string.readerprobe_period),
                 summary.periodMicros?.let { stringResource(R.string.readerprobe_period_value, formatMillis(it)) } ?: if (counting) "\u00A0" else missing,
             )
             // 有的芯片不报场强，那就没有这一行
-            summary.gain?.let { ValueRow(stringResource(R.string.readerprobe_gain), it.toString()) }
+            summary.gain?.let { FactLine(stringResource(R.string.readerprobe_gain), it.toString()) }
         }
         ExpandingBelow(summary.kinds.isNotEmpty(), gap = ToolboxDimens.SectionGapCompact) {
-            RowsCard(resize, description = stringResource(R.string.readerprobe_frames_description)) {
-                kinds.forEach { FrameKindRow(it) }
+            FactCard(resize, description = stringResource(R.string.readerprobe_frames_description)) {
+                kinds.forEach { FactLine(frameTitle(it), it.hex) }
             }
         }
     }
@@ -311,29 +291,6 @@ private fun guessName(guess: ReaderGuess): Int = when (guess) {
     ReaderGuess.UNIVERSAL -> R.string.readerprobe_guess_universal
 }
 
-/** 一种帧：名称在左，数据在右；数据长了换行。 */
-@Composable
-private fun FrameKindRow(frame: FrameKind) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(frameTitle(frame), style = typography.bodyStrong, color = colors.ink, modifier = Modifier.alignByBaseline())
-        Text(
-            frame.hex,
-            style = typography.numericLabel,
-            color = colors.inkSecondary,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .weight(1f)
-                .alignByBaseline(),
-        )
-    }
-}
 
 /** 「A · REQA」「F · 系统码 FFFF」「苹果 ECP」；认不出的寻卡帧只写类型。 */
 @Composable

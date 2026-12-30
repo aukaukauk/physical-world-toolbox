@@ -10,9 +10,11 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.record.FAST_ROW_INTERVAL_NANOS
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources

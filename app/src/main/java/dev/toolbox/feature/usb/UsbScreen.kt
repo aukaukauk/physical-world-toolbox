@@ -10,7 +10,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,9 +36,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -61,14 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,7 +76,6 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -93,7 +87,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -109,25 +102,28 @@ import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.LinkRow
+import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PasteClearButton
-import dev.toolbox.ui.components.PasteClearWidth
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SettingGroup
+import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
-import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.icon
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -172,7 +168,6 @@ fun UsbScreen(
     modifier: Modifier = Modifier,
     cameraPreview: @Composable (ExternalCameraInfo, Modifier) -> Unit = { _, _ -> },
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     val category = Category.DEVICE.color
     val motion = ToolboxTheme.motion
@@ -191,13 +186,14 @@ fun UsbScreen(
     val pageTerminal = rememberUncovered(terminal, cover)
     // 页面里和全屏的发送框是同一份内容，进出全屏时打了一半的字还在
     val sendField = rememberTextFieldState()
+    val serial = serialSettings(state.settings, onCoding, onMode, onEnding)
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     ToolScaffold(
         title = stringResource(if (deeper) R.string.usb_details else R.string.tool_usb),
         onBack = { if (deeper) details = false else onBack() },
         backContentDescription = stringResource(if (deeper) R.string.usb_details_back else R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.usb_show_info),
+        info = ToolInfo(Category.DEVICE, R.string.usb_info_what, R.string.usb_info_principle, R.string.usb_info_usage, title = R.string.tool_usb),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (deeper) 1 else 0,
         bottomBar = if (primary != null) ({ PrimaryButton(primary, onPrimary) }) else null,
@@ -211,15 +207,7 @@ fun UsbScreen(
                 onClear = onClear,
                 onExit = { fullTerminal = false },
             )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_usb),
-                what = stringResource(R.string.usb_info_what),
-                principle = stringResource(R.string.usb_info_principle),
-                usage = stringResource(R.string.usb_info_usage),
-            )
+            PickerSheet(picking?.takeIf { terminalShown }?.let(serial::get), onDismiss = { picking = null }, accentColor = category.container)
         },
     ) {
         // 退场的那一份还要画一会儿：设备已经拔掉时用最后一次的
@@ -253,9 +241,8 @@ fun UsbScreen(
                                             terminal = pageTerminal,
                                             field = sendField,
                                             onSend = onSend,
-                                            onCoding = onCoding,
-                                            onMode = onMode,
-                                            onEnding = onEnding,
+                                            serial = serial,
+                                            onPick = { picking = it },
                                             onClear = onClear,
                                             onExpand = { fullTerminal = true },
                                         )
@@ -534,51 +521,24 @@ private fun DescriptorPane(state: UsbUiState, device: UsbDeviceSnapshot) {
 
 @Composable
 private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, onSelect: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val category = Category.DEVICE.color
-    ControlCard(
-        title = stringResource(R.string.usb_devices_title),
-        trailing = { Text(stringResource(R.string.usb_devices_count, devices.size), style = typography.label, color = colors.inkSecondary) },
-    ) {
-        val rowMotion = rememberRowMotion()
-        // 插拔时新设备淡入，其余的滑到新位置
-        LookaheadScope {
-            val lookahead = this.takeIf { rowMotion }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                devices.forEach { d ->
-                    // 键是系统的设备名（/dev/bus/usb/…），插拔、重新排列时行跟着设备走
-                    key(d.name) {
-                        val isSelected = d.name == selected
-                        // 选中的底色过渡过去，不是一下跳过去
-                        val background by animateColorAsState(
-                            if (isSelected) category.container else colors.track,
-                            ToolboxTheme.motion.controlColor(),
-                            label = "usb-device",
+    val list = stringResource(R.string.usb_devices_title)
+    val rowMotion = rememberRowMotion()
+    // 插拔时新设备淡入，其余的滑到新位置
+    LookaheadScope {
+        val lookahead = this.takeIf { rowMotion }
+        SignalList(Modifier.selectableGroup().semantics { contentDescription = list }) {
+            devices.forEach { d ->
+                // 键是系统的设备名（/dev/bus/usb/…），插拔、重新排列时行跟着设备走
+                key(d.name) {
+                    MotionRow(lookahead) {
+                        ListRow(
+                            title = TitleFit.breakable(UsbClassify.displayName(d) ?: stringResource(R.string.usb_device_unnamed)),
+                            caption = stringResource(R.string.usb_vid_pid, UsbVersions.hex4(d.vendorId), UsbVersions.hex4(d.productId)),
+                            titleLines = 2,
+                            selected = d.name == selected,
+                            selectedColor = Category.DEVICE.color.container,
+                            onClick = { onSelect(d.name) },
                         )
-                        MotionRow(lookahead) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .pressable(role = Role.RadioButton, onClick = { onSelect(d.name) })
-                                    .semantics(mergeDescendants = true) { this.selected = isSelected }
-                                    .filled(ToolboxTheme.shapes.row) { background }
-                                    .heightIn(min = ToolboxDimens.MinTouchTarget)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    TitleFit.breakable(UsbClassify.displayName(d) ?: stringResource(R.string.usb_device_unnamed)),
-                                    style = typography.segment,
-                                    color = colors.ink,
-                                )
-                                Text(
-                                    stringResource(R.string.usb_vid_pid, UsbVersions.hex4(d.vendorId), UsbVersions.hex4(d.productId)),
-                                    style = typography.numericCaption,
-                                    color = colors.inkSecondary,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -648,9 +608,7 @@ private fun DescriptorCard(state: UsbUiState, d: UsbDeviceSnapshot) {
         }
     }
     ControlCard(title = stringResource(R.string.usb_desc_title)) {
-        Column {
-            rows.forEach { (label, value) -> DescriptorRow(label, value) }
-        }
+        Column { rows.forEach { (label, value) -> FactLine(label, TitleFit.breakable(value), inset = 0.dp) } }
     }
 }
 
@@ -658,31 +616,6 @@ private fun DescriptorCard(state: UsbUiState, d: UsbDeviceSnapshot) {
 private fun ep0Bytes(d: DeviceDescriptor): Int =
     if (d.usbVersion >= 0x0300 && d.maxPacketSize0 in 0..15) 1 shl d.maxPacketSize0 else d.maxPacketSize0
 
-/** 一行：左边项目名、右边值，上面一条浅灰分隔线（稿子的样子）。 */
-@Composable
-private fun DescriptorRow(label: String, value: String) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .drawBehind { drawLine(colors.background, Offset(0f, 0f), Offset(size.width, 0f), 2.dp.toPx()) }
-            .heightIn(min = 34.dp)
-            .padding(vertical = 7.dp)
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = typography.label.copy(fontSize = 13.sp), color = colors.inkSecondary)
-        Text(
-            TitleFit.breakable(value),
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
 
 @Composable
 private fun InterfacesCard(d: UsbDeviceSnapshot) {
@@ -693,7 +626,6 @@ private fun InterfacesCard(d: UsbDeviceSnapshot) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .drawBehind { drawLine(colors.background, Offset(0f, 0f), Offset(size.width, 0f), 2.dp.toPx()) }
                     .padding(top = 8.dp)
                     .semantics(mergeDescendants = true) { },
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -758,9 +690,8 @@ private fun TerminalSection(
     terminal: State<TerminalUi>,
     field: TextFieldState,
     onSend: (String) -> Unit,
-    onCoding: (LineCoding) -> Unit,
-    onMode: (TerminalMode) -> Unit,
-    onEnding: (LineEnding) -> Unit,
+    serial: List<PickerItem?>,
+    onPick: (Int) -> Unit,
     onClear: () -> Unit,
     onExpand: () -> Unit,
 ) {
@@ -787,7 +718,9 @@ private fun TerminalSection(
         TerminalBar(terminal, onClear, TerminalIcons.Expand, stringResource(R.string.usb_term_expand), onExpand)
         TerminalInputArea(state, field, onSend)
     }
-    SerialSettingsCard(settings, onCoding, onMode, onEnding)
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+        serial.chunked(2).forEachIndexed { row, pair -> PickerCards(pair, onOpen = { onPick(row * 2 + it) }) }
+    }
 }
 
 /** 终端画面下面一行：清屏在最左，进出全屏在最右，中间是收发了多少。两个按钮分在两头，不会点错。 */
@@ -1119,7 +1052,6 @@ private fun SendRow(
     val hex = settings.mode == TerminalMode.HEX
     val hexInvalid = hex && text.isNotBlank() && TerminalInput.hex(text) == null
     val canSend = open && if (hex) TerminalInput.hex(text) != null else text.isNotEmpty() || settings.ending != LineEnding.NONE
-    val description = stringResource(R.string.usb_term_input_description)
     val send = {
         if (canSend) {
             onSend(text)
@@ -1127,37 +1059,18 @@ private fun SendRow(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
+        ToolField(
+            field = field,
+            description = stringResource(R.string.usb_term_input_description),
             modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 44.dp)
-                .border(2.dp, colors.track, SmoothCornerShape(14.dp)),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            val inset = Modifier.padding(start = 12.dp, end = PasteClearWidth, top = 11.dp, bottom = 11.dp)
-            if (field.text.isEmpty()) {
-                Text(
-                    stringResource(if (hex) R.string.usb_term_input_hex else R.string.usb_term_input_text),
-                    style = TerminalText.copy(fontSize = 14.sp),
-                    color = colors.inkSecondary,
-                    modifier = inset,
-                )
-            }
-            BasicTextField(
-                state = field,
-                textStyle = TerminalText.copy(fontSize = 14.sp, color = colors.ink),
-                lineLimits = TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
-                onKeyboardAction = { send() },
-                modifier = Modifier
-                    .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-                    .fillMaxWidth()
-                    .then(inset)
-                    .semantics { contentDescription = description },
-            )
-            PasteClearButton(field, Modifier.align(Alignment.CenterEnd), height = 44.dp, singleLine = true)
-        }
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .weight(1f),
+            hint = stringResource(if (hex) R.string.usb_term_input_hex else R.string.usb_term_input_text),
+            keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
+            containerColor = colors.background,
+            textStyle = TerminalText.copy(fontSize = 14.sp),
+            onDone = send,
+        )
         SendButton(enabled = canSend, onClick = send)
     }
     if (hexInvalid) Text(stringResource(R.string.usb_term_hex_invalid), style = typography.label, color = colors.ink)
@@ -1185,77 +1098,41 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** 串口设置：波特率、帧格式、怎么显示、行尾。按十六进制收发时不加行尾，那一格空着。 */
 @Composable
-private fun SerialSettingsCard(
+private fun serialSettings(
     settings: SerialSettings,
     onCoding: (LineCoding) -> Unit,
     onMode: (TerminalMode) -> Unit,
     onEnding: (LineEnding) -> Unit,
-) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+): List<PickerItem?> {
     val coding = settings.coding
-    ControlCard(title = stringResource(R.string.usb_term_settings)) {
-        Text(stringResource(R.string.usb_term_baud), style = typography.label, color = colors.inkSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LineCoding.BAUD_RATES.forEach { baud ->
-                ChoiceChip(baud.toString(), selected = baud == coding.baudRate, onClick = { onCoding(coding.copy(baudRate = baud)) })
-            }
-        }
-        Text(stringResource(R.string.usb_term_frame), style = typography.label, color = colors.inkSecondary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LineCoding.FRAMES.forEach { frame ->
-                ChoiceChip(
-                    frame.frameLabel,
-                    selected = frame.frameLabel == coding.frameLabel,
-                    onClick = { onCoding(frame.copy(baudRate = coding.baudRate)) },
-                )
-            }
-        }
-        Text(stringResource(R.string.usb_term_mode), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
-            labels = listOf(stringResource(R.string.usb_term_mode_text), stringResource(R.string.usb_term_mode_hex)),
-            selectedIndex = settings.mode.ordinal,
-            onSelect = { onMode(TerminalMode.entries[it]) },
-        )
-        if (settings.mode == TerminalMode.TEXT) {
-            Text(stringResource(R.string.usb_term_ending), style = typography.label, color = colors.inkSecondary)
-            ScrollingOptionGroup(
-                labels = listOf(
-                    stringResource(R.string.usb_term_ending_none),
-                    stringResource(R.string.usb_term_ending_cr),
-                    stringResource(R.string.usb_term_ending_lf),
-                    stringResource(R.string.usb_term_ending_crlf),
-                ),
-                selectedIndex = settings.ending.ordinal,
-                onSelect = { onEnding(LineEnding.entries[it]) },
-            )
-        }
-    }
+    return listOf(
+        PickerItem(stringResource(R.string.usb_term_baud), LineCoding.BAUD_RATES.map { it.toString() }, LineCoding.BAUD_RATES.indexOf(coding.baudRate).coerceAtLeast(0)) {
+            onCoding(coding.copy(baudRate = LineCoding.BAUD_RATES[it]))
+        },
+        PickerItem(
+            stringResource(R.string.usb_term_frame),
+            LineCoding.FRAMES.map { it.frameLabel },
+            LineCoding.FRAMES.indexOfFirst { it.frameLabel == coding.frameLabel }.coerceAtLeast(0),
+        ) { onCoding(LineCoding.FRAMES[it].copy(baudRate = coding.baudRate)) },
+        PickerItem(
+            stringResource(R.string.usb_term_mode),
+            listOf(stringResource(R.string.usb_term_mode_text), stringResource(R.string.usb_term_mode_hex)),
+            settings.mode.ordinal,
+        ) { onMode(TerminalMode.entries[it]) },
+        if (settings.mode == TerminalMode.HEX) {
+            null
+        } else {
+            PickerItem(
+                stringResource(R.string.usb_term_ending),
+                listOf(R.string.usb_term_ending_none, R.string.usb_term_ending_cr, R.string.usb_term_ending_lf, R.string.usb_term_ending_crlf).map { stringResource(it) },
+                settings.ending.ordinal,
+            ) { onEnding(LineEnding.entries[it]) }
+        },
+    )
 }
 
-/** 单选小胶囊（波特率、帧格式）：选中深底白字，没选中浅灰底。可点区域 48 高。 */
-@Composable
-private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(role = Role.RadioButton, onClick = onClick)
-            .semantics { this.selected = selected },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = ToolboxTheme.typography.pillButton,
-            color = if (selected) colors.onInk else colors.ink,
-            modifier = Modifier
-                .background(if (selected) colors.inkFill else colors.track, ToolboxTheme.shapes.pill)
-                .heightIn(min = 38.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        )
-    }
-}
 
 // ── UVC 摄像头 ──
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -35,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.R
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -148,6 +151,26 @@ fun PrimaryActionButton(
 /** 主按钮上的文字、是不是次要样子和它的种类（[PrimaryActionButton] 的 textKey）。 */
 @Immutable
 private data class ButtonLabel(val key: Any?, val text: String, val quiet: Boolean)
+
+/**
+ * 主按钮位置上的「锁定」：点了读数停住，按钮换成分类色，写「已锁定 · 点击继续」，再点继续。各工具页共用一种写法。
+ * 锁定在次要按钮的位置时用 [SecondaryHoldButton]。
+ */
+@Composable
+fun HoldButton(held: Boolean, onToggle: () -> Unit, containerColor: Color, enabled: Boolean = true) = PrimaryActionButton(
+    text = stringResource(if (held) R.string.ui_held else R.string.ui_hold),
+    onClick = onToggle,
+    modifier = Modifier.fillMaxWidth(),
+    active = held,
+    activeContainerColor = containerColor,
+    activeContentColor = ToolboxTheme.colors.ink,
+    enabled = enabled,
+)
+
+/** 次要按钮位置上的「锁定」，锁住后写「继续」。 */
+@Composable
+fun SecondaryHoldButton(held: Boolean, onToggle: () -> Unit, enabled: Boolean = true) =
+    SecondaryActionButton(stringResource(if (held) R.string.ui_hold_release else R.string.ui_hold), onToggle, enabled = enabled)
 
 /**
  * 次要操作按钮：白底深字的胶囊，高 60 dp（原始数据、置零、卫星天空图）。

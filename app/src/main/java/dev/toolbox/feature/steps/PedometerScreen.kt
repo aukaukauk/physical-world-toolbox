@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,7 +34,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -47,9 +42,12 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberStructure
@@ -77,7 +75,7 @@ fun PedometerRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggleWalk = vm::toggleWalk,
         onReset = vm::reset,
-        onStride = vm::changeStride,
+        onStride = vm::setStride,
         onRetry = vm::retry,
     )
 }
@@ -86,7 +84,7 @@ fun PedometerRoute(nav: AppNavigator) {
  * 计步页面（无状态）。
  *
  * @param state 用时和步频每秒都在变，由写它们的两张卡自己读；别的走了一步才变。
- * @param onStride 步长加减（厘米）。
+ * @param onStride 改步长（厘米）。
  */
 @Composable
 fun PedometerScreen(
@@ -100,7 +98,6 @@ fun PedometerScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -115,10 +112,8 @@ fun PedometerScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_pedometer),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.steps_show_info),
+        info = ToolInfo(Category.MOTION, R.string.steps_info_what, R.string.steps_info_principle, R.string.steps_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -134,23 +129,12 @@ fun PedometerScreen(
                 secondary = { SecondaryActionButton(stringResource(R.string.steps_reset), onReset, enabled = counting) },
             )
         },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_pedometer),
-                what = stringResource(R.string.steps_info_what),
-                principle = stringResource(R.string.steps_info_principle),
-                usage = stringResource(R.string.steps_info_usage),
-            )
-        },
     ) {
         // 权限提示 / 没有传感器 / 出错 / 计步表之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，步数变化不触发。
         // 带着当时的权限状态和读数，退场的那一份照旧画退场前的样子
         val panel = when {
-            !permission.isReady -> StepsPanelKind.PROMPT
             !calm.available -> StepsPanelKind.NO_SENSOR
+            !permission.isReady -> StepsPanelKind.PROMPT
             calm.failure -> StepsPanelKind.FAILURE
             else -> StepsPanelKind.STEPS
         }
@@ -162,18 +146,8 @@ fun PedometerScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                StepsPanelKind.NO_SENSOR -> InstrumentPanel(category.container) {
-                    Text(stringResource(R.string.steps_no_sensor), style = typography.cardTitle, color = colors.ink)
-                }
-                StepsPanelKind.FAILURE -> InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text(
-                        stringResource(R.string.steps_failure),
-                        style = typography.cardTitle,
-                        color = colors.ink,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    PrimaryActionButton(text = stringResource(R.string.steps_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
-                }
+                StepsPanelKind.NO_SENSOR -> ReasonPanel(stringResource(R.string.steps_no_sensor), category.container)
+                StepsPanelKind.FAILURE -> RetryPanel(stringResource(R.string.steps_failure), category.container, onRetry)
                 StepsPanelKind.STEPS -> StepsPanel(shown.snapshot)
             }
         }
@@ -203,14 +177,13 @@ fun PedometerScreen(
             )
         }
         ControlCard {
-            StepperRow(
-                value = StepTracker.formatStride(calm.strideCm),
-                caption = stringResource(R.string.steps_stride_caption),
-                onDecrement = { onStride(-1) },
-                onIncrement = { onStride(1) },
-                canDecrement = calm.canDecreaseStride,
-                canIncrement = calm.canIncreaseStride,
-                valueStyle = typography.readingCard,
+            SliderRow(
+                label = stringResource(R.string.steps_stride),
+                value = calm.strideCm,
+                range = StepTracker.MIN_STRIDE_CM..StepTracker.MAX_STRIDE_CM,
+                text = StepTracker.formatStride(calm.strideCm),
+                unit = stringResource(R.string.steps_stride_unit),
+                onValue = onStride,
             )
         }
     }

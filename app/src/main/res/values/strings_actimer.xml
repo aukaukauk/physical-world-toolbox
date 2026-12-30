@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- AcousticTimerRoute 的文案。资源名用 actimer_ 前缀。麦克风出错、没有信号这几条别的用麦克风的工具页也用。 -->
 <resources>
-    <string name="actimer_show_info">查看说明卡</string>
     <string name="actimer_rationale">需要麦克风权限，用于检测响声。仅在监听时采集，不录音、不保&#8288;存。</string>
 
     <!-- 麦克风出错：声学秒表和别的用麦克风的工具页共用 -->
     <string name="actimer_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="actimer_mic_stream_error">麦克风数据中断，监听已停&#8288;止。</string>
-    <string name="actimer_mic_retry">重试</string>
 
     <string name="actimer_unit_seconds">s</string>
     <string name="actimer_reading_description">计时 %1$s&#160;秒</string>

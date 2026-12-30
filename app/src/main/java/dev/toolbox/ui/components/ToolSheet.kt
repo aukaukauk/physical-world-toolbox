@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -89,6 +90,9 @@ fun ToolSheet(
     // 含键盘：打字时卡片整个让到键盘上方
     val insets = WindowInsets.safeDrawing
     val below = remember(insets, density) { { insets.getBottom(density) + with(density) { SheetMargin.roundToPx() } } }
+    // 从收起开始：点开时才创建的卡片，第一次也从底下升起来
+    val shown = remember { MutableTransitionState(false) }
+    shown.targetState = visible
     Box(modifier.fillMaxSize()) {
         if (visible) {
             BackHandler(onBack = onDismiss)
@@ -101,7 +105,7 @@ fun ToolSheet(
             )
         }
         AnimatedVisibility(
-            visible = visible,
+            visibleState = shown,
             enter = motion.sheetEnter(below),
             exit = motion.sheetExit(below),
             modifier = Modifier

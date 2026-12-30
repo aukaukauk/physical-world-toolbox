@@ -6,21 +6,24 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.DisplayHysteresis
-import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.measure.SpringState
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.measure.map
+import dev.toolbox.core.record.FAST_ROW_INTERVAL_NANOS
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.MOTION_SENSOR_PERIOD_MICROS
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SmoothedFrame
-import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
+import dev.toolbox.core.source.springSmoother
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
@@ -54,7 +57,7 @@ class GMeterViewModel(
     private val maximumRange: Float = source?.info?.maximumRange ?: 0f
 
     /**
-     * 录制：每条原始读数（约 60 Hz）一行，列见 [GMeterRecording]。时间戳用读数自带的 `elapsedRealtimeNanos`，
+     * 录制：每秒最多 100 条原始读数，一条一行，列见 [GMeterRecording]。时间戳用读数自带的 `elapsedRealtimeNanos`，
      * 所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
     override val recorder = Recorder(
@@ -66,6 +69,7 @@ class GMeterViewModel(
 
     // 传感器线程上串行复用，录制器会复制
     private val row = DoubleArray(GMeterRecording.COLUMNS.size)
+    private val throttle = RowThrottle(FAST_ROW_INTERVAL_NANOS)
 
     init {
         // 传感器注册失败：再录下去只是空白，停止并保存已经录下的
@@ -81,11 +85,11 @@ class GMeterViewModel(
     private val steadyZ = DisplayHysteresis(HUNDREDTH_G)
     private val steadyTotal = DisplayHysteresis(HUNDREDTH_G)
 
-    // 一次订阅（60 Hz）：每条原始读数录制中先记一行，然后进三个分量各自的 One Euro（Smoothing.ACCELERATION）；
-    // 之后每秒最多发 60 次。小球和文字都从同一份平滑结果算
-    private val samples = (source?.readings ?: emptyFlow())
+    // 一次订阅：每条原始读数录制中先记一行，然后三个分量挂在弹簧上（[SpringState]），手抖、路面的颠簸被吃掉，
+    // 留下加速、刹车、转弯这类持续的；之后每秒最多发 60 次。小球和文字都从同一份平滑结果算
+    private val samples = (source?.readings(MOTION_SENSOR_PERIOD_MICROS) ?: emptyFlow())
         .onEach(::recordRow)
-        .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.ACCELERATION, maxSize = 3) { it.values })
+        .smoothPerFrame(springSmoother(SPRING_SPEED, size = 3))
         .shareInScreen(viewModelScope)
 
     /**
@@ -106,6 +110,7 @@ class GMeterViewModel(
         if (recorder.state.value.isActive) {
             recorder.stop()
         } else {
+            throttle.reset()
             recorder.start(ToolId.G_METER, toolName, GMeterRecording.COLUMNS, sourceKey = GMeterRecording.SOURCE_KEY)
         }
     }
@@ -120,7 +125,7 @@ class GMeterViewModel(
     }
 
     private fun recordRow(reading: SensorReading) {
-        if (!recorder.isRecording) return
+        if (!recorder.isRecording || !throttle.tryPass(reading.timestampNanos)) return
         GMeterRecording.fill(reading.values, maximumRange, row)
         recorder.append(row, reading.timestampNanos)
     }
@@ -142,5 +147,8 @@ class GMeterViewModel(
     private companion object {
         /** 文字显示到 0.01 g。 */
         const val HUNDREDTH_G = 0.01f
+
+        /** 弹簧的快慢（rad/s）：持续的加速度约 0.4 秒到位，一秒来回五次的晃动只剩一成。 */
+        const val SPRING_SPEED = 10.0
     }
 }

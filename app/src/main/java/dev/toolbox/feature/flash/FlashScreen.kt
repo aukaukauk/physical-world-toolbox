@@ -22,12 +22,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,10 +34,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -64,7 +58,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -88,17 +81,17 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
+import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
@@ -106,6 +99,7 @@ import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.fullPanelSource
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -194,7 +188,6 @@ fun FlashScreen(
     modifier: Modifier = Modifier,
     pad: NumberPadState = rememberNumberPadState(),
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val textFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val category = Category.LIGHT_COLOR.color
@@ -213,13 +206,11 @@ fun FlashScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_flash),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         // 闪着的时候点页面空白处立即停止；按钮、刻度自己消费了手势，不会误停
         modifier = modifier.pointerInput(lampRunning) {
             if (lampRunning) detectTapGestures { onStop() }
         },
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.flash_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.flash_info_what, R.string.flash_info_principle, R.string.flash_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             NumberPadBar(
@@ -238,15 +229,6 @@ fun FlashScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_flash),
-                what = stringResource(R.string.flash_info_what),
-                principle = stringResource(R.string.flash_info_principle),
-                usage = stringResource(R.string.flash_info_usage),
-            )
             ConfirmSheet(visible = state.askingConfirm, accent = category.container, onConfirm = onConfirm, onCancel = onCancelConfirm)
             // 途中一直是黑的，铺满了才开始闪；停下时先变黑再缩回去
             FullPanelLayer(full, Color.Black, keepScreenOn = false) {
@@ -349,14 +331,10 @@ private fun FlashPanel(full: FullPanel, content: @Composable () -> Unit) {
 /** 频闪的两个读数：现在的光源最快能闪多少，和一个周期多长。 */
 @Composable
 private fun StrobeReadings(state: FlashUiState) {
+    val (period, periodUnit) = StrobeMath.formatPeriod(state.hz).split('\u00A0')
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.flash_cap),
-            value = stringResource(R.string.flash_hz_value, StrobeMath.format(state.maxHz)),
-            size = ReadingCardSize.Large,
-            valueKind = state.source,
-        )
-        ReadingCard(label = stringResource(R.string.flash_period), value = StrobeMath.formatPeriod(state.hz), size = ReadingCardSize.Large)
+        ReadingTile(stringResource(R.string.flash_cap), StrobeMath.format(state.maxHz), stringResource(R.string.flash_hz), valueKind = state.source)
+        ReadingTile(stringResource(R.string.flash_period), period, periodUnit)
     }
 }
 
@@ -382,47 +360,19 @@ private val SourceWidth = 112.dp
 
 /** 摩斯电码的内容：自动转大写，只收发得出去的字符，边打上面的字母边跟着变。 */
 @Composable
-private fun MorseField(text: String, focus: FocusRequester, onText: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val style = ToolboxTheme.typography.cardTitle
-    val field = rememberTextFieldState(text)
-    val update by rememberUpdatedState(onText)
-    val focusManager = LocalFocusManager.current
-    val description = stringResource(R.string.flash_morse_field)
-    LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { update(it) } }
-    BasicTextField(
-        state = field,
-        inputTransformation = MorseInputTransformation,
-        textStyle = style.copy(color = colors.ink),
-        lineLimits = TextFieldLineLimits.SingleLine,
-        cursorBrush = SolidColor(colors.ink),
-        keyboardOptions = KeyboardOptions(
-            capitalization = KeyboardCapitalization.Characters,
-            autoCorrectEnabled = false,
-            keyboardType = KeyboardType.Ascii,
-            imeAction = ImeAction.Done,
-        ),
-        onKeyboardAction = { focusManager.clearFocus() },
-        // 整块白底都算输入框，点哪都能开始打字
-        decorator = { inner ->
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(colors.card, ToolboxTheme.shapes.card)
-                    .heightIn(min = FieldHeight)
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (field.text.isEmpty()) Text(stringResource(R.string.flash_morse_hint), style = style, color = colors.inkSecondary)
-                inner()
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusRequester(focus)
-            .semantics { contentDescription = description },
-    )
-}
+private fun MorseField(text: String, focus: FocusRequester, onText: (String) -> Unit) = ToolField(
+    field = rememberFieldText(text, onText = onText),
+    description = stringResource(R.string.flash_morse_field),
+    modifier = Modifier.focusRequester(focus),
+    hint = stringResource(R.string.flash_morse_hint),
+    keyboard = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Characters,
+        autoCorrectEnabled = false,
+        keyboardType = KeyboardType.Ascii,
+        imeAction = ImeAction.Done,
+    ),
+    transformation = MorseInputTransformation,
+)
 
 /** 光敏提示，第一次开始前弹。 */
 @Composable

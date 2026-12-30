@@ -48,11 +48,9 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.LinkRow
@@ -62,6 +60,7 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SettingGroup
@@ -70,6 +69,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberStructure
@@ -103,7 +103,6 @@ fun BatteryScreen(
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     val category = Category.DEVICE.color
     val motion = ToolboxTheme.motion
@@ -115,8 +114,13 @@ fun BatteryScreen(
         onBack = { if (details) details = false else onBack() },
         backContentDescription = stringResource(if (details) R.string.battery_details_back else R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.battery_show_info),
+        info = ToolInfo(
+            Category.DEVICE,
+            R.string.battery_info_what,
+            R.string.battery_info_principle,
+            R.string.battery_info_usage,
+            title = R.string.tool_battery,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (details) 1 else 0,
         bottomBar = {
@@ -130,23 +134,9 @@ fun BatteryScreen(
                 secondary = { SecondaryActionButton(stringResource(R.string.battery_raw_data), onClick = onRawData) },
             )
         },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_battery),
-                what = stringResource(R.string.battery_info_what),
-                principle = stringResource(R.string.battery_info_principle),
-                usage = stringResource(R.string.battery_info_usage),
-            )
-        },
     ) {
         if (!present) {
-            EmptyState(
-                title = stringResource(R.string.battery_absent_title),
-                message = stringResource(R.string.battery_absent_message),
-            )
+            ReasonPanel(stringResource(R.string.battery_absent_message), category.container)
             return@ToolScaffold
         }
         AnimatedContent(targetState = details, transitionSpec = { motion.pageSwap() }, label = "battery-depth") { deeper ->

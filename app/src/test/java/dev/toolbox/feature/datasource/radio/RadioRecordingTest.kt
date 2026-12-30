@@ -79,12 +79,6 @@ class RadioRecordingTest {
         val tool = CellRecording.COLUMNS
         assertEquals(tool, CellularDetailRecording.COLUMNS.take(tool.size))
         assertEquals(listOf("band", "bandwidth"), CellularDetailRecording.COLUMNS.drop(tool.size).map { it.key })
-        for (state in CellState.entries + null) {
-            assertEquals(CellRecording.serviceCode(state), CellularDetailRecording.serviceCode(state), 0.0)
-        }
-        for (mode in CellMode.entries + null) {
-            assertEquals(CellRecording.modeCode(mode), CellularDetailRecording.modeCode(mode), 0.0)
-        }
     }
 
     @Test
@@ -115,6 +109,14 @@ class RadioRecordingTest {
         assertTrue(cellOut[col("nr_ss_rsrp")].isNaN()) // NSA 的信号是 LTE 锚点
         assertEquals(2.0, cellOut[col("slot")], 0.0)
         for (k in listOf("pci", "channel", "band", "bandwidth")) assertTrue(cellOut[col(k)].isNaN())
+    }
+
+    @Test
+    fun `cell info that has not come for a while is not taken for the present one`() {
+        val r = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -95, -11, 8), 0, lteCells.timestampNanos + CellRecording.CELL_INFO_STALE_NANOS + 1)
+        CellularDetailRecording.fill(r, lteCells, cellOut)
+        assertEquals(-95.0, cellOut[col("lte_rsrp")], 0.0)
+        assertTrue(cellOut[col("pci")].isNaN())
     }
 
     @Test

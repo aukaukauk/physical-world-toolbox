@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FlashRoute 的文案。资源名用 flash_ 前缀。 -->
 <resources>
-    <string name="flash_show_info">查看说明卡</string>
 
     <string-array name="flash_modes">
         <item>频闪</item>
@@ -19,7 +18,6 @@
 
     <string name="flash_hz">Hz</string>
     <string name="flash_hz_field">频率，单位赫兹</string>
-    <string name="flash_hz_value">%1$s\u00A0Hz</string>
     <string name="flash_cap">上限</string>
     <string name="flash_period">周期</string>
     <string name="flash_ruler">频率刻度</string>

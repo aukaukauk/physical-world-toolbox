@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NfcRoute 的文案。资源名用 nfc_ 前缀。 -->
 <resources>
-    <string name="nfc_show_info">查看说明卡</string>
     <string name="nfc_info_what">读取标签、交通卡和银行卡，写入标签，或将手机模拟为标\u2060签。</string>
     <string name="nfc_info_principle">手机通过近距离的无线信号为卡片供电并交换数据，只读取卡片公开的内容。读取结果仅在本页显示，不保存、不上\u2060传。</string>
     <string name="nfc_info_usage">将卡片贴在手机背面缓慢移动，找到天线的位置。写入会覆盖标签的原有内容，「锁定为只读」后无法恢复。读取银行卡会使卡内的交易计数加 1，但不产生交易。模拟的标签不能用作门禁卡或公交\u2060卡。</string>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GMeterRoute 的文案。资源名用 gmeter_ 前缀。 -->
 <resources>
-    <string name="gmeter_show_info">查看说明卡</string>
 
     <string name="gmeter_unit">g</string>
     <string name="gmeter_collecting">正在采集</string>

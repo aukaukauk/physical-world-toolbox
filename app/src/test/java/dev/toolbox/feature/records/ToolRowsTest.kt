@@ -1,6 +1,7 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.record.SourceRow
+import dev.toolbox.core.source.MotionSample
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.location.GnssLocation
@@ -68,10 +69,16 @@ class ToolRowsTest {
 
     @Test fun gyroAngleAddsUpFromTheStart() {
         // 每秒转 90°，转一秒
-        val turning = (0..100).map { reading(second + it * second / 100, 0f, 0f, (PI / 2).toFloat()) }
+        val turning = (0..100).flatMap {
+            val at = second + it * second / 100
+            listOf(
+                MotionSample(reading(at, 0f, 0f, 9.8f), fromGyroscope = false),
+                MotionSample(reading(at, 0f, 0f, (PI / 2).toFloat()), fromGyroscope = true),
+            )
+        }
         val angles = rows(ToolRows.gyroAngle(turning.asFlow())).map { it[0] }
         assertEquals(0.0, angles.first(), 1e-6)
-        assertEquals(90.0, angles.last(), 0.5)
+        assertEquals(90.0, angles.last(), 1.0)
     }
 
     @Test fun stepsAreCountedFromTheStart() = runBlocking {

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- VibrationRoute 的文案。资源名用 vibration_ 前缀。 -->
 <resources>
-    <string name="vibration_show_info">查看说明卡</string>
 
     <string name="vibration_unit">Hz</string>
     <string name="vibration_rpm_label">转速</string>

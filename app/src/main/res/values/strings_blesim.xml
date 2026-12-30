@@ -9,17 +9,14 @@
     <string name="blesim_unit_heart">次/分</string>
     <string name="blesim_unit_percent">%</string>
     <string name="blesim_unit_celsius">°C</string>
-    <string name="blesim_value">数值</string>
     <string name="blesim_temperature">温度</string>
-    <string name="blesim_humidity">湿度 %1$d%%</string>
+    <string name="blesim_humidity">湿度</string>
     <string name="blesim_start">开始模拟</string>
     <string name="blesim_stop">停止模拟</string>
     <string name="blesim_edit">编辑</string>
     <string name="blesim_add">添加特征</string>
 
     <string name="blesim_name">广播手机名称</string>
-    <string name="blesim_on">开</string>
-    <string name="blesim_off">关</string>
     <string name="blesim_connected">已连接</string>
     <string name="blesim_devices">%1$d\u00A0台</string>
     <string name="blesim_reads">读取</string>
@@ -47,7 +44,7 @@
     <string name="blesim_uuid_bad">UUID 应为 4\u00A0位或 32\u00A0位十六进\u2060制</string>
     <string name="blesim_no_property">读、写、通知至少选择一项</string>
     <string name="blesim_save">保存</string>
-    <string name="blesim_delete">删除</string>
+    <string name="blesim_delete_question">删除此特征？</string>
 
     <!-- 说明卡 -->
     <string name="blesim_info_what">将手机模拟为低功耗蓝牙设备，供其他手机或电脑搜索和连\u2060接。</string>
