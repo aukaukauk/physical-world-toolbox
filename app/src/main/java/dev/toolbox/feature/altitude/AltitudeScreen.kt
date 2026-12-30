@@ -65,7 +65,6 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LineMesh
@@ -77,6 +76,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.Wheel
@@ -186,7 +186,6 @@ fun AltitudeScreen(
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showCalibration by rememberSaveable { mutableStateOf(false) }
     var pickingReference by rememberSaveable { mutableStateOf(false) }
     val frame by rememberStructure(state) { state.value.withoutReadings() }
@@ -195,9 +194,12 @@ fun AltitudeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_altitude_pressure),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.altitude_show_info),
+        info = ToolInfo(
+            Category.POSITION,
+            R.string.altitude_info_what,
+            R.string.altitude_info_principle,
+            if (frame.gnssCalibrationSupported) R.string.altitude_info_usage else R.string.altitude_info_usage_manual,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -217,17 +219,6 @@ fun AltitudeScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_altitude_pressure),
-                what = stringResource(R.string.altitude_info_what),
-                principle = stringResource(R.string.altitude_info_principle),
-                usage = stringResource(
-                    if (frame.gnssCalibrationSupported) R.string.altitude_info_usage else R.string.altitude_info_usage_manual,
-                ),
-            )
             CalibrationSheet(
                 visible = showCalibration,
                 onDismiss = { showCalibration = false },

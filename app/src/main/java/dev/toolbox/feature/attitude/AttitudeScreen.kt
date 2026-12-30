@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,7 +27,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
@@ -38,6 +35,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPresence
@@ -84,7 +82,6 @@ fun AttitudeScreen(
     onRawData: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val missing = stringResource(R.string.value_missing)
@@ -95,10 +92,8 @@ fun AttitudeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_attitude),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.attitude_show_info),
+        info = ToolInfo(Category.MOTION, R.string.attitude_info_what, R.string.attitude_info_principle, R.string.attitude_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = held,
         bottomBar = {
@@ -107,17 +102,6 @@ fun AttitudeScreen(
                     HoldButton(held, onToggleHold, category.container, enabled = canHold)
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_attitude),
-                what = stringResource(R.string.attitude_info_what),
-                principle = stringResource(R.string.attitude_info_principle),
-                usage = stringResource(R.string.attitude_info_usage),
             )
         },
     ) {

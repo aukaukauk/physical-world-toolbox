@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Wi-Fi RTT 测距页 -->
 <resources>
-    <string name="rtt_show_info">查看说明卡</string>
     <string name="rtt_info_what">测量手机到 Wi-Fi 路由器的直线距离，无需连接该路由\u2060器。</string>
     <string name="rtt_info_principle">手机与路由器互相收发信号，根据往返时间计算距离，该功能基于 802.11mc 标准。空旷处误差约 1–2\u00A0米，隔墙时更\u2060大。</string>
     <string name="rtt_info_usage">在列表中选择支持测距的路由器，点击「开始测距」。家用路由器大多不支持该功\u2060能。</string>
@@ -45,9 +44,7 @@
     <string name="rtt_ratio">%1$d/%2$d</string>
 
     <string name="rtt_chart_description">到 %1$s 最近 60 秒的距离曲线</string>
-    <string name="rtt_axis_start">60\u00A0秒前</string>
     <string name="rtt_axis_unit">距离 m</string>
-    <string name="rtt_axis_now">现在</string>
 
     <string name="rtt_list_title">周围的路由器</string>
     <string name="rtt_list_more">另有 %1$d\u00A0个不支持</string>

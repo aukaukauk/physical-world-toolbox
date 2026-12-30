@@ -1,5 +1,6 @@
 package dev.toolbox.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,11 +22,42 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.ui.color
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 说明卡里带小标题的一段。 */
 @Immutable
 data class InfoSection(val label: String, val text: String)
+
+/**
+ * 一个工具的说明，写成资源编号：交给 [ToolScaffold] 就有右上角的按钮和 [InfoSheet]，页面不用自己记开没开。
+ *
+ * @property category 用所属分类的颜色。
+ * @property title 工具的名称；为 null 时用页面标题，标题会变的页面（进到第二层、标题是设备名）要写明。
+ */
+@Immutable
+data class ToolInfo(
+    val category: Category,
+    @StringRes val what: Int,
+    @StringRes val principle: Int?,
+    @StringRes val usage: Int,
+    @StringRes val title: Int? = null,
+    val more: List<InfoSection> = emptyList(),
+)
+
+/** 画 [info] 写的说明卡，[title] 是它没写名称时用的。 */
+@Composable
+fun InfoSheet(info: ToolInfo, visible: Boolean, onDismiss: () -> Unit, title: String) = InfoSheet(
+    visible = visible,
+    onDismiss = onDismiss,
+    accentColor = info.category.color.container,
+    title = info.title?.let { stringResource(it) } ?: title,
+    what = stringResource(info.what),
+    principle = info.principle?.let { stringResource(it) },
+    usage = stringResource(info.usage),
+    more = info.more,
+)
 
 /**
  * 说明卡：从底部升起的深色卡片，只讲三件事，加起来一百来字：

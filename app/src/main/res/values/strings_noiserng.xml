@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NoiseRngRoute 的文案。资源名用 noiserng_ 前缀。 -->
 <resources>
-    <string name="noiserng_show_info">查看说明卡</string>
     <string name="noiserng_info_what">用手机传感器的噪声生成随机的数字、密码、密钥或硬币正反&#8288;面。</string>
     <string name="noiserng_info_principle">采集相机、麦克风和运动传感器的噪声，压缩为 256&#160;位，混入系统随机数，最后取余得到结果。噪声与系统随机数只要有一方可靠，结果就无法预测。压缩、混入和取余三步已用 Lean&#160;4 完成形式化证明，但未经安全认&#8288;证。</string>
     <string name="noiserng_info_usage">选择类型并设定范围或长度，点击「生成」。开启相机和麦克风可增加噪声来源，噪声用完即丢&#8288;弃。</string>

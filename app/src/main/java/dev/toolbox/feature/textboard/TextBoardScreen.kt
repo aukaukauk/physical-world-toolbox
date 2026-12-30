@@ -84,22 +84,23 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.LocalPanelBackdrop
-import dev.toolbox.ui.components.PanelBackdrop
-import dev.toolbox.ui.components.recedes
 import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.LocalPanelBackdrop
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.PanelBackdrop
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.fullPanelSource
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.recedes
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.components.rememberValueSwap
@@ -248,7 +249,6 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
                 onBack = actions.onBack,
                 backContentDescription = stringResource(R.string.action_back),
                 onInfo = { showInfo = true },
-                infoContentDescription = stringResource(R.string.textboard_show_info),
             )
             BigTextField(
                 field,
@@ -282,13 +282,10 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
             )
         }
         InfoSheet(
+            ToolInfo(Category.OTHER, R.string.textboard_info_what, null, R.string.textboard_info_usage),
             visible = showInfo,
             onDismiss = { showInfo = false },
-            accentColor = category.container,
             title = stringResource(R.string.tool_text_board),
-            what = stringResource(R.string.textboard_info_what),
-            principle = null,
-            usage = stringResource(R.string.textboard_info_usage),
         )
     }
 }

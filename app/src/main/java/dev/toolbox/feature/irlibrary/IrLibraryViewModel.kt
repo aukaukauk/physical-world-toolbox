@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.feature.irremote.IrEmitter
 import dev.toolbox.feature.irremote.SerialQueue
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /** 改键名时停手这么久才写存储；离开编辑、回到列表、退到后台时立即写。 */
 const val RENAME_SETTLE_MILLIS = 600L

@@ -81,7 +81,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
@@ -92,6 +91,7 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
@@ -188,7 +188,6 @@ fun FlashScreen(
     modifier: Modifier = Modifier,
     pad: NumberPadState = rememberNumberPadState(),
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val textFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val category = Category.LIGHT_COLOR.color
@@ -207,13 +206,11 @@ fun FlashScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_flash),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         // 闪着的时候点页面空白处立即停止；按钮、刻度自己消费了手势，不会误停
         modifier = modifier.pointerInput(lampRunning) {
             if (lampRunning) detectTapGestures { onStop() }
         },
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.flash_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.flash_info_what, R.string.flash_info_principle, R.string.flash_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             NumberPadBar(
@@ -232,15 +229,6 @@ fun FlashScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_flash),
-                what = stringResource(R.string.flash_info_what),
-                principle = stringResource(R.string.flash_info_principle),
-                usage = stringResource(R.string.flash_info_usage),
-            )
             ConfirmSheet(visible = state.askingConfirm, accent = category.container, onConfirm = onConfirm, onCancel = onCancelConfirm)
             // 途中一直是黑的，铺满了才开始闪；停下时先变黑再缩回去
             FullPanelLayer(full, Color.Black, keepScreenOn = false) {

@@ -69,7 +69,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.ListRow
@@ -84,6 +83,7 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.deviceGlyph
@@ -211,7 +211,6 @@ fun InputTestScreen(
     modifier: Modifier = Modifier,
     initialDetails: Boolean = false,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(initialDetails) }
     val category = Category.DEVICE.color
     val motion = ToolboxTheme.motion
@@ -227,22 +226,16 @@ fun InputTestScreen(
         onBack = { if (deeper) details = false else actions.onBack() },
         backContentDescription = stringResource(if (deeper) R.string.inputtest_details_back else R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.inputtest_show_info),
+        info = ToolInfo(
+            Category.DEVICE,
+            R.string.inputtest_info_what,
+            R.string.inputtest_info_principle,
+            R.string.inputtest_info_usage,
+            title = R.string.tool_input_test,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (deeper) 1 else 0,
         bottomBar = { BottomBar(slot, state, actions) },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_input_test),
-                what = stringResource(R.string.inputtest_info_what),
-                principle = stringResource(R.string.inputtest_info_principle),
-                usage = stringResource(R.string.inputtest_info_usage),
-            )
-        },
     ) {
         AnimatedContent(targetState = deeper, transitionSpec = { motion.pageSwap() }, label = "inputtest-depth") { inDetails ->
             SwapPane(ToolboxDimens.SectionGapCompact) {

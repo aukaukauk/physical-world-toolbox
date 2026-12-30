@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,7 +43,6 @@ import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
@@ -56,6 +54,7 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPacedText
@@ -128,7 +127,6 @@ internal fun LevelScreen(
     onZero: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { LevelFrame(state.value) }
@@ -138,10 +136,8 @@ internal fun LevelScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_level),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.level_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.level_show_info),
+        info = ToolInfo(Category.MOTION, R.string.level_info_what, R.string.level_info_principle, R.string.level_info_usage),
         held = frame.held,
         bottomBar = {
             ToolActionRow(
@@ -155,17 +151,6 @@ internal fun LevelScreen(
                         enabled = frame.canZero,
                     )
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_level),
-                what = stringResource(R.string.level_info_what),
-                principle = stringResource(R.string.level_info_principle),
-                usage = stringResource(R.string.level_info_usage),
             )
         },
     ) {

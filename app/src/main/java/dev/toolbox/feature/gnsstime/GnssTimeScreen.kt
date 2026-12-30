@@ -15,10 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,7 +49,6 @@ import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PanelSwap
@@ -64,6 +61,7 @@ import dev.toolbox.ui.components.TickStrip
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawDialTick
 import dev.toolbox.ui.components.drawPositionMark
@@ -131,7 +129,6 @@ fun GnssTimeScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val frame by rememberStructure(state) { GnssTimeFrame.of(state.value) }
     // 开始 / 停止嘀声各一下，按状态出
     ToggleHaptic(on = frame.ticking, origin = "gnsstime")
@@ -142,9 +139,7 @@ fun GnssTimeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_gnss_time),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.gnsstime_show_info),
+        info = ToolInfo(Category.POSITION, R.string.gnsstime_info_what, R.string.gnsstime_info_principle, R.string.gnsstime_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!frame.gnssPresent) {
             null
@@ -173,15 +168,6 @@ fun GnssTimeScreen(
             }
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_gnss_time),
-                what = stringResource(R.string.gnsstime_info_what),
-                principle = stringResource(R.string.gnsstime_info_principle),
-                usage = stringResource(R.string.gnsstime_info_usage),
-            )
             FullPanelLayer(full, category.container, available = ready && frame.gnssPresent) { ClockFull { state.value.reading } }
         },
     ) {

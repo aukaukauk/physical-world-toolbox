@@ -15,9 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +61,6 @@ import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -74,6 +71,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ScaleBar
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.fullReadingStyle
@@ -204,7 +202,6 @@ fun ColorTempScreen(
     onDismissRecording: () -> Unit = {},
     fullscreen: Boolean = false,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val frame by rememberStructure(state) { ColorTempFrame(state.value) }
     val sensor = frame.method == CctMethod.SENSOR
@@ -215,10 +212,13 @@ fun ColorTempScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_color_temperature),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.colortemp_show_info),
+        info = ToolInfo(
+            Category.LIGHT_COLOR,
+            R.string.colortemp_info_what,
+            if (sensor) R.string.colortemp_sensor_info_principle else R.string.colortemp_info_principle,
+            if (sensor) R.string.colortemp_sensor_info_usage else R.string.colortemp_info_usage,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -232,15 +232,6 @@ fun ColorTempScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_color_temperature),
-                what = stringResource(R.string.colortemp_info_what),
-                principle = stringResource(if (sensor) R.string.colortemp_sensor_info_principle else R.string.colortemp_info_principle),
-                usage = stringResource(if (sensor) R.string.colortemp_sensor_info_usage else R.string.colortemp_info_usage),
-            )
             FullPanelLayer(full, category.container, available = readable) { ColorTempFull(state) }
         },
     ) {

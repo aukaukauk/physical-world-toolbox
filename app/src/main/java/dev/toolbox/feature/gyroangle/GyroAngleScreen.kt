@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +40,6 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.ReadingCardRow
@@ -50,6 +48,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StillPicture
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawCapsule
 import dev.toolbox.ui.components.liveDrawWithCache
@@ -112,7 +111,6 @@ fun GyroAngleScreen(
     onToggleHold: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val resources = LocalResources.current
     val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null) } }
@@ -134,10 +132,8 @@ fun GyroAngleScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_gyro_angle),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.gyroangle_show_info),
+        info = ToolInfo(Category.MOTION, R.string.gyroangle_info_what, R.string.gyroangle_info_principle, R.string.gyroangle_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frame.held,
         bottomBar = {
@@ -163,17 +159,6 @@ fun GyroAngleScreen(
                         enabled = frame.ready,
                     )
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_gyro_angle),
-                what = stringResource(R.string.gyroangle_info_what),
-                principle = stringResource(R.string.gyroangle_info_principle),
-                usage = stringResource(R.string.gyroangle_info_usage),
             )
         },
     ) {

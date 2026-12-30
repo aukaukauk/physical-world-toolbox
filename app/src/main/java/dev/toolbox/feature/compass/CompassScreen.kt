@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +54,6 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
@@ -66,6 +64,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.StillPicture
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -144,7 +143,6 @@ fun CompassScreen(
     onSkyView: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { state.value.frame }
@@ -152,10 +150,8 @@ fun CompassScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_compass),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.compass_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.compass_show_info),
+        info = ToolInfo(Category.POSITION, R.string.compass_info_what, R.string.compass_info_principle, R.string.compass_info_usage),
         held = frame.held,
         bottomBar = {
             ToolActionRow(
@@ -166,17 +162,6 @@ fun CompassScreen(
                     // 本机没有卫星定位硬件时置灰，不跳到一个永远搜不到卫星的页面
                     SecondaryActionButton(stringResource(R.string.tool_sky_view), onSkyView, enabled = frame.skyViewSupported)
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_compass),
-                what = stringResource(R.string.compass_info_what),
-                principle = stringResource(R.string.compass_info_principle),
-                usage = stringResource(R.string.compass_info_usage),
             )
         },
     ) {

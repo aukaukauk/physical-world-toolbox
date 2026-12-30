@@ -61,7 +61,6 @@ fun SettingsScreen(
     ToolScaffold(
         title = stringResource(R.string.settings_title),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         SettingGroup {

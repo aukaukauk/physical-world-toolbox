@@ -18,10 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -65,10 +63,10 @@ import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.Phrase
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -76,6 +74,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.fullUnitStyle
@@ -84,7 +83,6 @@ import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberLiveReading
-import dev.toolbox.ui.components.Phrase
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -160,16 +158,13 @@ fun SoundLevelScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val frame by rememberStructure(state) { SoundFrame(state.value) }
     val slot = MicPanelSlot.of(permission, frame.failure)
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.sound_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.sound_show_info),
+        info = ToolInfo(Category.SOUND, R.string.sound_info_what, R.string.sound_info_principle, R.string.sound_info_usage),
         bottomBar = {
             RecordingActionRow(
                 state = recording,
@@ -181,15 +176,6 @@ fun SoundLevelScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_sound_level),
-                what = stringResource(R.string.sound_info_what),
-                principle = stringResource(R.string.sound_info_principle),
-                usage = stringResource(R.string.sound_info_usage),
-            )
             FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading) { LevelFull(state, frame.calibrated) }
         },
     ) {

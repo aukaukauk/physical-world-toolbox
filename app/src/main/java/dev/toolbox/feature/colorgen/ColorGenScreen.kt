@@ -83,12 +83,12 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.filled
 import dev.toolbox.ui.components.opensFull
@@ -153,17 +153,14 @@ fun ColorGenScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val swatch = Color(state.color.argb)
     ToolScaffold(
         title = stringResource(R.string.tool_color_generator),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.colorgen_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.colorgen_info_what, R.string.colorgen_info_principle, R.string.colorgen_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -192,15 +189,6 @@ fun ColorGenScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_color_generator),
-                what = stringResource(R.string.colorgen_info_what),
-                principle = stringResource(R.string.colorgen_info_principle),
-                usage = stringResource(R.string.colorgen_info_usage),
-            )
             // 只有颜色，里面什么也不放
             FullPanelLayer(full, swatch) { }
         },

@@ -59,7 +59,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -69,6 +68,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.liveDrawWithCache
@@ -160,20 +160,23 @@ fun SextantScreen(
     modifier: Modifier = Modifier,
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { state.value.frame }
     val available = frame.available
+    val sun = frame.target == SextantTarget.NOON_SUN
     // 手指按下主按钮的时刻：点击在抬起时才触发，记录要用按下之前的读数
     val press = remember { longArrayOf(NO_PRESS) }
     ToolScaffold(
         title = stringResource(R.string.tool_sextant),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.sextant_show_info),
+        info = ToolInfo(
+            Category.MOTION,
+            R.string.sextant_info_what,
+            if (sun) R.string.sextant_sun_info_principle else R.string.sextant_polaris_info_principle,
+            if (sun) R.string.sextant_sun_info_usage else R.string.sextant_polaris_info_usage,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frame.recorded != null,
         bottomBar = {
@@ -210,18 +213,6 @@ fun SextantScreen(
                         enabled = available,
                     )
                 },
-            )
-        },
-        overlay = {
-            val sun = frame.target == SextantTarget.NOON_SUN
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_sextant),
-                what = stringResource(R.string.sextant_info_what),
-                principle = stringResource(if (sun) R.string.sextant_sun_info_principle else R.string.sextant_polaris_info_principle),
-                usage = stringResource(if (sun) R.string.sextant_sun_info_usage else R.string.sextant_polaris_info_usage),
             )
         },
     ) {

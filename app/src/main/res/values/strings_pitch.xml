@@ -3,8 +3,6 @@
 <resources>
     <string name="pitch_rationale">需要麦克风权限，用于分析音高。仅在本页采集，不录音、不保&#8288;存。</string>
 
-    <string name="pitch_show_info">查看说明卡</string>
-
     <string-array name="pitch_views">
         <item>偏差</item>
         <item>曲线</item>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorPickRoute 的文案。资源名用 colorpick_ 前缀。 -->
 <resources>
-    <string name="colorpick_show_info">查看说明卡</string>
     <string name="colorpick_rationale">需要相机权限，用于采集颜色。仅在本页使用，不拍照、不保存画\u2060面。</string>
 
     <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>

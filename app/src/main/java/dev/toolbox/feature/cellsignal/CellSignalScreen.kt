@@ -6,21 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -57,14 +53,11 @@ import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartLines
-import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.MinuteChartCard
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -74,13 +67,15 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SeriesPoint
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
-import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.TimeSeriesChart
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.minuteBuffer
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.widenedFor
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -135,16 +130,13 @@ fun CellSignalScreen(
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val page by rememberStructure(state) { state.value.withoutCurve() }
     val status = page.status
     ToolScaffold(
         title = stringResource(R.string.tool_cellular),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.cellsignal_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.cellsignal_info_what, R.string.cellsignal_info_principle, R.string.cellsignal_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -154,17 +146,6 @@ fun CellSignalScreen(
                 onDismiss = onDismissRecording,
                 enabled = page.present && page.reading != null,
                 secondary = { SecondaryActionButton(stringResource(R.string.cellsignal_raw), onClick = onRawData) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_cellular),
-                what = stringResource(R.string.cellsignal_info_what),
-                principle = stringResource(R.string.cellsignal_info_principle),
-                usage = stringResource(R.string.cellsignal_info_usage),
             )
         },
     ) {
@@ -304,39 +285,20 @@ private fun Tiles(view: SimView) {
     }
 }
 
-/** 主读数最近 60 秒的曲线，纵轴标 dBm，下面两端标时间。每秒多一个点，只重画曲线这一块。 */
+/** 主读数最近 60 秒的曲线，纵轴标 dBm。每秒多一个点，只重画曲线这一块。 */
 @Composable
 private fun HistoryCard(state: State<CellSignalUiState>) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
+    val buffer = remember { minuteBuffer() }
     LaunchedEffect(state, buffer) {
         snapshotFlow { state.value.history }.collect { points ->
             buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
         }
     }
-    val span by rememberStructure(state) { state.value.span }
+    val range by rememberStructure(state) { BASE_RANGE.widenedFor(state.value.history, step = 5f) }
     val rat by rememberStructure(state) { state.value.primary?.rat }
-    val label = stringResource(powerLabel(rat))
-    ControlCard {
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.cellsignal_chart_description, label),
-            windowMillis = HISTORY_WINDOW_MILLIS,
-            range = ChartRange.Fixed(span.lo, span.hi),
-            yLabels = { signed(it.toInt()) },
-            height = 80.dp,
-        )
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.cellsignal_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)
-            Text(stringResource(R.string.cellsignal_chart_now), style = typography.numericAxis, color = colors.inkSecondary)
-        }
-    }
+    val description = stringResource(R.string.cellsignal_chart_description, stringResource(powerLabel(rat)))
+    MinuteChartCard(buffer, description, range, yLabels = { signed(it.toInt()) }, height = 80.dp)
 }
-
-/** 曲线缓冲容量：60 秒每秒一个点，加上断点的余量。 */
-private const val HISTORY_CAPACITY = 128
 
 /** 这张卡的小区：服务小区在前，其余按信号从强到弱。 */
 @Composable

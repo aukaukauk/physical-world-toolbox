@@ -167,9 +167,7 @@ internal fun SourcePage(
     ToolScaffold(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         onInfo = if (info.isEmpty()) null else ({ showInfo = true }),
-        infoContentDescription = stringResource(R.string.datasource_show_info),
         bottomBar = bottomBar,
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = held,

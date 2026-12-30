@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- RulerRoute 的文案。资源名用 ruler_ 前缀。 -->
 <resources>
-    <string name="ruler_show_info">查看说明卡</string>
 
     <string name="ruler_unit_mm">mm</string>
     <string name="ruler_inches">%1$s\u00A0in</string>

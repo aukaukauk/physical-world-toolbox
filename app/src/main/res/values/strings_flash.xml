@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FlashRoute 的文案。资源名用 flash_ 前缀。 -->
 <resources>
-    <string name="flash_show_info">查看说明卡</string>
 
     <string-array name="flash_modes">
         <item>频闪</item>

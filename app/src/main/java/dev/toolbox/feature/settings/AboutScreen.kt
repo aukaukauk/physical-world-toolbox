@@ -68,7 +68,6 @@ fun AboutScreen(
     ToolScaffold(
         title = stringResource(R.string.settings_about),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         AppMark(version)

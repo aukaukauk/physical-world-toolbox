@@ -41,8 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
  * 可以点开直接输入的主读数：平时和 [HeroReading] 一样是「440.0 Hz」，点一下原位变成输入，

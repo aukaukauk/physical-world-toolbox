@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 硬件体检「声音」那一栏的文案。资源名用 audiocheck_ 前缀。 -->
 <resources>
-    <string name="audiocheck_show_info">查看说明卡</string>
     <string name="audiocheck_rationale">需要麦克风权限，用于录制扬声器声音并测量频响。仅作分析，不保存录音；下方麦克风信息无需此权\u2060限。</string>
 
     <string name="audiocheck_start">测量频响</string>

@@ -10,8 +10,8 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
-import kotlin.math.ceil
-import kotlin.math.floor
+import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.SeriesPoint
 
 /*
  * 蜂窝信号页的界面状态和纯计算：信号格数、小区整理（去重、服务小区在前、按信号排）、每张卡一节、60 秒曲线。
@@ -172,9 +172,6 @@ fun servingRow(sims: List<SimSection>, rat: CellRat?): CellRow? {
     return serving.firstOrNull { it.rat == rat } ?: serving.firstOrNull()
 }
 
-/** 曲线上的一个点。值为 NaN 时曲线在这里断开。 */
-data class SeriesPoint(val timeMillis: Long, val value: Float)
-
 /**
  * 最近 [HISTORY_WINDOW_NANOS] 的主读数，每秒记一个点（调制解调器几秒才报一次，按秒补上最后一个值，曲线照样往左走）。
  * 没有读数（无服务、飞行模式）时记一个断点，前后两段不连成一条线。不是线程安全的。
@@ -197,24 +194,12 @@ class SignalSeries {
 
 /** 曲线窗口：60 秒（设计稿）。 */
 const val HISTORY_WINDOW_NANOS = 60_000_000_000L
-const val HISTORY_WINDOW_MILLIS = 60_000L
 
 /** 曲线纵轴：平时 −120 到 −70 dBm；读数超出时按 5 dB 往外扩。 */
-data class Span(val lo: Float, val hi: Float)
-
-val BASE_SPAN = Span(-120f, -70f)
+val BASE_RANGE = ChartRange.Fixed(-120f, -70f)
 
 /** 列表里强度条的高度（0–1）：和曲线平时的纵轴同一段。 */
-fun cellLevel(power: Int?): Float = if (power == null) 0f else ((power - BASE_SPAN.lo) / (BASE_SPAN.hi - BASE_SPAN.lo)).coerceIn(0f, 1f)
-
-fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5f): Span {
-    val finite = points.map { it.value }.filter { it.isFinite() }
-    if (finite.isEmpty()) return base
-    return Span(
-        lo = minOf(base.lo, floor(finite.min() / step) * step),
-        hi = maxOf(base.hi, ceil(finite.max() / step) * step),
-    )
-}
+fun cellLevel(power: Int?): Float = if (power == null) 0f else ((power - BASE_RANGE.min) / (BASE_RANGE.max - BASE_RANGE.min)).coerceIn(0f, 1f)
 
 /**
  * 蜂窝信号页的状态。纯数据，预览可以直接构造。
@@ -236,7 +221,6 @@ data class CellSignalUiState(
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
     val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
-    val span: Span get() = chartSpan(history)
 
     /** 页面现在画的那张卡。 */
     val shown: SimView get() = simView(this)

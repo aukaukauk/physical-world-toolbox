@@ -204,7 +204,6 @@ fun NewRecordingScreen(
     ToolScaffold(
         title = stringResource(R.string.records_new),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.records_back),
         bottomBar = {
             Column(Modifier.fillMaxWidth()) {
                 RecordingStatus(

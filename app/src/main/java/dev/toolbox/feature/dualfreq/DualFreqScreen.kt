@@ -22,9 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +69,6 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.ListRow
@@ -92,6 +89,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawPositionMark
 import dev.toolbox.ui.components.drawSpacecraft
@@ -153,7 +151,6 @@ class DualFreqActions(
 /** 双频实验页面（无状态）。 */
 @Composable
 fun DualFreqScreen(state: DualFreqUiState, permission: PermissionUiState, actions: DualFreqActions) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 实验进行中马达一振手机就动了：整页不出触感
     QuietHaptics(active = state.measuring, reason = "dualfreq-measuring")
     val category = Category.POSITION.color
@@ -163,25 +160,12 @@ fun DualFreqScreen(state: DualFreqUiState, permission: PermissionUiState, action
     ToolScaffold(
         title = stringResource(R.string.tool_dual_freq),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.dualfreq_show_info),
+        info = ToolInfo(Category.POSITION, R.string.dualfreq_info_what, R.string.dualfreq_info_principle, R.string.dualfreq_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.gnssPresent) {
             null
         } else {
             { BottomActions(state, ready, actions) }
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_dual_freq),
-                what = stringResource(R.string.dualfreq_info_what),
-                principle = stringResource(R.string.dualfreq_info_principle),
-                usage = stringResource(R.string.dualfreq_info_usage),
-            )
         },
     ) {
         if (!state.gnssPresent) {

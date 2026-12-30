@@ -31,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -86,7 +85,6 @@ import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionCard
@@ -103,6 +101,7 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
@@ -295,7 +294,6 @@ fun LightCodeScreen(
     picture: ImageBitmap? = null,
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val shownState by rememberStructure(state) { state.value.layout() }
     val send = shownState.send
@@ -319,10 +317,8 @@ fun LightCodeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_light_code),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.lightcode_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.lightcode_info_what, R.string.lightcode_info_principle, R.string.lightcode_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (slot == TransferSlot.UNSUPPORTED) {
             null
@@ -349,15 +345,6 @@ fun LightCodeScreen(
                 onDismiss = { actions.onPreview(false) },
                 onCopy = actions.onCopy,
                 onSave = actions.onSave,
-            )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_light_code),
-                what = stringResource(R.string.lightcode_info_what),
-                principle = stringResource(R.string.lightcode_info_principle),
-                usage = stringResource(R.string.lightcode_info_usage),
             )
         },
     ) {

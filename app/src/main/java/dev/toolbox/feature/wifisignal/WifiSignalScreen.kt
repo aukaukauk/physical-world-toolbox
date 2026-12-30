@@ -14,7 +14,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -47,7 +46,6 @@ import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -59,6 +57,7 @@ import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
@@ -108,15 +107,13 @@ fun WifiSignalScreen(
     onRawData: () -> Unit,
     onSelectAp: (String?) -> Unit = {},
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     ToolScaffold(
         title = stringResource(R.string.tool_wifi_signal),
         onBack = onBack,
         backContentDescription = stringResource(if (state.detail != null) R.string.wifisignal_ap_back_to_list else R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.wifisignal_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.wifisignal_info_what, R.string.wifisignal_info_principle, R.string.wifisignal_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (state.detail != null) 1 else 0,
         bottomBar = {
@@ -133,17 +130,6 @@ fun WifiSignalScreen(
                     )
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.wifisignal_raw), onClick = onRawData) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_wifi_signal),
-                what = stringResource(R.string.wifisignal_info_what),
-                principle = stringResource(R.string.wifisignal_info_principle),
-                usage = stringResource(R.string.wifisignal_info_usage),
             )
         },
     ) {

@@ -26,7 +26,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -61,7 +60,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.IconOptionRow
 import dev.toolbox.ui.components.IconToggleRow
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InlineNumberEntry
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
@@ -72,6 +70,7 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.entrySemantics
 import dev.toolbox.ui.components.pressable
@@ -140,7 +139,6 @@ fun MetronomeScreen(
     onSelectDivision: (Division) -> Unit = {},
     pad: NumberPadState = rememberNumberPadState(),
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -153,10 +151,8 @@ fun MetronomeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_metronome),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.metronome_show_info),
+        info = ToolInfo(Category.SOUND, R.string.metronome_info_what, R.string.metronome_info_principle, R.string.metronome_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             NumberPadBar(
@@ -169,17 +165,6 @@ fun MetronomeScreen(
                     activeContentColor = colors.ink,
                 ),
                 secondary = PadSecondary(text = stringResource(R.string.metronome_tap), onClick = onTap),
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_metronome),
-                what = stringResource(R.string.metronome_info_what),
-                principle = stringResource(R.string.metronome_info_principle),
-                usage = stringResource(R.string.metronome_info_usage),
             )
         },
     ) {

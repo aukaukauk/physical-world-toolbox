@@ -83,7 +83,6 @@ fun HomeTilesScreen(
     ToolScaffold(
         title = stringResource(R.string.settings_home_tiles),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         val slotHaptic = rememberSelectionHaptic(slot, "HomeTiles.slot")

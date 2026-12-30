@@ -14,10 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +47,6 @@ import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
@@ -62,6 +59,7 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.opensFull
@@ -146,7 +144,6 @@ fun PitchScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val layout by rememberStructure(state) { PitchLayout(state.value) }
@@ -155,9 +152,7 @@ fun PitchScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_pitch),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.pitch_show_info),
+        info = ToolInfo(Category.SOUND, R.string.pitch_info_what, R.string.pitch_info_principle, R.string.pitch_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = paused,
         bottomBar = {
@@ -171,15 +166,6 @@ fun PitchScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_pitch),
-                what = stringResource(R.string.pitch_info_what),
-                principle = stringResource(R.string.pitch_info_principle),
-                usage = stringResource(R.string.pitch_info_usage),
-            )
             FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading, keepScreenOn = false) { PitchFull(state, layout.view, curve) }
         },
     ) {

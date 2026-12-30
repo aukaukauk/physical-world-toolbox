@@ -14,10 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +48,6 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCardRow
@@ -60,6 +57,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.TickStrip
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.drawDialTick
 import dev.toolbox.ui.components.drawPositionMark
@@ -133,7 +131,6 @@ fun SpeedometerScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     // 除了垂直速度（跟着气压计，一秒最多变十次）
@@ -143,9 +140,12 @@ fun SpeedometerScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_speedometer),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.speed_show_info),
+        info = ToolInfo(
+            Category.POSITION,
+            if (calm.barometerPresent) R.string.speed_info_what else R.string.speed_info_what_flat,
+            if (calm.barometerPresent) R.string.speed_info_principle else R.string.speed_info_principle_flat,
+            R.string.speed_info_usage,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -158,15 +158,6 @@ fun SpeedometerScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_speedometer),
-                what = stringResource(if (calm.barometerPresent) R.string.speed_info_what else R.string.speed_info_what_flat),
-                principle = stringResource(if (calm.barometerPresent) R.string.speed_info_principle else R.string.speed_info_principle_flat),
-                usage = stringResource(R.string.speed_info_usage),
-            )
             FullPanelLayer(full, category.container, available = ready) { SpeedFull(calm, unitLabel) }
         },
     ) {

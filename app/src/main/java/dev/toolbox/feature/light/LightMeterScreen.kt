@@ -10,9 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +42,6 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
@@ -56,6 +53,7 @@ import dev.toolbox.ui.components.ScaleBar
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ShownReading
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.fullUnitStyle
@@ -148,7 +146,6 @@ fun LightMeterScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val missing = stringResource(R.string.value_missing)
     val frame by rememberStructure(state) { LightFrame(state.value) }
@@ -156,10 +153,13 @@ fun LightMeterScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_light_meter),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.light_show_info),
+        info = ToolInfo(
+            Category.LIGHT_COLOR,
+            R.string.light_info_what,
+            R.string.light_info_principle,
+            if (frame.hasBack) R.string.light_both_info_usage else R.string.light_info_usage,
+        ),
         bottomBar = {
             RecordingActionRow(
                 state = recording,
@@ -171,15 +171,6 @@ fun LightMeterScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_light_meter),
-                what = stringResource(R.string.light_info_what),
-                principle = stringResource(R.string.light_info_principle),
-                usage = stringResource(if (frame.hasBack) R.string.light_both_info_usage else R.string.light_info_usage),
-            )
             FullPanelLayer(full, category.container, available = readable) { LightFull(state, liveLux, live = frame.present) }
         },
     ) {

@@ -59,7 +59,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionLine
@@ -73,6 +72,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.opensFull
@@ -142,7 +142,6 @@ fun BarcodeScreen(
     actions: BarcodeActions,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 点开的是 Wi-Fi 码的第几项设置，没点开时为 null
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
     val category = Category.LIGHT_COLOR.color
@@ -164,10 +163,8 @@ fun BarcodeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_barcode),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.barcode_show_info),
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.barcode_info_what, R.string.barcode_info_principle, R.string.barcode_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -183,15 +180,6 @@ fun BarcodeScreen(
         },
         overlay = {
             PickerSheet(picking?.let(wifiItems(inputs, actions)::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_barcode),
-                what = stringResource(R.string.barcode_info_what),
-                principle = stringResource(R.string.barcode_info_principle),
-                usage = stringResource(R.string.barcode_info_usage),
-            )
             // 白底不跟主题：扫码要最大对比
             FullPanelLayer(full, Color.White, available = state.valid, carried = true) {
                 if (grid != null) FullscreenCode(grid, inputs.kind, screen, full, { codeSpot[0] }, description)

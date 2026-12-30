@@ -42,12 +42,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.components.BackButton
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
@@ -62,6 +63,7 @@ import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
@@ -69,8 +71,8 @@ import dev.toolbox.ui.theme.CategoryColor
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberSystemReducedMotion
-import kotlinx.coroutines.delay
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
  * 设计系统的组件展示页（只在 debug 包里）。把所有颜色、字体、形状、动效和组件摆在一页上，
@@ -417,24 +419,11 @@ private fun DemoToolScreen(onBack: () -> Unit) {
     ToolScaffold(
         title = "声级计",
         onBack = onBack,
-        backContentDescription = "返回",
-        onInfo = { info = true },
-        infoContentDescription = "查看说明卡",
+        info = ToolInfo(Category.SOUND, R.string.light_info_what, R.string.light_info_principle, R.string.light_info_usage),
         bottomBar = {
             ToolActionRow(
                 primary = { PrimaryActionButton(if (rec) "停止 00:12" else "录制", { rec = !rec }, active = rec, recordDot = true) },
                 secondary = { SecondaryActionButton("原始数据", {}) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = info,
-                onDismiss = { info = false },
-                accentColor = sound.container,
-                title = "照度计",
-                what = "测量环境光的强度，单位为 lx。",
-                principle = "光线传感器测量照到手机上的光线，换算为照度。",
-                usage = "屏幕朝向光源，不要遮挡传感器。",
             )
         },
     ) {

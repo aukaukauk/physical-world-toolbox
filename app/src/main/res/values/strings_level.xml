@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 水平仪。归 feature/level 的作者所有。 -->
 <resources>
-    <string name="level_back">返回</string>
-    <string name="level_show_info">查看说明卡</string>
 
     <string name="level_status_not_level">未水平</string>
     <string name="level_status_level">已水平</string>

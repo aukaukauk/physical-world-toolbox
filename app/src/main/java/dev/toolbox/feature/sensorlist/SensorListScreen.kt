@@ -46,7 +46,6 @@ import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.ListRow
 import dev.toolbox.ui.components.MotionRow
@@ -56,6 +55,7 @@ import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -84,7 +84,6 @@ fun SensorListScreen(
     modifier: Modifier = Modifier,
     initialOpen: Int? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 点开的是哪一行（[SensorListItem.index]），没点开时为 null
     var open by rememberSaveable { mutableStateOf(initialOpen) }
     val category = Category.DEVICE.color
@@ -97,10 +96,8 @@ fun SensorListScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_sensor_list),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.sensorlist_show_info),
+        info = ToolInfo(Category.DEVICE, R.string.sensorlist_info_what, R.string.sensorlist_info_principle, R.string.sensorlist_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             Column {
@@ -136,15 +133,6 @@ fun SensorListScreen(
                     open = null
                     onSensor(it)
                 },
-            )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_sensor_list),
-                what = stringResource(R.string.sensorlist_info_what),
-                principle = stringResource(R.string.sensorlist_info_principle),
-                usage = stringResource(R.string.sensorlist_info_usage),
             )
         },
     ) {

@@ -12,9 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -50,7 +48,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -60,6 +57,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -98,7 +96,6 @@ fun HearingScreen(
     onLevel: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 开始 / 停止出声各一下；题与题之间输出不停，不会每题都振
     ToggleHaptic(on = state.outputActive, origin = "hearing")
     val category = Category.SOUND.color
@@ -108,24 +105,11 @@ fun HearingScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_hearing_test),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.hearing_show_info),
+        info = ToolInfo(Category.SOUND, R.string.hearing_info_what, R.string.hearing_info_principle, R.string.hearing_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.supported) null else {
             @Composable { AnswerButtons(state, onStart, onAnswer, onPreview) }
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_hearing_test),
-                what = stringResource(R.string.hearing_info_what),
-                principle = stringResource(R.string.hearing_info_principle),
-                usage = stringResource(R.string.hearing_info_usage),
-            )
         },
     ) {
         if (!state.supported) {

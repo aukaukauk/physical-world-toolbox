@@ -36,7 +36,6 @@ import dev.toolbox.feature.integrity.SignalIntegrityRow
 import dev.toolbox.feature.integrity.SignalIntegritySheet
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSection
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -44,6 +43,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -114,7 +114,6 @@ fun SkyViewScreen(
     onPerspective: (SkyPerspective) -> Unit = {},
     initialFilter: Constellation? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showIntegrity by rememberSaveable { mutableStateOf(false) }
     var perspective by rememberSaveable { mutableStateOf(initialPerspective) }
     var only by rememberSaveable { mutableStateOf(initialFilter) }
@@ -123,9 +122,13 @@ fun SkyViewScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_sky_view),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.sky_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.sky_show_info),
+        info = ToolInfo(
+            Category.POSITION,
+            R.string.sky_info_what,
+            R.string.sky_info_principle,
+            R.string.sky_info_usage,
+            more = listOf(InfoSection(stringResource(R.string.integrity_title), stringResource(R.string.sky_info_integrity))),
+        ),
         bottomBar = {
             RecordingActionRow(
                 state = recording,
@@ -138,16 +141,6 @@ fun SkyViewScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_sky_view),
-                what = stringResource(R.string.sky_info_what),
-                principle = stringResource(R.string.sky_info_principle),
-                usage = stringResource(R.string.sky_info_usage),
-                more = listOf(InfoSection(stringResource(R.string.integrity_title), stringResource(R.string.sky_info_integrity))),
-            )
             SignalIntegritySheet(
                 visible = showIntegrity,
                 state = integrity,

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- BleScanRoute 的文案。资源名用 blescan_ 前缀。 -->
 <resources>
-    <string name="blescan_show_info">查看说明卡</string>
     <string name="blescan_back_to_list">返回设备列表</string>
     <string name="blescan_rationale">需要「附近设备」权限，用于接收蓝牙广播。仅在本页扫描，不用于定位；点击「连接」后才会连接设\u2060备。</string>
     <string name="blescan_rationale_location">当前系统扫描蓝牙需要精确位置权限并开启定位。仅在本页扫描，不记录位置；点击「连接」后才会连接设\u2060备。</string>
@@ -48,8 +47,6 @@
 
     <string name="blescan_detail_description">这台设备的信号强度 %1$s\u00A0dBm</string>
     <string name="blescan_chart_description">这台设备最近 60\u00A0秒的信号强度曲线</string>
-    <string name="blescan_chart_ago">60\u00A0秒前</string>
-    <string name="blescan_chart_now">现在</string>
     <string name="blescan_fact_tx_power">发射功率</string>
     <string name="blescan_fact_interval">广播间隔</string>
     <string name="blescan_fact_seen">已出现</string>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 照度计。归 feature/light 的作者所有。 -->
 <resources>
-    <string name="light_show_info">查看说明卡</string>
 
     <string name="light_unit">lx</string>
     <string-array name="light_scale_labels">

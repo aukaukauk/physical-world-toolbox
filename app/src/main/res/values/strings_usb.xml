@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- USB -->
-    <string name="usb_show_info">查看说明卡</string>
     <string name="usb_info_what">显示接入的 USB 设备信息，支持串口收发和外接摄像头预\u2060览。</string>
     <string name="usb_info_principle">手机作为 USB 主机，读取设备的描述符，获得厂商、接口和供电等信息。串口支持 CDC-ACM 设备，暂不支持 CH340、CP210x、FTDI 和 PL2303 芯\u2060片。</string>
     <string name="usb_info_usage">连接设备后点击「授权访问」，重新插拔后需再次授权。打开串口可能使部分开发板复位。键盘、鼠标和集线器由系统接管，不在列表中显\u2060示。</string>

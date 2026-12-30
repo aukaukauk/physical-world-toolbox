@@ -13,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,13 +40,13 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.components.FactLine
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberStructure
@@ -147,7 +146,6 @@ fun ReaderProbeScreen(
     modifier: Modifier = Modifier,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val ready = support == ProbeSupport.READY
@@ -157,10 +155,8 @@ fun ReaderProbeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_reader_probe),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.readerprobe_show_info),
+        info = ToolInfo(Category.WIRELESS, R.string.readerprobe_info_what, R.string.readerprobe_info_principle, R.string.readerprobe_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!ready && support != ProbeSupport.DISABLED) {
             null
@@ -190,17 +186,6 @@ fun ReaderProbeScreen(
                     },
                 )
             }
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_reader_probe),
-                what = stringResource(R.string.readerprobe_info_what),
-                principle = stringResource(R.string.readerprobe_info_principle),
-                usage = stringResource(R.string.readerprobe_info_usage),
-            )
         },
     ) {
         Column {

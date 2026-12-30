@@ -15,10 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -58,7 +56,6 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LineMesh
 import dev.toolbox.ui.components.OptionGroup
@@ -66,6 +63,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.opensFull
@@ -126,7 +124,6 @@ fun ScopeScreen(
     onSelectTimebase: (Int) -> Unit = {},
     fullscreen: Boolean = false,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val look by rememberStructure(state) { ScopeLook(state.value) }
@@ -136,9 +133,7 @@ fun ScopeScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_oscilloscope),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.scope_show_info),
+        info = ToolInfo(Category.SOUND, R.string.scope_info_what, R.string.scope_info_principle, R.string.scope_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frozen,
         bottomBar = {
@@ -150,15 +145,6 @@ fun ScopeScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_oscilloscope),
-                what = stringResource(R.string.scope_info_what),
-                principle = stringResource(R.string.scope_info_principle),
-                usage = stringResource(R.string.scope_info_usage),
-            )
             FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading, keepScreenOn = !frozen) { ScopeFull(state) }
         },
     ) {

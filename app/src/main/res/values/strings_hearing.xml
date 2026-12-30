@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- HearingTestRoute 的文案。资源名用 hearing_ 前缀。 -->
 <resources>
-    <string name="hearing_show_info">查看说明卡</string>
 
     <string name="hearing_unsupported_text">本机缺少声音输出，无法使&#8288;用。</string>
     <string name="hearing_ear_left">左耳</string>

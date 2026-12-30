@@ -74,6 +74,7 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -161,7 +162,6 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
                     .windowInsetsPadding(sides)
                     .padding(start = ToolboxDimens.ScreenPadding, top = ToolboxDimens.ScreenPadding, end = ToolboxDimens.ScreenPadding),
                 onInfo = { showInfo = true },
-                infoContentDescription = stringResource(R.string.ruler_show_info),
             )
             // 两种画法都没有自己的底色：旧的先淡出，新的再淡入，底下始终是页面的底色
             AnimatedContent(
@@ -185,13 +185,10 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
             }
         }
         InfoSheet(
+            ToolInfo(Category.OTHER, R.string.ruler_info_what, R.string.ruler_info_principle, R.string.ruler_info_usage),
             visible = showInfo,
             onDismiss = { showInfo = false },
-            accentColor = tint,
             title = stringResource(R.string.tool_ruler),
-            what = stringResource(R.string.ruler_info_what),
-            principle = stringResource(R.string.ruler_info_principle),
-            usage = stringResource(R.string.ruler_info_usage),
         )
     }
 }

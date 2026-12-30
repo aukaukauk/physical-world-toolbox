@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GyroAngleRoute 的文案。资源名用 gyroangle_ 前缀。 -->
 <resources>
-    <string name="gyroangle_show_info">查看说明卡</string>
     <string name="gyroangle_no_sensor">本机缺少陀螺仪，无法使用。</string>
 
     <!-- 读数区 -->

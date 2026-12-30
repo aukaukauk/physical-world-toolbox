@@ -67,7 +67,6 @@ import dev.toolbox.feature.audiocheck.previewResult
 import dev.toolbox.feature.audiocheck.rememberSoundCheck
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -76,6 +75,7 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SettingGroupLabel
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.SwapPane
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.icon
@@ -131,7 +131,6 @@ fun CheckupScreen(
     onTab: (CheckupTab) -> Unit = {},
     sound: SoundCheckUi? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var details by rememberSaveable { mutableStateOf(false) }
     val motion = ToolboxTheme.motion
     val onSound = sound != null && tab == CheckupTab.SOUND
@@ -141,22 +140,17 @@ fun CheckupScreen(
         onBack = { if (details) details = false else onBack() },
         backContentDescription = stringResource(if (details) R.string.audiocheck_details_back else R.string.action_back),
         modifier = modifier,
-        onInfo = if (onSound) ({ showInfo = true }) else null,
-        infoContentDescription = stringResource(R.string.audiocheck_show_info),
+        info = if (!onSound) {
+            null
+        } else {
+            ToolInfo(
+                Category.DEVICE, R.string.audiocheck_info_what, R.string.audiocheck_info_principle, R.string.audiocheck_info_usage,
+                title = R.string.audiocheck_info_title,
+            )
+        },
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (details) 1 else 0,
         bottomBar = if (sound != null && onSound && !details) ({ SoundCheckActions(sound) }) else null,
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = Category.DEVICE.color.container,
-                title = stringResource(R.string.audiocheck_info_title),
-                what = stringResource(R.string.audiocheck_info_what),
-                principle = stringResource(R.string.audiocheck_info_principle),
-                usage = stringResource(R.string.audiocheck_info_usage),
-            )
-        },
     ) {
         AnimatedContent(targetState = details, transitionSpec = { motion.pageSwap() }, label = "checkup-depth") { deeper ->
             SwapPane(ToolboxDimens.SectionGapCompact) {

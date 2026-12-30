@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 指南针。归 feature/compass 的作者所有。 -->
 <resources>
-    <string name="compass_back">返回</string>
-    <string name="compass_show_info">查看说明卡</string>
 
     <!-- 八方位，从北开始顺时针。表盘上的四个字取第 0、2、4、6 项 -->
     <string-array name="compass_directions">

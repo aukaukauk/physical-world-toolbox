@@ -3,8 +3,6 @@
 <resources>
     <string name="altitude_no_barometer">本机缺少气压计，无法测量气压高\u2060度。</string>
 
-    <string name="altitude_show_info">查看说明卡</string>
-
     <!-- 主读数区 -->
     <string name="altitude_unit_m">m</string>
     <string name="altitude_unit_hpa">hPa</string>

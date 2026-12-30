@@ -48,7 +48,6 @@ fun VisibleToolsScreen(
     ToolScaffold(
         title = stringResource(R.string.settings_tools),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
     ) {
         if (state.unsupported > 0) {

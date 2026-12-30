@@ -189,7 +189,6 @@ fun RecordDetailScreen(
     ToolScaffold(
         title = stringResource(R.string.records_detail_title),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.records_back),
         sectionGap = ToolboxDimens.SectionGapCompact,
         action = if (detail?.canExport == true) {
             { CircleIconButton(ToolboxIcons.Trash, { confirming = true }, stringResource(R.string.records_delete)) }

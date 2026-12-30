@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.components.BottomNavBar
 import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CameraViewfinder
@@ -47,7 +48,6 @@ import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
@@ -76,6 +76,7 @@ import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTile
@@ -248,7 +249,7 @@ internal fun V2Sections() {
                 KeyValue("量程", "360°"), KeyValue("分辨率", "0.1°"), KeyValue("类型", "厂商私有"),
             ),
         )
-        ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+        ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {})
         ReadingCardRow {
             ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
             ReadingCard("HSL", "222 19 46", size = ReadingCardSize.Compact)
@@ -355,9 +356,7 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
     ToolScaffold(
         title = "曝光表",
         onBack = onBack,
-        backContentDescription = "返回",
-        onInfo = { info = true },
-        infoContentDescription = "查看说明卡",
+        info = ToolInfo(Category.LIGHT_COLOR, R.string.light_info_what, R.string.light_info_principle, R.string.light_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             ToolActionRow(
@@ -368,17 +367,6 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
                     )
                 },
                 secondary = { SecondaryActionButton("原始数据", {}) },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = info,
-                onDismiss = { info = false },
-                accentColor = light.container,
-                title = "照度计",
-                what = "测量环境光的强度，单位为 lx。",
-                principle = "光线传感器测量照到手机上的光线，换算为照度。",
-                usage = "屏幕朝向光源，不要遮挡传感器。",
             )
         },
     ) {

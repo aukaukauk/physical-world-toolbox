@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- BleFinderRoute（蓝牙寻物）的文案，以及蓝牙扫描页详情里进入寻物的那个按钮。资源名用 blefinder_ 前缀。 -->
 <resources>
-    <string name="blefinder_show_info">查看说明卡</string>
     <string name="blefinder_info_what">根据蓝牙信号的强弱，寻找附近的耳机、手环等设\u2060备。</string>
     <string name="blefinder_info_principle">距离越近，收到的信号通常越强，提示随之加快。遮挡和朝向也会影响信号，因此只能判断靠近或远离，无法给出距离和方\u2060向。</string>
     <string name="blefinder_info_usage">选择设备后缓慢移动，每走几步稍作停留，等待读数更新。放在充电盒内的耳机、已连接其他手机的设备通常不发送信号，无法寻\u2060找。</string>

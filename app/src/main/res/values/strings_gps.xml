@@ -4,8 +4,6 @@
     <string name="gps_rationale">需要精确位置权限，用于卫星定位。仅在本页使用，不在后台定\u2060位。</string>
     <string name="gps_no_gnss">本机缺少卫星定位，无法使\u2060用。</string>
 
-    <string name="gps_show_info">查看说明卡</string>
-
     <!-- 主读数区 -->
     <string name="gps_coordinates_description">纬度 %1$s，经度 %2$s</string>
 

@@ -105,15 +105,12 @@ import dev.toolbox.feature.blescan.sim.SimViewModel
 import dev.toolbox.feature.blescan.sim.simPanel
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartLines
-import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.MinuteChartCard
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PickerItem
@@ -132,14 +129,15 @@ import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
-import dev.toolbox.ui.components.TimeSeriesBuffer
-import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.minuteBuffer
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.widenedFor
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
@@ -357,7 +355,6 @@ fun BleScanScreen(
     initialPackets: Boolean = false,
     initialEditor: Int? = null,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     var showMore by rememberSaveable { mutableStateOf(initialMore) }
     // 正在编辑第几个自定义特征；等于个数时是新加一个
@@ -368,8 +365,24 @@ fun BleScanScreen(
         title = stringResource(R.string.tool_ble_scan),
         onBack = actions.onBack,
         backContentDescription = stringResource(if (body.isDetail) R.string.blescan_back_to_list else R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.blescan_show_info),
+        info = ToolInfo(
+            Category.WIRELESS,
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_what
+                        BleTab.PAIRABLE -> R.string.btclassic_info_what
+                        BleTab.SIMULATE -> R.string.blesim_info_what
+                    },
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_principle
+                        BleTab.PAIRABLE -> R.string.btclassic_info_principle
+                        BleTab.SIMULATE -> R.string.blesim_info_principle
+                    },
+            when (tab) {
+                        BleTab.AROUND -> R.string.blescan_info_usage
+                        BleTab.PAIRABLE -> R.string.btclassic_info_usage
+                        BleTab.SIMULATE -> R.string.blesim_info_usage
+                    },
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = if (body.isDetail) 1 else 0,
         bottomBar = {
@@ -397,33 +410,6 @@ fun BleScanScreen(
                 custom = sim.config.custom,
                 actions = simActions,
                 onDismiss = { editing = null },
-            )
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_ble_scan),
-                what = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_what
-                        BleTab.PAIRABLE -> R.string.btclassic_info_what
-                        BleTab.SIMULATE -> R.string.blesim_info_what
-                    },
-                ),
-                principle = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_principle
-                        BleTab.PAIRABLE -> R.string.btclassic_info_principle
-                        BleTab.SIMULATE -> R.string.blesim_info_principle
-                    },
-                ),
-                usage = stringResource(
-                    when (tab) {
-                        BleTab.AROUND -> R.string.blescan_info_usage
-                        BleTab.PAIRABLE -> R.string.btclassic_info_usage
-                        BleTab.SIMULATE -> R.string.blesim_info_usage
-                    },
-                ),
             )
         },
     ) {
@@ -958,35 +944,16 @@ private fun DetailPanel(detail: BleDetail, recognized: String?) {
     }
 }
 
-/** 最近 60 秒的信号曲线；纵轴两端的刻度写在图上，横轴两端写在图下面。 */
+/** 最近 60 秒的信号曲线。 */
 @Composable
 private fun HistoryCard(detail: BleDetail) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val points = detail.history
-    val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
+    val buffer = remember { minuteBuffer() }
     LaunchedEffect(points) {
         buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
     }
-    val span = detail.span
-    ControlCard {
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.blescan_chart_description),
-            windowMillis = BLE_HISTORY_WINDOW_MILLIS,
-            range = ChartRange.Fixed(span.lo, span.hi),
-            yLabels = { signed(it.roundToInt()) },
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.blescan_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)
-            Text(stringResource(R.string.blescan_chart_now), style = typography.numericAxis, color = colors.inkSecondary)
-        }
-    }
+    MinuteChartCard(buffer, stringResource(R.string.blescan_chart_description), BLE_BASE_RANGE.widenedFor(points, step = 10f), yLabels = { signed(it.roundToInt()) })
 }
-
-/** 曲线缓冲容量：60 秒每秒最多一个点，加上断点的余量。 */
-private const val HISTORY_CAPACITY = 128
 
 /** 四格广播参数：发射功率、广播间隔；最近一次收到、出现了多久。 */
 @Composable

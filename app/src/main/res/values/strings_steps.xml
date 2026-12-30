@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- PedometerRoute 的文案。资源名用 steps_ 前缀。 -->
 <resources>
-    <string name="steps_show_info">查看说明卡</string>
     <string name="steps_rationale">需要「身体活动」权限，用于读取计步传感器。仅在本页读取，不上传、不保\u2060存。</string>
 
     <string name="steps_mode_free">本次打开以来</string>

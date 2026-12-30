@@ -3,8 +3,6 @@
 <resources>
     <string name="scope_rationale">需要麦克风权限，用于显示声音波形。仅在本页采集，不录音、不保&#8288;存。</string>
 
-    <string name="scope_show_info">查看说明卡</string>
-
     <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
     <string name="scope_free_run">未触发</string>

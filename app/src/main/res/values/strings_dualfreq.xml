@@ -2,7 +2,6 @@
 <!-- DualFreqRoute 的文案。资源名用 dualfreq_ 前缀。 -->
 <resources>
     <string name="dualfreq_rationale">需要精确位置权限，用于读取卫星原始观测量。仅在本页使用，不在后台定位，不保存位\u2060置。</string>
-    <string name="dualfreq_show_info">查看说明卡</string>
     <string name="dualfreq_info_what">利用双频卫星信号的两个实验：测量电离层的电子总量，以及测量手机的微小位\u2060移。</string>
     <string name="dualfreq_info_principle">电离层对两个频率的信号延迟不同，比较二者即可算出信号路径上的电子总量。位移由各颗卫星载波相位的变化推算，误差约为数厘\u2060米。</string>
     <string name="dualfreq_info_usage">电离层：将手机放在室外开阔处，等待载波相位连续 30\u00A0秒。位移：手机平放，点击「开始测量位移」后静置 20\u00A0秒，在 4\u00A0秒内平移到新位置，不要转动，再静置 10\u00A0秒。需要手机芯片支持双频和载波相\u2060位。</string>

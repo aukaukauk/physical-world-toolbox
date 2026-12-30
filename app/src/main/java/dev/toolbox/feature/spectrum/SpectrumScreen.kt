@@ -12,10 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +53,6 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
@@ -64,6 +61,7 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.opensFull
@@ -162,7 +160,6 @@ fun SpectrumScreen(
     fullscreen: Boolean = false,
 ) {
     val full = rememberFullPanel(initial = fullscreen)
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val resources = LocalResources.current
     val layout by rememberStructure(state) { SpectrumLayout(state.value) }
@@ -170,9 +167,7 @@ fun SpectrumScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_spectrum),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.spectrum_show_info),
+        info = ToolInfo(Category.SOUND, R.string.spectrum_info_what, R.string.spectrum_info_principle, R.string.spectrum_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             RecordingActionRow(
@@ -186,15 +181,6 @@ fun SpectrumScreen(
             )
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_spectrum),
-                what = stringResource(R.string.spectrum_info_what),
-                principle = stringResource(R.string.spectrum_info_principle),
-                usage = stringResource(R.string.spectrum_info_usage),
-            )
             FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading) { SpectrumFull(state, layout, plots) }
         },
     ) {

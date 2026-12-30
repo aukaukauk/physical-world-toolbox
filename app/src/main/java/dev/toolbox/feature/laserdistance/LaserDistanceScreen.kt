@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +27,6 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.HoldButton
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCardRow
@@ -37,6 +34,7 @@ import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberPresence
@@ -107,17 +105,19 @@ fun LaserDistanceScreen(
     onResetShortest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val resources = LocalResources.current
     val frame by rememberStructure(state) { LaserFrame(state.value) }
     ToolScaffold(
         title = stringResource(R.string.tool_laser_distance),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.laserdistance_show_info),
+        info = ToolInfo(
+            Category.LIGHT_COLOR,
+            R.string.laserdistance_info_what,
+            R.string.laserdistance_info_principle,
+            R.string.laserdistance_info_usage,
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frame.held,
         bottomBar = {
@@ -132,17 +132,6 @@ fun LaserDistanceScreen(
                         enabled = frame.hasShortest && !frame.held,
                     )
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_laser_distance),
-                what = stringResource(R.string.laserdistance_info_what),
-                principle = stringResource(R.string.laserdistance_info_principle),
-                usage = stringResource(R.string.laserdistance_info_usage),
             )
         },
     ) {

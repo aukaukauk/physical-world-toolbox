@@ -26,7 +26,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -56,7 +55,6 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InlineNumberEntry
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
@@ -68,6 +66,7 @@ import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SettingGroupLabel
 import dev.toolbox.ui.components.SwitchRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
 import dev.toolbox.ui.components.entrySemantics
@@ -216,16 +215,13 @@ fun NoiseRngScreen(
     player: FusionPlayer = rememberFusionPlayer(),
     pad: NumberPadState = rememberNumberPadState(),
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     PlayDraws(state, player)
     val working = state.pending || player.step != null
     ToolScaffold(
         title = stringResource(R.string.tool_noise_rng),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.noiserng_show_info),
+        info = ToolInfo(Category.OTHER, R.string.noiserng_info_what, R.string.noiserng_info_principle, R.string.noiserng_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             val result = state.result
@@ -242,17 +238,6 @@ fun NoiseRngScreen(
                         enabled = result != null && !working,
                     )
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = Category.OTHER.color.container,
-                title = stringResource(R.string.tool_noise_rng),
-                what = stringResource(R.string.noiserng_info_what),
-                principle = stringResource(R.string.noiserng_info_principle),
-                usage = stringResource(R.string.noiserng_info_usage),
             )
         },
     ) {

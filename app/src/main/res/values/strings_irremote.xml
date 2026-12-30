@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- IrRemoteRoute 的文案。资源名用 irremote_ 前缀。 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_what">用手机的红外发射头发送遥控信号，可控制电视、空调等设\u2060备。</string>
     <string name="irremote_info_principle">遥控器用红外光的快速闪烁传递编码，手机按相同的编码和载波频率发射。手机没有红外接收头，无法学习原有的遥控\u2060器。</string>
     <string name="irremote_info_usage">选择格式并填写地址和命令，或在「文件」中导入 .ir、.csv 遥控器文件。发射头对准设备，距离保持在几米以\u2060内。</string>

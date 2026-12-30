@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ReaderProbeRoute 的文案。资源名用 readerprobe_ 前缀。 -->
 <resources>
-    <string name="readerprobe_show_info">查看说明卡</string>
     <string name="readerprobe_info_what">检测 NFC 读卡器正在寻找的卡片类型，并推测其用\u2060途。</string>
     <string name="readerprobe_info_principle">读卡器会循环发送寻卡信号，A、B、F 三类卡的信号各不相同。手机进入观察模式后只接收、不应答，由此判断读卡器支持的卡\u2060片。</string>
     <string name="readerprobe_info_usage">点击「开始监听」，将手机背面贴近读卡器，距离 3\u00A0cm 以内。监听期间无法用手机刷卡，停止后恢复。需要 Android\u00A015 及以上，且 NFC 芯片支持观察模\u2060式。</string>

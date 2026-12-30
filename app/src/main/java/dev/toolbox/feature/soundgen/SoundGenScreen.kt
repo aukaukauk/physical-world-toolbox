@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -35,13 +34,13 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GlyphTiles
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SliderRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.curveGlyph
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -123,17 +122,14 @@ fun SoundGenScreen(
     modifier: Modifier = Modifier,
     pad: NumberPadState = rememberNumberPadState(),
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     // 开始 / 停止发声各一下，按状态出
     ToggleHaptic(on = state.playing, origin = "soundgen")
     val category = Category.SOUND.color
     ToolScaffold(
         title = stringResource(R.string.tool_sound_generator),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.soundgen_show_info),
+        info = ToolInfo(Category.SOUND, R.string.soundgen_info_what, R.string.soundgen_info_principle, R.string.soundgen_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
             NumberPadBar(
@@ -145,17 +141,6 @@ fun SoundGenScreen(
                     activeContainerColor = category.container,
                     activeContentColor = ToolboxTheme.colors.ink,
                 ),
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_sound_generator),
-                what = stringResource(R.string.soundgen_info_what),
-                principle = stringResource(R.string.soundgen_info_principle),
-                usage = stringResource(R.string.soundgen_info_usage),
             )
         },
     ) {

@@ -49,7 +49,6 @@ fun PendingSourceScreen(
     ToolScaffold(
         title = stringResource(state.id.title),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
         sectionGap = ToolboxDimens.SectionGapCompact,
     ) {
         StatusPanel(stringResource(R.string.datasource_blocked_title), stringResource(R.string.datasource_pending))

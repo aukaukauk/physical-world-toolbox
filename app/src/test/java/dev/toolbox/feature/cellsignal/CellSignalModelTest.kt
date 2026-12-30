@@ -10,6 +10,7 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import dev.toolbox.ui.components.SeriesPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -301,14 +302,6 @@ class CellSignalModelTest {
         s.add(1 * sec, -90f)
         s.add(70 * sec, null)
         assertTrue(s.points().isEmpty())
-    }
-
-    @Test
-    fun `chart span widens in 5 dB steps beyond the base`() {
-        assertEquals(BASE_SPAN, chartSpan(emptyList()))
-        assertEquals(BASE_SPAN, chartSpan(listOf(SeriesPoint(0, -97f), SeriesPoint(1, Float.NaN))))
-        assertEquals(Span(-125f, -70f), chartSpan(listOf(SeriesPoint(0, -121f))))
-        assertEquals(Span(-120f, -65f), chartSpan(listOf(SeriesPoint(0, -66f))))
     }
 
     @Test

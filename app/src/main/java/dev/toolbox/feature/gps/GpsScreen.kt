@@ -13,10 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +45,6 @@ import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -57,6 +54,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryHoldButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberStructure
@@ -134,7 +132,6 @@ fun GpsScreen(
     onToggleHold: () -> Unit,
     onSkyView: () -> Unit,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { GpsFrame.of(state.value) }
@@ -142,9 +139,7 @@ fun GpsScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_gps),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.gps_show_info),
+        info = ToolInfo(Category.POSITION, R.string.gps_info_what, R.string.gps_info_principle, R.string.gps_info_usage),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frame.held,
         bottomBar = {
@@ -161,17 +156,6 @@ fun GpsScreen(
                 secondary = {
                     SecondaryHoldButton(frame.held, onToggleHold, enabled = ready && (frame.held || frame.located))
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_gps),
-                what = stringResource(R.string.gps_info_what),
-                principle = stringResource(R.string.gps_info_principle),
-                usage = stringResource(R.string.gps_info_usage),
             )
         },
     ) {

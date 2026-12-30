@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- DiceRoute 的文案。资源名用 dice_ 前缀。 -->
 <resources>
-    <string name="dice_show_info">查看说明卡</string>
 
     <!-- 骰子栏里写在骰子上的字，顺序和 DieKind 一样 -->
     <string-array name="dice_kinds">

@@ -86,7 +86,6 @@ import dev.toolbox.ui.components.DeleteConfirm
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSection
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
@@ -103,6 +102,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolField
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberFieldText
@@ -294,7 +294,7 @@ fun HidScreen(
     typingSent: () -> Int = { state.typingSent },
     scriptLine: () -> Int? = { state.scriptLine },
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val infoShown = rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
     val mouse = listOf(
         PickerItem(
@@ -318,10 +318,19 @@ fun HidScreen(
             else -> stringResource(R.string.tool_bluetooth_hid)
         },
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.hid_show_info),
+        infoShown = infoShown,
+        info = ToolInfo(
+            Category.WIRELESS,
+            R.string.hid_info_what,
+            R.string.hid_info_principle,
+            R.string.hid_info_usage,
+            title = R.string.tool_bluetooth_hid,
+            more = listOf(
+                    InfoSection(stringResource(R.string.hid_info_gesture_label), stringResource(R.string.hid_info_gesture)),
+                    InfoSection(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
+                ),
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         depth = place.ordinal,
         bottomBar = when {
@@ -330,22 +339,9 @@ fun HidScreen(
             else -> ({ LinkBar(state, scripts, panel, permissionReady, actions, scriptActions, scriptLine) { sheet = ScriptSheet.ADD } })
         },
         overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_bluetooth_hid),
-                what = stringResource(R.string.hid_info_what),
-                principle = stringResource(R.string.hid_info_principle),
-                usage = stringResource(R.string.hid_info_usage),
-                more = listOf(
-                    InfoSection(stringResource(R.string.hid_info_gesture_label), stringResource(R.string.hid_info_gesture)),
-                    InfoSection(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
-                ),
-            )
             HostSheet(
                 // 正写着脚本、开着别的卡片时先不打扰
-                visible = state.picking && panel == HidPanel.MAIN && place != HidPlace.EDITOR && sheet == null && !showInfo,
+                visible = state.picking && panel == HidPanel.MAIN && place != HidPlace.EDITOR && sheet == null && !infoShown.value,
                 state = state,
                 onConnect = actions.onConnect,
                 onDiscoverable = actions.onRequestDiscoverable,

@@ -25,10 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,7 +85,6 @@ import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSection
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LabelLineHeight
@@ -99,6 +96,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderBadge
 import dev.toolbox.ui.components.ViewfinderOverlay
@@ -115,9 +113,9 @@ import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
-import kotlin.math.roundToInt
 
 /** 取色入口。签名固定，导航图直接调用。 */
 @Composable
@@ -272,7 +270,6 @@ private fun ColorPickPage(
     onSwatchPlaced: (Rect) -> Unit,
     preview: @Composable BoxScope.() -> Unit,
 ) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -293,9 +290,16 @@ private fun ColorPickPage(
     ToolScaffold(
         title = stringResource(R.string.tool_color_picker),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.colorpick_show_info),
+        info = ToolInfo(
+            Category.LIGHT_COLOR,
+            // 本机贴不了屏时，页面上没有切换，说明里也不提
+            if (screen != null) R.string.screencolor_info_what else R.string.colorpick_info_what,
+            R.string.colorpick_info_principle,
+            R.string.colorpick_info_usage,
+            more = if (screen == null) emptyList() else listOf(
+                InfoSection(stringResource(R.string.screencolor_mode_screen), stringResource(R.string.screencolor_info_screen)),
+            ),
+        ),
         sectionGap = ToolboxDimens.SectionGapCompact,
         held = frame.frozen,
         bottomBar = {
@@ -324,21 +328,6 @@ private fun ColorPickPage(
                         enabled = frame.hasColor,
                     )
                 },
-            )
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.tool_color_picker),
-                // 本机贴不了屏时，页面上没有切换，说明里也不提
-                what = stringResource(if (screen != null) R.string.screencolor_info_what else R.string.colorpick_info_what),
-                principle = stringResource(R.string.colorpick_info_principle),
-                usage = stringResource(R.string.colorpick_info_usage),
-                more = if (screen == null) emptyList() else listOf(
-                    InfoSection(stringResource(R.string.screencolor_mode_screen), stringResource(R.string.screencolor_info_screen)),
-                ),
             )
         },
     ) {

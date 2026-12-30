@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 充电与电池 -->
-    <string name="battery_show_info">查看说明卡</string>
 
     <string name="battery_unit_watt">W</string>
     <string name="battery_power_description">功率 %1$s 瓦</string>
