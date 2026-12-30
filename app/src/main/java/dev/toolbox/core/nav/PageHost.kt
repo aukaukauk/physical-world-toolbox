@@ -207,7 +207,11 @@ private fun PageSlot(
                 .zIndex(if (transitions.layers.topId == layer.id) 1f else 0f)
                 .pageSurface(transitions, layer),
         ) {
-            entry.LocalOwnersProvider(saveable, content)
+            if (layer.staged) {
+                StagedPage(layer) { entry.LocalOwnersProvider(saveable, content) }
+            } else {
+                entry.LocalOwnersProvider(saveable, content)
+            }
         }
     }
 }

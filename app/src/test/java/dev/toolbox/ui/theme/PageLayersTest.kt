@@ -18,7 +18,8 @@ class PageLayersTest {
     private val inner = Rect(40f, 700f, 540f, 900f)
     private val cards = mutableMapOf(("home" to "light") to left, ("home" to "sound") to right, ("light" to "lux") to inner)
     private var bar: Rect? = null
-    private val layers = PageLayers(findBar = { bar }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r } } } }
+    private var cardColor = Color.White
+    private val layers = PageLayers(findBar = { bar }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r }; it.color = cardColor } } }
         .also { it.root = Size(1120f, 2436f) }
     private val stack = mutableListOf<String>()
     private var now = 1_000_000_000L
@@ -89,6 +90,7 @@ class PageLayersTest {
         push("light"); play(700); pop()
         play(160)
         push("sound")
+        layers.find("sound")!!.built = true
         val together = ArrayList<Float>()
         play(240) { together += height("light") }
         assertEquals(alone, together)
@@ -354,6 +356,47 @@ class PageLayersTest {
         // 平常打开时第一帧由底色盖着，页面晚一帧再画
         push("lux")
         assertFalse(layers.find("lux")!!.ready)
+    }
+
+    /** 别的页还在动时打开：框照常展开，内容没搭好就一直由底色盖着，搭好再垫着画两帧才露出来。 */
+    @Test
+    fun `a page opened while another moves stays covered until it is built`() {
+        push("home"); push("light")
+        assertFalse(layers.find("light")!!.staged)
+        play(700); pop(); play(40); push("sound")
+        val sound = layers.find("sound")!!
+        assertTrue(sound.staged)
+        assertFalse(sound.built)
+        play(900) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        assertEquals(layers.root.height, sound.frame.value.height, 0.5f)
+        assertEquals(PageGoal.OPENING, sound.goal)
+        sound.built = true
+        play(16) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        play(40)
+        assertTrue(sound.cover(layers.root) in 0.05f..0.95f)
+        play(100)
+        assertEquals(PageGoal.REST, sound.goal)
+        assertEquals(listOf("sound"), layers.all.map { it.id })
+    }
+
+    @Test
+    fun `leaving a page before it is built never uncovers it`() {
+        push("home"); push("light"); play(700); pop(); play(40); push("sound"); play(80)
+        val sound = layers.find("sound")!!
+        pop()
+        play(800) { assertEquals(1f, sound.cover(layers.root), 0f) }
+        assertEquals(listOf("home"), layers.all.map { it.id })
+    }
+
+    /** 底色已经退掉一部分的那种重新展开，或者底色是透明的卡片，盖不住没搭好的页面。 */
+    @Test
+    fun `a page that cannot be covered is built at once`() {
+        push("home"); push("light"); play(700)
+        pop(); play(56); push("light again", "light")
+        assertFalse(layers.find("light again")!!.staged)
+        cardColor = Color.Transparent
+        push("lux")
+        assertFalse(layers.find("lux")!!.staged)
     }
 
     @Test

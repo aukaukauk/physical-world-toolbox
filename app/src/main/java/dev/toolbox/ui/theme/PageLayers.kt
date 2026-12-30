@@ -227,10 +227,52 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     /** 已经走过一帧。打开的第一帧还要组合和排版，本来就最慢，页面留到下一帧再画（这时底色正盖着，看不见）。 */
     internal var ready by mutableStateOf(false)
 
+    /**
+     * 内容分几帧搭（见 `core/nav/StagedPage.kt`）：打开时还有别的页在动，一口气搭完会让那一页停住。
+     * 底色先展开，内容在它下面搭，搭好、垫在底下画过了再露出来。
+     */
+    internal var staged = false
+
+    /** 内容搭好了。 */
+    internal var built by mutableStateOf(true)
+
+    /** 搭好以后还要在底色下面画几帧，第一次上色最费时间。 */
+    private var hiddenFrames = 0
+    private var lastStep = 0L
+
+    /** 框已经展开到位，只等内容露出来。 */
+    internal var landed = false
+
     private var hand: CloseHandOver? = null
     private var handOpacity = 1f
 
     internal val moving: Boolean get() = goal != PageGoal.REST
+
+    internal fun stage() {
+        staged = true
+        built = false
+        hiddenFrames = HIDDEN_FRAMES
+    }
+
+    /** 底色退到哪里了。[played] 是动画走了多少纳秒，-1 是走完了。返回露全了没有。 */
+    internal fun reveal(now: Long, played: Long): Boolean {
+        if (!staged) {
+            openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else openedAt + played / 1e6f
+        } else {
+            // 时间自己攒：没搭好时停在底色盖满的那一刻
+            val passed = if (lastStep == 0L || played == 0L) 0f else ((now - lastStep) / 1e6f).coerceIn(0f, MAX_REVEAL_STEP_MILLIS)
+            lastStep = now
+            val hidden = !built || hiddenFrames > 0
+            if (built && hiddenFrames > 0) hiddenFrames--
+            openMillis = (openMillis + passed).coerceAtMost((if (hidden) PageOpening.FADE_IN_MILLIS else PageOpening.TOTAL_MILLIS).toFloat())
+        }
+        return openMillis >= PageOpening.TOTAL_MILLIS
+    }
+
+    private companion object {
+        const val HIDDEN_FRAMES = 2
+        const val MAX_REVEAL_STEP_MILLIS = 20f
+    }
 
     internal fun wear(card: PageCard, rect: Rect, bar: Rect?) {
         cardRect = rect
@@ -470,6 +512,7 @@ internal class PageLayers(
     private fun open(id: String, pageKey: String?, from: PageLayer) {
         val key = picked?.takeIf { it.first == pageKey && findCard(from.id, it.second) != null }?.second ?: pageKey
         picked = null
+        val busy = _all.any { it.moving }
         val layer = PageLayer(id, key, EnterExitState.PreEnter)
         layer.parentId = from.id
         layer.openMillis = 0f
@@ -492,6 +535,8 @@ internal class PageLayers(
         } else {
             layer.frame.takeOver(RectMotion(if (layer.move == PageMove.CARD) layer.cardRect else aside))
         }
+        // 底色盖得严才行，不然会透出还没搭好的页面
+        if (busy && layer.move == PageMove.CARD && layer.cardColor.alpha >= 1f && layer.cover(root) >= 1f) layer.stage()
         origins[id] = layer
         layer.goal = PageGoal.OPENING
         from.target = EnterExitState.PostExit
@@ -522,11 +567,12 @@ internal class PageLayers(
             opening -> PageMotion.ContainerOpen
             else -> PageMotion.ContainerClose
         }
-        val played = layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
-        if (opening) layer.openMillis = if (played < 0) PageOpening.TOTAL_MILLIS.toFloat() else layer.openedAt + played / 1e6f
+        val played = if (opening && layer.landed) -1L else layer.frame.step(now, spec, scale) { if (opening) full else restingPlace(layer) }
+        layer.landed = opening && played < 0
+        val hidden = opening && !layer.reveal(now, played) && layer.staged
         layer.ready = true
         find(layer.parentId)?.let { it.depth.step(now, back = isCovered(it.id), scale) }
-        return played >= 0
+        return played >= 0 || hidden
     }
 
     /** 有页正从 [pageId] 这一页的卡片展开。 */
