@@ -52,21 +52,3 @@ object BatteryRecording {
     private fun Float?.orNaN(): Double = this?.takeIf { it.isFinite() }?.toDouble() ?: Double.NaN
 }
 
-/**
- * 每 [intervalNanos] 最多放行一次。时间戳是读数自带的（`elapsedRealtimeNanos`）。
- * 开始新的一次录制时 [reset]，第一条读数一定放行。
- */
-class RowThrottle(private val intervalNanos: Long) {
-    private var last: Long? = null
-
-    fun reset() {
-        last = null
-    }
-
-    fun tryPass(timestampNanos: Long): Boolean {
-        val previous = last
-        if (previous != null && timestampNanos - previous < intervalNanos) return false
-        last = timestampNanos
-        return true
-    }
-}

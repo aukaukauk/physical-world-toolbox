@@ -2,16 +2,20 @@ package dev.toolbox.feature.gyroangle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
+import dev.toolbox.core.measure.Pose
+import dev.toolbox.core.measure.PoseFusion
+import dev.toolbox.core.measure.Rotation
 import dev.toolbox.core.source.DataSources
-import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.MotionSource
+import dev.toolbox.core.source.PoseSmoother
+import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -48,14 +52,13 @@ data class GyroAngleUiState(
 }
 
 /**
- * 转角仪：把陀螺仪的转速积分成朝向，显示从零点到现在转过的角度。
- * 积分要吃每一条读数，放在按帧取样之前、传感器线程上；进页面的第一条读数就是零点，点「置零」换成当时的朝向。
- * 读数断过（切到后台超过一秒、数据源中断）以后朝向从头算，零点也跟着回到那一刻。
- * 积分出来的角度本身就是平滑的，不再另加平滑，只给文字的最后一位加回差。
+ * 转角仪：手机在水平面里转过的角度，从零点算起。中途拿起来、歪一下再放平都不影响（[Rotation.turnDegrees]）。
+ * 进页面的第一条读数就是零点，点「置零」换成当时的朝向。读数断过（切到后台超过一秒、数据源中断）以后从头算，
+ * 零点也跟着回到那一刻。姿态见 [PoseFusion]。
  */
 class GyroAngleViewModel(sources: DataSources) : ViewModel() {
 
-    private val source = sources.sensor(DataSourceId.GYROSCOPE)
+    private val motion = MotionSource.of(sources)?.takeIf { it.hasGyroscope }
 
     /** 零点：只在同一段连续读数（[generation] 相同）里有效。 */
     private class Reference(val generation: Int, val rotation: Rotation)
@@ -64,38 +67,38 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
 
     private val controls = MutableStateFlow(Controls())
 
-    /** 只在读数那一路的协程里用。 */
-    private val integrator = GyroIntegrator()
+    // 离开页面再回来接着用同一个：朝向是一条条累加出来的
+    private val smoother = PoseSmoother(hasGyroscope = true)
 
-    /** 最新一条读数积分出的朝向（不是按帧取样后的）：置零用它。 */
+    /** 最新的姿态：置零用它。 */
     @Volatile
-    private var latest: GyroPose? = null
+    private var latest: Pose? = null
 
     /** 文字最后一位（0.1°）的回差，和它对着的零点（换了零点要从头来）。只在拼状态那一路里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
     private var steadyFrom: Reference? = null
 
-    private val poses = (source?.readings ?: emptyFlow())
-        .map { integrator.step(it.x, it.y, it.z, it.timestampNanos) }
+    private val poses = (motion?.samples() ?: emptyFlow())
+        .smoothPerFrame({ smoother })
+        .map { it.state }
         .onEach { latest = it }
 
-    // 每条读数都在传感器线程上算出页面要写的数；写出来不一样了才去等下一帧、叫醒主线程，放着不动时一次都不叫
     val state: StateFlow<GyroAngleUiState> =
         combine(poses.startingWithLast(), controls) { pose, c -> read(pose, c) }
-            .distinctUntilChanged()
-            .perFrame()
-            .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = source != null))
+            .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = motion != null))
 
-    private fun read(pose: GyroPose?, c: Controls): GyroAngleUiState {
-        if (pose == null) return GyroAngleUiState(available = source != null, held = c.held)
+    private fun read(pose: Pose?, c: Controls): GyroAngleUiState {
+        if (pose == null) return GyroAngleUiState(available = motion != null, held = c.held)
         if (c.held != null) return GyroAngleUiState(liveAngle = c.held.degrees, liveClockwise = c.held.clockwise, held = c.held)
         if (c.reference !== steadyFrom) {
             steadyText.reset()
             steadyFrom = c.reference
         }
         val from = c.reference?.takeIf { it.generation == pose.generation }?.rotation ?: Rotation.IDENTITY
-        val degrees = steadyText.apply(GyroAngleMath.angleDegrees(from, pose.rotation))
-        return GyroAngleUiState(liveAngle = degrees, liveClockwise = GyroAngleMath.isClockwise(from, pose.rotation, degrees))
+        val turn = Rotation.turnDegrees(from, pose.rotation)
+        val degrees = steadyText.apply(abs(turn))
+        // 写着 0.0° 时两条线重合，画在哪边都一样：这时的正负全是噪声，会来回翻
+        return GyroAngleUiState(liveAngle = degrees, liveClockwise = turn < 0 && degrees != 0f)
     }
 
     /** 把现在的朝向当零点，同时解除锁定。 */

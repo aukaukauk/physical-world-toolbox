@@ -1,5 +1,6 @@
 package dev.toolbox.feature.battery
 
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus

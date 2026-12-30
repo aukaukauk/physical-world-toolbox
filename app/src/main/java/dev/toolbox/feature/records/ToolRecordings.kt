@@ -11,12 +11,14 @@ import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordedSource
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.SourceRow
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.MotionSource
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
@@ -32,7 +34,6 @@ import dev.toolbox.feature.altitude.AltitudeRecording
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.ReferenceStore
 import dev.toolbox.feature.battery.BatteryRecording
-import dev.toolbox.feature.battery.RowThrottle
 import dev.toolbox.feature.cellsignal.CellRecording
 import dev.toolbox.feature.colortemp.CctSensorReader
 import dev.toolbox.feature.colortemp.CctSensorRecording
@@ -138,8 +139,8 @@ class ToolRecordings(
             sensor(tool, s, ToolRows.LEVEL, ToolRows.level(s.at(interval)))
         }
         // 角度是一条一条累加出来的，记得再稀也要按平时的快慢读
-        ToolId.GYRO_ANGLE -> sources.sensor(DataSourceId.GYROSCOPE)?.let { s ->
-            sensor(tool, s, ToolRows.GYRO_ANGLE, ToolRows.gyroAngle(s.readings).flowOn(SensorThread.dispatcher))
+        ToolId.GYRO_ANGLE -> sources.sensor(DataSourceId.GYROSCOPE)?.takeIf { sources.sensor(DataSourceId.ACCELEROMETER) != null }?.let { s ->
+            sensor(tool, s, ToolRows.GYRO_ANGLE, ToolRows.gyroAngle(MotionSource.of(sources)!!.samples()).flowOn(SensorThread.dispatcher))
         }
         ToolId.COMPASS -> compass(interval)
         ToolId.ALTITUDE_PRESSURE -> sources.sensor(DataSourceId.PRESSURE)?.let { s ->

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.SensorAccuracy

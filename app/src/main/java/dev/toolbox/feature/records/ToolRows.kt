@@ -2,20 +2,24 @@ package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.TofValues
 import dev.toolbox.core.measure.HeadingMath
+import dev.toolbox.core.measure.Pose
+import dev.toolbox.core.measure.PoseFusion
+import dev.toolbox.core.measure.Rotation
 import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.core.record.FAST_ROW_INTERVAL_NANOS
 import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.RowWindow
 import dev.toolbox.core.record.SourceRow
+import dev.toolbox.core.source.MotionSample
 import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.add
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.feature.altitude.AltitudeRecording
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
 import dev.toolbox.feature.attitude.AttitudeMath
-import dev.toolbox.feature.gyroangle.GyroAngleMath
-import dev.toolbox.feature.gyroangle.GyroIntegrator
-import dev.toolbox.feature.gyroangle.Rotation
 import dev.toolbox.feature.level.LevelMode
 import dev.toolbox.feature.level.UprightMath
 import dev.toolbox.feature.sky.SkyMath
@@ -23,6 +27,7 @@ import dev.toolbox.feature.speed.SpeedRecording
 import dev.toolbox.feature.steps.StepTracker
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -56,7 +61,7 @@ internal object ToolRows {
         RecordColumn("edge", "立放时下边的坡度（右边高为正；平放时留空）", "°"),
     )
 
-    val GYRO_ANGLE = listOf(RecordColumn("angle", "转角（从开始录制时的朝向算起，0–180）", "°"))
+    val GYRO_ANGLE = listOf(RecordColumn("angle", "水平方向的转角（从开始录制时的朝向算起，0–180）", "°"))
 
     val STEPS = listOf(
         RecordColumn("steps", "步数（从开始录制算起）", "步"),
@@ -127,12 +132,15 @@ internal object ToolRows {
         }
     }
 
-    fun gyroAngle(readings: Flow<SensorReading>): Flow<SourceRow> = flow {
-        val integrator = GyroIntegrator()
-        readings.collect { r ->
-            val v = r.values
-            if (v.size < 3 || !(v[0] + v[1] + v[2]).isFinite()) return@collect
-            emit(row(r.timestampNanos, GyroAngleMath.angleDegrees(Rotation.IDENTITY, integrator.step(v[0], v[1], v[2], r.timestampNanos).rotation)))
+    /** 每秒最多 100 行。 */
+    fun gyroAngle(samples: Flow<MotionSample>): Flow<SourceRow> = flow {
+        val fusion = PoseFusion()
+        val throttle = RowThrottle(FAST_ROW_INTERVAL_NANOS)
+        var from: Pose? = null
+        samples.collect { s ->
+            val pose = fusion.add(s) ?: return@collect
+            val start = from?.takeIf { it.generation == pose.generation } ?: pose.also { from = it }
+            if (throttle.tryPass(s.reading.timestampNanos)) emit(row(s.reading.timestampNanos, abs(Rotation.turnDegrees(start.measured, pose.measured))))
         }
     }
 

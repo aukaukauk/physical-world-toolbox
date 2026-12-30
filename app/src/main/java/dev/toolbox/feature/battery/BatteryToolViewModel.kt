@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
+import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource

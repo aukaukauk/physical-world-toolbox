@@ -2,10 +2,10 @@ package dev.toolbox.feature.level
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
-import dev.toolbox.core.measure.OneEuroVectorState
-import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.measure.Pose
+import dev.toolbox.core.measure.PoseFusion
+import dev.toolbox.core.measure.Rotation
 import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.measure.Trajectory
@@ -13,9 +13,9 @@ import dev.toolbox.core.measure.map
 import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.MOTION_PX_PER_DP
-import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.MotionSource
+import dev.toolbox.core.source.PoseSmoother
 import dev.toolbox.core.source.SmoothedFrame
-import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.startingWithLast
@@ -23,6 +23,8 @@ import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * 水平仪的文字状态，每秒最多刷新 60 次（气泡另走 [LevelBubble] 的轨迹，按显示帧求值，只重画不重组）。
@@ -125,7 +128,7 @@ internal class Lingering<T : Any> {
 
 class LevelViewModel(sources: DataSources) : ViewModel() {
 
-    private val source = sources.sensor(DataSourceId.GRAVITY) ?: sources.sensor(DataSourceId.ACCELEROMETER)
+    private val motion = MotionSource.of(sources)
 
     /** 立着时的零点：那一刻下面那条边的坡度和屏幕的前后倾斜。四条边共用，转 90° 还是对着同一个基准。 */
     private class UprightZero(val roll: Float, val lean: Float)
@@ -157,11 +160,11 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     /** 上一次的放法（带回差）。只在 [samples] 的上游里读写，气泡和文字拿到的是同一个判定。 */
     private var mode = LevelMode.FLAT
 
-    private class Sample(val frame: SmoothedFrame<OneEuroVectorState>, val mode: LevelMode)
+    private class Sample(val frame: SmoothedFrame<Pose>, val mode: LevelMode)
 
-    // 一个上游、一个平滑器：气泡和文字共用同一次订阅。重力向量的三个分量各自过 One Euro（Smoothing.GRAVITY），
-    // 每条读数都进滤波器（在传感器线程上，不占主线程）；之后每秒最多发 60 次。气泡和文字都从同一份平滑结果算，
-    // 不会一个快一个慢。锁定期间两样都停着，用不到读数，传感器先关掉；重力重新打开只要几十毫秒，头一条到之前画的还是锁定时的。
+    // 一个上游、一个平滑器：气泡和文字共用同一次订阅，都从同一份姿态（[PoseFusion]）算，不会一个快一个慢。
+    // 每条读数都进去（在传感器线程上，不占主线程），之后每秒最多发 60 次。锁定期间两样都停着，用不到读数，
+    // 传感器先关掉；重新打开只要几十毫秒，头一条到之前画的还是锁定时的。
     @OptIn(ExperimentalCoroutinesApi::class)
     private val samples = controls.map { it.heldState != null }
         .distinctUntilChanged()
@@ -169,12 +172,12 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             if (held) {
                 emptyFlow()
             } else {
-                (source?.readings ?: emptyFlow())
-                    .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+                (motion?.samples() ?: emptyFlow())
+                    .smoothPerFrame({ PoseSmoother(motion?.hasGyroscope == true) })
             }
         }
         .map { frame ->
-            val total = TiltMath.fromGravity(frame.state.at(frame.nanos))?.total ?: Float.NaN
+            val total = TiltMath.fromGravity(frame.state.upAt(frame.nanos))?.total ?: Float.NaN
             mode = UprightMath.mode(total, mode)
             Sample(frame, mode)
         }
@@ -186,7 +189,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
      */
     val bubble: StateFlow<Trajectory<LevelBubble>> =
         combine(samples, controls) { s, c ->
-            SmoothedFrame(c.heldBubble ?: s.frame.state.map { g -> bubbleOf(g, s.mode, c) }, s.frame.nanos)
+            SmoothedFrame(c.heldBubble ?: s.frame.state.map { bubbleOf(it.up().toFloatArray(), s.mode, c) }, s.frame.nanos)
         }
             .visibleMotion(LevelBubble::pixelsBetween)
             .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(LevelBubble.Hidden))
@@ -197,7 +200,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             samples.startingWithLast(),
             controls,
         ) { s, c -> c.heldState ?: textOf(s, c) }
-            .stateInScreenWhenChanged(viewModelScope, LevelUiState(available = source != null))
+            .stateInScreenWhenChanged(viewModelScope, LevelUiState(available = motion != null))
 
     fun toggleHold() {
         controls.update { c ->
@@ -210,11 +213,29 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
         }
     }
 
-    /** 把当前姿态（平滑后的重力方向）记为零点，平放和立着各记各的。只在本次打开期间有效：ViewModel 随页面销毁。 */
+    private var settling: Job? = null
+
+    /**
+     * 把当前姿态记为零点，平放和立着各记各的。只在本次打开期间有效：ViewModel 随页面销毁。
+     *
+     * 手指按下去时手机多半跟着歪了一点（背面有镜头、垫不平），刚松手记的零点就差这一点：等它回到原位、停稳了再记一次。
+     */
     fun zero() {
+        settling?.cancel()
+        val first = markZero() ?: return
+        settling = viewModelScope.launch {
+            delay(SETTLE_MILLIS)
+            val pose = samples.replayCache.lastOrNull()?.frame?.state ?: return@launch
+            if (pose.still && Rotation.leanDegrees(first, pose.rotation) < SETTLE_DEGREES) markZero()
+        }
+    }
+
+    /** 返回记下的姿态；现在不能置零时为 null。 */
+    private fun markZero(): Rotation? {
         val now = state.value
-        if (!now.canZero) return
-        val g = samples.replayCache.lastOrNull()?.frame?.state?.at(System.nanoTime()) ?: return
+        if (!now.canZero) return null
+        val pose = samples.replayCache.lastOrNull()?.frame?.state?.at(System.nanoTime()) ?: return null
+        val g = pose.up().toFloatArray()
         val top = now.upright?.edge ?: 0
         controls.update { c ->
             if (now.mode == LevelMode.UPRIGHT) {
@@ -223,7 +244,10 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
                 Controls(g, c.uprightZero)
             }
         }
+        return pose
     }
+
+    private fun Pose.upAt(nanos: Long): FloatArray = at(nanos).up().toFloatArray()
 
     private fun flatTilt(g: FloatArray, raw: Tilt, c: Controls): Tilt? =
         if (c.reference != null) TiltMath.fromGravity(LevelMath.relativeTo(c.reference, g)) else raw
@@ -243,9 +267,9 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private fun textOf(s: Sample?, c: Controls): LevelUiState {
         val mode = s?.mode ?: LevelMode.FLAT
         val zeroed = if (mode == LevelMode.UPRIGHT) c.uprightZero != null else c.reference != null
-        val waiting = LevelUiState(source != null, mode, zeroed = zeroed)
+        val waiting = LevelUiState(motion != null, mode, zeroed = zeroed)
         val frame = s?.frame ?: return waiting
-        val g = frame.state.at(frame.nanos)
+        val g = frame.state.upAt(frame.nanos)
         val raw = TiltMath.fromGravity(g) ?: return waiting
         val flat = flatTilt(g, raw, c)?.let { Tilt(steadyX.apply(it.x), steadyY.apply(it.y), steadyTotal.apply(it.total)) }
         val angle = uprightAngle(g, c)
@@ -264,5 +288,9 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private companion object {
         /** 文字显示到 0.1°。 */
         const val TENTH_DEGREE = 0.1f
+
+        /** 置零以后隔这么久再记一次；这期间歪了这么多就是拿起来了，不算。 */
+        const val SETTLE_MILLIS = 500L
+        const val SETTLE_DEGREES = 2.0
     }
 }
