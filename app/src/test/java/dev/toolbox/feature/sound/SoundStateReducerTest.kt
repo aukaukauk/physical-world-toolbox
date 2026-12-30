@@ -14,12 +14,10 @@ class SoundStateReducerTest {
     private val running = MicStatus.Running(MicAudioSource.UNPROCESSED, 48_000, "未处理")
 
     @Test
-    fun `running shows the measurement and the actual source`() {
-        val r = SoundStateReducer()
+    fun `running shows the measurement`() {
         val m = sampleMeasurement()
-        val s = r.reduce(m, running, hint = false)
+        val s = SoundStateReducer().reduce(m, running)
         assertSame(m, s.measurement)
-        assertEquals(MicAudioSource.UNPROCESSED, s.audioSource)
         assertNull(s.failure)
     }
 
@@ -27,8 +25,8 @@ class SoundStateReducerTest {
     fun `a failure hides the last frame instead of pretending to measure`() {
         val r = SoundStateReducer()
         val m = sampleMeasurement()
-        r.reduce(m, running, hint = false)
-        val failed = r.reduce(m, MicStatus.Failed(MicFailure.STREAM_ERROR), hint = false)
+        r.reduce(m, running)
+        val failed = r.reduce(m, MicStatus.Failed(MicFailure.STREAM_ERROR))
         assertNull(failed.measurement)
         assertEquals(MicFailure.STREAM_ERROR, failed.failure)
     }
@@ -37,21 +35,21 @@ class SoundStateReducerTest {
     fun `after a retry the pre-failure measurement is not shown again`() {
         val r = SoundStateReducer()
         val old = sampleMeasurement(level = 50f)
-        r.reduce(old, running, hint = false)
-        r.reduce(old, MicStatus.Failed(MicFailure.OPEN_FAILED), hint = false)
+        r.reduce(old, running)
+        r.reduce(old, MicStatus.Failed(MicFailure.OPEN_FAILED))
         // 重试中、重新录音但新的一段还没到：combine 手里还是旧的那段
-        assertNull(r.reduce(old, MicStatus.Opening, hint = false).measurement)
-        assertNull(r.reduce(old, running, hint = false).measurement)
+        assertNull(r.reduce(old, MicStatus.Opening).measurement)
+        assertNull(r.reduce(old, running).measurement)
         val fresh = sampleMeasurement(level = 60f)
-        assertSame(fresh, r.reduce(fresh, running, hint = false).measurement)
+        assertSame(fresh, r.reduce(fresh, running).measurement)
     }
 
     @Test
     fun `briefly resubscribing keeps the last reading`() {
         val r = SoundStateReducer()
         val m = sampleMeasurement()
-        r.reduce(m, running, hint = false)
+        r.reduce(m, running)
         // 重新订阅时 onStart 先发 null
-        assertSame(m, r.reduce(null, MicStatus.Idle, hint = false).measurement)
+        assertSame(m, r.reduce(null, MicStatus.Idle).measurement)
     }
 }

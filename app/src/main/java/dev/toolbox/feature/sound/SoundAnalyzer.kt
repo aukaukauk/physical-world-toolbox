@@ -40,11 +40,6 @@ data class SoundMeasurement(
     val clipping: Boolean,
     /** 原始信号（不计权）的频谱。 */
     val spectrum: SpectrumBars,
-    /**
-     * 数字静音已经持续了一会儿（[SoundAnalyzer.NO_SIGNAL_HOLD_SECONDS]），页面这时说明原因。
-     * 刚打开麦克风时开头几帧常是全 0，只有一两帧的静音不算，免得提示一闪而过。
-     */
-    val noSignal: Boolean = levelDb == null,
 )
 
 /**
@@ -75,17 +70,6 @@ class SoundAnalyzer {
     @Volatile
     var spectrumWanted: Boolean = true
 
-    /**
-     * 最近一次 [process] 那一帧的 A 计权采样平方和；数字静音的帧为 0。
-     * 「对比」时用它攒 LAeq（[LeqCapture]），和 [process] 在同一个线程上、紧接着读。
-     */
-    var lastFrameSumOfSquares: Double = 0.0
-        private set
-
-    /** 最近一次 [process] 那一帧计入 LAeq 的采样数；数字静音的帧为 0。 */
-    var lastFrameSamples: Int = 0
-        private set
-
     private var audioSource = MicAudioSource.VOICE_RECOGNITION
     private var stats = LevelStatistics()
 
@@ -106,8 +90,6 @@ class SoundAnalyzer {
 
     private var clipHoldSamples = 0L
     private var samplesSinceClip = 0L
-    private var noSignalHoldSamples = 0L
-    private var silentSamples = 0L
     private var lastTimestampNanos = NO_TIMESTAMP
 
     // 频谱：最近 FFT_SIZE 个 **有效** 采样的环形缓冲（数字静音的帧不放进来）
@@ -174,21 +156,12 @@ class SoundAnalyzer {
         val mean = sum / n
         val variance = (sumOfSquares / n - mean * mean).coerceAtLeast(0.0)
 
-        lastFrameSumOfSquares = 0.0
-        lastFrameSamples = 0
         if (!SoundMath.hasSignal(variance)) {
             // 数字静音：不给读数、不计入统计、频谱为空；声音回来时滤波和时间计权从头起步
-            silentSamples = min(silentSamples + n, noSignalHoldSamples)
             restartWeighting()
             lastSpectrum = SpectrumBars.EMPTY
-            return measurement(
-                levelMeanSquare = Double.NaN,
-                clipping = clipping,
-                spectrum = SpectrumBars.EMPTY,
-                noSignal = silentSamples >= noSignalHoldSamples,
-            )
+            return measurement(levelMeanSquare = Double.NaN, clipping)
         }
-        silentSamples = 0L
 
         // 2. A 计权。起步时滤波器按第一个采样的稳态起步：当作之前一直是这个值，
         // 直流偏移不会激起阶跃响应（不用整帧的均值：低频信号在一帧里的均值不是直流）
@@ -233,15 +206,13 @@ class SoundAnalyzer {
         fastMeanSquare = e
         val tracked = lowest <= highest
         stats.add(weightedSum, n, if (tracked) lowest else Double.NaN, if (tracked) highest else Double.NaN)
-        lastFrameSumOfSquares = weightedSum
-        lastFrameSamples = n
         pushToRing(samples)
         if (spectrumWanted) lastSpectrum = computeSpectrum()
-        return measurement(levelMeanSquare = e, clipping = clipping, spectrum = lastSpectrum, noSignal = false)
+        return measurement(levelMeanSquare = e, clipping)
     }
 
     /** 组装结果。[levelMeanSquare] 为 NaN 表示这一帧没有读数。 */
-    private fun measurement(levelMeanSquare: Double, clipping: Boolean, spectrum: SpectrumBars, noSignal: Boolean): SoundMeasurement {
+    private fun measurement(levelMeanSquare: Double, clipping: Boolean): SoundMeasurement {
         val offset = SoundMath.levelOffset(audioSource, userCalibrationDb)
         return SoundMeasurement(
             levelDb = if (levelMeanSquare.isNaN()) null else SoundMath.levelDb(levelMeanSquare, offset),
@@ -249,8 +220,7 @@ class SoundAnalyzer {
             leqDb = SoundMath.levelDb(stats.leqMeanSquare, offset),
             maxDb = SoundMath.levelDb(stats.maxMeanSquare, offset),
             clipping = clipping,
-            spectrum = spectrum,
-            noSignal = noSignal,
+            spectrum = lastSpectrum,
         )
     }
 
@@ -294,19 +264,17 @@ class SoundAnalyzer {
         aWeighting = AWeightingFilter(sampleRateHz)
         fastAlpha = SoundMath.timeWeightingCoefficient(sampleRateHz)
         clipHoldSamples = (sampleRateHz * CLIP_HOLD_SECONDS).toLong()
-        noSignalHoldSamples = (sampleRateHz * NO_SIGNAL_HOLD_SECONDS).toLong()
         settleSamples = (sampleRateHz * MIN_MAX_SETTLE_SECONDS).toLong()
         restart()
     }
 
-    /** 采样不连续：滤波、时间计权、频谱缓冲从头起步，削波和静音的计时清零。统计保留。 */
+    /** 采样不连续：滤波、时间计权、频谱缓冲从头起步，削波的计时清零。统计保留。 */
     private fun restart() {
         restartWeighting()
         ringPos = 0
         ringFilled = 0
         lastSpectrum = SpectrumBars.EMPTY
         samplesSinceClip = clipHoldSamples
-        silentSamples = 0L
     }
 
     /** 下一个有效帧起，滤波和时间计权从头起步，最小 / 最大重新等待 [MIN_MAX_SETTLE_SECONDS]。 */
@@ -321,9 +289,6 @@ class SoundAnalyzer {
 
         /** 削波提示至少保留约 1 秒，否则一闪而过看不清。 */
         const val CLIP_HOLD_SECONDS = 1.0
-
-        /** 数字静音持续这么久才算「没有收到声音信号」。 */
-        const val NO_SIGNAL_HOLD_SECONDS = 0.5
 
         /** 相邻两帧的时间戳差超过它，就当作采样不连续（麦克风每帧 20 ms，系统缓冲约 200 ms）。 */
         const val MAX_FRAME_GAP_NANOS = 300_000_000L
