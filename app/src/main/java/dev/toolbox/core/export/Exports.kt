@@ -31,19 +31,23 @@ object Exports {
      * 放了超过 [KEEP_MILLIS] 的旧导出顺手删掉（分享出去的文件接收方当时就读完了）。
      *
      * @param fileName 文件名（带扩展名），用 [exportFileName] 生成。
+     * @param apart 名字是别人起的，会重：单独放一个目录，不覆盖先来的同名文件，看到的名字也不变。
      */
-    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis()): File =
-        File(prepare(context.cacheDir, nowMillis), fileName)
+    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis(), apart: Boolean = false): File =
+        prepareFile(context.cacheDir, fileName, nowMillis, apart)
+
+    private fun prepareFile(cache: File, fileName: String, nowMillis: Long, apart: Boolean): File {
+        if (apart) require(fileName.isNotEmpty() && fileName != "." && fileName != ".." && File(fileName).name == fileName)
+        val root = prepare(cache, nowMillis)
+        return File(if (apart) Files.createTempDirectory(root.toPath(), RECEIVED).toFile() else root, fileName)
+    }
 
     /**
      * 接收的文件名由发送方决定，不能像一次性生成的导出那样以名字作为身份。
      * 每次独占一个目录，文件名和扩展名仍照常显示。同名的旧接收即使晚写完也碰不到这一份。
      */
     internal fun receive(cache: File, fileName: String, bytes: ByteArray, nowMillis: Long = System.currentTimeMillis()): File {
-        require(fileName.isNotEmpty() && fileName != "." && fileName != ".." && File(fileName).name == fileName)
-        val root = prepare(cache, nowMillis)
-        val dir = Files.createTempDirectory(root.toPath(), RECEIVED).toFile()
-        val file = File(dir, fileName)
+        val file = prepareFile(cache, fileName, nowMillis, apart = true)
         var done = false
         try {
             file.writeBytes(bytes)
@@ -52,7 +56,7 @@ object Exports {
         } finally {
             if (!done) {
                 file.delete()
-                dir.delete()
+                file.parentFile?.delete()
             }
         }
     }
@@ -63,7 +67,7 @@ object Exports {
         dir.listFiles()?.forEach { old ->
             if (nowMillis - old.lastModified() > KEEP_MILLIS) {
                 // 只清理由这里建的单层接收目录。短期内发生重写的文件也要等够保留期。
-                if (old.name.startsWith(RECEIVED) && old.isDirectory) {
+                if (old.isDirectory && (old.name.startsWith(RECEIVED) || old.name.startsWith("in"))) {
                     old.listFiles()?.forEach { file ->
                         if (file.isFile && nowMillis - file.lastModified() > KEEP_MILLIS) file.delete()
                     }

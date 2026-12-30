@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 
 /**
  * 给曲线用的环形缓冲：最多 [capacity] 个采样，每个采样有一个时间戳和 [lineCount] 个值（多轴传感器一轴一条线）。
@@ -325,19 +326,14 @@ internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, ref
                 hi = maxOf(hi, 0f)
             }
             var span = hi - lo
-            val minSpan = maxOf(range.minSpan, 1e-6f)
+            // 数值大时，一百万分之一比 Float 能分清的还小，加减以后上下限还是同一个数：至少隔开几个能分清的数
+            val minSpan = maxOf(range.minSpan, 1e-6f, 8 * Math.ulp(maxOf(abs(lo), abs(hi))))
             if (span < minSpan) {
-                // 厂商原始通道没有规定量程。数值较大时加减 5e-7 仍是自身，会让像素映射除以零。
-                val mid = if (hi == lo) lo else (hi + lo) / 2f
+                // 两个同号的极大读数相加会溢出，先算差再取中点。
+                val mid = lo + span / 2f
                 lo = mid - minSpan / 2f
                 hi = mid + minSpan / 2f
                 span = minSpan
-                if (lo == mid || hi == mid) {
-                    val step = Math.ulp(mid)
-                    lo = (mid - step).coerceAtLeast(-Float.MAX_VALUE)
-                    hi = (mid + step).coerceAtMost(Float.MAX_VALUE)
-                    span = hi - lo
-                }
             }
             val pad = span * range.padding
             return (lo - pad).coerceAtLeast(-Float.MAX_VALUE) to (hi + pad).coerceAtMost(Float.MAX_VALUE)

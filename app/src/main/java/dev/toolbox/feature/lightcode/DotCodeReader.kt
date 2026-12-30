@@ -412,6 +412,8 @@ class DotCodeReader {
                 patch[k++] = light
                 bright = maxOf(bright, light)
             }
+            // 被死黑的东西盖住了：下面会除以 0，算出来的 NaN 会让整帧都读不出
+            if (bright <= 0f) return false
             var sum = 0f
             var sx = 0f
             var sy = 0f

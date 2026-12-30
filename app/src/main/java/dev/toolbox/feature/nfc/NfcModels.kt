@@ -390,19 +390,17 @@ internal fun compareHexPreviews(a: ByteArray, b: ByteArray): Int {
     return minOf(a.size, HEX_PREVIEW_BYTES + 1) - minOf(b.size, HEX_PREVIEW_BYTES + 1)
 }
 
+private val SCHEME = Regex("[A-Za-z][A-Za-z0-9+.-]*://")
 private val SCHEME_ONLY = listOf("tel:", "mailto:", "sms:", "smsto:", "geo:", "market:", "urn:", "sip:", "sips:")
 
 /**
  * 输入框里的网址 → 要写入的绝对 URI。没写协议时按 https:// 补上（「example.com」）；
- * 写了 `xxx://` 或电话、邮件这类无斜杠协议时原样用。空白返回 null。
+ * 开头写了 `xxx://` 或电话、邮件这类无斜杠协议时原样用；网址参数里带的 `://` 不算。空白返回 null。
  */
 fun normalizeUri(input: String): String? {
     val s = input.trim()
     if (s.isEmpty()) return null
-    // 路径、参数或片段里可能嵌入另一个完整网址，只看第一个分隔符之前的协议。
-    val colon = s.indexOf("://")
-    if (colon >= 0 && (0 until colon).none { s[it] == '/' || s[it] == '?' || s[it] == '#' }) return s
-    return if (SCHEME_ONLY.any { s.startsWith(it, ignoreCase = true) }) s else "https://$s"
+    return if (SCHEME.matchesAt(s, 0) || SCHEME_ONLY.any { s.startsWith(it, ignoreCase = true) }) s else "https://$s"
 }
 
 // ── 交通卡 ──

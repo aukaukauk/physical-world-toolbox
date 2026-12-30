@@ -318,7 +318,7 @@ class FlashViewModel(
 
     private suspend fun light(on: Boolean, claim: Long, mine: Int, measure: Boolean) {
         when (val r = torch.setOn(on, claim = claim)) {
-            is TorchResult.Done -> if (measure) measured(r.elapsedNanos)
+            is TorchResult.Done -> if (measure && r.elapsedNanos > 0L) measured(r.elapsedNanos)
             is TorchResult.Failed -> {
                 synchronized(gate) {
                     if (round == mine) _state.update { it.copy(failure = r.reason) }

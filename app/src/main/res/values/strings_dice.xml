@@ -50,6 +50,6 @@
     <string name="dice_description_result">第 %1$d 次，结果 %2$s。%3$s</string>
 
     <string name="dice_info_what">投掷四面至百面的骰子，可混合搭配，最多 12&#160;颗。</string>
-    <string name="dice_info_principle">投掷时采集运动传感器的噪声，与系统的安全随机数混合后生成点数，每一面的概率相等。摇动的力度不影响结&#8288;果。</string>
+    <string name="dice_info_principle">打开页面后开始采集运动传感器的噪声，投掷时与系统的安全随机数混合生成点数，每一面的概率相等。摇动的力度不影响结&#8288;果。</string>
     <string name="dice_info_usage">点击下方的骰子添加，长按减少。点击「掷」、摇动手机或在盘中滑动均可投掷。点击盘中的骰子可保留点数，长按可移&#8288;除。</string>
 </resources>

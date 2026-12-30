@@ -202,6 +202,8 @@ class AudioCheckViewModel(
                 if (!framesSeen) fail((mic.status.value as? MicStatus.Failed)?.reason ?: MicFailure.OPEN_FAILED)
             }
             val session = MeasureSession()
+            // 后台录制还占着断了的麦克风时，重新订阅拿到的是同一份，要叫它重开；没断时什么也不做
+            mic.retry()
             mic.readings.collect { frame ->
                 // 跳过订阅前重放的旧帧
                 if (frame.timestampNanos < since) return@collect

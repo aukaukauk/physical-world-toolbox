@@ -111,6 +111,10 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
 
     /** 顶点在桌面坐标里的位置，每个三个数。 */
     private var world = FloatArray(0)
+
+    /** 各面旋转后的法向量（每面 3 个数）与朝向人眼的分量。滚动时每帧都要算，记成数，不为每个点建对象。 */
+    private var normals = FloatArray(0)
+    private var eyeDot = FloatArray(0)
     private val hull = ConvexHull()
 
     /** 百面骰每个面朝上几成、亮几成、是不是对着人。 */
@@ -137,7 +141,7 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         radius: Float,
         skin: DieSkin,
         lift: Float = 0f,
-                alpha: Float = 1f,
+        alpha: Float = 1f,
         shadow: Color? = null,
         pips: Boolean = false,
         mark: (Int) -> String,
@@ -146,15 +150,46 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         val solid = Solid.of(shape)
         val ct = cos(TILT)
         val st = sin(TILT)
+        // 四元数转 3×3 旋转矩阵：每颗算一次，顶点和法线都用它转
+        val qw = pose.w; val qx = pose.x; val qy = pose.y; val qz = pose.z
+        val xx = qx * qx; val yy = qy * qy; val zz = qz * qz
+        val xy = qx * qy; val xz = qx * qz; val yz = qy * qz
+        val wx = qw * qx; val wy = qw * qy; val wz = qw * qz
+        val m00 = 1f - 2f * (yy + zz); val m01 = 2f * (xy - wz); val m02 = 2f * (xz + wy)
+        val m10 = 2f * (xy + wz); val m11 = 1f - 2f * (xx + zz); val m12 = 2f * (yz - wx)
+        val m20 = 2f * (xz - wy); val m21 = 2f * (yz + wx); val m22 = 1f - 2f * (xx + yy)
+
         val n = solid.vertices.size
         if (world.size < n * 3) world = FloatArray(n * 3)
         var low = Float.MAX_VALUE
         for (i in 0 until n) {
-            val v = pose * solid.vertices[i]
-            world[i * 3] = v.x
-            world[i * 3 + 1] = v.y
-            world[i * 3 + 2] = v.z
-            low = minOf(low, v.z)
+            val v = solid.vertices[i]
+            val vx = v.x; val vy = v.y; val vz = v.z
+            val rx = m00 * vx + m01 * vy + m02 * vz
+            val ry = m10 * vx + m11 * vy + m12 * vz
+            val rz = m20 * vx + m21 * vy + m22 * vz
+            world[i * 3] = rx
+            world[i * 3 + 1] = ry
+            world[i * 3 + 2] = rz
+            if (rz < low) low = rz
+        }
+        val faceCount = solid.faces.size
+        if (normals.size < faceCount * 3) {
+            normals = FloatArray(faceCount * 3)
+            eyeDot = FloatArray(faceCount)
+            front = BooleanArray(faceCount)
+        }
+        for (i in 0 until faceCount) {
+            val fn = solid.faces[i].normal
+            val nx = m00 * fn.x + m01 * fn.y + m02 * fn.z
+            val ny = m10 * fn.x + m11 * fn.y + m12 * fn.z
+            val nz = m20 * fn.x + m21 * fn.y + m22 * fn.z
+            normals[i * 3] = nx
+            normals[i * 3 + 1] = ny
+            normals[i * 3 + 2] = nz
+            val eye = nz * ct - ny * st
+            eyeDot[i] = eye
+            front[i] = eye > 0.02f
         }
         val ground = lift - low
         fun sx(x: Float) = at.x + x * radius
@@ -162,24 +197,25 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
 
         if (shadow != null) castShadow(n, ground, at, radius, ct, st, lift, shadow, alpha)
 
-        if (shape == SolidShape.D100) ball(solid, pose, ct, st, radius, skin, alpha, ::sx, ::sy) else planes(solid, pose, ct, st, radius, skin, alpha, ::sx, ::sy)
+        if (shape == SolidShape.D100) ball(solid, radius, skin, alpha, ::sx, ::sy) else planes(solid, radius, skin, alpha, ::sx, ::sy)
 
-        for (face in solid.faces) {
-            if (!faces(face, pose, ct, st)) continue
-            val normal = pose * face.normal
+        for (i in 0 until faceCount) {
+            if (!front[i]) continue
+            val nz = normals[i * 3 + 2]
             // 四面骰没有朝上的面，数写在尖旁边，正对着人的面就写
             val seen = when (shape) {
-                SolidShape.D4 -> smooth((towardsEye(normal, ct, st) - 0.2f) / 0.2f)
-                SolidShape.D100 -> smooth((normal.z - BALL_MARK) / BALL_MARK_BAND)
-                else -> smooth((normal.z - 0.8f) / 0.16f)
+                SolidShape.D4 -> smooth((eyeDot[i] - 0.2f) / 0.2f)
+                SolidShape.D100 -> smooth((nz - BALL_MARK) / BALL_MARK_BAND)
+                else -> smooth((nz - 0.8f) / 0.16f)
             }
             if (seen <= 0f) continue
-            for (m in face.marks) onFace(m, pose, ct, st, ::sx, ::sy) {
+            for (m in solid.faces[i].marks) onFace(m, m00, m01, m02, m10, m11, m12, m20, m21, m22, ct, st, ::sx, ::sy) {
                 when {
                     pips -> pips(m.number, radius, skin.ink, alpha * seen)
                     // 四面骰一面有三个数，只画顶上那个尖旁边的，就是掷出的点数；滚的时候谁转上来谁显出来
                     shape == SolidShape.D4 -> {
-                        val near = (((pose * m.at).z - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
+                        val oz = m20 * m.at.x + m21 * m.at.y + m22 * m.at.z
+                        val near = ((oz - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
                         label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * smooth(near))
                     }
                     else -> {
@@ -194,9 +230,6 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
     /** 面不多的骰子：一面一面填色，再描棱。 */
     private inline fun DrawScope.planes(
         solid: Solid,
-        pose: Quat,
-        ct: Float,
-        st: Float,
         radius: Float,
         skin: DieSkin,
         alpha: Float,
@@ -204,11 +237,16 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         sy: (Float, Float) -> Float,
     ) {
         edges.rewind()
-        for (face in solid.faces) {
-            if (!faces(face, pose, ct, st)) continue
-            val color = lerp(skin.dark, skin.light, tone(solid.shape, pose * face.normal, ct, st))
+        val faces = solid.faces
+        for (fi in faces.indices) {
+            if (!front[fi]) continue
+            val face = faces[fi]
+            val o = fi * 3
+            val color = lerp(skin.dark, skin.light, tone(solid.shape, normals[o], normals[o + 1], normals[o + 2], eyeDot[fi]))
             path.rewind()
-            face.corners.forEachIndexed { i, c ->
+            val cs = face.corners
+            for (i in cs.indices) {
+                val c = cs[i]
                 val x = sx(world[c * 3])
                 val y = sy(world[c * 3 + 1], world[c * 3 + 2])
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
@@ -229,9 +267,6 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
      */
     private inline fun DrawScope.ball(
         solid: Solid,
-        pose: Quat,
-        ct: Float,
-        st: Float,
         radius: Float,
         skin: DieSkin,
         alpha: Float,
@@ -242,13 +277,11 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         if (up.size < count) {
             up = FloatArray(count)
             glow = FloatArray(count)
-            front = BooleanArray(count)
         }
         for (i in 0 until count) {
-            val normal = pose * solid.faces[i].normal
-            up[i] = smooth((normal.z - BALL_UP) / BALL_UP_BAND)
-            glow[i] = up[i]
-            front[i] = towardsEye(normal, ct, st) > 0.02f
+            val u = smooth((normals[i * 3 + 2] - BALL_UP) / BALL_UP_BAND)
+            up[i] = u
+            glow[i] = u
         }
         for (e in solid.edges) {
             glow[e.left] = maxOf(glow[e.left], up[e.right])
@@ -259,7 +292,8 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         for (i in 0 until count) {
             if (!front[i]) continue
             val face = solid.faces[i]
-            val color = lerp(skin.dark, skin.light, maxOf(BALL_SIDE * shade(pose * face.normal), glow[i])).copy(alpha = alpha).toArgb()
+            val o = i * 3
+            val color = lerp(skin.dark, skin.light, maxOf(BALL_SIDE * shade(normals[o], normals[o + 1], normals[o + 2]), glow[i])).copy(alpha = alpha).toArgb()
             for (k in 1 until face.corners.size - 1) {
                 if (corners.size < used * 2 + 6) {
                     corners = corners.copyOf(corners.size * 2)
@@ -300,43 +334,46 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
      *
      * 朝上的面（四面骰是正对着人的面）最亮，其余按受光分三档；档与档之间平滑过渡，滚起来不会一跳一跳地变色。
      */
-    private fun tone(shape: SolidShape, normal: Vec3, ct: Float, st: Float): Float {
-        val side = shade(normal)
-        val top = if (shape == SolidShape.D4) smooth((towardsEye(normal, ct, st) - 0.4f) / 0.2f) else smooth((normal.z - 0.78f) / 0.18f)
+    private fun tone(shape: SolidShape, nx: Float, ny: Float, nz: Float, eye: Float): Float {
+        val side = shade(nx, ny, nz)
+        val top = if (shape == SolidShape.D4) smooth((eye - 0.4f) / 0.2f) else smooth((nz - 0.78f) / 0.18f)
         return side + (1 - side) * top
     }
 
     /** 侧面受光多少，分三档。 */
-    private fun shade(normal: Vec3): Float {
-        val lit = (normal dot LIGHT) * 0.5f + 0.5f
+    private fun shade(nx: Float, ny: Float, nz: Float): Float {
+        val lit = (nx * LIGHT.x + ny * LIGHT.y + nz * LIGHT.z) * 0.5f + 0.5f
         return 0.36f * smooth((lit - 0.53f) / 0.1f) + 0.42f * smooth((lit - 0.76f) / 0.07f)
     }
-
-    private fun towardsEye(normal: Vec3, ct: Float, st: Float) = normal.z * ct - normal.y * st
-
-    /** 这一面对着人；背着人的不画。 */
-    private fun faces(face: SolidFace, pose: Quat, ct: Float, st: Float) = towardsEye(pose * face.normal, ct, st) > 0.02f
 
     /** 把画布贴到面上 [m] 那个数的位置，原点是数的中心，y 向下。 */
     private inline fun DrawScope.onFace(
         m: FaceMark,
-        pose: Quat,
+        m00: Float, m01: Float, m02: Float,
+        m10: Float, m11: Float, m12: Float,
+        m20: Float, m21: Float, m22: Float,
         ct: Float,
         st: Float,
         sx: (Float) -> Float,
         sy: (Float, Float) -> Float,
         crossinline draw: DrawScope.() -> Unit,
     ) {
-        val o = pose * m.at
-        val r = pose * m.right
-        val u = pose * m.up
+        val ox = m00 * m.at.x + m01 * m.at.y + m02 * m.at.z
+        val oy = m10 * m.at.x + m11 * m.at.y + m12 * m.at.z
+        val oz = m20 * m.at.x + m21 * m.at.y + m22 * m.at.z
+        val rx = m00 * m.right.x + m01 * m.right.y + m02 * m.right.z
+        val ry = m10 * m.right.x + m11 * m.right.y + m12 * m.right.z
+        val rz = m20 * m.right.x + m21 * m.right.y + m22 * m.right.z
+        val ux = m00 * m.up.x + m01 * m.up.y + m02 * m.up.z
+        val uy = m10 * m.up.x + m11 * m.up.y + m12 * m.up.z
+        val uz = m20 * m.up.x + m21 * m.up.y + m22 * m.up.z
         matrix.reset()
-        matrix.values[0] = r.x
-        matrix.values[1] = -(r.y * ct + r.z * st)
-        matrix.values[4] = -u.x
-        matrix.values[5] = u.y * ct + u.z * st
-        matrix.values[12] = sx(o.x)
-        matrix.values[13] = sy(o.y, o.z)
+        matrix.values[0] = rx
+        matrix.values[1] = -(ry * ct + rz * st)
+        matrix.values[4] = -ux
+        matrix.values[5] = uy * ct + uz * st
+        matrix.values[12] = sx(ox)
+        matrix.values[13] = sy(oy, oz)
         withTransform({ transform(matrix) }) { draw() }
     }
 

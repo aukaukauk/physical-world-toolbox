@@ -677,4 +677,16 @@ class BackgroundRecorderTest {
             }
         }
     }
+
+    /** 隔一段记一行：丢了定位、读数都空着的那一段也有行，没来过读数的才没有。 */
+    @Test fun mixerWritesAnEmptyRowForReadingsWithoutValues() {
+        val rows = mutableListOf<Pair<Long, Double>>()
+        val mixer = RowMixer(listOf(1), listOf(LatestWindow())) { t, v -> rows += t to v[0] }
+        mixer.tick(1)
+        mixer.collect(0, doubleArrayOf(3.0))
+        mixer.tick(2)
+        mixer.collect(0, doubleArrayOf(Double.NaN))
+        mixer.tick(3)
+        assertEquals(listOf(2L to 3.0, 3L to Double.NaN), rows)
+    }
 }

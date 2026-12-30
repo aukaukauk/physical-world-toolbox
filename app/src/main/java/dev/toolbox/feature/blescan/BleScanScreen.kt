@@ -131,7 +131,6 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalRow
-import dev.toolbox.ui.components.RankedSignalRow
 import dev.toolbox.ui.components.SlidingListScope
 import dev.toolbox.ui.components.SlidingRow
 import dev.toolbox.ui.components.SlidingSignalList
@@ -884,8 +883,8 @@ private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo:
     val latest = rememberUpdatedState(actions)
     val select: (String) -> Unit = remember(latest) { { latest.value.onSelect(it) } }
     val toggleUnknown: () -> Unit = remember(latest) { { latest.value.onToggleUnknown() } }
-    // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置。偶尔真的换了、或者上面的行增删时，排第几个变了的行
-    // 直接放到新位置、重新淡入；「未识别」那一行滑到新位置。新出现的设备淡入；消失的直接拿走
+    // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置。偶尔真的换了、或者上面的行增删时，滑到新位置。
+    // 新出现的设备淡入；消失的直接拿走
     SlidingSignalList(slides = rowMotion) {
         // 键是完整地址：重新排序时行跟着设备走
         state.rows.forEach { row -> key(row.key) { DeviceItem(row, row.key == returnTo, select) } }
@@ -908,7 +907,7 @@ private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo:
 @Composable
 private fun SlidingListScope.DeviceItem(row: BleRow, bringIntoView: Boolean, onSelect: (String) -> Unit) {
     val address = row.key
-    RankedSignalRow { DeviceRow(row, bringIntoView) { onSelect(address) } }
+    SlidingRow { DeviceRow(row, bringIntoView) { onSelect(address) } }
 }
 
 /** 「未识别」那一行的键：不会和设备地址重复。 */

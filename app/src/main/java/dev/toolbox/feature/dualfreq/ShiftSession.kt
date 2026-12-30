@@ -4,7 +4,7 @@ import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.bandOf
 
 /**
- * 每颗星固定用哪一路信号的载波相位：第一次见到这颗星时选定（优先 L1 档，再按载噪比），以后一直用同一个频段、
+ * 每颗星固定用哪一路信号的载波相位：第一次有能用的载波相位时选定（优先 L1 档，再按载噪比），以后一直用同一个频段、
  * 同一种码（I / Q 两路的 ADR 不是同一个数，中途换路会出一个假台阶）。纯类，只在一个协程里用。
  */
 class PhasePicker {
@@ -23,12 +23,15 @@ class PhasePicker {
     internal fun pick(groups: Map<Int, List<GnssObservation>>): Map<Int, PhaseObs> {
         val result = HashMap<Int, PhaseObs>()
         groups.forEach { (key, list) ->
-            val signal = chosen.getOrPut(key) {
+            val signal = chosen[key] ?: run {
                 val best = list.maxWith(
-                    compareBy<GnssObservation> { isLowBand(bandOf(it.constellationType, it.carrierFrequencyHz)) }
+                    compareBy<GnssObservation> { hasUsablePhase(it) }
+                        .thenBy { isLowBand(bandOf(it.constellationType, it.carrierFrequencyHz)) }
                         .thenBy { it.cn0DbHz },
                 )
+                // 一路都不能用时先不定下来，不然这颗星以后一直算不上
                 Signal(bandOf(best.constellationType, best.carrierFrequencyHz), best.codeType)
+                    .also { if (hasUsablePhase(best)) chosen[key] = it }
             }
             val o = list.strongestSignal {
                 it.codeType == signal.codeType && bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band

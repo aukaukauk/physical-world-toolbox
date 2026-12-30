@@ -71,12 +71,16 @@ class NfcController(
         if (_state.value.mode == NfcMode.READ && _state.value.read.offersBankRead) arm(Armed(TagJob.BANK))
     }
 
-    /** 对刚读到的标签做一件事；[password] 只有设密码、取消密码时用。 */
+    /**
+     * 只为打开管理页时的那次读取准备操作。核对 [uid] 和 [expectedRead]，重新读到同一编号也要重新确认。
+     * [password] 只有设密码、取消密码时用。
+     */
     @Synchronized
-    fun armManage(job: TagJob, password: ByteArray = ByteArray(0), expectedRead: Int = _state.value.finished) {
+    fun armManage(uid: String, job: TagJob, password: ByteArray = ByteArray(0), expectedRead: Int = _state.value.finished) {
         val current = _state.value
         if (current.mode != NfcMode.READ || current.finished != expectedRead) return
         val tag = current.read as? ReadOutcome.Tag ?: return
+        if (tag.facts.uid != uid) return
         arm(Armed(job, tag.records, password, tag.facts.uid))
     }
 
@@ -274,7 +278,7 @@ class NfcViewModel(
 
     fun onTag(tag: NfcTagHandle) = tags.onTag(tag)
     fun armBankRead() = tags.armBankRead()
-    fun armManage(job: TagJob, password: ByteArray, expectedRead: Int) = tags.armManage(job, password, expectedRead)
+    fun armManage(uid: String, job: TagJob, password: ByteArray, openedAt: Int) = tags.armManage(uid, job, password, openedAt)
     fun cancel() = tags.disarm()
 
     fun armWrite() {

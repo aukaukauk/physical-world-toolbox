@@ -284,12 +284,12 @@ class NfcControllerTest {
         val next = FakeTag(uidHex = "04:02", summary = { tagSummary().copy(uidHex = "04:02") })
         tap(c, next)
         for (operation in listOf(TagJob.ERASE, TagJob.LOCK, TagJob.COPY, TagJob.SET_PASSWORD, TagJob.CLEAR_PASSWORD)) {
-            c.armManage(operation, expectedRead = previous)
+            c.armManage("04:01", operation, expectedRead = previous)
             assertNull(c.state.value.armed)
         }
         tap(c, next)
         assertTrue(next.calls.isEmpty())
-        c.armManage(TagJob.ERASE, expectedRead = c.state.value.finished)
+        c.armManage("04:02", TagJob.ERASE, expectedRead = c.state.value.finished)
         tap(c, next)
         assertEquals(listOf("erase"), next.calls)
     }
@@ -304,7 +304,7 @@ class NfcControllerTest {
             tap(c, FakeTag(back = back))
             c.selectMode(NfcMode.READ)
             assertNull(c.state.value.read)
-            c.armManage(TagJob.COPY)
+            c.armManage("04:01", TagJob.COPY)
             assertNull(c.state.value.armed)
             assertTrue(c.state.value.waiting)
         }
@@ -326,7 +326,7 @@ class NfcControllerTest {
     @Test fun `a callback overlapping the end of a copy cannot claim it again`() = runTest {
         val c = controller()
         tap(c, FakeTag())
-        c.armManage(TagJob.COPY)
+        c.armManage("04:01", TagJob.COPY)
         val next = FakeTag(uidHex = "04:02")
         val late = FakeTag(uidHex = "04:03")
         val between = object : NfcTagHandle by late {
@@ -427,7 +427,7 @@ class NfcControllerTest {
         val c = controller()
         val source = FakeTag()
         tap(c, source)
-        c.armManage(TagJob.COPY)
+        c.armManage("04:01", TagJob.COPY)
         tap(c, source)
         assertEquals(TagJob.COPY, c.state.value.armed)
         assertTrue(source.written.isEmpty())
@@ -437,7 +437,7 @@ class NfcControllerTest {
         assertEquals(JobOutcome(TagJob.COPY), s.done)
         // 原来那张的内容还在，可以接着复制下一张
         assertTrue(s.read is ReadOutcome.Tag)
-        c.armManage(TagJob.COPY)
+        c.armManage("04:01", TagJob.COPY)
         assertEquals(TagJob.COPY, c.state.value.armed)
     }
 
@@ -446,13 +446,13 @@ class NfcControllerTest {
             val c = controller()
             val tag = FakeTag()
             tap(c, tag)
-            c.armManage(job, "abcd".toByteArray())
+            c.armManage("04:01", job, "abcd".toByteArray())
             val other = FakeTag(uidHex = "04:02")
             assertEquals(JobOutcome(job, JobProblem.OtherTag), tap(c, other).done)
             assertEquals(emptyList<String>(), other.calls)
             assertTrue(c.state.value.read is ReadOutcome.Tag)
 
-            c.armManage(job, "abcd".toByteArray())
+            c.armManage("04:01", job, "abcd".toByteArray())
             val s = tap(c, tag)
             assertEquals(JobOutcome(job), s.done)
             assertEquals(1, tag.calls.size)
@@ -466,9 +466,9 @@ class NfcControllerTest {
         val c = controller()
         val tag = FakeTag(passwordResult = PasswordResult.WRONG, writeResult = NdefWriteResult.Failed("移开了"))
         tap(c, tag)
-        c.armManage(TagJob.CLEAR_PASSWORD, "abcd".toByteArray())
+        c.armManage("04:01", TagJob.CLEAR_PASSWORD, "abcd".toByteArray())
         assertEquals(JobProblem.WrongPassword, tap(c, tag).done?.problem)
-        c.armManage(TagJob.ERASE)
+        c.armManage("04:01", TagJob.ERASE)
         val s = tap(c, tag)
         assertEquals(JobProblem.Failed("移开了"), s.done?.problem)
         assertTrue(s.read is ReadOutcome.Tag)
@@ -518,5 +518,40 @@ class NfcControllerTest {
             network = CardNetwork.UNIONPAY, apps = emptyList(), panLast4 = "1234", panLength = 19, expiry = null, effective = null,
             issuerCountry = 156, atc = 38, pinTries = null, cashBalanceMinor = null, log = emptyList(), logStatus = LogStatus.NONE, problem = null,
         )
+    }
+
+    @Test fun `a job confirmed for one tag is not armed after another tag was read`() = runTest {
+        val c = controller()
+        tap(c, FakeTag())
+        // 确认框还开着，手机碰到了另一张
+        val other = FakeTag(uidHex = "04:02", summary = { tagSummary().copy(uidHex = "04:02") })
+        assertEquals("04:02", (tap(c, other).read as ReadOutcome.Tag).facts.uid)
+        c.armManage("04:01", TagJob.LOCK)
+        assertNull(c.state.value.armed)
+        tap(c, other)
+        assertEquals(emptyList<String>(), other.calls)
+    }
+
+    @Test fun `reading the same id again also invalidates the previous confirmation`() = runTest {
+        val c = controller()
+        val first = tap(c, FakeTag()).finished
+        val second = FakeTag()
+        val current = tap(c, second).finished
+        c.armManage("04:01", TagJob.LOCK, expectedRead = first)
+        assertNull(c.state.value.armed)
+        c.armManage("04:01", TagJob.LOCK, expectedRead = current)
+        assertEquals(TagJob.LOCK, c.state.value.armed)
+        assertTrue(second.calls.isEmpty())
+    }
+
+    @Test fun `writing the tag that was read drops its old contents`() = runTest {
+        for ((uid, back) in listOf("04:01" to listOf(textRecord("x")), "04:01" to null, "04:02" to listOf(textRecord("x")))) {
+            val c = controller()
+            tap(c, FakeTag())
+            c.selectMode(NfcMode.WRITE)
+            c.armWrite(listOf(textRecord("x")))
+            val s = tap(c, FakeTag(uidHex = uid, back = back))
+            assertEquals("$uid $back", uid == "04:01", s.read == null)
+        }
     }
 }

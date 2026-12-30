@@ -42,11 +42,23 @@ object DotCodeCodec {
         parity.fill(words, rest)
         val colors = ByteArray(DotCodeLayout.cellX.size)
         val layout = DotCodeLayout
-        for (i in layout.pilots.indices) colors[layout.pilots[i]] = layout.pilotColors[i].toByte()
-        for (i in layout.dataCells.indices) {
-            val symbol = i / CELLS_PER_SYMBOL
-            val value = if (symbol < symbols) (words[symbol] ushr (9 - 3 * (i % CELLS_PER_SYMBOL))) and 7 else 0
-            colors[layout.dataCells[i]] = (value xor layout.mask[i]).toByte()
+        val pilots = layout.pilots
+        val pilotColors = layout.pilotColors
+        for (i in pilots.indices) colors[pilots[i]] = pilotColors[i].toByte()
+        val dataCells = layout.dataCells
+        val mask = layout.mask
+        var ci = 0
+        for (s in 0 until symbols) {
+            val w = words[s]
+            colors[dataCells[ci]] = (((w ushr 9) and 7) xor mask[ci]).toByte()
+            colors[dataCells[ci + 1]] = (((w ushr 6) and 7) xor mask[ci + 1]).toByte()
+            colors[dataCells[ci + 2]] = (((w ushr 3) and 7) xor mask[ci + 2]).toByte()
+            colors[dataCells[ci + 3]] = ((w and 7) xor mask[ci + 3]).toByte()
+            ci += 4
+        }
+        while (ci < dataCells.size) {
+            colors[dataCells[ci]] = mask[ci].toByte()
+            ci++
         }
         return colors
     }
@@ -62,15 +74,16 @@ object DotCodeCodec {
     internal fun decode(colors: ByteArray, workspace: Workspace): ByteArray? {
         val words = workspace.words
         val layout = DotCodeLayout
-        var cell = 0
-        for (i in words.indices) {
-            var value = 0
-            repeat(CELLS_PER_SYMBOL) {
-                val color = colors[layout.dataCells[cell]].toInt() xor layout.mask[cell]
-                value = (value shl 3) or color
-                cell++
-            }
-            words[i] = value
+        val dataCells = layout.dataCells
+        val mask = layout.mask
+        var ci = 0
+        for (s in 0 until symbols) {
+            val v0 = (colors[dataCells[ci]].toInt() and 7) xor mask[ci]
+            val v1 = (colors[dataCells[ci + 1]].toInt() and 7) xor mask[ci + 1]
+            val v2 = (colors[dataCells[ci + 2]].toInt() and 7) xor mask[ci + 2]
+            val v3 = (colors[dataCells[ci + 3]].toInt() and 7) xor mask[ci + 3]
+            words[s] = (v0 shl 9) or (v1 shl 6) or (v2 shl 3) or v3
+            ci += 4
         }
         if (!workspace.reader.correct(words)) return null
         val out = ByteArray(frameBytes)

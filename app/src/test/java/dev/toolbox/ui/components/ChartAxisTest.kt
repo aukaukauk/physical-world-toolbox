@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChartAxisTest {
@@ -91,5 +92,13 @@ class ChartAxisTest {
         assertEquals(0, nearestIndex(data, 40))
         assertEquals(2, nearestIndex(data, 160))
         assertEquals(2, nearestIndex(data, 900))
+    }
+
+    @Test
+    fun `a constant reading of any size still has room above and below`() {
+        for (v in listOf(0f, 0.5f, 100f, -100f, 1013.25f, 4.2e9f)) {
+            val (lo, hi) = resolveRange(ChartRange.Auto(), v, v)!!
+            assertTrue("$v $lo $hi", lo < v && v < hi)
+        }
     }
 }

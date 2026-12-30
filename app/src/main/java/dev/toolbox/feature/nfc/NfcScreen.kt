@@ -147,7 +147,7 @@ class NfcActions(
     val onOpenSettings: () -> Unit = {},
     val onSelectMode: (NfcMode) -> Unit = {},
     val onReadBank: () -> Unit = {},
-    val onManage: (TagJob, ByteArray, Int) -> Unit = { _, _, _ -> },
+    val onManage: (uid: String, TagJob, ByteArray, openedAt: Int) -> Unit = { _, _, _, _ -> },
     val onCancel: () -> Unit = {},
     val onOpenUri: (String) -> Unit = {},
     val onCopy: (String) -> Unit = {},
@@ -172,7 +172,7 @@ fun NfcScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     // 确认只对打开菜单的那次读取有效。换卡、重建页面后要重新选操作。
-    var manageAt by remember { mutableStateOf<Int?>(null) }
+    var manageAt by remember(state.finished, state.mode) { mutableStateOf<Int?>(null) }
     val accent = Category.WIRELESS.color.container
     val ready = availability == NfcAvailability.READY
     TransitionHaptic(state.finished, origin = "nfc") { from, to -> if (to > from) state.haptic else null }

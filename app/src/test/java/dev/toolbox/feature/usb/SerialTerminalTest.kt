@@ -503,4 +503,35 @@ class SerialTerminalTest {
     private companion object {
         const val LIMIT = TerminalBuffer.LINE_LIMIT
     }
+
+    @Test
+    fun completedColorSurvivesHexButDoesNotCrossSessions() {
+        val b = TerminalBuffer()
+        b.text("\u001B[31mA\u001B[3")
+        b.receive(bytes(1), TerminalMode.HEX)
+        b.text("B")
+        val after = b.snapshot()
+        assertEquals("B", after.last().text)
+        assertEquals(after.first().spans.single(), after.last().spans.single())
+        b.info(TerminalEvent.OPENED)
+        b.text("C")
+        assertTrue(b.snapshot().last().spans.isEmpty())
+    }
+
+    @Test
+    fun dropsHalfReceivedTextWhenSwitchingToHexOrReopening() {
+        // 半个汉字、半截颜色码
+        for (half in listOf(bytes(0xE4, 0xBD), bytes(0x1B, 0x5B, 0x33))) {
+            val hex = TerminalBuffer(64)
+            hex.receive(half, TerminalMode.TEXT)
+            hex.receive(bytes(0x01), TerminalMode.HEX)
+            hex.receive("OK".toByteArray(), TerminalMode.TEXT)
+            assertEquals("OK", hex.snapshot().last().text)
+            val reopened = TerminalBuffer(64)
+            reopened.receive(half, TerminalMode.TEXT)
+            reopened.info(TerminalEvent.OPENED)
+            reopened.receive("OK".toByteArray(), TerminalMode.TEXT)
+            assertEquals("OK", reopened.snapshot().last().text)
+        }
+    }
 }

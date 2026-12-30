@@ -226,4 +226,18 @@ class ShiftSessionTest {
         assertEquals(0, c.count(mapOf(key to SatDirection(30.0, 0.0))))
         assertFalse(hasUsablePhase(Fx.obs(1, 3, Fx.L1_HZ, adr = 1.0, adrState = RawState.ADR_VALID or RawState.ADR_RESET)))
     }
+
+    @Test
+    fun `picker waits for a usable phase before settling on a signal`() {
+        val p = PhasePicker()
+        val key = satelliteKey(RawConstellation.GPS, 3)
+        val reset = RawState.ADR_VALID or RawState.ADR_RESET
+        // 头一个历元只有 L5，相位还没锁好
+        assertFalse(p.pick(listOf(Fx.obs(RawConstellation.GPS, 3, Fx.L5_HZ, adr = 5.0, adrState = reset))).getValue(key).usable)
+        // L1 一直锁不好时用能用的 L5，之后 L1 好了也不换
+        val l1 = Fx.obs(RawConstellation.GPS, 3, Fx.L1_HZ, adr = 1.0, adrState = reset)
+        val l5 = Fx.obs(RawConstellation.GPS, 3, Fx.L5_HZ, adr = 6.0)
+        assertEquals(PhaseObs(6.0, true), p.pick(listOf(l1, l5)).getValue(key))
+        assertEquals(PhaseObs(6.0, true), p.pick(listOf(Fx.obs(RawConstellation.GPS, 3, Fx.L1_HZ, adr = 1.0), l5)).getValue(key))
+    }
 }

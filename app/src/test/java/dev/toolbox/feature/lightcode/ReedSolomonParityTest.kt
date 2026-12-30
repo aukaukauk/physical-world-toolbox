@@ -75,4 +75,29 @@ class ReedSolomonParityTest {
             }
         }
     }
+
+    @Test
+    fun `corrects the same words as zxing and gives up on the same ones`() {
+        val zxing = ReedSolomonDecoder(GenericGF.AZTEC_DATA_12)
+        val count = DotCodeCodec.paritySymbols
+        val decoder = ReedSolomonParity(count).Reader(DotCodeCodec.symbols)
+        val random = Random(9)
+        for (errors in listOf(0, 1, 2, 60, count / 2 - 1, count / 2, count / 2 + 1, count, DotCodeCodec.symbols)) {
+            repeat(5) {
+                val words = IntArray(DotCodeCodec.symbols) { random.nextInt(4096) }
+                ReedSolomonParity(count).fill(words)
+                (words.indices).shuffled(random).take(errors).forEach { words[it] = words[it] xor random.nextInt(1, 4096) }
+                val expected = words.copyOf()
+                val fixed = try {
+                    zxing.decode(expected, count)
+                    true
+                } catch (_: ReedSolomonException) {
+                    false
+                }
+                val damaged = words.copyOf()
+                assertEquals("$errors errors", fixed, decoder.correct(words))
+                assertArrayEquals("$errors errors", if (fixed) expected else damaged, words)
+            }
+        }
+    }
 }

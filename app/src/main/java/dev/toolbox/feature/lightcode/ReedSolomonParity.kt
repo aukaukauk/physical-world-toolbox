@@ -1,18 +1,16 @@
 package dev.toolbox.feature.lightcode
 
-/**
- * GF(4096) 上 Reed-Solomon 码的校验符号，结果和 ZXing 的 `ReedSolomonEncoder(GenericGF.AZTEC_DATA_12)` 逐位相同。
- *
- * 每秒要编几十帧，一帧近千个数据符号。ZXing 每消去一个符号就新建两个和整帧一样长的数组，光是回收就占去不少时间；
- * 这里在同一个数组里就地做多项式除法，域上的乘法查对数表。建好以后只读，可以多线程同时用。
- */
-internal class ReedSolomonParity(private val count: Int) {
-    /** 生成元的幂；写两遍，两个对数相加后不用再取模。 */
-    private val exp = IntArray(2 * ORDER)
-    private val log = IntArray(ORDER + 1)
+/** GF(4096)（本原多项式 x¹² + x⁶ + x⁵ + x³ + 1）的对数、反对数表，编码和解码共用。 */
+internal object Gf4096 {
+    /** 非零元素的个数，也是最大的符号。 */
+    const val ORDER = 4095
 
-    /** 生成多项式各项系数的对数，从次高项到常数项；最高项恒为 1。 */
-    private val generator = IntArray(count)
+    /** x¹² + x⁶ + x⁵ + x³ + 1 */
+    private const val POLYNOMIAL = 0x1069
+
+    /** 生成元的幂；写两遍，两个对数相加后不用再取模。 */
+    val exp = IntArray(2 * ORDER)
+    val log = IntArray(ORDER + 1)
 
     init {
         var x = 1
@@ -23,6 +21,23 @@ internal class ReedSolomonParity(private val count: Int) {
             x = x shl 1
             if (x > ORDER) x = x xor POLYNOMIAL
         }
+    }
+}
+
+/**
+ * GF(4096) 上 Reed-Solomon 码的校验符号，结果和 ZXing 的 `ReedSolomonEncoder(GenericGF.AZTEC_DATA_12)` 逐位相同。
+ *
+ * 每秒要编几十帧，一帧近千个数据符号。ZXing 每消去一个符号就新建两个和整帧一样长的数组，光是回收就占去不少时间；
+ * 这里在同一个数组里就地做多项式除法，域上的乘法查对数表。建好以后只读，可以多线程同时用。
+ */
+internal class ReedSolomonParity(private val count: Int) {
+    private val exp = Gf4096.exp
+    private val log = Gf4096.log
+
+    /** 生成多项式各项系数的对数，从次高项到常数项；最高项恒为 1。 */
+    private val generator = IntArray(count)
+
+    init {
         // (x − α)(x − α²)…，系数从高次到低次排
         val g = IntArray(count + 1)
         g[0] = 1
@@ -48,10 +63,12 @@ internal class ReedSolomonParity(private val count: Int) {
      */
     inner class Reader(size: Int) {
         private val rest = IntArray(size)
+        private val candidate by lazy(LazyThreadSafetyMode.NONE) { IntArray(size) }
         private val errors by lazy(LazyThreadSafetyMode.NONE) { Errors() }
 
-        /** 成功时把修正后的符号写回 [words]。失败后这帧必须丢弃。 */
+        /** 成功时把修正后的符号写回 [words]。失败时不改输入。 */
         fun correct(words: IntArray): Boolean {
+            require(words.size == rest.size && words.size in (count + 1)..Gf4096.ORDER)
             val data = words.size - count
             calculate(words, rest)
             var bad = 0
@@ -60,10 +77,12 @@ internal class ReedSolomonParity(private val count: Int) {
                 bad = bad or rest[i]
             }
             if (bad == 0) return true
-            if (!errors.correct(words, rest, data)) return false
-            // 对改过的整帧再检查全部校验符号。
-            calculate(words, rest)
-            for (i in data until words.size) if (rest[i] != words[i]) return false
+            // 只在有误码时准备候选帧。全部校验符号通过后再替换，纠错失败不留下改到一半的帧。
+            val corrected = words.copyInto(candidate)
+            if (!errors.correct(corrected, rest, data)) return false
+            calculate(corrected, rest)
+            for (i in data until words.size) if (rest[i] != corrected[i]) return false
+            corrected.copyInto(words)
             return true
         }
     }
@@ -86,7 +105,7 @@ internal class ReedSolomonParity(private val count: Int) {
                 for (j in syndrome.indices) {
                     syndrome[j] = syndrome[j] xor exp[power]
                     power += step
-                    if (power >= ORDER) power -= ORDER
+                    if (power >= Gf4096.ORDER) power -= Gf4096.ORDER
                 }
             }
             val degree = locate()
@@ -106,13 +125,13 @@ internal class ReedSolomonParity(private val count: Int) {
                 for (j in rest.indices) {
                     rest[j] = rest[j] xor exp[power]
                     power -= i
-                    if (power < 0) power += ORDER
+                    if (power < 0) power += Gf4096.ORDER
                 }
             }
             var found = 0
             for (position in words.indices) {
                 if (rest[position] != 0) continue
-                val inverse = ORDER - position
+                val inverse = Gf4096.ORDER - position
                 var numerator = 0
                 var derivative = 0
                 for (i in degree - 1 downTo 0) {
@@ -123,7 +142,7 @@ internal class ReedSolomonParity(private val count: Int) {
                 }
                 if (derivative == 0) return false
                 val at = words.lastIndex - position
-                words[at] = words[at] xor timesPower(numerator, ORDER - log[derivative])
+                words[at] = words[at] xor timesPower(numerator, Gf4096.ORDER - log[derivative])
                 if (++found == degree) return true
             }
             return false
@@ -145,7 +164,7 @@ internal class ReedSolomonParity(private val count: Int) {
                 if (delta != 0) {
                     val longer = degree * 2 <= i
                     if (longer) locator.copyInto(saved, endIndex = degree + 1)
-                    val scale = (log[delta] + ORDER - log[last]) % ORDER
+                    val scale = (log[delta] + Gf4096.ORDER - log[last]) % Gf4096.ORDER
                     for (j in 0..oldDegree) locator[j + shift] = locator[j + shift] xor timesPower(previous[j], scale)
                     if (longer) {
                         saved.copyInto(previous, endIndex = degree + 1)
@@ -188,13 +207,5 @@ internal class ReedSolomonParity(private val count: Int) {
                 j++
             }
         }
-    }
-
-    private companion object {
-        /** 非零元素的个数，也是最大的符号。 */
-        const val ORDER = 4095
-
-        /** x¹² + x⁶ + x⁵ + x³ + 1 */
-        const val POLYNOMIAL = 0x1069
     }
 }

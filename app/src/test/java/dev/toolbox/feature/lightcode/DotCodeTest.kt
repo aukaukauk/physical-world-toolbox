@@ -173,4 +173,18 @@ class DotCodeTest {
         assertEquals(DotCodeStage.UNREADABLE, reader.stage)
         assertArrayEquals(frame(2), reader.read(handheld.shoot(b)))
     }
+
+    @Test
+    fun `a border dot covered by pure black does not spoil the frame`() {
+        val camera = DotCodeTestCamera()
+        val bytes = frame(30)
+        val shot = camera.shoot(DotCodeCodec.encode(bytes))
+        val scale = camera.height * camera.fill / (2 * DotCodeLayout.HALF)
+        val cx = camera.width / 2f + DotCodeLayout.borderX[6] * scale
+        val cy = camera.height / 2f + DotCodeLayout.borderY[6] * scale
+        for (y in 0 until camera.height) for (x in 0 until camera.width) {
+            if (hypot(x - cx, y - cy) < 3 * scale) shot.y.buffer.put(y * shot.y.rowStride + x, 0)
+        }
+        assertArrayEquals(bytes, DotCodeReader().read(shot))
+    }
 }

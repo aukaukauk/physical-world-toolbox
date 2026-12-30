@@ -221,11 +221,11 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     /** 切模式不清旧行。半个字按坏字节显示，半条控制指令不能吞掉下一批文字。 */
     fun changeMode(next: TerminalMode) {
         if (mode == next) return
-        if (mode != null) finishInput()
+        if (mode != null) finishInput(keepColor = true)
         mode = next
     }
 
-    private fun finishInput() {
+    private fun finishInput(keepColor: Boolean = false) {
         if (mayHavePartial) {
             input.flip()
             output.clear()
@@ -244,7 +244,8 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         input.clear()
         decoder.reset()
         mayHavePartial = false
-        resetStyle()
+        // 同一连接切换十六进制时只丢弃半条控制指令，保留已经生效的颜色。
+        if (keepColor) scanner.reset() else resetStyle()
         snapshot = null
     }
 

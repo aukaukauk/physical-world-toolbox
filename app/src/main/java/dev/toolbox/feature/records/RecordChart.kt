@@ -181,7 +181,9 @@ object RecordChart {
      * 两指放大、拖动时每一步都要装一次，只看 [window] 里和紧挨着它的那几小段。
      */
     fun buffer(preview: RecordPreview, choice: ChartChoice, window: TimeWindow): TimeSeriesBuffer {
-        val columns = choice.columns
+        val columns = IntArray(choice.columns.size) { choice.columns[it] }
+        val bridges = choice.bridges
+        val holds = choice.holds
         val lines = columns.size.coerceAtLeast(1)
         // 每一小段最多四个采样：前面没变时平着画的两个、最低、最高；断开的多一个空的。左右边上另外加
         val start = firstAt(preview, window.start)
@@ -228,7 +230,7 @@ object RecordChart {
             out.add(time, lasts)
         }
         // 这一列空着、只有别的数据源的行：几个数据源一起录时跳过去
-        fun blank(bucket: Int) = choice.bridges &&
+        fun blank(bucket: Int) = bridges &&
             (segment == null || preview.min(segment, bucket).isNaN()) && columns.all { preview.min(it, bucket).isNaN() }
 
         // 缩小后几个段号可能挤在同一格。无法还原切换次序时，保留极值，避免画出并不存在的连续变化。
@@ -247,7 +249,8 @@ object RecordChart {
             for (i in firstGap until gaps.size) {
                 val gap = gaps[i]
                 if (ordered && gap.fromMillis >= to) break
-                if ((!reading || gap.end - to <= touch) && minOf(to, gap.end) - maxOf(from, gap.fromMillis) >= touch) {
+                val until = gap.end
+                if ((!reading || until - to <= touch) && minOf(to, until) - maxOf(from, gap.fromMillis) >= touch) {
                     return maxOf(from, gap.fromMillis)
                 }
             }
@@ -257,6 +260,7 @@ object RecordChart {
         var before = start - 1
         while (before >= 0 && (!preview.hasRows(before) || blank(before))) before--
         // 上一个读数之后别的数据源有没有来过行：来过、这一列却空着，就是一直没变
+        var beforeTime = if (before >= 0) timeOf(preview, before) else 0L
         var skipped = false
         for (b in before + 1 until preview.usedBuckets) {
             if (!preview.hasRows(b)) continue
@@ -265,17 +269,17 @@ object RecordChart {
                 continue
             }
             val t = timeOf(preview, b)
-            val cut = if (before >= 0 && firstGap < gaps.size) cutBetween(timeOf(preview, before), t) else null
-            val hold = before >= 0 && (skipped || choice.holds) && t - timeOf(preview, before) >= HOLD_MILLIS
+            val cut = if (before >= 0 && firstGap < gaps.size) cutBetween(beforeTime, t) else null
+            val hold = before >= 0 && (skipped || holds) && t - beforeTime >= HOLD_MILLIS
             skipped = false
             if (t > window.end && before < 0) break
             // 左边缘外面的那一条也放进来，线从边上进来
             if (before >= 0 && out.size == 0) {
                 read(before)
-                out.add(timeOf(preview, before), second())
+                out.add(beforeTime, second())
             }
             if (before >= 0 && changed(before, b)) {
-                val from = timeOf(preview, before)
+                val from = beforeTime
                 out.add(minOf(window.end, from + (t - from) / 2), nothing)
                 if (t > window.end) return out.toBuffer()
             } else if (t > window.end) {
@@ -283,7 +287,7 @@ object RecordChart {
                     stay(before, minOf(cut ?: window.end, window.end))
                     if (cut != null && cut < window.end) out.add(window.end, nothing)
                 } else {
-                    val from = timeOf(preview, before)
+                    val from = beforeTime
                     val part = (window.end - from).toFloat() / (t - from)
                     read(before)
                     val left = second().copyOf()
@@ -321,11 +325,12 @@ object RecordChart {
                 }
             }
             before = b
+            beforeTime = t
         }
-        if (before < 0 || timeOf(preview, before) >= window.end) return out.toBuffer()
+        if (before < 0 || beforeTime >= window.end) return out.toBuffer()
         if (choice.goesOn) {
             // 后面再没有读数了，接着画平的；断了的画到断的时候为止
-            val from = timeOf(preview, before)
+            val from = beforeTime
             val cut = cutBetween(from, Long.MAX_VALUE, reading = false)?.takeIf { it < window.end }
             if (out.size == 0) {
                 // 最后一个读数还在窗口左边：线从那儿一直平着过来。在窗口之前就断了的，这一段里没有读数

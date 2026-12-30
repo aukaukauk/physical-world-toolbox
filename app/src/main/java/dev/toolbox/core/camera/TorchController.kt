@@ -128,11 +128,8 @@ class TorchController(context: Context) {
     private val lock = Any()
     private var generation = 0L
 
-    /** 只关闭由本对象点亮的灯。系统回调也会报告其他应用点亮的手电。锁里读写。 */
+    /** 本对象点亮过、还没关掉（锁里读写）。没点过时 [off] 什么也不做：系统报灯亮着，那是用户自己开的手电。 */
     private var commandedOn = false
-
-    /** 开灯时系统抛错仍可能收到亮灯回调。保留原来在这种情况下尝试关灯的保护。 */
-    private var uncertainOn = false
 
     /**
      * 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。
@@ -147,11 +144,11 @@ class TorchController(context: Context) {
 
     /**
      * 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。
-     * 本对象没请求过亮灯时不改外部手电状态。
+     * 灯不是本对象点的就不动它，也不做系统调用（离开页面、退后台时常见，免得在转场里白等一次系统调用）。
      */
     fun off(): TorchResult = synchronized(lock) {
         generation++
-        if (!commandedOn && (!uncertainOn || !_lit.value)) {
+        if (!commandedOn) {
             CameraArbiter.torchOff(this)
             return TorchResult.Done(0L)
         }
@@ -171,6 +168,8 @@ class TorchController(context: Context) {
         val seenReports = availableReports.value
         val (ticket, first) = synchronized(lock) {
             if (claim != null && claim != generation) return TorchResult.Revoked
+            // 点灯失败或已关过时，收尾也不能熄掉别的应用开的手电。
+            if (!on && !commandedOn) return TorchResult.Done(0L)
             generation to setOnLocked(on)
         }
         if (!on) return first
@@ -191,10 +190,8 @@ class TorchController(context: Context) {
         if (on && (closed || !CameraArbiter.torchLit(this))) return TorchResult.Failed(TorchFailure.IN_USE)
         val start = System.nanoTime()
         return try {
-            if (on) uncertainOn = true
             m.setTorchMode(id, on)
             commandedOn = on
-            uncertainOn = false
             if (on) _preempted.value = false else CameraArbiter.torchOff(this)
             TorchResult.Done(System.nanoTime() - start)
         } catch (e: CameraAccessException) {
