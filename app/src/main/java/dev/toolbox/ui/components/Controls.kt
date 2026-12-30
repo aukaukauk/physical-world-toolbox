@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -385,35 +386,49 @@ fun OptionGroup(
 }
 
 /**
- * 画成一张白卡片的图标选项组（节拍器的细分）：一排图标直接摆在卡片上，选中的一格深底白字；
- * 点、拖、触感和 [OptionGroup] 一样。
+ * 放在白卡片里的图标选项组（节拍器的细分）：几个等宽的浅色格子，选中的一格深底白字；点、拖、触感和 [OptionGroup] 一样。
  *
- * @param icons 每格的图标，按 [IconCardSize] 显示；[labels] 和它一一对应，只给读屏念。
+ * @param icons 每格的图标，按 [IconOptionSize] 显示；[labels] 和它一一对应，只给读屏念。
  */
 @Composable
-fun IconOptionCard(
+fun IconOptionRow(
     icons: List<ImageVector>,
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SegmentRow(
-        labels = labels,
-        selectedIndex = selectedIndex,
-        onSelect = onSelect,
-        modifier = modifier,
-        disabledIndices = emptySet(),
-        textStyle = ToolboxTheme.typography.segment,
-        role = Role.RadioButton,
-        hapticOrigin = "IconOptionCard",
-        icons = icons,
-        look = SegmentLook(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile, IconCardInset, IconCardCell, IconCardSize),
-    )
+    val shape = ToolboxTheme.shapes.tile
+    Box(modifier) {
+        // 格子的底单独铺在下面，选中块在上面滑
+        Row(Modifier.matchParentSize()) {
+            for (i in icons.indices) {
+                Spacer(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = if (i == 0) 0.dp else IconCellGap / 2, end = if (i == icons.lastIndex) 0.dp else IconCellGap / 2)
+                        .background(ToolboxTheme.colors.background, shape),
+                )
+            }
+        }
+        SegmentRow(
+            labels = labels,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = Modifier,
+            disabledIndices = emptySet(),
+            textStyle = ToolboxTheme.typography.segment,
+            role = Role.RadioButton,
+            hapticOrigin = "IconOptionRow",
+            icons = icons,
+            look = SegmentLook(Color.Transparent, shape, inset = 0.dp, halfGap = IconCellGap / 2, cellHeight = 52.dp, iconSize = IconOptionSize),
+        )
+    }
 }
 
 /**
- * 几个各自开关的图标按钮排成一行，平分整宽（节拍器的声音、振动）：关着的是白底，开着的深底白字。
+ * 放在白卡片里、各自开关的几个图标按钮（节拍器的声音、振动），平分整宽：关着的是浅底，开着的深底白字。
  * 不带触感：要不要振由页面定。
  */
 @Composable
@@ -427,7 +442,7 @@ fun IconToggleRow(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val shape = ToolboxTheme.shapes.tile
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(IconCellGap)) {
         icons.forEachIndexed { i, icon ->
             val on = animateFloatAsState(if (checked[i]) 1f else 0f, motion.controlColor(), label = "icon-toggle")
             val painter = rememberVectorPainter(icon)
@@ -444,7 +459,7 @@ fun IconToggleRow(
                     .semantics { contentDescription = labels[i] }
                     .height(IconToggleHeight)
                     .clip(shape)
-                    .drawBehind { drawRect(lerp(colors.card, colors.inkFill, on.value)) },
+                    .drawBehind { drawRect(lerp(colors.background, colors.inkFill, on.value)) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -457,13 +472,13 @@ fun IconToggleRow(
     }
 }
 
-private val IconCardInset = 4.dp
-private val IconCardCell = 48.dp
+/** 卡片里相邻两格之间。 */
+private val IconCellGap = 8.dp
 
 /** 音符这类横着排开的图形要大一些才看得清。 */
-private val IconCardSize = 40.dp
-private val IconToggleHeight = 52.dp
-private val IconToggleSize = 28.dp
+private val IconOptionSize = 40.dp
+private val IconToggleHeight = 48.dp
+private val IconToggleSize = 26.dp
 
 /**
  * 选项多、一排等宽格子装不下时用的选项组（记录详情页切换看哪一列）：画法和 [OptionGroup] 一样，
@@ -885,8 +900,8 @@ internal fun SegmentRow(
                         )
                         // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
                         .padding(
-                            start = if (index == 0) look.inset else SegmentFit.HalfGap,
-                            end = if (index == labels.lastIndex) look.inset else SegmentFit.HalfGap,
+                            start = if (index == 0) look.inset else look.halfGap,
+                            end = if (index == labels.lastIndex) look.inset else look.halfGap,
                             top = look.inset,
                             bottom = look.inset,
                         )
@@ -920,11 +935,13 @@ internal fun SegmentRow(
  *
  * @property shape 底和选中块的形状。
  * @property inset 首尾两格的外侧和上下留多少。
+ * @property halfGap 相邻两格之间留的一半。
  */
 internal class SegmentLook(
     val container: Color,
     val shape: Shape,
     val inset: Dp = SegmentFit.TrackInset,
+    val halfGap: Dp = SegmentFit.HalfGap,
     val cellHeight: Dp = 40.dp,
     val iconSize: Dp = 22.dp,
 )
