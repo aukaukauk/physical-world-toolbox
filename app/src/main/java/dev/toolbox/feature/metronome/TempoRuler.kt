@@ -118,7 +118,7 @@ internal fun TempoRuler(bpm: Int, onBpm: (Int) -> Unit, modifier: Modifier = Mod
 
 private const val SLOWEST = MetronomeMath.MIN_BPM.toFloat()
 private const val FASTEST = MetronomeMath.MAX_BPM.toFloat()
-private val RulerHeight = 72.dp
+private val RulerHeight = 66.dp
 private val TickGap = 9.dp
 private val TickBottom = 40.dp
 private val TickShort = 14.dp

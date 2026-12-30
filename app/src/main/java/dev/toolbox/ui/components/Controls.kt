@@ -386,7 +386,7 @@ fun OptionGroup(
 
 /**
  * 画成一张白卡片的图标选项组（节拍器的细分）：一排图标直接摆在卡片上，选中的一格深底白字；
- * 点、拖、触感和 [OptionGroup] 一样。旁边可以并排放别的小卡片。
+ * 点、拖、触感和 [OptionGroup] 一样。
  *
  * @param icons 每格的图标，按 [IconCardSize] 显示；[labels] 和它一一对应，只给读屏念。
  */
@@ -413,11 +413,11 @@ fun IconOptionCard(
 }
 
 /**
- * 几个各自开关的图标按钮排在一张白卡片里（节拍器的声音、振动），开着的深底白字。和 [IconOptionCard] 一样高，并排放。
+ * 几个各自开关的图标按钮排成一行，平分整宽（节拍器的声音、振动）：关着的是白底，开着的深底白字。
  * 不带触感：要不要振由页面定。
  */
 @Composable
-fun IconToggleCard(
+fun IconToggleRow(
     icons: List<ImageVector>,
     labels: List<String>,
     checked: List<Boolean>,
@@ -427,15 +427,13 @@ fun IconToggleCard(
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val shape = ToolboxTheme.shapes.tile
-    Row(
-        modifier = modifier.background(colors.card, shape).padding(IconCardInset),
-        horizontalArrangement = Arrangement.spacedBy(SegmentFit.HalfGap * 2),
-    ) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
         icons.forEachIndexed { i, icon ->
             val on = animateFloatAsState(if (checked[i]) 1f else 0f, motion.controlColor(), label = "icon-toggle")
             val painter = rememberVectorPainter(icon)
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .toggleable(
                         value = checked[i],
                         interactionSource = remember { MutableInteractionSource() },
@@ -444,9 +442,9 @@ fun IconToggleCard(
                         onValueChange = { onToggle(i) },
                     )
                     .semantics { contentDescription = labels[i] }
-                    .size(48.dp, IconCardCell)
+                    .height(IconToggleHeight)
                     .clip(shape)
-                    .drawBehind { drawRect(colors.inkFill, alpha = on.value) },
+                    .drawBehind { drawRect(lerp(colors.card, colors.inkFill, on.value)) },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -459,12 +457,13 @@ fun IconToggleCard(
     }
 }
 
-private val IconCardInset = 8.dp
-private val IconCardCell = 56.dp
+private val IconCardInset = 4.dp
+private val IconCardCell = 48.dp
 
 /** 音符这类横着排开的图形要大一些才看得清。 */
 private val IconCardSize = 40.dp
-private val IconToggleSize = 26.dp
+private val IconToggleHeight = 52.dp
+private val IconToggleSize = 28.dp
 
 /**
  * 选项多、一排等宽格子装不下时用的选项组（记录详情页切换看哪一列）：画法和 [OptionGroup] 一样，
