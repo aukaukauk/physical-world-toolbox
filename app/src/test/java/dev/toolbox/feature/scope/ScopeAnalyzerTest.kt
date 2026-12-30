@@ -44,7 +44,6 @@ class ScopeAnalyzerTest {
         assertNull(out[0].trace)
         assertTrue(out.drop(1).all { it.trace != null && it.triggered })
         val m = out.last().measurements!!
-        assertEquals(441.3, m.frequencyHz!!, 441.3 * 1e-3)
         assertEquals(0.8f, m.peakToPeak, 0.005f)
         assertEquals(20 * log10(0.4 / sqrt(2.0)), m.rmsDbfs.toDouble(), 0.1)
         assertTrue(m.triggered)
@@ -139,51 +138,9 @@ class ScopeAnalyzerTest {
             val f = ScopeAnalyzer.render(c, tb)!!
             assertEquals(tb, f.timebase)
             assertTrue(f.triggered)
-            assertEquals(441.3, f.measurements!!.frequencyHz!!, 441.3 * 1e-3)
             assertEquals(0.5f, f.scale, 0f)
         }
         // 留下的采样不够时间窗时没有波形
         assertNull(ScopeAnalyzer.render(ScopeCapture(FloatArray(1000), rate), Timebase.MS_20))
-    }
-
-    /** 像说「啊」：基频 [hz]，700、1100 Hz 附近的泛音最强，音高慢慢滑、有颤动，音量有起伏，带一点噪声。 */
-    private fun voice(hz: Double, seconds: Double): FloatArray {
-        val random = kotlin.random.Random(5)
-        val partials = (1 until (5000 / hz).toInt()).map { k ->
-            fun near(center: Double, gain: Double) = gain / (1 + ((k * hz - center) / 90).let { it * it })
-            near(700.0, 1.0) + near(1100.0, 0.6) + near(2500.0, 0.15) + 0.03 / k
-        }
-        var phase = 0.0
-        return FloatArray((rate * seconds).toInt()) { i ->
-            val t = i.toDouble() / rate
-            phase += 2 * PI * hz * (1 + 0.01 * sin(2 * PI * 0.7 * t) + 0.008 * sin(2 * PI * 5.5 * t)) / rate
-            var v = 0.0
-            for ((k, a) in partials.withIndex()) v += a * sin((k + 1) * phase)
-            (0.1 * v * (1 + 0.25 * sin(2 * PI * 3 * t)) + 0.005 * (random.nextDouble() - 0.5)).toFloat()
-        }
-    }
-
-    @Test
-    fun `voices and instruments get a frequency although their periods cannot be counted`() {
-        for (hz in listOf(100.0, 120.0, 140.0)) {
-            val x = voice(hz, 1.0)
-            assertNull(ScopeMath.analyze(x, (ScopeMath.BUFFER_SECONDS * rate).toInt(), rate, Timebase.MS_5)!!.frequencyHz)
-            val live = run(x).last().measurements!!.frequencyHz!!
-            assertEquals(hz, live, hz * 0.03)
-            val frozen = ScopeAnalyzer.render(ScopeCapture(x.copyOf((ScopeMath.BUFFER_SECONDS * rate).toInt()), rate), Timebase.MS_5)!!
-            assertEquals(hz, frozen.measurements!!.frequencyHz!!, hz * 0.03)
-        }
-    }
-
-    @Test
-    fun `noise has no frequency`() {
-        val random = kotlin.random.Random(9)
-        val white = FloatArray(rate) { (random.nextFloat() - 0.5f) * 0.1f }
-        assertTrue(run(white).all { it.measurements?.frequencyHz == null })
-        // 房间里的噪声低频多
-        var low = 0f
-        val room = FloatArray(rate) { low = 0.98f * low + 0.02f * (random.nextFloat() - 0.5f); low }
-        val got = run(room).mapNotNull { it.measurements }.distinct()
-        assertTrue("${got.map { it.frequencyHz }}", got.count { it.frequencyHz != null } <= got.size / 3)
     }
 }

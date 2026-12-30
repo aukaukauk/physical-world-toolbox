@@ -1,23 +1,19 @@
 package dev.toolbox.feature.scope
 
 import androidx.compose.runtime.Immutable
-import dev.toolbox.feature.pitch.PitchDetector
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.min
 
 /**
- * 卡片上的三个读数。按 [ScopeAnalyzer.BLOCK_FRAMES] 帧（约 0.2 秒）汇总一次，每秒更新约 5 次，数字看得清、不闪。
+ * 卡片上的读数。按 [ScopeAnalyzer.BLOCK_FRAMES] 帧（约 0.2 秒）汇总一次，每秒更新约 5 次，数字看得清、不闪。
  *
  * @property peakToPeak 时间窗里的峰峰值（FS），这段时间的平均。
  * @property rmsDbfs 均方根（dBFS，满幅方波 = 0 dBFS），这段时间的能量平均。
- * @property frequencyHz 频率。波形简单、一半以上的帧数得出周期时取它们的中值；数不出来（人声、乐器带泛音）时按基频算（[ScopePitch]）；
- *   都没有就是没有固定的频率（环境噪声）。
  * @property triggered 这段时间里一半以上的帧触发了。
  */
 data class ScopeMeasurements(
     val peakToPeak: Float,
     val rmsDbfs: Float,
-    val frequencyHz: Double?,
     val triggered: Boolean,
 )
 
@@ -38,27 +34,6 @@ data class ScopeFrame(
     val measurements: ScopeMeasurements?,
     val noSignal: Boolean,
 )
-
-/**
- * 数不清周期的波形的频率：人声、乐器一个周期里有好几个起伏，间隔有长有短，[ScopeMath.frequencyFromCrossings] 不给数。
- * 这里取最后一段采样估计基频（[PitchDetector]），清晰度不到 [MIN_CLARITY] 的当作没有固定频率。
- * 有状态（复用缓冲），同一时间只能在一个线程里用。
- */
-internal class ScopePitch {
-    private val detector = PitchDetector()
-    private val window = FloatArray(detector.windowSize)
-
-    /** [x] 的前 [count] 个采样按时间顺序；不够一个窗口时为 null。 */
-    fun frequency(x: FloatArray, count: Int, sampleRateHz: Int): Double? {
-        if (count < window.size) return null
-        System.arraycopy(x, count - window.size, window, 0, window.size)
-        return detector.detect(window, sampleRateHz)?.takeIf { it.clarity >= MIN_CLARITY }?.frequencyHz
-    }
-
-    companion object {
-        const val MIN_CLARITY = 0.8f
-    }
-}
 
 /** 冻结时留下的原始采样（按时间顺序），换时基时从这里重新取波形。 */
 class ScopeCapture(val samples: FloatArray, val sampleRateHz: Int)
@@ -85,7 +60,6 @@ class ScopeAnalyzer {
     private var silentSamples = 0L
     private var lastTimestampNanos = NO_TIMESTAMP
     private val scaleTracker = ScaleTracker()
-    private val pitch = ScopePitch()
 
     // 读数的汇总
     private var blockTimebase: Timebase? = null
@@ -93,8 +67,6 @@ class ScopeAnalyzer {
     private var blockPeakToPeak = 0.0
     private var blockMeanSquare = 0.0
     private var blockTriggered = 0
-    private val blockFrequencies = DoubleArray(BLOCK_FRAMES)
-    private var blockFrequencyCount = 0
     private var measurements: ScopeMeasurements? = null
 
     @Synchronized
@@ -136,7 +108,7 @@ class ScopeAnalyzer {
         val snapshot = ScopeMath.analyze(linear, count, sampleRateHz, tb, crossings)
             ?: return ScopeFrame(null, false, scaleTracker.scale, tb, measurements, false)
         val scale = scaleTracker.update(snapshot.trace.peakAbs(), n.toDouble() / sampleRateHz)
-        accumulate(snapshot, count)
+        accumulate(snapshot)
         return ScopeFrame(snapshot.trace, snapshot.triggered, scale, tb, measurements, false)
     }
 
@@ -175,24 +147,15 @@ class ScopeAnalyzer {
         return filled
     }
 
-    /** [count] 是 [linear] 里的有效采样数。基频只在汇总时算一次，不用每帧都算。 */
-    private fun accumulate(s: ScopeSnapshot, count: Int) {
+    private fun accumulate(s: ScopeSnapshot) {
         blockFrames++
         blockPeakToPeak += s.peakToPeak
         blockMeanSquare += s.meanSquare
         if (s.triggered) blockTriggered++
-        s.frequencyHz?.let { if (blockFrequencyCount < blockFrequencies.size) blockFrequencies[blockFrequencyCount++] = it }
         if (blockFrames >= BLOCK_FRAMES) {
-            val frequency = if (blockFrequencyCount * 2 > blockFrames) {
-                blockFrequencies.sort(0, blockFrequencyCount)
-                blockFrequencies[blockFrequencyCount / 2]
-            } else {
-                pitch.frequency(linear, count, sampleRate)
-            }
             measurements = ScopeMeasurements(
                 peakToPeak = (blockPeakToPeak / blockFrames).toFloat(),
                 rmsDbfs = ScopeMath.meanSquareToDbfs(blockMeanSquare / blockFrames),
-                frequencyHz = frequency,
                 triggered = blockTriggered * 2 > blockFrames,
             )
             resetBlock()
@@ -204,7 +167,6 @@ class ScopeAnalyzer {
         blockPeakToPeak = 0.0
         blockMeanSquare = 0.0
         blockTriggered = 0
-        blockFrequencyCount = 0
     }
 
     companion object {
@@ -226,7 +188,6 @@ class ScopeAnalyzer {
                 measurements = ScopeMeasurements(
                     peakToPeak = s.peakToPeak,
                     rmsDbfs = ScopeMath.meanSquareToDbfs(s.meanSquare),
-                    frequencyHz = s.frequencyHz ?: ScopePitch().frequency(capture.samples, capture.samples.size, capture.sampleRateHz),
                     triggered = s.triggered,
                 ),
                 noSignal = false,

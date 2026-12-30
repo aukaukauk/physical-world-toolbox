@@ -10,13 +10,15 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.log10
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class ScopeStateReducerTest {
 
     private val running = MicStatus.Running(MicAudioSource.UNPROCESSED, 48_000, "未处理")
     private val trace = ScopeTrace(FloatArray(4) { -0.1f }, FloatArray(4) { 0.1f })
-    private val readings = ScopeMeasurements(peakToPeak = 0.2f, rmsDbfs = -20f, frequencyHz = 440.0, triggered = true)
+    private val readings = ScopeMeasurements(peakToPeak = 0.2f, rmsDbfs = -20f, triggered = true)
     private val frame = ScopeFrame(trace, true, 0.1f, Timebase.MS_5, readings, false)
 
     @Test
@@ -93,7 +95,7 @@ class ScopeStateReducerTest {
         assertSame(next, drawn.trace)
         assertEquals(0.2f, drawn.scale, 0f)
         assertSame(readings, drawn.measurements)
-        val measured = readings.copy(frequencyHz = 880.0)
+        val measured = readings.copy(rmsDbfs = -12f)
         val s = r.reduce(ScopeFrame(next, true, 0.2f, Timebase.MS_5, measured, false), running, Timebase.MS_5, null)
         assertSame(measured, s.measurements)
         // 接上以后冻结的那一帧就不再出现
@@ -135,10 +137,10 @@ class ScopeStateReducerTest {
         assertSame(samples, again.capture)
         assertSame(next, again.frame.trace)
         val computed = again.frame.measurements!!
-        assertEquals(1000.0, computed.frequencyHz!!, 5.0)
+        assertEquals(20 * log10(0.5 / sqrt(2.0)), computed.rmsDbfs.toDouble(), 0.1)
         assertEquals(1.0f, computed.peakToPeak, 0.01f)
         // 读数已经是新的，就用屏幕上的
-        val measured = readings.copy(frequencyHz = 880.0)
+        val measured = readings.copy(rmsDbfs = -12f)
         assertSame(measured, freezeOf(ScopeUiState(Timebase.MS_5, next, true, 0.2f, measured), first) { samples }!!.frame.measurements)
         assertSame(readings, freezeOf(ScopeUiState(Timebase.MS_5, next, true, 0.2f, readings), null) { samples }!!.frame.measurements)
     }
