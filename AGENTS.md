@@ -14,7 +14,7 @@
 
 - **纯 Kotlin 可测性**：`app/src/test` 是纯 JVM JUnit 4（无 Robolectric、无 `org.json`）；把算法、格式化和状态归约写成不依赖 `android.*` 的纯类/纯函数，ViewModel 依赖通过接口或 `Flow` 注入。
 - **时钟与回放**：数据源共享流为 `replay = 1`，开启单次测量或解码前按单调时间戳过滤旧读数；不要混减 `elapsedRealtimeNanos` 与 `System.nanoTime()`。
-- **节拍与平滑**：每条读数都要吃的计算（峰值、FFT、录制、平滑）放在 `perFrame()` / `smoothPerFrame()` **之前**并 `flowOn(Dispatchers.Default)`；高频页用 `collectAsStateWhenSettled()`、图表用 `whenSettled()`，转场完成前保持与有数据时等大的占位。曲线、原始数据与统计值不做平滑；传感器驱动的仪表几何只在 `Canvas` / `drawBehind` / `graphicsLayer` 绘制阶段读取，不要在 One Euro 轨迹上再叠 `animate*AsState`。
+- **节拍与平滑**：每条读数都要吃的计算（峰值、FFT、录制、平滑）放在 `perFrame()` / `smoothPerFrame()` **之前**并 `flowOn(Dispatchers.Default)`；高频页用 `collectAsStateWhenSettled()`、图表用 `whenSettled()`，转场完成前保持与有数据时等大的占位。曲线、原始数据与统计值不做平滑；传感器驱动的仪表几何只在 `Canvas` / `drawBehind` / `graphicsLayer` 绘制阶段读取，不要在 One Euro 轨迹上再叠 `animate*AsState`；持续变化的图形具体用哪些控件画，见 `docs/performance.md`「画面怎么写才不费电」。
 - **实时音频与相机**：`AudioGenerator.render()` 运行在音频线程，必须零堆分配、无锁、无 IO、无日志，并保持相位连续；相机 `FrameAnalyzer` 不能把 `CameraFrame` 或其缓冲区传出 `analyze()`，且同一页面不同时持有 `rememberCameraSession` 与 `TorchController`。
 - **录制**：只录未经平滑的原始量（高频数据做摘要，保持 ≤ 100 行/秒）；「变了才报」的源开始录制时先补一行当前读数；会改变数据含义的设置（单位、计权、量程、零点）在录制期间禁用或作为列一并录下；数据源中断时调 `recorder.stop(StopCause.SOURCE_LOST)`。
 - **交通卡红线**：只读卡片公开数据、不用任何密钥、不写卡、数据仅驻留内存；严禁照抄 GPL 项目的代码或测试向量。

@@ -309,10 +309,11 @@ class LightCodeViewModelTest {
         assertTrue(send.ready)
         vm.startSending()
         assertTrue(vm.state.value.send.playing)
-        vm.stopSending()
-        // 读完以后文件也就绪，但不会把选择改回文件
+        // 读完以后文件也就绪，但不会把选择改回文件，也不打断正在发的文字
         runCurrent()
         val after = vm.state.value.send
+        assertTrue(after.playing)
+        vm.stopSending()
         assertEquals(PayloadKind.TEXT, after.kind)
         assertEquals(PickedFile("cloud.pdf", 1_000), after.file)
         assertFalse(after.loading)

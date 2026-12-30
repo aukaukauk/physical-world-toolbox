@@ -62,6 +62,7 @@ class SignalViewTest {
         val rc5 = view(IrCode(IrProtocol.RC5, 0x01, 0x0C))
         assertEquals(listOf(SegmentKind.START, SegmentKind.TOGGLE, SegmentKind.ADDRESS, SegmentKind.COMMAND), rc5.segments.map { it.kind })
         assertEquals("01 0C", rc5.valuesText)
+        assertEquals("第 7 位编在起始那一段里，值要写全", "01 45", view(IrCode(IrProtocol.RC5, 0x01, 0x45)).valuesText)
         assertEquals(1, rc5.frames)
         val rc6 = view(IrCode(IrProtocol.RC6_MODE0, 0x00, 0x0C))
         assertEquals(WaveSegment(SegmentKind.LEADER, 0, 3_552), rc6.segments.first())

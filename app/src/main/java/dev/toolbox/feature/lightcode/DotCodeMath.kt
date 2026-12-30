@@ -94,7 +94,7 @@ internal class LeastSquares(private val n: Int, private val outputs: Int) {
         for (c in 0 until n) {
             var p = c
             for (r in c + 1 until n) if (abs(a[r * n + c]) > abs(a[p * n + c])) p = r
-            if (abs(a[p * n + c]) < 1e-9) return null
+            if (!(abs(a[p * n + c]) >= 1e-9)) return null
             if (p != c) {
                 for (j in 0 until n) a[c * n + j] = a[p * n + j].also { a[p * n + j] = a[c * n + j] }
                 for (k in 0 until outputs) b[c * outputs + k] = b[p * outputs + k].also { b[p * outputs + k] = b[c * outputs + k] }

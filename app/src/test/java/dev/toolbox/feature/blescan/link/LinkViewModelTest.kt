@@ -48,6 +48,7 @@ class LinkViewModelTest {
         override val phy = MutableStateFlow<GattPhy?>(null)
         override val phyOptions = listOf(GattPhy.LE_1M, GattPhy.LE_2M)
         var connectFailure: Exception? = null
+        var dropAtOnce = false
         val values = mutableMapOf(place to byteArrayOf(1), switch to byteArrayOf(0))
         val failures = mutableMapOf<UUID, Exception>()
         val written = mutableListOf<String>()
@@ -58,7 +59,7 @@ class LinkViewModelTest {
 
         override suspend fun connect(): List<GattServiceInfo> {
             connectFailure?.let { throw it }
-            state.value = GattConnectionState.Connected
+            state.value = if (dropAtOnce) GattConnectionState.Disconnected(8, "") else GattConnectionState.Connected
             return services
         }
 
@@ -232,5 +233,14 @@ class LinkViewModelTest {
         vm.setSettled(true)
         assertFalse(vm.state.value.present)
         assertEquals(LinkPhase.IDLE, vm.state.value.phase)
+    }
+
+    @Test
+    fun `a link lost right after connecting does not stay connected`() = runTest(dispatcher) {
+        prepare = { it.dropAtOnce = true }
+        val vm = ready()
+        assertEquals(LinkPhase.DISCONNECTED, vm.state.value.phase)
+        assertEquals(DropKind.OUT_OF_RANGE, vm.state.value.drop?.kind)
+        assertTrue(link.closed)
     }
 }

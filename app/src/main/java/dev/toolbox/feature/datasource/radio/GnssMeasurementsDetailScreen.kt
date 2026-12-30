@@ -46,6 +46,7 @@ import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.feature.datasource.referenceRow
+import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
@@ -152,7 +153,7 @@ fun GnssMeasurementsDetailScreen(
             referenceRow(stringResource(R.string.source_gnss_measurements_reference)),
             FactRow(stringResource(R.string.gnss_raw_rinex_note_label), stringResource(R.string.gnss_raw_rinex_note)),
         ),
-        bottomBar = if (ready) {
+        bottomBar = if (showSourceBar(ready, recording)) {
             {
                 GnssActionBar(
                     recording = recording,

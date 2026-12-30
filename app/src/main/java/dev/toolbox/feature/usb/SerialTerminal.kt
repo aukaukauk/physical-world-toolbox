@@ -187,8 +187,11 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     fun sent(display: String) = add(LineKind.TX, display, closeOpen = true)
 
     fun info(event: TerminalEvent, detail: String = "") {
-        // 重新打开串口时，上一次没收完的控制码和颜色不带过来
-        if (event == TerminalEvent.OPENED) resetStyle()
+        // 重新打开串口时，上一次没收完的字、控制码和颜色不带过来
+        if (event == TerminalEvent.OPENED) {
+            dropPartial()
+            resetStyle()
+        }
         add(LineKind.INFO, detail, closeOpen = true, event = event)
     }
 
@@ -198,9 +201,15 @@ class TerminalBuffer(private val maxLines: Int = 500) {
         uncommitted = false
         openHex = 0
         pendingCr = false
+        dropPartial()
         resetStyle()
+    }
+
+    /** 丢掉收到一半的字和控制码；已经生效的颜色留着。 */
+    private fun dropPartial() {
         carry = ByteArray(0)
         decoder.reset()
+        scanner.reset()
     }
 
     private fun receiveText(data: ByteArray) {
@@ -301,6 +310,7 @@ class TerminalBuffer(private val maxLines: Int = 500) {
     }
 
     private fun receiveHex(data: ByteArray) {
+        dropPartial()
         if (uncommitted) commit()
         openLine = null
         pendingCr = false

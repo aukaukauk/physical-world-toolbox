@@ -315,7 +315,11 @@ class UsbViewModel(
         publish()
         viewModelScope.launch {
             val n = withContext(Dispatchers.IO) { p.write(bytes) }
-            if (n < 0) log(TerminalEvent.WRITE_FAILED) else txBytes.addAndGet(n.toLong())
+            when {
+                n >= 0 -> txBytes.addAndGet(n.toLong())
+                // 发到一半关掉了、拔了线的，前面已经写过「已关闭」，不再写一行「写入失败」
+                port === p -> log(TerminalEvent.WRITE_FAILED)
+            }
             publish()
         }
     }

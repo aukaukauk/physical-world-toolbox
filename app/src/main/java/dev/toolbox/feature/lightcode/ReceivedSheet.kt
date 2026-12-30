@@ -146,7 +146,7 @@ private const val PICTURE_MAX_SIDE = 2048
 internal fun decodePicture(data: ByteArray): ImageBitmap? = try {
     ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, info, _ ->
         val side = maxOf(info.size.width, info.size.height)
-        decoder.setTargetSampleSize((side + PICTURE_MAX_SIDE - 1) / PICTURE_MAX_SIDE)
+        decoder.setTargetSampleSize(((side + PICTURE_MAX_SIDE - 1) / PICTURE_MAX_SIDE).coerceAtLeast(1))
     }.asImageBitmap()
 } catch (_: IOException) {
     null
