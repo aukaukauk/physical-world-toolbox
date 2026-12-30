@@ -273,7 +273,7 @@ private fun waveformDescription(state: ScopeUiState, resources: Resources): Stri
 }
 
 /**
- * 主读数区：只有波形（4 × 4 格，中线加粗），四周留白一样，不挂任何标签。不画纵轴刻度和横轴
+ * 主读数区：只有波形（4 × 4 格），四周留白一样，不挂任何标签。不画纵轴刻度和横轴
  * （全屏时才有，时间窗看下面的时基）；没触发等状态只念在读屏的描述里，全屏时写在横轴中间。点波形进全屏。
  *
  * @param covered 被全屏那层整个盖住了：波形停在最后一帧，不跟着白画；全屏一开始退出就接上。
@@ -495,9 +495,7 @@ private fun Waveform(state: State<ScopeUiState>, modifier: Modifier = Modifier, 
                 }
                 for (i in 1 until ScopeMath.DIVISIONS_Y) {
                     val y = size.height * i / ScopeMath.DIVISIONS_Y
-                    // 中线（0）画粗一点，作为波形上下对称的参照
-                    val bold = i == ScopeMath.DIVISIONS_Y / 2
-                    drawLine(colors.meterOff, Offset(0f, y), Offset(size.width, y), if (bold) grid * 2f else grid)
+                    drawLine(colors.meterOff, Offset(0f, y), Offset(size.width, y), grid)
                 }
             }
             .liveDraw(bleed = 0.dp) {
