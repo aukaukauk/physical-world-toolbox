@@ -260,7 +260,6 @@ class SensorSource internal constructor(
             awaitClose()
             return@callbackFlow
         }
-        val usedAxes = { size: Int -> usedAxisCount(typeInfo, size) }
         val meter = SampleRateMeter()
         var accuracy: SensorAccuracy? = null
         var last: SensorReading? = null
@@ -268,7 +267,7 @@ class SensorSource internal constructor(
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 // 个别驱动偶尔给出 NaN / 无穷大：整条丢掉，后面的计算和格式化不会碰到
-                if (!hasFiniteValues(event.values, usedAxes(event.values.size))) {
+                if (!hasFiniteValues(event.values, usedAxisCount(typeInfo, event.values.size))) {
                     if (dropped++ == 0) Log.w(TAG, "$label 读数含非有限值，丢弃：${event.values.joinToString()}")
                     return
                 }
@@ -362,10 +361,6 @@ internal fun usedAxisCount(typeInfo: SensorTypeInfo?, size: Int): Int {
     val known = typeInfo?.axes?.size ?: 0
     return if (known > 0) minOf(known, size) else size
 }
-
-/** 用到的分量是否全是有限值（没有 NaN、无穷大）。空数组算没有读数，返回 false。 */
-internal fun hasFiniteUsedAxes(id: DataSourceId, values: FloatArray): Boolean =
-    hasFiniteValues(values, usedAxisCount(id, values.size))
 
 /** 前 [count] 个分量是否全是有限值。空数组算没有读数，返回 false。 */
 internal fun hasFiniteValues(values: FloatArray, count: Int): Boolean {

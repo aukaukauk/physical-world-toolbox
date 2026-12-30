@@ -67,13 +67,11 @@ class ContrastTest {
         // 图形
         assertText("switchOff / card", c.switchOff, c.card, 3.0)
         assertText("barInactive / card", c.barInactive, c.card, 3.0)
-        assertText("referenceBand / track", c.referenceBand, c.track, 3.0)
         assertText("trackOnInk / inkFill", c.trackOnInk, c.inkFill, 3.0)
         listOf(c.seriesX, c.seriesY, c.seriesZ).forEach { assertText("曲线", it, c.card, 4.5) }
         DefaultCategoryColors.all.forEachIndexed { i, category ->
             assertText("分类 $i ink", c.ink, category.container, 7.0)
             assertText("分类 $i 次要文字", category.onContainerSecondary, category.container, 7.0)
-            assertText("分类 $i 参考线", c.guide.compositeOver(category.container), category.container, 3.0)
             assertText("分类 $i 刻度底轨", c.scaleTrack.compositeOver(category.container), category.container, 3.0)
             assertText("分类 $i 在 inkFill 上", category.container, c.inkFill)
         }

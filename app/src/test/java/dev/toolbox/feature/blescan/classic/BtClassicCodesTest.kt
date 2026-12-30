@@ -96,17 +96,6 @@ class BtClassicCodesTest {
     }
 
     @Test
-    fun `short uuid is read off the bluetooth base uuid only`() {
-        assertEquals(0x110BL, btShortUuid("0000110b-0000-1000-8000-00805f9b34fb"))
-        assertEquals(0x110BL, btShortUuid(" 0000110B-0000-1000-8000-00805F9B34FB "))
-        assertEquals(0x12345678L, btShortUuid("12345678-0000-1000-8000-00805f9b34fb"))
-        assertEquals(0xFFFFFFFFL, btShortUuid("ffffffff-0000-1000-8000-00805f9b34fb"))
-        assertNull(btShortUuid("8ce255c0-200a-11e0-ac64-0800200c9a66"))
-        assertNull(btShortUuid("0000110b"))
-        assertNull(btShortUuid("zzzz110b-0000-1000-8000-00805f9b34fb"))
-    }
-
-    @Test
     fun `known uuids are named and unknown ones keep their number`() {
         assertEquals(BtService(BtProfile.AUDIO_SINK, "0x110B"), btService("0000110b-0000-1000-8000-00805f9b34fb"))
         assertEquals(BtService(BtProfile.AUDIO_SOURCE, "0x110A"), btService("0000110A-0000-1000-8000-00805F9B34FB"))

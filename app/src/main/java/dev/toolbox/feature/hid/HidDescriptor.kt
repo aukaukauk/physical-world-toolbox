@@ -74,12 +74,7 @@ val HID_DESCRIPTOR: ByteArray = bytes(
 )
 
 /** 键盘报告：一个修饰键字节和最多一个按键（[usage] 为 0 表示没有按键）。 */
-fun keyboardReport(modifiers: Int, usage: Int): ByteArray {
-    val report = ByteArray(KEYBOARD_REPORT_SIZE)
-    report[0] = modifiers.toByte()
-    report[2] = usage.toByte()
-    return report
-}
+fun keyboardReport(modifiers: Int, usage: Int): ByteArray = keyboardReport(modifiers, listOf(usage))
 
 /** 键盘报告：修饰键和同时按着的几个键，超过六个的不发。 */
 fun keyboardReport(modifiers: Int, usages: List<Int>): ByteArray {
@@ -104,14 +99,11 @@ fun panReport(pan: Int): ByteArray = byteArrayOf(pan.coerceIn(-MOUSE_AXIS_LIMIT,
 fun consumerReport(usage: Int): ByteArray = byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte())
 
 /** 某个报告编号的全零报告（松开所有键、不动）。不认识的编号为 null。 */
-fun idleReport(id: Int): ByteArray? = reportSize(id)?.let(::ByteArray)
-
-/** 某个报告编号的字节数；不认识的编号为 null。 */
-fun reportSize(id: Int): Int? = when (id) {
-    REPORT_KEYBOARD -> KEYBOARD_REPORT_SIZE
-    REPORT_MOUSE -> MOUSE_REPORT_SIZE
-    REPORT_CONSUMER -> CONSUMER_REPORT_SIZE
-    REPORT_PAN -> PAN_REPORT_SIZE
+fun idleReport(id: Int): ByteArray? = when (id) {
+    REPORT_KEYBOARD -> ByteArray(KEYBOARD_REPORT_SIZE)
+    REPORT_MOUSE -> ByteArray(MOUSE_REPORT_SIZE)
+    REPORT_CONSUMER -> ByteArray(CONSUMER_REPORT_SIZE)
+    REPORT_PAN -> ByteArray(PAN_REPORT_SIZE)
     else -> null
 }
 

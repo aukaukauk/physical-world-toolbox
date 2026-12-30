@@ -26,7 +26,7 @@ class PlaneView(
  *
  * @property rotationDegrees 显示时要顺时针转多少度。行方向就是传感器的读出方向（卷帘快门逐行）。
  * @property timestampNanos 传感器时间戳（和 [FrameMetadata.sensorTimestampNanos] 同一个时基）。
- * @property metadata 这一帧的拍摄参数。按时间戳配对；结果晚到时用最近一帧的参数代替（[metadataExact] 为 false）。
+ * @property metadata 这一帧的拍摄参数。按时间戳配对；结果晚到时用最近一帧的参数代替。
  */
 class CameraFrame(
     val width: Int,
@@ -37,7 +37,6 @@ class CameraFrame(
     val rotationDegrees: Int,
     val timestampNanos: Long,
     val metadata: FrameMetadata?,
-    val metadataExact: Boolean = metadata?.sensorTimestampNanos == timestampNanos,
 )
 
 /**

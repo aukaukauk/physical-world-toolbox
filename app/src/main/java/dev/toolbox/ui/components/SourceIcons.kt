@@ -18,9 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 数据源图标，给数据源列表行（[DataSourceRow] 的 icon 参数）和以后的数据源页头部用。
- *
- * v2 稿的数据源列表每行只有一个分类色圆点，没有逐个数据源的图标；这一套是按稿里的线条语言补画的：
+ * 数据源图标。v2 稿里没有逐个数据源的图标，这一套是按稿里的线条语言补画的：
  * 画布 24 × 24、线宽 2.2、圆头圆角，和底部导航的图标一个粗细。按 20 dp 显示。
  * 页面里按数据源取图标用 `DataSourceId.icon`（`ui/CategoryStyle.kt`）。
  */

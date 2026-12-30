@@ -201,7 +201,7 @@ object WifiMath {
     private const val UNKNOWN_SSID = "<unknown ssid>"
 
     /**
-     * 连接信息里的 SSID → 网络名称：去掉两边的引号；`<unknown ssid>`、空的、全是 0 字节的为 null。
+     * 连接信息、扫描结果里的 SSID → 网络名称：去掉两边的引号；`<unknown ssid>`、空的、全是 0 字节的（隐藏网络）为 null。
      * 不是 UTF-8 的 SSID 系统给的是不带引号的十六进制，原样保留。
      */
     fun ssidOf(raw: String?): String? {

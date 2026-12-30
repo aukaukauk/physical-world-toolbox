@@ -1,5 +1,6 @@
 package dev.toolbox.feature.rtt
 
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResult
 import dev.toolbox.core.source.wifi.RttResultStatus
@@ -40,21 +41,17 @@ class WifiRttModelTest {
         // 12 次：前 3 次是离群值 100 m，应该被「最近 9 次」挤掉
         for (i in 0 until 12) s += round(i * 500L, ok("a", if (i < 3) 100_000 else 4_000 + i * 10))
         val now = checkNotNull(s.lastRoundMillis)
-        val (m, n) = stableDistance(s.tracks["a"], now)!!
-        assertEquals(MEDIAN_COUNT, n)
-        assertEquals(4.07, m, 1e-9)
+        assertEquals(4.07, stableDistance(s.tracks["a"], now)!!, 1e-9)
         // 10 秒以后没有新结果：没有稳定读数
         assertNull(stableDistance(s.tracks["a"], now + MEDIAN_WINDOW_MILLIS + 1))
     }
 
     @Test
-    fun `failed results count rounds but not samples and keep the last good counts`() {
+    fun `failed results add no samples and keep the last good counts`() {
         var s = RttSession()
         s += round(1_000L, ok("a", 3_000))
         s += round(2_000L, RttResult("a", RttResultStatus.FAIL))
         val t = s.tracks.getValue("a")
-        assertEquals(2, t.rounds)
-        assertEquals(1, t.okRounds)
         assertEquals(1, t.samples.size)
         assertEquals(RttResultStatus.FAIL, t.lastStatus)
         assertEquals(7, t.lastSuccessful)
@@ -82,7 +79,8 @@ class WifiRttModelTest {
         var s = RttSession() + round(1_000L, ok("a", 2_000))
         s += round(2_000L, failure = RttFailure.NOT_AVAILABLE)
         assertEquals(RttFailure.NOT_AVAILABLE, s.lastFailure)
-        assertEquals(1, s.tracks.getValue("a").rounds)
+        assertEquals(1, s.tracks.getValue("a").samples.size)
+        assertEquals(RttResultStatus.SUCCESS, s.tracks.getValue("a").lastStatus)
         s += round(3_000L, ok("a", 2_000))
         assertNull(s.lastFailure)
     }
@@ -123,8 +121,7 @@ class WifiRttModelTest {
         assertTrue(state.rows.first().focused)
         assertEquals(RowRanging.IDLE, state.rows.first().ranging)
         assertTrue(state.canToggle)
-        assertEquals(1L, state.resultAgeSeconds)
-        assertEquals(29L, state.nextScanSeconds)
+        assertTrue(state.hasResults)
     }
 
     @Test
@@ -143,10 +140,8 @@ class WifiRttModelTest {
         val focus = state.focus!!
         assertEquals("a", focus.bssid)
         assertEquals(4.9, focus.medianM!!, 1e-9)
-        assertEquals(2, focus.medianCount)
         assertEquals(5.0, focus.latestM!!, 1e-9)
         assertEquals(2, focus.history.size)
-        assertEquals(2, focus.okRounds)
     }
 
     @Test
@@ -158,6 +153,7 @@ class WifiRttModelTest {
         val off = buildRttState(true, true, scan(emptyList(), WifiScanState.WIFI_OFF), false, false, null, RttSession(), 10)
         assertEquals(RttBlock.WIFI_OFF, off.block)
         assertFalse(off.canRescan)
+        assertFalse(off.hasResults)
     }
 
     @Test

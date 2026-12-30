@@ -3,7 +3,6 @@ package dev.toolbox.feature.datasource.radio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +42,7 @@ import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.rememberSourceChart
 import dev.toolbox.feature.datasource.rememberSourceExport
 import dev.toolbox.feature.datasource.showSourceBar
+import dev.toolbox.feature.datasource.sourceBarActions
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
@@ -67,8 +67,6 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val export = rememberSourceExport(vm.exporter)
-    val context = LocalContext.current
-    val title = stringResource(DataSourceId.CELLULAR.title)
     CellularDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -80,13 +78,7 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
         onTool = nav::openTool,
         recording = recording,
         export = export,
-        actions = SourceBarActions(
-            onRecord = { vm.toggleRecording(title) },
-            onOpenRecord = nav::openRecord,
-            onDismissRecording = vm::dismissRecording,
-            onExport = { vm.export(context, title) },
-            onDismissExport = vm::dismissExport,
-        ),
+        actions = sourceBarActions(vm, stringResource(DataSourceId.CELLULAR.title), nav),
     )
 }
 

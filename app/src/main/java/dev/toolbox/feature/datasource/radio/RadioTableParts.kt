@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,7 +75,6 @@ internal fun SignalTable(
     columns: List<TableColumn>,
     headers: List<String>,
     footer: String?,
-    modifier: Modifier = Modifier,
     emptyText: String? = null,
     rows: @Composable ColumnScope.() -> Unit,
 ) {
@@ -84,7 +82,7 @@ internal fun SignalTable(
     val fit = remember(LocalDensity.current) { ColumnFontFit() }
     CompositionLocalProvider(LocalColumnFontFit provides fit) {
         Column(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 // 第一批行来了、行数变了，卡片平滑地变高，不把下面的一下顶开
                 .animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold))
@@ -201,36 +199,31 @@ private fun CellRow(columns: List<TableColumn>, modifier: Modifier, cell: @Compo
 // ── 单元格 ──
 
 /**
- * 数字格：14 / 700 等宽数字，放不下时自动缩小。在 [SignalTable] 里时按所在列的统一比例排，
+ * 数字格：14 / 700 等宽数字，放不下时自动缩小。只在 [SignalTable] 里用：按所在列的统一比例排，
  * 排完把自己缩到多小报给这一列（[ColumnFontFit]）；新来一个更长的值时它先自己缩，下一帧整列跟上。
  */
 @Composable
-internal fun NumberCell(text: String, color: Color = Color.Unspecified) {
+internal fun NumberCell(text: String) {
     val base = ToolboxTheme.typography.numericLabel
-    val resolvedColor = color.takeOrElse { ToolboxTheme.colors.ink }
-    val fit = LocalColumnFontFit.current
+    val fit = checkNotNull(LocalColumnFontFit.current)
     val column = LocalTableColumn.current
-    if (fit == null || column < 0) {
-        NumericText(text = text, style = base, color = resolvedColor)
-        return
-    }
     val density = LocalDensity.current
     val style = fit.style(base, column)
     NumericText(
         text = text,
         style = style,
-        color = resolvedColor,
+        color = ToolboxTheme.colors.ink,
         onFontSizeResolved = { size -> fit.report(column, base, style, size, density) },
     )
 }
 
 /** 文字格（设备名）：14 / 700 系统字体，一行，放不下时省略号。 */
 @Composable
-internal fun TextCell(text: String, color: Color = Color.Unspecified) {
+internal fun TextCell(text: String, color: Color) {
     Text(
         text = text,
         style = ToolboxTheme.typography.bodyStrong,
-        color = color.takeOrElse { ToolboxTheme.colors.ink },
+        color = color,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -238,14 +231,14 @@ internal fun TextCell(text: String, color: Color = Color.Unspecified) {
 
 /** 小字格（地址尾、载波相位状态）：12 sp，一行。 */
 @Composable
-internal fun SmallCell(text: String, color: Color = Color.Unspecified, numeric: Boolean = false) {
+internal fun SmallCell(text: String, color: Color, numeric: Boolean = false) {
     if (numeric) {
-        NumericText(text = text, style = ToolboxTheme.typography.numericCaption, color = color.takeOrElse { ToolboxTheme.colors.ink })
+        NumericText(text = text, style = ToolboxTheme.typography.numericCaption, color = color)
     } else {
         Text(
             text = text,
             style = ToolboxTheme.typography.label,
-            color = color.takeOrElse { ToolboxTheme.colors.ink },
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -295,12 +288,12 @@ internal fun RadioActionBar(
  * （和「用到它的工具」药丸、分类页工具卡的待做样式一致）。浮在内容上方时和旁边的主按钮一样四周带一圈淡阴影。
  */
 @Composable
-internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
+internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit) {
     val colors = ToolboxTheme.colors
     val ready = tool.state == ToolState.READY
     val shape = ToolboxTheme.shapes.pill
     Row(
-        modifier = modifier
+        modifier = Modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = ready) { onTool(tool.id) }
             .floatingHalo(shape, colors.ink, LocalFloatingActions.current)

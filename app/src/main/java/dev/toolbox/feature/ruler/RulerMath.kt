@@ -26,27 +26,14 @@ enum class RulerEdge { TOP, BOTTOM }
 /** 读数放在哪：两条线中间；中间放不下时在下面那条线下面，再放不下就在上面那条线上面。 */
 enum class ReadoutSpot { INSIDE, BELOW, ABOVE }
 
-/** 换算用的屏幕密度从哪来。 */
-enum class ScaleSource {
-    /** 用户用一张卡片校准过。 */
-    CALIBRATED,
-
-    /** 系统报告的物理密度（`DisplayMetrics.ydpi`）。 */
-    SYSTEM,
-
-    /** 系统报告的物理密度明显不对（为 0、几十或几千），退回到界面缩放用的密度档（`densityDpi`），误差更大。 */
-    FALLBACK,
-}
-
 /**
  * 当前屏幕的读数来源：系统报告的值，加上存起来的校准（键见 [RulerMath.displayKey]）。
  *
- * @property xdpi / ydpi 系统报告的横向 / 纵向物理密度（每英寸像素）。直尺竖着放，只用 [ydpi]。
- * @property densityDpi 界面缩放用的密度档（「显示大小」设置会改它），只在 [ydpi] 明显不对时兜底。
+ * @property ydpi 系统报告的纵向物理密度（每英寸像素）。直尺竖着放，用不到横向的。
+ * @property densityDpi 界面缩放用的密度档（「显示大小」设置会改它），只在 [ydpi] 明显不对（为 0、几十或几千）时兜底，误差更大。
  * @property widthPx / heightPx 当前显示模式的物理分辨率，用来区分屏幕（折叠屏内外屏）和分辨率档位。
  */
 data class RulerDisplay(
-    val xdpi: Float,
     val ydpi: Float,
     val densityDpi: Int,
     val widthPx: Int,
@@ -58,9 +45,9 @@ data class RulerDisplay(
 /**
  * 换算比例：每毫米多少个屏幕像素。
  *
- * @property source 这个比例从哪来。
+ * @property calibrated 用户用一张卡片校准过；否则照系统报告的密度算。
  */
-data class RulerScale(val pxPerMm: Float, val source: ScaleSource)
+data class RulerScale(val pxPerMm: Float, val calibrated: Boolean)
 
 /** 直尺的纯计算：像素和毫米的换算、校准、刻度、读数格式。不依赖 Android。 */
 object RulerMath {
@@ -79,9 +66,6 @@ object RulerMath {
     const val CARD_SHORT_MM = 53.98f
     const val CARD_CORNER_MM = 3.18f
 
-    /** 每毫米多少像素 → dpi。 */
-    fun dpiOf(pxPerMm: Float): Float = pxPerMm * MM_PER_INCH
-
     /** dpi → 每毫米多少像素；不可信（非有限、超出 [MIN_PLAUSIBLE_DPI]..[MAX_PLAUSIBLE_DPI]）时为 null。 */
     fun pxPerMmFromDpi(dpi: Float): Float? =
         if (dpi.isFinite() && dpi >= MIN_PLAUSIBLE_DPI && dpi <= MAX_PLAUSIBLE_DPI) dpi / MM_PER_INCH else null
@@ -91,16 +75,9 @@ object RulerMath {
      * 校准值本身不可信（文件损坏、超出范围）时当作没有校准。
      */
     fun scaleFor(display: RulerDisplay, calibratedPxPerMm: Float?): RulerScale {
-        val system = pxPerMmFromDpi(display.ydpi)
-        val calibrated = calibratedPxPerMm?.takeIf { isPlausibleCalibration(it, display) }
-        return when {
-            calibrated != null -> RulerScale(calibrated, ScaleSource.CALIBRATED)
-            system != null -> RulerScale(system, ScaleSource.SYSTEM)
-            else -> RulerScale(
-                pxPerMmFromDpi(display.densityDpi.toFloat()) ?: (DEFAULT_DPI / MM_PER_INCH),
-                ScaleSource.FALLBACK,
-            )
-        }
+        if (calibratedPxPerMm != null && isPlausibleCalibration(calibratedPxPerMm, display)) return RulerScale(calibratedPxPerMm, calibrated = true)
+        val system = pxPerMmFromDpi(display.ydpi) ?: pxPerMmFromDpi(display.densityDpi.toFloat()) ?: (DEFAULT_DPI / MM_PER_INCH)
+        return RulerScale(system, calibrated = false)
     }
 
     /**

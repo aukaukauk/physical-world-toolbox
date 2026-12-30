@@ -20,10 +20,10 @@ import kotlin.math.min
  * 读数每秒都在变，缩了再放回去整列会来回跳。比例只降不升、每次至少降一档，新来一个更长的值时
  * 它先自己缩，最多多一帧整列跟上，不会来回跳。
  *
- * 比例是相对这一列的基准字号说的，不低于 [floor]（默认 10 / 14：numericLabel 14 sp，[NumericText] 最小缩到 10 sp）。
+ * 比例是相对这一列的基准字号说的，不低于 [DefaultFloor]（10 / 14：numericLabel 14 sp，[NumericText] 最小缩到 10 sp）。
  * 只在主线程用。
  */
-internal class ColumnFontFit(private val floor: Float = DefaultFloor) {
+internal class ColumnFontFit {
     private val scales = mutableStateMapOf<Int, Float>()
     private var width = -1
 
@@ -62,7 +62,7 @@ internal class ColumnFontFit(private val floor: Float = DefaultFloor) {
         // 在排版时调用：读的时候不登记，免得比例一变，报数的那一格和表格又被要求重新排一遍
         Snapshot.withoutReadObservation {
             val current = scales[column] ?: 1f
-            val next = next(current, ratio, floor)
+            val next = next(current, ratio, DefaultFloor)
             if (next < current) scales[column] = next
         }
     }

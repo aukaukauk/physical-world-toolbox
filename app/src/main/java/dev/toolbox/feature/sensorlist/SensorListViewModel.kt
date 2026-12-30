@@ -10,7 +10,7 @@ import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorListing
-import dev.toolbox.core.source.rawSensors
+import dev.toolbox.core.source.SystemSensors
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -75,10 +75,10 @@ class SensorListViewModel(
 
     private fun loadItems(): List<SensorListItem> {
         val manager = sensorManager ?: return itemsState.value
-        val (all, raw) = manager.rawSensors()
-        val keys = SensorListing.instanceKeys(raw)
+        val system = SystemSensors.read(manager)
+        val keys = SensorListing.instanceKeys(system.raw)
         return hardware.sensors.mapIndexed { i, entry ->
-            val extras = SensorListLogic.rawIndexFor(entry, raw, keys)?.let { all.getOrNull(it) }?.let(::extrasOf)
+            val extras = SensorListLogic.rawIndexFor(entry, system.raw, keys)?.let { extrasOf(system.sensors[it]) }
             SensorListItem(entry, extras, i)
         }.also { list -> Log.i(TAG, "extras for ${list.count { it.extras != null }} of ${list.size} sensors") }
     }
@@ -88,7 +88,6 @@ class SensorListViewModel(
         fifoReserved = sensor.fifoReservedEventCount,
         fifoMax = sensor.fifoMaxEventCount,
         dynamic = sensor.isDynamicSensor,
-        additionalInfo = sensor.isAdditionalInfoSupported,
     )
 
     /**

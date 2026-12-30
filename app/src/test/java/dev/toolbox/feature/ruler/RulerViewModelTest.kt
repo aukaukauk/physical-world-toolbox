@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -29,7 +30,7 @@ class RulerViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
 
     /** 每毫米 16 像素。 */
-    private val display = RulerDisplay(406.4f, 406.4f, 420, 1080, 2400)
+    private val display = RulerDisplay(406.4f, 420, 1080, 2400)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -50,17 +51,17 @@ class RulerViewModelTest {
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         assertNull(vm.state.value.scale)
         vm.onDisplay(display)
-        assertEquals(ScaleSource.SYSTEM, vm.state.value.scale!!.source)
+        assertFalse(vm.state.value.scale!!.calibrated)
     }
 
     @Test
     fun `a stored calibration is used for the matching display only`() = runTest(dispatcher) {
         val vm = viewModel(MemoryStore(mapOf("1080x2400" to 16.4f, "1440x3200" to 20f)))
         assertEquals(16.4f, vm.state.value.scale!!.pxPerMm, 1e-5f)
-        assertEquals(ScaleSource.CALIBRATED, vm.state.value.scale!!.source)
+        assertTrue(vm.state.value.scale!!.calibrated)
         // 换到没校准过的分辨率
         vm.onDisplay(display.copy(widthPx = 720, heightPx = 1600))
-        assertEquals(ScaleSource.SYSTEM, vm.state.value.scale!!.source)
+        assertFalse(vm.state.value.scale!!.calibrated)
     }
 
     @Test
@@ -78,7 +79,7 @@ class RulerViewModelTest {
         vm.saveCalibration()
         assertNull(vm.state.value.draftPxPerMm)
         assertEquals(16.4f, store.saved["1080x2400"]!!, 1e-5f)
-        assertEquals(ScaleSource.CALIBRATED, vm.state.value.scale!!.source)
+        assertTrue(vm.state.value.scale!!.calibrated)
         assertEquals(16.4f, vm.state.value.scale!!.pxPerMm, 1e-5f)
     }
 
@@ -89,7 +90,7 @@ class RulerViewModelTest {
             vm.startCalibration()
             vm.setDraft(px)
             vm.saveCalibration()
-            assertEquals("$px", ScaleSource.CALIBRATED, vm.state.value.scale!!.source)
+            assertTrue("$px", vm.state.value.scale!!.calibrated)
         }
     }
 
@@ -111,7 +112,7 @@ class RulerViewModelTest {
         val vm = viewModel(store)
         vm.resetCalibration()
         assertTrue(store.saved.isEmpty())
-        assertEquals(ScaleSource.SYSTEM, vm.state.value.scale!!.source)
+        assertFalse(vm.state.value.scale!!.calibrated)
     }
 
     @Test
@@ -119,10 +120,11 @@ class RulerViewModelTest {
         val vm = viewModel(MemoryStore())
         vm.moveEdge(RulerEdge.BOTTOM, 90f)
         vm.moveEdge(RulerEdge.TOP, 12f)
-        assertEquals(78f, vm.state.value.lengthMm, 0f)
+        assertEquals(12f, vm.state.value.topMm, 0f)
+        assertEquals(90f, vm.state.value.bottomMm, 0f)
         vm.moveEdge(RulerEdge.TOP, 95f)
         assertEquals(90f, vm.state.value.topMm, 0f)
-        assertEquals(0f, vm.state.value.lengthMm, 0f)
+        assertEquals(90f, vm.state.value.bottomMm, 0f)
         vm.moveEdge(RulerEdge.TOP, -5f)
         assertEquals(0f, vm.state.value.topMm, 0f)
         vm.moveEdge(RulerEdge.TOP, 30f)

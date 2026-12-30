@@ -14,7 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 
 /**
- * 整段记录降采样后的样子：时间轴分成 [bucketCount] 段，每段每列记最低、最高和最后一个。
+ * 整段记录降采样后的样子：时间轴分成许多段，每段每列记最低、最高和最后一个。
  * 只有用到的前 [usedBuckets] 段有意义；[hasRows] 为 false 的段里没有任何一行（录制中间没有读数）。
  *
  * @property bucketSeconds 每段多少秒，从 0（开始录制）算起。
@@ -23,7 +23,6 @@ import kotlinx.coroutines.ensureActive
  */
 class RecordPreview internal constructor(
     val bucketSeconds: Double,
-    val bucketCount: Int,
     val usedBuckets: Int,
     private val hasRows: BooleanArray,
     private val mins: Array<DoubleArray>,
@@ -32,8 +31,6 @@ class RecordPreview internal constructor(
     val rows: Long,
     val lastTimeSeconds: Double?,
 ) {
-    val columnCount: Int get() = mins.size
-
     fun hasRows(bucket: Int): Boolean = hasRows[bucket]
 
     /** 这一段这一列的最低值；这一段这一列都没有读数时是 NaN。 */
@@ -156,7 +153,6 @@ class PreviewDownsampler(
 
     fun result(): RecordPreview = RecordPreview(
         bucketSeconds = width,
-        bucketCount = bucketCount,
         usedBuckets = used,
         hasRows = hasRows.copyOf(),
         mins = Array(columns) { mins[it].copyOf() },

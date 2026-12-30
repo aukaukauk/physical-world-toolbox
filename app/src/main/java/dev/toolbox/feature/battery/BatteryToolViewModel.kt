@@ -11,6 +11,7 @@ import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 
 /**
  * 充电与电池页的状态。纯数据，预览可以直接构造。
@@ -88,16 +88,12 @@ class BatteryToolViewModel(
         battery.readings
             .map { r ->
                 record(r)
-                session.add(r).also { trailState.value = it.trail }
+                val view = session.add(r)
+                trailState.value = view.trail
+                BatteryUiState(reading = view.reading, stats = view.stats, estimate = view.estimate)
             }
-            .onStart<SessionView?> { emit(null) }
-            .map { view ->
-                BatteryUiState(
-                    reading = view?.reading,
-                    stats = view?.stats ?: SessionStats(),
-                    estimate = view?.estimate,
-                )
-            }
+            .startingWithLast()
+            .map { it ?: BatteryUiState() }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, BatteryUiState())
     }

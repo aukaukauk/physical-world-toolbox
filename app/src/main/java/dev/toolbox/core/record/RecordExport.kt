@@ -5,16 +5,9 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.FileProvider
 import dev.toolbox.core.export.Exports
+import dev.toolbox.core.export.exportFileName
 import java.io.IOException
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.ROOT)
-private val invalidNameChars = Regex("""[\p{Cntrl}<>:"/\\|?*]+""")
 
 /** 建议的下载文件名。为扩展名和日期预留空间，避免长中文标题超出文件系统的字节限制。 */
 fun RecordStore.suggestedFileName(id: String): String = fileNameFor(get(id), "csv")
@@ -25,26 +18,15 @@ fun RecordStore.suggestedAttachmentName(id: String): String? {
     return meta.attachment?.let { fileNameFor(meta, it.extension) }
 }
 
-private fun fileNameFor(meta: RecordMeta, extension: String): String {
-    val cleaned = meta.title.replace(invalidNameChars, "_").trim(' ', '.', '_')
-    val title = cleaned.codePoints().limit(55).toArray().let { String(it, 0, it.size) }.ifEmpty { "录制" }
-    val time = stamp.format(Instant.ofEpochMilli(meta.startedAtEpochMillis).atZone(ZoneId.systemDefault()))
-    return "${title}_$time.$extension"
-}
+private fun fileNameFor(meta: RecordMeta, extension: String): String =
+    exportFileName(meta.title, extension, meta.startedAtEpochMillis, emptyTitle = "录制")
 
 /** 分享附件（同 [shareIntent]，MIME 类型用附件登记的）。没有附件时抛 [IllegalArgumentException]。 */
 fun RecordStore.attachmentShareIntent(context: Context, id: String): Intent {
     val meta = get(id)
     val attachment = requireNotNull(meta.attachment) { "这条记录没有附件" }
     val file = requireNotNull(attachmentFile(id))
-    val fileName = fileNameFor(meta, attachment.extension)
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.records", file, fileName)
-    return Intent(Intent.ACTION_SEND).apply {
-        type = attachment.mimeType
-        putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newRawUri(fileName, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
+    return Exports.shareIntent(context, file, attachment.mimeType, fileNameFor(meta, attachment.extension))
 }
 
 /** 把附件复制到 ACTION_CREATE_DOCUMENT 选中的位置。调用方在 IO 线程执行。 */
@@ -53,25 +35,16 @@ fun RecordStore.copyAttachmentTo(contentResolver: ContentResolver, id: String, t
 }
 
 /** 使用临时只读授权分享选中的 CSV。接收应用看到的文件名来自 [suggestedFileName]。 */
-fun RecordStore.shareIntent(context: Context, id: String): Intent {
-    val fileName = suggestedFileName(id)
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.records", csvFile(id), fileName)
-    return Intent(Intent.ACTION_SEND).apply {
-        type = "text/csv"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        clipData = ClipData.newRawUri(fileName, uri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-}
+fun RecordStore.shareIntent(context: Context, id: String): Intent =
+    Exports.shareIntent(context, csvFile(id), "text/csv", suggestedFileName(id))
 
 /** 一次分享好几条：各条的 CSV，有附件的连附件一起。只有一个文件时和 [shareIntent] 一样。 */
 fun RecordStore.shareIntent(context: Context, ids: List<String>): Intent {
     val files = ids.flatMap { id ->
         val meta = get(id)
-        val authority = "${context.packageName}.records"
-        val csv = suggestedFileName(id).let { it to FileProvider.getUriForFile(context, authority, csvFile(id), it) }
+        val csv = fileNameFor(meta, "csv").let { it to Exports.uriOf(context, csvFile(id), it) }
         val attachment = meta.attachment?.let { a ->
-            attachmentFile(id)?.let { file -> fileNameFor(meta, a.extension).let { it to FileProvider.getUriForFile(context, authority, file, it) } }
+            attachmentFile(id)?.let { file -> fileNameFor(meta, a.extension).let { it to Exports.uriOf(context, file, it) } }
         }
         listOfNotNull(csv, attachment)
     }

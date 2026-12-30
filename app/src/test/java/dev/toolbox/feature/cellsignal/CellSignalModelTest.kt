@@ -1,5 +1,6 @@
 package dev.toolbox.feature.cellsignal
 
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.cellular.CellConnection
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellMode
@@ -175,10 +176,8 @@ class CellSignalModelTest {
     )
 
     @Test
-    fun `sim sections count serving and neighbour cells`() {
+    fun `sim sections say whether the sim has reported`() {
         val sections = dualSim.sims.map(::simSection)
-        assertEquals(listOf(1, 2), sections.map { it.servingCount })
-        assertEquals(listOf(1, 0), sections.map { it.neighborCount })
         assertTrue(sections.all { it.received })
         val waiting = simSection(SimCells(0, 1, null, false, cells = null, updatedNanos = null))
         assertFalse(waiting.received)
@@ -203,20 +202,18 @@ class CellSignalModelTest {
         val reading = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -92, -10, 12), 1, 10 * sec)
         val state = buildCellState(true, reading, dualSim, emptyList())
         assertEquals(CellPageStatus.LIVE, state.status)
-        assertEquals(4, state.bars)
+        assertEquals(4, state.shown.bars)
         assertEquals(33, state.serving?.pci)
-        assertTrue(state.cellsReceived)
         assertEquals(2, state.sims.size)
 
         val noCells = buildCellState(true, reading, null, emptyList())
-        assertFalse(noCells.cellsReceived)
         assertTrue(noCells.locationOn)
         assertNull(noCells.serving)
 
         val airplane = buildCellState(true, CellularReading(CellState.AIRPLANE, null, null, null, 0), null, emptyList())
         assertEquals(CellPageStatus.AIRPLANE, airplane.status)
         assertNull(airplane.primary)
-        assertEquals(0, airplane.bars)
+        assertEquals(0, airplane.shown.bars)
 
         val locationOff = buildCellState(true, reading, SimCellsSnapshot(emptyList(), locationOn = false, timestampNanos = 1), emptyList())
         assertFalse(locationOff.locationOn)
@@ -296,8 +293,6 @@ class CellSignalModelTest {
         // 时间倒退：重新开始
         s.add(5 * sec, -80f)
         assertEquals(listOf(5_000L), s.points().map { it.timeMillis })
-        s.clear()
-        assertTrue(s.points().isEmpty())
     }
 
     @Test
@@ -317,13 +312,6 @@ class CellSignalModelTest {
     }
 
     @Test
-    fun `cell row carries the reported bandwidth`() {
-        val row = cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1, channel = 1300, bandwidthKhz = 15_000), "k")
-        assertEquals(15_000, row.bandwidthKhz)
-        assertNull(cellRow(CellIdentityInfo(CellRat.NR, true, pci = 1), "k").bandwidthKhz)
-    }
-
-    @Test
     fun `carrier count comes from service state then falls back to serving rows`() {
         fun row(role: CellRole) = CellRow(key = "$role", role = role, rat = CellRat.LTE)
         assertEquals(3, carrierCount(listOf(20_000, 20_000, 10_000), emptyList()))
@@ -336,5 +324,21 @@ class CellSignalModelTest {
     fun `numbers use the minus sign`() {
         assertEquals("−97", signed(-97))
         assertEquals("14", signed(14))
+    }
+
+    @Test
+    fun `a card that has not answered yet keeps its last cells`() {
+        fun snapshot(cells: List<CellIdentityInfo>?, subscription: Int = 1, locationOn: Boolean = true) = SimCellsSnapshot(
+            listOf(SimCells(0, subscription, null, true, cells, updatedNanos = cells?.let { 1L })),
+            locationOn,
+            timestampNanos = 2,
+        )
+        val before = snapshot(listOf(lte(214, 1300, -97, registered = true)))
+        val after = snapshot(listOf(lte(87, 1300, -101)))
+        assertEquals(before.sims, snapshot(null).keepingCells(before).sims)
+        assertEquals(after, after.keepingCells(before))
+        assertEquals(null, snapshot(null, subscription = 2).keepingCells(before).sims.single().cells)
+        assertEquals(null, snapshot(null, locationOn = false).keepingCells(before).sims.single().cells)
+        assertEquals(snapshot(null), snapshot(null).keepingCells(null))
     }
 }

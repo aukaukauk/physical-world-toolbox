@@ -3,10 +3,7 @@ package dev.toolbox.feature.gnsstime
 import dev.toolbox.core.source.gnss.DEFAULT_LEAP_SECONDS
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssRawStatus
-import dev.toolbox.core.source.gnss.NANOS_PER_SECOND
 import dev.toolbox.core.source.gnss.gpsNanosOf
-import dev.toolbox.core.source.gnss.gpsTowSecondsOf
-import dev.toolbox.core.source.gnss.gpsWeekOf
 import dev.toolbox.core.source.gnss.utcUnixNanosOf
 import dev.toolbox.core.source.location.GnssLocation
 
@@ -36,14 +33,12 @@ data class TimeAnchor(val utcNanos: Long, val ertNanos: Long) {
  *
  * @property offsetNanos 手机系统时钟比卫星时间快多少（中位数）；还没有为 null。[TimePhase.LOST] 时是最后的值。
  * @property coarse 钟差来自定位结果里的时间（粗略模式）。
- * @property lostSeconds [TimePhase.LOST] 时多久没有新的卫星时间。
  * @property satelliteUnixMillis 按开机时钟外推的卫星时间（UTC 毫秒）；还没有为 null。
  * @property zoneOffsetSeconds 手机时区在 [satelliteUnixMillis] 那一刻的 UTC 偏移。
  * @property leapSeconds 换算 UTC 用的闰秒（[leapReported] 为 false 时是内置的 18）；还没有 GPS 时为 null。
  * @property paired 最近一个历元的时间戳是芯片配对的（true），还是收到回调的时刻（false）；还没有为 null。
  *   没配对时钟差里混着几十到几百毫秒的回调延迟，见 [unpaired]。
  * @property pairUncertaintyNanos 芯片给的配对不确定度；没给或没配对为 null。
- * @property networkDiffNanos 系统网络对时减卫星时间；拿不到、或最近的历元没配对（卫星时间晚了回调延迟）为 null。
  * @property points 最近 10 分钟的钟差样本（曲线）。
  */
 data class GnssTimeReading(
@@ -52,20 +47,12 @@ data class GnssTimeReading(
     val offsetNanos: Long? = null,
     val jitterNanos: Long? = null,
     val driftMsPerHour: Double? = null,
-    val waitedSeconds: Int = 0,
-    val lostSeconds: Int = 0,
     val satelliteUnixMillis: Long? = null,
     val zoneOffsetSeconds: Int = 0,
     val leapSeconds: Int? = null,
     val leapReported: Boolean = false,
-    val gpsWeek: Int? = null,
-    val towSeconds: Double? = null,
-    val biasUncertaintyNanos: Double? = null,
     val paired: Boolean? = null,
     val pairUncertaintyNanos: Double? = null,
-    val receiverDriftPpb: Double? = null,
-    val networkDiffNanos: Long? = null,
-    val leapHint: Boolean = false,
     val points: List<OffsetPoint> = emptyList(),
 ) {
     val hasOffset: Boolean get() = offsetNanos != null && phase != TimePhase.WAITING
@@ -78,7 +65,7 @@ data class GnssTimeReading(
 }
 
 /**
- * 卫星授时的状态机：吃原始观测量的历元、定位结果、网络对时，按需要的时刻给出 [GnssTimeReading]。
+ * 卫星授时的状态机：吃原始观测量的历元和定位结果，按需要的时刻给出 [GnssTimeReading]。
  * 不碰 android.*：所有时间（开机时钟 `nowNanos`、墙上时钟采样）都由参数给，单元测试覆盖。
  * 每次开始订阅建一个（[startNanos] 是开始时刻：共享流重放的、早于它的读数一律丢掉）。不是线程安全的。
  */
@@ -90,14 +77,11 @@ class GnssTimeEngine(
 
     /** 最近一个有 GPS 时的历元。 */
     private class FineEpoch(
-        val gpsNanos: Long,
         val anchor: TimeAnchor,
         val leapSeconds: Int,
         val leapReported: Boolean,
         val paired: Boolean,
         val pairUncertaintyNanos: Double?,
-        val biasUncertaintyNanos: Double?,
-        val driftPpb: Double?,
     )
 
     private val tracker = OffsetTracker()
@@ -108,15 +92,13 @@ class GnssTimeEngine(
     private var lastFine: FineEpoch? = null
     private var coarseAnchor: TimeAnchor? = null
     private var lastSampleNanos: Long? = null
-    private var networkDiffNanos: Long? = null
 
     /** 最近一次「已对上」的历元在什么时刻收到（开机时钟），配对没配对都算；页面的「已对上」看它。 */
     var lastLockedNanos: Long? = null
         private set
 
     /**
-     * 最近一个「已对上」而且芯片配对过的历元：嘀声按它排，网络对时和它比。没配对的历元时刻晚了回调延迟，
-     * 两样都撑不起，不更新它。
+     * 最近一个「已对上」而且芯片配对过的历元：嘀声按它排。没配对的历元时刻晚了回调延迟，不更新它。
      */
     var lockedAnchor: TimeAnchor? = null
         private set
@@ -149,14 +131,11 @@ class GnssTimeEngine(
         val epochErt = paired ?: GnssTimeMath.pairedEpochNanos(snapshot.timestampNanos, nowNanos) ?: nowNanos
         val anchor = TimeAnchor(utc, epochErt)
         lastFine = FineEpoch(
-            gpsNanos = gps,
             anchor = anchor,
             leapSeconds = leap,
             leapReported = clock.leapSecond != null,
             paired = paired != null,
             pairUncertaintyNanos = clock.elapsedRealtimeUncertaintyNanos?.takeIf { paired != null && it.isFinite() },
-            biasUncertaintyNanos = clock.biasUncertaintyNanos?.takeIf { it.isFinite() },
-            driftPpb = clock.driftNanosPerSecond?.takeIf { it.isFinite() },
         )
         val uncertaintyOk = clock.biasUncertaintyNanos.let { it == null || it <= GnssTimeMath.MAX_BIAS_UNCERTAINTY_NANOS }
         if (!uncertaintyOk || !fixFresh(nowNanos)) return false
@@ -184,20 +163,6 @@ class GnssTimeEngine(
             val offset = GnssTimeMath.systemOffsetNanos(utc, fix.timestampNanos, sample.wallMillis, sample.ertNanos)
             feed(Mode.COARSE, fix.timestampNanos, offset, nowNanos, GnssTimeMath.LOOSE_JUMP_NANOS)
         }
-    }
-
-    /**
-     * 系统最近一次网络对时推算的此刻时间（[networkMillis]，截断到毫秒，在开机时钟 [ertNanos] 读到）。
-     * 只和对上过的卫星时间比：等待时的历元可能只有网络注入的粗时间，粗略模式只准到 0.1 秒，都撑不起毫秒读数。
-     */
-    fun acceptNetworkTime(networkMillis: Long, ertNanos: Long) {
-        val satellite = lockedAnchor?.takeIf { mode == Mode.FINE }?.utcAt(ertNanos)
-        networkDiffNanos = satellite?.let { GnssTimeMath.truncatedMillisToNanos(networkMillis) - it }
-    }
-
-    /** 拿不到网络对时（系统没有对过、或这台手机不支持）。 */
-    fun clearNetworkTime() {
-        networkDiffNanos = null
     }
 
     /**
@@ -236,33 +201,19 @@ class GnssTimeEngine(
             else -> TimePhase.WAITING
         }
         val fine = lastFine
-        val coarse = mode == Mode.COARSE
         val satellite = anchor?.utcAt(nowNanos)?.let { Math.floorDiv(it, 1_000_000L) }
-        val gpsNow = fine?.let { it.gpsNanos + (nowNanos - it.anchor.ertNanos) }
         return GnssTimeReading(
             phase = phase,
-            coarse = coarse,
+            coarse = mode == Mode.COARSE,
             offsetNanos = median,
             jitterNanos = tracker.jitterNanos,
             driftMsPerHour = tracker.driftMsPerHour(),
-            waitedSeconds = ((nowNanos - startNanos).coerceAtLeast(0L) / NANOS_PER_SECOND).toInt(),
-            lostSeconds = if (phase == TimePhase.LOST) {
-                (((nowNanos - (lastSampleNanos ?: nowNanos)).coerceAtLeast(0L)) / NANOS_PER_SECOND).toInt()
-            } else {
-                0
-            },
             satelliteUnixMillis = satellite,
             zoneOffsetSeconds = satellite?.let(zoneOffsetSeconds) ?: 0,
             leapSeconds = fine?.leapSeconds,
             leapReported = fine?.leapReported ?: false,
-            gpsWeek = gpsNow?.let(::gpsWeekOf),
-            towSeconds = gpsNow?.let(::gpsTowSecondsOf),
-            biasUncertaintyNanos = fine?.biasUncertaintyNanos,
             paired = fine?.paired,
             pairUncertaintyNanos = fine?.pairUncertaintyNanos,
-            receiverDriftPpb = fine?.driftPpb,
-            networkDiffNanos = networkDiffNanos.takeIf { !coarse && fine?.paired != false },
-            leapHint = !coarse && fine != null && !fine.leapReported && median != null && GnssTimeMath.suspectLeapMismatch(median),
             points = tracker.points,
         )
     }

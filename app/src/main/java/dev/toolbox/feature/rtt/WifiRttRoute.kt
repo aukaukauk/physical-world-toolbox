@@ -45,6 +45,7 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.WifiBand
@@ -158,7 +159,7 @@ fun WifiRttScreen(
             block == RttBlock.LOCATION_OFF -> RttPanel.LOCATION_OFF
             block == RttBlock.UNAVAILABLE -> RttPanel.UNAVAILABLE
             // 扫描结果已经有了、里面没有一台支持测距的：直接写明，不留一个永远是「—」的读数
-            block == RttBlock.NONE && state.supportedCount == 0 && state.resultAgeSeconds != null -> RttPanel.NONE_SUPPORTED
+            block == RttBlock.NONE && state.supportedCount == 0 && state.hasResults -> RttPanel.NONE_SUPPORTED
             else -> RttPanel.HERO
         }
         // 这一轮没测到、路由器不见了：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字

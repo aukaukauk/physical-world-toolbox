@@ -1,7 +1,6 @@
 package dev.toolbox.core.nfc
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.nfc.FormatException
 import android.nfc.NdefMessage
@@ -14,7 +13,6 @@ import android.nfc.tech.Ndef
 import android.nfc.tech.NdefFormatable
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import dev.toolbox.ui.theme.PageTransitionCount
 import java.io.IOException
 
@@ -39,8 +37,6 @@ class NfcReader(private val activity: Activity) {
         adapter.isEnabled -> NfcAvailability.READY
         else -> NfcAvailability.DISABLED
     }
-
-    fun settingsIntent(): Intent = Intent(Settings.ACTION_NFC_SETTINGS)
 
     /** 前台独占标签分发，每次发现标签都在系统读卡回调线程通知调用方。再次调用会替换回调。 */
     fun start(onTag: (Tag) -> Unit) {

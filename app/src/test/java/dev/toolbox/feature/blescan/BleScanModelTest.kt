@@ -10,7 +10,6 @@ import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
 import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.parseBleAdvertising
-import dev.toolbox.feature.blescan.translate.BleKind
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.FactValue
@@ -558,14 +557,6 @@ class BleScanModelTest {
         // 只有电量和一项读数时，电量还在，只是排到后面
         val two = BleAdData(serviceData = listOf(BleServiceData(bleUuid16(0xFCD2), bytes(0x40, 0x01, 0x57, 0x02, 0xC4, 0x09))))
         assertEquals(listOf(FactLabel.TEMPERATURE, FactLabel.BATTERY), bleRow(device("a", null, -50f, ad = two)).facts.map { it.label })
-    }
-
-    @Test
-    fun `detail lists the translations`() {
-        val detail = BleDetail(device("a", null, -50f, ad = airPodsAd), inRange = true, silentSeconds = 0, seenSeconds = 0, history = emptyList())
-        assertEquals(listOf(BleKind.AIRPODS), detail.translations.map { it.kind })
-        val none = BleDetail(band, inRange = true, silentSeconds = 0, seenSeconds = 0, history = emptyList())
-        assertTrue(none.translations.isEmpty())
     }
 
     @Test

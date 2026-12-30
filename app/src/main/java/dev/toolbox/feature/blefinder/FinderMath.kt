@@ -1,6 +1,5 @@
 package dev.toolbox.feature.blefinder
 
-import dev.toolbox.core.fixed
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
@@ -100,15 +99,10 @@ enum class FinderTrend {
 }
 
 /**
- * 变近还是变远：现在的信号和一条更慢的平滑线（时间常数 [tauNanos]）比，差值带回差地判断。
+ * 变近还是变远：现在的信号和一条更慢的平滑线（时间常数 [TREND_TAU_NANOS]）比，差值带回差地判断。
  * 前 [settleNanos] 是 [FinderTrend.SETTLING]。按真实的时间间隔算平滑系数，和快照来得快慢无关。
  */
-class TrendTracker(
-    private val tauNanos: Long = TREND_TAU_NANOS,
-    private val settleNanos: Long = TREND_SETTLE_NANOS,
-    private val enterDb: Float = TREND_ENTER_DB,
-    private val exitDb: Float = TREND_EXIT_DB,
-) {
+class TrendTracker(private val settleNanos: Long = TREND_SETTLE_NANOS) {
     private var slow: Float? = null
     private var lastNanos = 0L
     private var startNanos = 0L
@@ -124,28 +118,23 @@ class TrendTracker(
             slow = rssiDbm
             startNanos = nowNanos
             lastNanos = nowNanos
-            trend = FinderTrend.SETTLING
             return trend
         }
         val dt = (nowNanos - lastNanos).coerceAtLeast(0L).toDouble()
         lastNanos = nowNanos
-        val k = 1.0 - exp(-dt / tauNanos.toDouble())
+        val k = 1.0 - exp(-dt / TREND_TAU_NANOS)
         val next = (previous + (rssiDbm - previous) * k).toFloat()
         slow = next
         if (nowNanos - startNanos < settleNanos) return trend
         val diff = rssiDbm - next
-        trend = when (trend) {
-            FinderTrend.WARMER -> if (diff < exitDb) fresh(diff) else FinderTrend.WARMER
-            FinderTrend.COLDER -> if (diff > -exitDb) fresh(diff) else FinderTrend.COLDER
-            FinderTrend.SETTLING, FinderTrend.STEADY -> fresh(diff)
+        trend = when {
+            diff >= TREND_ENTER_DB -> FinderTrend.WARMER
+            diff <= -TREND_ENTER_DB -> FinderTrend.COLDER
+            trend == FinderTrend.WARMER && diff >= TREND_EXIT_DB -> FinderTrend.WARMER
+            trend == FinderTrend.COLDER && diff <= -TREND_EXIT_DB -> FinderTrend.COLDER
+            else -> FinderTrend.STEADY
         }
         return trend
-    }
-
-    private fun fresh(diff: Float): FinderTrend = when {
-        diff >= enterDb -> FinderTrend.WARMER
-        diff <= -enterDb -> FinderTrend.COLDER
-        else -> FinderTrend.STEADY
     }
 }
 
@@ -189,7 +178,8 @@ data class FinderReading(
  *
  * 不是线程安全的，只在收集快照的那一个协程里用。
  */
-class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
+class FinderTracker {
+    private val trendTracker = TrendTracker()
     private var startNanos: Long? = null
     private var lastHeardNanos: Long? = null
     private var lastDevice: BleDevice? = null
@@ -285,16 +275,3 @@ private fun testAdvertData(device: BleDevice): BleBytes? {
 
 /** 蓝牙组织留给测试用的公司编号。 */
 private const val TEST_COMPANY_ID = 0xFFFF
-
-/** 页面上的数字格式：`Locale.ROOT`，负号用「−」。 */
-internal object FinderFormat {
-
-    /** 整数 dBm，四舍五入，负号用「−」；舍入成 0 的不带负号。 */
-    fun dbm(value: Float): String {
-        val v = value.roundToInt()
-        return if (v < 0) "−${-v}" else v.toString()
-    }
-
-    /** 提示间隔按秒、一位小数：438 → 「0.4」。 */
-    fun seconds(millis: Int): String = fixed(millis / 1000.0, 1)
-}

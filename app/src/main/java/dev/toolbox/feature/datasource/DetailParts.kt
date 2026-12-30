@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.PillRow
@@ -70,6 +72,12 @@ internal fun StatusPanel(title: String, text: String, modifier: Modifier = Modif
 @Composable
 internal fun quantityText(number: String, unit: String): String =
     if (DetailFormat.unitHugsNumber(unit)) number + unit else stringResource(R.string.datasource_quantity, number, unit)
+
+@Composable
+internal fun DetailTitle.text(): String = when (this) {
+    is DetailTitle.Res -> stringResource(id)
+    is DetailTitle.Raw -> text
+}
 
 @Composable
 internal fun InfoValue.text(): String = when (this) {
@@ -128,6 +136,19 @@ class SourceBarActions(
     companion object {
         val Noop = SourceBarActions({}, {}, {}, {})
     }
+}
+
+/** 接到 [vm] 上的按钮行回调。[title] 是页面标题，做记录的默认标题和导出的文件名。 */
+@Composable
+internal fun sourceBarActions(vm: SourceDetailViewModel, title: String, nav: AppNavigator): SourceBarActions {
+    val context = LocalContext.current
+    return SourceBarActions(
+        onRecord = { vm.toggleRecording(title) },
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
+        onExport = { vm.export(context, title) },
+        onDismissExport = vm::dismissExport,
+    )
 }
 
 /**

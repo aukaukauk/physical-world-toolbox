@@ -218,20 +218,21 @@ class CsvPreviewTest {
             }
             for (partBytes in listOf(1L, 7L, 40L, 1_000L)) {
                 for (blockBytes in listOf(1, 5, 64, 4_096)) {
-                    assertSame("第 $round 份 $partBytes $blockBytes", expected.result(), CsvPreviewReader.read(file, columns, 16, partBytes, blockBytes))
+                    val read = CsvPreviewReader.read(file, columns, 16, partBytes, blockBytes)
+                    assertSame("第 $round 份 $partBytes $blockBytes", columns.size, expected.result(), read)
                 }
             }
         }
     }
 
-    private fun assertSame(message: String, a: RecordPreview, b: RecordPreview) {
+    private fun assertSame(message: String, columns: Int, a: RecordPreview, b: RecordPreview) {
         assertEquals(message, a.rows, b.rows)
         assertEquals(message, a.lastTimeSeconds, b.lastTimeSeconds)
         assertEquals(message, a.bucketSeconds, b.bucketSeconds, 0.0)
         assertEquals(message, a.usedBuckets, b.usedBuckets)
         for (k in 0 until a.usedBuckets) {
             assertEquals(message, a.hasRows(k), b.hasRows(k))
-            for (c in 0 until a.columnCount) {
+            for (c in 0 until columns) {
                 assertEquals(message, a.min(c, k), b.min(c, k), 0.0)
                 assertEquals(message, a.max(c, k), b.max(c, k), 0.0)
                 assertEquals(message, a.last(c, k), b.last(c, k), 0f)

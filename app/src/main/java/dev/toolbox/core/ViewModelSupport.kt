@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -73,6 +74,25 @@ fun <T> Flow<T>.stateInScreenWhenChanged(
     initial: T,
     on: CoroutineDispatcher = SensorThread.dispatcher,
 ): StateFlow<T> = distinctUntilChanged().flowOn(on).stateInScreen(scope, initial)
+
+/**
+ * 每次开始收集都先发上次留下的最后一份（第一次没有，发 [now] 或 null），再接着发新的。
+ *
+ * 页面被盖住、退到后台再回来时，数据源要重新打开才有新读数。先接着写旧的，新的来了再换，不清空闪一下。
+ * 留下的那份记在返回的这条流里：要建一次反复用（放在 `flatMapLatest` 外面），同一时刻只有一处收集。
+ *
+ * @param now 不用等数据源就知道的现状（没开 Wi-Fi 之类），有就先发它。
+ */
+fun <T> Flow<T>.startingWithLast(now: () -> T? = { null }): Flow<T?> {
+    var last: T? = null
+    return flow {
+        emit(now() ?: last)
+        collect {
+            last = it
+            emit(it)
+        }
+    }
+}
 
 /** 一份高频结果给几路用（图形一路、文字一路）：上游和分发都在 [on] 上（见 [stateInScreenWhenChanged]），不经过主线程。 */
 fun <T> Flow<T>.shareInScreen(scope: CoroutineScope, on: CoroutineDispatcher = SensorThread.dispatcher): SharedFlow<T> =

@@ -176,14 +176,6 @@ class GnssTimeMathTest {
     }
 
     @Test
-    fun `leap mismatch is an offset of about one second`() {
-        assertTrue(GnssTimeMath.suspectLeapMismatch(1_020 * ms))
-        assertTrue(GnssTimeMath.suspectLeapMismatch(-1_020 * ms))
-        assertFalse(GnssTimeMath.suspectLeapMismatch(300 * ms))
-        assertFalse(GnssTimeMath.suspectLeapMismatch(1_060 * ms))
-    }
-
-    @Test
     fun `verdict does not claim fast or slow inside resolution or jitter`() {
         assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(3 * ms, 1_200_000L, coarse = false))
         assertEquals(OffsetVerdict.SLOW, GnssTimeMath.verdict(-3 * ms, null, coarse = false))
@@ -244,9 +236,7 @@ class GnssTimeMathTest {
         assertEquals("0.0", GnssTimeFormat.signedTenths(-0.04))
         assertEquals("2.5", GnssTimeFormat.magnitude(2.5))
         assertEquals("19", GnssTimeFormat.magnitude(18.5))
-        assertEquals("2.5", GnssTimeFormat.millis(2_500_000.0))
-        assertEquals("252818", GnssTimeFormat.tow(252_818.7))
-    }
+        assertEquals("2.5", GnssTimeFormat.millis(2_500_000.0))    }
 
     @Test
     fun `clock and zone formats`() {

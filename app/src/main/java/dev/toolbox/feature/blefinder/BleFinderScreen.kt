@@ -1,10 +1,6 @@
 package dev.toolbox.feature.blefinder
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -41,6 +37,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.message
+import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
@@ -51,6 +48,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.feature.blescan.CountGraphicHeight
@@ -83,6 +81,7 @@ import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlin.math.roundToInt
 
 /**
  * 蓝牙寻物的入口（导航图直接调用，签名固定）。
@@ -143,15 +142,6 @@ class BleFinderActions(
     /** 换一台：回到选设备。 */
     val onChangeTarget: () -> Unit = {},
 )
-
-/** 打开系统的蓝牙设置页，让用户自己打开蓝牙。不用「请求打开蓝牙」的系统对话框（Android 12 起要连接权限）。 */
-private fun openBluetoothSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
-    }
-}
 
 /**
  * 蓝牙寻物页面（无状态）。
@@ -356,7 +346,7 @@ private fun PickRowView(row: FinderPickRow, onClick: () -> Unit) {
     val resources = LocalResources.current
     val title = row.name ?: row.recognized ?: stringResource(R.string.blefinder_unnamed)
     val caption = row.recognized?.takeIf { it != title } ?: stringResource(R.string.blefinder_address_tail, row.tail)
-    val rssi = FinderFormat.dbm(row.rssiDbm.toFloat())
+    val rssi = signed(row.rssiDbm)
     val current = rememberUpdatedState(rssi)
     SignalRow(
         level = signalFraction(row.rssiDbm),
@@ -391,7 +381,7 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
         above = {
             ReadingCardRow {
                 ReadingTile(stringResource(R.string.blefinder_trend), null, null, sentence = trendLabel(state)?.let { stringResource(it) })
-                ReadingTile(stringResource(R.string.blefinder_best), reading.bestDbm?.let(FinderFormat::dbm), stringResource(R.string.unit_dbm))
+                ReadingTile(stringResource(R.string.blefinder_best), reading.bestDbm?.let { signed(it.roundToInt()) },stringResource(R.string.unit_dbm))
             }
         },
     ) {
@@ -414,7 +404,7 @@ private data class SeekNotice(val trouble: String?, val lost: FinderLostNote?)
 @Composable
 private fun SeekStage(state: BleFinderUiState) {
     val reading = state.reading
-    val value = reading.rssiDbm?.let(FinderFormat::dbm)
+    val value = reading.rssiDbm?.let { signed(it.roundToInt()) }
     GraphicPanel(
         containerColor = Category.WIRELESS.color.container,
         value = value,
@@ -482,21 +472,14 @@ private const val RING_DIM = 0.32f
  * 收不到、扫描没在进行时为 null（读数卡显示「—」）。暂停提示不影响趋势，照常写。
  */
 @StringRes
-private fun trendLabel(state: BleFinderUiState): Int? = when (finderChip(state)) {
-    FinderChip.STARTING, FinderChip.WAITING, FinderChip.FAILED, FinderChip.BLOCKED, FinderChip.SILENT -> null
-    FinderChip.NEAR -> R.string.blefinder_trend_near
-    FinderChip.SETTLING -> R.string.blefinder_trend_settling
-    FinderChip.WARMER -> R.string.blefinder_trend_warmer
-    FinderChip.COLDER -> R.string.blefinder_trend_colder
-    FinderChip.STEADY -> R.string.blefinder_trend_steady
-    FinderChip.PAUSED -> when {
-        state.reading.near -> R.string.blefinder_trend_near
-        else -> when (state.reading.trend) {
-            FinderTrend.SETTLING -> R.string.blefinder_trend_settling
-            FinderTrend.WARMER -> R.string.blefinder_trend_warmer
-            FinderTrend.COLDER -> R.string.blefinder_trend_colder
-            FinderTrend.STEADY -> R.string.blefinder_trend_steady
-        }
+private fun trendLabel(state: BleFinderUiState): Int? = when {
+    state.scan != BleScanState.SCANNING || !state.reading.heard -> null
+    state.reading.near -> R.string.blefinder_trend_near
+    else -> when (state.reading.trend) {
+        FinderTrend.SETTLING -> R.string.blefinder_trend_settling
+        FinderTrend.WARMER -> R.string.blefinder_trend_warmer
+        FinderTrend.COLDER -> R.string.blefinder_trend_colder
+        FinderTrend.STEADY -> R.string.blefinder_trend_steady
     }
 }
 
@@ -511,7 +494,7 @@ private fun LostNote(note: FinderLostNote, onSwitch: (FinderPickRow) -> Unit) {
                 R.string.blefinder_candidate,
                 it.name ?: it.recognized ?: stringResource(R.string.blefinder_unnamed),
                 it.tail,
-                FinderFormat.dbm(it.rssiDbm.toFloat()),
+                signed(it.rssiDbm),
             )
         },
     )

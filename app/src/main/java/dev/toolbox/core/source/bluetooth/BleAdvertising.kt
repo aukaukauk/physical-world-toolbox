@@ -1,5 +1,8 @@
 package dev.toolbox.core.source.bluetooth
 
+import java.nio.ByteBuffer
+import java.util.UUID
+
 /*
  * BLE 广播内容的纯计算：把广播包的原始字节（`ScanRecord.getBytes()`）拆成 AD 结构、合并同一台设备先后收到的几条，
  * 以及按到达时间估计广播间隔。不碰 Android 的类（`ScanRecord` 在单元测试里用不了），单元测试覆盖。
@@ -25,12 +28,7 @@ class BleBytes(bytes: ByteArray) {
     fun slice(from: Int, to: Int = size): BleBytes = BleBytes(data.copyOfRange(from.coerceIn(0, size), to.coerceIn(from.coerceIn(0, size), size)))
 
     /** 大写十六进制，两位一组、空格分开：「4C 00 02 15」。 */
-    fun hex(): String {
-        if (data.isEmpty()) return ""
-        val text = CharArray(3 * data.size - 1) { ' ' }
-        for (i in data.indices) putHex(text, 3 * i, data[i].toInt() and 0xFF, HEX_UPPER)
-        return text.concatToString()
-    }
+    fun hex(): String = data.toHexString(SPACED_HEX)
 
     override fun equals(other: Any?): Boolean = other is BleBytes && data.contentEquals(other.data)
 
@@ -54,32 +52,13 @@ data class BleAdSegment(val type: Int, val data: BleBytes) {
     }
 }
 
-/*
- * 十六进制都自己写：广播一秒几百条，每条十几到几十个字节，`String.format` 每个字节都要重新解析一遍格式、建一串对象。
- */
-private const val HEX_UPPER = "0123456789ABCDEF"
-private const val HEX_LOWER = "0123456789abcdef"
-
-/** 把 0..255 的 [value] 写成两位，放进 [out] 的 [at] 和下一格。 */
-private fun putHex(out: CharArray, at: Int, value: Int, digits: String) {
-    out[at] = digits[value ushr 4]
-    out[at + 1] = digits[value and 0x0F]
-}
+private val SPACED_HEX = HexFormat { upperCase = true; bytes.byteSeparator = " " }
 
 /** 一个非负数的大写十六进制，至少两位。 */
 private fun hexByte(value: Int): String = value.toString(16).uppercase().padStart(2, '0')
 
-/** 16 个字节写成带连字符的 UUID（8-4-4-4-12），[byte] 给出写在第 k 个的那一字节。 */
-private inline fun uuidText(digits: String, byte: (Int) -> Int): String {
-    val text = CharArray(36)
-    var at = 0
-    for (k in 0 until 16) {
-        putHex(text, at, byte(k), digits)
-        at += 2
-        if (at == 8 || at == 13 || at == 18 || at == 23) text[at++] = '-'
-    }
-    return text.concatToString()
-}
+/** 16 个字节（大端）写成带连字符的小写 UUID（8-4-4-4-12）。 */
+private fun uuidText(bytes: ByteArray): String = ByteBuffer.wrap(bytes).let { UUID(it.long, it.long) }.toString()
 
 /** [BleAdSegment.type]：拆不开的剩余部分。 */
 const val BLE_AD_BROKEN = -1
@@ -112,10 +91,6 @@ data class BleAdData(
     val broadcastName: String? = null,
     val segments: List<BleAdSegment> = emptyList(),
 ) {
-    val isEmpty: Boolean
-        get() = flags == null && localName == null && txPowerDbm == null && serviceUuids.isEmpty() &&
-            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null && broadcastName == null && segments.isEmpty()
-
     /**
      * 和同一台设备以前收到的内容合并：这一条有的项用这一条的，没有的保留以前的。
      * 广播包和扫描响应交替到达、各带一部分内容，只看最新一条会时有时无。
@@ -280,7 +255,8 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
         }
         i = end
     }
-    val ad = BleAdData(
+    if (segments.isEmpty()) return null
+    return BleAdData(
         flags = flags,
         localName = name,
         txPowerDbm = tx,
@@ -291,7 +267,6 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
         broadcastName = broadcastName,
         segments = segments,
     )
-    return ad.takeUnless { it.isEmpty }
 }
 
 /** 一包广播的原始字节（已去掉末尾的填充）和拆好的内容；一项也没认出来时 [data] 为 null。 */
@@ -336,7 +311,7 @@ private fun le(bytes: ByteArray, at: Int, count: Int): Long {
 private fun slice(bytes: ByteArray, from: Int, to: Int): BleBytes = BleBytes(bytes.copyOfRange(from, to))
 
 /** 广播里的 128 位 UUID 是小端存的：倒过来才是通常的写法。 */
-private fun uuid128(bytes: ByteArray, at: Int): String = uuidText(HEX_LOWER) { bytes[at + 15 - it].toInt() and 0xFF }
+private fun uuid128(bytes: ByteArray, at: Int): String = uuidText(ByteArray(16) { bytes[at + 15 - it] })
 
 // ── 认得出的几种格式 ──
 
@@ -355,7 +330,7 @@ data class IBeacon(val uuid: String, val major: Int, val minor: Int, val measure
 fun iBeaconOf(m: BleManufacturerData): IBeacon? {
     val d = m.data
     if (m.companyId != COMPANY_APPLE || d.size < 23 || d[0] != 0x02 || d[1] != 0x15) return null
-    val uuid = uuidText(HEX_UPPER) { d[2 + it] }
+    val uuid = uuidText(ByteArray(16) { d[2 + it].toByte() }).uppercase()
     val major = (d[18] shl 8) or d[19]
     val minor = (d[20] shl 8) or d[21]
     val power = d[22].toByte().toInt()

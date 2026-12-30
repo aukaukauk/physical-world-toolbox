@@ -9,7 +9,6 @@ import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.InfoValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,15 +44,7 @@ class WifiDetailModelTest {
         assertFalse(WifiDetailUiState(present = false).readable)
     }
 
-    // ── 读数和键值格 ──
-
-    @Test
-    fun `hero is the rssi with a real minus sign`() {
-        assertEquals("−58", wifiHero(connected))
-        assertNull(wifiHero(connected.copy(rssiDbm = null)))
-        assertNull(wifiHero(null))
-        assertNull(wifiHero(WifiReading(WifiLink.DISCONNECTED, timestampNanos = 0L)))
-    }
+    // ── 键值格 ──
 
     @Test
     fun `fields follow the design order`() {

@@ -24,6 +24,7 @@ import dev.toolbox.core.source.TimerFrameClock
 import dev.toolbox.core.source.location.GnssLocation
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +43,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
@@ -219,7 +219,7 @@ class AltitudeViewModel(
         }
             .flowOn(SensorThread.dispatcher)
             .perFrame(TimerFrameClock, LIST_REFRESH_HZ)
-            .onStart { emit(null) }
+            .startingWithLast()
     } ?: flowOf(null)
 
     // 下面这些只在 combine 里（一个协程，依次执行）读写

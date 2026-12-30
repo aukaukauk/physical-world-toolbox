@@ -25,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -55,8 +54,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionAction
-import dev.toolbox.core.permission.PermissionGate
+import dev.toolbox.core.permission.awaitPermissionOutcome
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -89,11 +87,6 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** 电波钟对时的入口。签名固定，导航图直接调用。 */
 @Composable
@@ -151,43 +144,6 @@ fun RadioClockRoute(nav: AppNavigator) {
         },
     )
 }
-
-/**
- * 做「申请精确位置权限 / 去设置 / 去打开定位」这一步并等结果：返回最终是否可以用定位。
- * 申请时等系统返回结果；去设置时按页面离开再回到前台算（同海拔页）。
- */
-private suspend fun awaitPermissionOutcome(gate: PermissionGate, lifecycle: Lifecycle): Boolean =
-    when (gate.state.nextAction) {
-        PermissionAction.NONE -> gate.state.isReady
-        PermissionAction.REQUEST -> gate.requestAndAwait().isReady
-        PermissionAction.OPEN_APP_SETTINGS, PermissionAction.OPEN_LOCATION_SETTINGS -> {
-            gate.performNextAction()
-            awaitReturnFromSettings(gate, lifecycle)
-        }
-    }
-
-private suspend fun awaitReturnFromSettings(gate: PermissionGate, lifecycle: Lifecycle): Boolean {
-    val ready = snapshotFlow { gate.state.isReady }
-    val firstEvent = withTimeoutOrNull(SETTINGS_LEAVE_TIMEOUT_MILLIS) {
-        merge(
-            ready.filter { it }.map { Outcome.READY },
-            lifecycle.currentStateFlow.filter { !it.isAtLeast(Lifecycle.State.RESUMED) }.map { Outcome.LEFT },
-        ).first()
-    }
-    return when (firstEvent) {
-        Outcome.READY -> true
-        null -> gate.state.isReady
-        Outcome.LEFT -> {
-            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
-            withTimeoutOrNull(SETTINGS_RETURN_GRACE_MILLIS) { ready.first { it } } ?: false
-        }
-    }
-}
-
-private enum class Outcome { READY, LEFT }
-
-private const val SETTINGS_LEAVE_TIMEOUT_MILLIS = 3_000L
-private const val SETTINGS_RETURN_GRACE_MILLIS = 500L
 
 /** 电波钟对时页面（无状态）。 */
 @Composable
@@ -516,8 +472,7 @@ private fun RadioClockPreview(state: RadioClockUiState) {
 /** 2026-12-05 14:23:07 北京时间。 */
 private const val PREVIEW_UTC_MILLIS = 1_796_451_787_000.0
 
-private fun previewClock(station: TimeStation = TimeStation.BPC): StationClock =
-    StationClock.of(station, PREVIEW_UTC_MILLIS) { s, minute -> TimeCode.masks(s, minute) }
+private fun previewClock(station: TimeStation = TimeStation.BPC): StationClock = StationClock.of(station, PREVIEW_UTC_MILLIS)
 
 @Preview(name = "电波钟 · 待机", widthDp = 390, heightDp = 1500)
 @Composable
@@ -525,13 +480,12 @@ private fun RadioClockStandbyPreview() = RadioClockPreview(
     RadioClockUiState(clock = previewClock(), volume = 9 to 15),
 )
 
-@Preview(name = "电波钟 · 发送中 · 网络时间", widthDp = 390, heightDp = 1500)
+@Preview(name = "电波钟 · 发送中", widthDp = 390, heightDp = 1500)
 @Composable
 private fun RadioClockSendingPreview() = RadioClockPreview(
     RadioClockUiState(
         session = SendSession(SendPhase.SENDING, startedElapsedNanos = 0L),
         outputActive = true,
-        reference = TimeKind.NETWORK,
         clock = previewClock(),
         volume = 15 to 15,
     ),
@@ -556,7 +510,6 @@ private fun RadioClockBluetoothPreview() = RadioClockPreview(
         session = SendSession(SendPhase.SENDING, startedElapsedNanos = 0L),
         outputActive = true,
         route = OutputRoute.BLUETOOTH,
-        reference = TimeKind.SATELLITE,
         satellite = SatelliteStatus.Done(SatelliteVerdict(accepted = true, comparedTo = TimeKind.SYSTEM, differenceMillis = 420.0)),
         clock = previewClock(TimeStation.DCF77),
         volume = 15 to 15,

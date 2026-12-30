@@ -373,7 +373,7 @@ private fun sampleSpectrum(rate: Double = 199.2, dominant: Double? = 49.6, rms: 
         val tone = if (dominant == null) 0.0 else 0.8 * exp(-((f - f0) / 2.5).pow(2)) + 0.3 * exp(-((f - 2 * f0) / 2.5).pow(2))
         (base + tone.toFloat()).coerceIn(0f, 1f)
     }
-    return VibrationSpectrum(rate, nyquist, rate / 512, bars, dominant, rms, rms * 2.6)
+    return VibrationSpectrum(rate, nyquist, bars, dominant, rms, rms * 2.6)
 }
 
 @Composable

@@ -30,8 +30,8 @@ internal interface WalletVariant {
      */
     fun enterWallet(apdu: ApduTransport, selected: WalletOpen.Opened): WalletOpen.Opened = selected
 
-    /** 钱包已是当前应用、余额已经读过之后读卡信息；之前已经带出来的直接返回。没读成时放进 [WalletInfo.gap]。 */
-    fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo
+    /** 钱包已是当前应用、余额已经读过之后读卡信息；[open]、[enterWallet] 已经带出卡信息的不会再调。没读成时放进 [WalletInfo.gap]。 */
+    fun readInfo(apdu: ApduTransport): WalletInfo
 
     /** 23 字节的一条记录 → 一笔交易。 */
     fun parseRecord(record: ByteArray): TransitTransaction = parseStandardRecord(record)
@@ -84,8 +84,7 @@ internal object TUnionWallet : WalletVariant {
 
     override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A4040008A00000063201010500")
 
-    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
-        opened.info?.let { return it }
+    override fun readInfo(apdu: ApduTransport): WalletInfo {
         // 公共应用信息文件：卡号在第 10 到 19 字节，启用日、有效期在第 20、24 字节
         val reply = apdu.send("00B095001E".hexToByteArray())
         if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
@@ -123,8 +122,7 @@ internal object CityUnionWallet : WalletVariant {
 
     override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A4040009A0000000038698070100")
 
-    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
-        opened.info?.let { return it }
+    override fun readInfo(apdu: ApduTransport): WalletInfo {
         // 整个文件读出来（Le 为 0），标准长度是 30 字节
         val reply = apdu.send("00B0950000".hexToByteArray())
         if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
@@ -180,8 +178,7 @@ internal object ShenzhenWallet : WalletVariant {
 
     override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A40400075041592E535A5400")
 
-    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
-        opened.info?.let { return it }
+    override fun readInfo(apdu: ApduTransport): WalletInfo {
         // 整个文件读出来（Le 为 0）：文件是 32 字节，写死 30 字节会截掉末尾
         val reply = apdu.send("00B0950000".hexToByteArray())
         if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
@@ -221,8 +218,7 @@ internal object WuhanWallet : WalletVariant {
 
     override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A40400094150312E574843544300")
 
-    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
-        opened.info?.let { return it }
+    override fun readInfo(apdu: ApduTransport): WalletInfo {
         // 整个文件读出来（Le 为 0）
         val reply = apdu.send("00B0950000".hexToByteArray())
         if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
@@ -283,8 +279,8 @@ internal object LingnanWallet : WalletVariant {
     }
 
     // 卡信息在 enterWallet 里总会读（或记下没读成的原因），这里不会再发命令
-    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo =
-        opened.info ?: WalletInfo.missing(TransitGap.Cause.MALFORMED)
+    // 卡信息在 [enterWallet] 里就读了；走到这里说明没读成
+    override fun readInfo(apdu: ApduTransport): WalletInfo = WalletInfo.missing(TransitGap.Cause.MALFORMED)
 
     override fun parseRecord(record: ByteArray): TransitTransaction = parseLingnanRecord(record)
 

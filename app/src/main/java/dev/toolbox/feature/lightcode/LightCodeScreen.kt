@@ -155,11 +155,11 @@ fun LightCodeRoute(nav: AppNavigator) {
     // 退到后台、锁屏、离开页面：发送立即停
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.onBackground() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopSending() }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            vm.onBackground()
+            vm.stopSending()
         }
     }
     KeepScreenOn(state.send.playing || receiving)
@@ -452,8 +452,7 @@ private fun sendIssue(send: SendUiState): String? = when {
     send.status == SendStatus.TOO_LARGE -> stringResource(
         if (send.kind == PayloadKind.FILE) R.string.lightcode_file_too_large else R.string.lightcode_text_too_large,
     )
-    send.kind == PayloadKind.FILE && send.fileIssue == FileIssue.UNREADABLE && send.file == null ->
-        stringResource(R.string.lightcode_issue_unreadable)
+    send.fileIssue == FileIssue.UNREADABLE -> stringResource(R.string.lightcode_issue_unreadable)
     // 文字没写时发默认内容，不会走到这里；只剩还没选文件
     else -> stringResource(R.string.lightcode_issue_empty_file)
 }
@@ -468,10 +467,9 @@ private fun SendControls(send: SendUiState, actions: LightCodeActions, textField
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     ControlCard {
-        val note = contentNote(send)
-        val showNote = note == ContentNote.NO_PICKER || note == ContentNote.FILE_UNREADABLE && send.file != null
+        val noPicker = send.kind == PayloadKind.FILE && send.noPicker && !send.loading
         FollowedBy(
-            value = if (showNote) contentNoteText(note, send) else null,
+            value = if (noPicker) stringResource(R.string.lightcode_file_no_picker) else null,
             gap = CARD_GAP,
             above = {
                 AnimatedContent(
@@ -561,19 +559,6 @@ private fun FileRow(send: SendUiState, actions: LightCodeActions) {
 
 /** 白卡片里各块的间距，和 [ControlCard] 自己的一样。 */
 private val CARD_GAP = 10.dp
-
-/** 内容卡最后一行的文字；[ContentNote.NONE] 时为 null。 */
-@Composable
-private fun contentNoteText(note: ContentNote, send: SendUiState): String? = when (note) {
-    ContentNote.NONE -> null
-    ContentNote.TEXT_SIZE -> stringResource(R.string.lightcode_text_size, LightCodeFormat.bytes(send.textBytes))
-    ContentNote.TEXT_TOO_LARGE -> stringResource(R.string.lightcode_text_too_large)
-    ContentNote.FILE_LOADING -> stringResource(R.string.lightcode_file_loading)
-    ContentNote.NO_PICKER -> stringResource(R.string.lightcode_file_no_picker)
-    ContentNote.FILE_TOO_LARGE -> stringResource(R.string.lightcode_file_too_large)
-    ContentNote.FILE_UNREADABLE -> stringResource(R.string.lightcode_file_unreadable)
-    ContentNote.FILE_SIZE -> send.file?.let { stringResource(R.string.lightcode_file_size, LightCodeFormat.bytes(it.size)) }
-}
 
 /**
  * 多行文字框：浅灰底、自绘占位字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。
@@ -876,13 +861,13 @@ private fun LightCodeReceivedFilePreview() = LightCodePreviewFrame(
     ),
 )
 
-private fun previewReceived(content: TransferContent, preview: ReceivedPreview, open: Boolean = true) = LightCodeUiState(
+private fun previewReceived(content: TransferContent, preview: ReceivedPreview) = LightCodeUiState(
     mode = TransferMode.RECEIVE,
     receive = ReceiveUiState(
         progress = ReceiveProgress(phase = ReceivePhase.DONE, rank = 178, k = 178, useful = 178, content = content),
         savedFile = File("received"),
         preview = preview,
-        previewOpen = open,
+        previewOpen = true,
     ),
 )
 

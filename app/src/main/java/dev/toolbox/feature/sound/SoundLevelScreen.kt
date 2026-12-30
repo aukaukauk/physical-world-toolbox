@@ -43,21 +43,20 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.Phrase
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.fixed
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
-import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.feature.actimer.MicPanelSlot
+import dev.toolbox.feature.actimer.MicPanelSwitch
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BarBrush
 import dev.toolbox.ui.components.FollowedBy
@@ -70,8 +69,6 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -87,6 +84,7 @@ import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
 import dev.toolbox.ui.components.rememberLiveReading
+import dev.toolbox.ui.components.Phrase
 import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
@@ -132,9 +130,9 @@ fun SoundLevelRoute(nav: AppNavigator) {
     )
 }
 
-/** 决定版式的那部分状态：出错没有，当前音源的校准偏移。读数和频谱每 20 ms 一变，不放进来。 */
-private data class SoundFrame(val failure: MicFailure?, val userOffsetDb: Float) {
-    constructor(state: SoundLevelUiState) : this(state.failure, state.userOffsetDb)
+/** 决定版式的那部分状态：出错没有，当前音源校准过没有。读数和频谱每 20 ms 一变，不放进来。 */
+private data class SoundFrame(val failure: MicFailure?, val calibrated: Boolean) {
+    constructor(state: SoundLevelUiState) : this(state.failure, state.calibrated)
 }
 
 /**
@@ -142,8 +140,6 @@ private data class SoundFrame(val failure: MicFailure?, val userOffsetDb: Float)
  *
  * 读数每帧（约 20 ms）一变，页面这一层只取决定版式的几样（[SoundFrame]），变了才重组；
  * 大读数、电平条、三格统计和频谱各自去读 [state]，变了只更新自己那一块。
- *
- * 校准卡（[SoundCalibrationSheet]）暂时没有入口；以前存下的校准偏移照常计入读数。
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
@@ -167,14 +163,7 @@ fun SoundLevelScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
     val frame by rememberStructure(state) { SoundFrame(state.value) }
-    val failure = frame.failure
-    val userOffsetDb = frame.userOffsetDb
-    val canRecord = permission.isReady && failure == null
-    val slot = when {
-        !permission.isReady -> PanelSlot.Permission(permission)
-        failure != null -> PanelSlot.Failure(failure)
-        else -> PanelSlot.Level
-    }
+    val slot = MicPanelSlot.of(permission, frame.failure)
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
@@ -187,7 +176,7 @@ fun SoundLevelScreen(
                 onToggle = onRecord,
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
-                enabled = canRecord,
+                enabled = slot == MicPanelSlot.Reading,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -201,7 +190,7 @@ fun SoundLevelScreen(
                 principle = stringResource(R.string.sound_info_principle),
                 usage = stringResource(R.string.sound_info_usage),
             )
-            FullPanelLayer(full, category.container, available = slot == PanelSlot.Level) { LevelFull(state, calibrated = userOffsetDb != 0f) }
+            FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading) { LevelFull(state, frame.calibrated) }
         },
     ) {
         // 授权后三格读数和频谱卡片连同上面的间距一起展开（没有权限时只有权限提示）；外层列的固定间距不跳
@@ -209,19 +198,14 @@ fun SoundLevelScreen(
             value = Unit.takeIf { permission.isReady },
             gap = ToolboxDimens.SectionGap,
             above = {
-                // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-                PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "sound-panel") { shown ->
-                    when (shown) {
-                        is PanelSlot.Permission -> PermissionPrompt(
-                            state = shown.permission,
-                            rationale = stringResource(R.string.sound_rationale),
-                            onAction = onPermissionAction,
-                            containerColor = category.container,
-                        )
-                        is PanelSlot.Failure -> FailurePanel(shown.failure, onRetry)
-                        PanelSlot.Level -> LevelPanel(full.still(state), calibrated = userOffsetDb != 0f, full)
-                    }
-                }
+                MicPanelSwitch(
+                    slot = slot,
+                    rationale = stringResource(R.string.sound_rationale),
+                    streamError = R.string.sound_mic_stream_error,
+                    onPermissionAction = onPermissionAction,
+                    onRetry = onRetry,
+                    label = "sound-panel",
+                ) { LevelPanel(full.still(state), frame.calibrated, full) }
             },
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
@@ -230,13 +214,6 @@ fun SoundLevelScreen(
             }
         }
     }
-}
-
-/** 主读数区的位置上放什么。 */
-private sealed interface PanelSlot {
-    data class Permission(val permission: PermissionUiState) : PanelSlot
-    data class Failure(val failure: MicFailure) : PanelSlot
-    data object Level : PanelSlot
 }
 
 /** 三格统计写的字，还没有数的是 null。 */
@@ -311,34 +288,6 @@ private fun Level(state: State<SoundLevelUiState>, calibrated: Boolean, style: T
             )
         },
     )
-}
-
-/**
- * 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。不显示出错前的读数。
- */
-@Composable
-private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
-    InstrumentPanel(
-        containerColor = Category.SOUND.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.sound_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.sound_mic_stream_error
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.sound_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }
 
 /** 24 段电平条，升得快、落得慢地追着读数走（[GlidePace.SOUND]）。读数变化不重组，亮着的段数变了才重画这一条。 */
@@ -513,18 +462,9 @@ private fun SoundPreview(
     }
 }
 
-private val calibratedState = SoundLevelUiState(
-    sampleMeasurement(),
-    audioSource = MicAudioSource.UNPROCESSED,
-    calibrationSource = MicAudioSource.UNPROCESSED,
-    userOffsets = mapOf(MicAudioSource.UNPROCESSED to -2.5f),
-    calibrationReady = true,
-)
-
 @Preview(name = "声级计 · 测量中", widthDp = 390, heightDp = 844)
 @Composable
-private fun SoundMeasuringPreview() =
-    SoundPreview(SoundLevelUiState(sampleMeasurement(), audioSource = MicAudioSource.UNPROCESSED))
+private fun SoundMeasuringPreview() = SoundPreview(SoundLevelUiState(sampleMeasurement()))
 
 @Preview(name = "声级计 · 全屏", widthDp = 390, heightDp = 844)
 @Composable
@@ -533,10 +473,6 @@ private fun SoundFullPreview() = SoundPreview(SoundLevelUiState(sampleMeasuremen
 @Preview(name = "声级计 · 全屏，三位数", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundFullLoudPreview() = SoundPreview(SoundLevelUiState(sampleMeasurement(104.6f)), fullscreen = true)
-
-@Preview(name = "声级计 · 已校准", widthDp = 390, heightDp = 844)
-@Composable
-private fun SoundCalibratedPreview() = SoundPreview(calibratedState)
 
 @Preview(name = "声级计 · 削波", widthDp = 390, heightDp = 844)
 @Composable
@@ -553,7 +489,7 @@ private fun SoundNoSignalPreview() = SoundPreview(
     SoundLevelUiState(
         SoundMeasurement(
             levelDb = null, minDb = Float.NaN, leqDb = Float.NaN, maxDb = Float.NaN, clipping = false,
-            spectrum = SpectrumBars.EMPTY, noSignal = true,
+            spectrum = SpectrumBars.EMPTY,
         ),
     ),
 )

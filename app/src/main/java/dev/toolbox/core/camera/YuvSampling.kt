@@ -67,48 +67,4 @@ object YuvSampling {
         if (n == 0) return YuvMean(Double.NaN, Double.NaN, Double.NaN, 0)
         return YuvMean(sy.toDouble() / n, su.toDouble() / n, sv.toDouble() / n, n)
     }
-
-    /**
-     * 每一行的平均值（卷帘快门的条纹分析用）：只看 [colFrom, colTo) 这些列，每 [colStep] 列取一个。
-     * 给了 [lut]（256 项）时先查表再平均，例如把编码值换成线性亮度——非线性的换算必须在平均之前做。
-     *
-     * @param out 可复用的输出数组，长度至少是行数；为 null 时新建。
-     */
-    fun rowMeans(
-        plane: PlaneView,
-        colFrom: Int = 0,
-        colTo: Int = plane.width,
-        colStep: Int = 1,
-        lut: FloatArray? = null,
-        out: FloatArray? = null,
-    ): FloatArray {
-        require(colStep >= 1)
-        require(lut == null || lut.size >= 256)
-        val from = colFrom.coerceIn(0, plane.width)
-        val to = colTo.coerceIn(from, plane.width)
-        val result = if (out != null && out.size >= plane.height) out else FloatArray(plane.height)
-        val count = if (to > from) (to - from + colStep - 1) / colStep else 0
-        for (row in 0 until plane.height) {
-            if (count == 0) {
-                result[row] = Float.NaN
-                continue
-            }
-            val base = row * plane.rowStride
-            var sum = 0.0
-            var col = from
-            while (col < to) {
-                val value = plane.buffer.get(base + col * plane.pixelStride).toInt() and 0xFF
-                sum += if (lut != null) lut[value].toDouble() else value.toDouble()
-                col += colStep
-            }
-            result[row] = (sum / count).toFloat()
-        }
-        return result
-    }
-
-    /** 把 8 位编码值按 sRGB 曲线换成 0..1 的线性亮度的查找表（色调曲线关不掉时的近似）。 */
-    val SRGB_TO_LINEAR: FloatArray = FloatArray(256) { ColorMath.srgbToLinear(it / 255.0).toFloat() }
-
-    /** 直接把 8 位值换成 0..1（输出本来就是线性时用）。 */
-    val IDENTITY: FloatArray = FloatArray(256) { it / 255f }
 }

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.wifisignal
 
-import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.source.wifi.WifiBand
@@ -8,6 +7,7 @@ import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -50,7 +49,6 @@ class WifiSignalViewModel internal constructor(
     private val loadOui: () -> OuiIndex?,
     private val io: CoroutineDispatcher,
     compute: CoroutineDispatcher,
-    sdkInt: Int,
 ) : ViewModel() {
 
     constructor(wifi: WifiSource?, loadOui: () -> OuiIndex? = { null }) : this(
@@ -60,7 +58,6 @@ class WifiSignalViewModel internal constructor(
         loadOui = loadOui,
         io = Dispatchers.IO,
         compute = Dispatchers.Default,
-        sdkInt = Build.VERSION.SDK_INT,
     )
 
     private val active = MutableStateFlow(false)
@@ -108,10 +105,10 @@ class WifiSignalViewModel internal constructor(
     val state: StateFlow<WifiSignalUiState> = if (!present) {
         flowOf(WifiSignalUiState(present = false))
     } else {
-        val readingFlow = readings.map<WifiReading, WifiReading?> { it }.onStart { emit(null) }
+        val readingFlow = readings.startingWithLast()
         val scanFlow = active.flatMapLatest { on ->
-            if (on) scans(continuous).map<WifiScanSnapshot, WifiScanSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
-        }
+            if (on) scans(continuous) else flowOf(null)
+        }.startingWithLast()
         val pick = combine(selected, oui) { s, o -> s to o }
         // 连接信息每半秒、扫描快照每秒来一份，多半只是时间往前走了；内容没变就不重新拼
         combine(readingFlow, scanFlow, continuous, bandChoice, pick) { r, s, c, b, (sel, table) ->
@@ -119,7 +116,7 @@ class WifiSignalViewModel internal constructor(
         }.distinctUntilChanged().map { i ->
             buildWifiState(
                 true, i.reading, i.scan, i.continuous, i.band,
-                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui, sdkInt = sdkInt,
+                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui,
             ).keeping(last).also {
                 last = it
                 // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情

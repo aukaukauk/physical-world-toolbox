@@ -34,9 +34,6 @@ enum class TimeStation(
     /** 发出的声音频率：[alternate] 为假时是默认那档。 */
     fun audioHz(alternate: Boolean): Double = carrierHz.toDouble() / (if (alternate) alternateDivisor else divisor)
 
-    /** 用的是载波的几分之一。 */
-    fun divisorOf(alternate: Boolean): Int = if (alternate) alternateDivisor else divisor
-
     /** 台站在 [epochSecond] 这一刻的 UTC 偏移：「UTC+8」「UTC」「UTC+1」；负的用「−」（U+2212）。 */
     fun offsetLabel(epochSecond: Long): String {
         val total = zone.rules.getOffset(Instant.ofEpochSecond(epochSecond)).totalSeconds

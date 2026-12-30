@@ -287,9 +287,3 @@ internal fun testAdvert(d: BleBytes): BleTranslation = BleTranslation(
 
 /** 测试广播的名称；别的页面认「这是不是测试广播」时也用它。 */
 const val TEST_ADVERT_TITLE = "测试广播"
-
-/** UTF-8 解成文字，去掉首尾空白和 `\u0000`；空串为 null。 */
-private fun utf8(b: BleBytes): String? {
-    val bytes = ByteArray(b.size) { b[it].toByte() }
-    return String(bytes, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }.ifEmpty { null }
-}

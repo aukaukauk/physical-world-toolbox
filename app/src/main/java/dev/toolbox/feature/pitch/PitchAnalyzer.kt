@@ -26,13 +26,11 @@ enum class PitchFrameStatus {
  * 一帧（20 ms）的分析结果。
  *
  * @property estimate 基频估计；只有 [status] 是 [PitchFrameStatus.PITCHED] 时不为 null。
- * @property clarity 清晰度；估计不出周期、太小或静音时为 null。
  * @property seconds 这一帧有多长（秒），平滑和保持按它计时。
  */
 data class PitchFrame(
     val status: PitchFrameStatus,
     val estimate: PitchEstimate?,
-    val clarity: Float?,
     val seconds: Double,
 )
 
@@ -94,11 +92,11 @@ class PitchAnalyzer(windowSize: Int = PitchDetector.DEFAULT_WINDOW) {
             ringPos = 0
             silentSamples = min(silentSamples + n, Long.MAX_VALUE / 2)
             val status = if (silentSamples >= NO_SIGNAL_HOLD_SECONDS * sampleRateHz) PitchFrameStatus.NO_SIGNAL else PitchFrameStatus.FILLING
-            return PitchFrame(status, null, null, seconds)
+            return PitchFrame(status, null, seconds)
         }
         silentSamples = 0L
         push(samples)
-        if (ringFilled < ring.size) return PitchFrame(PitchFrameStatus.FILLING, null, null, seconds)
+        if (ringFilled < ring.size) return PitchFrame(PitchFrameStatus.FILLING, null, seconds)
 
         val size = ring.size
         System.arraycopy(ring, ringPos, window, 0, size - ringPos)
@@ -113,15 +111,10 @@ class PitchAnalyzer(windowSize: Int = PitchDetector.DEFAULT_WINDOW) {
         val wMean = wSum / size
         val wVariance = (wSquares / size - wMean * wMean).coerceAtLeast(0.0)
         val approxSpl = SoundMath.meanSquareToDbfs(wVariance) + SoundMath.splOffset(source)
-        if (approxSpl < MIN_LEVEL_DB) return PitchFrame(PitchFrameStatus.QUIET, null, null, seconds)
+        if (approxSpl < MIN_LEVEL_DB) return PitchFrame(PitchFrameStatus.QUIET, null, seconds)
 
-        val estimate = detector.detect(window, sampleRateHz)
-            ?: return PitchFrame(PitchFrameStatus.UNCLEAR, null, null, seconds)
-        return if (estimate.clarity >= MIN_CLARITY) {
-            PitchFrame(PitchFrameStatus.PITCHED, estimate, estimate.clarity, seconds)
-        } else {
-            PitchFrame(PitchFrameStatus.UNCLEAR, null, estimate.clarity, seconds)
-        }
+        val estimate = detector.detect(window, sampleRateHz)?.takeIf { it.clarity >= MIN_CLARITY }
+        return PitchFrame(if (estimate != null) PitchFrameStatus.PITCHED else PitchFrameStatus.UNCLEAR, estimate, seconds)
     }
 
     /** 清空缓冲（采样不连续）。 */

@@ -28,7 +28,7 @@ const val HISTORY_WINDOW_MILLIS = 60_000L
 const val UNSUPPORTED_SHOWN = 6
 
 /** 一次成功的测量。时间是 `elapsedRealtime` 毫秒；距离、标准差是米。 */
-data class RttSample(val timeMillis: Long, val distanceM: Double, val stdDevM: Double?, val rssiDbm: Int?)
+data class RttSample(val timeMillis: Long, val distanceM: Double, val stdDevM: Double?)
 
 /**
  * 一个接入点从按下「开始测距」以来的记录。
@@ -37,7 +37,6 @@ data class RttSample(val timeMillis: Long, val distanceM: Double, val stdDevM: D
  * @property lastStatus 最近一轮的结果。
  * @property lastAttempted 最近一次成功那一轮里尝试的次数。
  * @property lastSuccessful 最近一次成功那一轮里成功的次数。
- * @property rounds 发给它的轮数；[okRounds] 其中成功的轮数。
  */
 data class RttTrack(
     val bssid: String,
@@ -45,8 +44,6 @@ data class RttTrack(
     val lastStatus: RttResultStatus? = null,
     val lastAttempted: Int? = null,
     val lastSuccessful: Int? = null,
-    val rounds: Int = 0,
-    val okRounds: Int = 0,
 ) {
     val latest: RttSample? get() = samples.lastOrNull()
 }
@@ -59,7 +56,6 @@ data class RttTrack(
  */
 data class RttSession(
     val tracks: Map<String, RttTrack> = emptyMap(),
-    val rounds: Int = 0,
     val lastRoundMillis: Long? = null,
     val lastFailure: RttFailure? = null,
 ) {
@@ -73,18 +69,16 @@ data class RttSession(
             val kept = old.samples.filter { now - it.timeMillis <= HISTORY_WINDOW_MILLIS }
             updated[r.bssid] = old.copy(
                 samples = if (success) {
-                    kept + RttSample(now, r.distanceMm / 1000.0, r.stdDevMm?.let { it / 1000.0 }, r.rssiDbm)
+                    kept + RttSample(now, r.distanceMm / 1000.0, r.stdDevMm?.let { it / 1000.0 })
                 } else {
                     kept
                 },
                 lastStatus = r.status,
                 lastAttempted = if (success) r.attempted else old.lastAttempted,
                 lastSuccessful = if (success) r.successful else old.lastSuccessful,
-                rounds = old.rounds + 1,
-                okRounds = old.okRounds + if (success) 1 else 0,
             )
         }
-        return RttSession(updated, rounds + 1, now, round.failure)
+        return RttSession(updated, now, round.failure)
     }
 }
 
@@ -96,14 +90,13 @@ fun median(values: List<Double>): Double? {
     return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2.0
 }
 
-/** 稳定读数：[nowMillis] 往前 [MEDIAN_WINDOW_MILLIS] 以内、最近 [MEDIAN_COUNT] 次成功测量的中位数，和用了几次。 */
-fun stableDistance(track: RttTrack?, nowMillis: Long): Pair<Double, Int>? {
-    val recent = track?.samples.orEmpty()
+/** 稳定读数：[nowMillis] 往前 [MEDIAN_WINDOW_MILLIS] 以内、最近 [MEDIAN_COUNT] 次成功测量的中位数。 */
+fun stableDistance(track: RttTrack?, nowMillis: Long): Double? = median(
+    track?.samples.orEmpty()
         .filter { nowMillis - it.timeMillis <= MEDIAN_WINDOW_MILLIS }
         .takeLast(MEDIAN_COUNT)
-    val m = median(recent.map { it.distanceM }) ?: return null
-    return m to recent.size
-}
+        .map { it.distanceM },
+)
 
 /** 测不了的原因。null 是还在读取（扫描、可用状态都还没来）。 */
 enum class RttBlock {
@@ -175,7 +168,7 @@ data class RttPoint(val timeMillis: Long, val distanceM: Float)
 /**
  * 主读数区（选中的那个接入点）。
  *
- * @property medianM 稳定读数：最近 [medianCount] 次（最多 [MEDIAN_COUNT] 次、[MEDIAN_WINDOW_MILLIS] 以内）的中位数。
+ * @property medianM 稳定读数（[stableDistance]）。
  * @property latestM 最近一次的原始距离。
  * @property stdDevM 最近一次系统给的标准差。
  * @property attempted 最近一次成功那一轮尝试的次数；[successful] 其中成功的次数。
@@ -184,14 +177,10 @@ data class RttFocus(
     val bssid: String,
     val ssid: String?,
     val medianM: Double? = null,
-    val medianCount: Int = 0,
     val latestM: Double? = null,
     val stdDevM: Double? = null,
-    val rssiDbm: Int? = null,
     val attempted: Int? = null,
     val successful: Int? = null,
-    val rounds: Int = 0,
-    val okRounds: Int = 0,
     val lastStatus: RttResultStatus? = null,
     val history: List<RttPoint> = emptyList(),
 )
@@ -205,6 +194,7 @@ data class RttFocus(
  * @property supportedCount 周围支持测距的接入点个数。
  * @property focus 主读数对应的接入点；没有支持的接入点时为 null。
  * @property failure 最近一轮整轮失败的原因。
+ * @property hasResults 已经有扫描结果了。
  */
 data class WifiRttUiState(
     val block: RttBlock? = null,
@@ -214,10 +204,8 @@ data class WifiRttUiState(
     val supportedCount: Int = 0,
     val focus: RttFocus? = null,
     val failure: RttFailure? = null,
-    val resultAgeSeconds: Long? = null,
-    val nextScanSeconds: Long? = null,
+    val hasResults: Boolean = false,
     val scanning: Boolean = false,
-    val scanRefused: Boolean = false,
 ) {
     val ready: Boolean get() = block == RttBlock.NONE
 
@@ -293,33 +281,25 @@ fun buildRttState(
             az = ap.rtt80211az && !ap.rtt,
             focused = ap.bssid == focusBssid,
             ranging = ranging,
-            distanceM = stable?.first,
+            distanceM = stable,
         )
     }
     val focus = focusBssid?.let { b ->
         val ap = aps.first { it.bssid == b }
         val track = session.tracks[b]
-        val stable = stableDistance(track, now)
         val latest = track?.latest
         RttFocus(
             bssid = b,
             ssid = ap.ssid,
-            medianM = stable?.first,
-            medianCount = stable?.second ?: 0,
+            medianM = stableDistance(track, now),
             latestM = latest?.distanceM,
             stdDevM = latest?.stdDevM,
-            rssiDbm = latest?.rssiDbm,
             attempted = track?.lastAttempted,
             successful = track?.lastSuccessful,
-            rounds = track?.rounds ?: 0,
-            okRounds = track?.okRounds ?: 0,
             lastStatus = track?.lastStatus,
             history = track?.samples.orEmpty().map { RttPoint(it.timeMillis, it.distanceM.toFloat()) },
         )
     }
-    val nowNanos = scan?.timestampNanos
-    val newest = scan?.newestResultNanos?.takeIf { scanReady }
-    val next = scan?.status?.nextRequestMillis
     return WifiRttUiState(
         block = block,
         running = running,
@@ -328,15 +308,10 @@ fun buildRttState(
         supportedCount = supportedAps.size,
         focus = focus,
         failure = session.lastFailure.takeIf { running },
-        resultAgeSeconds = if (newest != null && nowNanos != null) ((nowNanos - newest) / 1_000_000_000L).coerceAtLeast(0L) else null,
-        nextScanSeconds = if (next != null && nowNanos != null && scanReady) ceilSeconds(next - nowNanos / 1_000_000L) else null,
+        hasResults = scanReady && scan.newestResultNanos != null,
         scanning = scan?.status?.scanning == true,
-        scanRefused = scan?.status?.refused == true,
     )
 }
-
-/** 毫秒 → 秒，向上取整，不小于 0。 */
-fun ceilSeconds(millis: Long): Long = if (millis <= 0L) 0L else (millis + 999L) / 1000L
 
 // ── 读数格式 ──
 
@@ -352,6 +327,3 @@ fun formatMeters(m: Double?, decimals: Int = 1): String? {
         s
     }
 }
-
-/** 整数，负号用「−」。 */
-fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

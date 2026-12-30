@@ -85,8 +85,8 @@ import dev.toolbox.ui.theme.rememberTrajectoryValue
 fun LightMeterRoute(nav: AppNavigator) {
     val vm = recordingViewModel { container ->
         LightMeterViewModel(
-            front = container.sources.sensor(DataSourceId.LIGHT)?.let(::LightInput),
-            back = container.hardware.backLight?.let { container.sources.sensor(it.key) }?.let(::LightInput),
+            front = container.sources.sensor(DataSourceId.LIGHT),
+            back = container.hardware.backLight?.let { container.sources.sensor(it.key) },
             records = { container.records },
             appScope = container.appScope,
             options = container.options.of(ToolId.LIGHT_METER),

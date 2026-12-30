@@ -129,9 +129,6 @@ data class BleFinderUiState(
 ) {
     val seeking: Boolean get() = stage == FinderStage.SEEK
 
-    /** 现在正在一下一下地提示。 */
-    val hinting: Boolean get() = seeking && feedbackOn && reading.intervalMillis != null
-
     /** 收不到超过 [LOST_HINT_SECONDS]：读数区下面说可能的原因。 */
     val lostLong: Boolean get() = seeking && !reading.heard && reading.silentSeconds > LOST_HINT_SECONDS
 
@@ -210,14 +207,11 @@ class FinderModel(initialTarget: String? = null) {
             modes = modes,
         )
         if (address == null) {
-            val rank = HashMap<String, Int>(pickOrder.size * 2)
-            pickOrder.forEachIndexed { i, a -> rank[a] = i }
-            val sorted = devices.sortedWith(
-                compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }.thenByDescending { it.rssiDbm }.thenBy { it.address },
-            )
+            // pickOrder 和快照一起更新，里面正好是快照里的那些设备
+            val byAddress = devices.associateBy { it.address }
             return common.copy(
-                rows = sorted.take(FINDER_PICK_LIMIT).map { finderPickRow(it, identities.of(it).name) },
-                rowsCapped = sorted.size > FINDER_PICK_LIMIT,
+                rows = pickOrder.take(FINDER_PICK_LIMIT).map(byAddress::getValue).map { finderPickRow(it, identities.of(it).name) },
+                rowsCapped = pickOrder.size > FINDER_PICK_LIMIT,
             )
         }
         val heard = reading.device
@@ -236,30 +230,6 @@ class FinderModel(initialTarget: String? = null) {
             reading = reading,
             candidate = candidate?.let { finderPickRow(it, identities.of(it).name) },
         )
-    }
-}
-
-/**
- * 现在的状态，「趋势」一格按它写。
- *
- * 扫描没在进行时说扫描的状态；收不到目标时说多久没收到（扫描刚开始、刚重新开始还没收到过时说「正在开始」）；
- * 然后是暂停；最后是远近（「就在附近」优先于趋势）。
- */
-enum class FinderChip { STARTING, WAITING, FAILED, BLOCKED, SILENT, PAUSED, NEAR, SETTLING, WARMER, COLDER, STEADY }
-
-fun finderChip(state: BleFinderUiState): FinderChip = when {
-    state.scan == null -> FinderChip.STARTING
-    state.scan == BleScanState.WAITING -> FinderChip.WAITING
-    state.scan == BleScanState.FAILED -> FinderChip.FAILED
-    state.scan != BleScanState.SCANNING -> FinderChip.BLOCKED
-    !state.reading.heard -> if (state.reading.resuming) FinderChip.STARTING else FinderChip.SILENT
-    !state.feedbackOn -> FinderChip.PAUSED
-    state.reading.near -> FinderChip.NEAR
-    else -> when (state.reading.trend) {
-        FinderTrend.SETTLING -> FinderChip.SETTLING
-        FinderTrend.WARMER -> FinderChip.WARMER
-        FinderTrend.COLDER -> FinderChip.COLDER
-        FinderTrend.STEADY -> FinderChip.STEADY
     }
 }
 

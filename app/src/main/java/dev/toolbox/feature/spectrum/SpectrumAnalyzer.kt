@@ -22,7 +22,6 @@ class Spectrogram(val rows: List<FloatArray>)
  * @property markDb 每个频段最近的最大值（[PeakMarks]），和 [bandDb] 同时有、同时没有。
  * @property peak 最强的频率和它的电平（dB），每秒更新约 5 次；没有时为 null。
  * @property peakBand [peak] 落在哪个频段，没有为 −1。
- * @property binHz FFT 一个 bin 多宽，即频率分辨率；还不知道采样率时为 0。
  * @property noSignal 数字静音持续了一会儿。
  * @property clipping 最近 1 秒里有采样接近满幅（削波）。
  */
@@ -33,7 +32,6 @@ class SpectrumFrame(
     val peak: SpectrumPeak?,
     val peakBand: Int,
     val spectrogram: Spectrogram?,
-    val binHz: Float,
     val nyquistHz: Float,
     val noSignal: Boolean,
     val clipping: Boolean,
@@ -206,7 +204,6 @@ class SpectrumAnalyzer {
             peak = p,
             peakBand = p?.let { SpectrumMath.bandOf(it.frequencyHz, edges) } ?: -1,
             spectrogram = spectrogram(),
-            binHz = binHz,
             nyquistHz = nyquist,
             noSignal = silentSamples >= NO_SIGNAL_HOLD_SECONDS * sampleRateHz,
             clipping = clipSamplesLeft > 0,

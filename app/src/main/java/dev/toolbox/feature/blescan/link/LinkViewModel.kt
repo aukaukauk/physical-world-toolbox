@@ -51,7 +51,6 @@ class LinkViewModel(
     private val mutableState = MutableStateFlow(LinkUiState(present = open != null, bluetoothOn = open != null && bluetoothOn(), name = name))
     val state: StateFlow<LinkUiState> = mutableState.asStateFlow()
 
-    private val book = LinkLog()
     private val mutableLog = MutableStateFlow<List<LogEntry>>(emptyList())
 
     /** 操作日志，旧的在前。 */
@@ -124,10 +123,7 @@ class LinkViewModel(
         s.scope.launch { s.link.state.collect { if (it is GattConnectionState.Disconnected && s.connected && it.reason != null) finish(s, linkLost(it)) } }
         s.scope.launch { s.link.phy.collect { phy -> if (phy != null) onPhy(s, phy) } }
         s.scope.launch {
-            val services = try {
-                s.link.connect()
-            } catch (failure: Throwable) {
-                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+            val services = attempt { s.link.connect() }.getOrElse { failure ->
                 finish(s, connectFailure(failure, s.link.state.value))
                 return@launch
             }
@@ -326,8 +322,7 @@ class LinkViewModel(
 
     private fun note(kind: LogKind, key: CharKey? = null, detail: String? = null, code: Int? = null) {
         val entry = LogEntry(logIds.incrementAndGet(), wallClock(), kind, key?.let(mutableState.value::title), detail, code)
-        // 几条协程会同时记，一条一条来
-        synchronized(book) { mutableLog.value = book.add(entry) }
+        mutableLog.update { (it + entry).takeLast(LOG_KEEP) }
     }
 
     /** 结束一次连接。读到的值留在页面上。 */

@@ -3,8 +3,8 @@ package dev.toolbox.feature.inputtest
 /** 一个键：键码、扫描码（0 表示没有）和系统名（键码未知时为空）。 */
 data class KeyRecord(val code: Int, val scanCode: Int, val name: String)
 
-/** 一条按键事件：[down] 为 true 是按下，false 是松开。[held] 是按下这个键时已经按着的键，先按的在前。 */
-data class KeyLogEntry(val down: Boolean, val key: KeyRecord, val held: List<KeyRecord> = emptyList())
+/** 一条按键事件：[down] 为 true 是按下，false 是松开。 */
+data class KeyLogEntry(val down: Boolean, val key: KeyRecord)
 
 /**
  * 一台设备的按键统计。只在主线程用。
@@ -12,10 +12,10 @@ data class KeyLogEntry(val down: Boolean, val key: KeyRecord, val held: List<Key
  * - 键的身份：扫描码不为 0 时按扫描码，否则按键码。键码未知（`KEYCODE_UNKNOWN`）的几个键靠扫描码区分；
  *   方向键轴换算出来的方向键没有扫描码，按键码。
  * - [pressed]：现在按着的；[seen]：按第一次出现的顺序，最多 [maxSeen] 个；[maxSimultaneous]：同时按着最多几个；
- *   [log]：最近 [logSize] 条按下 / 松开，新的在前。
+ *   [log]：最近 [LOG_SIZE] 条按下 / 松开，新的在前。
  * - 已经按着的键再来一次按下（长按的重复）不算；没记成按着的键松开不记（页面看不见时可能漏了按下）。
  */
-class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int = LOG_SIZE) {
+class KeyTracker(private val maxSeen: Int = MAX_SEEN) {
     private val pressedKeys = LinkedHashMap<Long, KeyRecord>()
     private val seenKeys = LinkedHashMap<Long, KeyRecord>()
     private val logEntries = ArrayDeque<KeyLogEntry>()
@@ -37,14 +37,13 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
         val id = identity(code, scanCode)
         if (id in pressedKeys) return
         val key = KeyRecord(code, scanCode, name)
-        val held = pressedKeys.values.toList()
         pressedKeys[id] = key
         if (id !in seenKeys && seenKeys.size < maxSeen) seenKeys[id] = key
         if (pressedKeys.size > maxSimultaneous) maxSimultaneous = pressedKeys.size
         recentKeys.remove(id)
         recentKeys[id] = key
         if (recentKeys.size > RECENT_SIZE) recentKeys.remove(recentKeys.keys.first())
-        record(KeyLogEntry(down = true, key = key, held = held))
+        record(KeyLogEntry(down = true, key = key))
     }
 
     fun up(code: Int, scanCode: Int) {
@@ -73,7 +72,7 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
 
     private fun record(entry: KeyLogEntry) {
         logEntries.addFirst(entry)
-        while (logEntries.size > logSize) logEntries.removeLast()
+        if (logEntries.size > LOG_SIZE) logEntries.removeLast()
     }
 
     companion object {

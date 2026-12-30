@@ -8,9 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.log10
 import kotlin.math.sin
-import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** [ScopeMath]：上升沿、触发后的波形、峰峰值、RMS、量程，全部用合成信号。 */
@@ -89,8 +87,6 @@ class ScopeMathTest {
         assertEquals(1.0f, s.peakToPeak, 0.005f)
         // 正弦的均方 = A² / 2
         assertEquals(0.125, s.meanSquare, 0.002)
-        assertEquals(10 * log10(0.125), ScopeMath.meanSquareToDbfs(s.meanSquare).toDouble(), 0.1)
-        assertEquals(0.5 / sqrt(2.0), ScopeMath.rms(s.meanSquare), 0.002)
     }
 
     @Test
@@ -223,7 +219,5 @@ class ScopeMathTest {
         assertEquals("0.0007", ScopeMath.formatPeakToPeak(0.00071f))
         assertEquals("−12.3", ScopeMath.formatDb(-12.34f))
         assertEquals("0.0", ScopeMath.formatDb(0f))
-        assertEquals(-120f, ScopeMath.meanSquareToDbfs(0.0), 0f)
-        assertEquals(0f, ScopeMath.meanSquareToDbfs(1.0), 1e-6f)
     }
 }

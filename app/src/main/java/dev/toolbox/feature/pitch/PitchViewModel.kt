@@ -130,11 +130,11 @@ class PitchViewModel(
     private val analysis: Flow<PitchUpdate> = listening
         .flatMapLatest { on -> if (on && microphone != null) analyze(microphone) else emptyFlow() }
 
-    /** 一次订阅：新的分析器和跟踪器，曲线沿用；先发一份没有读数的，免得接着显示上一次的读数。 */
+    /** 离开一会儿、暂停以后再继续都接着用：上一次的读数留到新的出来，或者过了跟踪器的保持时间。只在分析那条流里用。 */
+    private val analyzer = PitchAnalyzer()
+    private val tracker = PitchTracker()
+
     private fun analyze(mic: MicrophoneSource): Flow<PitchUpdate> = flow {
-        emit(update(null))
-        val analyzer = PitchAnalyzer()
-        val tracker = PitchTracker()
         mic.readings.collect { frame ->
             tracker.referenceHz = PitchMath.REFERENCE_OPTIONS_HZ[referenceIndex.value].toDouble()
             val result = analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos)
@@ -161,7 +161,7 @@ class PitchViewModel(
             update(lastOutput.takeUnless { paused.value })
         },
     )
-        .onStart { emit(update(lastOutput.takeIf { paused.value })) }
+        .onStart { emit(update(lastOutput)) }
 
     private val reducer = PitchStateReducer()
 

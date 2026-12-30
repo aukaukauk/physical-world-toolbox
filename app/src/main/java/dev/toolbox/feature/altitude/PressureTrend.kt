@@ -57,9 +57,9 @@ class PressureTrend(
     private var bucketCount = 0
     private var lastNanos = Long.MIN_VALUE
 
-    /** 加一条读数（时间戳纳秒，气压 hPa）。非有限值、非正数忽略。返回是否收下。 */
-    fun add(timestampNanos: Long, hpa: Float): Boolean {
-        if (!hpa.isFinite() || hpa <= 0f) return false
+    /** 加一条读数（时间戳纳秒，气压 hPa）。非有限值、非正数忽略。 */
+    fun add(timestampNanos: Long, hpa: Float) {
+        if (!hpa.isFinite() || hpa <= 0f) return
         if (lastNanos != Long.MIN_VALUE && timestampNanos < lastNanos) clear()
         val gap = lastNanos != Long.MIN_VALUE && timestampNanos - lastNanos > gapNanos
         if (bucketCount > 0 && (gap || timestampNanos - bucketStart >= bucketNanos)) closeBucket()
@@ -70,7 +70,6 @@ class PressureTrend(
         lastNanos = timestampNanos
         dropBefore(timestampNanos - keepNanos)
         if (count >= maxPoints) halve()
-        return true
     }
 
     private fun closeBucket() {
@@ -158,27 +157,14 @@ class PressureTrend(
 
         /**
          * 最近 [windowMillis] 内的气压变化（最新减最早，hPa）：数据跨度不够时用全部数据。
-         * 返回变化量和实际用到的跨度（毫秒）；有效点不到两个时返回 null。
+         * 有效点不到两个时返回 null。
          */
-        fun change(snapshot: TrendSnapshot, windowMillis: Long): Pair<Float, Long>? {
-            var last = -1
-            for (i in snapshot.size - 1 downTo 0) {
-                if (snapshot.values[i].isFinite()) {
-                    last = i
-                    break
-                }
-            }
+        fun change(snapshot: TrendSnapshot, windowMillis: Long): Float? {
+            val last = snapshot.values.indexOfLast { it.isFinite() }
             if (last < 0) return null
             val from = snapshot.times[last] - windowMillis
-            var first = -1
-            for (i in 0 until last) {
-                if (snapshot.values[i].isFinite() && snapshot.times[i] >= from) {
-                    first = i
-                    break
-                }
-            }
-            if (first < 0) return null
-            return (snapshot.values[last] - snapshot.values[first]) to (snapshot.times[last] - snapshot.times[first])
+            val first = (0 until last).firstOrNull { snapshot.values[it].isFinite() && snapshot.times[it] >= from } ?: return null
+            return snapshot.values[last] - snapshot.values[first]
         }
     }
 }

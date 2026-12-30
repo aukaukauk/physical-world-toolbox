@@ -8,6 +8,7 @@ import dev.toolbox.core.source.wifi.WifiRttRanger
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiSource
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,13 +77,13 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         flowOf(null)
     } else {
         active.flatMapLatest { on ->
-            if (on) wifi.scans(flowOf(false), rescans).map<WifiScanSnapshot, WifiScanSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
-        }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+            if (on) wifi.scans(flowOf(false), rescans) else flowOf(null)
+        }.startingWithLast().shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
     }
 
     private val available = active.flatMapLatest { on ->
-        if (on && supported) ranger.availability().map<Boolean, Boolean?> { it }.onStart { emit(null) } else flowOf(null)
-    }
+        if (on && supported) ranger.availability() else flowOf(null)
+    }.startingWithLast()
 
     /** 这一轮要测的接入点；不在测、测不了时为空（测距循环等着，不发请求）。 */
     private val targets = combine(scans, available, focusChoice) { scan, avail, choice ->
@@ -101,19 +102,12 @@ class WifiRttViewModel(private val wifi: WifiSource?, private val ranger: WifiRt
         combine(active, scans, available, running, focusChoice) { a, s, av, r, f -> Inputs(a, s, av, r, f) }
             .combine(session) { i, s -> i to s }
             .combine(ranging) { pair, _ -> pair }
-            .map { (i, s) -> shown(buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers)) }
+            .map { (i, s) -> buildRttState(true, i.active, i.scan, i.available, i.running, i.focus, s, ranger.maxPeers) }
     }.stateInScreenWhenChanged(
         viewModelScope,
         WifiRttUiState(block = if (supported) null else RttBlock.UNSUPPORTED),
         Dispatchers.Default,
     )
-
-    /**
-     * 扫描快照每秒来一份，内容没变时只有两个秒数在走。页面只看「有没有扫描结果」，不写结果有多旧、几秒后再扫，
-     * 所以交给页面的那一份里秒数不走：周围没有变化时页面不跟着每秒重组一次。
-     */
-    private fun shown(state: WifiRttUiState): WifiRttUiState =
-        state.copy(resultAgeSeconds = state.resultAgeSeconds?.let { 0L }, nextScanSeconds = null)
 
     private data class Inputs(
         val active: Boolean,

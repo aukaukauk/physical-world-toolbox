@@ -40,6 +40,9 @@ fun fixed(value: Double, decimals: Int): String {
 /** 见上。和 `String.format` 一样按 `Double` 算。 */
 fun fixed(value: Float, decimals: Int): String = fixed(value.toDouble(), decimals)
 
+/** 整数，负号用「−」（U+2212）：「−63」。 */
+fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()
+
 private fun format(value: Double, decimals: Int) = String.format(Locale.ROOT, "%.${decimals}f", value)
 
 private val POWERS = doubleArrayOf(1.0, 10.0, 100.0, 1_000.0, 10_000.0, 100_000.0, 1_000_000.0)

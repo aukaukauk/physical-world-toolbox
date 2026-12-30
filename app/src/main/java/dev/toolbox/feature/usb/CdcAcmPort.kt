@@ -87,7 +87,7 @@ class CdcAcmPort private constructor(
         connection.controlTransfer(r.requestType, r.request, r.value, r.index, r.data, r.length, CONTROL_TIMEOUT_MILLIS)
 
     /** 打开失败的原因，页面按它写说明。 */
-    enum class Failure { NO_LAYOUT, OPEN, CLAIM, LINE_CODING }
+    enum class Failure { NO_LAYOUT, OPEN, CLAIM }
 
     sealed interface OpenResult {
         data class Opened(val port: CdcAcmPort) : OpenResult

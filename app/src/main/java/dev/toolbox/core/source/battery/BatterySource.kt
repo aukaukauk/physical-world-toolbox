@@ -50,7 +50,6 @@ class BatterySource(
     private val context: Context,
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
-    private val pollMillis: Long = BATTERY_POLL_MILLIS,
 ) : DataSource<BatteryReading> {
     override val key: SourceKey = DataSourceId.BATTERY.key
     override val id = DataSourceId.BATTERY
@@ -67,25 +66,12 @@ class BatterySource(
 
     override val readings: SharedFlow<BatteryReading> = flow {
         val latest = AtomicReference(BatteryState.UNKNOWN)
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                latest.set(intent.toBatteryState())
-            }
-        }
-        val sticky = ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            null,
-            handler,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        sticky?.let { latest.set(it.toBatteryState()) }
+        val receiver = register { latest.set(it) }
         Log.i(TAG, "register")
         try {
             emitAll(
                 batteryPolling(
-                    intervalMillis = pollMillis,
+                    intervalMillis = BATTERY_POLL_MILLIS,
                     readRawCurrent = ::readRawCurrent,
                     latestState = latest::get,
                     normalizer = normalizer,
@@ -104,20 +90,24 @@ class BatterySource(
 
     /** 只跟着广播走的那部分：电量、温度、电源。不读电流，只显示这几样的地方（首页的格子）用它。 */
     val states: SharedFlow<BatteryState> = callbackFlow {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                trySend(intent.toBatteryState())
-            }
-        }
-        val sticky = ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, handler, ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        sticky?.let { trySend(it.toBatteryState()) }
+        val receiver = register { trySend(it) }
         awaitClose { runCatching { context.unregisterReceiver(receiver) } }
     }
         .conflate()
         .flowOn(Dispatchers.IO)
         .shareWhileForeground(foreground, scope)
+
+    /** 注册电池广播：当下就把最近一份交给 [onState]，之后变了再给。 */
+    private fun register(onState: (BatteryState) -> Unit): BroadcastReceiver {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = onState(intent.toBatteryState())
+        }
+        val sticky = ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), null, handler, ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        sticky?.let { onState(it.toBatteryState()) }
+        return receiver
+    }
 
     private fun readRawCurrent(): Int =
         manager?.let { runCatching { it.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrNull() }

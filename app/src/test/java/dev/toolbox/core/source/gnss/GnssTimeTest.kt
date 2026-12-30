@@ -32,15 +32,6 @@ class GnssTimeTest {
     }
 
     @Test
-    fun `week and time of week`() {
-        assertEquals(2288, gpsWeekOf(gps))
-        assertEquals(252_818.0, gpsTowSecondsOf(gps), 1e-9)
-        assertEquals(0, gpsWeekOf(0L))
-        assertEquals(1, gpsWeekOf(WEEK_NANOS))
-        assertEquals(0.0, gpsTowSecondsOf(WEEK_NANOS), 0.0)
-    }
-
-    @Test
     fun `new clock fields default to null so existing callers are unchanged`() {
         val c = GnssClockData(timeNanos = 1L)
         assertNull(c.elapsedRealtimeNanos)

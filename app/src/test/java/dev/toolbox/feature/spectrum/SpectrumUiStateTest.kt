@@ -23,7 +23,6 @@ class SpectrumUiStateTest {
         peak = peak,
         peakBand = 22,
         spectrogram = spectrogram,
-        binHz = 48_000f / 4096,
         nyquistHz = 24_000f,
         noSignal = noSignal,
         clipping = clipping,
@@ -50,7 +49,7 @@ class SpectrumUiStateTest {
             old.copy(frame = frame(noSignal = true)),
             old.copy(frame = frame(clipping = true)),
             old.copy(frame = null),
-            old.copy(settings = SpectrumSettings(view = SpectrumView.SPECTROGRAM)),
+            old.copy(view = SpectrumView.SPECTROGRAM),
             old.copy(failure = MicFailure.OPEN_FAILED),
             old.copy(nyquistHz = 22_050f),
         )

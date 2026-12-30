@@ -174,9 +174,9 @@ fun AcousticTimerScreen(
         },
     ) {
         MicPanelSwitch(
-            permission = permission,
-            failure = steady.failure,
+            slot = MicPanelSlot.of(permission, steady.failure),
             rationale = stringResource(R.string.actimer_rationale),
+            streamError = R.string.actimer_mic_stream_error,
             onPermissionAction = onPermissionAction,
             onRetry = onRetry,
             label = "actimer-panel",
@@ -340,18 +340,7 @@ private fun TimerWaitingPreview() = TimerPreview(
 @Preview(name = "声学秒表 · 没有信号", widthDp = 390, heightDp = 844)
 @Composable
 private fun TimerNoSignalPreview() = TimerPreview(
-    AcousticTimerUiState(listening = true, snapshot = TimerSnapshot(TimerPhase.CALIBRATING, null, noSignal = true)),
-)
-
-@Preview(name = "声学秒表 · 计时作废", widthDp = 390, heightDp = 844)
-@Composable
-private fun TimerInterruptedPreview() = TimerPreview(
-    AcousticTimerUiState(
-        listening = true,
-        snapshot = TimerSnapshot(TimerPhase.STOPPED, 1.284, ambientDbfs = -62f, triggerDbfs = -42f, track = sampleTrack(listOf(20))),
-        history = sampleHistory,
-        notice = TimerNotice.INTERRUPTED,
-    ),
+    AcousticTimerUiState(listening = true, snapshot = TimerSnapshot(TimerPhase.CALIBRATING, null)),
 )
 
 @Preview(name = "声学秒表 · 麦克风打不开", widthDp = 390, heightDp = 844)

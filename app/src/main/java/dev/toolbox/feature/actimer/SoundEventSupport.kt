@@ -1,7 +1,6 @@
 package dev.toolbox.feature.actimer
 
 import dev.toolbox.feature.sound.Biquad
-import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -9,8 +8,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * 声音事件类工具（声学秒表、多普勒等）共用的纯计算：采样序号轴、数字静音、滤波器。
- * 放在声学秒表包里，别的包从这里 import。
+ * 声学秒表的纯计算：采样序号轴、滤波器、环境声跟踪。
  */
 
 /** 采样序号轴为什么要从头起步：使用者（检测器、计时）要丢掉手里的状态。 */
@@ -34,21 +32,15 @@ enum class RestartReason {
  *
  * 采样序号只有在采样真的连续时才可信，所以这里同时看时间戳，发现不连续就要求使用者从头起步（[restartReason]）：
  * - 重放的旧帧（时间戳不比上一帧新，例如共享流重新订阅时的 replay）：[advance] 返回 false，丢掉。
- * - 两帧隔了 [maxGapNanos] 以上：退到后台、麦克风重开。
+ * - 两帧隔了 [MAX_GAP_NANOS] 以上：退到后台、麦克风重开。
  * - 丢了采样：每帧算「时间戳 − 采样序号对应的时间」（偏移）。读线程偶尔晚一点、再一口气读完，偏移只是暂时变大；
- *   真丢了采样，偏移会整体抬高一截、回不来。所以看最近 [lossWindowFrames] 帧偏移的 **最小值** 比基线高出
- *   [lossThresholdNanos] 才算丢了。基线跟着最小值往下走，往上每秒只放宽 1 ms（容许采样时钟和系统时钟有千分之一以内的偏差）。
+ *   真丢了采样，偏移会整体抬高一截、回不来。所以看最近 [LOSS_WINDOW_FRAMES] 帧偏移的 **最小值** 比基线高出
+ *   [LOSS_THRESHOLD_NANOS] 才算丢了。基线跟着最小值往下走，往上每秒只放宽 1 ms（容许采样时钟和系统时钟有千分之一以内的偏差）。
  *
  * 有状态、不是线程安全的：同一时间只能在一个线程里调用。
  */
-class SampleClock(
-    private val maxGapNanos: Long = MAX_GAP_NANOS,
-    private val lossThresholdNanos: Long = LOSS_THRESHOLD_NANOS,
-    private val lossWindowFrames: Int = LOSS_WINDOW_FRAMES,
-) {
-    /** 当前采样率；还没有帧时为 0。 */
-    var sampleRateHz: Int = 0
-        private set
+class SampleClock {
+    private var sampleRateHz = 0
 
     /** 下一个采样的序号（= 已经收到的采样总数）。从头起步时不归零，只是使用者要丢掉旧状态。 */
     var position: Long = 0L
@@ -64,7 +56,7 @@ class SampleClock(
 
     private var lastTimestamp = NO_TIMESTAMP
     private var baseline = 0.0
-    private val recent = DoubleArray(lossWindowFrames)
+    private val recent = DoubleArray(LOSS_WINDOW_FRAMES)
     private var recentCount = 0
     private var recentPos = 0
 
@@ -79,7 +71,7 @@ class SampleClock(
         var reason: RestartReason? = when {
             last == NO_TIMESTAMP -> RestartReason.FIRST
             sampleRate != sampleRateHz -> RestartReason.RATE_CHANGED
-            timestampNanos - last > maxGapNanos -> RestartReason.GAP
+            timestampNanos - last > MAX_GAP_NANOS -> RestartReason.GAP
             else -> null
         }
         lastTimestamp = timestampNanos
@@ -90,7 +82,7 @@ class SampleClock(
         if (reason == null) {
             baseline = min(baseline + (timestampNanos - last) * BASELINE_LEAK, offset)
             push(offset)
-            if (recentCount >= lossWindowFrames && recentMin() - baseline > lossThresholdNanos) {
+            if (recentCount >= LOSS_WINDOW_FRAMES && recentMin() - baseline > LOSS_THRESHOLD_NANOS) {
                 reason = RestartReason.LOST_SAMPLES
             }
         }
@@ -104,9 +96,6 @@ class SampleClock(
         restartReason = reason
         return true
     }
-
-    /** 采样序号 → 秒（按当前采样率）。 */
-    fun seconds(samples: Long): Double = if (sampleRateHz > 0) samples.toDouble() / sampleRateHz else 0.0
 
     private fun push(offset: Double) {
         recent[recentPos] = offset
@@ -134,45 +123,6 @@ class SampleClock(
         const val BASELINE_LEAK = 1e-3
 
         private const val NO_TIMESTAMP = Long.MIN_VALUE
-    }
-}
-
-/**
- * 数字静音（全 0 或一串不变的数）持续了多久。模拟器没接主机麦克风、系统的麦克风开关关着、
- * 被别的 app 占着时就是这样：这时不给读数，页面说明「没有收到声音信号」。判断和声级计一样（[SoundMath.hasSignal]）。
- */
-class SilenceWatch(private val holdSeconds: Double = HOLD_SECONDS) {
-    private var silentSamples = 0L
-
-    /** 数字静音已经持续了 [holdSeconds] 以上。 */
-    var silent: Boolean = false
-        private set
-
-    /** 加入一帧，返回 [silent]。 */
-    fun add(samples: FloatArray, sampleRate: Int): Boolean {
-        if (samples.isEmpty() || sampleRate <= 0) return silent
-        var sum = 0.0
-        var sumOfSquares = 0.0
-        for (s in samples) {
-            val x = s.toDouble()
-            sum += x
-            sumOfSquares += x * x
-        }
-        val mean = sum / samples.size
-        val variance = (sumOfSquares / samples.size - mean * mean).coerceAtLeast(0.0)
-        silentSamples = if (SoundMath.hasSignal(variance)) 0L else silentSamples + samples.size
-        silent = silentSamples >= holdSeconds * sampleRate
-        return silent
-    }
-
-    fun reset() {
-        silentSamples = 0L
-        silent = false
-    }
-
-    companion object {
-        /** 和声级计一样：静音 0.5 s 以上才提示，刚打开麦克风时开头几帧的全 0 不算。 */
-        const val HOLD_SECONDS = 0.5
     }
 }
 
@@ -213,12 +163,6 @@ object AudioFilters {
         )
     }
 
-    /** 4 阶巴特沃斯高通（两节）。 */
-    fun highPass4(cutoffHz: Double, sampleRateHz: Int): List<Biquad> = listOf(
-        highPass(cutoffHz, sampleRateHz, BUTTERWORTH4_Q1),
-        highPass(cutoffHz, sampleRateHz, BUTTERWORTH4_Q2),
-    )
-
     /** 4 阶巴特沃斯低通（两节）。 */
     fun lowPass4(cutoffHz: Double, sampleRateHz: Int): List<Biquad> = listOf(
         lowPass(cutoffHz, sampleRateHz, BUTTERWORTH4_Q1),
@@ -230,17 +174,16 @@ object AudioFilters {
  * 环境噪声电平（dB）的跟踪，按块喂：往下跟得快（每块走差值的 [fall]），往上每块最多 [riseDbPerBlock]
  * （一声响动只有几十毫秒到一两秒，抬不动它；持续变吵了，几秒内跟上）。
  *
- * - **数字静音的块不算**（低于 [silentDb]，一般是整块全 0）：麦克风刚打开时常先送来一段 0，丢数据时也会补 0。
+ * - **数字静音的块不算**（低于 [SILENT_DB]，一般是整块全 0）：麦克风刚打开时常先送来一段 0，丢数据时也会补 0。
  *   拿它当环境声，起点就是 −140 dB 这种不存在的电平，往上又走得慢，触发线会在好几秒里低于真实的底噪，底噪本身就会触发。
  * - **起步取中位数**：头 [warmupBlocks] 个有声的块不走「往上慢」，取它们的中位数，起点不受某一块的影响。
  *
- * 纯 Kotlin，声音事件类工具（经 [ClapDetector]）共用。
+ * 纯 Kotlin，[ClapDetector] 用。
  */
 class AmbientTracker(
     private val fall: Double,
     private val riseDbPerBlock: Double,
-    private val warmupBlocks: Int,
-    private val silentDb: Double = SILENT_DB,
+    warmupBlocks: Int,
 ) {
     private val warmup = DoubleArray(maxOf(1, warmupBlocks))
 
@@ -254,7 +197,7 @@ class AmbientTracker(
 
     /** 这一块的电平（dB）。返回这块算不算数（不是数字静音）。 */
     fun add(blockDb: Double): Boolean {
-        if (blockDb.isNaN() || blockDb <= silentDb) return false
+        if (blockDb.isNaN() || blockDb <= SILENT_DB) return false
         if (blocks < warmup.size) {
             warmup[blocks] = blockDb
             blocks++
@@ -266,11 +209,6 @@ class AmbientTracker(
         val a = db
         db = if (blockDb < a) a + (blockDb - a) * fall else a + min(blockDb - a, riseDbPerBlock)
         return true
-    }
-
-    fun reset() {
-        blocks = 0
-        db = Double.NaN
     }
 
     companion object {

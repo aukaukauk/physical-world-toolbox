@@ -80,13 +80,9 @@ class SourceRowsTest {
 
     @Test
     fun `csv numbers are plain decimals and non finite values are empty`() {
-        assertEquals("0.0000001", SourceCsv.number(1e-7))
-        assertEquals("12345678900", SourceCsv.number(1.23456789e10))
-        assertEquals("-97", SourceCsv.number(-97.0))
-        assertEquals("0.333333333", SourceCsv.number(1.0 / 3))
-        assertEquals("0", SourceCsv.number(-0.0))
-        assertEquals("", SourceCsv.number(Double.NaN))
-        assertEquals("", SourceCsv.number(Double.NEGATIVE_INFINITY))
+        val values = doubleArrayOf(1e-7, 1.23456789e10, -97.0, 1.0 / 3, -0.0, Double.NaN, Double.NEGATIVE_INFINITY)
+        val csv = SourceCsv.build(List(values.size) { RecordColumn("v$it", "v$it", null) }, listOf(TimedRow(0L, values)))
+        assertEquals("0.000000,0.0000001,12345678900,-97,0.333333333,0,,", csv.split("\r\n")[1])
     }
 
     @Test

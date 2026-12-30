@@ -380,7 +380,7 @@ class InputTestSessionTest {
 
     @Test
     fun `verdict without a declared deadzone or outside it`() {
-        fun stick(offset: Float, flat: Float) = StickRest(RestResult(offset, 0f, offset, 0f, moved = false), noData = false, flat = flat)
+        fun stick(offset: Float, flat: Float) = StickRest(RestResult(offset, 0f, offset, moved = false), noData = false, flat = flat)
         assertEquals(RestVerdict.NO_DEADZONE, restVerdict(RestOutcome(stick(0.2f, 0f), null)).first)
         assertEquals(RestVerdict.OUTSIDE_DEADZONE to 0.05f, restVerdict(RestOutcome(stick(0.02f, 0.05f), stick(0.08f, 0.05f))))
         assertEquals(RestVerdict.INSIDE_DEADZONE to 0.1f, restVerdict(RestOutcome(stick(0.02f, 0.05f), stick(0.08f, 0.1f))))

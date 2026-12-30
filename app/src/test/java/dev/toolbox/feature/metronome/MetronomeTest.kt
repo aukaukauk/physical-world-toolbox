@@ -338,7 +338,6 @@ class MetronomeTest {
         // 有一次点晚了：中位数不受影响
         assertEquals(120, tap.tap(1_600_000_000))
         assertEquals(120, tap.tap(2_100_000_000))
-        assertEquals(5, tap.count)
     }
 
     @Test
@@ -348,7 +347,6 @@ class MetronomeTest {
         assertEquals(60, tap.tap(1_000_000_000))
         // 停了 3 秒：从头算，只点了一次还没有结果
         assertNull(tap.tap(4_000_000_000))
-        assertEquals(1, tap.count)
         // 点得太快：夹到上限
         assertEquals(MetronomeMath.MAX_BPM, tap.tap(4_100_000_000))
         // 1.95 s 一下 ≈ 30.8 BPM，四舍五入到 31

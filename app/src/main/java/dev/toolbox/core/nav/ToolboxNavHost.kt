@@ -129,17 +129,11 @@ fun ToolboxNavHost(
         composable(Routes.HOME) { entry ->
             HomeRoute(nav = rememberNavigator(navController, entry))
         }
-        composable(
-            Routes.CATEGORY,
-            arguments = listOf(navArgument(Routes.ARG_CATEGORY) { type = NavType.StringType }),
-        ) { entry ->
+        composable(Routes.CATEGORY) { entry ->
             val category = Routes.parseCategory(entry.arguments?.getString(Routes.ARG_CATEGORY))
             if (category != null) CategoryRoute(category = category, nav = rememberNavigator(navController, entry))
         }
-        composable(
-            Routes.DATA_SOURCE,
-            arguments = listOf(navArgument(Routes.ARG_SOURCE) { type = NavType.StringType }),
-        ) { entry ->
+        composable(Routes.DATA_SOURCE) { entry ->
             val key = Routes.parseSourceKey(entry.arguments?.getString(Routes.ARG_SOURCE))
             if (key != null) DataSourceRoute(key = key, nav = rememberNavigator(navController, entry))
         }
@@ -191,20 +185,11 @@ fun ToolboxNavHost(
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_FINDER) { entry -> BleFinderRoute(nav = rememberNavigator(navController, entry), address = null) }
-        composable(
-            Routes.BLE_FINDER_DEVICE,
-            arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
-        ) { entry ->
+        composable(Routes.BLE_FINDER_DEVICE) { entry ->
             val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
             if (address != null) BleFinderRoute(nav = rememberNavigator(navController, entry), address = address)
         }
-        composable(
-            Routes.BLE_LINK_DEVICE,
-            arguments = listOf(
-                navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType },
-                navArgument(Routes.ARG_NAME) { type = NavType.StringType },
-            ),
-        ) { entry ->
+        composable(Routes.BLE_LINK_DEVICE) { entry ->
             val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
             val name = Routes.parseName(entry.arguments?.getString(Routes.ARG_NAME))
             if (address != null) LinkRoute(nav = rememberNavigator(navController, entry), address = address, name = name)
@@ -240,10 +225,7 @@ fun ToolboxNavHost(
         }
         composable(Routes.SETTINGS_ABOUT) { entry -> AboutRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SETTINGS_LICENSES) { entry -> LicensesRoute(nav = rememberNavigator(navController, entry)) }
-        composable(
-            Routes.SETTINGS_LICENSE,
-            arguments = listOf(navArgument(Routes.ARG_LICENSE) { type = NavType.StringType }),
-        ) { entry ->
+        composable(Routes.SETTINGS_LICENSE) { entry ->
             val license = LicenseText.entries.firstOrNull { it.name == entry.arguments?.getString(Routes.ARG_LICENSE) }
             if (license != null) LicenseTextRoute(license = license, nav = rememberNavigator(navController, entry))
         }
@@ -251,10 +233,7 @@ fun ToolboxNavHost(
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NEW_RECORDING) { entry -> NewRecordingRoute(nav = rememberNavigator(navController, entry)) }
-        composable(
-            Routes.RECORD,
-            arguments = listOf(navArgument(Routes.ARG_RECORD) { type = NavType.StringType }),
-        ) { entry ->
+        composable(Routes.RECORD) { entry ->
             val id = entry.arguments?.getString(Routes.ARG_RECORD)
             if (id != null) RecordDetailRoute(recordId = id, nav = rememberNavigator(navController, entry))
         }

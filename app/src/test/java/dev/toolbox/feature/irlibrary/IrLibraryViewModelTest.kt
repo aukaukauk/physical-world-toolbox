@@ -4,6 +4,7 @@ import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrEncoder
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
+import dev.toolbox.feature.irremote.IrEmitter
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +40,7 @@ class IrLibraryViewModelTest {
         override val hasEmitter: Boolean = true,
         override val carrierRanges: List<IntRange> = listOf(30_000..57_000),
         private val failOn: Set<Int> = emptySet(),
-    ) : LibraryEmitter {
+    ) : IrEmitter {
         val starts = mutableListOf<Long>()
         val patterns = mutableListOf<IrPattern>()
         override suspend fun transmit(pattern: IrPattern) {
@@ -117,7 +118,7 @@ class IrLibraryViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun viewModel(
-        emitter: LibraryEmitter,
+        emitter: IrEmitter,
         store: IrLibraryStore = MemoryStore(),
         io: CoroutineDispatcher = dispatcher,
     ) = IrLibraryViewModel(

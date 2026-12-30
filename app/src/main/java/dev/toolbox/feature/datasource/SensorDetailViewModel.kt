@@ -25,6 +25,7 @@ import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.smoothPerFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.core.stateInScreenWhenChanged
 import java.util.concurrent.atomic.AtomicBoolean
@@ -42,7 +43,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 
@@ -77,25 +77,7 @@ class SensorDetailViewModel(
 
     private val typeInfo: SensorTypeInfo? = if (source != null) source.typeInfo else SensorTypes[type]
 
-    val static: SensorStatic = run {
-        val layout = SensorLayouts.of(canonical, type, typeInfo, source?.info?.maximumRange)
-        SensorStatic(
-            title = titleOf(canonical, typeInfo, source?.info?.stringType.orEmpty()),
-            layout = layout,
-            info = source?.info,
-            type = type,
-            kind = sensorKindOf(type, typeInfo),
-            basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
-            permission = typeInfo?.permission,
-            tools = if (layout.showTools) {
-                val users = canonical.builtinId?.let(catalog::usingSource) ?: typeInfo?.tools?.map { catalog[it] }.orEmpty()
-                toolChips(users) { sources.hardware.supports(it) }
-            } else {
-                emptyList()
-            },
-            showIdentity = canonical !is SourceKey.Builtin,
-        )
-    }
+    private val static = sensorStatic(canonical, type, typeInfo, source?.info, catalog) { sources.hardware.supports(it) }
 
     private val layout = static.layout
 
@@ -243,10 +225,6 @@ class SensorDetailViewModel(
     /** 一次刷新：原始读数和主读数区平滑后的分量（不平滑时为 null）。 */
     private class LiveFrame(val reading: SensorReading, val panel: List<Float>?)
 
-    /** 上一次看到的读数（按帧取的），重新订阅时先拿它垫着。只在状态流的那一个协程里读写。 */
-    @Volatile
-    private var lastSeen: LiveFrame? = null
-
     val state: StateFlow<SensorDetailUiState> = if (source == null) {
         flowOf(static.reduce(null, null))
     } else {
@@ -259,9 +237,7 @@ class SensorDetailViewModel(
             .onEach(::take)
             .smoothPerFrame(smoother)
             .map { f -> LiveFrame(f.state.raw, f.state.at(f.nanos)) }
-            .onEach { lastSeen = it }
-            .map<LiveFrame, LiveFrame?> { it }
-            .onStart { emit(lastSeen) }
+            .startingWithLast()
         val memo = InfoFieldsMemo()
         combine(source.status, live) { status, frame ->
             SensorPicture(static.reduce(status, frame?.reading, frame?.panel, memo))

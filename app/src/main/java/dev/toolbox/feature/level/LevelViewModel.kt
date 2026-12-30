@@ -18,6 +18,7 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -29,22 +30,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
-
-/** 水平仪读的是哪个传感器。 */
-enum class LevelSensor { GRAVITY, ACCELEROMETER, NONE }
 
 /**
  * 水平仪的文字状态，每秒最多刷新 60 次（气泡另走 [LevelBubble] 的轨迹，按显示帧求值，只重画不重组）。
  *
+ * @property available 有传感器可以读。
  * @property mode 手机现在怎么放，决定看 [tilt] 还是 [upright]。换的时候退场的那一份还接着变，淡出以后就停在最后的数（[Lingering]）。
  * @property tilt 平放时的倾角（平滑、已按置零校正，最后一位带回差）；还没有读数时为 null。
  * @property upright 立着时的读数，同样平滑、校正过；还没有读数时为 null。
  * @property zeroed 现在这种放法置过零没有（平放和立着各置各的）。
  */
 data class LevelUiState(
-    val sensor: LevelSensor = LevelSensor.GRAVITY,
+    val available: Boolean = true,
     val mode: LevelMode = LevelMode.FLAT,
     val tilt: Tilt? = null,
     val upright: UprightTilt? = null,
@@ -127,16 +125,7 @@ internal class Lingering<T : Any> {
 
 class LevelViewModel(sources: DataSources) : ViewModel() {
 
-    private val sensorKind: LevelSensor = when {
-        sources.sensor(DataSourceId.GRAVITY) != null -> LevelSensor.GRAVITY
-        sources.sensor(DataSourceId.ACCELEROMETER) != null -> LevelSensor.ACCELEROMETER
-        else -> LevelSensor.NONE
-    }
-    private val source = when (sensorKind) {
-        LevelSensor.GRAVITY -> sources.sensor(DataSourceId.GRAVITY)
-        LevelSensor.ACCELEROMETER -> sources.sensor(DataSourceId.ACCELEROMETER)
-        LevelSensor.NONE -> null
-    }
+    private val source = sources.sensor(DataSourceId.GRAVITY) ?: sources.sensor(DataSourceId.ACCELEROMETER)
 
     /** 立着时的零点：那一刻下面那条边的坡度和屏幕的前后倾斜。四条边共用，转 90° 还是对着同一个基准。 */
     private class UprightZero(val roll: Float, val lean: Float)
@@ -205,11 +194,10 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     /** 文字：和气泡同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<LevelUiState> =
         combine(
-            samples.map<Sample, Sample?> { it }
-                .onStart { emit(null) },
+            samples.startingWithLast(),
             controls,
         ) { s, c -> c.heldState ?: textOf(s, c) }
-            .stateInScreenWhenChanged(viewModelScope, LevelUiState(sensor = sensorKind))
+            .stateInScreenWhenChanged(viewModelScope, LevelUiState(available = source != null))
 
     fun toggleHold() {
         controls.update { c ->
@@ -255,7 +243,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private fun textOf(s: Sample?, c: Controls): LevelUiState {
         val mode = s?.mode ?: LevelMode.FLAT
         val zeroed = if (mode == LevelMode.UPRIGHT) c.uprightZero != null else c.reference != null
-        val waiting = LevelUiState(sensorKind, mode, zeroed = zeroed)
+        val waiting = LevelUiState(source != null, mode, zeroed = zeroed)
         val frame = s?.frame ?: return waiting
         val g = frame.state.at(frame.nanos)
         val raw = TiltMath.fromGravity(g) ?: return waiting
@@ -267,12 +255,9 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             lean = steadyLean.apply(UprightMath.lean(g) - (c.uprightZero?.lean ?: 0f)),
             edge = top,
         )
-        return LevelUiState(
-            sensorKind,
-            mode,
+        return waiting.copy(
             tilt = shownFlat.update(flat, needed = mode == LevelMode.FLAT, nanos = frame.nanos),
             upright = shownUpright.update(upright, needed = UprightMath.showsEdge(mode, raw.total), nanos = frame.nanos),
-            zeroed = zeroed,
         )
     }
 

@@ -46,7 +46,6 @@ class ScopeAnalyzerTest {
         val m = out.last().measurements!!
         assertEquals(0.8f, m.peakToPeak, 0.005f)
         assertEquals(20 * log10(0.4 / sqrt(2.0)), m.rmsDbfs.toDouble(), 0.1)
-        assertTrue(m.triggered)
         // 0.4 FS 的峰：每格 0.5 FS（0.2 × 2 × 0.9 = 0.36 放不下）
         assertEquals(0.5f, out.last().scale, 0f)
     }

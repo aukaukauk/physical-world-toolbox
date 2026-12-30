@@ -16,7 +16,7 @@ class PitchStateReducerTest {
     private val output = PitchOutput(reading, PitchStatus.PITCHED)
     private val empty = PitchHistory().snapshot()
     private val spoken = PitchHistory().let { h ->
-        repeat(39) { h.update(PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.95f, 0.02)) }
+        repeat(39) { h.update(PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.02)) }
         h.snapshot()
     }
 
@@ -71,7 +71,7 @@ class PitchStateReducerTest {
         val history = PitchHistory()
         val tracker = PitchTracker()
         val r = PitchStateReducer()
-        val quiet = PitchFrame(PitchFrameStatus.QUIET, null, null, 0.02)
+        val quiet = PitchFrame(PitchFrameStatus.QUIET, null, 0.02)
         val states = List(100) { r.on(tracker.update(quiet), history = history.update(quiet)) }
         assertEquals(1, states.distinct().size)
         assertEquals(PitchStatus.QUIET, states.first().status)
@@ -81,7 +81,7 @@ class PitchStateReducerTest {
     @Test
     fun `a short curve can be cleared`() {
         val history = PitchHistory()
-        val frame = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.95f, 0.02)
+        val frame = PitchFrame(PitchFrameStatus.PITCHED, PitchEstimate(200.0, 0.95f), 0.02)
         val s = PitchStateReducer().on(null, history = history.update(frame))
         assertTrue(s.traced)
         assertTrue(s.hasData)

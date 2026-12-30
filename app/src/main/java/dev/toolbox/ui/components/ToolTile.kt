@@ -23,7 +23,6 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -172,7 +171,7 @@ private val WideTileMinHeight = 58.dp
 /** [TileGrid] 里一格内容所在的范围。 */
 @Stable
 sealed interface TileGridScope {
-    /** 这一格横跨整行：[TileGrid] 的 `widenLast` 打开、最后一行只剩它一格。[ToolTile] 传 `wide = isWide`。 */
+    /** 这一格横跨整行：[TileGrid] 的最后一行只剩它一格。[ToolTile] 传 `wide = isWide`。 */
     val isWide: Boolean
 }
 
@@ -185,17 +184,16 @@ private data object WideCell : TileGridScope {
 }
 
 /**
- * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行取最高的那格。最后一行不满时右边留空。
+ * 两列等宽等高的网格（分类页的工具卡），同一行取最高的那格。
  *
  * 高度先问各格的固有高度，再按它量一次，内容只组合一份：分类页十几张卡，像 [ReadingCardRow] 那样组合两份的话，
  * 打开时要多卡一两帧。量的时候只给下限不给上限，固有高度报小了也不会裁掉字。所以格子里不能放 `BoxWithConstraints` 这类问不了固有高度的布局。
  *
- * [widenLast]：最后一行只剩一格时（两列里放单数张卡），让它横跨整行，不在半行里孤零零地放一张。
+ * 最后一行只剩一格时（单数张卡），让它横跨整行，不在半行里孤零零地放一张。
  * 这一格的 [TileGridScope.isWide] 为 true，内容要换成横排的版式（[ToolTile] 的 `wide`），不要把竖排的卡片硬拉宽。
- * 分类页的工具卡打开它；数据源页的分量格这类数据格子不打开。
  *
  * ```
- * TileGrid(itemCount = cards.size, widenLast = true) { i ->
+ * TileGrid(itemCount = cards.size) { i ->
  *     ToolTile(…, wide = isWide)
  * }
  * ```
@@ -206,29 +204,24 @@ private data object WideCell : TileGridScope {
 fun TileGrid(
     itemCount: Int,
     modifier: Modifier = Modifier,
-    columns: Int = 2,
-    spacing: Dp = ToolboxDimens.TileGap,
-    widenLast: Boolean = false,
     item: @Composable TileGridScope.(index: Int) -> Unit,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
-        (0 until itemCount).chunked(columns).forEach { row ->
-            if (widenLast && columns > 1 && row.size == 1) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
+        (0 until itemCount).chunked(2).forEach { row ->
+            if (row.size == 1) {
                 // 只可能是最后一行：前面的行都是满的
-                EqualHeightRow(spacing = spacing, columns = 1) { WideCell.item(row.single()) }
+                EqualHeightRow(columns = 1) { WideCell.item(row.single()) }
             } else {
-                EqualHeightRow(spacing = spacing, columns = columns) {
-                    row.forEach { NormalCell.item(it) }
-                }
+                EqualHeightRow(columns = 2) { row.forEach { NormalCell.item(it) } }
             }
         }
     }
 }
 
 @Composable
-private fun EqualHeightRow(spacing: Dp, columns: Int, content: @Composable () -> Unit) {
+private fun EqualHeightRow(columns: Int, content: @Composable () -> Unit) {
     Layout(content) { measurables, constraints ->
-        val gap = spacing.roundToPx()
+        val gap = ToolboxDimens.TileGap.roundToPx()
         val width = constraints.maxWidth
         val cell = ((width - gap * (columns - 1)) / columns).coerceAtLeast(0)
         val tallest = if (measurables.size > 1) measurables.maxOf { it.maxIntrinsicHeight(cell) } else 0
@@ -255,7 +248,7 @@ private fun ToolTilePreview() {
         )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
             // 单数张：最后一张横跨整行
-            TileGrid(tiles.size, widenLast = true) { tiles[it](isWide) }
+            TileGrid(tiles.size) { tiles[it](isWide) }
             // 横排版式的另外几种
             listOf(0, 1, 2).forEach { tiles[it](true) }
         }

@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
-import dev.toolbox.ui.components.AxisValues
 import dev.toolbox.ui.components.BottomNavBar
 import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CameraViewfinder
@@ -46,8 +45,6 @@ import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.DataReadingPanel
-import dev.toolbox.ui.components.DataSourceRow
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -62,8 +59,6 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.RecordRow
-import dev.toolbox.ui.components.RecordsHeader
 import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SearchButton
@@ -73,10 +68,8 @@ import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.SourcePill
-import dev.toolbox.ui.components.Sparkline
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.SwatchPicker
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -92,7 +85,6 @@ import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
@@ -113,8 +105,6 @@ private fun demoAccel(t: Double): FloatArray {
     return floatArrayOf(x.toFloat(), y.toFloat(), z.toFloat(), sqrt(x * x + y * y + z * z).toFloat())
 }
 
-private fun signed(v: Float, digits: Int = 2): String = (if (v >= 0) "+" else "−") + "%.${digits}f".format(abs(v))
-
 /** 持续往缓冲里写模拟读数，50 Hz。 */
 @Composable
 private fun rememberDemoAccelBuffer(): TimeSeriesBuffer {
@@ -123,7 +113,7 @@ private fun rememberDemoAccelBuffer(): TimeSeriesBuffer {
         val start = System.currentTimeMillis()
         while (true) {
             val now = System.currentTimeMillis()
-            buffer.add(now, demoAccel((now - start) / 1000.0))
+            buffer.add(now, *demoAccel((now - start) / 1000.0))
             delay(20)
         }
     }
@@ -179,9 +169,9 @@ internal fun V2Sections() {
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {
-        SectionTitle("测量", tag = "用摄像头的需要相机权限")
+        SectionTitle("测量")
         // 单数张：最后一张横跨整行，换成横排版式
-        TileGrid(itemCount = 7, widenLast = true) { i ->
+        TileGrid(itemCount = 7) { i ->
             when (i) {
                 0 -> ToolTile("照度计", "照度与曝光值", {}, wide = isWide)
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
@@ -195,7 +185,7 @@ internal fun V2Sections() {
         Text("横跨整行的另外几种：可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
         ToolTile("色温计", "光源的冷暖", {}, wide = true)
         ToolTile("直尺", "在屏幕上量长度", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
-        SectionTitle("背后的数据源", tag = "原始读数")
+        SectionTitle("背后的数据源")
         PillRow {
             SourcePill("加速度计", {}, dotColor = cats.motion.container)
             SourcePill("线性加速度", {}, dotColor = cats.motion.container)
@@ -204,7 +194,8 @@ internal fun V2Sections() {
             SourcePill("气压计", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "本机没有")
             SourcePill("GNSS 观测量", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "待做")
         }
-        PillRow(label = "用到它的工具") {
+        SectionTitle("用到它的工具")
+        PillRow {
             ToolPill("G 值仪表", cats.motion.container, {})
             ToolPill("水平仪", cats.motion.container, {})
             ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
@@ -216,55 +207,13 @@ internal fun V2Sections() {
         }
     }
 
-    Section("数据源列表行 · 迷你曲线") {
-        val buffer = rememberDemoAccelBuffer()
-        val sparkBuffer = remember { TimeSeriesBuffer(capacity = 16, lineCount = 1) }
-        val t = rememberTicker()
-        // 迷你曲线按原型每 0.45 秒一个点
-        LaunchedEffect(sparkBuffer) {
-            var k = 0
-            while (true) {
-                sparkBuffer.add(k.toLong(), (318 + 9 * (sin(k * 0.4 + 4) * 0.6 + sin(k * 1.08 + 12) * 0.4)).toFloat())
-                k++
-                delay(450)
-            }
-        }
-        SectionLabel("这台手机上的数据源，原始读数，不做解读")
-        DataSourceRow(
-            "加速度计", { if (buffer.isEmpty) "—" else "%.2f".format(buffer.valueAt(3, buffer.size - 1)) }, "m/s²",
-            cats.motion.container, {}, sparkline = { Sparkline(buffer, line = 3, maxPoints = 60) },
-        )
-        DataSourceRow("光线", { "%.0f".format(318 + 9 * sin(t * 0.4)) }, "lx", cats.light.container, {}, sparkline = { Sparkline(sparkBuffer) })
-        DataSourceRow("麦克风", { "−41.6" }, "dBFS", cats.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(listOf(-44f, -40f, -43f, -38f, -41f, -42f, -39f, -41.6f)) })
-        DataSourceRow("qti.sensor.amd_lite Wakeup Significant Motion Detector（厂商私有，名称很长）", { "1" }, "", cats.device.container, {}, icon = SourceIcons.Sensor)
-        DataSourceRow("厂商私有", { "3" }, "个", cats.device.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(List(16) { 3f }) })
-        // 名称放不下一行时不画曲线（窄屏大字时更明显）
-        DataSourceRow("线性加速度", { "1005.0" }, "hPa", cats.motion.container, {}, icon = SourceIcons.LinearAcceleration, sparkline = { Sparkline(sparkBuffer) })
-        DataSourceRow("GNSS 观测量", "待做", cats.position.container, icon = SourceIcons.Gnss)
-    }
-
-    Section("记录页") {
-        RecordsHeader("12 条记录 · 占用 3.4 MB", action = "全部导出 CSV")
-        RecordRow("声级计", "今天 14:20 · 平均 52.4 dB", "2:13", cats.sound.container, {})
-        RecordRow("卫星原始观测量", "今天 09:05 · RINEX · 23 颗", "18:40", cats.position.container, {})
-        RecordRow("气压趋势", "11 月 30 日 · 1009–1014 hPa", "6:02:00", cats.position.container, {})
-        Text("空状态", style = type.label, color = colors.inkSecondary)
-        RecordsHeader("0 条记录")
+    Section("空状态") {
         EmptyState("还没有记录", "在工具页点「录制」，录下的数据会出现在这里，可以导出成 CSV。")
     }
 
     Section("数据源详情页部件") {
         val buffer = rememberDemoAccelBuffer()
         val lines = ChartLines.threeAxisWithMagnitude
-        DataReadingPanel(
-            "合成值 |a|",
-            { if (buffer.isEmpty) "—" else "%.2f".format(buffer.valueAt(3, buffer.size - 1)) },
-            "m/s²",
-        ) {
-            AxisValues(listOf("X", "Y", "Z"), lines, {
-                if (buffer.isEmpty) listOf("—", "—", "—") else (0..2).map { signed(buffer.valueAt(it, buffer.size - 1)) }
-            })
-        }
         ChartCard("最近 10 秒", legend = { ChartLegend("粗线是合成值 · 纵轴 −4 到 12 m/s²", line = lines[3]) }) {
             TimeSeriesChart(buffer, lines, "加速度计最近十秒的曲线", range = ChartRange.Fixed(-4f, 12f), referenceLines = listOf(0f))
         }
@@ -281,7 +230,6 @@ internal fun V2Sections() {
         NoteBar("手机静止时，合成值约等于重力加速度 9.81 m/s²。", label = stringResource(R.string.ui_note_reference)) {
             ReferenceScale(
                 position = { if (buffer.isEmpty) null else buffer.valueAt(3, buffer.size - 1) / 20f },
-                band = 0.465f..0.515f,
                 marks = listOf(ScaleMark(0f, "0"), ScaleMark(0.49f, "9.81"), ScaleMark(1f, "20")),
             )
         }
@@ -299,9 +247,6 @@ internal fun V2Sections() {
                 KeyValue("量程", "360°"), KeyValue("分辨率", "0.1°"), KeyValue("类型", "厂商私有"),
             ),
         )
-        DataReadingPanel("方位", { "247.5" }, "°") {
-            AxisValues(listOf("X", "Y", "Z"), ChartLines.threeAxisWithMagnitude, { listOf("+247.5", "−12.25", "+0.5") })
-        }
         ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
         ReadingCardRow {
             ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
@@ -318,12 +263,11 @@ internal fun V2Sections() {
         NoteBar("闪光灯一般只能到 15 Hz 左右。", label = stringResource(R.string.ui_note_limit))
     }
 
-    Section("控件：选项组 · 步进器 · 色块") {
+    Section("控件：选项组 · 步进器") {
         var iso by remember { mutableIntStateOf(0) }
         var src by remember { mutableIntStateOf(0) }
         var fIndex by remember { mutableIntStateOf(2) }
         var hz by remember { mutableFloatStateOf(12f) }
-        var swatch by remember { mutableIntStateOf(0) }
         var brightness by remember { mutableIntStateOf(100) }
         val stops = listOf(1.4f, 2f, 2.8f, 4f, 5.6f, 8f, 11f, 16f)
         ControlCard(title = "ISO") { OptionGroup(listOf("100", "200", "400", "800"), iso, { iso = it }) }
@@ -345,10 +289,6 @@ internal fun V2Sections() {
                 canDecrement = hz > 0.5f, canIncrement = hz < 60f,
                 valueStyle = type.readingStepperLarge, captionColor = cats.light.onContainerSecondary,
             )
-        }
-        val palette = DemoPalette
-        ControlCard(title = "预设") {
-            SwatchPicker(palette.map { it.second }, swatch, { swatch = it }, palette.map { it.first })
         }
         ControlCard {
             StepperRow(
@@ -388,12 +328,6 @@ internal fun V2Sections() {
         }
     }
 }
-
-private val DemoPalette = listOf(
-    "白" to Color(0xFFFFFFFF), "红" to Color(0xFFFF3B30), "绿" to Color(0xFF34C759), "蓝" to Color(0xFF0A84FF),
-    "黄" to Color(0xFFFFD60A), "橙" to Color(0xFFFF9F0A), "紫" to Color(0xFFBF5AF2), "青" to Color(0xFF64D2FF),
-    "灰" to Color(0xFF8E8E93), "黑" to Color(0xFF1C1C1E), "粉" to Color(0xFFFFB3C1), "棕" to Color(0xFFA2845E),
-)
 
 @Composable
 private fun navItems() = listOf(
@@ -508,7 +442,7 @@ internal fun DemoHomeScreen() {
             if (tab != 2) SegmentedToggle(listOf("工具", "数据源"), if (tab == 1) 1 else seg, { seg = it; tab = it })
             when (tab) {
                 0 -> {
-                    SectionLabel("常用 · 实时读数", live = true)
+                    SectionLabel("常用 · 实时读数")
                     ReadingCardRow {
                         ReadingCard("照度计", "318", caption = "lx", onClick = {})
                         ReadingCard("声级计", "46.2", caption = "dB · 未校准", onClick = {})
@@ -526,21 +460,10 @@ internal fun DemoHomeScreen() {
                 }
                 1 -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("这台手机上的数据源，原始读数，不做解读")
-                    listOf(
-                        Triple("加速度计", cats.motion, "m/s²"), Triple("陀螺仪", cats.motion, "rad/s"), Triple("磁力计", cats.position, "μT"),
-                        Triple("光线", cats.light, "lx"), Triple("气压计", cats.position, "hPa"), Triple("麦克风", cats.sound, "dBFS"),
-                        Triple("GNSS 观测量", cats.position, "条"), Triple("蜂窝", cats.wireless, "dBm"), Triple("Wi-Fi", cats.wireless, "dBm"),
-                        Triple("厂商私有", cats.device, "个"),
-                    ).forEachIndexed { k, (n, c, u) ->
-                        DataSourceRow(n, { "%.1f".format(10 + k * 3.3) }, u, c.container, {}, sparkline = {
-                            Sparkline(List(16) { (sin(it * (0.4 + k * 0.1)) * 0.6 + sin(it * 1.1 + k)).toFloat() })
-                        })
-                    }
+                    listOf("加速度计", "陀螺仪", "磁力计", "光线", "气压计", "麦克风", "GNSS 观测量", "蜂窝", "Wi-Fi", "厂商私有")
+                        .forEachIndexed { k, name -> ReadingCard(name, "%.1f".format(10 + k * 3.3), Modifier.fillMaxWidth()) }
                 }
-                else -> {
-                    RecordsHeader("0 条记录")
-                    EmptyState("还没有记录", "在工具页点「录制」，录下的数据会出现在这里，可以导出成 CSV。")
-                }
+                else -> EmptyState("还没有记录", "在工具页点「录制」，录下的数据会出现在这里，可以导出成 CSV。")
             }
             Spacer(Modifier.height(8.dp))
         }

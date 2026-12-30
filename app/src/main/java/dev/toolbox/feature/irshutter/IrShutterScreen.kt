@@ -47,8 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -57,6 +56,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irremote.SendBlock
+import dev.toolbox.feature.irremote.SystemIrEmitter
 import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.feature.irremote.formatShiftPercent
@@ -94,7 +94,7 @@ fun IrShutterRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val vm = appViewModel {
         IrShutterViewModel(
-            SystemShutterEmitter(IrTransmitter(context.applicationContext)),
+            SystemIrEmitter(IrTransmitter(context.applicationContext)),
             options = it.options.of(ToolId.IR_SHUTTER),
             nowMillis = SystemClock::elapsedRealtime,
         )
@@ -103,18 +103,12 @@ fun IrShutterRoute(nav: AppNavigator) {
 
     // 退到后台、锁屏、离开页面：停掉间隔拍摄和正在发的。配置变化重建（深色模式、折叠屏展开）
     // 不算离开：ViewModel 留着，拍摄接着走
-    val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalActivity.current
-    DisposableEffect(lifecycleOwner, vm, activity) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) vm.stopAll()
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            if (activity?.isChangingConfigurations != true) vm.stopAll()
-        }
+    fun stop() {
+        if (activity?.isChangingConfigurations != true) vm.stopAll()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stop() }
+    DisposableEffect(vm, activity) { onDispose { stop() } }
     // 间隔拍摄中保持亮屏：熄屏就会退到后台、停止
     KeepScreenOn(state.running)
 

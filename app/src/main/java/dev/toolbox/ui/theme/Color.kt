@@ -39,8 +39,6 @@ class ToolboxColors internal constructor(
     val onAlert: Color,
     /** 分类色上的未点亮刻度，例如电平条没亮的段（ink 16%）。只用于图形，不用于文字。 */
     val meterOff: Color,
-    /** 仪表里的参考线：参考环、十字线（ink 22%）。只用于图形。 */
-    val guide: Color,
     /** 刻度条的底轨（ink 18%）。只用于图形。 */
     val scaleTrack: Color,
     /** 卡片上的未激活柱子，例如没参与定位的卫星。只用于图形。 */
@@ -54,8 +52,6 @@ class ToolboxColors internal constructor(
      * 色块上的深色文字色又太暗，细线看上去和 ink 的合成值粗线分不开。
      */
     val seriesZ: Color,
-    /** 参照刻度条上「正常范围」那一段，叠在 track 上。只用于图形（和 track 1.6:1，旁边有数字标注）。 */
-    val referenceBand: Color,
     /** 相机取景框没有画面时的深色底。 */
     val viewfinder: Color,
     /** 取景框上的小字（「已锁定」「预览已关闭」）。viewfinder 上 5.3:1。 */
@@ -120,13 +116,11 @@ internal val DefaultColors = ToolboxColors(
     alert = Color(0xFFC43F3E),
     onAlert = Color(0xFFFFFFFF),
     meterOff = Ink.copy(alpha = 0.16f),
-    guide = Ink.copy(alpha = 0.22f),
     scaleTrack = Ink.copy(alpha = 0.18f),
     barInactive = Color(0xFFC1BDB5),
     seriesX = Color(0xFFC2410C),
     seriesY = Color(0xFF1D6FD6),
     seriesZ = Color(0xFF15803D),
-    referenceBand = Color(0xFFB8B4AA),
     viewfinder = Color(0xFF35394D),
     onViewfinder = Color(0xFFAEB0BE),
     trackOnInk = Color(0xFF68769B),
@@ -134,7 +128,7 @@ internal val DefaultColors = ToolboxColors(
 )
 
 /**
- * 高对比度的那一套，设置里打开后用。色相不变，只拉开明暗：次要文字到 7:1 以上，刻度、参考线、关着的开关到 3:1 以上。
+ * 高对比度的那一套，设置里打开后用。色相不变，只拉开明暗：次要文字到 7:1 以上，刻度、关着的开关到 3:1 以上。
  * 主文字本来就有 12:1，分类色块和它上面的文字也都在 7:1 以上，不动。
  */
 internal val HighContrastColors = ToolboxColors(
@@ -150,13 +144,11 @@ internal val HighContrastColors = ToolboxColors(
     onAlert = Color(0xFFFFFFFF),
     // 没亮的段还要和点亮的（ink）分得开，不加到 3:1
     meterOff = Ink.copy(alpha = 0.36f),
-    guide = Ink.copy(alpha = 0.62f),
     scaleTrack = Ink.copy(alpha = 0.62f),
     barInactive = Color(0xFF8A867D),
     seriesX = Color(0xFFA8360A),
     seriesY = Color(0xFF1557AC),
     seriesZ = Color(0xFF0F6430),
-    referenceBand = Color(0xFF77736A),
     viewfinder = DefaultColors.viewfinder,
     onViewfinder = Color(0xFFD9DAE3),
     trackOnInk = Color(0xFF8F9BBD),

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.actimer
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,13 +20,12 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlin.math.abs
 
-// 声学秒表、多普勒等几个用麦克风的页面共用的界面小件（放在声学秒表包里，别的包直接 import）。
+// 声级计、频谱、示波器、音高、声学秒表共用的界面小件（放在声学秒表包里，别的包直接 import）。
 
-/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。同声级计。 */
+/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。不显示出错前的读数。 */
 @Composable
-internal fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
+private fun MicFailurePanel(failure: MicFailure, @StringRes streamError: Int, onRetry: () -> Unit) {
     InstrumentPanel(
         containerColor = Category.SOUND.color.container,
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -34,7 +34,7 @@ internal fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
             text = stringResource(
                 when (failure) {
                     MicFailure.OPEN_FAILED -> R.string.actimer_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.actimer_mic_stream_error
+                    MicFailure.STREAM_ERROR -> streamError
                 },
             ),
             style = ToolboxTheme.typography.cardTitle,
@@ -56,8 +56,9 @@ internal sealed interface MicPanelSlot {
     data object Reading : MicPanelSlot
 
     companion object {
-        fun of(permission: PermissionUiState, failure: MicFailure?): MicPanelSlot = when {
-            !permission.isReady -> Permission(permission)
+        /** [held] 是画面锁定着：没有权限也照样看锁定的那一份。 */
+        fun of(permission: PermissionUiState, failure: MicFailure?, held: Boolean = false): MicPanelSlot = when {
+            !permission.isReady && !held -> Permission(permission)
             failure != null -> Failure(failure)
             else -> Reading
         }
@@ -68,31 +69,28 @@ internal sealed interface MicPanelSlot {
  * 主读数区的位置：没有权限时是权限提示，麦克风出错时是出错面板，否则是 [reading]。
  * 几种之间换的时候新的盖在旧的上面淡入，高度平滑过渡（[PanelSwap]）；
  * 只按种类换，读数、计时文字变化不触发过渡。
+ *
+ * @param streamError 中途断了时写的话：停下的是读数、波形还是监听，各页不一样。
  */
 @Composable
 internal fun MicPanelSwitch(
-    permission: PermissionUiState,
-    failure: MicFailure?,
+    slot: MicPanelSlot,
     rationale: String,
+    @StringRes streamError: Int,
     onPermissionAction: () -> Unit,
     onRetry: () -> Unit,
     label: String,
     reading: @Composable () -> Unit,
 ) {
-    PanelSwap(
-        target = MicPanelSlot.of(permission, failure),
-        key = { it::class },
-        modifier = Modifier.fillMaxWidth(),
-        label = label,
-    ) { slot ->
-        when (slot) {
+    PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = label) { shown ->
+        when (shown) {
             is MicPanelSlot.Permission -> PermissionPrompt(
-                state = slot.permission,
+                state = shown.permission,
                 rationale = rationale,
                 onAction = onPermissionAction,
                 containerColor = Category.SOUND.color.container,
             )
-            is MicPanelSlot.Failure -> MicFailurePanel(slot.failure, onRetry)
+            is MicPanelSlot.Failure -> MicFailurePanel(shown.failure, streamError, onRetry)
             MicPanelSlot.Reading -> reading()
         }
     }
@@ -101,14 +99,3 @@ internal fun MicPanelSwitch(
 /** 固定小数位，负号用 U+2212。 */
 internal fun formatFixed(value: Double, decimals: Int): String =
     fixed(value, decimals).replace('-', '−')
-
-/** 带符号（正数前面加「+」，负号用 U+2212），固定小数位；四舍五入后是 0 时不带符号。 */
-internal fun formatSigned(value: Double, decimals: Int): String {
-    val text = fixed(abs(value), decimals)
-    val zero = text.all { it == '0' || it == '.' }
-    return when {
-        zero -> text
-        value < 0 -> "−$text"
-        else -> "+$text"
-    }
-}

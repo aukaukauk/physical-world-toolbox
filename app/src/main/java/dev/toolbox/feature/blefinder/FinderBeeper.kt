@@ -22,9 +22,6 @@ class FinderBeeper(sampleRate: Int) : AudioGenerator {
     @Volatile
     private var position = -1
 
-    /** 一声有多少帧。 */
-    val clickFrames: Int get() = click.size
-
     /** 下一段缓冲开头放一声。任何线程都可以调。 */
     fun trigger() {
         pending.set(1)

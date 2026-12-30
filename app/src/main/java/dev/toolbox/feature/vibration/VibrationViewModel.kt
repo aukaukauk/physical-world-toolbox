@@ -115,6 +115,10 @@ class VibrationViewModel(
         }
     }
 
+    /** 这一档最近一次的结果。离开一会儿再回来要重新攒几秒数据，攒够之前接着显示它。只在分析协程里读写。 */
+    private var lastSpectrum: VibrationSpectrum? = null
+    private var lastMode: SamplingMode? = null
+
     /**
      * 按档位订阅加速度计，每条读数（带传感器时间戳）进环形缓冲；另一个协程每 [ANALYSIS_INTERVAL_MILLIS] 分析一次，
      * 录制中顺便记一行。换档时整个重来（旧的订阅取消、缓冲清空）。页面不看了（WhileSubscribed 到期）就注销传感器。
@@ -123,6 +127,8 @@ class VibrationViewModel(
      */
     private val analysis: Flow<VibrationAnalysis> = mode.flatMapLatest { m ->
         val s = source ?: return@flatMapLatest flowOf(VibrationAnalysis(null, 0f))
+        if (m != lastMode) lastSpectrum = null
+        lastMode = m
         val period = if (m == SamplingMode.HIGH) FASTEST_PERIOD_MICROS else DEFAULT_PERIOD_MICROS
         channelFlow {
             val analyzer = VibrationAnalyzer()
@@ -135,9 +141,10 @@ class VibrationViewModel(
                     VibrationRecording.fill(spectrum, row)
                     recorder.append(row)
                 }
-                send(VibrationAnalysis(spectrum, progress))
+                if (spectrum != null) lastSpectrum = spectrum
+                send(VibrationAnalysis(lastSpectrum, progress))
             }
-        }.onStart { emit(VibrationAnalysis(null, 0f)) }
+        }.onStart { emit(VibrationAnalysis(lastSpectrum, 0f)) }
     }.flowOn(Dispatchers.Default)
 
     val state: StateFlow<VibrationUiState> =

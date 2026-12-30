@@ -93,45 +93,18 @@ sealed interface CameraStatus {
     data class Failed(val reason: CameraFailure) : CameraStatus
 }
 
-/** 缩放：当前倍率和允许范围（CameraX 的 ZoomState）。 */
-data class ZoomInfo(val ratio: Float, val min: Float, val max: Float)
-
-/** 输出线性亮度（关掉色调曲线）的方式。 */
-enum class LinearToneMap {
-    /** 设备不支持，只能用标准 sRGB 曲线反算，近似。 */
-    UNSUPPORTED,
-
-    /** `TONEMAP_MODE_CONTRAST_CURVE` + 直线曲线。 */
-    CONTRAST_CURVE,
-
-    /** `TONEMAP_MODE_GAMMA_VALUE` + gamma 1.0。 */
-    GAMMA_VALUE,
-}
-
 /**
  * 一个摄像头的能力，打开后从 CameraCharacteristics 读出。
  *
- * @property exposureTimeRangeNanos 手动曝光时间范围；设备不报告时为 null。
- * @property sensitivityRange 手动 ISO 范围。
- * @property manualSensor 支持 MANUAL_SENSOR（可以关掉自动曝光、自己定曝光时间和 ISO）。
  * @property awbModes 支持的白平衡模式（`CONTROL_AWB_MODE_*`）。
- * @property activeArrayWidth / activeArrayHeight 有效像素区域（`SENSOR_INFO_ACTIVE_ARRAY_SIZE`），换算卷帘快门的行时间用。
  * @property colorCalibration 色彩标定矩阵（支持 RAW 的设备才有），色温计用。
  */
 data class CameraDeviceInfo(
     val cameraId: String,
     val lens: CameraLens,
     val hasFlash: Boolean,
-    val exposureTimeRangeNanos: LongRange? = null,
-    val sensitivityRange: IntRange? = null,
-    val maxAnalogSensitivity: Int? = null,
-    val manualSensor: Boolean = false,
-    val linearToneMap: LinearToneMap = LinearToneMap.UNSUPPORTED,
     val awbModes: Set<Int> = emptySet(),
-    val activeArrayWidth: Int = 0,
-    val activeArrayHeight: Int = 0,
     val colorCalibration: ColorCalibration? = null,
-    val hardwareLevel: Int? = null,
 )
 
 /**
@@ -151,51 +124,27 @@ data class ColorCalibration(
     val calibration2: List<Double>? = null,
 )
 
-/** 裁切区域（`SCALER_CROP_REGION`），有效像素区域坐标。 */
-data class CropRect(val left: Int, val top: Int, val width: Int, val height: Int)
-
 /**
  * 一帧的拍摄参数，从 `TotalCaptureResult` 抄出来。字段为 null 表示设备没有报告。
  *
  * @property sensorTimestampNanos `SENSOR_TIMESTAMP`，和分析帧的 `ImageInfo.timestamp` 是同一个值，用来配对。
  * @property rollingShutterSkewNanos 第一行开始曝光到最后一行开始曝光的时间（卷帘快门的读出时间）。
  * @property colorGains `COLOR_CORRECTION_GAINS`：R、G(偶)、G(奇)、B 四个增益。
- * @property colorTransform `COLOR_CORRECTION_TRANSFORM`：白平衡后的传感器 RGB → sRGB 的矩阵，按行 9 个数。
  * @property neutralColorPoint `SENSOR_NEUTRAL_COLOR_POINT`：自动白平衡估计的光源在传感器原生色彩空间里的颜色。
  */
 data class FrameMetadata(
     val sensorTimestampNanos: Long,
     val exposureTimeNanos: Long? = null,
-    val sensitivity: Int? = null,
-    val frameDurationNanos: Long? = null,
     val rollingShutterSkewNanos: Long? = null,
-    val aeMode: Int? = null,
-    val aeState: Int? = null,
     val awbMode: Int? = null,
-    val awbState: Int? = null,
     val colorGains: List<Float>? = null,
-    val colorTransform: List<Double>? = null,
     val neutralColorPoint: List<Double>? = null,
-    val cropRegion: CropRect? = null,
-    val zoomRatio: Float? = null,
-    val toneMapMode: Int? = null,
 )
-
-/** 曝光：自动，或手动给定曝光时间、ISO（和帧时长）。 */
-sealed interface ExposureSetting {
-    data object Auto : ExposureSetting
-
-    /** @property frameDurationNanos 帧时长；null 表示让相机自己定。 */
-    data class Manual(val exposureNanos: Long, val iso: Int, val frameDurationNanos: Long? = null) : ExposureSetting
-}
 
 /** 白平衡。 */
 enum class AwbSetting {
     /** 自动白平衡。 */
     AUTO,
-
-    /** 锁住当前的自动白平衡结果。 */
-    LOCKED,
 
     /** 固定为「日光」预设（约 D65）。 */
     DAYLIGHT,
@@ -205,13 +154,8 @@ enum class AwbSetting {
  * 页面想要的相机参数。会话打开后应用，重新打开时再次应用；页面只管声明，不管时机。
  *
  * @property zoomRatio 缩放倍率；会被夹到设备允许的范围里。
- * @property torch 补光（CameraX 的 `enableTorch`），相机开着时点亮闪光灯。「频闪灯」不走这里，走 [TorchController]。
- * @property linearToneMap 关掉色调曲线，输出线性亮度；设备不支持时忽略。
  */
 data class CameraSettings(
-    val exposure: ExposureSetting = ExposureSetting.Auto,
     val awb: AwbSetting = AwbSetting.AUTO,
     val zoomRatio: Float = 1f,
-    val torch: Boolean = false,
-    val linearToneMap: Boolean = false,
 )

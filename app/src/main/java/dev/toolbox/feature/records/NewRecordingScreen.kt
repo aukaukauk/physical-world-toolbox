@@ -76,6 +76,7 @@ import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.icon
@@ -289,9 +290,7 @@ private fun BoxScope.GroupSheet(
 ) {
     val motion = ToolboxTheme.motion
     // 收起的动画里内容还在
-    var last by remember { mutableStateOf(group) }
-    if (group != null) last = group
-    val shown = last ?: return
+    val shown = rememberLastNonNull(group) ?: return
     val accent = (shown.category ?: Category.DEVICE).color.container
     ToolSheet(group != null, onDismiss, accent, stringResource(shown.title), stringResource(R.string.ui_close)) {
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {

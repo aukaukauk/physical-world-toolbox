@@ -40,7 +40,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -194,12 +193,12 @@ internal object TitleFit {
  * 工具页骨架（PRD「页面结构 · 工具页」）：
  *
  * - 整页浅灰底，顶栏和内容避开状态栏、导航栏、刘海（safe drawing），四周留白 20。
- * - 顶栏 [ToolTopBar]，固定不动。模糊时（Android 12 起、[edgeBlur] 为 true）**浮在滚动区上面**：滚动区从状态栏下沿开始，
+ * - 顶栏 [ToolTopBar]，固定不动。模糊时（Android 12 起）**浮在滚动区上面**：滚动区从状态栏下沿开始，
  *   内容静止时从顶栏下面 [sectionGap] 处开始，往上滚时从返回按钮和标题后面滚过，越往上越模糊、越淡
  *   （[scrollEdgeFade]，模糊带是顶栏那一截再往下 12 dp），到状态栏下沿完全看不见，不是在一条直线上被切掉。
  *   状态栏后面始终是页面底色。静止在顶部时没有过渡，排版和以前完全一样。
  *   顶栏那一截不往下传点击和拖动（点不到后面的内容），读屏先念顶栏，键盘 Tab 也先到顶栏。
- *   不模糊时（Android 11 及以下、[edgeBlur] 为 false）照原来：滚动区从顶栏下沿开始，顶栏后面不透出内容，内容在顶栏下面 24 dp 里淡进底色；
+ *   不模糊时（Android 11 及以下）照原来：滚动区从顶栏下沿开始，顶栏后面不透出内容，内容在顶栏下面 24 dp 里淡进底色；
  *   下拉到顶的光晕、回弹拉伸从顶栏下沿起，滚到顶栏那一截的内容也不在读屏范围里。
  * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。滚动区域左右和下面都铺到屏幕边上：
  *   左右的 20 留白是内容自己的内边距（块的边缘不会在留白处被切掉），下面一直滚到手势条后面。
@@ -215,8 +214,6 @@ internal object TitleFit {
  * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
  *   传 [ToolboxDimens.SectionGapCompact]。
  * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
- * - [edgeBlur]：滚动内容里有 SurfaceView（GL 画面）时传 false。它在窗口下面单独合成，模糊不到，滚到顶栏后面会被截成一条硬边；
- *   传 false 时照原来排：滚动区在顶栏下面，顶边淡出。相机预览（TextureView）不用传。
  * - [depth]：页面里换内容时现在在第几层，列表 0，点开一项的详情 1。每一层各有自己的滚动位置：
  *   进详情从最上面开始，回列表还在原来的地方。详情和列表共用一个滚动位置的话，滚下去再点开，短的详情会停在最底下。
  *   两层的内容各放在一个 [SwapPane] 里，过渡用 [dev.toolbox.ui.theme.ToolboxMotion.pageSwap]。
@@ -249,7 +246,6 @@ fun ToolScaffold(
     sectionGap: Dp = ToolboxDimens.SectionGap,
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
     titleColor: Color = ToolboxTheme.colors.ink,
-    edgeBlur: Boolean = true,
     depth: Int = 0,
     held: Boolean = false,
     action: (@Composable () -> Unit)? = null,
@@ -264,7 +260,6 @@ fun ToolScaffold(
         ScrollingBody(
             sectionGap = sectionGap,
             bottomBar = bottomBar,
-            edgeBlur = edgeBlur,
             depth = depth,
             held = held,
             topBar = {
@@ -318,7 +313,6 @@ fun ToolScaffold(
 private fun ScrollingBody(
     sectionGap: Dp,
     bottomBar: (@Composable () -> Unit)?,
-    edgeBlur: Boolean,
     depth: Int,
     held: Boolean,
     topBar: @Composable () -> Unit,
@@ -330,8 +324,7 @@ private fun ScrollingBody(
     // 操作行从没有到有（数据源页收到第一条读数后）升起来，从有到没有时落下去；落下去的过程中还画着最后一次的内容
     val barVisibility = remember { MutableTransitionState(bottomBar != null) }
     barVisibility.targetState = bottomBar != null
-    val lastBar = remember { arrayOf(bottomBar) }
-    if (bottomBar != null) lastBar[0] = bottomBar
+    val shownBar = rememberLastNonNull(bottomBar)
     // 内容列的底部留白：跟着操作行的高度平滑变化（状态条展开、操作行出现），不一下子跳
     val bottomPadding = rememberSmoothPx()
     // 有操作行时留白按操作行的高度算；操作行正在落下、留白还在收的时候也按这种算法排，收完再换回没有操作行的排法。
@@ -345,9 +338,9 @@ private fun ScrollingBody(
     val fadePx = with(density) { ScrollEdge.FadeHeight.toPx() }
     val overhangPx = with(density) { ScrollEdge.BarOverhang.toPx() }
     // 模糊时顶栏浮在内容上面；不模糊时内容区照原来从顶栏下沿开始
-    val blurs = scrollEdgeBlurs(edgeBlur)
+    val blurs = scrollEdgeBlurs
     // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域在顶栏和顶边过渡带下面、操作行上方
-    val bringIntoView = remember(parentSpec, space, fadePx, overhangPx, blurs) {
+    val bringIntoView = remember(parentSpec, space, fadePx, overhangPx) {
         VisibleViewport(parentSpec, space, fadePx, overhangPx, blurs)
     }
     val scroll = rememberPageScroll(depth)
@@ -358,19 +351,17 @@ private fun ScrollingBody(
                 modifier = Modifier
                     .fillMaxSize()
                     // 顶边：模糊时内容从顶栏后面滚过，越往上越模糊、越淡；不模糊时在顶栏下沿淡出。静止在顶部时不画
-                    .scrollEdgeFade(scroll, background, barPx = if (blurs) space.topBar else null, blur = blurs)
+                    .scrollEdgeFade(scroll, background, barPx = if (blurs) space.topBar else null)
                     .verticalScroll(scroll)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .then(if (blurs) Modifier.topSpace(space) else Modifier)
                     .padding(start = ToolboxDimens.ScreenPadding, top = sectionGap, end = ToolboxDimens.ScreenPadding)
-                    .bottomSpace(bottomPadding, hasBar, safeBottom)
-                    .contentRoom(space),
+                    .bottomSpace(bottomPadding, hasBar, safeBottom),
                 verticalArrangement = Arrangement.spacedBy(sectionGap),
             ) {
                 // 内容里面的滚动容器（横向列表之类）照常用外面的规则
                 CompositionLocalProvider(
                     LocalBringIntoViewSpec provides parentSpec,
-                    LocalBarSpace provides space,
                     LocalPageScroll provides scroll,
                     LocalReadingsHeld provides held,
                 ) { content() }
@@ -388,8 +379,7 @@ private fun ScrollingBody(
             exit = motion.barExit(),
             label = "bottom-bar",
         ) {
-            val shown = bottomBar ?: lastBar[0]
-            if (shown != null) {
+            if (shownBar != null) {
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -401,7 +391,7 @@ private fun ScrollingBody(
                             bottom = ToolboxDimens.ScreenPadding,
                         ),
                 ) {
-                    CompositionLocalProvider(LocalFloatingActions provides true, content = shown)
+                    CompositionLocalProvider(LocalFloatingActions provides true, content = shownBar)
                 }
             }
         }
@@ -467,55 +457,6 @@ private class FloatingBarSpace {
 
     /** 内容列底部被操作行挡住、要留出来的高度；没有操作行时为 0（底部留白另算）。 */
     val obscuredPx: Int get() = if (barPx > 0) barPx + gapPx else 0
-
-    /** 内容列不滚动时一屏里能用的高度：滚动区去掉顶栏、上下留白和操作行。[contentRoom] 写，[FillViewport] 读。 */
-    var roomPx by mutableIntStateOf(0)
-}
-
-/** 内容里的 [FillViewport] 从这里拿一屏的高度和块间距。 */
-private val LocalBarSpace = staticCompositionLocalOf<FloatingBarSpace?> { null }
-
-/**
- * 记下内容列一屏里能用的高度（[FloatingBarSpace.roomPx]），放在内容列所有留白的里面。
- * 滚动区把视口高度当最小高度传下来，一路减掉留白，到这里正好是这个数；在量内容之前写好。
- */
-private fun Modifier.contentRoom(space: FloatingBarSpace): Modifier =
-    layout { measurable, constraints ->
-        space.roomPx = constraints.minHeight
-        val placeable = measurable.measure(constraints)
-        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
-    }
-
-/**
- * 把 [ToolScaffold] 的内容撑满一屏：[below] 的几块照自己的高度排，[stretch] 占掉一屏里剩下的高度，
- * 最后一块正好落在操作行上方（键盘这类要用手指够的东西放在 [below] 的最后）。
- * 内容本来就比一屏高时（窄屏大字）[stretch] 保持自己的高度，整页照常滚动。
- *
- * [stretch] 拿到的是最小高度，里面的内容自己决定在多出来的高度里怎么放。各块之间是骨架的块间距。
- * 要直接放在内容列里，并且是里面唯一的一块；不在 [ToolScaffold] 里时（预览）[stretch] 不撑高。
- */
-@Composable
-fun FillViewport(stretch: @Composable () -> Unit, modifier: Modifier = Modifier, below: @Composable () -> Unit) {
-    val space = LocalBarSpace.current
-    Layout(contents = listOf(stretch, below), modifier = modifier) { (stretchMeasurables, belowMeasurables), constraints ->
-        val gap = space?.gapPx ?: 0
-        val loose = constraints.copy(minHeight = 0)
-        val rest = belowMeasurables.map { it.measure(loose) }
-        val restHeight = rest.sumOf { it.height + gap }
-        val room = ((space?.roomPx ?: 0) - restHeight).coerceIn(0, loose.maxHeight)
-        val tops = stretchMeasurables.map { it.measure(loose.copy(minHeight = room)) }
-        val topHeight = tops.maxOfOrNull { it.height } ?: 0
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (tops + rest).maxOfOrNull { it.width } ?: 0
-        layout(width, topHeight + restHeight) {
-            tops.forEach { it.placeRelative(0, 0) }
-            var y = topHeight
-            rest.forEach {
-                y += gap
-                it.placeRelative(0, y)
-                y += it.height
-            }
-        }
-    }
 }
 
 /**

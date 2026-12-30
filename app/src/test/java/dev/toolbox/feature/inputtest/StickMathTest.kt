@@ -67,7 +67,7 @@ class StickMathTest {
         val r = t.roundness()
         assertNull(r.error)
         assertEquals(StickMath.SECTORS_NEEDED, r.missingSectors)
-        assertEquals(360, t.trailSize)
+        assertEquals(360, t.trail().size)
     }
 
     @Test
@@ -75,7 +75,6 @@ class StickMathTest {
         val t = circle(1f)
         t.clear()
         assertNull(t.roundness().error)
-        assertEquals(0, t.trailSize)
         assertEquals(0, t.trail().size)
         assertTrue(t.hasData)
     }
@@ -120,16 +119,13 @@ class StickMathTest {
         assertEquals(0.03f, r.meanX, 1e-6f)
         assertEquals(-0.04f, r.meanY, 1e-6f)
         assertEquals(0.05f, r.offset, 1e-6f)
-        assertEquals(0f, r.jitter, 1e-6f)
         assertFalse(r.moved)
     }
 
     @Test
     fun `a push during the rest measurement is flagged`() {
         val samples = List(50) { StickPoint(0.03f, -0.04f) } + StickPoint(0.8f, 0f)
-        val r = StickMath.rest(samples)!!
-        assertTrue(r.moved)
-        assertTrue(r.jitter > 0.7f)
+        assertTrue(StickMath.rest(samples)!!.moved)
     }
 
     @Test

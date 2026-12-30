@@ -234,7 +234,7 @@ class LineTapeTest {
         feed.publish()
         show("换了范围", plot(feed.data, lo = -5f, hi = 5f))
 
-        feed.data.clear()
+        feed.data.replaceAll(0, { 0L }, { _, _ -> 0f })
         assertNull(curve.pair.sync(feed.data, 0, 0, plot(Feed().apply { add(0L, 0f); publish() }.data), PEN))
     }
 

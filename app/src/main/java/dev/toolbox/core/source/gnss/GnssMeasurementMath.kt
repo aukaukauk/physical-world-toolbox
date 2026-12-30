@@ -215,12 +215,21 @@ private fun isL1(hz: Double): Boolean = abs(hz / 1e6 - L1) <= 1.0
  * - 先取 GPS 的 L1；没有 GPS 时取 1575.42 MHz 上任何星座的。几条一起时取平均（同一个频点上本来就是同一个前端）。
  * - 都没有时返回 null。
  */
-fun agcL1Db(agc: List<GnssAgc>, observations: List<GnssObservation>): Double? {
-    val levels: List<GnssAgc> = agc.ifEmpty {
+fun agcL1Db(agc: List<GnssAgc>, observations: List<GnssObservation>): Double? =
+    agcDb(agc, observations) { isL1(it.carrierFrequencyHz) }
+
+/** L5 这一档（GPS L5、Galileo E5a、北斗 B2a）的自动增益（dB），取法和 [agcL1Db] 一样。 */
+fun agcL5Db(agc: List<GnssAgc>, observations: List<GnssObservation>): Double? =
+    agcDb(agc, observations) { bandOf(it.constellationType, it.carrierFrequencyHz) in L5_BANDS }
+
+private val L5_BANDS = setOf("L5", "E5a", "B2a")
+
+private fun agcDb(agc: List<GnssAgc>, observations: List<GnssObservation>, inBand: (GnssAgc) -> Boolean): Double? {
+    val levels = agc.ifEmpty {
         observations.mapNotNull { o ->
             o.agcDb?.let { GnssAgc(o.constellationType, o.carrierFrequencyHz ?: primaryFrequencyHz(o.constellationType), it) }
         }
-    }.filter { it.levelDb.isFinite() && isL1(it.carrierFrequencyHz) }
+    }.filter { it.levelDb.isFinite() && inBand(it) }
     val gps = levels.filter { it.constellationType == GnssStatus.CONSTELLATION_GPS }
     val pick = gps.ifEmpty { levels }
     return if (pick.isEmpty()) null else pick.map { it.levelDb }.average()

@@ -34,12 +34,6 @@ class Biquad(
         return y
     }
 
-    /** 清空状态，相当于之前的输入一直是 0。 */
-    fun reset() {
-        s1 = 0.0
-        s2 = 0.0
-    }
-
     /** 直流增益 H(1)。 */
     val dcGain: Double get() = (b0 + b1 + b2) / (1.0 + a1 + a2)
 
@@ -104,11 +98,6 @@ class AWeightingFilter(val sampleRateHz: Int) {
 
     /** 处理一个采样，返回 A 计权后的值。 */
     fun process(x: Double): Double = third.process(second.process(first.process(x)))
-
-    /** 清空状态。 */
-    fun reset() {
-        sections.forEach { it.reset() }
-    }
 
     /** 把状态设成「输入一直是 [x]」的稳态：从带直流偏移的信号中途起步时用，避免开头的瞬态。 */
     fun settle(x: Double) {

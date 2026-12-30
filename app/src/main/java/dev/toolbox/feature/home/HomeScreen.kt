@@ -551,33 +551,20 @@ private fun HomeCategoryTile(
 
 @Preview(name = "首页 · 工具", widthDp = 390, heightDp = 844)
 @Composable
-private fun HomeToolsPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        HomeScreen(
-            state = previewState(HomeTab.TOOLS),
-            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 318f, LiveTile.LEVEL to 0.6f, LiveTile.COMPASS to 247f)) },
-            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
-        )
-    }
-}
+private fun HomeToolsPreview() = ToolsPreview()
 
 // 常见手机去掉状态栏和手势条以后的大小：一屏放下，色块压矮
 @Preview(name = "首页 · 工具 · 矮一些的屏幕", widthDp = 360, heightDp = 740, device = "spec:width=360dp,height=740dp,dpi=320")
 @Composable
-private fun HomeToolsShortPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        HomeScreen(
-            state = previewState(HomeTab.TOOLS),
-            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 318f, LiveTile.LEVEL to 0.6f, LiveTile.COMPASS to 247f)) },
-            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
-        )
-    }
-}
+private fun HomeToolsShortPreview() = ToolsPreview()
 
 // 很高的屏幕：色块放大到上限，下面留空
 @Preview(name = "首页 · 工具 · 很高的屏幕", widthDp = 412, heightDp = 1000)
 @Composable
-private fun HomeToolsTallPreview() {
+private fun HomeToolsTallPreview() = ToolsPreview()
+
+@Composable
+private fun ToolsPreview() {
     ToolboxTheme(reducedMotion = true) {
         HomeScreen(
             state = previewState(HomeTab.TOOLS),
@@ -671,7 +658,6 @@ private fun previewSensor(
     type: Int,
     stringType: String,
     name: String,
-    mode: ReportingMode = ReportingMode.CONTINUOUS,
 ) = SensorEntry(
     key = key,
     type = type,
@@ -680,13 +666,13 @@ private fun previewSensor(
     vendor = "Qualcomm",
     typeInfo = SensorTypes.of(type, stringType),
     isVendorPrivate = SensorTypes.isVendorType(type),
-    reportingMode = mode,
+    reportingMode = ReportingMode.CONTINUOUS,
     isWakeUp = false,
     hasWakeUpVariant = false,
     isDefault = key is SourceKey.Builtin,
     info = SensorHardwareInfo(
         name = name, vendor = "Qualcomm", version = 1, maximumRange = 1f, resolution = 1f,
-        powerMilliAmps = 0.1f, minDelayMicros = 0, reportingMode = mode, isWakeUp = false,
+        powerMilliAmps = 0.1f, minDelayMicros = 0, reportingMode = ReportingMode.CONTINUOUS, isWakeUp = false,
         requestedPeriodMicros = 20_000, type = type, stringType = stringType,
     ),
 )

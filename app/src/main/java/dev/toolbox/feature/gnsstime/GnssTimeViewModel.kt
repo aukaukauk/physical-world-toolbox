@@ -1,16 +1,13 @@
 package dev.toolbox.feature.gnsstime
 
 import android.content.Context
-import android.os.Build
 import android.os.SystemClock
-import androidx.annotation.RequiresApi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputState
 import dev.toolbox.core.audio.OutputRoute
-import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.audio.outputRouteOrLast
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
@@ -25,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -42,8 +38,6 @@ import java.time.ZoneId
  * @property gnssPresent 本机有卫星定位。
  * @property hasSpeaker 本机有扬声器：没有时不能放嘀声。
  * @property route 声音从哪里出来：在放时是 `AudioTrack` 实际的路由，没在放时是系统给媒体声音选的设备。
- * @property stopReason 嘀声上一次不是用户自己停的原因；为 null 不提示。
- * @property autoStop 嘀声被页面自己停了的原因（太久没有卫星时间、改走外接设备）；没有为 null。
  */
 data class GnssTimeUiState(
     val gnssPresent: Boolean = true,
@@ -51,8 +45,6 @@ data class GnssTimeUiState(
     val hasSpeaker: Boolean = true,
     val ticking: Boolean = false,
     val route: OutputRoute = OutputRoute.SPEAKER,
-    val stopReason: StopReason? = null,
-    val autoStop: AutoStop? = null,
 ) {
     val locked: Boolean get() = reading.phase == TimePhase.LOCKED
 
@@ -65,26 +57,15 @@ data class GnssTimeUiState(
     /** 主按钮可点：能开始，或者正在放（总能停）。 */
     val tickButtonEnabled: Boolean get() = ticking || canTick
 
-    /** 嘀声放不了或停了的原因：走耳机时不能放（放到一半改走的算已停）；否则是上一次嘀声为什么停了。页面只把走耳机这两种写在按钮上。 */
-    val tickNotice: TickNotice?
-        get() = when {
-            hasSpeaker && route.external -> if (autoStop == AutoStop.EXTERNAL) TickNotice.ROUTED_AWAY else TickNotice.EXTERNAL
-            ticking -> null
-            autoStop == AutoStop.EXPIRED -> TickNotice.EXPIRED
-            stopReason != null -> TickNotice.STOPPED
-            else -> null
-        }
+    /** 声音走耳机或蓝牙，嘀声放不了：按钮上写原因。 */
+    val speakerOnly: Boolean get() = hasSpeaker && route.external
 }
-
-/** 嘀声相关的提示。 */
-enum class TickNotice { EXTERNAL, ROUTED_AWAY, EXPIRED, STOPPED }
 
 /** 订阅里合并成一条的事件，按顺序交给 [GnssTimeEngine]。 */
 private sealed interface TimeEvent {
     class Epoch(val snapshot: GnssMeasurementSnapshot) : TimeEvent
     class Fix(val fix: GnssLocation) : TimeEvent
     data object Tick : TimeEvent
-    class Network(val millis: Long?, val ertNanos: Long) : TimeEvent
 }
 
 /**
@@ -108,17 +89,11 @@ class GnssTimeViewModel(
     private val active = MutableStateFlow(false)
     private val output = AudioOutput(context)
     private val generator = SecondTickGenerator(output.sampleRate)
-    private val autoStop = MutableStateFlow<AutoStop?>(null)
 
     init {
         // 开始前已经拦住了外接设备；放到一半插耳机、连蓝牙时这里停下
         viewModelScope.launch {
-            output.state.collect {
-                if (GnssTimeTick.stopForRoute(it)) {
-                    autoStop.value = AutoStop.EXTERNAL
-                    output.stop()
-                }
-            }
+            output.state.collect { if (GnssTimeTick.stopForRoute(it)) output.stop() }
         }
     }
 
@@ -129,26 +104,38 @@ class GnssTimeViewModel(
     /** 权限和定位开关都到位后由页面置 true。本机没有卫星定位时始终不打开；关掉时嘀声一起停。 */
     fun setActive(value: Boolean) {
         active.value = value && gnssPresent
-        if (!active.value) {
-            stopTick()
-            autoStop.value = null
-        }
+        if (!active.value) stopTick()
     }
 
     private val readings: Flow<GnssTimeReading> = active.flatMapLatest { on ->
         val source = measurements
+        if (!on) lastShown = null
         if (!on || source == null) flowOf(GnssTimeReading()) else session(source)
     }.flowOn(Dispatchers.Default)
 
+    /** 最近一份有时间的读数，和它是什么时候的。只在 [readings] 里读写。 */
+    private var lastShown: Pair<GnssTimeReading, Long>? = null
+
+    /** 离开一会儿再回来要重新对时，头几秒接着写离开前的结果，时钟照走；从 [start] 起过了 [KEEP_NANOS] 还没对上才写在等。 */
+    private fun shown(engine: GnssTimeEngine, start: Long, now: Long): GnssTimeReading {
+        val reading = engine.reading(now)
+        if (reading.phase != TimePhase.WAITING) {
+            lastShown = reading to now
+            return reading
+        }
+        val (last, at) = lastShown?.takeIf { now - start < KEEP_NANOS } ?: return reading
+        return last.copy(satelliteUnixMillis = last.satelliteUnixMillis?.plus((now - at) / 1_000_000L))
+    }
+
     private fun session(source: GnssMeasurementSource): Flow<GnssTimeReading> = flow {
-        val engine = GnssTimeEngine(SystemClock.elapsedRealtimeNanos(), ::zoneOffsetSeconds)
+        val start = SystemClock.elapsedRealtimeNanos()
+        val engine = GnssTimeEngine(start, ::zoneOffsetSeconds)
         clockAnchor = null
-        emit(engine.reading(SystemClock.elapsedRealtimeNanos()))
+        emit(shown(engine, start, start))
         merge(
             source.listReadings.map { TimeEvent.Epoch(it) },
             location.gnssLocations.map { TimeEvent.Fix(it) },
             ticks(),
-            networkTimes(),
         ).collect { event ->
             val now = SystemClock.elapsedRealtimeNanos()
             var pairedEpoch = false
@@ -159,35 +146,27 @@ class GnssTimeViewModel(
                     pairedEpoch = engine.lastPairedLockedNanos == now
                 }
                 is TimeEvent.Fix -> engine.acceptFix(event.fix, now, sampleClocks())
-                is TimeEvent.Network -> {
-                    val millis = event.millis
-                    if (millis == null) engine.clearNetworkTime() else engine.acceptNetworkTime(millis, event.ertNanos)
-                }
                 TimeEvent.Tick -> Unit
             }
-            val flag = autoStop.value
-            val step = GnssTimeTick.step(
+            val action = GnssTimeTick.step(
                 ticking = output.state.value.active,
                 pairedEpoch = pairedEpoch,
                 timerTick = event == TimeEvent.Tick,
                 hasPlan = generator.plan != null,
                 lastPairedNanos = engine.lastPairedLockedNanos,
                 nowNanos = now,
-                autoStop = flag,
             )
-            when (step.action) {
+            when (action) {
                 TickAction.RETIME -> retimeTick(engine.lockedAnchor)
                 TickAction.STOP -> output.stop()
                 TickAction.NONE -> Unit
             }
-            // 主线程这时可能刚改过（开始嘀声、改走耳机）：只在没被改过时写
-            if (step.autoStop != flag) autoStop.compareAndSet(flag, step.autoStop)
             clockAnchor = engine.anchor
-            emit(engine.reading(now))
+            emit(shown(engine, start, now))
         }
     }
 
-    /** 每秒一次，对齐到卫星时间的整秒（还没有时按开机时钟每秒一次）：刷新跑动的时钟和「已等 / 丢了几秒」。 */
+    /** 每秒一次，对齐到卫星时间的整秒（还没有时按开机时钟每秒一次）：刷新跑动的时钟。 */
     private fun ticks(): Flow<TimeEvent> = flow {
         while (true) {
             emit(TimeEvent.Tick)
@@ -197,25 +176,6 @@ class GnssTimeViewModel(
             delay(wait.coerceIn(MIN_TICK_MILLIS, TICK_MILLIS) + 1)
         }
     }
-
-    /** Android 13 起每 10 秒取一次系统网络对时；拿不到发 null。更早的系统什么也不发。 */
-    private fun networkTimes(): Flow<TimeEvent> =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            emptyFlow()
-        } else {
-            flow {
-                while (true) {
-                    val e1 = SystemClock.elapsedRealtimeNanos()
-                    val millis = networkMillis()
-                    val e2 = SystemClock.elapsedRealtimeNanos()
-                    emit(TimeEvent.Network(millis, e1 + (e2 - e1) / 2))
-                    delay(NETWORK_MILLIS)
-                }
-            }
-        }
-
-    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun networkMillis(): Long? = runCatching { SystemClock.currentNetworkTimeClock().millis() }.getOrNull()
 
     private fun sampleClocks(): ClockSample? =
         GnssTimeMath.sampleClocks(SystemClock::elapsedRealtimeNanos, System::currentTimeMillis)
@@ -236,16 +196,13 @@ class GnssTimeViewModel(
         readings,
         output.state,
         outputRouteOrLast(context),
-        autoStop,
-    ) { reading, out, predicted, stopped ->
+    ) { reading, out, predicted ->
         GnssTimeUiState(
             gnssPresent = gnssPresent,
             reading = reading,
             hasSpeaker = hasSpeaker,
             ticking = out.active,
             route = (out as? AudioOutputState.Playing)?.route ?: predicted,
-            stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
-            autoStop = stopped,
         )
     }.stateInScreenWhenChanged(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker), Dispatchers.Default)
 
@@ -256,7 +213,6 @@ class GnssTimeViewModel(
 
     private fun startTick() {
         if (!state.value.canTick) return
-        autoStop.value = null
         // 先不排：等音频时钟有了，下一个历元或下一秒再排，开头最多静一两秒
         generator.plan = null
         output.gain = AudioLevel.dbToGain(TICK_LEVEL_DB)
@@ -271,7 +227,7 @@ class GnssTimeViewModel(
     private companion object {
         const val TICK_MILLIS = 1_000L
         const val MIN_TICK_MILLIS = 50L
-        const val NETWORK_MILLIS = 10_000L
         const val TICK_LEVEL_DB = -12.0
+        const val KEEP_NANOS = 5_000_000_000L
     }
 }

@@ -169,7 +169,6 @@
     <string name="usb_term_failed_layout">未找到 CDC-ACM 数据接口，无法打\u2060开。</string>
     <string name="usb_term_failed_open">无法打开此设备，可能已拔出或授权失\u2060效。</string>
     <string name="usb_term_failed_claim">接口被系统驱动或其他应用占\u2060用。</string>
-    <string name="usb_term_failed_coding">设备拒绝线路设置。</string>
     <string name="usb_term_lost">设备断开或读取出错，串口已关闭。</string>
 
     <!-- UVC 摄像头 -->

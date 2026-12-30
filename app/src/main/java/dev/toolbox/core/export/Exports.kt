@@ -20,7 +20,7 @@ import java.util.Locale
  * 或者复制到用户用「保存到…」（`ACTION_CREATE_DOCUMENT`）选的位置。
  *
  * 和录制记录的 CSV 共用一个 FileProvider（清单里的 `<包名>.records`，路径在 `res/xml/record_paths.xml`）。
- * 录制记录本身的分享在 `core/record/RecordExport.kt`，不走这里；另存用的也是 [copyTo]。
+ * 录制记录的分享和另存在 `core/record/RecordExport.kt`，用的也是这里的 [shareIntent]、[copyTo]。
  *
  * 都是磁盘操作，在 IO 线程上调用。
  */
@@ -40,17 +40,17 @@ object Exports {
         return File(if (apart) Files.createTempDirectory(dir.toPath(), "in").toFile() else dir, fileName)
     }
 
-    /** [file]（必须是 [newFile] 给的位置）给别的应用用的地址。 */
-    fun uriOf(context: Context, file: File): Uri =
-        FileProvider.getUriForFile(context, "${context.packageName}.records", file, file.name)
+    /** [file]（[newFile] 给的位置，或录制记录的文件）给别的应用用的地址；[name] 是对方看到的文件名。 */
+    fun uriOf(context: Context, file: File, name: String = file.name): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.records", file, name)
 
-    /** 分享 [file]（必须是 [newFile] 给的位置）。接收的应用拿到临时的只读授权，看到的文件名就是 [file] 的名字。 */
-    fun shareIntent(context: Context, file: File, mimeType: String): Intent {
-        val uri = uriOf(context, file)
+    /** 分享 [file]（同 [uriOf]）。接收的应用拿到临时的只读授权，看到的文件名是 [name]。 */
+    fun shareIntent(context: Context, file: File, mimeType: String, name: String = file.name): Intent {
+        val uri = uriOf(context, file, name)
         return Intent(Intent.ACTION_SEND).apply {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri(file.name, uri)
+            clipData = ClipData.newRawUri(name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -80,7 +80,7 @@ private val invalidNameChars = Regex("""[\p{Cntrl}<>:"/\\|?*]+""")
 
 /**
  * 导出文件名：「标题_20261203_2305.扩展名」。标题里文件系统不认的字符换成下划线，最多留 55 个字
- * （给日期和扩展名留出余地，长的中文标题不会超出文件名的字节上限）；标题空了用「导出」。纯函数。
+ * （给日期和扩展名留出余地，长的中文标题不会超出文件名的字节上限）；标题空了用 [emptyTitle]。纯函数。
  *
  * @param extension 扩展名，不带点。
  */
@@ -89,9 +89,10 @@ fun exportFileName(
     extension: String,
     epochMillis: Long,
     zone: ZoneId = ZoneId.systemDefault(),
+    emptyTitle: String = "导出",
 ): String {
     val cleaned = title.replace(invalidNameChars, "_").trim(' ', '.', '_')
-    val short = cleaned.codePoints().limit(55).toArray().let { String(it, 0, it.size) }.ifEmpty { "导出" }
+    val short = cleaned.codePoints().limit(55).toArray().let { String(it, 0, it.size) }.ifEmpty { emptyTitle }
     val time = stamp.format(Instant.ofEpochMilli(epochMillis).atZone(zone))
     return "${short}_$time.$extension"
 }

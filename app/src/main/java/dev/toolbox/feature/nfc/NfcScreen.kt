@@ -67,18 +67,18 @@ fun NfcRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val hce = remember(activity) { activity?.let(::HceController) }
-    val nfc = rememberNfcReading(
+    val availability = rememberNfcReading(
         wanted = state.readerWanted,
         round = state.round,
     ) { tag -> vm.onTag(AndroidTagHandle(tag)) }
     val canEmulate = hce?.supportsHce == true
-    EmulationEffects(vm, hce, emulating = content.emulating && canEmulate && nfc.availability == NfcAvailability.READY)
+    EmulationEffects(vm, hce, emulating = content.emulating && canEmulate && availability == NfcAvailability.READY)
 
     val clipLabel = stringResource(R.string.tool_nfc)
-    val actions = remember(vm, nfc, context, clipLabel, nav) {
+    val actions = remember(vm, hce, context, clipLabel, nav) {
         NfcActions(
             onBack = nav::back,
-            onOpenSettings = nfc.openSettings,
+            onOpenSettings = { openNfcSettings(context, hce?.settingsIntent()) },
             onSelectMode = vm::selectMode,
             onReadBank = vm::armBankRead,
             onManage = vm::armManage,
@@ -91,7 +91,7 @@ fun NfcRoute(nav: AppNavigator) {
             onToggleEmulation = vm::toggleEmulation,
         )
     }
-    NfcScreen(state, content, nfc.availability, canEmulate, actions)
+    NfcScreen(state, content, availability, canEmulate, actions)
 }
 
 /** 交给能打开它的应用；没有这样的应用时什么也不发生。 */

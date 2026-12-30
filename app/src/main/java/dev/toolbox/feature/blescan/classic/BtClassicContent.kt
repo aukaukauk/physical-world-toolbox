@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,7 +28,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,11 +38,13 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.signed
 import dev.toolbox.feature.blescan.BleScanActions
 import dev.toolbox.feature.blescan.BleScanScreen
 import dev.toolbox.feature.blescan.BleScanUiState
 import dev.toolbox.feature.blescan.BleTab
 import dev.toolbox.feature.blescan.CountGraphicHeight
+import dev.toolbox.feature.blescan.WhiteCard
 import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.DeviceGlyph
@@ -193,7 +193,7 @@ private fun DeviceRow(row: BtRow, onClick: () -> Unit) {
     val kind = row.kind?.let { stringResource(kindRes(it)) }
     val bonded = stringResource(R.string.btclassic_bond_bonded).takeIf { row.bonded }
     val facts = listOfNotNull(kind, bonded)
-    val rssi = row.rssiDbm?.let(::btSigned)
+    val rssi = row.rssiDbm?.let(::signed)
     val spoken = (listOf(tail) + facts).joinToString("，")
     SignalRow(
         level = row.rssiDbm?.let(::signalFraction),
@@ -228,7 +228,7 @@ private fun DetailPanel(detail: BtDetail) {
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val value = detail.rssiDbm?.let(::btSigned)
+    val value = detail.rssiDbm?.let(::signed)
     val name = detail.name ?: stringResource(R.string.btclassic_unnamed)
     val away = stringResource(R.string.btclassic_away)
     GraphicPanel(
@@ -309,19 +309,6 @@ private fun ServiceCard(services: List<BtService>) {
 }
 
 // ── 共用 ──
-
-/** 白卡片：内边距 16、块间距 10。没有标题，[description] 是读屏念的卡片名。 */
-@Composable
-private fun WhiteCard(description: String, content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = description }
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
-}
 
 @StringRes
 private fun typeRes(type: BtType): Int = when (type) {

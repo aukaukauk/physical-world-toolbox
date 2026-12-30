@@ -52,8 +52,7 @@ fun formatLeBytes(value: Long): String =
     (0 until 4).joinToString(" ") { i -> String.format(Locale.ROOT, "%02X", (value ushr (8 * i)) and 0xFF) }
 
 /** 键名：去掉换行和首尾空白，最多 [MAX_SIGNAL_NAME] 个字符；什么都不剩时为 null。 */
-fun cleanSignalName(text: String): String? =
-    text.replace('\r', ' ').replace('\n', ' ').trim().take(MAX_SIGNAL_NAME).trim().takeIf { it.isNotEmpty() }
+fun cleanSignalName(text: String): String? = oneLine(text).take(MAX_SIGNAL_NAME).trim().takeIf { it.isNotEmpty() }
 
 /**
  * 自己填的码写进文件时用的写法：Flipper 的协议名，地址和命令照 Flipper 的存法。

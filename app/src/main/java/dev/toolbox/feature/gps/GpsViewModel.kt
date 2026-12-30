@@ -3,6 +3,7 @@ package dev.toolbox.feature.gps
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.KeptFreshness
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
@@ -31,25 +32,23 @@ import kotlinx.coroutines.launch
 /**
  * GPS 的界面状态（纯数据）。
  *
- * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 不为 0，页面在精度一格写「信号丢失」）。
- * @property lostSeconds 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒为 0。
+ * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次。
+ * @property lost 定位过，但 [GpsViewModel.STALE_NANOS] 没有新定位了：页面在精度一格写「信号丢失」。
  * @property usedSatellites 参与定位的卫星数（同一颗星的多个频点算一颗）；还没收到卫星状态为 null。
- * @property firstFixNanos 本次打开后首次定位用时：从开始请求定位到第一个定位结果的时刻。
+ * @property firstFixNanos 打开这一页后首次定位用时：从开始请求定位到第一个定位结果的时刻。
  * @property copied 刚复制了坐标：按钮暂时显示「已复制」。
  */
 data class GpsUiState(
     val gnssPresent: Boolean = true,
     val fix: GnssLocation? = null,
-    val lostSeconds: Int = 0,
+    val lost: Boolean = false,
     val usedSatellites: Int? = null,
     val visibleSatellites: Int? = null,
     val firstFixNanos: Long? = null,
     val format: CoordinateFormat = CoordinateFormat.DECIMAL,
     val held: Boolean = false,
     val copied: Boolean = false,
-) {
-    val lost: Boolean get() = fix != null && lostSeconds > 0
-}
+)
 
 /**
  * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销。
@@ -80,14 +79,25 @@ class GpsViewModel(
     }
 
     /** 定位和卫星颗数。锁定时照样收：点「继续」马上就是现在的位置，不用重新等卫星。 */
-    private val readings: Flow<GpsUiState> = active.flatMapLatest { on -> if (on) measure() else flowOf(GpsUiState()) }
+    private val readings: Flow<GpsUiState> = active.flatMapLatest { on ->
+        if (!on) now = GpsUiState()
+        if (on) measure() else flowOf(now)
+    }
 
-    /** 开着定位的一段：每次开始（进入页面、回到前台）都重新计首次定位用时。 */
+    /** 手里的读数。离开一会儿再回来先接着写它，不清空闪一下。只在 [readings] 里读写。 */
+    private var now = GpsUiState()
+
+    /** 回来时还没轮到新的定位，不算信号断了。 */
+    private val freshness = KeptFreshness { at, now -> !GpsLogic.isLost(at, now) }
+
+    private fun current(clock: Long) = now.copy(lost = now.fix?.let { !freshness.check(it.timestampNanos, clock) } == true)
+
+    /** 开着定位的一段。 */
     private fun measure(): Flow<GpsUiState> = flow {
         val start = SystemClock.elapsedRealtimeNanos()
+        freshness.resume(start)
         var clock = start
-        var now = GpsUiState()
-        emit(now)
+        emit(current(start))
         merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
             when (event) {
                 is GnssLocation -> {
@@ -101,7 +111,7 @@ class GpsViewModel(
                 }
                 is Long -> clock = event
             }
-            emit(now.copy(lostSeconds = now.fix?.let { GpsLogic.lostSeconds(it.timestampNanos, clock) } ?: 0))
+            emit(current(clock))
         }
     }
 
@@ -149,18 +159,15 @@ class GpsViewModel(
         const val TICK_MILLIS = 1_000L
         const val HINT_MILLIS = 2_000L
 
-        /** 超过这么多秒没有新定位就算信号丢了（GNSS 每秒一次）。 */
-        const val STALE_SECONDS = 5
+        /** 这么久没有新定位就算信号丢了（GNSS 每秒一次）。 */
+        const val STALE_NANOS = 5_000_000_000L
     }
 }
 
 /** GPS 页的小判断，纯函数，单元测试覆盖。 */
 object GpsLogic {
-    /** 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒返回 0（还算新鲜）。 */
-    fun lostSeconds(fixNanos: Long, nowNanos: Long): Int {
-        val age = ((nowNanos - fixNanos) / 1_000_000_000L).toInt()
-        return if (age >= GpsViewModel.STALE_SECONDS) age else 0
-    }
+    /** 信号丢了：最近一次定位离现在有 [GpsViewModel.STALE_NANOS] 了。 */
+    fun isLost(fixNanos: Long, nowNanos: Long): Boolean = nowNanos - fixNanos >= GpsViewModel.STALE_NANOS
 
     /**
      * 首次定位用时：从开始请求定位（[startNanos]）到这个结果的时刻。结果早于开始时刻（共享流重放的旧结果，

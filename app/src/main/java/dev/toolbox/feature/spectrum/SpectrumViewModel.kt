@@ -13,11 +13,11 @@ import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
-import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.onBeat
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.feature.sound.SoundMath
@@ -34,31 +34,21 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** 用户选的显示方式。 */
-data class SpectrumSettings(
-    val view: SpectrumView = SpectrumView.BARS,
-)
 
 /**
  * 频谱分析仪的界面状态（纯数据）。
  *
+ * @property view 用户选的显示方式。
  * @property frame 最近一帧的结果；还没有、麦克风出错时为 null。[SpectrumViewModel.state] 只在字和版式要变时才发新的，
  *   所以这里的柱子、频谱图只看有没有，要画的到 [SpectrumPlots] 里取。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
- * @property sourceName 实际在用的音源名（「未处理」「语音识别」）；没在录音时为 null。
- * @property calibrationDb 当前音源在声级计页校准的偏移（dB），没校准为 0。
  * @property nyquistHz 频率轴的上限；还没有数据时按预计的采样率。
  */
 data class SpectrumUiState(
-    val settings: SpectrumSettings = SpectrumSettings(),
+    val view: SpectrumView = SpectrumView.BARS,
     val frame: SpectrumFrame? = null,
     val failure: MicFailure? = null,
-    val sourceName: String? = null,
-    val calibrationDb: Float = 0f,
     val nyquistHz: Float = DEFAULT_NYQUIST_HZ,
 ) {
     /**
@@ -79,7 +69,7 @@ data class SpectrumUiState(
 
 /** 除了柱子和频谱图里的数，两帧是不是一样；柱子、频谱图只比有没有。 */
 private fun SpectrumFrame.readsLike(other: SpectrumFrame): Boolean =
-    peak == other.peak && binHz == other.binHz && nyquistHz == other.nyquistHz &&
+    peak == other.peak && nyquistHz == other.nyquistHz &&
         noSignal == other.noSignal && clipping == other.clipping &&
         (bandDb != null) == (other.bandDb != null) &&
         (spectrogram != null) == (other.spectrogram != null)
@@ -110,7 +100,7 @@ class SpectrumViewModel(
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel(), RecordingPage {
     private val active = MutableStateFlow(false)
-    private val settings = MutableStateFlow(SpectrumSettings(options.choice(OptionKey.VIEW, SpectrumView.BARS)))
+    private val view = MutableStateFlow(options.choice(OptionKey.VIEW, SpectrumView.BARS))
 
     /**
      * 录制器。时间戳用麦克风帧自带的 `elapsedRealtimeNanos`，所以时钟也用它。
@@ -144,9 +134,9 @@ class SpectrumViewModel(
     }
 
     fun selectView(index: Int) {
-        val v = SpectrumView.entries.getOrNull(index) ?: return
-        settings.update { it.copy(view = v) }
-        options.put(OptionKey.VIEW, v)
+        val chosen = SpectrumView.entries.getOrNull(index) ?: return
+        view.value = chosen
+        options.put(OptionKey.VIEW, chosen)
     }
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
@@ -168,17 +158,18 @@ class SpectrumViewModel(
     }
 
     // 存的偏移读出来之后才订阅，电平不会先跳一下未校准的值
-    private val frames: Flow<SpectrumFrame?> = combine(active, calibration.loaded) { on, loaded -> on && loaded }
+    private val frames: Flow<SpectrumFrame> = combine(active, calibration.loaded) { on, loaded -> on && loaded }
         .distinctUntilChanged()
         .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
 
+    /** 离开一会儿再回来接着用，频谱图不清空；中间断了多久它自己看时间戳处理。只在分析那条流里用。 */
+    private val analyzer = SpectrumAnalyzer()
+
     /**
-     * 一次订阅：新的分析器；偏移每帧读一次。每次（重新）开始先发一个 null。
+     * 偏移每帧读一次。
      * 最大值、频谱图、录制的摘要都按帧累计，所以在这里攒：每一帧都经过，合并到界面之后就不一定了。
      */
-    private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame?> = flow {
-        emit(null)
-        val analyzer = SpectrumAnalyzer()
+    private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame> = flow {
         val rows = SpectrumRecordRows()
         mic.readings.collect { frame ->
             val offset = SoundMath.splOffset(frame.audioSource) + calibration.offset(frame.audioSource)
@@ -198,7 +189,8 @@ class SpectrumViewModel(
                 // 没在录时不攒，下一次开始录时从一整行开始
                 rows.reset()
             }
-            emit(result)
+            // 刚开始还没攒够一次变换：先不发，页面上接着是上一份
+            if (result.bandDb != null || result.noSignal) emit(result)
         }
     }
 
@@ -214,13 +206,10 @@ class SpectrumViewModel(
         microphone?.info?.sampleRateHz?.takeIf { it > 0 }?.let { it / 2f } ?: SpectrumUiState.DEFAULT_NYQUIST_HZ
 
     val state: StateFlow<SpectrumUiState> = combine(
-        frames.onStart { emit(null) },
+        frames.startingWithLast(),
         microphone?.status ?: flowOf(MicStatus.Idle),
-        settings,
-        calibration.offsets,
-    ) { frame, status, s, offsets ->
-        reducer.reduce(frame, status, s, offsets, microphone?.info?.audioSource, fallbackNyquist)
-    }
+        view,
+    ) { frame, status, v -> reducer.reduce(frame, status, v, fallbackNyquist) }
         // 和正在升降的柱子同一拍，画进同一帧
         .onBeat()
         .onEach {
@@ -230,35 +219,21 @@ class SpectrumViewModel(
         .distinctUntilChanged { old, new -> new.readsLike(old) }
         .stateInScreenWhenChanged(
             viewModelScope,
-            SpectrumUiState(settings = settings.value),
+            SpectrumUiState(view.value),
             on = microphone?.frameDispatcher ?: Dispatchers.Default,
         )
 }
 
 /**
- * 「最近一帧 + 麦克风状态 + 设置 + 校准」合成界面状态。有状态（记着出错时的那一帧），单元测试覆盖。
+ * 「最近一帧 + 麦克风状态 + 显示方式」合成界面状态。有状态（记着出错时的那一帧），单元测试覆盖。
  *
  * 麦克风出错：只给原因，不给频谱。恢复后出错前那一帧不再显示，等新的。
  */
 internal class SpectrumStateReducer {
     private var staleFrame: SpectrumFrame? = null
 
-    fun reduce(
-        frame: SpectrumFrame?,
-        status: MicStatus,
-        settings: SpectrumSettings,
-        offsets: Map<MicAudioSource, Float>,
-        expectedSource: MicAudioSource?,
-        fallbackNyquistHz: Float,
-    ): SpectrumUiState {
-        val running = status as? MicStatus.Running
-        val source = running?.source ?: expectedSource
-        val base = SpectrumUiState(
-            settings = settings,
-            sourceName = running?.sourceName,
-            calibrationDb = source?.let { offsets[it] } ?: 0f,
-            nyquistHz = fallbackNyquistHz,
-        )
+    fun reduce(frame: SpectrumFrame?, status: MicStatus, view: SpectrumView, fallbackNyquistHz: Float): SpectrumUiState {
+        val base = SpectrumUiState(view, nyquistHz = fallbackNyquistHz)
         val failure = (status as? MicStatus.Failed)?.reason
         if (failure != null) {
             staleFrame = frame

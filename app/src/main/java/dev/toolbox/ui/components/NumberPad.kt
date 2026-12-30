@@ -200,7 +200,6 @@ class PadPrimary(
     val activeContainerColor: Color = Color.Unspecified,
     val activeContentColor: Color = Color.Unspecified,
     val enabled: Boolean = true,
-    val textKey: Any? = active,
 )
 
 /** 页面底部的次要操作，交给 [NumberPadBar] 画成 [SecondaryActionButton]。 */
@@ -215,22 +214,46 @@ class PadSecondary(val text: String, val onClick: () -> Unit, val enabled: Boole
  * 和页面上别的状态变化一个样。不要在外面再包一层淡入淡出：那样两排按钮会叠着换，过渡的裁切还会把按钮四周的阴影切成方的。
  *
  * 正在改的时候页面原来的主操作（播放、停止）点不到，要先按「完成」或「取消」。
+ *
+ * 键盘展开时后面垫一块页面底色，上沿是一条齐的边，不淡出：底部操作区是浮在内容上的，不垫的话滚过去的内容会从键与键之间露出来。
+ * 键盘那一块不往下传点击，点到键缝里不会碰到后面的控件。
  */
 @Composable
 fun NumberPadBar(state: NumberPadState, primary: PadPrimary, modifier: Modifier = Modifier, secondary: PadSecondary? = null) {
     val colors = ToolboxTheme.colors
-    val entry = state.entry
+    val motion = ToolboxTheme.motion
     val open = state.isOpen
+    // 键盘收起的过程中 entry 已经是 null：按上一次的样子画，键不会在收起时少一个
+    val shape = rememberLastNonNull(state.entry)
     BackHandler(enabled = open, onBack = state::close)
-    NumberPadBar(
-        open = open,
-        onDigit = { d -> state.type { it.digit(d) } },
-        onBack = { state.type { it.back() } },
-        modifier = modifier,
-        // 键盘收起的过程中 entry 已经是 null：按上一次的样子画，键不会在收起时少一个
-        onDot = if (rememberLast(entry) { it.maxDecimals > 0 }) ({ state.type { it.dot() } }) else null,
-        onSign = if (rememberLast(entry) { it.signed }) ({ state.type { it.toggleSign() } }) else null,
+    // 底色的深浅在绘制阶段读
+    val backdrop = animateFloatAsState(if (open) 1f else 0f, motion.stateChange(), label = "pad-backdrop")
+    Column(
+        modifier.drawBehind {
+            val alpha = backdrop.value
+            if (alpha == 0f) return@drawBehind
+            val side = ToolboxDimens.ScreenPadding.toPx()
+            val top = -BackdropLead.toPx()
+            // 往下一直垫到屏幕底边（手势条后面）
+            drawRect(
+                color = colors.background,
+                topLeft = Offset(-side, top),
+                size = Size(size.width + 2 * side, size.height - top + BackdropTail.toPx()),
+                alpha = alpha,
+            )
+        },
     ) {
+        AnimatedVisibility(visible = open, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            NumberPad(
+                onDigit = { d -> state.type { it.digit(d) } },
+                onBack = { state.type { it.back() } },
+                onDot = if (shape != null && shape.maxDecimals > 0) ({ state.type { it.dot() } }) else null,
+                onSign = if (shape != null && shape.signed) ({ state.type { it.toggleSign() } }) else null,
+                modifier = Modifier
+                    .padding(bottom = PadGap)
+                    .pointerInput(Unit) { detectTapGestures { } },
+            )
+        }
         val secondaryText = if (open) stringResource(R.string.ui_pad_cancel) else secondary?.text
         ToolActionRow(
             primary = {
@@ -242,7 +265,7 @@ fun NumberPadBar(state: NumberPadState, primary: PadPrimary, modifier: Modifier 
                     activeContainerColor = primary.activeContainerColor.takeOrElse { colors.alert },
                     activeContentColor = primary.activeContentColor.takeOrElse { colors.onAlert },
                     enabled = open || primary.enabled,
-                    textKey = if (open) DoneKey else primary.textKey,
+                    textKey = if (open) DoneKey else primary.active,
                 )
             },
             secondary = if (secondaryText == null) {
@@ -262,66 +285,6 @@ fun NumberPadBar(state: NumberPadState, primary: PadPrimary, modifier: Modifier 
 
 /** 主按钮是「完成」时的文字种类（[PrimaryActionButton] 的 textKey），和页面自己的种类都不一样。 */
 private object DoneKey
-
-/** [entry] 不为 null 时取 [pick] 的结果并记住；为 null 时返回上一次记住的（没有过就是 false）。 */
-@Composable
-private fun rememberLast(entry: NumberEntry?, pick: (NumberEntry) -> Boolean): Boolean {
-    // 只在组合里读写的普通格子，不是状态：写它不引起重组
-    val last = remember { BooleanArray(1) }
-    if (entry != null) last[0] = pick(entry)
-    return last[0]
-}
-
-/**
- * 带数字键盘的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：[open] 时键盘从操作行上方展开，
- * 收起时只剩 [actions]（通常是 [ToolActionRow]）。[actions] 始终是同一个调用点，按钮的变形和滑入过渡照常。
- *
- * 键盘展开时后面垫一块页面底色，上沿是一条齐的边，不淡出：底部操作区是浮在内容上的，不垫的话滚过去的内容会从键与键之间露出来。
- * 键盘那一块不往下传点击，点到键缝里不会碰到后面的控件。
- */
-@Composable
-fun NumberPadBar(
-    open: Boolean,
-    onDigit: (Int) -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    onDot: (() -> Unit)? = null,
-    onSign: (() -> Unit)? = null,
-    actions: @Composable () -> Unit,
-) {
-    val motion = ToolboxTheme.motion
-    val background = ToolboxTheme.colors.background
-    // 底色的深浅在绘制阶段读
-    val backdrop = animateFloatAsState(if (open) 1f else 0f, motion.stateChange(), label = "pad-backdrop")
-    Column(
-        modifier.drawBehind {
-            val alpha = backdrop.value
-            if (alpha == 0f) return@drawBehind
-            val side = ToolboxDimens.ScreenPadding.toPx()
-            val top = -BackdropLead.toPx()
-            // 往下一直垫到屏幕底边（手势条后面）
-            drawRect(
-                color = background,
-                topLeft = Offset(-side, top),
-                size = Size(size.width + 2 * side, size.height - top + BackdropTail.toPx()),
-                alpha = alpha,
-            )
-        },
-    ) {
-        AnimatedVisibility(visible = open, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            NumberPad(
-                onDigit = onDigit,
-                onBack = onBack,
-                onDot = onDot,
-                onSign = onSign,
-                modifier = Modifier
-                    .padding(bottom = PadGap)
-                    .pointerInput(Unit) { detectTapGestures { } },
-            )
-        }
-        actions()
-    }
-}
 
 private val KeyHeight = 52.dp
 private val KeyGap = 8.dp

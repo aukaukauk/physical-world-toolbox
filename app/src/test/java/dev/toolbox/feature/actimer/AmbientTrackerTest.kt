@@ -59,9 +59,6 @@ class AmbientTrackerTest {
         // 静音的块不动它
         t.add(-200.0)
         assertEquals(-60.97, t.db, 1e-12)
-        t.reset()
-        assertEquals(0, t.blocks)
-        assertTrue(t.db.isNaN())
     }
 
     @Test

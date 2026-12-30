@@ -5,27 +5,23 @@ import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
 
-/** 记住上一次测成的频响结果，只留一次。读写都会碰磁盘，不要在主线程上调。 */
-interface SoundCheckStore {
-    /** 没存过、存的认不出来时为 null。 */
-    fun load(): ResponseResult?
-
-    fun save(result: ResponseResult)
-}
-
-/** 放在不参加系统备份的目录里：结果只对测它的这台手机有意义，换机恢复数据时不该带过去。 */
-class FileSoundCheckStore(context: Context) : SoundCheckStore {
+/**
+ * 记住上一次测成的频响结果，只留一次。读写都会碰磁盘，不要在主线程上调。
+ * 放在不参加系统备份的目录里：结果只对测它的这台手机有意义，换机恢复数据时不该带过去。
+ */
+class SoundCheckStore(context: Context) {
     private val appContext = context.applicationContext
     private val file by lazy { AtomicFile(File(appContext.noBackupFilesDir, "sound_check")) }
 
-    override fun load(): ResponseResult? =
+    /** 没存过、存的认不出来时为 null。 */
+    fun load(): ResponseResult? =
         try {
             SoundCheckCodec.decode(file.readFully().decodeToString())
         } catch (_: IOException) {
             null
         }
 
-    override fun save(result: ResponseResult) {
+    fun save(result: ResponseResult) {
         val stream = try {
             file.startWrite()
         } catch (_: IOException) {

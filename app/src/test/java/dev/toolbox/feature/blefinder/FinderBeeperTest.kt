@@ -2,7 +2,6 @@ package dev.toolbox.feature.blefinder
 
 import dev.toolbox.feature.metronome.MetronomeMath
 import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,7 +29,6 @@ class FinderBeeperTest {
     fun `one trigger plays one click from the first frame`() {
         val gen = FinderBeeper(rate)
         val click = MetronomeMath.click(1320.0, 0.8, rate)
-        assertEquals(click.size, gen.clickFrames)
         gen.trigger()
         val out = render(gen, 4800)
         assertArrayEquals(click, out.copyOfRange(0, click.size), 0f)

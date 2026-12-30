@@ -714,9 +714,9 @@ private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState,
     when (page) {
         HidTab.PRESENTER, HidTab.TYPING -> Unit
         HidTab.MEDIA -> ReadingCardRow {
-            WideKey(R.string.hid_mute, Modifier.whiteTile(), connected) { actions.onMedia(ConsumerKeys.MUTE) }
+            WideKey(R.string.hid_mute, connected) { actions.onMedia(ConsumerKeys.MUTE) }
             // 对方开着相机时，音量加就是快门
-            WideKey(R.string.hid_shutter, Modifier.whiteTile(), connected) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
+            WideKey(R.string.hid_shutter, connected) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
         }
         HidTab.MOUSE -> {
             SegmentedToggle(
@@ -736,9 +736,9 @@ private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState,
 
 /** 一个只写字的按键，占满给它的宽度。 */
 @Composable
-private fun WideKey(@StringRes label: Int, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+private fun WideKey(@StringRes label: Int, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.pressable(enabled = enabled, onClick = onClick).then(modifier).height(WideKeyHeight),
+        Modifier.pressable(enabled = enabled, onClick = onClick).whiteTile().height(WideKeyHeight),
         contentAlignment = Alignment.Center,
     ) {
         val ink = ToolboxTheme.colors.ink

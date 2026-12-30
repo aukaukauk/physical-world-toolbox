@@ -136,8 +136,8 @@ fun SpeedometerScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
-    // 除了垂直速度（跟着气压计，一秒最多变十次）和没写出来的「断了几秒」
-    val calm by rememberStructure(state) { state.value.copy(verticalMps = null, lostSeconds = 0) }
+    // 除了垂直速度（跟着气压计，一秒最多变十次）
+    val calm by rememberStructure(state) { state.value.copy(verticalMps = null) }
     val unitLabel = stringResource(unitLabel(calm.unit))
     val ready = calm.gnssPresent && permission.isReady
     ToolScaffold(
@@ -370,14 +370,14 @@ private fun SpeedPreview(
 @Composable
 private fun SpeedDrivingPreview() = SpeedPreview(
     SpeedometerUiState(
-        speedMps = 11.8, speedAccuracyMps = 0.3, hasFix = true, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2,
+        speedMps = 11.8, speedAccuracyMps = 0.3, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2,
     ),
 )
 
 @Preview(name = "速度表 · 全屏", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpeedFullPreview() = SpeedPreview(
-    SpeedometerUiState(speedMps = 11.8, speedAccuracyMps = 0.3, hasFix = true, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2),
+    SpeedometerUiState(speedMps = 11.8, speedAccuracyMps = 0.3, maxMps = 16.2, avgMps = 10.5, verticalMps = 0.2),
     fullscreen = true,
 )
 
@@ -385,7 +385,7 @@ private fun SpeedFullPreview() = SpeedPreview(
 @Composable
 private fun SpeedDriftPreview() = SpeedPreview(
     SpeedometerUiState(
-        speedMps = 0.2, speedAccuracyMps = 0.5, hasFix = true, maxMps = 0.6, avgMps = 0.1, verticalMps = -0.04,
+        speedMps = 0.2, speedAccuracyMps = 0.5, maxMps = 0.6, avgMps = 0.1, verticalMps = -0.04,
         unit = SpeedUnit.MS,
     ),
     recording = RecorderState.Recording("p", 95_000_000_000, 95, 7_168),

@@ -1042,7 +1042,7 @@ private fun DualFreqShiftFailedPreview() = DualFreqPreview(
         shift = ShiftView(
             ShiftStep.FAILED,
             continuous = 6,
-            outcome = ShiftOutcome.Failed(ShiftFailure.Inconsistent(0.034), 1012, previewSteps),
+            outcome = ShiftOutcome.Failed(ShiftFailure.Inconsistent(0.034), previewSteps),
         ),
     ),
 )

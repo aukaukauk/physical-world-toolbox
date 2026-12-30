@@ -40,7 +40,6 @@ class NfcModelsTest {
         typeLabel = "NTAG215",
         atqaHex = "4400",
         sakHex = "00",
-        maxTransceiveLength = 253,
         mifareClassic = null,
         ultralight = UltralightInfo("NTAG215", "0004040201001103"),
         ndef = ndef,
@@ -56,10 +55,8 @@ class NfcModelsTest {
         assertEquals(true, f.writable)
         assertEquals(false, f.canLock)
         assertEquals("4400 / 00", f.atqaSak)
-        assertEquals("00 04 04 02 01 00 11 03", f.versionHex)
-        assertEquals(listOf(RecordRow(RecordKind.URI, null, "https://example.com", hex = false)), f.records)
+        assertEquals(listOf(RecordRow(RecordKind.URI, "https://example.com")), f.records)
         assertFalse(f.ndefIncomplete)
-        assertFalse(f.hasIsoDep)
     }
 
     @Test fun emptyNdefMessageIsZeroBytesNotIncomplete() {
@@ -77,15 +74,13 @@ class NfcModelsTest {
         assertEquals(137, f.capacity)
     }
 
-    @Test fun nonNdefTagHasNoNdefFieldsAndDetectsIsoDep() {
-        val f = tagFacts(summary(null, techs = listOf("IsoDep", "NfcA")).copy(sakHex = null, ultralight = null))
+    @Test fun nonNdefTagHasNoNdefFields() {
+        val f = tagFacts(summary(null).copy(sakHex = null))
         assertNull(f.ndefType)
         assertNull(f.capacity)
         assertNull(f.records)
         assertFalse(f.ndefIncomplete)
-        assertTrue(f.hasIsoDep)
         assertEquals("4400", f.atqaSak)
-        assertNull(f.versionHex)
     }
 
     @Test fun classicInfoIsPassedThrough() {
@@ -99,23 +94,23 @@ class NfcModelsTest {
     }
 
     @Test fun recordsAreShownByContentType() {
-        assertEquals(RecordRow(RecordKind.TEXT, "zh", "你好", hex = false), recordRow(textRecord("你好")))
+        assertEquals(RecordRow(RecordKind.TEXT, "你好"), recordRow(textRecord("你好")))
         val mime = NdefRecordData(2, "text/plain".toByteArray(), byteArrayOf(), "hi".toByteArray())
-        assertEquals(RecordRow(RecordKind.MIME, "text/plain", "hi", hex = false), recordRow(mime))
+        assertEquals(RecordRow(RecordKind.MIME, "hi"), recordRow(mime))
         val binary = NdefRecordData(2, "image/png".toByteArray(), byteArrayOf(), byteArrayOf(0x89.toByte(), 0x50))
-        assertEquals(RecordRow(RecordKind.MIME, "image/png", "89 50", hex = true), recordRow(binary))
+        assertEquals(RecordRow(RecordKind.MIME, "89 50"), recordRow(binary))
         val app = NdefRecordData(4, "android.com:pkg".toByteArray(), byteArrayOf(), "dev.toolbox".toByteArray())
-        assertEquals(RecordRow(RecordKind.ANDROID_APP, null, "dev.toolbox", hex = false), recordRow(app))
+        assertEquals(RecordRow(RecordKind.ANDROID_APP, "dev.toolbox"), recordRow(app))
         val ext = NdefRecordData(4, "example.com:t".toByteArray(), byteArrayOf(), byteArrayOf(1, 2))
-        assertEquals(RecordRow(RecordKind.EXTERNAL, "example.com:t", "01 02", hex = true), recordRow(ext))
+        assertEquals(RecordRow(RecordKind.EXTERNAL, "01 02"), recordRow(ext))
     }
 
     @Test fun unknownAndEmptyRecordsFallBackToHex() {
         val unknown = NdefRecordData(5, byteArrayOf(), byteArrayOf(), byteArrayOf(0x0a, 0xff.toByte()))
-        assertEquals(RecordRow(RecordKind.UNKNOWN, "TNF 5", "0A FF", hex = true), recordRow(unknown))
+        assertEquals(RecordRow(RecordKind.UNKNOWN, "0A FF"), recordRow(unknown))
         // 损坏的文本记录（语言长度超过载荷）不猜内容，给十六进制
         val broken = NdefRecordData(1, byteArrayOf(0x54), byteArrayOf(), byteArrayOf(0x3f))
-        assertEquals(RecordRow(RecordKind.UNKNOWN, "TNF 1 · 54", "3F", hex = true), recordRow(broken))
+        assertEquals(RecordRow(RecordKind.UNKNOWN, "3F"), recordRow(broken))
         assertEquals(RecordKind.EMPTY, recordRow(NdefRecordData(0, byteArrayOf(), byteArrayOf(), byteArrayOf())).kind)
     }
 
@@ -163,7 +158,6 @@ class NfcModelsTest {
         assertEquals("2034-02-28", formatDate(LocalDate.of(2034, 2, 28)))
         assertNull(formatDate(null))
         assertEquals("2024-12-01 09:05", formatDateTime(LocalDateTime.of(2024, 12, 1, 9, 5, 59)))
-        assertNull(formatDateTime(null))
     }
 
     @Test fun transactionTimeFallsBackFromTimeToDate() {

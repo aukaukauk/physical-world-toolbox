@@ -63,7 +63,6 @@ class WifiSignalViewModelTest {
             },
             io = dispatcher,
             compute = dispatcher,
-            sdkInt = 34,
         )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         vm.setActive(true)
@@ -127,17 +126,15 @@ class WifiSignalViewModelTest {
     }
 
     @Test
-    fun `a network that drops out of the scan stays on screen marked gone`() = runTest(dispatcher) {
+    fun `a network that drops out of the scan stays on screen`() = runTest(dispatcher) {
         val h = harness()
         h.vm.select(router.bssid)
         h.scans.value = snapshot(cafe)
         val gone = h.vm.state.value.detail!!
-        assertEquals(ApDetailStatus.GONE, gone.status)
         assertEquals(router, gone.ap)
         // 又扫到了
         h.scans.value = snapshot(router.copy(rssiDbm = -50), cafe)
         val back = h.vm.state.value.detail!!
-        assertEquals(ApDetailStatus.NEARBY, back.status)
         assertEquals(-50, back.ap.rssiDbm)
     }
 
@@ -160,8 +157,8 @@ class WifiSignalViewModelTest {
         val h = harness()
         h.vm.select(router.bssid)
         h.scans.value = snapshot(state = WifiScanState.WIFI_OFF)
-        assertEquals(ApDetailStatus.GONE, h.vm.state.value.detail!!.status)
-        assertNull(h.vm.state.value.advice)
+        assertEquals(router, h.vm.state.value.detail!!.ap)
+        assertNull(h.vm.state.value.bestChannel)
     }
 
     @Test
@@ -180,11 +177,10 @@ class WifiSignalViewModelTest {
     fun `advice follows the chart band`() = runTest(dispatcher) {
         val h = harness()
         // 没连接：默认画热点最多的频段（两个频段各一个时取先出现的）
-        val first = h.vm.state.value.advice!!
-        assertNull(first.current)
+        assertEquals("149–161", h.vm.state.value.bestChannel)
         h.vm.selectBand(WifiBand.GHZ_6)
-        assertNull(h.vm.state.value.advice)
+        assertNull(h.vm.state.value.bestChannel)
         h.vm.selectBand(WifiBand.GHZ_2_4)
-        assertEquals(3, h.vm.state.value.advice!!.candidates.size)
+        assertEquals("6", h.vm.state.value.bestChannel)
     }
 }

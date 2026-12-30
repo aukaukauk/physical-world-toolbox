@@ -21,12 +21,10 @@ import dev.toolbox.core.catalog.Tool
  *
  * @property sensors 系统传感器列表去重后的清单（「数据源」页签、全传感器列表用），规则见 [SensorListing]。
  *   只是静态信息，拿到清单不会打开任何传感器；读数要按项的 [SensorEntry.key] 去 `DataSources.sensor(key)` 订阅。
- * @property rawSensorCount 去重前系统列表里的传感器个数（唤醒 / 非唤醒算两个）。
  */
 data class HardwareInventory(
     val present: Set<Hardware>,
     val sensors: List<SensorEntry> = emptyList(),
-    val rawSensorCount: Int = sensors.size,
 ) {
     fun has(hardware: Hardware): Boolean = hardware in present
 
@@ -43,35 +41,28 @@ data class HardwareInventory(
      */
     val homeSources: List<DataSourceId> get() = DataSourceId.homeList.filter { has(it) }
 
-    /** 清单里有几项（全传感器列表头部的大数字）。 */
-    val sensorCount: Int get() = sensors.size
-
     /** 「厂商私有」那一组（[DataSourceId.VENDOR_SENSORS]）里的传感器：认得含义的单独列，不在这里。 */
     val vendorSensors: List<SensorEntry> get() = sensors.filter { it.isUnexplained }
 
     val vendorSensorCount: Int get() = sensors.count { it.isUnexplained }
 
     /** 光线传感器的原始数据（厂商私有，偏绿、偏红、偏蓝和全光分开给）；多数手机没有。唤醒、不唤醒的都有时用不唤醒的。 */
-    val rawLight: SensorEntry?
-        get() = sensors.filter { it.stringType.endsWith(RAW_LIGHT_TYPE) }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+    val rawLight: SensorEntry? get() = preferNonWakeUp { it.stringType.endsWith(RAW_LIGHT_TYPE) }
 
     /** 机身背面的环境光传感器（厂商私有，第一个数是照度，单位 lx）。类型名对得上才认；多数手机没有。 */
-    val backLight: SensorEntry?
-        get() = sensors.filter { it.stringType == SensorTypes.BACK_LIGHT && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+    val backLight: SensorEntry? get() = preferNonWakeUp { it.stringType == SensorTypes.BACK_LIGHT && it.subscribable }
 
     /**
      * 机身背面的色温传感器（厂商私有，前两个数是照度 lx 和相关色温 K，见 [SensorTypes.BACK_CCT]）。
      * 类型名对得上才认；多数手机没有。
      */
-    val backCct: SensorEntry?
-        get() = sensors.filter { it.stringType == SensorTypes.BACK_CCT && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+    val backCct: SensorEntry? get() = preferNonWakeUp { it.stringType == SensorTypes.BACK_CCT && it.subscribable }
 
     /** 机身的激光测距传感器（厂商私有，数组含义见 [dev.toolbox.core.catalog.TofValues]，所以只认这一种类型名）；多数手机没有。 */
-    val tof: SensorEntry?
-        get() = sensors.filter { it.stringType == SensorTypes.TOF && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+    val tof: SensorEntry? get() = preferNonWakeUp { it.stringType == SensorTypes.TOF && it.subscribable }
 
-    /** 只在变化时上报的个数（「N 个只在变化时上报」）。 */
-    val onChangeSensorCount: Int get() = sensors.count { it.reportsOnChange }
+    private fun preferNonWakeUp(matches: (SensorEntry) -> Boolean): SensorEntry? =
+        sensors.filter(matches).minByOrNull { if (it.isWakeUp) 1 else 0 }
 
     /** 按键找清单里的一项；找不到（非传感器的数据源、本机没有）返回 null。 */
     fun sensorEntry(key: SourceKey): SensorEntry? = sensors.firstOrNull { it.key == key }
@@ -139,27 +130,27 @@ class SystemSensors(val sensors: List<Sensor>, val raw: List<RawSensor>) {
 
         /** 只读系统声明，不注册任何传感器。 */
         fun read(context: Context): SystemSensors =
-            context.getSystemService(SensorManager::class.java)?.rawSensors()?.let { (all, raw) -> SystemSensors(all, raw) } ?: NONE
-    }
-}
+            context.getSystemService(SensorManager::class.java)?.let { read(it) } ?: NONE
 
-internal fun SensorManager.rawSensors(): Pair<List<Sensor>, List<RawSensor>> {
-    val all = getSensorList(Sensor.TYPE_ALL).orEmpty()
-    // getDefaultSensor 返回的就是列表里的那个对象（系统内部同一份缓存），用身份比较找出默认实例
-    val defaults = all.map { it.type }.distinct().mapNotNull { getDefaultSensor(it) }
-    val raw = all.map { s ->
-        RawSensor(
-            type = s.type,
-            stringType = s.stringType.orEmpty(),
-            name = s.name.orEmpty(),
-            vendor = s.vendor.orEmpty(),
-            isWakeUp = s.isWakeUpSensor,
-            reportingMode = ReportingMode.fromAndroid(s.reportingMode),
-            isDefault = defaults.any { it === s },
-            info = SensorHardwareInfo.from(s, SENSOR_PERIOD_MICROS),
-        )
+        fun read(manager: SensorManager): SystemSensors {
+            val all = manager.getSensorList(Sensor.TYPE_ALL).orEmpty()
+            // getDefaultSensor 返回的就是列表里的那个对象（系统内部同一份缓存），用身份比较找出默认实例
+            val defaults = all.map { it.type }.distinct().mapNotNull { manager.getDefaultSensor(it) }
+            val raw = all.map { s ->
+                RawSensor(
+                    type = s.type,
+                    stringType = s.stringType.orEmpty(),
+                    name = s.name.orEmpty(),
+                    vendor = s.vendor.orEmpty(),
+                    isWakeUp = s.isWakeUpSensor,
+                    reportingMode = ReportingMode.fromAndroid(s.reportingMode),
+                    isDefault = defaults.any { it === s },
+                    info = SensorHardwareInfo.from(s, SENSOR_PERIOD_MICROS),
+                )
+            }
+            return SystemSensors(all, raw)
+        }
     }
-    return all to raw
 }
 
 /** 启动时检测硬件。只查系统声明，不打开任何硬件，不需要权限，耗时在毫秒级。 */
@@ -215,7 +206,7 @@ class HardwareProbe(private val context: Context) {
                     "${e.reportingMode} wake=${e.isWakeUp} pair=${e.hasWakeUpVariant} known=${e.typeInfo != null}",
             )
         }
-        return HardwareInventory(present, sensors, raw.size)
+        return HardwareInventory(present, sensors)
     }
 
     private fun hasVibrator(): Boolean =

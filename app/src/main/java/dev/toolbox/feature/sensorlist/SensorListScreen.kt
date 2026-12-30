@@ -499,13 +499,7 @@ private fun specs(item: SensorListItem): List<Pair<String, String>> {
             extras.fifoMax <= 0 -> stringResource(R.string.sensorlist_detail_fifo_none)
             else -> stringResource(R.string.sensorlist_detail_fifo_count, extras.fifoMax)
         },
-        stringResource(R.string.sensorlist_detail_wakeup) to stringResource(
-            when {
-                e.hasWakeUpVariant -> R.string.sensorlist_detail_wakeup_both
-                e.isWakeUp -> R.string.sensorlist_detail_wakeup_yes
-                else -> R.string.sensorlist_detail_wakeup_no
-            },
-        ),
+        stringResource(R.string.sensorlist_detail_wakeup) to stringResource(e.wakeLabel),
         stringResource(R.string.sensorlist_detail_version) to info.version.toString(),
     )
 }
@@ -569,7 +563,7 @@ private val previewItems = listOf(
     previewSource(DataSourceId.ROTATION_VECTOR, "Rotation Vector", "QTI", minDelay = 5_000),
     previewEntry(65_571, "qti.sensor.amd_lite Wakeup", "Qualcomm", SourceKey.Sensor(65_571, "amd", "Qualcomm", true), ReportingMode.ON_CHANGE, 0, wake = true),
     previewEntry(65_600, "pickup", "", SourceKey.Sensor(65_600, "pickup", "", true), ReportingMode.ONE_SHOT, -1, wake = true),
-).mapIndexed { i, e -> SensorListItem(e, SensorExtras(1_000_000, 300, 10_000, dynamic = false, additionalInfo = false), i) }
+).mapIndexed { i, e -> SensorListItem(e, SensorExtras(1_000_000, 300, 10_000, dynamic = false), i) }
 
 @Composable
 private fun SensorListPreviewFrame(

@@ -191,10 +191,4 @@ private fun japanIcTime(date: LocalDate, value: Int): LocalDateTime? {
     return date.atTime(hour, minute, second)
 }
 
-private fun Int.hex4(): String = toString(16).uppercase().padStart(4, '0')
-
-private fun ByteArray.u8(offset: Int): Int = this[offset].toInt() and 0xFF
-
-private fun ByteArray.uint16BeAt(offset: Int): Int = (u8(offset) shl 8) or u8(offset + 1)
-
 private fun ByteArray.uint16LeAt(offset: Int): Long = ((u8(offset + 1) shl 8) or u8(offset)).toLong()

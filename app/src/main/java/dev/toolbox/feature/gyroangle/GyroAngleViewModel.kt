@@ -6,6 +6,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /** 锁定下来的读数：角度和当时示意图画在哪一边。 */
@@ -81,7 +81,7 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
 
     // 每条读数都在传感器线程上算出页面要写的数；写出来不一样了才去等下一帧、叫醒主线程，放着不动时一次都不叫
     val state: StateFlow<GyroAngleUiState> =
-        combine(poses.map<GyroPose, GyroPose?> { it }.onStart { emit(null) }, controls) { pose, c -> read(pose, c) }
+        combine(poses.startingWithLast(), controls) { pose, c -> read(pose, c) }
             .distinctUntilChanged()
             .perFrame()
             .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = source != null))

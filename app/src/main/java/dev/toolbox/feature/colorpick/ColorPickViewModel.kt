@@ -3,9 +3,7 @@ package dev.toolbox.feature.colorpick
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.camera.CameraStatus
-import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.FrameAnalyzer
-import dev.toolbox.core.camera.Hsl
 import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.YuvMean
 import dev.toolbox.core.camera.YuvSampling
@@ -35,11 +33,6 @@ data class ColorPickUiState(
     val history: List<Rgb> = emptyList(),
     val copied: ColorFormat? = null,
 ) {
-    val hsl: Hsl? get() = color?.let(ColorMath::rgbToHsl)
-
-    /** WCAG 相对亮度（0..1）。 */
-    val luminance: Double? get() = color?.let(ColorMath::relativeLuminance)
-
     /** 最接近的色名在 [ColorNames.COLORS] 里的位置。 */
     val nameIndex: Int? get() = color?.let(ColorNames::nearestIndex)
 

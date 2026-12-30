@@ -11,8 +11,6 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.ColorSpaceTransform
-import android.hardware.camera2.params.TonemapCurve
-import android.os.Build
 import android.os.SystemClock
 import android.os.Trace
 import android.util.Log
@@ -33,7 +31,6 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
-import androidx.camera.core.TorchState
 import androidx.camera.core.UseCase
 import androidx.camera.core.ZoomState
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
@@ -56,12 +53,12 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * 一个页面的相机会话：CameraX 的预览 + 逐帧分析，外加 Camera2 互操作（手动曝光、白平衡、色调曲线、每帧拍摄参数）。
+ * 一个页面的相机会话：CameraX 的预览 + 逐帧分析，外加 Camera2 互操作（白平衡、每帧拍摄参数）。
  *
  * 用 [rememberCameraSession] 在页面里拿到它，不要自己 new。约定（和数据源一样）：
  * - **只在 app 在前台、页面的打开转场走完了、并且页面说可以（拿到相机权限）时打开**；退后台立即解绑释放。
  *   离开页面（返回、被别的页盖住）时转场中间不做绑定、解绑这类主线程重活：
- *   - 开始离开（[setQuiet]）时只做便宜、能撤回的事：摘掉分析器（不再出分析帧）、关补光、不再发拍摄参数；
+ *   - 开始离开（[setQuiet]）时只做便宜、能撤回的事：摘掉分析器（不再出分析帧）、不再发拍摄参数；
  *     预览照常出帧，被占位盖住、盖满后预览控件设为不可见（[CameraPreview]）。离开被打断、页面又回来时全部恢复。
  *   - 页面离开组合（[release]）时也不当场解绑：交给 [CameraReleaseQueue]，等所有转场走完、主线程空闲时一步一步放掉，
  *     最多再等 [CameraReleaseQueue.MAX_DELAY_MILLIS]；退后台、有新会话要用相机时当场放掉。
@@ -69,7 +66,7 @@ import java.util.concurrent.Executors
  * - 分析在专用的后台线程上，`STRATEGY_KEEP_ONLY_LATEST`，处理慢了丢中间帧，不阻塞预览。
  * - 打不开（没有这个摄像头、被占用、被系统禁用、出错）时 [status] 是 [CameraStatus.Failed]，不抛异常；
  *   页面显示原因和「重试」（[retry]）。被占用的情况，相机空出来后 CameraX 会自己打开，状态回到 [CameraStatus.Open]。
- * - 参数用 [applySettings] 声明式地给（曝光、白平衡、缩放、补光），打开后、重新打开后自动应用。
+ * - 参数用 [applySettings] 声明式地给（白平衡、缩放），打开后、重新打开后自动应用。
  *
  * 所有方法在主线程调用。日志标签 `CameraSession` 打印每次打开、释放（含各步耗时、等了多久、为什么是这时）和出错；
  * 绑定、预览挂接 / 摘除、解绑、销毁生命周期、关线程池在 systrace / Perfetto 里各有一段 `CameraSession.*`。
@@ -83,21 +80,6 @@ class CameraSession internal constructor(private val context: Context) {
 
     /** 打开中 / 已打开（带设备能力）/ 出错 / 没开。 */
     val status: StateFlow<CameraStatus> = _status.asStateFlow()
-
-    private val _zoom = MutableStateFlow<ZoomInfo?>(null)
-
-    /** 当前缩放倍率和范围；没打开时为 null。 */
-    val zoom: StateFlow<ZoomInfo?> = _zoom.asStateFlow()
-
-    private val _torchOn = MutableStateFlow(false)
-
-    /** CameraX 报告的补光灯状态（[CameraSettings.torch]）。 */
-    val torchOn: StateFlow<Boolean> = _torchOn.asStateFlow()
-
-    private val _metadata = MutableStateFlow<FrameMetadata?>(null)
-
-    /** 最近一帧的拍摄参数（每帧都更新，最多 60 次 / 秒；界面要自己节流）。 */
-    val metadata: StateFlow<FrameMetadata?> = _metadata.asStateFlow()
 
     private var config = CameraConfig()
 
@@ -137,10 +119,8 @@ class CameraSession internal constructor(private val context: Context) {
     ) {
         var stateObserver: Observer<CameraState>? = null
         var zoomObserver: Observer<ZoomState>? = null
-        var torchObserver: Observer<Int>? = null
-        var applied: CameraSettings? = null
+        var appliedAwb: AwbSetting? = null
         var appliedZoom: Float? = null
-        var appliedTorch: Boolean? = null
     }
 
     // ── 页面调用（经 rememberCameraSession） ──
@@ -207,9 +187,6 @@ class CameraSession internal constructor(private val context: Context) {
         close()
         reconcile()
     }
-
-    /** 当前预览画面的截图（冻结画面这类用途）；没有预览时为 null。主线程调用。 */
-    fun snapshot(): android.graphics.Bitmap? = if (bound != null) previewView?.bitmap else null
 
     internal fun attachPreview(view: PreviewView) {
         if (previewView === view) return
@@ -385,15 +362,10 @@ class CameraSession internal constructor(private val context: Context) {
         b.stateObserver = Observer<CameraState> { state -> onCameraState(b, state) }.also {
             cameraInfo.cameraState.observeForever(it)
         }
-        b.zoomObserver = Observer<ZoomState> { z ->
-            if (bound !== b) return@Observer
-            _zoom.value = ZoomInfo(z.zoomRatio, z.minZoomRatio, z.maxZoomRatio)
+        b.zoomObserver = Observer<ZoomState> {
             // 范围拿到之后再按设置夹一次
-            applyZoom(b)
+            if (bound === b) applyZoom(b)
         }.also { cameraInfo.zoomState.observeForever(it) }
-        b.torchObserver = Observer<Int> { t ->
-            if (bound === b) _torchOn.value = t == TorchState.ON
-        }.also { cameraInfo.torchState.observeForever(it) }
         applyTo(b)
     }
 
@@ -424,9 +396,8 @@ class CameraSession internal constructor(private val context: Context) {
         if (state.error != null) Log.w(TAG, "相机状态 ${state.type} 错误码 ${state.error?.code}")
         if (mapped == MappedCameraState.Open && _status.value !is CameraStatus.Open) {
             // 每次（重新）打开后把参数整组再设一遍：打开前设的可能没生效，被别的 app 抢走再回来时也要恢复
-            b.applied = null
+            b.appliedAwb = null
             b.appliedZoom = null
-            b.appliedTorch = null
             applyTo(b)
         }
         _status.value = when (mapped) {
@@ -449,7 +420,7 @@ class CameraSession internal constructor(private val context: Context) {
         val unbindMs = unbind(b)
         val destroyMs = destroyLifecycle(b)
         val executorMs = shutdownAnalysis(b)
-        resetOutputs()
+        results.clear()
         CameraArbiter.sessionClosed(this)
         Log.i(TAG, "release ${b.info.cameraId} unbind=$unbindMs ms destroy=$destroyMs ms executor=$executorMs ms why=now")
     }
@@ -458,14 +429,6 @@ class CameraSession internal constructor(private val context: Context) {
         val cameraInfo = b.camera.cameraInfo
         b.stateObserver?.let { cameraInfo.cameraState.removeObserver(it) }
         b.zoomObserver?.let { cameraInfo.zoomState.removeObserver(it) }
-        b.torchObserver?.let { cameraInfo.torchState.removeObserver(it) }
-    }
-
-    private fun resetOutputs() {
-        results.clear()
-        _metadata.value = null
-        _zoom.value = null
-        _torchOn.value = false
     }
 
     /** 解绑预览和分析：主线程上最重的一步。相机设备随后在 CameraX 的相机线程上关闭，隐私指示灯熄灭。 */
@@ -484,21 +447,17 @@ class CameraSession internal constructor(private val context: Context) {
 
     /**
      * 页面开始离开：只做便宜、能撤回的事。摘掉分析器（CameraX 随之把分析流从重复请求里拿掉，不再出分析帧，
-     * 比收到再丢更省），补光关掉；预览照常出帧，由 [CameraPreview] 盖上占位、盖满后设为不可见。
+     * 比收到再丢更省）；预览照常出帧，由 [CameraPreview] 盖上占位、盖满后设为不可见。
      */
     private fun silence(b: Bound) {
-        val ms = traceMillis("CameraSession.silence") {
-            b.analysis?.clearAnalyzer()
-            applyTorch(b)
-        }
+        val ms = traceMillis("CameraSession.silence") { b.analysis?.clearAnalyzer() }
         Log.d(TAG, "quiet ${b.info.cameraId} $ms ms")
     }
 
-    /** 离开被打断、页面又回来：分析器接回去，补光按设置恢复。 */
+    /** 离开被打断、页面又回来：分析器接回去。 */
     private fun wake(b: Bound) {
         val executor = b.executor
         if (executor != null) b.analysis?.setAnalyzer(executor, ::analyze)
-        applyTorch(b)
         Log.d(TAG, "resume ${b.info.cameraId}")
     }
 
@@ -509,7 +468,7 @@ class CameraSession internal constructor(private val context: Context) {
         val b = bound ?: return null
         bound = null
         detachObservers(b)
-        resetOutputs()
+        results.clear()
         if (!blocked) _status.value = CameraStatus.Idle
         return b
     }
@@ -576,48 +535,17 @@ class CameraSession internal constructor(private val context: Context) {
     // ── 参数 ──
 
     private fun applyTo(b: Bound) {
-        val s = settings
-        val last = b.applied
-        b.applied = s
         applyZoom(b)
-        applyTorch(b)
-        val control = b.camera.cameraControl
-        if (last != null && last.exposure == s.exposure && last.awb == s.awb && last.linearToneMap == s.linearToneMap) return
+        val awb = settings.awb
+        if (b.appliedAwb == awb) return
+        b.appliedAwb = awb
 
-        Log.i(TAG, "参数 exposure=${s.exposure} awb=${s.awb} linear=${s.linearToneMap}")
-        val info = b.info
-        // 每次整组重设：先清掉上一组，回到自动时就什么都不留
-        val future = control.applyCamera2InteropAsync {
+        Log.i(TAG, "参数 awb=$awb")
+        // 先清掉上一次设的，回到自动时就什么都不留
+        val future = b.camera.cameraControl.applyCamera2InteropAsync {
             clearAllCaptureRequestOptions()
-            when (val e = s.exposure) {
-                ExposureSetting.Auto -> Unit
-                is ExposureSetting.Manual -> {
-                    setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
-                    setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, e.exposureNanos)
-                    setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, e.iso)
-                    e.frameDurationNanos?.let { setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, it) }
-                }
-            }
-            when (s.awb) {
-                AwbSetting.AUTO -> Unit
-                AwbSetting.LOCKED -> setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
-                AwbSetting.DAYLIGHT -> if (CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT in info.awbModes) {
-                    setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT)
-                }
-            }
-            if (s.linearToneMap) {
-                when (info.linearToneMap) {
-                    LinearToneMap.CONTRAST_CURVE -> {
-                        val line = floatArrayOf(0f, 0f, 1f, 1f)
-                        setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CameraMetadata.TONEMAP_MODE_CONTRAST_CURVE)
-                        setCaptureRequestOption(CaptureRequest.TONEMAP_CURVE, TonemapCurve(line, line, line))
-                    }
-                    LinearToneMap.GAMMA_VALUE -> {
-                        setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CameraMetadata.TONEMAP_MODE_GAMMA_VALUE)
-                        setCaptureRequestOption(CaptureRequest.TONEMAP_GAMMA, 1f)
-                    }
-                    LinearToneMap.UNSUPPORTED -> Unit
-                }
+            if (awb == AwbSetting.DAYLIGHT && CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT in b.info.awbModes) {
+                setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT)
             }
         }
         future.addListener({
@@ -632,18 +560,9 @@ class CameraSession internal constructor(private val context: Context) {
         }, mainExecutor)
     }
 
-    /** 补光按设置开关；页面在离开时一律关。 */
-    private fun applyTorch(b: Bound) {
-        if (!b.info.hasFlash) return
-        val want = settings.torch && !quiet
-        if (b.appliedTorch == want) return
-        b.appliedTorch = want
-        b.camera.cameraControl.enableTorch(want)
-    }
-
     private fun applyZoom(b: Bound) {
-        val z = _zoom.value ?: return
-        val target = settings.zoomRatio.coerceIn(z.min, z.max)
+        val z = b.camera.cameraInfo.zoomState.value ?: return
+        val target = settings.zoomRatio.coerceIn(z.minZoomRatio, z.maxZoomRatio)
         if (b.appliedZoom == target) return
         b.appliedZoom = target
         b.camera.cameraControl.setZoomRatio(target)
@@ -654,9 +573,7 @@ class CameraSession internal constructor(private val context: Context) {
     private val captureCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
             if (quiet) return
-            val md = result.toMetadata() ?: return
-            results.put(md)
-            _metadata.value = md
+            result.toMetadata()?.let(results::put)
         }
     }
 
@@ -671,7 +588,6 @@ class CameraSession internal constructor(private val context: Context) {
             val cw = (w + 1) / 2
             val ch = (h + 1) / 2
             val ts = image.imageInfo.timestamp
-            val exact = results.find(ts)
             val frame = CameraFrame(
                 width = w,
                 height = h,
@@ -680,8 +596,7 @@ class CameraSession internal constructor(private val context: Context) {
                 v = PlaneView(p[2].buffer, p[2].rowStride, p[2].pixelStride, cw, ch),
                 rotationDegrees = image.imageInfo.rotationDegrees,
                 timestampNanos = ts,
-                metadata = exact ?: results.latest(),
-                metadataExact = exact != null,
+                metadata = results.find(ts) ?: results.latest(),
             )
             a.analyze(frame)
         } catch (e: RuntimeException) {
@@ -699,15 +614,6 @@ class CameraSession internal constructor(private val context: Context) {
             } catch (e: IllegalArgumentException) {
                 null
             }
-        val caps = ch(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
-        val toneModes = ch(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: IntArray(0)
-        val linear = when {
-            CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING in caps &&
-                CameraMetadata.TONEMAP_MODE_CONTRAST_CURVE in toneModes -> LinearToneMap.CONTRAST_CURVE
-            CameraMetadata.TONEMAP_MODE_GAMMA_VALUE in toneModes -> LinearToneMap.GAMMA_VALUE
-            else -> LinearToneMap.UNSUPPORTED
-        }
-        val active = ch(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
         val ill1 = ch(CameraCharacteristics.SENSOR_REFERENCE_ILLUMINANT1)
         val cm1 = ch(CameraCharacteristics.SENSOR_COLOR_TRANSFORM1)
         val calibration = if (ill1 != null && cm1 != null) {
@@ -723,22 +629,12 @@ class CameraSession internal constructor(private val context: Context) {
         } else {
             null
         }
-        val exposureRange = ch(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
-        val isoRange = ch(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
         return CameraDeviceInfo(
             cameraId = camera.cameraInfo.cameraId,
             lens = lens,
             hasFlash = camera.cameraInfo.hasFlashUnit(),
-            exposureTimeRangeNanos = exposureRange?.let { it.lower..it.upper },
-            sensitivityRange = isoRange?.let { it.lower..it.upper },
-            maxAnalogSensitivity = ch(CameraCharacteristics.SENSOR_MAX_ANALOG_SENSITIVITY),
-            manualSensor = CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps,
-            linearToneMap = linear,
             awbModes = (ch(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES) ?: IntArray(0)).toSet(),
-            activeArrayWidth = active?.width() ?: 0,
-            activeArrayHeight = active?.height() ?: 0,
             colorCalibration = calibration,
-            hardwareLevel = ch(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL),
         )
     }
 
@@ -791,22 +687,12 @@ private fun ColorSpaceTransform.toList(): List<Double> {
 private fun TotalCaptureResult.toMetadata(): FrameMetadata? {
     val ts = get(CaptureResult.SENSOR_TIMESTAMP) ?: return null
     val gains = get(CaptureResult.COLOR_CORRECTION_GAINS)
-    val crop = get(CaptureResult.SCALER_CROP_REGION)
     return FrameMetadata(
         sensorTimestampNanos = ts,
         exposureTimeNanos = get(CaptureResult.SENSOR_EXPOSURE_TIME),
-        sensitivity = get(CaptureResult.SENSOR_SENSITIVITY),
-        frameDurationNanos = get(CaptureResult.SENSOR_FRAME_DURATION),
         rollingShutterSkewNanos = get(CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW),
-        aeMode = get(CaptureResult.CONTROL_AE_MODE),
-        aeState = get(CaptureResult.CONTROL_AE_STATE),
         awbMode = get(CaptureResult.CONTROL_AWB_MODE),
-        awbState = get(CaptureResult.CONTROL_AWB_STATE),
         colorGains = gains?.let { listOf(it.red, it.greenEven, it.greenOdd, it.blue) },
-        colorTransform = get(CaptureResult.COLOR_CORRECTION_TRANSFORM)?.toList(),
         neutralColorPoint = get(CaptureResult.SENSOR_NEUTRAL_COLOR_POINT)?.map { it.toDouble() },
-        cropRegion = crop?.let { CropRect(it.left, it.top, it.width(), it.height()) },
-        zoomRatio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) get(CaptureResult.CONTROL_ZOOM_RATIO) else null,
-        toneMapMode = get(CaptureResult.TONEMAP_MODE),
     )
 }

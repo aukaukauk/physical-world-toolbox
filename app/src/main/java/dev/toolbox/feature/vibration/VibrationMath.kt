@@ -120,26 +120,18 @@ object VibrationMath {
         return sqrt(sum / count) / STANDARD_GRAVITY to sqrt(peak) / STANDARD_GRAVITY
     }
 
-    /** 减去平均值，返回平均值。 */
-    fun removeMean(x: FloatArray): Float {
-        var sum = 0.0
-        for (v in x) sum += v
-        val mean = (sum / x.size).toFloat()
+    /** 减去平均值。 */
+    fun removeMean(x: FloatArray) {
+        val mean = x.average().toFloat()
         for (i in x.indices) x[i] -= mean
-        return mean
     }
 
     /**
-     * 主频：[minHz] 以上（不含 0 号 bin）功率最大的 bin，用相邻三个 bin 抛物线插值。
-     * 峰不够突出（低于搜索范围内功率中位数的 [prominence] 倍）时返回 null。
+     * 主频：[MIN_PEAK_HZ] 以上（不含 0 号 bin）功率最大的 bin，用相邻三个 bin 抛物线插值。
+     * 峰不够突出（低于搜索范围内功率中位数的 [MIN_PROMINENCE] 倍）时返回 null。
      */
-    fun dominantFrequency(
-        power: DoubleArray,
-        binHz: Double,
-        minHz: Double = MIN_PEAK_HZ,
-        prominence: Double = MIN_PROMINENCE,
-    ): Double? {
-        val first = maxOf(1, kotlin.math.ceil(minHz / binHz).toInt())
+    fun dominantFrequency(power: DoubleArray, binHz: Double): Double? {
+        val first = maxOf(1, kotlin.math.ceil(MIN_PEAK_HZ / binHz).toInt())
         // 最后一个 bin 贴着奈奎斯特频率，Hann 窗下没有右邻，不参与
         val end = power.size - 1
         if (first >= end) return null
@@ -147,40 +139,35 @@ object VibrationMath {
         for (k in first until end) if (power[k] > power[best]) best = k
         val band = power.copyOfRange(first, end).also { it.sort() }
         val median = band[band.size / 2]
-        if (power[best] <= 0.0 || power[best] < median * prominence) return null
+        if (power[best] <= 0.0 || power[best] < median * MIN_PROMINENCE) return null
         return SoundMath.interpolatedPeakHz(power, best, binHz.toFloat()).toDouble()
     }
 
     /**
-     * [centerHz] 附近（左右各 [halfWidthBins] 个 bin，Hann 窗主瓣的宽度）的功率之和开方：这个频率分量的 RMS（g）。
+     * [centerHz] 附近（左右各两个 bin，Hann 窗主瓣的宽度）的功率之和开方：这个频率分量的 RMS（g）。
      * 功率谱按「各 bin 之和 ≈ 信号均方」归一化（[PowerSpectrum]），幅度为 A 的正弦得到约 A / √2。
      */
-    fun bandRms(power: DoubleArray, centerHz: Double, binHz: Double, halfWidthBins: Int = 2): Double {
+    fun bandRms(power: DoubleArray, centerHz: Double, binHz: Double): Double {
         val center = kotlin.math.round(centerHz / binHz).toInt()
-        val from = (center - halfWidthBins).coerceAtLeast(1)
-        val to = (center + halfWidthBins).coerceAtMost(power.size - 1)
+        val from = (center - 2).coerceAtLeast(1)
+        val to = (center + 2).coerceAtMost(power.size - 1)
         var sum = 0.0
         for (k in from..to) sum += power[k]
         return sqrt(sum)
     }
 
     /**
-     * 功率谱（每个 bin 的均方，g²）→ [bars] 根柱子：0 到奈奎斯特频率线性等分，每根柱是落在里面的 bin 的功率之和，
+     * 功率谱（每个 bin 的均方，g²）→ [BARS] 根柱子：0 到奈奎斯特频率线性等分，每根柱是落在里面的 bin 的功率之和，
      * 按 [BAR_FLOOR_DB]…[BAR_CEIL_DB] 换成 0..1 的高度。0 号 bin（直流，已去均值）不计。
      */
-    fun bars(power: DoubleArray, binHz: Double, nyquistHz: Double, bars: Int = BARS): FloatArray {
-        val sums = DoubleArray(bars)
-        val width = nyquistHz / bars
-        for (k in 1 until power.size) {
-            val i = ((k * binHz) / width).toInt().coerceIn(0, bars - 1)
-            sums[i] += power[k]
-        }
-        return FloatArray(bars) { heightOf(sums[it]) }
+    fun bars(power: DoubleArray, binHz: Double, nyquistHz: Double): FloatArray {
+        val sums = DoubleArray(BARS)
+        for (k in 1 until power.size) sums[barIndex(k * binHz, nyquistHz)] += power[k]
+        return FloatArray(BARS) { heightOf(sums[it]) }
     }
 
     /** 频率落在第几根柱子里。 */
-    fun barIndex(hz: Double, nyquistHz: Double, bars: Int = BARS): Int =
-        ((hz / nyquistHz) * bars).toInt().coerceIn(0, bars - 1)
+    fun barIndex(hz: Double, nyquistHz: Double): Int = ((hz / nyquistHz) * BARS).toInt().coerceIn(0, BARS - 1)
 
     /** 柱内功率（g²）→ 0..1 的高度。 */
     fun heightOf(power: Double): Float {
@@ -207,7 +194,6 @@ object VibrationMath {
  *
  * @property sampleRateHz 这段数据的实测采样率。
  * @property nyquistHz 实测采样率的一半：能分辨的最高频率（实际还受加速度计内部的低通限制，见页面说明）。
- * @property resolutionHz 频率分辨率（采样率 / FFT 点数）。
  * @property bars 频谱柱高度 0..1，[VibrationMath.BARS] 根。
  * @property dominantHz 主频；振动太弱或没有明显的峰时为 null。
  * @property rmsG 去掉重力和静态偏置后三轴合成的 RMS（g）。
@@ -218,7 +204,6 @@ object VibrationMath {
 class VibrationSpectrum(
     val sampleRateHz: Double,
     val nyquistHz: Double,
-    val resolutionHz: Double,
     val bars: FloatArray,
     val dominantHz: Double?,
     val rmsG: Double,
@@ -226,7 +211,7 @@ class VibrationSpectrum(
     val dominantRmsG: Double? = null,
 ) {
     /** 主频所在的柱子；没有主频为 −1。 */
-    val peakBar: Int get() = dominantHz?.let { VibrationMath.barIndex(it, nyquistHz, bars.size) } ?: -1
+    val peakBar: Int get() = dominantHz?.let { VibrationMath.barIndex(it, nyquistHz) } ?: -1
 
     /** 振动太弱：主频不报的原因之一。 */
     val tooWeak: Boolean get() = rmsG < VibrationMath.MIN_RMS_G
@@ -273,8 +258,6 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
             if (size < capacity) size++ else head = (head + 1) % capacity
         }
     }
-
-    fun clear() = synchronized(lock) { size = 0 }
 
     /**
      * 用最近的读数算一次。数据还不够一个窗口时返回 null，[progress] 给出已经攒了多少（0..1）。
@@ -325,7 +308,6 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
         return VibrationSpectrum(
             sampleRateHz = rate,
             nyquistHz = nyquist,
-            resolutionHz = binHz,
             bars = VibrationMath.bars(sum, binHz, nyquist),
             dominantHz = dominant,
             rmsG = rms,

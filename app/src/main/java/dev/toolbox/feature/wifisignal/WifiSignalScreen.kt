@@ -32,6 +32,7 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiApSecurity
 import dev.toolbox.core.source.wifi.WifiBand
@@ -205,9 +206,9 @@ private fun ListContent(
     ) { ready ->
         if (ready) {
             SegmentedToggle(
-                labels = state.bands.map { stringResource(bandLabel(it.band)) },
-                selectedIndex = state.bands.indexOfFirst { it.band == state.band }.coerceAtLeast(0),
-                onSelect = { onSelectBand(state.bands[it].band) },
+                labels = state.bands.map { stringResource(bandLabel(it)) },
+                selectedIndex = state.bands.indexOf(state.band).coerceAtLeast(0),
+                onSelect = { onSelectBand(state.bands[it]) },
             )
         } else {
             PermissionPrompt(
@@ -278,7 +279,7 @@ private fun Tiles(state: WifiSignalUiState) {
         ReadingTile(stringResource(R.string.wifisignal_speed), reading?.linkSpeedMbps?.toString(), stringResource(R.string.wifisignal_unit_mbps))
     }
     ReadingCardRow {
-        ReadingTile(stringResource(R.string.wifisignal_best_channel), state.advice?.best?.label, null)
+        ReadingTile(stringResource(R.string.wifisignal_best_channel), state.bestChannel, null)
         ReadingTile(
             stringResource(R.string.wifisignal_scan_count),
             if (state.scanState == WifiScanState.READY) state.accessPoints.size.toString() else null,
@@ -402,7 +403,6 @@ private val previewBeacon = WifiBeacon(
     channelUtilization = 0.31f,
     streams = 2,
     wps = WpsInfo(manufacturer = "TP-LINK", modelName = "Archer AX55", modelNumber = "1.0", deviceName = "Archer AX55"),
-    vendorOuis = listOf(0x001018),
     has11k = true,
     has11v = true,
     he = true,

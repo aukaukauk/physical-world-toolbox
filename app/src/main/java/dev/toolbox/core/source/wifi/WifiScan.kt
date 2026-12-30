@@ -199,12 +199,6 @@ class WifiScanPlanner(
 object WifiScanMath {
 
     /**
-     * 扫描结果的 SSID → 网络名称。隐藏网络系统给空串（有的机型是一串 0 字节），返回 null。
-     * 扫描结果里的 SSID 不带引号；万一带了也去掉。
-     */
-    fun ssidOf(raw: String?): String? = WifiMath.ssidOf(raw)
-
-    /**
      * 能力字符串 → 加密方式。按方括号拆开，逐项看认证方式：
      * WAPI > Suite B 企业 > 企业 > SAE（同时有 PSK 是过渡模式）> PSK > OWE > WEP；
      * 都没有、又有 RSN / WPA 项的算 [WifiApSecurity.OTHER]，什么都没有的是开放网络。

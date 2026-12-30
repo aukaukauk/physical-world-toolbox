@@ -5,10 +5,8 @@ import dev.toolbox.core.fixed
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 /** 时基：每格多少毫秒。横向 [ScopeMath.DIVISIONS_X] 格，所以 1 / 5 / 20 ms 每格对应 4 / 20 / 80 ms 的时间窗。 */
 enum class Timebase(val millisPerDivision: Int) {
@@ -143,9 +141,8 @@ object ScopeMath {
         sampleRateHz: Int,
         timebase: Timebase,
         crossings: DoubleArray = DoubleArray(count / 2 + 1),
-        points: Int = TRACE_POINTS,
     ): ScopeSnapshot? {
-        if (sampleRateHz <= 0 || count < 2 || points < 2) return null
+        if (sampleRateHz <= 0 || count < 2) return null
         val window = timebase.windowSeconds * sampleRateHz
         if (count < window + 2) return null
 
@@ -179,13 +176,13 @@ object ScopeMath {
         val triggered = start >= 0.0
         if (!triggered) start = latestStart
 
-        val mins = FloatArray(points)
-        val maxs = FloatArray(points)
-        val step = window / (points - 1)
+        val mins = FloatArray(TRACE_POINTS)
+        val maxs = FloatArray(TRACE_POINTS)
+        val step = window / (TRACE_POINTS - 1)
         val half = step / 2
         var lowest = Float.POSITIVE_INFINITY
         var highest = Float.NEGATIVE_INFINITY
-        for (k in 0 until points) {
+        for (k in 0 until TRACE_POINTS) {
             val t = start + k * step
             val v = interpolate(x, count, t)
             var lo = v
@@ -239,10 +236,6 @@ object ScopeMath {
         }
     }
 
-    /** 均方 → dBFS（满幅方波 = 0 dBFS，满幅正弦 −3 dBFS），下限 −120。 */
-    fun meanSquareToDbfs(meanSquare: Double): Float =
-        if (meanSquare <= 0.0) -120f else (10.0 * log10(meanSquare)).toFloat().coerceAtLeast(-120f)
-
     /** 峰峰值（FS）：≥ 0.1 两位小数，再小多一位，最小到四位小数。 */
     fun formatPeakToPeak(fs: Float): String = when {
         fs >= 0.1f -> fixed(fs, 2)
@@ -252,9 +245,6 @@ object ScopeMath {
 
     /** dBFS，一位小数，负号用「−」。 */
     fun formatDb(db: Float): String = fixed(db, 1).replace('-', '−')
-
-    /** 均方根（FS），测试用。 */
-    internal fun rms(meanSquare: Double): Double = sqrt(meanSquare)
 }
 
 /**

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -137,6 +138,7 @@ internal fun rememberGlobePainter(backdrop: Color, soon: Boolean = false): Globe
 
 /**
  * 地球的朝向：[place] 给 null 时慢慢自转一小会儿（[GlobeState.spin]），有了以后转到 [lookAt] 说的方向，再把标记亮出来。
+ * 已经转到位的页面被盖住再露出来，直接停在那个方向，不重新转一遍。
  *
  * @param awake 地球现在看得见。看不见时不自转。
  * @param lookAt 位置在这里时，正对着我们的应该是哪里。
@@ -144,14 +146,20 @@ internal fun rememberGlobePainter(backdrop: Color, soon: Boolean = false): Globe
 @Composable
 internal fun rememberGlobeState(place: () -> GlobePlace?, awake: Boolean = true, lookAt: (GlobePlace) -> GlobePlace): GlobeState {
     val motion = ToolboxTheme.motion
-    val state = remember { GlobeState(lookAt).also { Snapshot.withoutReadObservation(place)?.let(it::show) } }
+    var arrived by rememberSaveable { mutableStateOf(false) }
+    val state = remember {
+        val at = Snapshot.withoutReadObservation(place)
+        GlobeState(lookAt, arrived = arrived && at != null).also { if (at != null) it.show(at) }
+    }
     val known by rememberStructure(place) { place() != null }
     LaunchedEffect(known, awake, motion) {
         if (known) {
             place()?.let(state::show)
             state.turn.animateTo(1f, motion.globeTurn())
             state.mark.animateTo(1f, motion.control())
+            arrived = true
         } else {
+            arrived = false
             state.release()
             launch { state.mark.animateTo(0f, motion.valueOut()) }
             if (awake && !motion.reduced) state.spin()
@@ -163,13 +171,13 @@ internal fun rememberGlobeState(place: () -> GlobePlace?, awake: Boolean = true,
 
 /** 地球朝着哪边。[turn] 从 0 到 1 是从 [from] 转到 [place]。 */
 @Stable
-internal class GlobeState(private val lookAt: (GlobePlace) -> GlobePlace) {
+internal class GlobeState(private val lookAt: (GlobePlace) -> GlobePlace, arrived: Boolean = false) {
     private var from by mutableStateOf(GlobePlace(START_LATITUDE, TimeZone.getDefault().rawOffset / 240_000.0))
     var place by mutableStateOf<GlobePlace?>(null)
         private set
     private var spinning by mutableStateOf(false)
-    val turn = Animatable(0f)
-    val mark = Animatable(0f)
+    val turn = Animatable(if (arrived) 1f else 0f)
+    val mark = Animatable(if (arrived) 1f else 0f)
     private var lines: Triple<GlobePlace, GlobeLine, GlobeLine>? = null
 
     /** 朝向正在变：自转着，或者正在转到所在的位置。 */

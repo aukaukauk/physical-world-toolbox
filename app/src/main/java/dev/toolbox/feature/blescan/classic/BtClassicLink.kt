@@ -24,9 +24,6 @@ sealed interface BtEvent {
     /** 发现里见到一台设备；同一台一轮里可能报好几次。 */
     data class Found(val device: BtSighting) : BtEvent
 
-    /** 一轮发现开始了。 */
-    data object DiscoveryStarted : BtEvent
-
     /** 一轮发现结束了（跑满约 12 秒，或者被取消）。 */
     data object DiscoveryFinished : BtEvent
 
@@ -90,7 +87,6 @@ class SystemBtClassicLink(
         }
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
-            addAction(BluetoothAdapter.ACTION_DISCOVERY_STARTED)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_NAME_CHANGED)
@@ -142,7 +138,6 @@ class SystemBtClassicLink(
     }
 
     private fun parse(intent: Intent): BtEvent? = when (intent.action) {
-        BluetoothAdapter.ACTION_DISCOVERY_STARTED -> BtEvent.DiscoveryStarted
         BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> BtEvent.DiscoveryFinished
         BluetoothAdapter.ACTION_STATE_CHANGED ->
             when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
@@ -186,15 +181,15 @@ class SystemBtClassicLink(
      */
     private fun sighting(device: BluetoothDevice, name: String?, cod: Int?, rssiDbm: Int?): BtSighting {
         val connect = connectGranted()
+        fun <T> read(block: () -> T?): T? = if (connect) guarded(null) { block() } else null
         return BtSighting(
             address = device.address,
-            name = name?.takeIf { it.isNotBlank() }
-                ?: if (connect) guarded(null) { device.name?.takeIf { it.isNotBlank() } } else null,
-            cod = cod ?: if (connect) guarded(null) { device.bluetoothClass?.let(::codOf) } else null,
+            name = name?.takeIf { it.isNotBlank() } ?: read { device.name?.takeIf { it.isNotBlank() } },
+            cod = cod ?: read { device.bluetoothClass?.let(::codOf) },
             rssiDbm = rssiDbm,
-            type = if (connect) guarded(null) { typeOf(device.type) } else null,
-            bond = if (connect) guarded(null) { bondOf(device.bondState) } else null,
-            uuids = if (connect) cachedUuids(device) else null,
+            type = read { typeOf(device.type) },
+            bond = read { bondOf(device.bondState) },
+            uuids = cachedUuids(device),
         )
     }
 
