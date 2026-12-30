@@ -65,7 +65,7 @@ data class RecordChoice(
     }
 }
 
-/** 页面上的一个方块：一个分类里能录的工具；[category] 为 null 的是传感器。 */
+/** 页面上的一类：一个分类里能录的工具；[category] 为 null 的是传感器。 */
 data class RecordGroup(val category: Category?, val choices: List<RecordChoice>)
 
 /** 本机有哪些能录、选中的合起来是一张什么样的表。 */
