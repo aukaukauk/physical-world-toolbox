@@ -3,6 +3,7 @@ package dev.toolbox.feature.gps
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.KeptFreshness
 import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
@@ -86,11 +87,17 @@ class GpsViewModel(
     /** 手里的读数。离开一会儿再回来先接着写它，不清空闪一下。只在 [readings] 里读写。 */
     private var now = GpsUiState()
 
-    /** 开着定位的一段。多久没有定位从这一段开始算起：回来时还没轮到新的定位，不算信号断了。 */
+    /** 回来时还没轮到新的定位，不算信号断了。 */
+    private val freshness = KeptFreshness { at, now -> !GpsLogic.isLost(at, now) }
+
+    private fun current(clock: Long) = now.copy(lost = now.fix?.let { !freshness.check(it.timestampNanos, clock) } == true)
+
+    /** 开着定位的一段。 */
     private fun measure(): Flow<GpsUiState> = flow {
         val start = SystemClock.elapsedRealtimeNanos()
+        freshness.resume(start)
         var clock = start
-        emit(now)
+        emit(current(start))
         merge(location.gnssLocations, gnss?.readings ?: emptyFlow(), ticks).collect { event ->
             when (event) {
                 is GnssLocation -> {
@@ -104,7 +111,7 @@ class GpsViewModel(
                 }
                 is Long -> clock = event
             }
-            emit(now.copy(lost = now.fix?.let { GpsLogic.isLost(maxOf(it.timestampNanos, start), clock) } == true))
+            emit(current(clock))
         }
     }
 

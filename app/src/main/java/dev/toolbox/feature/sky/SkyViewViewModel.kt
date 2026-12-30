@@ -3,6 +3,7 @@ package dev.toolbox.feature.sky
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.KeptFreshness
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
 /**
@@ -75,10 +77,11 @@ internal fun buildSkyState(
     fix: LocationFix?,
     gnssPresent: Boolean = true,
     approximate: LocationFix? = null,
+    isFresh: (fixNanos: Long, snapshotNanos: Long) -> Boolean = { fixAt, now -> SkyMath.isFixFresh(fixAt, now) },
 ): SkyViewUiState {
     if (!gnssPresent) return SkyViewUiState(gnssPresent = false)
     val visible = SkyMath.visibleSatellites(snapshot?.satellites.orEmpty())
-    val fresh = fix != null && (snapshot == null || SkyMath.isFixFresh(fix.timestampNanos, snapshot.timestampNanos))
+    val fresh = fix != null && (snapshot == null || isFresh(fix.timestampNanos, snapshot.timestampNanos))
     return SkyViewUiState(
         received = snapshot != null,
         satellites = visible,
@@ -179,9 +182,13 @@ class SkyViewViewModel(
         recorder.close()
     }
 
+    /** 离开一会儿再回来，卫星状态先到、定位还没轮到时，精度接着写原来的。 */
+    private val freshness = KeptFreshness { at, now -> SkyMath.isFixFresh(at, now) }
+
     private val snapshots: Flow<GnssSnapshot?> = active.flatMapLatest { on ->
         if (on && gnss != null) {
             gnss.readings
+                .onStart { freshness.resume(SystemClock.elapsedRealtimeNanos()) }
                 .onEach { s ->
                     lastSnapshotNanos = s.timestampNanos
                     if (recorder.isRecording) {
@@ -209,7 +216,7 @@ class SkyViewViewModel(
     }.startingWithLast()
 
     val state: StateFlow<SkyViewUiState> =
-        combine(snapshots, fixes, approximate) { s, f, a -> buildSkyState(s, f, gnssPresent, a) }
+        combine(snapshots, fixes, approximate) { s, f, a -> buildSkyState(s, f, gnssPresent, a, freshness::check) }
             .stateInScreenWhenChanged(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent), Dispatchers.Default)
 
     /** 点一次「重新记录正常值」加一：信号环境那一路重新开始。 */

@@ -3,6 +3,7 @@ package dev.toolbox.feature.speed
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.KeptFreshness
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
@@ -152,11 +153,11 @@ class SpeedometerViewModel(
             .startingWithLast()
     } ?: flowOf(null)
 
-    /** 这一次从什么时候开始等定位。多久没有定位从这里算起：离开一会儿再回来，还没轮到新的定位，不算信号断了。 */
-    private var watchedFrom = 0L
+    /** 离开一会儿再回来，还没轮到新的定位，不算信号断了。 */
+    private val freshness = KeptFreshness(SpeedLogic::isFresh)
 
     private val ticks: Flow<Long> = flow {
-        watchedFrom = SystemClock.elapsedRealtimeNanos()
+        freshness.resume(SystemClock.elapsedRealtimeNanos())
         while (true) {
             val now = SystemClock.elapsedRealtimeNanos()
             // 信号断了（或者还没定位）：这一秒补一行定位留空的
@@ -171,7 +172,7 @@ class SpeedometerViewModel(
 
     val state: StateFlow<SpeedometerUiState> =
         combine(fixes, vertical, ticks, controls) { fix, v, now, c ->
-            val fresh = fix?.takeIf { SpeedLogic.isFresh(maxOf(it.timestampNanos, watchedFrom), now) }
+            val fresh = fix?.takeIf { freshness.check(it.timestampNanos, now) }
             val (max, avg) = synchronized(stats) { stats.maxMetersPerSecond to stats.averageMetersPerSecond }
             baseState.copy(
                 speedMps = fresh?.speedMetersPerSecond?.toDouble(),
