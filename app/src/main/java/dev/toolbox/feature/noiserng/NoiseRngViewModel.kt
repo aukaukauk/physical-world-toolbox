@@ -258,7 +258,7 @@ class NoiseRngViewModel(
     }
 
     /**
-     * 噪声格只在流动的时候（采集，和出结果后压缩、异或那两段）接连换新的，每次隔 [TRACE_NANOS]。
+     * 噪声格只在流动的时候（采集，和出结果后一行行停住的那一会儿）接连换新的，每次隔 [TRACE_NANOS]。
      * 别的时候画面停着，哪个源刚有位可画、或者刚从头来过，才换一次。只在 [engineContext] 上调用。
      */
     private fun publishTraces(nowNanos: Long) {

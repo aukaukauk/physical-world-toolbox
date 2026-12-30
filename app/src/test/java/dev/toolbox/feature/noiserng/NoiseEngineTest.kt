@@ -155,27 +155,29 @@ class NoiseEngineTest {
         // 按下以前攒的都用掉了，马上再抽也得重新攒
         assertEquals(emptySet<NoiseSource>(), p.engine.trustedNow())
         val second = p.draw().first
-        assertNotEquals(first.trace.hash, second.trace.hash)
+        assertNotEquals(first.cells, second.cells)
         assertEquals(listOf(2, 1), p.states.last().history.map { it.number })
     }
 
     @Test
     fun `the same noise with other system bytes gives another key`() {
-        fun key(fill: Int): FusionTrace {
+        fun key(fill: Int): Bits256 {
             val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC, seed = 3, secure = { it.fill(fill.toByte()) })
             p.run(1_000)
-            return p.draw().first.trace
+            return p.draw().first.cells
         }
         val a = key(1)
         val b = key(2)
-        assertEquals(a.hash, b.hash)
-        assertNotEquals(a.key, b.key)
+        assertNotEquals(a, b)
+        // 去掉系统随机数，剩下的哈希一样
+        fun filled(fill: Int) = Bits256.of(ByteArray(Bits256.BYTES) { fill.toByte() })
+        assertEquals(a xor filled(1), b xor filled(2))
     }
 
     @Test
-    fun `passwords and keys keep only a stand-in trace`() {
+    fun `passwords and keys keep only stand-in cells`() {
         val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
-        fun decoded(request: DrawRequest) = p.draw(request).first.let { it.values to NoiseDraws.decode(request, it.trace.key.toBigInteger()) }
+        fun decoded(request: DrawRequest) = p.draw(request).first.let { it.values to NoiseDraws.decode(request, it.cells.toBigInteger()) }
         for (request in listOf(DrawRequest.Password(16, PasswordCharset.SYMBOLS), DrawRequest.Hex(16))) {
             val (real, drawn) = decoded(request)
             assertNotEquals(real, drawn)
@@ -277,17 +279,14 @@ class NoiseEngineTest {
 
     @Test
     fun `leaving out what is not asked for gives the same result`() {
-        fun trace(onlyWanted: Boolean): FusionTrace {
+        fun cells(onlyWanted: Boolean): Bits256 {
             val p = Phone(*motion, seed = 4)
             p.onlyWanted = onlyWanted
             p.run(12_000)
             assertEquals(emptySet<NoiseSource>(), p.wanted)
-            return p.draw().first.trace
+            return p.draw().first.cells
         }
-        val everything = trace(onlyWanted = false)
-        val asked = trace(onlyWanted = true)
-        assertEquals(everything.stages, asked.stages)
-        assertEquals(everything.key, asked.key)
+        assertEquals(cells(onlyWanted = false), cells(onlyWanted = true))
     }
 
     @Test

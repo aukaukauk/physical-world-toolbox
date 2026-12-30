@@ -59,7 +59,7 @@ internal class FusionPanelActions(
 )
 
 /**
- * 主读数区：中间 16 × 16 格，算的时候是密钥的 256 位，算完翻成结果；两边是 14 个来源。
+ * 主读数区：中间 16 × 16 格，采集时是闪动的噪声，算完一行行停住，变成结果；两边是 14 个来源。
  *
  * 点结果就复制；点没开的相机或麦克风就去开。
  */
@@ -127,22 +127,25 @@ private fun Lanes(
     val sources by rememberUpdatedState(state.sources)
     // 平时后台也在给下一次攒数据，但不画：结果都出来了还在动，像是没算完
     if (!ToolboxTheme.motion.reduced) {
-        val flowing = player.step in FlowingSteps
+        val flowing = player.step != null
         LaunchedEffect(flow, traces, flowing) {
             NoiseFlow.run(flow, { traces.value }, flowing) { lane ->
                 when (player.step) {
-                    FusionStep.GATHER -> if (sources.getOrNull(lane)?.active == true) GATHER_CELLS else 0f
-                    FusionStep.COMPRESS -> if (FusionWaves.pouring(lane, player.time - 1)) FAST_CELLS else 0f
-                    FusionStep.MIX -> if (lane == NoiseFlow.SYSTEM) FAST_CELLS else 0f
-                    else -> 0f
+                    FusionStep.GATHER -> if (sources.getOrNull(lane)?.active == true) FLOW_CELLS else 0f
+                    // 系统随机数是最后才取的，这时候才流
+                    FusionStep.SETTLE -> {
+                        val used = lane == NoiseFlow.SYSTEM || sources.getOrNull(lane)?.active == true
+                        if (used && RowLock.pouring(lane, (player.time - 1) * RowLock.MILLIS)) FLOW_CELLS else 0f
+                    }
+                    null -> 0f
                 }
             }
         }
     }
 
-    // 系统随机数到「混入」才用上，之前淡着
+    // 系统随机数采完数据才用上，之前淡着
     val system = animateFloatAsState(
-        if (player.step == FusionStep.GATHER || player.step == FusionStep.COMPRESS) 0f else 1f,
+        if (player.step == FusionStep.GATHER) 0f else 1f,
         ToolboxTheme.motion.valueIn(),
         label = "noiserng-system",
     )
@@ -215,7 +218,6 @@ private fun ResultGrid(
 ) {
     val result = player.shown
     val step = player.step
-    val waves = remember(result) { result?.let { FusionWaves(it.trace) } }
     val dots = remember(result) { result?.let { ResultDots.of(it.request, it.values) } }
     val written = if (result != null && dots == null) rememberWrittenResult(result) else null
     val stepName = step?.let { stringArrayResource(R.array.noiserng_steps).getOrNull(it.ordinal) }
@@ -243,7 +245,7 @@ private fun ResultGrid(
         ) {
             val ink = ToolboxTheme.colors.ink
             LiveCanvas(Modifier.fillMaxSize()) {
-                drawCells(palette, player, flow, result?.trace, waves, dots, written?.rows ?: 0)
+                drawCells(palette, player, flow, result?.cells, dots, written?.rows ?: 0)
                 if (written != null) drawWritten(written.text, player, ink)
             }
         }
@@ -287,8 +289,6 @@ internal fun resultText(request: DrawRequest, values: List<Long>, heads: String,
     is DrawRequest.Hex -> NoiseFormat.hexGroups(values)
 }
 
-private val FlowingSteps = setOf(FusionStep.GATHER, FusionStep.COMPRESS, FusionStep.MIX)
-
 private val PanelHeight = (FusionGeometry.GRID + 2 * FusionGeometry.GRID_TOP).dp
 
 /** 写成字的结果用多大的字（sp）：能到 [ReadableSize] 就少排几行。 */
@@ -303,6 +303,5 @@ private const val MAX_WINDOW = 0.75f
 
 private const val MAX_FONT_SCALE = 1.12f
 
-/** 噪声格每秒走几格：正在倒进去的比采集时快。 */
-private const val FAST_CELLS = 17f
-private const val GATHER_CELLS = 10f
+/** 源旁边的噪声格每秒走几格。 */
+private const val FLOW_CELLS = 10f
