@@ -60,7 +60,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.IconOptionCard
-import dev.toolbox.ui.components.IconToggleCard
+import dev.toolbox.ui.components.IconToggleRow
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InlineNumberEntry
 import dev.toolbox.ui.components.InstrumentPanel
@@ -218,28 +218,26 @@ fun MetronomeScreen(
             )
         }
         val divisionTitle = stringResource(R.string.metronome_division)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            IconOptionCard(
-                icons = NoteIcons.of(settings.meter),
-                labels = divisions.toList(),
-                selectedIndex = settings.division.ordinal,
-                onSelect = { onSelectDivision(Division.entries[it]) },
-                modifier = Modifier.weight(1f).semantics { contentDescription = divisionTitle },
-            )
-            // 本机声音和振动都有才有得选
-            if (state.canChooseOutput) {
-                // 在跑时马达可能正跟着拍子振，不叠触感
-                if (!state.running) {
-                    ToggleHaptic(settings.output.sound, "MetronomeSound")
-                    ToggleHaptic(settings.output.vibrate, "MetronomeVibration")
-                }
-                IconToggleCard(
-                    icons = listOf(HardwareIcons.Speaker, HardwareIcons.Vibrator),
-                    labels = outputNames.take(2),
-                    checked = listOf(settings.output.sound, settings.output.vibrate),
-                    onToggle = { onSelectOutput(settings.output.toggled(tappedSound = it == 0)) },
-                )
+        IconOptionCard(
+            icons = NoteIcons.of(settings.meter),
+            labels = divisions.toList(),
+            selectedIndex = settings.division.ordinal,
+            onSelect = { onSelectDivision(Division.entries[it]) },
+            modifier = Modifier.semantics { contentDescription = divisionTitle },
+        )
+        // 本机声音和振动都有才有得选
+        if (state.canChooseOutput) {
+            // 在跑时马达可能正跟着拍子振，不叠触感
+            if (!state.running) {
+                ToggleHaptic(settings.output.sound, "MetronomeSound")
+                ToggleHaptic(settings.output.vibrate, "MetronomeVibration")
             }
+            IconToggleRow(
+                icons = listOf(HardwareIcons.Speaker, HardwareIcons.Vibrator),
+                labels = outputNames.take(2),
+                checked = listOf(settings.output.sound, settings.output.vibrate),
+                onToggle = { onSelectOutput(settings.output.toggled(tappedSound = it == 0)) },
+            )
         }
     }
 }
@@ -443,7 +441,7 @@ private fun MetronomeNarrowPreview() = MetronomePreview(
 @Composable
 private fun MetronomePatternPreview() = MetronomePreview(
     MetronomeUiState(
-        settings = MetronomeSettings(meter = Meter.SEVEN_EIGHT, division = Division.TWO).withNextAccent(5).withNextAccent(6).withNextAccent(6),
+        settings = MetronomeSettings(meter = Meter.SEVEN_EIGHT, division = Division.TWO, output = BeatOutput.SOUND).withNextAccent(5).withNextAccent(6).withNextAccent(6),
         running = true,
     ),
     beat = BeatIndicator(2, Meter.SEVEN_EIGHT),
