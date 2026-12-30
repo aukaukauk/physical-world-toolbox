@@ -3,15 +3,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="metronome_show_info">查看说明卡</string>
 
-    <!-- 下标对应 MetronomeMath.tempoIndex -->
-    <string-array name="metronome_tempo_names">
-        <item>慢板</item>
-        <item>柔板</item>
-        <item>行板</item>
-        <item>中板</item>
-        <item>快板</item>
-        <item>急板</item>
-    </string-array>
     <!-- 顺序对应 Meter。拍号不是分数，不用 ¾ 这类分数字符 -->
     <string-array name="metronome_meters" tools:ignore="TypographyFractions">
         <item>2/4</item>
@@ -20,14 +11,12 @@
         <item>6/8</item>
     </string-array>
 
-    <string name="metronome_caption">BPM · %1$s</string>
-    <string name="metronome_slower">减慢 1&#160;BPM</string>
-    <string name="metronome_faster">加快 1&#160;BPM</string>
+    <!-- 读屏用 -->
+    <string name="metronome_bpm">%1$d&#160;BPM</string>
+    <string name="metronome_entering">正在输入速度</string>
+    <string name="metronome_ruler">速度刻度，一格 1&#160;BPM</string>
     <string name="metronome_meter_title">拍号</string>
 
-    <string name="metronome_beat">每拍</string>
-    <string name="metronome_bar">每小节</string>
-    <string name="metronome_bar_value">%1$d&#160;拍</string>
     <string name="metronome_output">输出</string>
 
     <string name="metronome_start">开始</string>
@@ -36,5 +25,5 @@
 
     <string name="metronome_info_what">按设定的速度和拍号发出节拍声或振&#8288;动。</string>
     <string name="metronome_info_principle">节拍按音频的采样位置排列，长时间运行不会累积误差。马达响应较慢，振动比声音晚十几毫&#8288;秒。</string>
-    <string name="metronome_info_usage">设定速度和拍号后点击「开始」，也可跟随音乐连续点击「点按测速」得出速度。蓝牙耳机存在延迟，合奏时使用扬声器或有线耳机。离开本页后停&#8288;止。</string>
+    <string name="metronome_info_usage">拖动刻度或点击数字设定速度，选择拍号后点击「开始」。也可跟随音乐连续点击「点按测速」得出速度。蓝牙耳机存在延迟，合奏时使用扬声器或有线耳机。离开本页后停&#8288;止。</string>
 </resources>
