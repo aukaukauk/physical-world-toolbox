@@ -2,24 +2,29 @@ package dev.toolbox.feature.records
 
 import android.os.Build
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,16 +33,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,22 +69,25 @@ import dev.toolbox.feature.altitude.PreferencesReferenceStore
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PickerItem
 import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.RecordingStatus
-import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.durationItem
-import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.filled
+import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.TransitionHaptic
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -159,12 +168,12 @@ private val RecordPermissions =
     listOf(AppPermission.MICROPHONE, AppPermission.LOCATION_PRECISE, AppPermission.ACTIVITY_RECOGNITION, AppPermission.NEARBY_DEVICES)
 
 /**
- * 每个分类一个方块，点开选里面的工具，选中的名字写在方块上。
+ * 顶上一排分类图标，最后一个是传感器；下面是这一类里能录的，点一下选上，再点去掉。选了几项写在图标的角上。
  *
  * @param selected 选中的 [RecordChoice.id]。
- * @param denied 刚点的那一项要的权限没给：在卡片里说明；不用提示时为 null。
+ * @param denied 刚点的那一项要的权限没给：在这一类的下面说明；不用提示时为 null。
  * @param failed 刚才没能开始（建不了文件）：按钮上面写明，点关闭或再开始一次时收起。
- * @param initialGroup 一打开就展开第几个方块，预览用。
+ * @param initialGroup 一打开停在第几类，预览用。
  */
 @Composable
 fun NewRecordingScreen(
@@ -181,12 +190,12 @@ fun NewRecordingScreen(
     onStart: () -> Unit,
     onDismissFailure: () -> Unit,
     onBack: () -> Unit,
-    initialGroup: Int? = null,
+    initialGroup: Int = 0,
 ) {
     val accent = Category.DEVICE.color.container
-    // 点开的是第几张卡、第几个方块，没点开时为 null
+    // 点开的是第几张卡，没点开时为 null
     var picking by rememberSaveable { mutableStateOf<Int?>(null) }
-    var open by rememberSaveable { mutableStateOf(initialGroup) }
+    var open by rememberSaveable { mutableIntStateOf(initialGroup) }
     val every = PickerItem(
         label = stringResource(R.string.records_interval),
         labels = RecordInterval.entries.map { stringResource(it.label) },
@@ -222,18 +231,14 @@ fun NewRecordingScreen(
             }
         },
         overlay = {
-            GroupSheet(open?.let(groups::getOrNull), selected, denied, onToggle, onPermissionAction, onDismiss = { open = null })
             PickerSheet(every.takeIf { picking == 0 }, onDismiss = { picking = null }, accentColor = accent)
             WheelSheet(length.takeIf { picking == 1 }, onDismiss = { picking = null }, accentColor = accent)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            // 传感器自己占一行；分类是单数时最后一个也占满一行
-            groups.withIndex().partition { it.value.category != null }.let { (tools, sensors) -> tools.chunked(2) + sensors.map(::listOf) }.forEach { row ->
-                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                    row.forEach { (i, group) -> GroupTile(group, selected, { open = i }, Modifier.weight(1f).fillMaxHeight()) }
-                }
-            }
+        GroupTabs(groups, open, selected, onOpen = { open = it })
+        val prompt = denied?.takeIf { d -> groups.getOrNull(open)?.choices.orEmpty().any { it.permission == d.permission } }
+        FollowedBy(prompt, ToolboxDimens.SectionGapCompact, above = { Choices(groups, open, selected, onToggle) }) {
+            PermissionPrompt(it, rationale(it.permission), onPermissionAction, containerColor = groups[open].color)
         }
         PickerCards(listOf(every, length.card), onOpen = { picking = it })
     }
@@ -244,77 +249,101 @@ private const val INITIAL_LENGTH_SECONDS = 3_600
 
 private val RecordGroup.title: Int @StringRes get() = category?.title ?: R.string.records_sensors
 
+/** 传感器用综合的紫色：综合里没有能录的工具，这一页上不会和哪一类撞。 */
 private val RecordGroup.color: Color
-    @Composable get() = category?.color?.container ?: ToolboxTheme.colors.card
+    @Composable get() = (category ?: Category.OTHER).color.container
 
-/** 一个分类：名字和图标，下面是选中的几个。全选了写「全部」，写不下的省略，点开看得到。 */
+/** 顶上一排分类图标，正看着的那一类填上它的颜色。整格都能点，比圆大一圈。 */
 @Composable
-private fun GroupTile(group: RecordGroup, selected: Set<String>, onClick: () -> Unit, modifier: Modifier) {
-    val colors = ToolboxTheme.colors
-    val title = stringResource(group.title)
-    val picked = group.choices.filter { it.id in selected }
-    val names = picked.map { stringResource(it.title) }
-    val shown = if (picked.size > 1 && picked.size == group.choices.size) stringResource(R.string.records_picked_all) else RecordDetails.keepWordsTogether(names.joinToString("、").replace(' ', '\u00A0'))
-    val spoken = if (names.isEmpty()) title else stringResource(R.string.records_group_description, title, names.joinToString("、"))
-    Column(
-        modifier = modifier
-            .pressable(onClick = onClick)
-            .clearAndSetSemantics {
-                role = Role.Button
-                contentDescription = spoken
+private fun GroupTabs(groups: List<RecordGroup>, open: Int, selected: Set<String>, onOpen: (Int) -> Unit) {
+    val haptic = rememberSelectionHaptic(open, "GroupTabs")
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        groups.forEachIndexed { index, group ->
+            GroupTab(group, index == open, selected, Modifier.weight(1f)) {
+                haptic.noteTap(index, open)
+                onOpen(index)
             }
-            .background(group.color, ToolboxTheme.shapes.card)
-            // 放得下两行名字：选多了也不长高，下面的不跟着挪
-            .heightIn(min = 101.dp)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = ToolboxTheme.typography.tileTitle.headingLineBreak(), color = colors.ink)
-            Icon(group.category?.icon ?: SourceIcons.Sensor, contentDescription = null, tint = colors.ink, modifier = Modifier.size(28.dp))
         }
-        Text(shown, style = ToolboxTheme.typography.secondaryButton, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** 点开一个方块：里面的每一项一个按钮，点一下选上，再点去掉。 */
 @Composable
-private fun BoxScope.GroupSheet(
-    group: RecordGroup?,
-    selected: Set<String>,
-    denied: PermissionUiState?,
-    onToggle: (RecordChoice) -> Unit,
-    onPermissionAction: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val motion = ToolboxTheme.motion
-    // 收起的动画里内容还在
-    val shown = rememberLastNonNull(group) ?: return
-    val accent = (shown.category ?: Category.DEVICE).color.container
-    ToolSheet(group != null, onDismiss, accent, stringResource(shown.title), stringResource(R.string.ui_close)) {
+private fun GroupTab(group: RecordGroup, open: Boolean, selected: Set<String>, modifier: Modifier, onClick: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    val title = stringResource(group.title)
+    val names = group.choices.filter { it.id in selected }.map { stringResource(it.title) }
+    val spoken = if (names.isEmpty()) title else stringResource(R.string.records_group_description, title, names.joinToString("、"))
+    val fill = animateColorAsState(if (open) group.color else colors.card, ToolboxTheme.motion.controlColor(), label = "group-tab")
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .height(52.dp)
+            .selectable(open, interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .clearAndSetSemantics {
+                role = Role.Tab
+                this.selected = open
+                contentDescription = spoken
+                onClick { onClick(); true }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.pressScale(interaction).size(44.dp).filled(CircleShape) { fill.value }, contentAlignment = Alignment.Center) {
+            Icon(group.category?.icon ?: SourceIcons.Sensor, contentDescription = null, tint = colors.ink, modifier = Modifier.size(22.dp))
+            CountBadge(names.size, Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-4).dp))
+        }
+    }
+}
+
+/** 图标角上的小圆：选了几项。没选时没有。 */
+@Composable
+private fun CountBadge(count: Int, modifier: Modifier) {
+    val presence = rememberPresence(count > 0)
+    // 淡出时还写着原来的数
+    val shown = rememberLastNonNull(count.takeIf { it > 0 }) ?: return
+    val colors = ToolboxTheme.colors
+    Box(modifier.graphicsLayer { alpha = presence.value }.size(18.dp).background(colors.inkFill, CircleShape), contentAlignment = Alignment.Center) {
+        // 圆不跟着系统字号变大，字也不变
+        Text(shown.toString(), style = ToolboxTheme.typography.label.copy(fontSize = with(LocalDensity.current) { 11.dp.toSp() }), color = colors.onInk)
+    }
+}
+
+/** 一类里能录的，每排两块。换类时旧的淡出、新的淡入；高度按最多的一类留着，下面的不跟着挪。 */
+@Composable
+private fun Choices(groups: List<RecordGroup>, open: Int, selected: Set<String>, onToggle: (RecordChoice) -> Unit) {
+    val rows = groups.maxOfOrNull { (it.choices.size + 1) / 2 } ?: return
+    PanelSwap(open, key = { it }, Modifier.heightIn(min = ChoiceHeight * rows + ToolboxDimens.GridGap * (rows - 1)), label = "record-choices") { index ->
+        val group = groups.getOrNull(index) ?: return@PanelSwap
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            shown.choices.chunked(2).forEach { pair ->
+            group.choices.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                    pair.forEach { choice ->
-                        val on = choice.id in selected
-                        SheetButton(
-                            stringResource(choice.title), { onToggle(choice) }, accent, primary = on,
-                            modifier = Modifier.weight(1f).semantics {
-                                role = Role.Checkbox
-                                toggleableState = ToggleableState(on)
-                            },
-                        )
-                    }
+                    pair.forEach { ChoiceBlock(it, it.id in selected, group.color, { onToggle(it) }, Modifier.weight(1f)) }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
-        val prompt = denied?.takeIf { d -> shown.choices.any { it.permission == d.permission } }
-        AnimatedVisibility(prompt != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            if (prompt != null) PermissionPrompt(prompt, rationale(prompt.permission), onPermissionAction, containerColor = accent)
-        }
     }
 }
+
+/** 一项：选中时填上分类的颜色。 */
+@Composable
+private fun ChoiceBlock(choice: RecordChoice, on: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier) {
+    val colors = ToolboxTheme.colors
+    val fill = animateColorAsState(if (on) color else colors.card, ToolboxTheme.motion.controlColor(), label = "record-choice")
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .toggleable(on, interaction, indication = null, role = Role.Checkbox, onValueChange = { onToggle() })
+            .pressScale(interaction)
+            .filled(ToolboxTheme.shapes.card) { fill.value }
+            .heightIn(min = ChoiceHeight)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(choice.title), style = ToolboxTheme.typography.cardTitle.headingLineBreak(), color = colors.ink, textAlign = TextAlign.Center)
+    }
+}
+
+private val ChoiceHeight = 64.dp
 
 @Composable
 private fun rationale(permission: AppPermission): String = stringResource(
@@ -332,9 +361,10 @@ private fun rationale(permission: AppPermission): String = stringResource(
 @Composable
 private fun NewPreview(
     vararg tools: ToolId,
+    sources: List<DataSourceId> = emptyList(),
     denied: PermissionUiState? = null,
     failed: Boolean = false,
-    open: Int? = null,
+    open: Int = 0,
 ) = ToolboxTheme(reducedMotion = true) {
     val all = listOf(
         ToolId.LIGHT_METER, ToolId.COLOR_TEMPERATURE, ToolId.LASER_DISTANCE, ToolId.SOUND_LEVEL, ToolId.SPECTRUM,
@@ -342,14 +372,16 @@ private fun NewPreview(
         ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.GPS, ToolId.SPEEDOMETER, ToolId.SKY_VIEW,
         ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN, ToolId.BATTERY,
     )
-    val sensors = listOf(
-        DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
-        DataSourceId.LIGHT, DataSourceId.MICROPHONE,
-    )
+    val sensors = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.LIGHT)
+        .map { RecordChoice.of(it.key, it.shortTitle) } +
+        // 后置的两个是厂商的传感器，预览里只借它们的名字
+        RecordChoice.of(DataSourceId.PROXIMITY.key, R.string.source_back_light) +
+        RecordChoice.of(DataSourceId.GRAVITY.key, R.string.source_back_cct) +
+        RecordChoice.of(DataSourceId.MICROPHONE.key, DataSourceId.MICROPHONE.shortTitle)
     val groups = all.groupBy { ToolCatalog[it].category }.map { (c, ids) -> RecordGroup(c, ids.map(RecordChoice::of)) } +
-        RecordGroup(null, sensors.map { RecordChoice.of(it.key, it.shortTitle) })
+        RecordGroup(null, sensors)
     NewRecordingScreen(
-        groups, tools.map { RecordChoice.of(it).id }.toSet(), RecordInterval.SECOND, null, denied, failed,
+        groups, tools.map { RecordChoice.of(it).id }.toSet() + sources.map { it.key.encode() }, RecordInterval.SECOND, null, denied, failed,
         {}, {}, {}, {}, {}, {}, {}, initialGroup = open,
     )
 }
@@ -369,13 +401,14 @@ private fun NewRecordingManyPreview() = NewPreview(
     ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER, ToolId.LEVEL, ToolId.GPS, ToolId.SPEEDOMETER, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN,
 )
 
-@Preview(name = "新录制 · 点开定位", widthDp = 390, heightDp = 812)
+@Preview(name = "新录制 · 定位", widthDp = 390, heightDp = 812)
 @Composable
-private fun NewRecordingOpenPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.ALTITUDE_PRESSURE, open = 3)
+private fun NewRecordingOpenPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.ALTITUDE_PRESSURE, ToolId.G_METER, ToolId.ATTITUDE, open = 3)
 
-@Preview(name = "新录制 · 点开传感器", widthDp = 390, heightDp = 812)
+@Preview(name = "新录制 · 传感器", widthDp = 390, heightDp = 812)
 @Composable
-private fun NewRecordingSensorsPreview() = NewPreview(open = 6)
+private fun NewRecordingSensorsPreview() =
+    NewPreview(ToolId.SOUND_LEVEL, sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.PRESSURE), open = 6)
 
 @Preview(name = "新录制 · 没有定位权限", widthDp = 390, heightDp = 812)
 @Composable
@@ -388,4 +421,4 @@ private fun NewRecordingFailedPreview() = NewPreview(ToolId.SOUND_LEVEL, failed 
 
 @Preview(name = "新录制 · 窄屏大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable
-private fun NewRecordingLargeFontPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.VIBRATION_SPECTRUM, ToolId.ATTITUDE, ToolId.GYRO_ANGLE)
+private fun NewRecordingLargeFontPreview() = NewPreview(ToolId.SOUND_LEVEL, ToolId.VIBRATION_SPECTRUM, ToolId.ATTITUDE, ToolId.GYRO_ANGLE, open = 2)
