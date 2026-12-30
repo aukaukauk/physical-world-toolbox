@@ -22,12 +22,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 用户设定的参数。 */
+/**
+ * 用户设定的参数。
+ *
+ * @property patterns 改过轻重的拍号，各记各的；没改过的用 [Meter.accents]。
+ */
 data class MetronomeSettings(
     val bpm: Int = MetronomeMath.DEFAULT_BPM,
     val meter: Meter = Meter.FOUR_FOUR,
     val output: BeatOutput = BeatOutput.BOTH,
-)
+    val division: Division = Division.NONE,
+    val patterns: Map<Meter, List<Accent>> = emptyMap(),
+) {
+    fun accentsOf(meter: Meter): List<Accent> = patterns[meter] ?: meter.accents
+
+    /** 把现在这个拍号的第 [beat] 拍换成下一种轻重。 */
+    fun withNextAccent(beat: Int): MetronomeSettings {
+        val now = accentsOf(meter)
+        if (beat !in now.indices) return this
+        return copy(patterns = patterns + (meter to now.mapIndexed { i, a -> if (i == beat) a.next else a }))
+    }
+}
 
 /**
  * 节拍器的界面状态（纯数据）。
@@ -51,7 +66,7 @@ data class BeatIndicator(val beatInBar: Int, val meter: Meter)
  * 节拍器。
  *
  * - **有声音时**：[AudioOutput]（不要音频焦点，可以跟着音乐练）+ [MetronomeGenerator]，拍子按音频流的采样位置排，
- *   速度、拍号从下一拍起生效（[MetronomeClock]）。要振动时另开 [VibrationLoop]，按 `AudioTrack` 的时间戳对齐到声音。
+ *   速度、拍号、轻重、细分从下一拍起生效（[MetronomeClock]）。要振动时另开 [VibrationLoop]，按 `AudioTrack` 的时间戳对齐到声音。
  * - **只振动时**：不开音频，振动线程按单调时钟的绝对时刻排（[VirtualTimebase]），同样不累积误差。
  * - 指示灯：页面问 [beatAt]，按此刻放出来的帧号查节拍表，和声音同步。快到下一拍时逐帧问，两拍之间用 [awaitNextBeat] 睡着。
  * - 退到后台、离开页面立即停止（页面里的 `AudioPageEffects`）；拔耳机时声音那一路停下，振动也跟着停。
@@ -80,6 +95,10 @@ class MetronomeViewModel(
                 bpm = MetronomeMath.clampBpm(options.int(OptionKey.BPM, MetronomeMath.DEFAULT_BPM, 1..Int.MAX_VALUE)),
                 meter = options.choice(OptionKey.METER, Meter.FOUR_FOUR),
                 output = options.choice(OptionKey.OUTPUT, BeatOutput.BOTH).takeIf { it in outputs } ?: outputs.first(),
+                division = options.choice(OptionKey.DIVISION, Division.NONE),
+                patterns = Meter.entries.mapNotNull { m ->
+                    MetronomeMath.decodeAccents(options.read(accentsKey(m)), m)?.let { m to it }
+                }.toMap(),
             ),
             outputs = outputs,
         ),
@@ -118,7 +137,7 @@ class MetronomeViewModel(
     private fun start() {
         val s = _state.value.settings
         val rate = output.sampleRate
-        val c = MetronomeClock(rate, s.bpm, s.meter)
+        val c = MetronomeClock(rate, s.bpm, s.meter, s.accentsOf(s.meter), s.division)
         clock = c
         if (s.output.sound) {
             val tb = AudioTimebase(output)
@@ -161,8 +180,23 @@ class MetronomeViewModel(
 
     fun selectMeter(meter: Meter) {
         _state.update { it.copy(settings = it.settings.copy(meter = meter)) }
-        clock?.requestMeter(meter)
+        clock?.requestMeter(meter, _state.value.settings.accentsOf(meter))
         options.put(OptionKey.METER, meter)
+    }
+
+    /** 点了第 [beat] 拍的拍块：换一种轻重，按拍号分别记住。 */
+    fun cycleAccent(beat: Int) {
+        _state.update { it.copy(settings = it.settings.withNextAccent(beat)) }
+        val s = _state.value.settings
+        val accents = s.accentsOf(s.meter)
+        clock?.requestMeter(s.meter, accents)
+        options.write(accentsKey(s.meter), MetronomeMath.encodeAccents(accents))
+    }
+
+    fun selectDivision(division: Division) {
+        _state.update { it.copy(settings = it.settings.copy(division = division)) }
+        clock?.requestDivision(division)
+        options.put(OptionKey.DIVISION, division)
     }
 
     /** 选输出方式：声音、振动、声音 + 振动（只接受本机能用的）。 */
@@ -224,6 +258,8 @@ class MetronomeViewModel(
     }
 
     private companion object {
+        fun accentsKey(meter: Meter): String = "${OptionKey.ACCENTS}_${meter.name}"
+
         /** 只振动时第一拍稍微晚一点，振动线程先起来。 */
         const val VIBRATION_LEAD_NANOS = 100_000_000L
 

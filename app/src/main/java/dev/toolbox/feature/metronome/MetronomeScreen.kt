@@ -4,10 +4,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -21,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -61,13 +66,15 @@ import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionCard
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
+import dev.toolbox.ui.components.PickerCards
+import dev.toolbox.ui.components.PickerItem
+import dev.toolbox.ui.components.PickerSheet
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.entrySemantics
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberEntryReveal
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -108,6 +115,8 @@ fun MetronomeRoute(nav: AppNavigator) {
         onSelectMeter = vm::selectMeter,
         onSelectOutput = vm::selectOutput,
         onTap = vm::tap,
+        onAccent = vm::cycleAccent,
+        onSelectDivision = vm::selectDivision,
     )
 }
 
@@ -126,6 +135,8 @@ fun MetronomeScreen(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     onEnterBpm: (Int) -> Unit = {},
+    onAccent: (beat: Int) -> Unit = {},
+    onSelectDivision: (Division) -> Unit = {},
     pad: NumberPadState = rememberNumberPadState(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +146,23 @@ fun MetronomeScreen(
     val meters = stringArrayResource(R.array.metronome_meters)
     val outputNames = stringArrayResource(R.array.ui_output_kinds)
     val settings = state.settings
+    val divisions = stringArrayResource(
+        if (settings.meter.unit == 8) R.array.metronome_divisions_eighth else R.array.metronome_divisions_quarter,
+    )
+    var picking by rememberSaveable { mutableStateOf<Int?>(null) }
+    val pickers = listOfNotNull(
+        PickerItem(stringResource(R.string.metronome_division), divisions.toList(), settings.division.ordinal) {
+            onSelectDivision(Division.entries[it])
+        },
+        // 本机声音和振动都有才有得选
+        if (state.canChooseOutput) {
+            PickerItem(stringResource(R.string.metronome_output), outputNames.toList(), settings.output.ordinal) {
+                onSelectOutput(BeatOutput.entries[it])
+            }
+        } else {
+            null
+        },
+    )
     ToolScaffold(
         title = stringResource(R.string.tool_metronome),
         onBack = onBack,
@@ -157,6 +185,7 @@ fun MetronomeScreen(
             )
         },
         overlay = {
+            PickerSheet(picking?.let(pickers::getOrNull), onDismiss = { picking = null }, accentColor = category.container)
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -180,7 +209,7 @@ fun MetronomeScreen(
             FollowedBy(
                 value = state.stopReason?.message,
                 gap = PanelGap,
-                above = { BeatBlocks(beat = beat, meter = settings.meter) },
+                above = { BeatBlocks(beat, settings, onAccent) },
             ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
@@ -202,17 +231,7 @@ fun MetronomeScreen(
                 },
             )
         }
-        // 本机声音和振动都有才有得选
-        if (state.canChooseOutput) {
-            OptionCard {
-                OptionLine(
-                    label = stringResource(R.string.metronome_output),
-                    labels = outputNames.toList(),
-                    selectedIndex = settings.output.ordinal,
-                    onSelect = { onSelectOutput(BeatOutput.entries[it]) },
-                )
-            }
-        }
+        PickerCards(pickers, onOpen = { picking = it })
     }
 }
 
@@ -254,13 +273,14 @@ private fun TempoReading(bpm: Int, entry: NumberEntry?, onEdit: () -> Unit) {
 private data class BlockRow(val meter: Meter, val live: Boolean)
 
 /**
- * 每小节一排拍块，一拍一块，占满一行：重拍高、次重拍中、轻拍矮；正在放的那一拍是白的。读屏跳过。
- * 拍号刚换、新的一小节还没开始时，按正在放的那一拍的拍号画；没在跑时按设置的拍号 [meter]。
- * 这里只在开始、停下、换拍号时重组；亮到第几拍在绘制时读，每拍只重画这一排。
+ * 每小节一排拍块，一拍一块，占满一行，越高越重，静音的只剩一小截；正在放的那一拍是白的。点一下换这一拍的轻重。
+ * 拍号刚换、新的一小节还没开始时，按正在放的那一拍的拍号画；没在跑时按设置的拍号。
+ * 这里只在开始、停下、改设置时重组；亮到第几拍在绘制时读，每拍只重画拍块。
  */
 @Composable
-private fun BeatBlocks(beat: () -> BeatIndicator?, meter: Meter) {
+private fun BeatBlocks(beat: () -> BeatIndicator?, settings: MetronomeSettings, onAccent: (beat: Int) -> Unit) {
     val motion = ToolboxTheme.motion
+    val meter = settings.meter
     val row by remember(beat, meter) { derivedStateOf { beat().let { BlockRow(it?.meter ?: meter, live = it != null) } } }
     AnimatedContent(
         targetState = row,
@@ -274,7 +294,11 @@ private fun BeatBlocks(beat: () -> BeatIndicator?, meter: Meter) {
     ) { shown ->
         // 换走的那一排淡出时，停在最后亮着的样子
         val last = remember { intArrayOf(-1) }
-        BeatBlocks(shown.meter) {
+        BeatBlocks(
+            accents = settings.accentsOf(shown.meter),
+            // 换走的那一排不接点按
+            onAccent = onAccent.takeIf { shown.meter == meter },
+        ) {
             val now = beat()
             if (now != null && now.meter == shown.meter) {
                 last[0] = now.beatInBar
@@ -288,12 +312,12 @@ private fun BeatBlocks(beat: () -> BeatIndicator?, meter: Meter) {
 
 /** [current] 是亮着第几拍，−1 是都不亮；只在绘制时读。到拍的那一块立刻亮，和声音对得上；上一块很快暗下去，不是一下灭掉。 */
 @Composable
-private fun BeatBlocks(meter: Meter, current: () -> Int) {
-    val colors = ToolboxTheme.colors
+private fun BeatBlocks(accents: List<Accent>, onAccent: ((beat: Int) -> Unit)?, current: () -> Int) {
     val motion = ToolboxTheme.motion
     val glow = remember { BeatGlow() }
-    LaunchedEffect(glow, current, motion) {
-        snapshotFlow(current).collectLatest { now ->
+    val watched by rememberUpdatedState(current)
+    LaunchedEffect(glow, motion) {
+        snapshotFlow { watched() }.collectLatest { now ->
             if (now == glow.lit) return@collectLatest
             glow.fading = glow.lit
             glow.lit = now
@@ -301,35 +325,67 @@ private fun BeatBlocks(meter: Meter, current: () -> Int) {
             glow.left.animateTo(0f, motion.controlColor())
         }
     }
-    LiveCanvas(Modifier.fillMaxWidth().height(BlockStrong).clearAndSetSemantics { }, bleed = 0.dp) {
-        val now = current()
-        val gap = BlockGap.toPx()
-        val width = (size.width - gap * (meter.beats - 1)) / meter.beats
-        val corner = CornerRadius(BlockCorner.toPx())
-        for (i in 0 until meter.beats) {
-            val accent = MetronomeMath.accent(i, meter)
-            val height = when (accent) {
-                Accent.STRONG -> BlockStrong
-                Accent.MEDIUM -> BlockMedium
-                Accent.NORMAL -> BlockNormal
-            }.toPx()
-            val unlit = if (accent == Accent.STRONG) colors.ink else colors.meterOff
-            val color = when (i) {
+    val names = stringArrayResource(R.array.metronome_accents)
+    val change = stringResource(R.string.metronome_beat_change)
+    Row(
+        modifier = Modifier.fillMaxWidth().height(BlockStrong),
+        horizontalArrangement = Arrangement.spacedBy(if (accents.size > CROWDED) BlockGapCrowded else BlockGap),
+    ) {
+        accents.forEachIndexed { i, accent ->
+            val description = stringResource(R.string.metronome_beat_description, i + 1, names[accent.ordinal])
+            BeatBlock(
+                accent = accent,
                 // 协程还没跟上的那一帧，上一块先照旧亮着，不然会灭一下再暗下去
-                now, glow.lit -> colors.onInk
-                glow.fading -> lerp(unlit, colors.onInk, glow.left.value)
-                else -> unlit
-            }
-            drawRoundRect(color, Offset(i * (width + gap), size.height - height), Size(width, height), corner)
+                light = {
+                    when (i) {
+                        current(), glow.lit -> 1f
+                        glow.fading -> glow.left.value
+                        else -> 0f
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pressable(enabled = onAccent != null, onClickLabel = change) { onAccent?.invoke(i) }
+                    .semantics { contentDescription = description },
+            )
         }
+    }
+}
+
+/** 一拍：贴着底，高度和颜色按轻重，改了轻重时长高、变矮；[light] 是亮了几成，绘制时读。 */
+@Composable
+private fun BeatBlock(accent: Accent, light: () -> Float, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val height = animateDpAsState(
+        when (accent) {
+            Accent.STRONG -> BlockStrong
+            Accent.MEDIUM -> BlockMedium
+            Accent.NORMAL -> BlockNormal
+            Accent.MUTE -> BlockMute
+        },
+        motion.layoutChange(),
+        label = "beat-height",
+    )
+    val dark = animateFloatAsState(if (accent == Accent.STRONG) 1f else 0f, motion.controlColor(), label = "beat-dark")
+    LiveCanvas(modifier, bleed = 0.dp) {
+        val h = height.value.toPx()
+        val color = lerp(lerp(colors.meterOff, colors.ink, dark.value), colors.onInk, light())
+        drawRoundRect(color, Offset(0f, size.height - h), Size(size.width, h), CornerRadius(minOf(BlockCorner.toPx(), h / 2)))
     }
 }
 
 private val BlockStrong = 96.dp
 private val BlockMedium = 78.dp
 private val BlockNormal = 60.dp
+private val BlockMute = 12.dp
 private val BlockGap = 8.dp
+private val BlockGapCrowded = 6.dp
 private val BlockCorner = 16.dp
+
+/** 一小节超过几拍时，拍块之间留窄一点。 */
+private const val CROWDED = 5
 
 /** 灯暗到哪了：[lit] 是亮着的，[fading] 是正在暗下去的，还剩 [left]。 */
 @Stable
@@ -372,6 +428,16 @@ private fun MetronomeNarrowPreview() = MetronomePreview(
         outputs = listOf(BeatOutput.SOUND),
         stopReason = StopReason.BECOMING_NOISY,
     ),
+)
+
+@Preview(name = "节拍器 · 7/8 · 改过轻重 · 细分", widthDp = 390, heightDp = 844)
+@Composable
+private fun MetronomePatternPreview() = MetronomePreview(
+    MetronomeUiState(
+        settings = MetronomeSettings(meter = Meter.SEVEN_EIGHT, division = Division.TWO).withNextAccent(5).withNextAccent(6).withNextAccent(6),
+        running = true,
+    ),
+    beat = BeatIndicator(2, Meter.SEVEN_EIGHT),
 )
 
 @Preview(name = "节拍器 · 刚点开速度", widthDp = 390, heightDp = 844)

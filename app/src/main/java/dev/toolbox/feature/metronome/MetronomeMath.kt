@@ -7,11 +7,38 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
-/** 拍号：每小节几拍。顺序即页面上选项组的顺序。6/8 按六个八分音符各算一拍，第 1 拍重、第 4 拍次重。 */
-enum class Meter(val beats: Int) { TWO_FOUR(2), THREE_FOUR(3), FOUR_FOUR(4), SIX_EIGHT(6) }
+/** 一拍的轻重；[MUTE] 是这一拍不出声。顺序即点拍块时换的顺序，存下来的也是序号。 */
+enum class Accent {
+    STRONG, MEDIUM, NORMAL, MUTE;
 
-/** 一拍的轻重。 */
-enum class Accent { STRONG, MEDIUM, NORMAL }
+    /** 点一下换成哪种，到头了从重音重新来。 */
+    val next: Accent get() = entries[(ordinal + 1) % entries.size]
+}
+
+/**
+ * 拍号：每小节几拍、以几分音符为一拍（[unit]），和没改过时每拍的轻重。顺序即页面上选项组的顺序。
+ * 八分音符为一拍的，按常见的分组给次重音：6/8 是 3+3，7/8 是 2+2+3；5/4 是 3+2。
+ */
+enum class Meter(val beats: Int, val unit: Int, private val medium: Set<Int> = emptySet()) {
+    TWO_FOUR(2, 4),
+    THREE_FOUR(3, 4),
+    FOUR_FOUR(4, 4),
+    FIVE_FOUR(5, 4, setOf(3)),
+    SIX_EIGHT(6, 8, setOf(3)),
+    SEVEN_EIGHT(7, 8, setOf(2, 4)),
+    ;
+
+    val accents: List<Accent> = List(beats) {
+        when (it) {
+            0 -> Accent.STRONG
+            in medium -> Accent.MEDIUM
+            else -> Accent.NORMAL
+        }
+    }
+}
+
+/** 细分：一拍里均匀地响几下，第一下就是拍子本身。 */
+enum class Division(val ticks: Int) { NONE(1), TWO(2), THREE(3), FOUR(4) }
 
 /** 节拍从哪里出来。 */
 enum class BeatOutput(val sound: Boolean, val vibrate: Boolean) {
@@ -22,7 +49,7 @@ enum class BeatOutput(val sound: Boolean, val vibrate: Boolean) {
 
 /**
  * 一段固定的速度和拍号：从第 [beat] 拍（帧号 [frame]）起每拍 [framesPerBeat] 帧（可以是小数，逐拍四舍五入到整帧，不累积误差），
- * 小节从第 [barStartBeat] 拍开始数。
+ * 小节从第 [barStartBeat] 拍开始数，每拍的轻重按 [accents]，一拍里响 [ticks] 下。
  */
 data class TempoSegment(
     val beat: Long,
@@ -30,14 +57,19 @@ data class TempoSegment(
     val framesPerBeat: Double,
     val barStartBeat: Long,
     val meter: Meter,
+    val accents: List<Accent> = meter.accents,
+    val ticks: Int = 1,
 ) {
     fun frameOf(k: Long): Long = frame + ((k - beat) * framesPerBeat).roundToLong()
+
+    /** 第 [k] 拍里第 [tick] 下（0 是拍子本身）的帧号。 */
+    fun frameOf(k: Long, tick: Int): Long = frame + ((k - beat + tick.toDouble() / ticks) * framesPerBeat).roundToLong()
 }
 
 /**
  * 节拍表：第几拍在第几帧响、是不是重拍。按音频流里的采样位置排，不用墙上时间，所以不抖、不漂。
  *
- * 改速度、改拍号都从「下一拍」起生效（[withChange]）：已经排好的拍子位置不动，后面的拍子按新的间隔接着排；
+ * 改速度、拍号、轻重、细分都从「下一拍」起生效（[withChange]）：已经排好的拍子位置不动，后面的拍子按新的间隔接着排；
  * 改拍号时小节从那一拍重新数。保留最近几段，生成器在缓冲里补画上一拍的尾巴、页面查「此刻是第几拍」时都查得到。
  * 不可变，跨线程交出去是安全的。纯计算，单元测试覆盖。
  */
@@ -78,10 +110,29 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
 
     fun meterOf(k: Long): Meter = segmentForBeat(k).meter
 
-    fun accentOf(k: Long): Accent = MetronomeMath.accent(beatInBar(k), meterOf(k))
+    fun accentOf(k: Long): Accent = segmentForBeat(k).accents[beatInBar(k)]
 
-    /** 第 [atBeat] 拍起换成 [bpm] / [meter]（为 null 的不变）。换拍号时小节从这一拍重新数。 */
-    fun withChange(atBeat: Long, sampleRate: Int, bpm: Double? = null, meter: Meter? = null): BeatSchedule {
+    /** 第 [k] 拍里响几下。 */
+    fun ticksOf(k: Long): Int = segmentForBeat(k).ticks
+
+    /** 第 [k] 拍里第 [tick] 下的帧号。 */
+    fun frameOf(k: Long, tick: Int): Long = segmentForBeat(k).frameOf(k, tick)
+
+    /** 第 [k] 拍里相邻两下隔多少帧。 */
+    fun framesPerTick(k: Long): Double = segmentForBeat(k).let { it.framesPerBeat / it.ticks }
+
+    /**
+     * 第 [atBeat] 拍起换成给的这几样（为 null 的不变）。换拍号时小节从这一拍重新数，没给 [accents] 就用新拍号原本的轻重；
+     * 只改轻重时小节照常数。
+     */
+    fun withChange(
+        atBeat: Long,
+        sampleRate: Int,
+        bpm: Double? = null,
+        meter: Meter? = null,
+        accents: List<Accent>? = null,
+        ticks: Int? = null,
+    ): BeatSchedule {
         val base = segmentForBeat(atBeat)
         val next = TempoSegment(
             beat = atBeat,
@@ -89,6 +140,8 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
             framesPerBeat = bpm?.let { MetronomeMath.framesPerBeat(it, sampleRate) } ?: base.framesPerBeat,
             barStartBeat = if (meter != null && meter != base.meter) atBeat else base.barStartBeat,
             meter = meter ?: base.meter,
+            accents = accents ?: if (meter != null && meter != base.meter) meter.accents else base.accents,
+            ticks = ticks ?: base.ticks,
         )
         val kept = segments.filter { it.beat < atBeat }.takeLast(KEEP - 1)
         return BeatSchedule(kept + next)
@@ -98,8 +151,15 @@ class BeatSchedule private constructor(val segments: List<TempoSegment>) {
         private const val KEEP = 4
 
         /** 从第 [firstFrame] 帧开始的第 0 拍起，按 [bpm]、[meter] 走。 */
-        fun start(bpm: Double, meter: Meter, sampleRate: Int, firstFrame: Long = 0): BeatSchedule =
-            BeatSchedule(listOf(TempoSegment(0, firstFrame, MetronomeMath.framesPerBeat(bpm, sampleRate), 0, meter)))
+        fun start(
+            bpm: Double,
+            meter: Meter,
+            sampleRate: Int,
+            firstFrame: Long = 0,
+            accents: List<Accent> = meter.accents,
+            ticks: Int = 1,
+        ): BeatSchedule =
+            BeatSchedule(listOf(TempoSegment(0, firstFrame, MetronomeMath.framesPerBeat(bpm, sampleRate), 0, meter, accents, ticks)))
     }
 }
 
@@ -141,12 +201,19 @@ object MetronomeMath {
 
     fun framesPerBeat(bpm: Double, sampleRate: Int): Double = 60.0 * sampleRate / bpm
 
-    /** 小节里第 [beatInBar] 拍的轻重：第一拍重；6/8 的第 4 拍次重。 */
-    fun accent(beatInBar: Int, meter: Meter): Accent = when {
-        beatInBar == 0 -> Accent.STRONG
-        meter == Meter.SIX_EIGHT && beatInBar == 3 -> Accent.MEDIUM
-        else -> Accent.NORMAL
+    /** 一小节的轻重存成一串序号，例如 4/4 是「0222」。 */
+    fun encodeAccents(accents: List<Accent>): String = accents.joinToString("") { it.ordinal.toString() }
+
+    /** [encodeAccents] 存的；认不出、拍数对不上时为 null。 */
+    fun decodeAccents(text: String?, meter: Meter): List<Accent>? {
+        if (text == null || text.length != meter.beats) return null
+        return text.map { Accent.entries.getOrNull(it - '0') ?: return null }
     }
+
+    /** 细分的那几下要不要振：隔得太近时马达来不及停，连成一片，只振拍子。 */
+    fun vibratesTicks(framesPerTick: Double, sampleRate: Int): Boolean = framesPerTick >= MIN_TICK_VIBRATION_SECONDS * sampleRate
+
+    private const val MIN_TICK_VIBRATION_SECONDS = 0.12
 
     /**
      * 一声「嗒」：[hz] 的正弦，1 ms 线性起音、时间常数 [decaySeconds] 的指数衰减，总长 [lengthSeconds]，峰值 [amplitude]。
