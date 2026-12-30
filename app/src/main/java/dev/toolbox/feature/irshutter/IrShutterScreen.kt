@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
@@ -70,6 +69,7 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PickerCards
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
@@ -191,9 +191,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.irshutter_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.irshutter_no_emitter), category.container)
             return@ToolScaffold
         }
         ShutterPanel(state, actions.onShootOnce)

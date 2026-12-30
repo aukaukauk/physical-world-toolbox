@@ -94,9 +94,8 @@ import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.ToolScaffold
@@ -349,14 +348,10 @@ private fun FlashPanel(full: FullPanel, content: @Composable () -> Unit) {
 /** 频闪的两个读数：现在的光源最快能闪多少，和一个周期多长。 */
 @Composable
 private fun StrobeReadings(state: FlashUiState) {
+    val (period, periodUnit) = StrobeMath.formatPeriod(state.hz).split('\u00A0')
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.flash_cap),
-            value = stringResource(R.string.flash_hz_value, StrobeMath.format(state.maxHz)),
-            size = ReadingCardSize.Large,
-            valueKind = state.source,
-        )
-        ReadingCard(label = stringResource(R.string.flash_period), value = StrobeMath.formatPeriod(state.hz), size = ReadingCardSize.Large)
+        ReadingTile(stringResource(R.string.flash_cap), StrobeMath.format(state.maxHz), stringResource(R.string.flash_hz), valueKind = state.source)
+        ReadingTile(stringResource(R.string.flash_period), period, periodUnit)
     }
 }
 

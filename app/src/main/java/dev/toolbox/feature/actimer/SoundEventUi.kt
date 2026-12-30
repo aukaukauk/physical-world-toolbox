@@ -1,14 +1,10 @@
 package dev.toolbox.feature.actimer
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.fixed
@@ -16,37 +12,24 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.components.RetryPanel
 
 // 声级计、频谱、示波器、音高、声学秒表共用的界面小件（放在声学秒表包里，别的包直接 import）。
 
 /** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。不显示出错前的读数。 */
 @Composable
 private fun MicFailurePanel(failure: MicFailure, @StringRes streamError: Int, onRetry: () -> Unit) {
-    InstrumentPanel(
+    RetryPanel(
+        text = stringResource(
+            when (failure) {
+                MicFailure.OPEN_FAILED -> R.string.actimer_mic_open_failed
+                MicFailure.STREAM_ERROR -> streamError
+            },
+        ),
         containerColor = Category.SOUND.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.actimer_mic_open_failed
-                    MicFailure.STREAM_ERROR -> streamError
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.actimer_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+        onRetry = onRetry,
+    )
 }
 
 /** 主读数区的位置上放什么：权限提示、麦克风出错面板、读数区。按种类过渡（[MicPanelSwitch]）。 */

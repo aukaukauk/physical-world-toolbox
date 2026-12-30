@@ -127,6 +127,7 @@ import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -617,13 +618,7 @@ private const val DRILL_SHIFT_DIVISOR = 10
 
 /** 主读数区位置上的一句说明（本机没有蓝牙、蓝牙关着、被拦住），可以带一个按钮。 */
 @Composable
-internal fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) {
-    val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
-        action?.invoke()
-    }
-}
+internal fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) = ReasonPanel(text, Category.WIRELESS.color.container, action = action)
 
 // ── 列表模式 ──
 

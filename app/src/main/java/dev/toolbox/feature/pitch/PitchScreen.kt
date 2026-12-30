@@ -1,7 +1,6 @@
 package dev.toolbox.feature.pitch
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -23,18 +21,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,14 +48,15 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.GlidePace
+import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ScaleBar
+import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SubOptionCard
@@ -171,15 +163,7 @@ fun PitchScreen(
         bottomBar = {
             ToolActionRow(
                 primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (paused) R.string.pitch_paused else R.string.pitch_pause),
-                        onClick = actions.onTogglePause,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = paused,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                        enabled = paused || (permission.isReady && layout.failure == null),
-                    )
+                    HoldButton(paused, actions.onTogglePause, category.container, enabled = paused || (permission.isReady && layout.failure == null))
                 },
                 secondary = {
                     SecondaryActionButton(stringResource(R.string.pitch_clear), actions.onClear, enabled = layout.hasData)
@@ -271,7 +255,6 @@ private fun PitchPanel(state: State<PitchUiState>, view: PitchView, curve: State
                     PitchView.DEVIATION -> Column(Modifier.fillMaxSize()) {
                         Spacer(Modifier.weight(1f))
                         CentsBar(state)
-                        CentsAxis()
                         Spacer(Modifier.weight(0.4f))
                     }
                     PitchView.CURVE -> PitchCurvePlot(
@@ -299,8 +282,7 @@ private fun PitchFull(state: State<PitchUiState>, view: PitchView, curve: StateF
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     NoteReading(state, fullReadingStyle(200.dp), fullReadingStyle(56.dp), gap = 24.dp)
                 }
-                CentsBar(state, scale = 1.5f)
-                CentsAxis()
+                CentsBar(state, full = true)
             }
             PitchView.CURVE -> {
                 NoteReading(state, fullReadingStyle(92.dp), fullReadingStyle(36.dp), gap = 16.dp)
@@ -394,70 +376,33 @@ private fun NoteReading(
     }
 }
 
-/** 偏差条下面的刻度字。 */
-@Composable
-private fun CentsAxis() {
-    val typography = ToolboxTheme.typography
-    val color = Category.SOUND.color.onContainerSecondary
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-        val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-        Text(stringResource(R.string.pitch_cents_axis_low), style = axis, color = color)
-        Text(stringResource(R.string.pitch_cents_axis_label), style = typography.labelSmall, color = color)
-        Text(stringResource(R.string.pitch_cents_axis_high), style = axis, color = color)
-    }
-}
-
 /** 主读数区那一行写什么：音名和频率（写的时候才读）；没有读数时 [hz] 为 null，音名写「—」或者空着。 */
 private data class NoteLine(val note: () -> String, val hz: (() -> String)?)
 
 /**
- * 偏差条：浅色底轨、正中一条竖线（音准），白色圆点在 −50..+50 音分之间移动，超出的贴边。
- * 圆点平滑地追着读数走（[rememberGlidingValue]），在绘制阶段读，读数变化只重画这一条。
- * 听到声音时圆点在当时的位置淡入，没声音了停在原处淡出。
+ * 偏差条：正中一条竖线（音准），圆点在 −50..+50 音分之间移动，超出的贴边。
+ * 圆点平滑地追着读数走（[rememberGlidingValue]），没声音了停在原处淡出。
  */
 @Composable
-private fun CentsBar(state: State<PitchUiState>, scale: Float = 1f) {
-    val colors = ToolboxTheme.colors
+private fun CentsBar(state: State<PitchUiState>, full: Boolean = false) {
     val heard by rememberStructure(state) { state.value.reading != null }
     val presence = rememberPresence(heard)
     // 还看不见时直接放到位，不从上一次停的地方滑过来
     val position = rememberGlidingValue(GlidePace.EVEN, rest = 0.5f, jump = { presence.value == 0f }) {
         state.value.reading?.cents?.let(PitchMath::centsPosition)
     }
-    // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
-    val borderPx = with(LocalDensity.current) { 4.dp.toPx() } * scale
-    val ring = remember(borderPx) { Stroke(borderPx) }
-    LiveCanvas(
-        Modifier
-            .fillMaxWidth()
-            .height(32.dp * scale),
-    ) {
-        val trackH = 8.dp.toPx() * scale
-        val dot = 24.dp.toPx() * scale
-        val inset = dot / 2f
-        drawRoundRect(
-            color = colors.meterOff,
-            topLeft = Offset(0f, (size.height - trackH) / 2f),
-            size = Size(size.width, trackH),
-            cornerRadius = CornerRadius(trackH / 2f),
-        )
-        val markW = 4.dp.toPx() * scale
-        val markH = 28.dp.toPx() * scale
-        drawRoundRect(
-            color = colors.ink,
-            topLeft = Offset(size.width / 2f - markW / 2f, (size.height - markH) / 2f),
-            size = Size(markW, markH),
-            cornerRadius = CornerRadius(markW / 2f),
-        )
-        val alpha = presence.value
-        if (alpha > 0f) {
-            // 圆点的圆心在两端各留半个圆点，贴边时也是完整的
-            val x = inset + position.floatValue * (size.width - 2f * inset)
-            val center = Offset(x, size.height / 2f)
-            drawCircle(colors.card, radius = dot / 2f, center = center, alpha = alpha)
-            drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, alpha = alpha, style = ring)
-        }
-    }
+    ScaleBar(
+        position = { position.floatValue },
+        marks = listOf(
+            ScaleMark(0f, stringResource(R.string.pitch_cents_axis_low)),
+            ScaleMark(0.5f, stringResource(R.string.pitch_cents_axis_label)),
+            ScaleMark(1f, stringResource(R.string.pitch_cents_axis_high)),
+        ),
+        labelColor = Category.SOUND.color.onContainerSecondary,
+        live = heard,
+        centerMark = true,
+        full = full,
+    )
 }
 
 // ── 预览 ──

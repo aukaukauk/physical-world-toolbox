@@ -26,8 +26,8 @@
     <string name="colortemp_scale_high">10000\u00A0K</string>
 
     <string name="colortemp_lux">%1$s\u00A0lx</string>
-    <string name="colortemp_lux_front">前置照度 lx</string>
-    <string name="colortemp_lux_back">后置照度 lx</string>
+    <string name="colortemp_lux_front">前置照度</string>
+    <string name="colortemp_lux_back">后置照度</string>
     <string name="colortemp_lux_description">照度 %1$s 勒克斯</string>
     <string name="colortemp_source_kelvin">%1$s\u00A0K</string>
     <string name="colortemp_source_description">%1$s，约 %2$s\u00A0K</string>

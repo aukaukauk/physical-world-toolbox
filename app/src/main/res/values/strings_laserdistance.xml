@@ -14,8 +14,6 @@
     <string name="laserdistance_spot">光斑直径</string>
 
     <!-- 按钮 -->
-    <string name="laserdistance_hold">锁定</string>
-    <string name="laserdistance_resume">继续测量</string>
     <string name="laserdistance_reset_shortest">重测最短</string>
 
     <!-- 说明卡 -->

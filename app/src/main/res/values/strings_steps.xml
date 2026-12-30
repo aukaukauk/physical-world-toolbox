@@ -29,7 +29,6 @@
 
     <string name="steps_no_sensor">本机缺少计步传感器，无法使\u2060用。</string>
     <string name="steps_failure">计步传感器启动失败。</string>
-    <string name="steps_retry">重试</string>
 
     <string name="steps_info_what">统计步数，并按步长估算行走的距\u2060离。</string>
     <string name="steps_info_principle">计步传感器根据行走时的身体起伏识别步伐，正常行走时误差约 5%。传感器需要先确认正在行走，读数会延迟几\u2060秒。</string>

@@ -52,6 +52,7 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -174,9 +175,7 @@ fun VibrationScreen(
         },
     ) {
         if (!layout.available) {
-            InstrumentPanel(category.container) {
-                Text(stringResource(R.string.vibration_no_sensor), style = typography.cardTitle, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.vibration_no_sensor), category.container)
             return@ToolScaffold
         }
         SpectrumPanel(full.still(state), full)

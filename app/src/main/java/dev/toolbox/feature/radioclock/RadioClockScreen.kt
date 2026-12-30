@@ -67,9 +67,9 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.curveGlyph
@@ -218,10 +218,7 @@ fun RadioClockScreen(
         },
     ) {
         if (!frame.supported) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.radioclock_status_unsupported))
-                Text(stringResource(R.string.radioclock_unsupported_text), style = typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.radioclock_unsupported_text), category.container)
             return@ToolScaffold
         }
 

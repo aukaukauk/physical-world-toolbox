@@ -112,10 +112,10 @@ class UprightMathTest {
 
     @Test
     fun `rise agrees with the shown angle`() {
-        assertEquals("0\u00A0mm", UprightMath.formatRise(0.04f))
-        assertEquals("40\u00A0mm", UprightMath.formatRise(2.3f))
-        assertEquals("40\u00A0mm", UprightMath.formatRise(-2.34f))
-        assertEquals("1000\u00A0mm", UprightMath.formatRise(45f))
+        assertEquals("0", UprightMath.formatRise(0.04f))
+        assertEquals("40", UprightMath.formatRise(2.3f))
+        assertEquals("40", UprightMath.formatRise(-2.34f))
+        assertEquals("1000", UprightMath.formatRise(45f))
         assertEquals("—", UprightMath.formatRise(Float.NaN))
     }
 

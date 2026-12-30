@@ -61,11 +61,11 @@ import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
@@ -226,7 +226,7 @@ fun SextantScreen(
         },
     ) {
         if (!available) {
-            NoteBar(text = stringResource(R.string.sextant_no_sensor))
+            ReasonPanel(stringResource(R.string.sextant_no_sensor), category.container)
             return@ToolScaffold
         }
         // 北极星 ↔ 正午太阳：读数区下半截从示意图换成取景框（或反过来），新的盖在旧的上面淡入，高度平滑过渡

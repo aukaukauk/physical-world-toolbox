@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -29,13 +28,13 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
+import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -124,12 +123,7 @@ fun LaserDistanceScreen(
         bottomBar = {
             ToolActionRow(
                 primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (frame.held) R.string.laserdistance_resume else R.string.laserdistance_hold),
-                        onClick = onToggleHold,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = frame.present,
-                    )
+                    HoldButton(frame.held, onToggleHold, category.container, enabled = frame.present)
                 },
                 secondary = {
                     SecondaryActionButton(
@@ -153,13 +147,7 @@ fun LaserDistanceScreen(
         },
     ) {
         if (!frame.available) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(
-                    stringResource(R.string.laserdistance_no_sensor),
-                    style = ToolboxTheme.typography.cardTitle,
-                    color = ToolboxTheme.colors.ink,
-                )
-            }
+            ReasonPanel(stringResource(R.string.laserdistance_no_sensor), category.container)
             return@ToolScaffold
         }
         GraphicPanel(

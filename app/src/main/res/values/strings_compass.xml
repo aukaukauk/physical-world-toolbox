@@ -39,9 +39,6 @@
     <string name="compass_no_sensor">本机缺少磁力计，无法使用。</string>
     <string name="compass_no_orientation_sensor">本机缺少旋转向量传感器和加速度计，无法使\u2060用。</string>
 
-    <string name="compass_hold">锁定方向</string>
-    <string name="compass_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
-
     <string name="compass_info_what">显示手机顶边所指的方向，以及周围的磁场强\u2060度。</string>
     <string name="compass_info_principle">磁力计测量地磁场的方向，加速度计和陀螺仪修正手机的倾斜与晃动。真北由磁北加上当地的磁偏角得\u2060出。</string>
     <string name="compass_info_usage">手机平放，顶边对准目标，远离磁铁和铁器。校准状态为「需校准」时，手持手机缓慢画「8」\u2060字。</string>

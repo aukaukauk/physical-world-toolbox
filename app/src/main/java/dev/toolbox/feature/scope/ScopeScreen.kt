@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -58,14 +57,13 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LineMesh
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -146,15 +144,7 @@ fun ScopeScreen(
         bottomBar = {
             ToolActionRow(
                 primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (frozen) R.string.scope_frozen else R.string.scope_freeze),
-                        onClick = onToggleFreeze,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = frozen,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                        enabled = frozen || (permission.isReady && look.canFreeze),
-                    )
+                    HoldButton(frozen, onToggleFreeze, category.container, enabled = frozen || (permission.isReady && look.canFreeze))
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
@@ -187,20 +177,15 @@ fun ScopeScreen(
             onSelect = onSelectTimebase,
             modifier = Modifier.semantics { contentDescription = timebaseTitle },
         )
-        val missing = stringResource(R.string.value_missing)
         // 约 0.2 秒汇总一次，中间那几帧只换了波形，两张卡不用动
         val measured = rememberStructure(state) { state.value.measurements }
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.scope_peak_to_peak),
-                value = { measured.value?.let { ScopeMath.formatPeakToPeak(it.peakToPeak) } ?: missing },
-                size = ReadingCardSize.Small,
+            ReadingTile(
+                stringResource(R.string.scope_peak_to_peak),
+                { measured.value?.let { ScopeMath.formatPeakToPeak(it.peakToPeak) } },
+                stringResource(R.string.scope_unit_fs),
             )
-            ReadingCard(
-                label = stringResource(R.string.scope_rms),
-                value = { measured.value?.let { ScopeMath.formatDb(it.rmsDbfs) } ?: missing },
-                size = ReadingCardSize.Small,
-            )
+            ReadingTile(stringResource(R.string.scope_rms), { measured.value?.let { ScopeMath.formatDb(it.rmsDbfs) } }, stringResource(R.string.scope_unit_dbfs))
         }
     }
 }
@@ -257,7 +242,7 @@ private fun ScopePanel(state: State<ScopeUiState>, full: FullPanel) {
 private fun TimeAxisRow(timebase: Timebase, status: String?, unitWidth: Dp) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
-    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+    val axis = typography.numericAxis
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
         Text(
             text = stringResource(R.string.scope_axis_unit),
@@ -298,7 +283,7 @@ private data class AxisLook(val hasTrace: Boolean, val scale: Float, val timebas
 private fun ScopeFull(state: State<ScopeUiState>) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
-    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+    val axis = typography.numericAxis
     val axisWidth = rememberAxisWidth(axis, stringResource(R.string.scope_axis_unit))
     val resources = LocalResources.current
     val look by rememberStructure(state) { AxisLook(state.value) }

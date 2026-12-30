@@ -1,5 +1,6 @@
 package dev.toolbox.feature.hearing
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -53,12 +54,11 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SliderRow
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -129,10 +129,7 @@ fun HearingScreen(
         },
     ) {
         if (!state.supported) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.hearing_status_unsupported))
-                Text(stringResource(R.string.hearing_unsupported_text), style = typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.hearing_unsupported_text), category.container)
             return@ToolScaffold
         }
 
@@ -351,12 +348,19 @@ private val ChartHeight = 156.dp
 /** 分开测的结果：左耳、右耳两格。 */
 @Composable
 private fun EarCards(session: HearingSession) {
-    val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
-        ReadingCard(stringResource(R.string.hearing_ear_left), outcomeText(session.left, missing), size = ReadingCardSize.Small)
-        ReadingCard(stringResource(R.string.hearing_ear_right), outcomeText(session.right, missing), size = ReadingCardSize.Small)
+        EarTile(R.string.hearing_ear_left, session.left)
+        EarTile(R.string.hearing_ear_right, session.right)
     }
 }
+
+@Composable
+private fun EarTile(@StringRes ear: Int, outcome: HearingOutcome?) = ReadingTile(
+    label = stringResource(ear),
+    value = (outcome as? HearingOutcome.Limit)?.let(HearingFormat::outcome),
+    unit = stringResource(R.string.hearing_unit),
+    sentence = if (outcome == HearingOutcome.BelowFloor) stringResource(R.string.hearing_below_floor) else null,
+)
 
 /**
  * 结果下面的话，只在结果需要解释时才有：8 kHz 都没听到、两耳差得多、到了测试上限。没有时不占地方，出现、消失时展开、收起。

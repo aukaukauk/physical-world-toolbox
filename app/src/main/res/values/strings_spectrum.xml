@@ -13,10 +13,12 @@
     <string name="spectrum_description">频谱，%1$s，%2$s</string>
     <string name="spectrum_description_empty">频谱，暂无数据</string>
 
+    <string name="spectrum_unit_hz">Hz</string>
+    <string name="spectrum_unit_khz">kHz</string>
+    <string name="spectrum_unit_db">dB</string>
     <string name="spectrum_hz">%1$s&#160;Hz</string>
     <string name="spectrum_khz">%1$s&#160;kHz</string>
     <string name="spectrum_k">%1$s k</string>
-    <string name="spectrum_db">%1$s&#160;dB</string>
 
     <string name="spectrum_peak_frequency">峰值频率</string>
     <string name="spectrum_peak_level">峰值电平</string>

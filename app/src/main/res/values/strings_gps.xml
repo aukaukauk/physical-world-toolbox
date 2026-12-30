@@ -48,10 +48,6 @@
     <string name="gps_time_utc">时间 UTC</string>
     <string name="gps_ttff">首次定位</string>
 
-    <!-- 底部按钮 -->
-    <string name="gps_lock">锁定</string>
-    <string name="gps_unlock">解锁</string>
-
     <!-- 说明卡 -->
     <string name="gps_info_what">显示经纬度、海拔、速度和移动方\u2060向。</string>
     <string name="gps_info_principle">手机接收多颗卫星的信号，根据信号到达的时间计算位置。空旷处误差约 3\u00A0米，楼宇之间可能超过 20\u00A0米。页面上的精度是系统的估计\u2060值。</string>

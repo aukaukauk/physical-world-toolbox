@@ -59,7 +59,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ReferenceScale
+import dev.toolbox.ui.components.ScaleBar
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -228,9 +228,9 @@ internal fun V2Sections() {
             TimeSeriesChart(empty, listOf(ChartLines.primary), "光线传感器最近十秒的曲线", range = ChartRange.Fixed(0f, 600f))
         }
         NoteBar("手机静止时，合成值约等于重力加速度 9.81 m/s²。", label = stringResource(R.string.ui_note_reference)) {
-            ReferenceScale(
+            ScaleBar(
                 position = { if (buffer.isEmpty) null else buffer.valueAt(3, buffer.size - 1) / 20f },
-                marks = listOf(ScaleMark(0f, "0"), ScaleMark(0.49f, "9.81"), ScaleMark(1f, "20")),
+                marks = listOf(ScaleMark(0f, "0"), ScaleMark(0.49f, "9.81"), ScaleMark(1f, "20")), labelColor = ToolboxTheme.colors.inkSecondary,
             )
         }
         KeyValueGrid(

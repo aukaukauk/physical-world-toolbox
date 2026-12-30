@@ -52,13 +52,13 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.TickStrip
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -186,9 +186,7 @@ fun GnssTimeScreen(
         },
     ) {
         if (!frame.gnssPresent) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.gnsstime_unsupported_text), style = typography.cardTitle, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.gnsstime_unsupported_text), category.container)
             return@ToolScaffold
         }
 

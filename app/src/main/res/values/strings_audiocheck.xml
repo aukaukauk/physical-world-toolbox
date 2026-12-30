@@ -93,7 +93,6 @@
 
     <string name="audiocheck_mic_open_failed">麦克风无法开启，可能被其他应用占\u2060用。</string>
     <string name="audiocheck_mic_stream_error">录音中断。</string>
-    <string name="audiocheck_mic_retry">重试</string>
 
     <string name="audiocheck_info_title">频响测量</string>
     <string name="audiocheck_info_what">测量扬声器和麦克风在各个频率上的响应，并列出麦克风的参\u2060数。</string>

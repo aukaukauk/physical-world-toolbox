@@ -3,32 +3,23 @@ package dev.toolbox.feature.light
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,12 +46,14 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
+import dev.toolbox.ui.components.ScaleBar
+import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
@@ -71,7 +64,6 @@ import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
-import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -191,20 +183,16 @@ fun LightMeterScreen(
             FullPanelLayer(full, category.container, available = readable) { LightFull(state, liveLux, live = frame.present) }
         },
     ) {
+        if (!frame.available) {
+            ReasonPanel(stringResource(R.string.light_no_sensor), category.container)
+            return@ToolScaffold
+        }
         // 「屏幕亮度会影响读数」不在这里标：写在说明卡里
         InstrumentPanel(
             containerColor = category.container,
             modifier = Modifier.opensFull(full, ToolboxTheme.shapes.panel, category.container, enabled = readable),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (!frame.available) {
-                Text(
-                    text = stringResource(R.string.light_no_sensor),
-                    style = ToolboxTheme.typography.bodyStrong,
-                    color = ToolboxTheme.colors.ink,
-                )
-                return@InstrumentPanel
-            }
             val still = full.still(state)
             HeroReadingOrReason(
                 value = { still.value.lux?.let(LightMath::formatLux) },
@@ -214,7 +202,6 @@ fun LightMeterScreen(
             // 被全屏盖住时停在最后的位置
             LogScale(liveLux = { if (full.covered) null else liveLux() }, live = frame.present)
         }
-        if (!frame.available) return@ToolScaffold
         if (frame.hasBack) {
             SegmentedToggle(
                 labels = listOf(stringResource(R.string.light_side_front), stringResource(R.string.light_side_back)),
@@ -257,50 +244,22 @@ private fun LightFull(state: State<LightMeterUiState>, liveLux: () -> Float?, li
             unitStyle = fullUnitStyle(),
         )
     }
-    LogScale(liveLux, live, scale = 1.5f)
+    LogScale(liveLux, live, full = true)
 }
 
-/**
- * 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，每帧直接画最新读数，不加过渡动画
- * （读数已经按帧合并，再补过渡只会让游标落后）。还没有读数时不画游标，[live] 变成 true 时淡入。
- */
+/** 1 到 100 k 的对数刻度条。第一条读数来时圆点从左边滑到位，之后直接跟着读数。 */
 @Composable
-private fun LogScale(liveLux: () -> Float?, live: Boolean, scale: Float = 1f) {
-    val cursor = rememberPresence(live)
+private fun LogScale(liveLux: () -> Float?, live: Boolean, full: Boolean = false) {
     val arrival = rememberArrival(live)
-    val colors = ToolboxTheme.colors
-    val category = Category.LIGHT_COLOR.color
-    // 最后画过的位置（0..1，NaN 表示还没有读数）；只在绘制阶段读写，不是状态
-    val lastPosition = remember { floatArrayOf(Float.NaN) }
-    val description = stringResource(R.string.light_scale_description)
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
-        LiveCanvas(
-            Modifier
-                .fillMaxWidth()
-                .height(28.dp * scale)
-                .semantics { contentDescription = description },
-        ) {
-            val track = 8.dp.toPx() * scale
-            val r = 14.dp.toPx() * scale
-            drawRoundRect(
-                color = colors.scaleTrack,
-                topLeft = Offset(0f, (size.height - track) / 2),
-                size = Size(size.width, track),
-                cornerRadius = CornerRadius(track / 2),
-            )
-            val position = liveLux()?.let { LightMath.scalePosition(it) }?.also { lastPosition[0] = it } ?: lastPosition[0]
-            if (!position.isNaN()) {
-                // 游标中心按位置落在整条宽度上，两端收进半个游标，免得伸出色块
-                val x = (position * arrival.value * size.width).coerceIn(r, size.width - r)
-                drawCircle(colors.ink, radius = r, center = Offset(x, size.height / 2), alpha = cursor.value)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            stringArrayResource(R.array.light_scale_labels).forEach {
-                Text(it, style = ToolboxTheme.typography.numericAxis, color = category.onContainerSecondary)
-            }
-        }
-    }
+    val labels = stringArrayResource(R.array.light_scale_labels)
+    ScaleBar(
+        position = { liveLux()?.let { LightMath.scalePosition(it) * arrival.value } },
+        marks = labels.mapIndexed { i, text -> ScaleMark(i / (labels.size - 1f), text) },
+        labelColor = Category.LIGHT_COLOR.color.onContainerSecondary,
+        live = live,
+        description = stringResource(R.string.light_scale_description),
+        full = full,
+    )
 }
 
 /** 背面色温传感器的读数，只占一行，不抢上面照度的位置。太暗、读不到时在数字的位置写原因，高度不变。 */

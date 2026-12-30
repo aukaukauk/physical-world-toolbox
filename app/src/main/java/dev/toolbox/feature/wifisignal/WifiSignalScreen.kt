@@ -7,7 +7,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,10 +48,10 @@ import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SignalRow
@@ -233,11 +232,7 @@ private fun ListContent(
 
 /** 本机没有 Wi-Fi：只说明这一点。 */
 @Composable
-private fun AbsentPanel() {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(stringResource(R.string.wifisignal_absent), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-    }
-}
+private fun AbsentPanel() = ReasonPanel(stringResource(R.string.wifisignal_absent), Category.WIRELESS.color.container)
 
 /** 主读数区：当前连接的信号强度和各信道的占用。Wi-Fi 关着、没连上时写原因。 */
 @Composable

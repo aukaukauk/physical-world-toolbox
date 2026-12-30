@@ -28,8 +28,6 @@
 
     <string name="pitch_reference_title">参考音</string>
 
-    <string name="pitch_pause">暂停</string>
-    <string name="pitch_paused">已&#x2060;暂&#x2060;停&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
     <string name="pitch_clear">清空</string>
 
     <!-- 说明卡 -->

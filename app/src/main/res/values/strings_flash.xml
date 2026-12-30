@@ -19,7 +19,6 @@
 
     <string name="flash_hz">Hz</string>
     <string name="flash_hz_field">频率，单位赫兹</string>
-    <string name="flash_hz_value">%1$s\u00A0Hz</string>
     <string name="flash_cap">上限</string>
     <string name="flash_period">周期</string>
     <string name="flash_ruler">频率刻度</string>

@@ -51,11 +51,11 @@ import dev.toolbox.ui.components.FullContent
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -179,9 +179,7 @@ fun SpeedometerScreen(
         }
         PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
             when (shown) {
-                SpeedPanelKind.NO_GNSS -> InstrumentPanel(containerColor = category.container) {
-                    Text(stringResource(R.string.speed_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
-                }
+                SpeedPanelKind.NO_GNSS -> ReasonPanel(stringResource(R.string.speed_no_gnss), category.container)
                 SpeedPanelKind.PROMPT -> PermissionPrompt(
                     state = shownPermission,
                     rationale = stringResource(R.string.speed_rationale),

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -47,6 +45,8 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
@@ -149,8 +149,8 @@ fun PedometerScreen(
         // 权限提示 / 没有传感器 / 出错 / 计步表之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，步数变化不触发。
         // 带着当时的权限状态和读数，退场的那一份照旧画退场前的样子
         val panel = when {
-            !permission.isReady -> StepsPanelKind.PROMPT
             !calm.available -> StepsPanelKind.NO_SENSOR
+            !permission.isReady -> StepsPanelKind.PROMPT
             calm.failure -> StepsPanelKind.FAILURE
             else -> StepsPanelKind.STEPS
         }
@@ -162,18 +162,8 @@ fun PedometerScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                StepsPanelKind.NO_SENSOR -> InstrumentPanel(category.container) {
-                    Text(stringResource(R.string.steps_no_sensor), style = typography.cardTitle, color = colors.ink)
-                }
-                StepsPanelKind.FAILURE -> InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text(
-                        stringResource(R.string.steps_failure),
-                        style = typography.cardTitle,
-                        color = colors.ink,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    PrimaryActionButton(text = stringResource(R.string.steps_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
-                }
+                StepsPanelKind.NO_SENSOR -> ReasonPanel(stringResource(R.string.steps_no_sensor), category.container)
+                StepsPanelKind.FAILURE -> RetryPanel(stringResource(R.string.steps_failure), category.container, onRetry)
                 StepsPanelKind.STEPS -> StepsPanel(shown.snapshot)
             }
         }

@@ -35,8 +35,6 @@
     <string name="colorpick_history_clear_action">清空取色历史</string>
     <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
 
-    <string name="colorpick_freeze">锁定取色</string>
-    <string name="colorpick_frozen">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="colorpick_copy">复制 HEX</string>
     <string name="colorpick_copied">已复制</string>
     <string name="colorpick_copy_hex_action">复制 HEX 格式的颜色值</string>
@@ -46,7 +44,7 @@
 
     <string name="colorpick_info_what">识别画面中心的颜色，显示色值和最接近的色\u2060名。</string>
     <string name="colorpick_info_principle">对画面中心一小块区域的像素取平均，换算为 HEX、RGB 和 HSL。结果受光源和相机白平衡影响，与物体本身的颜色会有偏\u2060差。</string>
-    <string name="colorpick_info_usage">将中心对准目标，点击「锁定取色」。光线充足、均匀时较为准确，应避开反\u2060光。</string>
+    <string name="colorpick_info_usage">将中心对准目标，点击「锁定」。光线充足、均匀时较为准确，应避开反\u2060光。</string>
 
     <!-- 色名，顺序和 ColorNames.COLORS 一一对应 -->
     <string-array name="colorpick_names">

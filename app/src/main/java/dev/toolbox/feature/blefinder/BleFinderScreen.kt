@@ -57,11 +57,11 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SignalRow
@@ -237,11 +237,7 @@ private fun bodyKind(state: BleFinderUiState, permission: PermissionUiState): Bo
 
 /** 本机没有蓝牙、蓝牙关着、被拦住时主读数区的一句说明。 */
 @Composable
-private fun StatePanel(text: String) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
-    }
-}
+private fun StatePanel(text: String) = ReasonPanel(text, Category.WIRELESS.color.container)
 
 /** 寻找时写在标题里的：广播名或认出来的名称，都没有时写「未命名」加地址尾。 */
 @Composable

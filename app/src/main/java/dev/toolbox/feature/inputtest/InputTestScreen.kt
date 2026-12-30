@@ -79,9 +79,7 @@ import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SettingGroup
@@ -603,14 +601,12 @@ private fun RoundnessCards(state: State<InputTestUiState>) {
 
 @Composable
 private fun RoundnessCard(label: Int, stick: () -> StickView?) {
-    val percent = rememberPhrase(R.string.inputtest_percent)
-    val missing = stringResource(R.string.value_missing)
     // 还差几段才出数；0 是已经有数了，null 是没有这个摇杆
     val more by rememberStructure(stick) { stick()?.roundness?.let { if (it.error == null) it.missingSectors else 0 } }
-    ReadingCard(
+    ReadingTile(
         stringResource(label),
-        { stick()?.roundness?.error?.let { percent(InputTestFormat.percent1(it)) } ?: missing },
-        size = ReadingCardSize.Small,
+        { stick()?.roundness?.error?.let(InputTestFormat::percent1) },
+        stringResource(R.string.unit_percent),
         caption = when (val sectors = more) {
             null -> stringResource(R.string.inputtest_roundness_absent)
             0 -> null

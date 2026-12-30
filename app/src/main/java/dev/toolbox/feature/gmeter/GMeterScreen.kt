@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
@@ -45,6 +44,7 @@ import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
@@ -149,9 +149,7 @@ fun GMeterScreen(
         },
     ) {
         if (!frame.available) {
-            InstrumentPanel(category.container) {
-                Text(stringResource(R.string.gmeter_no_sensor), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.gmeter_no_sensor), category.container)
             return@ToolScaffold
         }
         DialPanel(state, frame.present, ball)

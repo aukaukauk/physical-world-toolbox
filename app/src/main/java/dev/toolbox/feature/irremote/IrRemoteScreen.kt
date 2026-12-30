@@ -86,10 +86,10 @@ import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -251,9 +251,7 @@ fun IrRemoteScreen(
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.irremote_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.irremote_no_emitter), category.container)
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion

@@ -305,8 +305,8 @@ private fun ColorPickPage(
                         text = stringResource(
                             when {
                                 byScreen -> R.string.screencolor_again
-                                frame.frozen -> R.string.colorpick_frozen
-                                else -> R.string.colorpick_freeze
+                                frame.frozen -> R.string.ui_held
+                                else -> R.string.ui_hold
                             },
                         ),
                         onClick = if (byScreen) screenActions.onAgain else onToggleFreeze,

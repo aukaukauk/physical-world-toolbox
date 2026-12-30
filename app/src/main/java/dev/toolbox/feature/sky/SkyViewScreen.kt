@@ -2,9 +2,7 @@ package dev.toolbox.feature.sky
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -13,11 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -39,12 +35,12 @@ import dev.toolbox.feature.integrity.IntegrityUiState
 import dev.toolbox.feature.integrity.SignalIntegrityRow
 import dev.toolbox.feature.integrity.SignalIntegritySheet
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSection
-import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -246,16 +242,7 @@ private fun SkyContent(
 
 /** 本机没有卫星定位硬件时，主读数区的说明。 */
 @Composable
-private fun NoGnssPanel() {
-    InstrumentPanel(containerColor = Category.POSITION.color.container) {
-        Text(
-            text = stringResource(R.string.sky_no_gnss),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-    }
-}
+private fun NoGnssPanel() = ReasonPanel(stringResource(R.string.sky_no_gnss), Category.POSITION.color.container)
 
 // ---- 预览 ----
 

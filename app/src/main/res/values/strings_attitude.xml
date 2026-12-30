@@ -10,8 +10,6 @@
     <string name="attitude_roll">横滚</string>
     <string name="attitude_heading">航向</string>
 
-    <string name="attitude_hold">锁定姿态</string>
-    <string name="attitude_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="attitude_no_sensor">本机缺少旋转向量传感器，无法使\u2060用。</string>
 
     <string name="attitude_info_what">显示手机的俯仰角、横滚角和航\u2060向。</string>

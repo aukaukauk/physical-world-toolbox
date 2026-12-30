@@ -70,6 +70,7 @@ import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
@@ -168,9 +169,7 @@ fun CellSignalScreen(
         },
     ) {
         if (status == CellPageStatus.ABSENT) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.cellsignal_absent), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.cellsignal_absent), category.container)
             return@ToolScaffold
         }
         val gap = ToolboxDimens.SectionGapCompact

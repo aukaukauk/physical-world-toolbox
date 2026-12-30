@@ -84,6 +84,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingList
 import dev.toolbox.ui.components.ReadingRow
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
@@ -183,9 +184,7 @@ fun DualFreqScreen(state: DualFreqUiState, permission: PermissionUiState, action
         },
     ) {
         if (!state.gnssPresent) {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.dualfreq_no_gnss), style = typography.cardTitle, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.dualfreq_no_gnss), category.container)
             return@ToolScaffold
         }
 

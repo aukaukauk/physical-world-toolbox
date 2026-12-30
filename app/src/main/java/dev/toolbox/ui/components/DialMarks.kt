@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxColors
@@ -65,7 +64,7 @@ fun DrawScope.drawDialTick(colors: ToolboxColors, center: Offset, outer: Float, 
 fun TickStrip(ticks: Int, at: () -> Float, shown: () -> Float, labels: List<String>, labelColor: Color, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val measurer = rememberTextMeasurer()
-    val style = ToolboxTheme.typography.numericAxis.copy(fontWeight = FontWeight.Bold)
+    val style = ToolboxTheme.typography.numericAxis
     Spacer(
         modifier
             .fillMaxWidth()

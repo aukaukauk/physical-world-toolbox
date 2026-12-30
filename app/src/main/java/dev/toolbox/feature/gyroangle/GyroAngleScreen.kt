@@ -40,14 +40,13 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StillPicture
 import dev.toolbox.ui.components.ToolActionRow
@@ -144,22 +143,22 @@ fun GyroAngleScreen(
         bottomBar = {
             ToolActionRow(
                 primary = {
-                    PrimaryActionButton(
-                        text = stringResource(R.string.gyroangle_zero),
-                        onClick = {
-                            turnAway()
-                            onZero()
+                    HoldButton(
+                        held = frame.held,
+                        onToggle = {
+                            if (frame.held) turnAway()
+                            onToggleHold()
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = category.container,
                         enabled = frame.ready,
                     )
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(if (frame.held) R.string.gyroangle_resume else R.string.gyroangle_hold),
+                        text = stringResource(R.string.gyroangle_zero),
                         onClick = {
-                            if (frame.held) turnAway()
-                            onToggleHold()
+                            turnAway()
+                            onZero()
                         },
                         enabled = frame.ready,
                     )
@@ -179,7 +178,7 @@ fun GyroAngleScreen(
         },
     ) {
         if (!frame.available) {
-            NoteBar(text = stringResource(R.string.gyroangle_no_sensor))
+            ReasonPanel(stringResource(R.string.gyroangle_no_sensor), category.container)
             return@ToolScaffold
         }
         // 读数在左上角，大表盘在下面
@@ -199,21 +198,10 @@ fun GyroAngleScreen(
             )
             TurnDial(sweep, Modifier.align(Alignment.CenterHorizontally))
         }
-        val missing = stringResource(R.string.value_missing)
-        val inDegrees = { value: Float? ->
-            value?.let { resources.getString(R.string.gyroangle_degrees, GyroAngleMath.format(it)) } ?: missing
-        }
+        val degree = stringResource(R.string.gyroangle_unit)
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.gyroangle_supplement),
-                value = { inDegrees(state.value.supplement) },
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                label = stringResource(R.string.gyroangle_half),
-                value = { inDegrees(state.value.half) },
-                size = ReadingCardSize.Small,
-            )
+            ReadingTile(stringResource(R.string.gyroangle_supplement), { GyroAngleMath.format(state.value.supplement) }, degree)
+            ReadingTile(stringResource(R.string.gyroangle_half), { GyroAngleMath.format(state.value.half) }, degree)
         }
     }
 }

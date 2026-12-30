@@ -48,7 +48,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
@@ -62,6 +61,7 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SettingGroup
@@ -143,10 +143,7 @@ fun BatteryScreen(
         },
     ) {
         if (!present) {
-            EmptyState(
-                title = stringResource(R.string.battery_absent_title),
-                message = stringResource(R.string.battery_absent_message),
-            )
+            ReasonPanel(stringResource(R.string.battery_absent_message), category.container)
             return@ToolScaffold
         }
         AnimatedContent(targetState = details, transitionSpec = { motion.pageSwap() }, label = "battery-depth") { deeper ->

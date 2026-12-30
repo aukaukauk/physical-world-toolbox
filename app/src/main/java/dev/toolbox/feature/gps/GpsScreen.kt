@@ -53,7 +53,8 @@ import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.SecondaryHoldButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -158,11 +159,7 @@ fun GpsScreen(
                     )
                 },
                 secondary = {
-                    SecondaryActionButton(
-                        text = stringResource(if (frame.held) R.string.gps_unlock else R.string.gps_lock),
-                        onClick = onToggleHold,
-                        enabled = ready && (frame.held || frame.located),
-                    )
+                    SecondaryHoldButton(frame.held, onToggleHold, enabled = ready && (frame.held || frame.located))
                 },
             )
         },
@@ -188,9 +185,7 @@ fun GpsScreen(
         Column {
             PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
                 when (shown) {
-                    GpsPanel.NO_GNSS -> InstrumentPanel(containerColor = category.container) {
-                        Text(stringResource(R.string.gps_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
-                    }
+                    GpsPanel.NO_GNSS -> ReasonPanel(stringResource(R.string.gps_no_gnss), category.container)
                     GpsPanel.PROMPT -> PermissionPrompt(
                         state = shownPermission,
                         rationale = stringResource(R.string.gps_rationale),

@@ -2,7 +2,6 @@ package dev.toolbox.feature.attitude
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -29,13 +28,14 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -104,15 +104,7 @@ fun AttitudeScreen(
         bottomBar = {
             ToolActionRow(
                 primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (held) R.string.attitude_held else R.string.attitude_hold),
-                        onClick = onToggleHold,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = held,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                        enabled = canHold,
-                    )
+                    HoldButton(held, onToggleHold, category.container, enabled = canHold)
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
@@ -130,9 +122,7 @@ fun AttitudeScreen(
         },
     ) {
         if (!available) {
-            InstrumentPanel(category.container) {
-                Text(stringResource(R.string.attitude_no_sensor), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
-            }
+            ReasonPanel(stringResource(R.string.attitude_no_sensor), category.container)
             return@ToolScaffold
         }
         // 接近竖直时横滚没有意义，写「—」

@@ -36,7 +36,6 @@
     <!-- 读数卡 -->
     <string name="inputtest_roundness_left">左圆度误差</string>
     <string name="inputtest_roundness_right">右圆度误差</string>
-    <string name="inputtest_percent">%1$s\u00A0%%</string>
     <string name="inputtest_roundness_more">再转 %1$d\u00A0段</string>
     <string name="inputtest_roundness_absent">无此摇杆</string>
     <string name="inputtest_rate">上报频率</string>

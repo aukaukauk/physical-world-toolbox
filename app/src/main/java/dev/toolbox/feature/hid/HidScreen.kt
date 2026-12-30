@@ -88,8 +88,8 @@ import dev.toolbox.feature.irlibrary.ContentImportDocument
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
-import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSection
+import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
@@ -100,6 +100,7 @@ import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
@@ -112,8 +113,8 @@ import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.map
 import java.io.File
+import kotlinx.coroutines.flow.map
 
 /**
  * 蓝牙遥控入口。签名固定，导航图直接调用。
@@ -471,11 +472,7 @@ private data class PanelTarget(val kind: HidPanel, val permission: PermissionUiS
 
 /** 不能用时代替读数区的一句原因。 */
 @Composable
-private fun MessagePanel(@StringRes text: Int) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(stringResource(text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-    }
-}
+private fun MessagePanel(@StringRes text: Int) = ReasonPanel(stringResource(text), Category.WIRELESS.color.container)
 
 /** 首页最上面那块：一台电脑，写着连没连、连着谁。连接状态变了读屏念出来。 */
 @Composable

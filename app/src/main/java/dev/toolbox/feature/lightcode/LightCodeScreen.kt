@@ -93,8 +93,8 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionCard
+import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
@@ -103,6 +103,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
@@ -595,15 +596,7 @@ private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
 // ── 接收 ──
 
 @Composable
-private fun UnsupportedPanel() {
-    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            stringResource(R.string.lightcode_unsupported_text),
-            style = ToolboxTheme.typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
-        )
-    }
-}
+private fun UnsupportedPanel() = ReasonPanel(stringResource(R.string.lightcode_unsupported_text), Category.LIGHT_COLOR.color.container)
 
 @Composable
 private fun ReceivePanel(progress: () -> ReceiveProgress, preview: @Composable BoxScope.() -> Unit) {

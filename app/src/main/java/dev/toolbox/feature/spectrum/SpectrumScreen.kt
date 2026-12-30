@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,9 +59,8 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
@@ -71,7 +69,6 @@ import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberGlidingBars
-import dev.toolbox.ui.components.rememberPhrase
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
@@ -216,25 +213,17 @@ fun SpectrumScreen(
             onSelect = onSelectView,
             modifier = Modifier.semantics { contentDescription = viewTitle },
         )
-        val missing = stringResource(R.string.value_missing)
-        val hz = rememberPhrase(R.string.spectrum_hz)
-        val khz = rememberPhrase(R.string.spectrum_khz)
-        val decibels = rememberPhrase(R.string.spectrum_db)
+        val kilo by rememberStructure(state) { state.value.frame?.peak?.let { SpectrumMath.formatFrequency(it.frequencyHz).second } ?: false }
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.spectrum_peak_frequency),
-                value = {
-                    state.value.frame?.peak?.let {
-                        val (text, kilo) = SpectrumMath.formatFrequency(it.frequencyHz)
-                        if (kilo) khz(text) else hz(text)
-                    } ?: missing
-                },
-                size = ReadingCardSize.Small,
+            ReadingTile(
+                stringResource(R.string.spectrum_peak_frequency),
+                { state.value.frame?.peak?.let { SpectrumMath.formatFrequency(it.frequencyHz).first } },
+                stringResource(if (kilo) R.string.spectrum_unit_khz else R.string.spectrum_unit_hz),
             )
-            ReadingCard(
-                label = stringResource(R.string.spectrum_peak_level),
-                value = { state.value.frame?.peak?.let { decibels(SpectrumMath.formatLevel(it.levelDb)) } ?: missing },
-                size = ReadingCardSize.Small,
+            ReadingTile(
+                stringResource(R.string.spectrum_peak_level),
+                { state.value.frame?.peak?.let { SpectrumMath.formatLevel(it.levelDb) } },
+                stringResource(R.string.spectrum_unit_db),
             )
         }
     }
@@ -400,7 +389,7 @@ private fun SpectrogramPlot(spectrogram: StateFlow<Spectrogram?>, modifier: Modi
 private fun AxisLabels(nyquistHz: Float, wide: Boolean = false) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
-    val style = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+    val style = typography.numericAxis
     val marks = SpectrumMath.axisMarks(nyquistHz, wide)
     val texts = marks.mapIndexed { i, hz ->
         val number = SpectrumMath.axisNumber(hz)
