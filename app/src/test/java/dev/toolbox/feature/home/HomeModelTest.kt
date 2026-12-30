@@ -12,6 +12,7 @@ import dev.toolbox.feature.compass.CompassMath
 import dev.toolbox.feature.level.LevelMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -138,6 +139,12 @@ class HomeModelTest {
             listOf(LiveTile.LIGHT, LiveTile.COMPASS),
             LiveTile.available(setOf(DataSourceId.LIGHT, DataSourceId.ROTATION_VECTOR)),
         )
+    }
+
+    @Test
+    fun `every live tile knows the page it grows into`() {
+        // 没有路由的那一格，页面会从右边滑进来，和旁边的不一样
+        LiveTile.entries.forEach { assertNotNull(it.name, it.route) }
     }
 
     @Test
