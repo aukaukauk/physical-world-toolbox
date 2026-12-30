@@ -19,7 +19,8 @@ class PageLayersTest {
     private val cards = mutableMapOf(("home" to "light") to left, ("home" to "sound") to right, ("light" to "lux") to inner)
     private var bar: Rect? = null
     private var cardColor = Color.White
-    private val layers = PageLayers(findBar = { bar }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r }; it.color = cardColor } } }
+    private var kept = emptySet<String>()
+    private val layers = PageLayers(findBar = { bar }, keepsWhenCovered = { it in kept }) { page, key -> cards[page to key]?.let { r -> PageCard().also { it.bounds = { r }; it.color = cardColor } } }
         .also { it.root = Size(1120f, 2436f) }
     private val stack = mutableListOf<String>()
     private var now = 1_000_000_000L
@@ -397,6 +398,53 @@ class PageLayersTest {
         cardColor = Color.Transparent
         push("lux")
         assertFalse(layers.find("lux")!!.staged)
+    }
+
+    /** 首页、分类页盖住了也留着：返回时还是原来那一页，不重新搭；从退后的样子回来。 */
+    @Test
+    fun `kept pages stay under the one on top`() {
+        kept = setOf("home", "light")
+        push("home"); push("light"); play(700)
+        val home = layers.find("home")!!
+        assertTrue(home.covered)
+        assertFalse(home.moving)
+        assertFalse(layers.anyMovingOn("home"))
+        push("lux"); play(700)
+        val light = layers.find("light")!!
+        assertEquals(listOf("home", "light", "lux"), layers.all.map { it.id })
+        assertEquals(listOf(true, true, false), layers.all.map { it.covered })
+        // 不会被当成还在转场
+        assertTrue(layers.all.all { it.current == it.target })
+        pop(); play(80); pop(); play(40)
+        assertTrue(layers.find("light") === light && layers.find("home") === home)
+        assertFalse(home.covered)
+        assertTrue(home.depth.value > 0f)
+        assertEquals(PageMove.CARD, light.move)
+        play(900)
+        assertEquals(listOf("home"), layers.all.map { it.id })
+        assertEquals(EnterExitState.Visible, home.current)
+        assertEquals(0f, home.depth.value, 0f)
+    }
+
+    @Test
+    fun `a kept page that left the stack goes away`() {
+        kept = setOf("home", "light")
+        push("home"); push("light"); play(700); push("lux"); play(700)
+        // 一帧里退两层：两页都收回自己的来处
+        stack.removeAt(stack.lastIndex); pop()
+        assertEquals(listOf("light", "lux"), layers.all.filter { it.goal == PageGoal.CLOSING }.map { it.id })
+        play(900)
+        assertEquals(listOf("home"), layers.all.map { it.id })
+    }
+
+    /** 转场走完前又打开了别的页，正在收回的那页不留。 */
+    @Test
+    fun `a closing page is not kept`() {
+        kept = setOf("home", "light", "sound")
+        push("home"); push("light"); play(700); pop(); play(40); push("sound")
+        layers.find("sound")!!.built = true
+        play(900)
+        assertEquals(listOf("home", "sound"), layers.all.map { it.id })
     }
 
     @Test

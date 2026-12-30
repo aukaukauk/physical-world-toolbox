@@ -236,6 +236,12 @@ class PageLayer internal constructor(internal val id: String, internal val key: 
     /** 内容搭好了。 */
     internal var built by mutableStateOf(true)
 
+    /** 被上面的页完全盖住也不拆，见 [PageLayers]。 */
+    internal var keeps = false
+
+    /** 正完全盖着：留着组合和排版，不画，读屏也读不到；生命周期由导航库停下，不收数据。 */
+    internal var covered by mutableStateOf(false)
+
     /** 搭好以后还要在底色下面画几帧，第一次上色最费时间。 */
     private var hiddenFrames = 0
     private var lastStep = 0L
@@ -381,12 +387,15 @@ internal object PageBarFade {
  *
  * - 打开：新的一页从卡片展开（或从右边滑入），走完以后把被它盖住的页都收掉。
  * - 返回：离开的那页收回卡片，下面那页马上就是最上面的一页，可以点。
+ * - [keepsWhenCovered] 的页（首页、分类页）盖住了也留着：返回时不用重新搭，连着退几层也不卡。
  * - 离开的那页还没走完又打开别的：各走各的。又点了同一张卡片：新的一页接着离开的那页的位置和速度重新展开。
  */
 @Stable
 internal class PageLayers(
     /** 一页的浮动栏（连同阴影）占的地方，没有时为 null。 */
     private val findBar: (pageId: String) -> Rect? = { null },
+    /** 这个键的页被盖住时留着不拆。只给下面没有相机、麦克风这类东西的页用。 */
+    private val keepsWhenCovered: (key: String?) -> Boolean = { false },
     private val findCard: (pageId: String, key: String) -> PageCard?,
 ) {
     private val _all = mutableStateListOf<PageLayer>()
@@ -504,10 +513,15 @@ internal class PageLayers(
             }
             close(leaving, id, key)
         }
+        // 一次退了好几页，中间留着的已经不在返回栈里
+        _all.removeAll { it.covered && !inStack(it.id) }
     }
 
     private fun restored(id: String, key: String?, current: EnterExitState): PageLayer =
-        PageLayer(id, origins[id]?.key ?: key, current).also { layer -> origins[id]?.let(layer::comeFrom) }
+        PageLayer(id, origins[id]?.key ?: key, current).also { layer ->
+            layer.keeps = keepsWhenCovered(key)
+            origins[id]?.let(layer::comeFrom)
+        }
 
     private fun open(id: String, pageKey: String?, from: PageLayer) {
         val key = picked?.takeIf { it.first == pageKey && findCard(from.id, it.second) != null }?.second ?: pageKey
@@ -515,6 +529,7 @@ internal class PageLayers(
         val busy = _all.any { it.moving }
         val layer = PageLayer(id, key, EnterExitState.PreEnter)
         layer.parentId = from.id
+        layer.keeps = keepsWhenCovered(pageKey)
         layer.openMillis = 0f
         val card = key?.let { findCard(from.id, it) }
         val rect = card?.bounds?.invoke()
@@ -554,8 +569,9 @@ internal class PageLayers(
             from.move = PageMove.SLIDE
             from.frame.takeOver(RectMotion(full))
         }
-        // 被盖住时收掉的那页重新建出来：它还退在后面，从那里回来
-        if (known == null && from.move == PageMove.CARD) to.depth = PageDepth(back = true)
+        // 被盖住时收掉的那页重新建出来，或者留着的那页重新露出来：它还退在后面，从那里回来
+        if (known == null || known.covered) to.depth = PageDepth(back = from.move == PageMove.CARD)
+        to.covered = false
         from.beginClose(root)
     }
 
@@ -599,7 +615,12 @@ internal class PageLayers(
                 layer.goal = PageGoal.REST
                 layer.current = layer.target.takeIf { it == EnterExitState.Visible } ?: layer.current
                 // 盖住的都收掉；画在它里面的（刚从它上面返回的那页）留着
-                _all.removeAll { it !== layer && !it.isInside(layer) }
+                _all.removeAll { it !== layer && !it.isInside(layer) && !(it.keeps && it.goal == PageGoal.REST) }
+                _all.forEach {
+                    if (it === layer || it.isInside(layer)) return@forEach
+                    it.covered = true
+                    it.current = EnterExitState.PostExit
+                }
             }
             PageGoal.CLOSING -> {
                 _all.removeAll { it === layer || it.isInside(layer) }

@@ -44,6 +44,7 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalGraphicsContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -119,6 +120,7 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
         }
         .graphicsLayer()
         .drawWithContent {
+            if (layer.covered) return@drawWithContent
             val target = canvas.picture
             if (layer.moving && target != null) {
                 if (layer.ready) target.record { this@drawWithContent.drawContent() }
@@ -129,6 +131,7 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
         // 上面每帧重画的只有这一层的外壳，页面自己不重画。退后时先画成一张图再缩，不然每一帧都要按新的大小重画一遍字
         .graphicsLayer { compositingStrategy = if (layer.depth.active && !layer.moving) LayerStrategy.Offscreen else LayerStrategy.Auto }
         .onPlaced { canvas.coordinates = it }
+        .then(if (layer.covered) Modifier.clearAndSetSemantics { } else Modifier)
 }
 
 /**

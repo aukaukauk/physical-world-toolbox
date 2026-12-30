@@ -98,7 +98,7 @@ internal fun PageHost(
     val entry = top ?: return
     BackBetweenPages(navController, entry.id)
 
-    val transitions = remember(navController) { PageTransitions() }
+    val transitions = remember(navController) { PageTransitions(::keepsWhenCovered) }
     val layers = transitions.layers
     // 离开的页已经不在返回栈里，但动画走完之前还要画，条目留在这里
     val entries = remember(navController) { HashMap<String, NavBackStackEntry>() }
@@ -188,6 +188,10 @@ private class BackGap(private val navController: NavHostController) : OnBackPres
         return held.also { held = false }
     }
 }
+
+/** 首页和分类页：总在返回路上，搭起来又最费时间，盖住了也留着。工具页不留，相机、传感器要跟着页面一起关。 */
+private fun keepsWhenCovered(key: String?): Boolean =
+    key == Routes.HOME || key?.startsWith(Routes.CATEGORY.substringBefore('{')) == true
 
 /** 一页：给它提供生命周期、保存的状态和转场阶段，外面套上转场的画法（[pageSurface]）。 */
 @Composable

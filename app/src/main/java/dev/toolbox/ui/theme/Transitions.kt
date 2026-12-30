@@ -283,11 +283,11 @@ private val ScreenCorners = intArrayOf(
  * 转场的公共状态：屏幕上的各页（[PageLayers]）和它们里面登记过的卡片。由导航图创建，通过 [LocalPageTransitions] 提供。
  */
 @Stable
-class PageTransitions {
+class PageTransitions(keepsWhenCovered: (key: String?) -> Boolean = { false }) {
     /** 登记过的卡片：页面 id → 键 → 卡片（后登记的在后面）。只在主线程读写。 */
     private val cards = HashMap<String, HashMap<String, ArrayList<PageCard>>>()
 
-    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, findCard = ::card)
+    internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, keepsWhenCovered = keepsWhenCovered, findCard = ::card)
     internal val canvases = PageCanvases()
 
     /** 页面的底色，垫在退后的页下面。 */
