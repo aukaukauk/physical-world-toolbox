@@ -13,11 +13,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
-/** 先后放的几段：计算的四步，最后格子翻成结果。 */
-enum class FusionStep { GATHER, COMPRESS, MIX, REDUCE, SHOW }
+/** 先后放的几段：采集、压缩、混入，最后格子翻成结果（取余就在这一下里）。 */
+enum class FusionStep { GATHER, COMPRESS, MIX, SHOW }
 
 /**
- * 计算过程放到哪儿了，和格子上现在画的是哪一次的结果。[time] 从 0 到 5，每一段占 1；停在 5 就是结果。只管动画，不管算。
+ * 计算过程放到哪儿了，和格子上现在画的是哪一次的结果。[time] 从 0 到 4，每一段占 1；停在 4 就是结果。只管动画，不管算。
  *
  * 同一时刻只放一段：[launchIn] 开新的一段前，先等旧的停下。
  *
@@ -61,21 +61,31 @@ class FusionPlayer(
         }
     }
 
-    /** 按下「生成」，上次的结果淡掉，等引擎采数据。 */
+    /** 按下「生成」，画着的淡掉，等引擎采数据。上一次还没放完就按下也可以。 */
     suspend fun gather() {
-        step = FusionStep.GATHER
-        clock.snapTo(0f)
-        clock.animateTo(1f, motion.walkthrough(CLEAR_MILLIS))
-        // 上一次换结果没换完就按下了
+        clear()
         if (level.value < 1f) level.animateTo(1f, motion.valueIn())
+    }
+
+    /** 不管停在哪儿，都平平地淡到采集时的空格子。 */
+    private suspend fun clear() {
+        if (step == null && level.value == 1f) {
+            step = FusionStep.GATHER
+            clock.snapTo(0f)
+        } else if (step != FusionStep.GATHER) {
+            level.animateTo(0f, motion.valueOut())
+            step = FusionStep.GATHER
+            clock.snapTo(1f)
+        }
+        val left = 1 - clock.value
+        if (left > 0f) clock.animateTo(1f, motion.walkthrough((left * CLEAR_MILLIS).toInt()))
     }
 
     /** 数据采完了：从压缩一路放到 [result]。中途被停掉时停在原地，由接着放的那一段收拾。 */
     suspend fun play(result: DrawResult) {
-        // 采得太快，上次的还没淡完
-        if (step == FusionStep.GATHER && time < 1f) clock.animateTo(1f, motion.walkthrough(((1 - time) * CLEAR_MILLIS).toInt()))
+        // 采得太快，上次的可能还没淡完
+        gather()
         shown = result
-        level.snapTo(1f)
         for (s in FusionStep.entries.drop(1)) {
             step = s
             clock.snapTo(s.ordinal.toFloat())
@@ -95,11 +105,11 @@ class FusionPlayer(
     }
 
     companion object {
-        const val REST = 5f
-        private const val CLEAR_MILLIS = 450
+        const val REST = 4f
+        private const val CLEAR_MILLIS = 300
 
         /** 从压缩起，每一段放多久。 */
-        private val DURATIONS = intArrayOf(1_900, 650, 900, 900)
+        private val DURATIONS = intArrayOf(1_100, 450, 700)
 
         /** 出结果以后噪声格最多还要流这么久：压缩、异或两段，加上开始放之前的零头。 */
         val FLOW_NANOS = (DURATIONS[0] + DURATIONS[1] + 500) * 1_000_000L

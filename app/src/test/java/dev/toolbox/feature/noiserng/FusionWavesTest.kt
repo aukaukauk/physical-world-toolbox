@@ -47,7 +47,7 @@ class FusionWavesTest {
     }
 
     private companion object {
-        /** 1.9 秒，60 帧。 */
-        const val FRAMES = 114
+        /** 1.1 秒，60 帧。 */
+        const val FRAMES = 66
     }
 }

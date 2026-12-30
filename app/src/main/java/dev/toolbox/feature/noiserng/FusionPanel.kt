@@ -1,5 +1,6 @@
 package dev.toolbox.feature.noiserng
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -139,6 +140,13 @@ private fun Lanes(
         }
     }
 
+    // 系统随机数到「混入」才用上，之前淡着
+    val system = animateFloatAsState(
+        if (player.step == FusionStep.GATHER || player.step == FusionStep.COMPRESS) 0f else 1f,
+        ToolboxTheme.motion.valueIn(),
+        label = "noiserng-system",
+    )
+
     val names = stringArrayResource(R.array.noiserng_lanes)
     val measurer = rememberTextMeasurer(cacheSize = names.size * 2)
     val label = ToolboxTheme.typography.label
@@ -174,7 +182,7 @@ private fun Lanes(
     ) {
         clipRect {
             drawRect(container)
-            drawLanes(FusionGeometry(size.width, density), palette, player, flow, lanes)
+            drawLanes(FusionGeometry(size.width, density), palette, system.value, flow, lanes)
         }
         corners.draw(this, panel, outside)
     }
