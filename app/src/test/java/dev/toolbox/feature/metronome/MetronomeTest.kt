@@ -2,6 +2,7 @@ package dev.toolbox.feature.metronome
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,13 +83,75 @@ class MetronomeTest {
     }
 
     @Test
-    fun `six eight has a medium accent on the fourth beat`() {
-        val accents = (0 until 6).map { MetronomeMath.accent(it, Meter.SIX_EIGHT) }
-        assertEquals(
-            listOf(Accent.STRONG, Accent.NORMAL, Accent.NORMAL, Accent.MEDIUM, Accent.NORMAL, Accent.NORMAL),
-            accents,
-        )
-        assertEquals(Accent.NORMAL, MetronomeMath.accent(3, Meter.FOUR_FOUR))
+    fun `compound and odd meters group their beats`() {
+        fun text(meter: Meter) = MetronomeMath.encodeAccents(meter.accents)
+        assertEquals("02", text(Meter.TWO_FOUR))
+        assertEquals("0222", text(Meter.FOUR_FOUR))
+        assertEquals("02212", text(Meter.FIVE_FOUR))
+        assertEquals("022122", text(Meter.SIX_EIGHT))
+        assertEquals("0212122", text(Meter.SEVEN_EIGHT))
+        for (meter in Meter.entries) assertEquals(meter.beats, meter.accents.size)
+    }
+
+    @Test
+    fun `saved accents are read back only when they fit the meter`() {
+        val pattern = listOf(Accent.STRONG, Accent.MUTE, Accent.MEDIUM)
+        assertEquals(pattern, MetronomeMath.decodeAccents(MetronomeMath.encodeAccents(pattern), Meter.THREE_FOUR))
+        assertNull(MetronomeMath.decodeAccents("0222", Meter.THREE_FOUR))
+        assertNull(MetronomeMath.decodeAccents("09x", Meter.THREE_FOUR))
+        assertNull(MetronomeMath.decodeAccents("0/2", Meter.THREE_FOUR))
+        assertNull(MetronomeMath.decodeAccents(null, Meter.THREE_FOUR))
+    }
+
+    @Test
+    fun `tapping a beat goes round all accents and stays with its meter`() {
+        var s = MetronomeSettings(meter = Meter.THREE_FOUR)
+        val seen = List(4) {
+            s = s.withNextAccent(1)
+            s.accentsOf(Meter.THREE_FOUR)[1]
+        }
+        assertEquals(listOf(Accent.MUTE, Accent.STRONG, Accent.MEDIUM, Accent.NORMAL), seen)
+        s = s.withNextAccent(0)
+        assertEquals(listOf(Accent.MEDIUM, Accent.NORMAL, Accent.NORMAL), s.accentsOf(Meter.THREE_FOUR))
+        assertEquals(Meter.FOUR_FOUR.accents, s.accentsOf(Meter.FOUR_FOUR))
+        // 拍号刚换、点到了已经没有的那一拍
+        assertEquals(s, s.withNextAccent(3))
+    }
+
+    @Test
+    fun `ticks divide every beat evenly without drifting`() {
+        val s = BeatSchedule.start(97.0, Meter.FOUR_FOUR, rate, ticks = 3)
+        val exact = 60.0 * rate / 97.0
+        for (k in listOf(0L, 1L, 999L, 100_000L)) {
+            assertEquals(s.frameOf(k), s.frameOf(k, 0))
+            for (j in 0 until 3) assertTrue(abs(s.frameOf(k, j) - (k + j / 3.0) * exact) <= 0.5)
+        }
+        assertEquals(exact / 3, s.framesPerTick(5), 1e-9)
+    }
+
+    @Test
+    fun `changing accents or division keeps counting the bar`() {
+        val muted = listOf(Accent.STRONG, Accent.MUTE, Accent.NORMAL, Accent.NORMAL)
+        val s = BeatSchedule.start(120.0, Meter.FOUR_FOUR, rate)
+            .withChange(atBeat = 6, sampleRate = rate, meter = Meter.FOUR_FOUR, accents = muted, ticks = 2)
+        assertEquals(2, s.beatInBar(6))
+        assertEquals(Accent.NORMAL, s.accentOf(5))
+        assertEquals(Accent.MUTE, s.accentOf(9))
+        assertEquals(1, s.ticksOf(5))
+        assertEquals(2, s.ticksOf(6))
+        // 之后换速度，轻重和细分都还在；换拍号用新拍号原本的轻重，细分还在
+        val faster = s.withChange(atBeat = 8, sampleRate = rate, bpm = 200.0)
+        assertEquals(Accent.MUTE, faster.accentOf(9))
+        assertEquals(2, faster.ticksOf(9))
+        val other = faster.withChange(atBeat = 12, sampleRate = rate, meter = Meter.SEVEN_EIGHT)
+        assertEquals(Meter.SEVEN_EIGHT.accents, (12L..18L).map(other::accentOf))
+        assertEquals(2, other.ticksOf(12))
+    }
+
+    @Test
+    fun `dense ticks are not vibrated`() {
+        assertTrue(MetronomeMath.vibratesTicks(BeatSchedule.start(120.0, Meter.FOUR_FOUR, rate, ticks = 4).framesPerTick(0), rate))
+        assertFalse(MetronomeMath.vibratesTicks(BeatSchedule.start(200.0, Meter.FOUR_FOUR, rate, ticks = 4).framesPerTick(0), rate))
     }
 
     // ── 时钟：从下一拍起生效 ──
@@ -133,6 +196,20 @@ class MetronomeTest {
         }
     }
 
+    @Test
+    fun `clock applies the accents together with their meter`() {
+        val clock = MetronomeClock(rate, 120, Meter.FOUR_FOUR)
+        val accents = listOf(Accent.MUTE, Accent.STRONG)
+        clock.requestMeter(Meter.TWO_FOUR, accents)
+        clock.requestDivision(Division.FOUR)
+        clock.advance(30_000)
+        val s = clock.schedule
+        assertEquals(Accent.NORMAL, s.accentOf(1))
+        assertEquals(1, s.ticksOf(1))
+        assertEquals(accents, listOf(s.accentOf(2), s.accentOf(3)))
+        assertEquals(4, s.ticksOf(2))
+    }
+
     // ── 生成器：「嗒」在拍子的那一帧 ──
 
     private fun render(gen: MetronomeGenerator, frames: Int, block: Int = 192): FloatArray {
@@ -166,6 +243,32 @@ class MetronomeTest {
             k++
         }
         assertTrue(k >= 9)
+    }
+
+    @Test
+    fun `ticks are quieter and muted beats are silent throughout`() {
+        val accents = listOf(Accent.STRONG, Accent.MUTE)
+        val clock = MetronomeClock(rate, 120, Meter.TWO_FOUR, accents, Division.THREE)
+        val x = render(MetronomeGenerator(rate, clock), 4 * 24_000)
+        fun loudest(from: Int, to: Int) = (from until to).maxOf { abs(x[it]) }
+        for (bar in 0..1) {
+            val at = bar * 48_000
+            assertTrue(loudest(at, at + 2_400) > 0.6f)
+            // 三连音：第 2、第 3 下在三分之一和三分之二处，前面是静音
+            for (j in 1..2) {
+                val f = at + 8_000 * j
+                assertEquals(0f, x[f - 1], 0f)
+                assertTrue(loudest(f, f + 1_440) in 0.1f..0.3f)
+            }
+            // 静音的拍子整拍没有声音，细分的也没有
+            assertEquals(0f, loudest(at + 24_000, at + 48_000), 0f)
+        }
+    }
+
+    @Test
+    fun `the fastest ticks do not overlap or clip`() {
+        val clock = MetronomeClock(rate, MetronomeMath.MAX_BPM, Meter.SEVEN_EIGHT, division = Division.FOUR)
+        assertTrue(render(MetronomeGenerator(rate, clock), 4 * rate).all { abs(it) <= 0.9f })
     }
 
     @Test

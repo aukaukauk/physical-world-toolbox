@@ -65,6 +65,8 @@ object OptionKey {
     const val REFERENCE = "reference"
     const val BPM = "bpm"
     const val METER = "meter"
+    const val DIVISION = "division"
+    const val ACCENTS = "accents"
     const val THRESHOLD = "threshold"
     const val SIDE = "side"
     const val TARGET = "target"
