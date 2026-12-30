@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
+import dev.toolbox.core.perf.traceMotion
 import kotlinx.coroutines.currentCoroutineContext
 import kotlin.math.abs
 
@@ -53,6 +54,15 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
     private var start = 0L
     private var run: TargetBasedAnimation<T, V>? = null
 
+    /**
+     * 第一帧画好了，还没开动。从停着开始的一段都先这样站一下：新的一页组合、排版、第一次上色都挤在这一帧，
+     * 边做边走的话，头两步就是一顿一跳。等到帧又准时了再走，平时多等两帧，看不出来。
+     */
+    internal var waiting = false
+        private set
+    private var firstFrame = 0L
+    private var lastGap = 0L
+
     /** 接着 [other] 的位置和速度走。 */
     fun takeOver(other: FrameMotion<T, V>) {
         value = Snapshot.withoutReadObservation { other.value }
@@ -73,7 +83,18 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
         val anim = run ?: TargetBasedAnimation(spec, converter, value, target(), velocity).also {
             run = it
             // 正在动的时候换目标：从上一帧接着算。隔了很久（前一段早停了，或者中间卡住）就从这一帧起步
-            start = if (now - lastFrame in 0..MAX_GAP_NANOS) lastFrame else now
+            waiting = now - lastFrame !in 0..MAX_GAP_NANOS && scale > 0f
+            start = if (waiting) now else lastFrame
+            firstFrame = now
+            lastGap = 0L
+        }
+        if (waiting && now > lastFrame) {
+            val gap = now - lastFrame
+            // 第二帧不算：第一帧的活有一部分在渲染线程上，晚不晚要再看一帧才知道
+            val steady = lastGap > 0L && (gap <= ON_TIME_NANOS || abs(gap - lastGap) <= EVEN_NANOS)
+            if (steady || now - firstFrame >= MAX_WAIT_NANOS) waiting = false
+            start = if (waiting) now else lastFrame
+            lastGap = gap
         }
         if (lastFrame != Long.MIN_VALUE && now - lastFrame > MAX_STEP_NANOS && start < now) start += now - lastFrame - MAX_STEP_NANOS
         lastFrame = now
@@ -91,11 +112,21 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
     }
 
     /** 一直走到 [target]。协程取消时停在当时的位置和速度上，再调一次就从那里接着走。 */
-    suspend fun moveTo(target: T, spec: FiniteAnimationSpec<T>) {
+    suspend fun moveTo(target: T, spec: FiniteAnimationSpec<T>, trace: String? = null) {
         redirect()
         val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-        var going = true
-        while (going) going = withFrameNanos { step(it, spec, scale) { target } } >= 0
+        play(trace) { withFrameNanos { step(it, spec, scale) { target } } >= 0 }
+    }
+
+    /** 一帧帧走到 [frame] 返回 false。[trace] 是时间线上的名字，从真正开动算起。 */
+    suspend fun play(trace: String?, frame: suspend () -> Boolean) {
+        var going = frame()
+        while (going && waiting) going = frame()
+        if (trace == null) {
+            while (going) going = frame()
+        } else {
+            traceMotion(trace) { while (going) going = frame() }
+        }
     }
 
     private companion object {
@@ -103,6 +134,13 @@ internal open class FrameMotion<T, V : AnimationVector>(initial: T, private val 
 
         /** 一帧最多走多久。比 60 Hz 的一帧长一点，正常的帧都不受影响。 */
         const val MAX_STEP_NANOS = 20_000_000L
+
+        /** 隔这么久以内算准时：90 Hz、120 Hz 都在里面。更慢的屏幕看相邻两帧隔得一不一样。 */
+        const val ON_TIME_NANOS = 12_500_000L
+        const val EVEN_NANOS = 2_000_000L
+
+        /** 一直不准时也不能不走。 */
+        const val MAX_WAIT_NANOS = 80_000_000L
     }
 }
 
@@ -544,8 +582,7 @@ internal class PageLayers(
     suspend fun run(layer: PageLayer) {
         if (!layer.moving) return
         val scale = currentCoroutineContext()[MotionDurationScale]?.scaleFactor ?: 1f
-        var going = true
-        while (going) going = withFrameNanos { step(layer, it, scale) }
+        layer.frame.play("Motion.page") { withFrameNanos { step(layer, it, scale) } }
         finish(layer)
     }
 }

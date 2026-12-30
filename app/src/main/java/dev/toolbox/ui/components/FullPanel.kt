@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
-import dev.toolbox.core.perf.traceMotion
 import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.FrameShare
 import dev.toolbox.ui.theme.PageMotion
@@ -110,7 +109,7 @@ internal class PanelMotion(open: Boolean) :
 
     suspend fun run(open: Boolean, spec: FiniteAnimationSpec<FrameShare>) {
         moving = true
-        moveTo(if (open) FrameShare.Full else FrameShare.Closed, spec)
+        moveTo(if (open) FrameShare.Full else FrameShare.Closed, spec, trace = "Motion.panel")
         // 中途换了方向的话走不到这里，由接着走的那一段来收
         moving = false
     }
@@ -385,7 +384,7 @@ fun FullPanelLayer(
             keyboard?.hide()
         }
         launch { depth.run(open, motion.panelDepth()) }
-        traceMotion("Motion.panel") { progress.run(open, if (open) motion.panelOpen() else motion.panelClose()) }
+        progress.run(open, if (open) motion.panelOpen() else motion.panelClose())
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
     val seen = remember(panel) { booleanArrayOf(false) }

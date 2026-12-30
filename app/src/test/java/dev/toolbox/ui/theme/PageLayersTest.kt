@@ -103,7 +103,8 @@ class PageLayersTest {
         fun closeTime(openFor: Int): Int {
             push("home")
             push("light")
-            play(openFor)
+            // 头两帧站着不动，从开动算起
+            play(openFor + 16)
             pop()
             var peak = 0f
             var peakAt = 0
@@ -462,5 +463,44 @@ class PageLayersTest {
             assertFalse(warms())
         }
         assertTrue(covered > 3)
+    }
+
+    @Test
+    fun `a page stands still until frames are on time again`() {
+        push("home"); play(16)
+        // 第一帧做了很多活，下一帧晚到：这段时间里一直停在卡片上
+        fun frame(ms: Double) {
+            now += (ms * 1e6).toLong()
+            layers.step(layers.find("light")!!, now, 1f)
+        }
+        push("light")
+        val card = layers.find("light")!!.frame.value
+        frame(8.3); frame(25.0)
+        assertEquals(card, layers.find("light")!!.frame.value)
+        frame(8.3)
+        val first = layers.find("light")!!.frame.value
+        assertTrue(first.height > card.height)
+        // 走的是正常的一步，没有把等的时间补上
+        frame(8.3)
+        assertTrue(layers.find("light")!!.frame.value.height > first.height)
+        assertTrue(first.height - card.height < layers.root.height / 10)
+    }
+
+    @Test
+    fun `a slow screen or endless late frames do not keep a page waiting`() {
+        fun framesToStart(gaps: List<Double>): Int {
+            val m = RectMotion(Rect(0f, 0f, 100f, 100f))
+            var t = 1_000_000_000L
+            gaps.forEachIndexed { i, ms ->
+                t += (ms * 1e6).toLong()
+                m.step(t, PageMotion.ContainerOpen) { Rect(0f, 0f, 1000f, 2000f) }
+                if (m.value.height > 100f) return i
+            }
+            return -1
+        }
+        assertEquals(2, framesToStart(List(20) { 8.3 }))
+        assertEquals(2, framesToStart(List(20) { 11.1 }))
+        assertEquals(2, framesToStart(List(20) { 16.7 }))
+        assertTrue(framesToStart(List(20) { 20.0 + it % 2 * 12 }) in 1..5)
     }
 }
