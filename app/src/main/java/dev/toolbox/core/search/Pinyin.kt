@@ -5,7 +5,7 @@ import java.util.Collections
 /** 搜索使用的普通话字音。声调合并，ü 记为 v，保留同字的其他读音。 */
 object Pinyin {
     private val table: Map<Char, List<String>> = buildMap {
-        for (line in PINYIN_DATA.substringAfter("===\n").lineSequence()) {
+        for (line in PINYIN_DATA.lineSequence()) {
             val readings = Collections.unmodifiableList(line.substringBefore(' ').split(','))
             for (ch in line.substringAfter(' ')) put(ch, readings)
         }
@@ -19,48 +19,8 @@ object Pinyin {
 // 收录资源文字和目录别名，并用 kHanyuPinlu 的字频补足 700 个常用字。每行以一组读音开头，后接同读音组的汉字。
 // 「达」只留 da、「市」只留 shi、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt，「城市一卡通」的会接住 cf）。
 // 「其」只留 qi、「杂」只留 za 是同样的理由：「其他」「杂项」是整个综合分类的别名，留着 ji、duo 会让 jt（「交通联合」的首字母）、dx 先落到这一类上。
-// 许可随数据保留在编译后的字符串中。
-private const val PINYIN_DATA = """UNICODE LICENSE V3
-
-COPYRIGHT AND PERMISSION NOTICE
-
-Copyright © 1991-2026 Unicode, Inc.
-
-NOTICE TO USER: Carefully read the following legal agreement. BY
-DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
-SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
-TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
-DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
-
-Permission is hereby granted, free of charge, to any person obtaining a
-copy of data files and any associated documentation (the "Data Files") or
-software and any associated documentation (the "Software") to deal in the
-Data Files or Software without restriction, including without limitation
-the rights to use, copy, modify, merge, publish, distribute, and/or sell
-copies of the Data Files or Software, and to permit persons to whom the
-Data Files or Software are furnished to do so, provided that either (a)
-this copyright and permission notice appear with all copies of the Data
-Files or Software, or (b) this copyright and permission notice appear in
-associated Documentation.
-
-THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
-THIRD PARTY RIGHTS.
-
-IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
-BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
-OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
-WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
-ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
-FILES OR SOFTWARE.
-
-Except as contained in this notice, the name of a copyright holder shall
-not be used in advertising or otherwise to promote the sale, use or other
-dealings in these Data Files or Software without prior written
-authorization of the copyright holder.
-===
-a,e 啊阿
+// 数据用 Unicode License V3，全文在 res/raw/license_unicode.txt，「开源许可」页（LicensesScreen）按这份数据列出。
+private const val PINYIN_DATA = """a,e 啊阿
 ai 哎挨爱
 an 安岸按暗案
 an,yan 俺
