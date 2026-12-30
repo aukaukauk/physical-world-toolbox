@@ -8,11 +8,20 @@ enum class TimerPhase {
     /** 等第一声。 */
     WAITING,
 
-    /** 第一声已经响过，正在计时，等第二声。 */
+    /** 第一声已经响过，正在计时，等下一声。连续计时时一直在这一步。 */
     TIMING,
 
     /** 两声都响过，结果出来了；再响一声开始下一次。 */
     STOPPED,
+}
+
+/** 怎么计时。顺序和页面上的选项一样。 */
+enum class TimerMode {
+    /** 两声一组：第一声开始，第二声停止。 */
+    SINGLE,
+
+    /** 每一声都记下和上一声隔了多久，同时开始下一次。 */
+    CONTINUOUS,
 }
 
 /** 一次计时为什么作废了。 */
@@ -29,34 +38,42 @@ enum class TimerNotice {
  *
  * @property elapsedSeconds 计时中是从第一声到这一帧末尾的时间（按采样数算，每帧更新）；其余时候是这次监听里上一次的结果，
  *   还没有结果时为 null。
- * @property completedSeconds 这一帧里刚完成的一次计时；没有为 null。ViewModel 把它加进历史。
+ * @property completed 这一帧里刚完成的计时，先后按时间；多数时候是空的。ViewModel 把它们加进历史。
  * @property levelDbfs 这一帧里 1 ms 均方的最大值（dBFS，高通之后），电平条用；还没听够环境声时为 null。
  *   整帧是数字静音（麦克风被系统关掉、模拟器没接麦克风）时也为 null：那不是一个很低的电平，是没有信号。
  * @property ambientDbfs 环境声（dBFS）；还没听够时为 null。
  * @property triggerDbfs 触发线（dBFS）；还没听够时为 null。
+ * @property track 最近几秒的声音，主读数区里画。
  */
 data class TimerSnapshot(
     val phase: TimerPhase,
     val elapsedSeconds: Double?,
-    val completedSeconds: Double? = null,
+    val completed: List<Double> = emptyList(),
     val notice: TimerNotice? = null,
     val noSignal: Boolean = false,
     val levelDbfs: Float? = null,
     val ambientDbfs: Float? = null,
     val triggerDbfs: Float? = null,
+    val track: SoundTrack = SoundTrack.EMPTY,
 )
 
 /**
- * 声学秒表：采样序号轴（[SampleClock]）+ 响声检测（[ClapDetector]）+ 两声计时。纯 Kotlin，单元测试直接喂合成的帧。
+ * 声学秒表：采样序号轴（[SampleClock]）+ 响声检测（[ClapDetector]）+ 两声之间计时。纯 Kotlin，单元测试直接喂合成的帧。
  *
  * 第一声的起点到第二声的起点，按采样数 / 采样率算，不用帧的时间戳（它的抖动有几十毫秒）。
  * 计时中采样不连续（退到后台又回来、丢了采样）时这次作废，回到等第一声。
  *
  * 有状态、不是线程安全的：同一时间只能在一个线程里调用 [process]。
  *
+ * @param recorder 攒最近几秒的声音；停下再开始时传同一个，画面接着往后走。
+ * @param mode 每帧开始时读一次怎么计时。计时中也可以改：正在走的那次照常由下一声结束。
  * @param thresholdDb 每帧开始时读一次触发阈值（页面上可以随时改）。
  */
-class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_THRESHOLD_DB }) {
+class AcousticTimerEngine(
+    private val recorder: SoundTrackRecorder = SoundTrackRecorder(),
+    private val mode: () -> TimerMode = { TimerMode.SINGLE },
+    private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_THRESHOLD_DB },
+) {
     private val clock = SampleClock()
     private val silence = SilenceWatch()
     private var detector: ClapDetector? = null
@@ -87,19 +104,22 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
         if (phase == TimerPhase.CALIBRATING && d.ready) {
             phase = if (lastResultSeconds != null) TimerPhase.STOPPED else TimerPhase.WAITING
         }
-        var completed: Double? = null
+        val continuous = mode() == TimerMode.CONTINUOUS
+        var timed = phase == TimerPhase.TIMING
+        var completed = emptyList<Double>()
         for (i in 0 until d.eventCount) {
             val onset = d.events[i]
             when (phase) {
                 TimerPhase.WAITING, TimerPhase.STOPPED -> {
                     startIndex = onset
                     phase = TimerPhase.TIMING
+                    timed = true
                 }
                 TimerPhase.TIMING -> {
                     val seconds = (onset - startIndex).toDouble() / sampleRateHz
-                    completed = seconds
+                    completed = completed + seconds
                     lastResultSeconds = seconds
-                    phase = TimerPhase.STOPPED
+                    if (continuous) startIndex = onset else phase = TimerPhase.STOPPED
                 }
                 TimerPhase.CALIBRATING -> Unit
             }
@@ -113,19 +133,18 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
         if (notice != null && phase == TimerPhase.WAITING && lastResultSeconds != null) phase = TimerPhase.STOPPED
 
         val elapsed = if (phase == TimerPhase.TIMING) (end - startIndex).toDouble() / sampleRateHz else lastResultSeconds
+        val level = if (d.ready && d.framePeakMeanSquare > MIN_DISPLAY_POWER) powerDb(d.framePeakMeanSquare, MIN_DISPLAY_DB).toFloat() else null
+        val ambient = if (d.ready) powerDb(d.ambientMeanSquare, MIN_DISPLAY_DB).toFloat() else null
         return TimerSnapshot(
             phase = phase,
             elapsedSeconds = elapsed,
-            completedSeconds = completed,
+            completed = completed,
             notice = notice,
             noSignal = noSignal,
-            levelDbfs = if (d.ready && d.framePeakMeanSquare > MIN_DISPLAY_POWER) {
-                powerDb(d.framePeakMeanSquare, MIN_DISPLAY_DB).toFloat()
-            } else {
-                null
-            },
-            ambientDbfs = if (d.ready) powerDb(d.ambientMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
+            levelDbfs = level,
+            ambientDbfs = ambient,
             triggerDbfs = if (d.ready) powerDb(d.triggerMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
+            track = recorder.add(samples.size.toDouble() / sampleRateHz, if (level != null && ambient != null) level - ambient else null, timed),
         )
     }
 
