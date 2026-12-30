@@ -235,7 +235,7 @@ internal fun HeadPanel(
         )
         // 隔一阵才报一次的，中间自己走过去；一秒报几十次的直接跟着读数
         val drawn = if (gauge.sparse) {
-            val glide = rememberGaugeGlide(running = true, remember(gauge) { mapOf(Unit to gauge) }) {
+            val glide = rememberGaugeGlide(running = { true }, remember(gauge) { mapOf(Unit to gauge) }) {
                 gaugeValues()?.let { mapOf(Unit to it) }.orEmpty()
             }
             remember(glide) { { glide.at(Unit) } }

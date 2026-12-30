@@ -51,16 +51,14 @@ internal fun LazyListScope.sourcesTab(
     live: () -> HomeLive,
     glide: GaugeGlide<SourceKey>,
     onSource: (SourceKey) -> Unit,
-    tabMotion: Modifier,
 ) {
     item(key = "sources-count") {
-        CountPanel(sources, live, tabMotion.padding(top = ToolboxDimens.HomeSectionGap, bottom = CountGap))
+        CountPanel(sources, live, Modifier.padding(top = ToolboxDimens.HomeSectionGap, bottom = CountGap))
     }
     items(sources.rows.chunked(2), key = { "source-" + it.first().key.encode() }) { pair ->
         Row(
             Modifier
                 .motionItem(this, ToolboxTheme.motion)
-                .then(tabMotion)
                 .padding(bottom = CellGap),
             horizontalArrangement = Arrangement.spacedBy(CellGap),
         ) {

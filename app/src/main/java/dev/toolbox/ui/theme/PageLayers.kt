@@ -183,6 +183,9 @@ internal class PageCard {
     var smoothing = 0f
     var color = Color.Transparent
 
+    /** 露没露着。藏着的（首页没切到的页签里的）不算，页面不从它展开、也不收回到它那里。 */
+    var shown: () -> Boolean = { true }
+
     /** 在页面里的位置（页面自己的坐标，页面在动也不变）；还没排版时为 null。 */
     var bounds: () -> Rect? = { null }
 

@@ -366,6 +366,7 @@ private class SharedCardNode(private var key: String, private var shape: Shape, 
         // 第一次放好时登记：一张卡片从头到尾都在同一页里，这两样不会变
         transitions = currentValueOf(LocalPageTransitions)
         pageId = currentValueOf(LocalPageLayer)?.id
+        card.shown = currentValueOf(LocalCardsShown)
         describe()
         register()
     }

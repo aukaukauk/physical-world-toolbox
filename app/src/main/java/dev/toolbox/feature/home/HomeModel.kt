@@ -25,9 +25,6 @@ enum class HomeTab {
     RECORDS,
     ;
 
-    /** 标题下面那一整行搜索入口只在「工具」页签显示；「数据源」「记录」的搜索是标题右边、设置左边的圆按钮。 */
-    val showsSearchBar: Boolean get() = this == TOOLS
-
     /**
      * 按系统返回键时去哪个页签：不在「工具」时先回到「工具」；已经在「工具」时返回 null，交给系统（退出）。
      */

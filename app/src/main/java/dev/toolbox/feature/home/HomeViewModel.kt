@@ -66,15 +66,19 @@ class HomeViewModel(
      */
     private val sourcesUi: Lazy<HomeSourcesUi> = lazy { HomeSourcesUi.of(sources.hardware) }
 
-    /** 看过「数据源」页签没有。看过以后格子一直带着：切走时那一页还要画到淡出完。只在主线程上用。 */
-    private var sourcesSeen = tab.value == HomeTab.SOURCES
+    /** 「数据源」页签要不要搭。要了以后格子一直带着：切走以后那一页还留着。 */
+    private val sourcesWanted = MutableStateFlow(tab.value == HomeTab.SOURCES)
 
     private val opening = preferences.value
     private val structure = structureOf(opening)
 
     // 三格读数、色块和上面的工具数跟着设置变，切页签时不用重算；刚打开时用上面算好的那一份
-    val state: StateFlow<HomeUiState> = combine(tab, preferences.map { if (it === opening) structure else structureOf(it) }) { t, s -> s.on(t) }
-        .stateInScreen(viewModelScope, structure.on(tab.value))
+    val state: StateFlow<HomeUiState> = combine(
+        tab,
+        sourcesWanted,
+        preferences.map { if (it === opening) structure else structureOf(it) },
+    ) { t, wanted, s -> s.on(t, wanted) }
+        .stateInScreen(viewModelScope, structure.on(tab.value, sourcesWanted.value))
 
     private val homeTiles: Flow<List<LiveTile>> =
         preferences.map { HomeTiles.resolve(it.homeTiles, available) }.distinctUntilChanged()
@@ -96,9 +100,14 @@ class HomeViewModel(
     }
 
     fun selectTab(value: HomeTab) {
-        if (value == HomeTab.SOURCES) sourcesSeen = true
+        prepare(value)
         tab.value = value
         saved[KEY_TAB] = value.name
+    }
+
+    /** 首页闲着时先把 [tab] 这一页搭好，不等切过去。 */
+    fun prepare(tab: HomeTab) {
+        if (tab == HomeTab.SOURCES) sourcesWanted.value = true
     }
 
     fun setAllowed(permissions: Set<AppPermission>) {
@@ -111,7 +120,7 @@ class HomeViewModel(
         categories = CategoryTileUi.all(catalog, sources.hardware, preferences),
     )
 
-    private fun HomeUiState.on(tab: HomeTab) = copy(tab = tab, sources = if (sourcesSeen) sourcesUi.value else HomeSourcesUi())
+    private fun HomeUiState.on(tab: HomeTab, wanted: Boolean) = copy(tab = tab, sources = if (wanted) sourcesUi.value else HomeSourcesUi())
 
     /** 三格常用读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次。只开选中的那三格的传感器，换了一格立即跟着换。 */
     private fun toolsLive(): Flow<HomeLive> = homeTiles

@@ -297,7 +297,7 @@ class PageTransitions(keepsWhenCovered: (key: String?) -> Boolean = { false }) {
     internal val bars = HashMap<String, PageBar>()
 
     /** [pageId] 这一页里键是 [key] 的卡片。两页上可以有同键的卡片（首页的读数和分类页的磁贴），所以要带上是哪一页。 */
-    internal fun card(pageId: String, key: String): PageCard? = cards[pageId]?.get(key)?.lastOrNull()
+    internal fun card(pageId: String, key: String): PageCard? = cards[pageId]?.get(key)?.lastOrNull { it.shown() }
 
     /**
      * 一页里有两张卡片打开同一个 [route] 时用（首页的电量和电池温度）：键不能重复，后一张用自己的 [cardKey] 登记，
@@ -321,6 +321,9 @@ class PageTransitions(keepsWhenCovered: (key: String?) -> Boolean = { false }) {
 
 /** 包住导航图的转场状态；导航图外面（组件展示页、预览）为 null，这时 [sharedCard] 什么也不做。 */
 val LocalPageTransitions = staticCompositionLocalOf<PageTransitions?> { null }
+
+/** 这里面的 [sharedCard] 露没露着。留着但没放出来的内容（首页没切到的页签）提供 false。 */
+val LocalCardsShown = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 /** 当前是哪一页，由导航图给每个页面提供。 */
 val LocalPageLayer = staticCompositionLocalOf<PageLayer?> { null }

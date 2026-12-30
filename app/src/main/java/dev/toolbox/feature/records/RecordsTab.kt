@@ -74,9 +74,8 @@ import dev.toolbox.ui.theme.headingLineBreak
  * 加载中、失败、空、有记录几种状态之间，以及记录的增删，都是列表项的增删（[motionSwapItem]）：旧的先淡出、新的再淡入，
  * 其余项滑到新位置。录制中的那一条每秒更新内容，键不变，不会触发增删。
  *
- * @param tabMotion 首页切换页签时这一页正文的进出（首页给）。
  */
-fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: Modifier = Modifier) {
+fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions) {
     when (val state = ui.tab) {
         RecordsTabState.Loading -> item(key = "records-loading") {
             Text(
@@ -85,7 +84,6 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                 color = ToolboxTheme.colors.inkSecondary,
                 modifier = Modifier
                     .motionSwapItem(this, ToolboxTheme.motion)
-                    .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
             )
         }
@@ -95,7 +93,6 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                 message = stringResource(R.string.records_empty_message),
                 modifier = Modifier
                     .motionSwapItem(this, ToolboxTheme.motion)
-                    .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
             )
         }
@@ -106,7 +103,6 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                     message = stringResource(R.string.records_empty_message),
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
-                        .then(tabMotion)
                         .padding(top = ToolboxDimens.HomeSectionGap),
                     action = stringResource(R.string.records_new),
                     onAction = actions.onNew,
@@ -120,7 +116,6 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                     actions = actions,
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
-                        .then(tabMotion)
                         .padding(top = HeaderGap, bottom = HeaderGap),
                 )
             }
@@ -138,7 +133,6 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                     onStop = { actions.onStop(item.id) },
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
-                        .then(tabMotion)
                         .padding(bottom = RowGap),
                 )
             }

@@ -619,22 +619,28 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
 private const val FRAME_LEAD_NANOS = 5_000_000L
 
 /**
- * 页面可见、[running] 时跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。
+ * 页面可见、[running] 时（在一小块里读，变了不让调用它的页面重组）跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。
  *
  * @param gauges 各格画的是哪种仪表，见 [GaugeGlide]。
  */
 @Composable
 fun <K : Any> rememberGaugeGlide(
-    running: Boolean,
+    running: () -> Boolean,
     gauges: Map<K, SourceGauge> = emptyMap(),
     values: () -> Map<K, FloatArray>,
 ): GaugeGlide<K> {
     // 一开始就停在现在的读数上：还没轮到它走的时候（页面正在收回）也有图可看
     val glide = remember(gauges) { GaugeGlide(gauges).also { it.step(Snapshot.withoutReadObservation(values), 0f) } }
+    RunGlide(glide, running, values)
+    return glide
+}
+
+@Composable
+private fun <K : Any> RunGlide(glide: GaugeGlide<K>, running: () -> Boolean, values: () -> Map<K, FloatArray>) {
     val current by rememberUpdatedState(values)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val instant = ToolboxTheme.motion.reduced
-    if (running) {
+    if (running()) {
         LaunchedEffect(glide, lifecycle, instant) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 var last = 0L
@@ -658,7 +664,6 @@ fun <K : Any> rememberGaugeGlide(
             }
         }
     }
-    return glide
 }
 
 @Preview(name = "数据源小仪表", widthDp = 390, heightDp = 300)
