@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -147,7 +148,7 @@ class NfcActions(
     val onOpenSettings: () -> Unit = {},
     val onSelectMode: (NfcMode) -> Unit = {},
     val onReadBank: () -> Unit = {},
-    val onManage: (TagJob, ByteArray) -> Unit = { _, _ -> },
+    val onManage: (uid: String, TagJob, ByteArray) -> Unit = { _, _, _ -> },
     val onCancel: () -> Unit = {},
     val onOpenUri: (String) -> Unit = {},
     val onCopy: (String) -> Unit = {},
@@ -171,7 +172,8 @@ fun NfcScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    var showManage by rememberSaveable { mutableStateOf(false) }
+    // 正在管理的那张标签的编号；没打开时为 null。读到另一张就关掉，确认的始终是打开时看着的那一张
+    var managedUid by rememberSaveable { mutableStateOf<String?>(null) }
     val accent = Category.WIRELESS.color.container
     val ready = availability == NfcAvailability.READY
     TransitionHaptic(state.finished, origin = "nfc") { from, to -> if (to > from) state.haptic else null }
@@ -179,6 +181,8 @@ fun NfcScreen(
     TransitionHaptic(content.reads, origin = "nfc-emulate", kind = ::readHaptic)
     KeepScreenOn(ready && content.emulating)
     val tag = state.read as? ReadOutcome.Tag
+    val managed = tag?.takeIf { it.facts.uid == managedUid }
+    LaunchedEffect(managed == null) { if (managed == null) managedUid = null }
     ToolScaffold(
         title = stringResource(R.string.tool_nfc),
         onBack = actions.onBack,
@@ -187,7 +191,7 @@ fun NfcScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.nfc_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = nfcButton(state, content, availability, canEmulate, actions, onOpenManage = { showManage = true })?.let { button ->
+        bottomBar = nfcButton(state, content, availability, canEmulate, actions, onOpenManage = { managedUid = tag?.facts?.uid })?.let { button ->
             {
                 ToolActionRow(
                     primary = {
@@ -205,7 +209,7 @@ fun NfcScreen(
             }
         },
         overlay = {
-            ManageSheet(visible = showManage && tag != null, tag = rememberLastNonNull(tag), actions = actions, onDismiss = { showManage = false })
+            ManageSheet(visible = managed != null, tag = rememberLastNonNull(managed), actions = actions, onDismiss = { managedUid = null })
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },

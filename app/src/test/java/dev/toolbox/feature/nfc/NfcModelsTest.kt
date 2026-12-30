@@ -134,6 +134,7 @@ class NfcModelsTest {
         assertEquals("http://a.b/c", normalizeUri("http://a.b/c"))
         assertEquals("tel:10086", normalizeUri("tel:10086"))
         assertEquals("MAILTO:a@b.c", normalizeUri("MAILTO:a@b.c"))
+        assertEquals("https://example.com/?u=https://x.y", normalizeUri("example.com/?u=https://x.y"))
         assertNull(normalizeUri("   "))
     }
 

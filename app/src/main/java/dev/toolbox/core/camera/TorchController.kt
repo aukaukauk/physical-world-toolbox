@@ -128,7 +128,7 @@ class TorchController(context: Context) {
     private val lock = Any()
     private var generation = 0L
 
-    /** 本对象点亮过、还没关掉（锁里读写）。没点过、系统也说灯是灭的时，[off] 不再做系统调用。 */
+    /** 本对象点亮过、还没关掉（锁里读写）。没点过时 [off] 什么也不做：系统报灯亮着，那是用户自己开的手电。 */
     private var commandedOn = false
 
     /**
@@ -144,11 +144,11 @@ class TorchController(context: Context) {
 
     /**
      * 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。
-     * 本对象没点过灯、系统回调也说灯是灭的时什么系统调用都不做（离开页面、退后台时常见，免得在转场里白等一次系统调用）。
+     * 灯不是本对象点的就不动它，也不做系统调用（离开页面、退后台时常见，免得在转场里白等一次系统调用）。
      */
     fun off(): TorchResult = synchronized(lock) {
         generation++
-        if (!commandedOn && !_lit.value) {
+        if (!commandedOn) {
             CameraArbiter.torchOff(this)
             return TorchResult.Done(0L)
         }
