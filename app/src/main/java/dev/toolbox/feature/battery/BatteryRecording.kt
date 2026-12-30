@@ -30,7 +30,7 @@ object BatteryRecording {
     /** 电池数据每秒约 4 条（电流轮询），录的时候每秒最多留一行。 */
     const val MIN_ROW_INTERVAL_NANOS = 950_000_000L
 
-    /** 把 [reading] 填进 [out]（长度等于 [COLUMNS]），没有的量填 `NaN`。 */
+    /** 把 [reading] 填进 [out]（前几格按 [COLUMNS] 的顺序，后面多出的不动），没有的量填 `NaN`。 */
     fun fill(reading: BatteryReading, out: DoubleArray) {
         val s = reading.state
         out[0] = s.voltageVolts.orNaN()
