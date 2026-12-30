@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -89,6 +91,7 @@ import dev.toolbox.ui.theme.frameCorner
 import dev.toolbox.ui.theme.screenCorner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /*
@@ -101,7 +104,8 @@ import kotlinx.coroutines.launch
  * 用法：[rememberFullPanel] 记住开没开；主读数区加 [opensFull]；`ToolScaffold` 的 `overlay` 里放 [FullPanelLayer]，
  * 里面用 [FullContent] 排内容。大图里不需要、下面又还在的那一份用 [FullPanel.still] 拿数据，被盖住时就不白画。
  *
- * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏，和卡片展开成页面同一套弹簧（`ui/theme/Transitions.kt`），下面那页也一样退后；面板原来的内容录成一张图先淡出，横着的内容再淡入。
+ * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏，和卡片展开成页面同一套弹簧（`ui/theme/Transitions.kt`），下面那页也一样退后；面板原来的内容录成一张图先淡出。
+ * 横着的内容等长到位了才搭好、淡入：搭一次要好几帧的时间，放在点下去的那一刻或者途中都会顿一下。
  */
 
 /** 面板长到哪了：位置、宽、形状各走了几成，0 是原来的框，1 是整屏。 */
@@ -233,7 +237,7 @@ private class StillState<T>(private val source: State<T>, private val hold: () -
  *
  * @param shape 面板的形状，全屏的框从它的圆角开始变。
  * @param color 面板的底色。
- * @param enabled 面板上有能放大的东西；没有时点了没反应。
+ * @param enabled 面板上有能放大的东西；没有时点了没反应。和 [FullPanelLayer] 的 `available` 一样，不等读数。
  */
 @Composable
 fun Modifier.opensFull(panel: FullPanel, shape: Shape, color: Color, enabled: Boolean = true): Modifier =
@@ -346,7 +350,8 @@ private val CornerRamp = 64.dp
  * 全屏那一层，放在 `ToolScaffold` 的 `overlay` 里。没打开时什么也不组合。打开时隐藏系统栏、收起键盘。
  *
  * @param container 铺满以后的底色，一般和面板一样是分类色。
- * @param available 面板上有读数。变成 false（出错、没有权限）时自己收回去，错误在页面上处理。
+ * @param available 这一页能用。没有权限、缺硬件、出错时为 false，已经打开的自己收回去，原因在页面上处理。
+ *   只是还没有读数、或者环境不合适（太暗）的不算，照样能打开。
  * @param keepScreenOn 看着时保持亮屏。已经停住、或者页面自己管着的传 false。
  * @param tapToClose 点任意处收回。里面有东西要点、要按住的传 false，由它自己给返回按钮。
  * @param carried 里面的东西自己从面板上走过来（按 [FullPanel.grown] 画），不缩放，也不淡入淡出；面板原来的内容不留淡出的影子，
@@ -407,6 +412,14 @@ fun FullPanelLayer(
     KeepScreenOn(open && keepScreenOn)
     if (!open && !panel.visible) return
 
+    // 内容等框长到位才搭。自己从面板上走过来的要从头就在
+    var built by remember(panel) { mutableStateOf(carried || panel.isFull) }
+    LaunchedEffect(panel) {
+        snapshotFlow { panel.isFull }.first { it }
+        built = true
+    }
+    val arrival = animateFloatAsState(if (built) 1f else 0f, motion.readingIn(), label = "full-content")
+
     val outline = remember { SmoothRoundRectPath() }
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val close = stringResource(R.string.ui_full_close)
@@ -465,14 +478,16 @@ fun FullPanelLayer(
                 }
             },
     ) {
+        if (!built) return@Box
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    alpha = arrival.value
                     if (!panel.isFull && !carried) {
                         val frame = panel.frame(place[0], size)
                         val scale = PanelGrow.contentScale(frame.size, size)
-                        alpha = PanelGrow.contentAlpha(progress.grown)
+                        alpha *= PanelGrow.contentAlpha(progress.grown)
                         scaleX = scale
                         scaleY = scale
                         translationX = frame.center.x - size.width / 2f

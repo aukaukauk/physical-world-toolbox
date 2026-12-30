@@ -153,12 +153,14 @@ fun HeroReadingOrReason(
     modifier: Modifier = Modifier,
     style: TextStyle = ToolboxTheme.typography.readingHero,
     reasonStyle: TextStyle = ToolboxTheme.typography.bodyStrong,
+    unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
 ) {
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         HeroReading(
             value = value,
             unit = unit,
             style = style,
+            unitStyle = unitStyle,
             modifier = Modifier.graphicsLayer { alpha = if (reason == null) 1f else 0f },
         )
         FadingText(text = reason, style = reasonStyle)

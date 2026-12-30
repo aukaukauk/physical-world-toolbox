@@ -178,7 +178,7 @@ internal fun LevelScreen(
             )
         },
         overlay = {
-            FullPanelLayer(full, ground, available = !frame.waiting, keepScreenOn = !frame.held, carried = true) {
+            FullPanelLayer(full, ground, available = frame.available, keepScreenOn = !frame.held, carried = true) {
                 LevelFull(full, frame, look, state, bubble)
             }
         },
@@ -189,7 +189,7 @@ internal fun LevelScreen(
         }
         InstrumentStage(
             category.container,
-            Modifier.onSizeChanged { look.panelWidth = it.width }.opensFull(full, ToolboxTheme.shapes.stage, ground, enabled = !frame.waiting),
+            Modifier.onSizeChanged { look.panelWidth = it.width }.opensFull(full, ToolboxTheme.shapes.stage, ground, enabled = frame.available),
         ) {
             // 全屏盖住时这里不画，气泡停在原处
             LevelFace(frame, look, bubble = { if (full.covered) BubblePose.Hidden else bubble() })
