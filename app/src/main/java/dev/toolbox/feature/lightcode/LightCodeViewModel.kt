@@ -222,9 +222,6 @@ class LightCodeViewModel(
         }
     }
 
-    /** 退到后台：发送立即停。接收由相机会话自己停。 */
-    fun onBackground() = stopSending()
-
     /** 文件读完了。读的过程中改发文字的，正在播的码和它无关：只记下文件，不停下，对面也不用从头收。 */
     private inline fun fileRead(change: (SendUiState) -> SendUiState) {
         if (_state.value.send.kind == PayloadKind.FILE) editSend(change) else _state.update { it.copy(send = change(it.send)) }

@@ -60,12 +60,12 @@ import kotlin.math.roundToInt
  *   画的时候裁回带子：模糊不溢到滚动区上面（状态栏后面始终是纯底色）。
  *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
  *   按位置交叉淡入淡出（[ScrollEdge.layerWeight]）。模糊效果按带子尺寸和浓度档位缓存，滚动时不新建。
- * - 不模糊时（Android 10 / 11，或者 [blur] 为 false）是原来的淡出：有顶栏时内容在顶栏下沿裁掉（顶栏后面不透出内容），
+ * - 不模糊时（Android 10 / 11）是原来的淡出：有顶栏时内容在顶栏下沿裁掉（顶栏后面不透出内容），
  *   在它下面 [ScrollEdge.FadeHeight]（24 dp）里盖一条底色到透明的渐变。滚动区后面都是一整块纯色（页面底色、说明卡的 inkFill），
  *   盖同色渐变和把内容按透明度淡掉算出来的像素一样，每帧只多画一个矩形。
  *   裁掉只是不画，读屏、下拉光晕不跟着裁：[ToolScaffold] 不模糊时不让顶栏浮在滚动区上面，也不传 [barPx]，滚动区照原来从顶栏下沿开始。
  *
- * SurfaceView（GL 画面）在窗口下面单独合成，画不进图层，模糊不到：滚动内容里有它时传 `blur = false`。
+ * SurfaceView（GL 画面）在窗口下面单独合成，画不进图层，模糊不到：滚动内容里不要放它。
  * 相机预览用的 TextureView、图表都能模糊。
  *
  * 用法：放在滚动修饰符（`verticalScroll`）外面、或者 `LazyColumn` 自己的 modifier 上，并且在避让状态栏之类的内边距之后：
@@ -82,20 +82,15 @@ import kotlin.math.roundToInt
  *
  * @param state [ScrollState] 或 [LazyListState]；别的可滚动状态只按「是否已经往下滚过」开关，没有渐入。
  * @param barPx 浮在滚动区上沿的顶栏有多高（像素）；没有顶栏时 null。
- * @param blur 为 false 时不模糊，只淡出。
  */
-fun Modifier.scrollEdgeFade(
-    state: ScrollableState,
-    color: Color,
-    barPx: IntState? = null,
-    blur: Boolean = true,
-): Modifier = this then ScrollEdgeFadeElement(state, color, barPx, blur)
+fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color, barPx: IntState? = null): Modifier =
+    this then ScrollEdgeFadeElement(state, color, barPx)
 
 /**
- * 过渡带在这台设备上模糊不模糊：Android 12 起才有 RenderEffect；[requested] 为 false（滚动内容里有 SurfaceView）时也不模糊。
+ * 过渡带在这台设备上模糊不模糊：Android 12 起才有 RenderEffect。
  * 和 [scrollEdgeFade] 的判断一致，给要按它排版（顶栏浮不浮在滚动区上面）、要知道过渡带盖住多高（[ScrollEdge.coveredPx]）的地方用。
  */
-internal fun scrollEdgeBlurs(requested: Boolean): Boolean = requested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+internal val scrollEdgeBlurs: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** 过渡带的尺寸和曲线。纯函数部分有单元测试。 */
 internal object ScrollEdge {
@@ -283,15 +278,13 @@ private data class ScrollEdgeFadeElement(
     val state: ScrollableState,
     val color: Color,
     val barPx: IntState?,
-    val blur: Boolean,
 ) : ModifierNodeElement<ScrollEdgeFadeNode>() {
-    override fun create() = ScrollEdgeFadeNode(state, color, barPx, blur)
+    override fun create() = ScrollEdgeFadeNode(state, color, barPx)
 
     override fun update(node: ScrollEdgeFadeNode) {
         node.state = state
         node.color = color
         node.barPx = barPx
-        node.blur = blur
         node.invalidateDraw()
     }
 
@@ -300,7 +293,6 @@ private data class ScrollEdgeFadeElement(
         properties["state"] = state
         properties["color"] = color
         properties["barPx"] = barPx
-        properties["blur"] = blur
     }
 }
 
@@ -308,7 +300,6 @@ private class ScrollEdgeFadeNode(
     var state: ScrollableState,
     var color: Color,
     var barPx: IntState?,
-    var blur: Boolean,
 ) : Modifier.Node(), DrawModifierNode {
 
     // 渐变按颜色、高度和顶栏下沿的位置缓存，滚动时不重新建
@@ -346,7 +337,7 @@ private class ScrollEdgeFadeNode(
         val strength = ScrollEdge.strength(state.scrolledPx(), ScrollEdge.Ramp.toPx())
         val bar = (barPx?.intValue ?: 0).toFloat().coerceIn(0f, size.height)
         val fadePx = ScrollEdge.FadeHeight.toPx()
-        if (blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             drawBlurred(strength, bar, ScrollEdge.blurBandPx(bar, fadePx, ScrollEdge.BarOverhang.toPx()))
         } else {
             drawFaded(strength, bar, fadePx)

@@ -10,7 +10,6 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.Routes
-import dev.toolbox.ui.color
 import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.ToolTile
 import dev.toolbox.ui.components.ToolTileStatus
@@ -28,15 +27,13 @@ import dev.toolbox.ui.theme.ToolboxTheme
 fun CatalogToolTile(
     card: ToolCardUi,
     onTool: (ToolId) -> Unit,
-    modifier: Modifier = Modifier,
-    wide: Boolean = false,
+    wide: Boolean,
 ) {
     val tool = card.tool
     ToolTile(
         name = stringResource(tool.name),
         blurb = stringResource(tool.blurb),
         onClick = { onTool(tool.id) },
-        modifier = modifier,
         status = card.status.tileStatus,
         statusLabel = when (card.status) {
             ToolCardStatus.READY -> null
@@ -67,7 +64,7 @@ private fun CatalogToolTilePreview() {
     )
     ToolboxTheme(reducedMotion = true) {
         // 五张：最后一张（Wi-Fi RTT 测距）横跨整行
-        TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp), widenLast = true) { i ->
+        TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp)) { i ->
             val card = cards[i]
             CatalogToolTile(card, onTool = {}, wide = isWide)
         }

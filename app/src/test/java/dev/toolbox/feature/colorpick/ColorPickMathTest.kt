@@ -4,7 +4,6 @@ import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.YuvMean
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -160,8 +159,6 @@ class ColorPickMathTest {
     fun uiStateDerivesReadings() {
         val s = ColorPickUiState(color = Rgb(255, 255, 255), luma = 250.0)
         assertEquals("白色", names[s.nameIndex!!])
-        assertEquals(1.0, s.luminance!!, 1e-9)
         assertEquals(SampleExposure.BRIGHT, s.exposure)
-        assertNull(ColorPickUiState().hsl)
     }
 }

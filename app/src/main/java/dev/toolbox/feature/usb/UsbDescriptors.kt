@@ -14,28 +14,14 @@ import java.util.Locale
 object UsbDescriptorType {
     const val DEVICE = 0x01
     const val CONFIGURATION = 0x02
-    const val STRING = 0x03
     const val INTERFACE = 0x04
     const val ENDPOINT = 0x05
     const val INTERFACE_ASSOCIATION = 0x0B
     const val CS_INTERFACE = 0x24
 }
 
-/** 设备描述符（18 字节）。版本号都是 BCD（0x0200 = 2.00）。 */
-data class DeviceDescriptor(
-    val usbVersion: Int,
-    val deviceClass: Int,
-    val deviceSubclass: Int,
-    val deviceProtocol: Int,
-    val maxPacketSize0: Int,
-    val vendorId: Int,
-    val productId: Int,
-    val deviceVersion: Int,
-    val manufacturerIndex: Int,
-    val productIndex: Int,
-    val serialIndex: Int,
-    val configurationCount: Int,
-)
+/** 设备描述符里系统没给的几项（类代码、VID、PID、名称系统都给了）。版本号都是 BCD（0x0200 = 2.00）。 */
+data class DeviceDescriptor(val usbVersion: Int, val maxPacketSize0: Int, val deviceVersion: Int)
 
 enum class EndpointType { CONTROL, ISOCHRONOUS, BULK, INTERRUPT }
 
@@ -52,55 +38,18 @@ data class EndpointDescriptor(
     val maxPacketSize: Int,
     val interval: Int,
 ) {
-    val number: Int get() = address and 0x0F
     val isIn: Boolean get() = address and 0x80 != 0
     val type: EndpointType get() = EndpointType.entries[attributes and 0x03]
     val packetSize: Int get() = maxPacketSize and 0x7FF
     val extraTransactions: Int get() = (maxPacketSize shr 11) and 0x03
 }
 
-/** 类专用接口描述符（`CS_INTERFACE`，例如 CDC 的头、调用管理、ACM、联合描述符）。[payload] 是子类型之后的字节。 */
-data class FunctionalDescriptor(val subtype: Int, val payload: List<Int>)
-
-data class InterfaceDescriptor(
-    val number: Int,
-    val alternateSetting: Int,
-    val endpointCount: Int,
-    val interfaceClass: Int,
-    val interfaceSubclass: Int,
-    val interfaceProtocol: Int,
-    val nameIndex: Int,
-    val endpoints: List<EndpointDescriptor> = emptyList(),
-    val functional: List<FunctionalDescriptor> = emptyList(),
-)
-
-/** 接口关联描述符（IAD）：把几个接口合成一个功能，复合设备（例如带串口的调试器）常见。 */
-data class InterfaceAssociation(
-    val firstInterface: Int,
-    val interfaceCount: Int,
-    val functionClass: Int,
-    val functionSubclass: Int,
-    val functionProtocol: Int,
-    val nameIndex: Int,
-)
-
 /**
- * 配置描述符和它后面的接口、端点。
+ * 配置描述符和它后面所有接口的端点。
  *
  * @property maxPowerRaw `bMaxPower` 原值：USB 2 及以下 2 mA 一档，超高速 8 mA 一档（[maxPowerMilliAmps]）。
  */
-data class ConfigurationDescriptor(
-    val totalLength: Int,
-    val interfaceCount: Int,
-    val value: Int,
-    val nameIndex: Int,
-    val attributes: Int,
-    val maxPowerRaw: Int,
-    val interfaces: List<InterfaceDescriptor> = emptyList(),
-    val associations: List<InterfaceAssociation> = emptyList(),
-) {
-    val selfPowered: Boolean get() = attributes and 0x40 != 0
-    val remoteWakeup: Boolean get() = attributes and 0x20 != 0
+data class ConfigurationDescriptor(val maxPowerRaw: Int, val endpoints: List<EndpointDescriptor> = emptyList()) {
     fun maxPowerMilliAmps(superSpeed: Boolean): Int = maxPowerRaw * if (superSpeed) 8 else 2
 }
 
@@ -118,7 +67,7 @@ data class ParsedDescriptors(
     val byteCount: Int,
 ) {
     /** 第一个配置里所有接口的所有端点。 */
-    val endpoints: List<EndpointDescriptor> get() = configurations.firstOrNull()?.interfaces?.flatMap { it.endpoints }.orEmpty()
+    val endpoints: List<EndpointDescriptor> get() = configurations.firstOrNull()?.endpoints.orEmpty()
 }
 
 object UsbDescriptorParser {
@@ -126,23 +75,10 @@ object UsbDescriptorParser {
     fun parse(bytes: ByteArray): ParsedDescriptors {
         var device: DeviceDescriptor? = null
         val configs = mutableListOf<ConfigurationDescriptor>()
-        var config: ConfigurationDescriptor? = null
-        var iface: InterfaceDescriptor? = null
+        // 当前配置里已经有过接口：端点和类专用描述符跟在接口后面，之前的没有归属
+        var inInterface = false
         var skipped = 0
         var truncated = false
-
-        fun flushInterface() {
-            val i = iface ?: return
-            config = config?.let { it.copy(interfaces = it.interfaces + i) }
-            iface = null
-        }
-
-        fun flushConfig() {
-            flushInterface()
-            config?.let { configs += it }
-            config = null
-        }
-
         var pos = 0
         while (pos < bytes.size) {
             if (pos + 2 > bytes.size) {
@@ -158,89 +94,32 @@ object UsbDescriptorParser {
             when {
                 type == UsbDescriptorType.DEVICE && length >= 18 -> device = DeviceDescriptor(
                     usbVersion = u16(bytes, pos + 2),
-                    deviceClass = u8(bytes, pos + 4),
-                    deviceSubclass = u8(bytes, pos + 5),
-                    deviceProtocol = u8(bytes, pos + 6),
                     maxPacketSize0 = u8(bytes, pos + 7),
-                    vendorId = u16(bytes, pos + 8),
-                    productId = u16(bytes, pos + 10),
                     deviceVersion = u16(bytes, pos + 12),
-                    manufacturerIndex = u8(bytes, pos + 14),
-                    productIndex = u8(bytes, pos + 15),
-                    serialIndex = u8(bytes, pos + 16),
-                    configurationCount = u8(bytes, pos + 17),
                 )
                 type == UsbDescriptorType.CONFIGURATION && length >= 9 -> {
-                    flushConfig()
-                    config = ConfigurationDescriptor(
-                        totalLength = u16(bytes, pos + 2),
-                        interfaceCount = u8(bytes, pos + 4),
-                        value = u8(bytes, pos + 5),
-                        nameIndex = u8(bytes, pos + 6),
-                        attributes = u8(bytes, pos + 7),
-                        maxPowerRaw = u8(bytes, pos + 8),
-                    )
+                    configs += ConfigurationDescriptor(maxPowerRaw = u8(bytes, pos + 8))
+                    inInterface = false
                 }
-                type == UsbDescriptorType.INTERFACE && length >= 9 && config != null -> {
-                    flushInterface()
-                    iface = InterfaceDescriptor(
-                        number = u8(bytes, pos + 2),
-                        alternateSetting = u8(bytes, pos + 3),
-                        endpointCount = u8(bytes, pos + 4),
-                        interfaceClass = u8(bytes, pos + 5),
-                        interfaceSubclass = u8(bytes, pos + 6),
-                        interfaceProtocol = u8(bytes, pos + 7),
-                        nameIndex = u8(bytes, pos + 8),
-                    )
-                }
-                type == UsbDescriptorType.ENDPOINT && length >= 7 && iface != null -> {
+                type == UsbDescriptorType.INTERFACE && length >= 9 && configs.isNotEmpty() -> inInterface = true
+                type == UsbDescriptorType.ENDPOINT && length >= 7 && inInterface -> {
                     val ep = EndpointDescriptor(
                         address = u8(bytes, pos + 2),
                         attributes = u8(bytes, pos + 3),
                         maxPacketSize = u16(bytes, pos + 4),
                         interval = u8(bytes, pos + 6),
                     )
-                    iface = iface?.let { it.copy(endpoints = it.endpoints + ep) }
+                    val config = configs.removeAt(configs.lastIndex)
+                    configs += config.copy(endpoints = config.endpoints + ep)
                 }
-                type == UsbDescriptorType.INTERFACE_ASSOCIATION && length >= 8 && config != null -> {
-                    val iad = InterfaceAssociation(
-                        firstInterface = u8(bytes, pos + 2),
-                        interfaceCount = u8(bytes, pos + 3),
-                        functionClass = u8(bytes, pos + 4),
-                        functionSubclass = u8(bytes, pos + 5),
-                        functionProtocol = u8(bytes, pos + 6),
-                        nameIndex = u8(bytes, pos + 7),
-                    )
-                    config = config?.let { it.copy(associations = it.associations + iad) }
-                }
-                type == UsbDescriptorType.CS_INTERFACE && length >= 3 && iface != null -> {
-                    val fd = FunctionalDescriptor(
-                        subtype = u8(bytes, pos + 2),
-                        payload = (pos + 3 until pos + length).map { u8(bytes, it) },
-                    )
-                    iface = iface?.let { it.copy(functional = it.functional + fd) }
-                }
+                // 接口关联、类专用接口描述符认得但用不到，不算跳过
+                type == UsbDescriptorType.INTERFACE_ASSOCIATION && length >= 8 && configs.isNotEmpty() -> Unit
+                type == UsbDescriptorType.CS_INTERFACE && length >= 3 && inInterface -> Unit
                 else -> skipped++
             }
             pos += length
         }
-        flushConfig()
         return ParsedDescriptors(device, configs, skipped, truncated, bytes.size)
-    }
-
-    /**
-     * 字符串描述符（类型 3）→ 文字（UTF-16LE）。长度不对或类型不对时为 null；空字符串也算没有。
-     * 索引 0 的字符串描述符是语言表，不是文字，调用方别拿它来解。
-     */
-    fun parseString(bytes: ByteArray, count: Int = bytes.size): String? {
-        val n = minOf(count, bytes.size)
-        if (n < 2) return null
-        val length = minOf(u8(bytes, 0), n)
-        if (u8(bytes, 1) != UsbDescriptorType.STRING || length < 2) return null
-        val chars = (length - 2) / 2
-        val sb = StringBuilder(chars)
-        for (i in 0 until chars) sb.append(u16(bytes, 2 + 2 * i).toChar())
-        return sb.toString().trim { it.isWhitespace() || it == '\u0000' }.takeIf { it.isNotEmpty() }
     }
 
     private fun u8(b: ByteArray, i: Int): Int = b[i].toInt() and 0xFF

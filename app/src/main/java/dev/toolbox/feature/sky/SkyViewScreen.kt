@@ -23,7 +23,6 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.core.fixed
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -34,6 +33,7 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.feature.gps.GlobePlace
+import dev.toolbox.feature.gps.GpsFormat
 import dev.toolbox.feature.integrity.IntegrityLevel
 import dev.toolbox.feature.integrity.IntegrityUiState
 import dev.toolbox.feature.integrity.SignalIntegrityRow
@@ -53,7 +53,6 @@ import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlin.math.roundToInt
 
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
 @Composable
@@ -235,7 +234,7 @@ private fun SkyContent(
             )
             ReadingTile(
                 label = stringResource(R.string.sky_accuracy),
-                value = { state.value.accuracyMeters?.let { resources.getString(R.string.sky_accuracy_value, formatAccuracy(it)) } },
+                value = { state.value.accuracyMeters?.let(GpsFormat::accuracy)?.let { resources.getString(R.string.sky_accuracy_value, it) } },
                 unit = stringResource(R.string.sky_accuracy_unit),
             )
         }
@@ -257,10 +256,6 @@ private fun NoGnssPanel() {
         )
     }
 }
-
-/** 水平精度：10 m 以下一位小数，以上取整。 */
-internal fun formatAccuracy(meters: Float): String =
-    if (meters < 10f) fixed(meters, 1) else meters.roundToInt().toString()
 
 // ---- 预览 ----
 

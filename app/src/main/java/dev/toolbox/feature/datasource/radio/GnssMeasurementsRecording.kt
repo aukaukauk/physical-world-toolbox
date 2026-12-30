@@ -4,14 +4,12 @@ import android.location.GnssStatus
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.gnss.AdrState
-import dev.toolbox.core.source.gnss.GnssAgc
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.adrStateOf
 import dev.toolbox.core.source.gnss.agcL1Db
-import dev.toolbox.core.source.gnss.bandOf
+import dev.toolbox.core.source.gnss.agcL5Db
 import dev.toolbox.core.source.gnss.dualFrequencyCount
-import dev.toolbox.core.source.gnss.primaryFrequencyHz
 
 /**
  * GNSS 原始观测量页录什么：每个历元（约每秒一次）一行摘要，不录每颗卫星每个频点的明细。
@@ -37,9 +35,6 @@ internal object GnssMeasurementsRecording {
         GnssStatus.CONSTELLATION_GALILEO,
         GnssStatus.CONSTELLATION_GLONASS,
     )
-
-    /** L5 这一档（1176.45 MHz）在各星座的频段名，见 `bandOf`。 */
-    private val L5_BANDS = setOf("L5", "E5a", "B2a")
 
     val COLUMNS: List<RecordColumn> = listOf(
         RecordColumn("observations", "这一历元的观测量条数（每颗卫星每个频点一条）", "条"),
@@ -79,21 +74,6 @@ internal object GnssMeasurementsRecording {
         out[11] = adr.count { it == AdrState.RESET || it == AdrState.CYCLE_SLIP }.toDouble()
         out[12] = agcL1Db(snapshot.agc, obs) ?: Double.NaN
         out[13] = agcL5Db(snapshot.agc, obs) ?: Double.NaN
-    }
-
-    /**
-     * L5 这一档的 AGC，取法和 [agcL1Db] 一样：Android 13 起用整个历元的列表，以前用各条观测量自己带的；
-     * 先取 GPS 的，没有 GPS 时取这一档上任何星座的，几条取平均；都没有为 null。
-     */
-    fun agcL5Db(agc: List<GnssAgc>, observations: List<GnssObservation>): Double? {
-        val levels = agc.ifEmpty {
-            observations.mapNotNull { o ->
-                o.agcDb?.let { GnssAgc(o.constellationType, o.carrierFrequencyHz ?: primaryFrequencyHz(o.constellationType), it) }
-            }
-        }.filter { it.levelDb.isFinite() && bandOf(it.constellationType, it.carrierFrequencyHz) in L5_BANDS }
-        val gps = levels.filter { it.constellationType == GnssStatus.CONSTELLATION_GPS }
-        val pick = gps.ifEmpty { levels }
-        return if (pick.isEmpty()) null else pick.map { it.levelDb }.average()
     }
 
     /** 历元自带的时间最多比收到它的时刻早这么多，再早（或者在收到之后）就不可信。 */

@@ -5,7 +5,6 @@ import android.icu.util.ULocale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -57,15 +55,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -94,12 +89,10 @@ import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
-import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.addSmoothRoundRect
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -111,7 +104,7 @@ import kotlin.math.min
 /**
  * 工具页的白色控件卡（v2 稿 ToolExposure / ToolStrobe / ToolColorGen）：圆角 28、内边距 16、块间距 10。
  * [title] 是左上角的 15 / 800 标题（「ISO」「光源」「预设」），[trailing] 放在标题右边（例如当前值）。
- * 里面放 [OptionGroup]、[SwatchPicker]、[StepperRow] 等。
+ * 里面放 [OptionGroup]、[StepperRow] 等。
  *
  * 选项自己就说得清是什么的卡片不写标题（「正弦 / 方波」「2/4 · 3/4」），这时把名称传给 [description]：
  * 屏幕上不显示，读屏在念里面的控件之前先念它。
@@ -163,12 +156,6 @@ fun ControlCard(
  * - 读屏：两个按钮是「减小」「增大」（可改），中间的数值和说明合成一句，变化时自动播报（liveRegion）。
  * - 放在白卡片里用默认颜色；放在分类色主读数区里（节拍器）时把 [valueStyle] 换成
  *   [dev.toolbox.ui.theme.ToolboxTypography.readingStepperLarge]、[captionColor] 换成分类的 `onContainerSecondary`。
- * - **直接输入**：给了 [onValueClick] 时中间的数值可以点，页面在里面打开数字键盘（[NumberPadState.open]），
- *   并把正在输入的字符传给 [entry]。输入时数值原位换成浅底里的数字，[entryUnit] 跟在浅底外面，
- *   两边的按钮变灰（改完再按）。范围很小、或者只有固定几档的量不用给。
- *
- * @param entry 正在输入的字符（[NumberPadState.entryFor]）；为 null 是平时。
- * @param entryUnit 输入时跟在数字后面的单位；[value] 里带着单位的传同一个单位，例如「dB」。
  */
 @Composable
 fun StepperRow(
@@ -184,53 +171,33 @@ fun StepperRow(
     captionColor: Color = ToolboxTheme.colors.inkSecondary,
     decrementContentDescription: String = stringResource(R.string.ui_decrease),
     incrementContentDescription: String = stringResource(R.string.ui_increase),
-    entry: NumberEntry? = null,
-    entryUnit: String? = null,
-    onValueClick: (() -> Unit)? = null,
     onInk: Boolean = false,
 ) {
     // 每走一格（显示的值真的变了）一下；到头了值不变就不振。长按连发时由触感入口限到最密 50 ms 一下
-    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "StepperRow")
-    val entering = stringResource(R.string.ui_number_entering)
-    val editLabel = stringResource(R.string.ui_number_edit)
-    // 开始输入时把这一行滚到键盘上方
-    val reveal = rememberEntryReveal(entry != null)
+    val stepHaptic = rememberChangeHaptic(value, "StepperRow")
     Row(
-        modifier = modifier.fillMaxWidth().bringIntoViewRequester(reveal),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement && entry == null, onInk = onInk) {
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, onInk = onInk) {
             stepHaptic.noteAction()
             onDecrement()
         }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .then(
-                    when {
-                        entry != null -> Modifier.entrySemantics(entry, entryUnit, listOfNotNull(entering, caption).joinToString("，"))
-                        onValueClick != null ->
-                            Modifier
-                                .clickable(onClickLabel = editLabel, role = Role.Button, onClick = onValueClick)
-                                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                        else -> Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                    },
-                ),
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (entry != null) {
-                InlineNumberEntry(entry, entryUnit, style = valueStyle, color = valueColor)
-            } else {
-                NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
-            }
+            NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
             // 说明那一行出现、消失时连同间距一起展开、收起，数字和下面的卡片不跳
             val lastCaption = rememberLastNonNull(caption).orEmpty()
             ExpandingBelow(visible = caption != null, gap = 2.dp) {
                 Text(lastCaption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
             }
         }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement && entry == null, onInk = onInk) {
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, onInk = onInk) {
             stepHaptic.noteAction()
             onIncrement()
         }
@@ -249,15 +216,13 @@ fun PlainStepper(
     modifier: Modifier = Modifier,
     canDecrement: Boolean = true,
     canIncrement: Boolean = true,
-    decrementContentDescription: String = stringResource(R.string.ui_decrease),
-    incrementContentDescription: String = stringResource(R.string.ui_increase),
 ) {
-    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "PlainStepper")
+    val stepHaptic = rememberChangeHaptic(value, "PlainStepper")
     Row(
         modifier = modifier.background(ToolboxTheme.colors.card, ToolboxTheme.shapes.pill),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, CompactStepSize, 20.dp, plain = true) {
+        StepButton(ToolboxIcons.Minus, stringResource(R.string.ui_decrease), canDecrement, plain = true) {
             stepHaptic.noteAction()
             onDecrement()
         }
@@ -268,27 +233,24 @@ fun PlainStepper(
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, CompactStepSize, 20.dp, plain = true) {
+        StepButton(ToolboxIcons.Plus, stringResource(R.string.ui_increase), canIncrement, plain = true) {
             stepHaptic.noteAction()
             onIncrement()
         }
     }
 }
 
-private val CompactStepSize = ToolboxDimens.MinTouchTarget
-
 /** 长按连发：按住多久开始连发、起始间隔、最短间隔。 */
 private const val RepeatDelayMillis = 400L
 private const val RepeatStartMillis = 100L
 private const val RepeatFastestMillis = 30L
 
+/** [plain] 是 [PlainStepper] 里没有底色、小一号的那种。 */
 @Composable
 private fun StepButton(
     icon: ImageVector,
     contentDescription: String,
     enabled: Boolean,
-    size: Dp = 56.dp,
-    iconSize: Dp = 26.dp,
     onInk: Boolean = false,
     plain: Boolean = false,
     onStep: () -> Unit,
@@ -304,7 +266,7 @@ private fun StepButton(
     val fg by animateColorAsState(ink, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
-            .size(size)
+            .size(if (plain) ToolboxDimens.MinTouchTarget else 56.dp)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -340,7 +302,7 @@ private fun StepButton(
             .background(bg, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(if (plain) 20.dp else 26.dp))
     }
 }
 
@@ -488,8 +450,6 @@ private val IconToggleSize = 26.dp
  *   （不让人看到它滑过去），之后跟着选中项滑；本来就看得见（包括恢复出来的滚动位置）时不动。
  * - 哪一边还能滑，那一边就有一段 [OptionFade.Width] 宽的渐隐，盖进被裁的那一格，看得出后面还有；滚到头的那一边没有，
  *   放得下时两边都没有。
- *
- * @param descriptions 读屏念的名称；[labels] 是缩短过的时候传完整的名称，默认就念 [labels]。
  */
 @Composable
 fun ScrollingOptionGroup(
@@ -497,7 +457,6 @@ fun ScrollingOptionGroup(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    descriptions: List<String> = labels,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -540,7 +499,6 @@ fun ScrollingOptionGroup(
                 val fg = remember(indicator, index, colors.ink, colors.onInk) {
                     indicator.contentColor(index, { colors.ink }, colors.onInk)
                 }
-                val description = descriptions.getOrElse(index) { label }
                 Box(
                     modifier = Modifier
                         .widthIn(min = 48.dp)
@@ -554,7 +512,7 @@ fun ScrollingOptionGroup(
                                 onSelect(index)
                             },
                         )
-                        .semantics { contentDescription = description }
+                        .semantics { contentDescription = label }
                         // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
                         .padding(
                             start = if (index == 0) 4.dp else 2.dp,
@@ -574,7 +532,7 @@ fun ScrollingOptionGroup(
                         color = fg,
                         maxLines = 1,
                         softWrap = false,
-                        // 读屏念外层的完整名称，不再念一遍缩短的
+                        // 读屏念外层的名称，不再念一遍
                         modifier = Modifier.clearAndSetSemantics { },
                     )
                 }
@@ -644,19 +602,13 @@ internal object OptionFade {
     val Width = 24.dp
 
     /**
-     * 起始边、末尾边（从左往右排时就是左、右）渐隐的浓度：那一边还能滚多远，按 [ScrollEdge.strength] 在 [rampPx] 里从 0 渐到 1。
+     * 起始边（从左往右排时就是左）渐隐的浓度：已经滚过的距离，按 [ScrollEdge.strength] 在 [rampPx] 里从 0 渐到 1。
      * 滚到头的那一边是 0；内容放得下（[maxValue] 为 0）时两边都是 0。[value] 和 [maxValue] 是 `ScrollState` 的。
-     *
-     * 绘制时用 [startAlpha]、[endAlpha] 分开取：滚动中每帧都要算，返回 Pair 每次要新建一个对象、装箱两个 Float。
      */
-    fun alphas(value: Int, maxValue: Int, rampPx: Float): Pair<Float, Float> =
-        startAlpha(value, maxValue, rampPx) to endAlpha(value, maxValue, rampPx)
-
-    /** 起始边渐隐的浓度：已经滚过的距离，见 [alphas]。 */
     fun startAlpha(value: Int, maxValue: Int, rampPx: Float): Float =
         if (maxValue <= 0) 0f else ScrollEdge.strength(value.coerceIn(0, maxValue).toFloat(), rampPx)
 
-    /** 末尾边渐隐的浓度：剩下还能滚的距离，见 [alphas]。 */
+    /** 末尾边渐隐的浓度：剩下还能滚的距离，规则同 [startAlpha]。 */
     fun endAlpha(value: Int, maxValue: Int, rampPx: Float): Float =
         if (maxValue <= 0) 0f else ScrollEdge.strength((maxValue - value.coerceIn(0, maxValue)).toFloat(), rampPx)
 
@@ -700,86 +652,6 @@ private class CellEdges {
 }
 
 /**
- * 色块选择（v2 稿颜色发生器的预设色）：[columns] 列的色块网格，色块高 44、平滑圆角 14，
- * 内侧一圈 2 dp 的浅灰描边（白色色块在白卡片上才看得见），选中的外面再套一圈 3 dp 的深色环。
- * 每格的可点区域包含一半间距，窄屏下也不小于 48 dp 高；读屏念 [contentDescriptions] 里对应的名字和选中状态。
- *
- * 选项组的「色块版」：和 [OptionGroup] 一样是单选。
- */
-@Composable
-fun SwatchPicker(
-    colors: List<Color>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    contentDescriptions: List<String>,
-    modifier: Modifier = Modifier,
-    columns: Int = 6,
-) {
-    val ink = ToolboxTheme.colors.ink
-    val track = ToolboxTheme.colors.track
-    val motion = ToolboxTheme.motion
-    val selectionHaptic = rememberSelectionHaptic(selectedIndex, "SwatchPicker")
-    // 每格左右各带 4 dp（半个间距）的透明触控边；整组向两边各伸出 4 dp，色块的外沿和卡片内容对齐
-    Column(
-        modifier = modifier
-            .layout { measurable, constraints ->
-                val extra = 8.dp.roundToPx()
-                val p = measurable.measure(constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra))
-                layout(p.width - extra, p.height) { p.place(-extra / 2, 0) }
-            }
-            .selectableGroup(),
-    ) {
-        colors.indices.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEach { i ->
-                    val selected = i == selectedIndex
-                    val ring by animateColorAsState(if (selected) ink else Color.Transparent, motion.controlColor(), label = "swatch-ring")
-                    val interaction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .selectable(
-                                selected = selected,
-                                role = Role.RadioButton,
-                                interactionSource = interaction,
-                                indication = null,
-                                onClick = {
-                                    selectionHaptic.noteTap(i, selectedIndex)
-                                    onSelect(i)
-                                },
-                            )
-                            .semantics { contentDescription = contentDescriptions.getOrElse(i) { "" } }
-                            .padding(4.dp)
-                            .pressScale(interaction)
-                            .height(44.dp)
-                            // 三个平滑圆角的轮廓只在尺寸变了时重建；选中环的颜色在绘制阶段读，过渡中只重画
-                            .drawWithCache {
-                                val r = 14.dp.toPx()
-                                val ringW = 3.dp.toPx()
-                                val inner = 2.dp.toPx()
-                                val w = size.width
-                                val h = size.height
-                                // 选中环：画在色块外面，占用透明触控边
-                                val ringPath = Path().apply { addSmoothRoundRect(-ringW / 2f, -ringW / 2f, w + ringW / 2f, h + ringW / 2f, r + ringW / 2f) }
-                                val fillPath = Path().apply { addSmoothRoundRect(0f, 0f, w, h, r) }
-                                val innerPath = Path().apply { addSmoothRoundRect(inner / 2f, inner / 2f, w - inner / 2f, h - inner / 2f, r - inner / 2f) }
-                                val ringStroke = Stroke(ringW)
-                                val innerStroke = Stroke(inner)
-                                onDrawBehind {
-                                    drawPath(ringPath, ring, style = ringStroke)
-                                    drawPath(fillPath, colors[i])
-                                    drawPath(innerPath, track, style = innerStroke)
-                                }
-                            },
-                    )
-                }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-/**
  * 分段切换和选项组共用的画法：浅灰底槽，每格可点区域 48 高，胶囊 40 高，选中深底白字。
  *
  * 各格等宽。标签里最长的不可断段（「iBeacon」「CR+LF」「2.4 GHz」）在一格里放不下时，整行按最紧的那一格
@@ -800,14 +672,13 @@ internal fun SegmentRow(
     textStyle: TextStyle,
     role: Role,
     hapticOrigin: String,
-    sharedSelectionHaptic: SelectionHaptic? = null,
     icons: List<ImageVector>? = null,
     look: SegmentLook = SegmentLook(ToolboxTheme.colors.track, ToolboxTheme.shapes.pill),
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    // 选中项真的变了才振（点已选中的、页面没接受的都不振）。调用方给了就用调用方的（见 SegmentedToggle 的说明）
-    val selectionHaptic = sharedSelectionHaptic ?: rememberSelectionHaptic(selectedIndex, hapticOrigin)
+    // 选中项真的变了才振（点已选中的、页面没接受的都不振）
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, hapticOrigin)
     val haptics = LocalToolboxHaptics.current
     val indicator = rememberSegmentIndicator(selectedIndex, labels.size)
     val spans = remember { SegmentSpans() }
@@ -1068,17 +939,12 @@ private fun ControlsPreview() {
     ToolboxTheme(reducedMotion = true) {
         var iso by remember { mutableIntStateOf(0) }
         var f by remember { mutableFloatStateOf(4f) }
-        var sw by remember { mutableIntStateOf(0) }
         var format by remember { mutableIntStateOf(0) }
         var band by remember { mutableIntStateOf(0) }
         var ending by remember { mutableIntStateOf(3) }
         val columns = listOf("服务状态", "制式", "数据卡卡槽", "LTE RSRP", "LTE RSRQ", "LTE RSSNR", "5G SS-RSRP")
         var column by remember { mutableIntStateOf(columns.lastIndex) }
         val light = ToolboxTheme.categories.light
-        val palette = listOf(
-            Color(0xFFFFFFFF), Color(0xFFFF3B30), Color(0xFF34C759), Color(0xFF0A84FF), Color(0xFFFFD60A), Color(0xFFFF9F0A),
-            Color(0xFFBF5AF2), Color(0xFF64D2FF), Color(0xFF8E8E93), Color(0xFF1C1C1E), Color(0xFFFFB3C1), Color(0xFFA2845E),
-        )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ControlCard(title = "ISO") { OptionGroup(listOf("100", "200", "400", "800"), iso, { iso = it }) }
             // 长词、带单位、带「+」的标签：大字体下整行一起缩小，不在字母中间断开
@@ -1090,40 +956,11 @@ private fun ControlsPreview() {
             // 初始选中最后一项：一打开就滚到它，左边渐隐
             ControlCard(title = "列（选中最后一项）") { ScrollingOptionGroup(columns, column, { column = it }) }
             ControlCard { StepperRow("%.1f".format(f), "光圈 f 值", { f = (f - 1).coerceAtLeast(1f) }, { f += 1 }, canDecrement = f > 1f) }
-            ControlCard(title = "预设") { SwatchPicker(palette, sw, { sw = it }, palette.indices.map { "颜色 $it" }) }
             InstrumentPanel(light.container) {
                 StepperRow(
                     "12.0", "Hz · 720 次/分", {}, {},
                     valueStyle = ToolboxTheme.typography.readingStepperLarge,
                     captionColor = light.onContainerSecondary,
-                )
-            }
-        }
-    }
-}
-
-// 点一下中间的数值直接输入：平时、刚点开（旧值变淡）、正在输入（浅底只包数字，单位在外面，两边按钮变灰）
-@Preview(name = "步进器 · 直接输入", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
-@Composable
-private fun StepperEntryPreview() {
-    ToolboxTheme(reducedMotion = true) {
-        val level = NumberEntry.of("-12", min = -36.0, max = 0.0, maxLength = 2)
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlCard(title = "电平") {
-                StepperRow(value = "−12 dB", caption = null, onDecrement = {}, onIncrement = {}, onValueClick = {})
-            }
-            ControlCard(title = "电平") {
-                StepperRow(value = "−12 dB", caption = null, onDecrement = {}, onIncrement = {}, entry = level, entryUnit = "dB", onValueClick = {})
-            }
-            ControlCard(title = "电平") {
-                StepperRow(
-                    value = "−12 dB",
-                    caption = null,
-                    onDecrement = {},
-                    onIncrement = {},
-                    entry = level.digit(2),
-                    entryUnit = "dB",
-                    onValueClick = {},
                 )
             }
         }

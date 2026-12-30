@@ -19,7 +19,6 @@ import kotlin.math.min
  * @property rangeMhz 占用的频率范围。
  * @property dfs 要做雷达避让（DFS）的信道，路由器选了以后可能要等一分钟才能用，遇到雷达还会被迫换走。
  * @property score 拥挤度：大致是「相当于几个满信号、一直在忙的邻居」。
- * @property apCount 算进来的热点数（有重叠、信号不是太弱）。
  * @property current 当前连接用的就是这一个。
  */
 data class ChannelCandidate(
@@ -27,45 +26,14 @@ data class ChannelCandidate(
     val rangeMhz: IntRange,
     val dfs: Boolean,
     val score: Float,
-    val apCount: Int,
     val current: Boolean,
 )
-
-/**
- * 一个频段的建议。
- *
- * @property candidates 候选信道，最空的在前。不含 [current] 不在候选里时另算的那一个。
- * @property best 最空的（差不多空时优先当前信道、再非 DFS、再信道号小的）。
- * @property current 当前连接所在的候选；当前信道不在候选里时是按它实际占的范围另算的一个；没连接或连在别的频段为 null。
- * @property worthSwitching 当前信道比最空的挤出 [SWITCH_MARGIN] 以上，值得换。
- */
-data class ChannelAdvice(
-    val candidates: List<ChannelCandidate>,
-    val best: ChannelCandidate?,
-    val current: ChannelCandidate?,
-    val worthSwitching: Boolean,
-) {
-    /** 这一行要标「最空」。 */
-    fun isBest(c: ChannelCandidate): Boolean = best != null && c.label == best.label
-
-    /** [c] 和列表里最空的一个差不到 [SAME_SCORE_MARGIN]，算「最空的之一」。 */
-    fun amongEmptiest(c: ChannelCandidate): Boolean {
-        val lowest = candidates.minOfOrNull { it.score } ?: return false
-        return nearLowest(c.score, lowest)
-    }
-}
-
-/** 少挨着一个满信号的邻居才值得换。 */
-const val SWITCH_MARGIN = 1.0f
 
 /** 拥挤度相差不到这么多算差不多，优先留在当前信道（免得无谓换来换去）。 */
 const val SAME_SCORE_MARGIN = 0.3f
 
 /** 浮点比较的余量。 */
 private const val EPSILON = 1e-4f
-
-/** 拥挤度 [score] 比最低的 [lowest] 高不到 [SAME_SCORE_MARGIN]，算差不多空。 */
-private fun nearLowest(score: Float, lowest: Float): Boolean = score < lowest + SAME_SCORE_MARGIN - EPSILON
 
 /** 大陆不开放 5 GHz 的 100–144。 */
 private const val COUNTRY_CN = "CN"
@@ -86,9 +54,6 @@ private val SLOTS_5 = listOf(
     Slot("132–144", 5650..5730, dfs = true, restrictedInCn = true),
     Slot("149–161", 5735..5815, dfs = false),
 )
-
-/** 5 GHz 里要做 DFS 的范围（信道 52–144）。 */
-private val DFS_RANGE_5 = 5250..5730
 
 /**
  * 一个热点的信号算多少：−92 dBm 及以下不计，−78 dBm 及以上算满。
@@ -112,101 +77,32 @@ fun adviceOverlap(candidate: IntRange, ap: WifiAccessPoint): Float {
 }
 
 /**
- * [band] 的信道建议；6 GHz、60 GHz 热点很少，不给（返回 null）。
+ * [band] 的候选信道，最空的排第一（差不多空时优先当前信道、再非 DFS、再信道号小的），其余照拥挤度。
+ * 6 GHz、60 GHz 热点很少，不给建议，是空的。
  *
  * @param connectedBssid 当前连接；它自己和同一台路由器在同一个主信道上的别的网络不算邻居。国家码取它广播的。
  */
-fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: String?): ChannelAdvice? {
+fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: String?): List<ChannelCandidate> {
     val slots = when (band) {
         WifiBand.GHZ_2_4 -> SLOTS_2_4
         WifiBand.GHZ_5 -> SLOTS_5
-        WifiBand.GHZ_6, WifiBand.GHZ_60 -> return null
+        WifiBand.GHZ_6, WifiBand.GHZ_60 -> return emptyList()
     }
     val connected = connectedBssid?.let { b -> aps.firstOrNull { it.bssid.equals(b, ignoreCase = true) } }
     val country = connected?.beacon?.countryCode
-    val usable = slots.filter { !(it.restrictedInCn && country == COUNTRY_CN) }
     val neighbors = aps.filter { ap ->
         ap.band == band &&
             (connected == null || !(ap.bssid == connected.bssid || (ap.frequencyMhz == connected.frequencyMhz && sameDevice(ap.bssid, connected.bssid))))
     }
-    val currentOnBand = connected?.takeIf { it.band == band }
-    fun holds(range: IntRange): Boolean {
-        val f = currentOnBand?.frequencyMhz ?: return false
-        return f - 10 >= range.first && f + 10 <= range.last
-    }
-
-    fun candidate(label: String, range: IntRange, dfs: Boolean, current: Boolean): ChannelCandidate {
+    val sorted = slots.filter { !(it.restrictedInCn && country == COUNTRY_CN) }.map { slot ->
         var score = 0f
-        var count = 0
         for (ap in neighbors) {
-            val weight = adviceWeight(ap.rssiDbm)
-            val overlap = adviceOverlap(range, ap)
-            if (weight <= 0f || overlap <= 0f) continue
-            score += weight * adviceLoad(ap.beacon?.channelUtilization) * overlap
-            count++
+            score += adviceWeight(ap.rssiDbm) * adviceLoad(ap.beacon?.channelUtilization) * adviceOverlap(slot.range, ap)
         }
-        return ChannelCandidate(label, range, dfs, score, count, current)
-    }
-
-    val listed = usable.map { candidate(it.label, it.range, it.dfs, holds(it.range)) }
-    val sorted = listed.sortedWith(
-        compareBy<ChannelCandidate> { it.score }.thenBy { it.dfs }.thenBy { it.rangeMhz.first },
-    )
-    val current = sorted.firstOrNull { it.current } ?: currentOnBand?.let { ap ->
-        val range = WifiScanMath.occupiedRanges(ap).first()
-        val dfs = band == WifiBand.GHZ_5 && range.first < DFS_RANGE_5.last && range.last > DFS_RANGE_5.first
-        candidate(ap.channel?.toString() ?: ap.frequencyMhz.toString(), range, dfs, current = true)
-    }
-    val lowest = sorted.firstOrNull()?.score
-    val best = if (lowest == null) {
-        null
-    } else {
-        val close = sorted.filter { nearLowest(it.score, lowest) }
-        close.firstOrNull { it.current } ?: close.minWith(compareBy<ChannelCandidate> { it.dfs }.thenBy { it.rangeMhz.first })
-    }
-    // 最空的排第一，其余照拥挤度
-    val ordered = if (best == null) sorted else listOf(best) + sorted.filter { it !== best }
-    val worth = best != null && current != null && current.score - best.score >= SWITCH_MARGIN - EPSILON
-    return ChannelAdvice(ordered, best, current, worth)
-}
-
-/** 建议卡上的一句结论该说哪种。 */
-sealed interface AdviceVerdict {
-    /** 还没有扫描结果。 */
-    data object NoResults : AdviceVerdict
-
-    /** 这个频段热点很少（6 GHz、60 GHz），不用挑。 */
-    data object Sparse : AdviceVerdict
-
-    /** 没连在这个频段：只说哪个最空。 */
-    data class Best(val label: String) : AdviceVerdict
-
-    /** 当前信道挤得多，建议换到 [label]。 */
-    data class Switch(val label: String, val currentScore: Float, val bestScore: Float) : AdviceVerdict
-
-    /** 当前信道 [label] 已经是最空的之一，不用换。 */
-    data class Stay(val label: String) : AdviceVerdict
-
-    /** 当前信道不算最空，但比最空的 [label] 挤得不到 [SWITCH_MARGIN]，换不换都行。 */
-    data class Close(val label: String, val currentScore: Float, val bestScore: Float) : AdviceVerdict
-}
-
-/**
- * 结论的分支。先看有没有扫描结果，再看这个频段给不给建议，最后才看当前连接：
- * 有热点但频段是 6 GHz 时说「很少」，连在别的频段时说「最空」而不是「不用换」。
- * 不值得换时，只有当前信道确实和最空的差不多才说「最空的之一」，否则如实说别的信道稍空一些。
- *
- * @param hasResults 这次扫描有热点（任何频段）。
- */
-fun adviceVerdict(hasResults: Boolean, advice: ChannelAdvice?): AdviceVerdict {
-    val best = advice?.best
-    val current = advice?.current
-    return when {
-        !hasResults -> AdviceVerdict.NoResults
-        best == null -> AdviceVerdict.Sparse
-        current == null -> AdviceVerdict.Best(best.label)
-        advice.worthSwitching -> AdviceVerdict.Switch(best.label, current.score, best.score)
-        advice.amongEmptiest(current) -> AdviceVerdict.Stay(current.label)
-        else -> AdviceVerdict.Close(best.label, current.score, best.score)
-    }
+        val current = connected != null && connected.frequencyMhz - 10 >= slot.range.first && connected.frequencyMhz + 10 <= slot.range.last
+        ChannelCandidate(slot.label, slot.range, slot.dfs, score, current)
+    }.sortedWith(compareBy<ChannelCandidate> { it.score }.thenBy { it.dfs }.thenBy { it.rangeMhz.first })
+    val close = sorted.filter { it.score < sorted.first().score + SAME_SCORE_MARGIN - EPSILON }
+    val best = close.firstOrNull { it.current } ?: close.minWith(compareBy<ChannelCandidate> { it.dfs }.thenBy { it.rangeMhz.first })
+    return listOf(best) + (sorted - best)
 }

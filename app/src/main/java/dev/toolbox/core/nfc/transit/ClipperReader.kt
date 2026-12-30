@@ -338,7 +338,3 @@ internal fun clipperTopUps(file: ByteArray): List<ClipperRecord> = file.records(
 /** 按 32 字节切成记录，末尾不足一条的不要。 */
 private fun ByteArray.records(): List<ByteArray> =
     (0 until size / CLIPPER_RECORD_SIZE).map { copyOfRange(it * CLIPPER_RECORD_SIZE, (it + 1) * CLIPPER_RECORD_SIZE) }
-
-private fun ByteArray.uint16BeAt(offset: Int): Int = ((this[offset].toInt() and 0xFF) shl 8) or (this[offset + 1].toInt() and 0xFF)
-
-private fun Int.hex4(): String = toString(16).uppercase().padStart(4, '0')

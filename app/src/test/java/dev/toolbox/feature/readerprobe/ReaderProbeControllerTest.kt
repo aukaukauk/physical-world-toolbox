@@ -86,7 +86,6 @@ class ReaderProbeControllerTest {
         runCurrent()
         assertEquals(listOf("prefer", "observe=true", "listenOnly=true"), port.calls)
         assertEquals(ProbePhase.LISTENING, latest.phase)
-        assertTrue(latest.active)
         assertEquals(ProbeStatus.LISTENING, latest.status)
     }
 
@@ -139,7 +138,7 @@ class ReaderProbeControllerTest {
         val port = FakePort()
         c.engage(port)
         runCurrent()
-        assertTrue(latest.active)
+        assertEquals(ProbePhase.LISTENING, latest.phase)
     }
 
     @Test fun `pausing while entering stops the retries and leaves`() = runTest(UnconfinedTestDispatcher()) {
@@ -174,7 +173,7 @@ class ReaderProbeControllerTest {
         assertEquals(ProbePhase.ENTERING, latest.phase)
         c.engage(port)
         runCurrent()
-        assertTrue(latest.active)
+        assertEquals(ProbePhase.LISTENING, latest.phase)
     }
 
     @Test fun `pausing and coming back never flips listening`() = runTest(UnconfinedTestDispatcher()) {
@@ -189,10 +188,10 @@ class ReaderProbeControllerTest {
         runCurrent()
         c.release()
         runCurrent()
-        assertFalse(latest.active)
+        assertEquals(ProbePhase.ENTERING, latest.phase)
         c.engage(port)
         runCurrent()
-        assertTrue(latest.active)
+        assertEquals(ProbePhase.LISTENING, latest.phase)
         assertTrue(seen.isNotEmpty())
         assertTrue(seen.all { it })
         // 回来时只设一次首选，中间不撤

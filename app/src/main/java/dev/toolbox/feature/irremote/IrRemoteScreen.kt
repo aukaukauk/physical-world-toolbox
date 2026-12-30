@@ -59,8 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -82,7 +81,6 @@ import dev.toolbox.feature.irlibrary.libraryBarSpec
 import dev.toolbox.feature.irlibrary.librarySignal
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
-import dev.toolbox.feature.irlibrary.view
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChoiceTiles
 import dev.toolbox.ui.components.ControlCard
@@ -118,19 +116,12 @@ fun IrRemoteRoute(nav: AppNavigator) {
     val library by libraryVm.state.collectAsStateWithLifecycle()
 
     // 退到后台、锁屏、离开页面：两边都停掉正在发的，清空排队的
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm, libraryVm) {
-        val stop = {
-            vm.stopAll()
-            libraryVm.stopAll()
-        }
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stop() }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            stop()
-        }
+    fun stop() {
+        vm.stopAll()
+        libraryVm.stopAll()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stop() }
+    DisposableEffect(vm, libraryVm) { onDispose { stop() } }
     // 返回键和顶栏返回先收起页面里的一层：保存卡片、文件的编辑、打开的文件
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
     val back: (() -> Unit)? = when {
@@ -224,10 +215,11 @@ fun IrRemoteScreen(
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
     val suggested = suggestedName(state)
     val bar = barSpec(state, actions, library, libraryActions, suggested)
-    // 底栏右边的「复制」复制的就是主读数区画的那个信号
-    val shownLibrary = library.shown
-    val libraryView = remember(shownLibrary) { shownLibrary?.view() }
-    val panelView = if (state.mode == IrMode.CUSTOM) state.signal else libraryView
+    // 主读数区画的信号；底栏右边的「复制」复制的就是它
+    val signal = when (state.mode) {
+        IrMode.CUSTOM -> customSignal(state)
+        IrMode.LIBRARY -> librarySignal(library)
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_ir_remote),
         onBack = actions.onBack,
@@ -244,7 +236,7 @@ fun IrRemoteScreen(
         infoContentDescription = stringResource(R.string.irremote_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.hasEmitter) null else {
-            { BottomBar(bar, panelView, actions.onCopy) }
+            { BottomBar(bar, signal.view, actions.onCopy) }
         },
         overlay = {
             InfoSheet(
@@ -269,12 +261,7 @@ fun IrRemoteScreen(
         // 最上面是主读数区（这一来源的信号图），六块在它下面。
         // 六块和下面的内容放在同一个子项里：收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
-            SignalPanel(
-                when (state.mode) {
-                    IrMode.CUSTOM -> customSignal(state)
-                    IrMode.LIBRARY -> librarySignal(library)
-                },
-            )
+            SignalPanel(signal)
             Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Column {
@@ -306,12 +293,12 @@ fun IrRemoteScreen(
 }
 
 /**
- * 底栏的主按钮。两种来源共用一个 [ToolActionRow] 调用点，换来源时按钮原地换字。
+ * 底栏左边的主按钮。两种来源共用一个 [ToolActionRow] 调用点，换来源时按钮原地换字。
  *
  * @property text 按钮文字的字符串资源。
+ * @property extra 「复制」右边再加的一个（自己填码时的「保存」）。
  */
-/** 底栏左边的主按钮；[extra] 是「复制」右边再加的一个（自己填码时的「保存」）。 */
-private data class BarSpec(
+internal data class BarSpec(
     val text: Int,
     val onClick: () -> Unit,
     val enabled: Boolean = true,
@@ -342,7 +329,7 @@ private fun barSpec(
             )
         },
     )
-    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions).let { BarSpec(it.text, it.onClick, it.enabled) }
+    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions)
 }
 
 @Composable
@@ -633,14 +620,18 @@ private fun FieldInputs(custom: CustomCodeInput, actions: IrRemoteActions) {
                 }
             }
         },
-    ) {
-        Text(
-            it,
-            style = ToolboxTheme.typography.label,
-            color = ToolboxTheme.colors.alert,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
+    ) { InputError(it) }
+}
+
+/** 输入框下面的一行出错说明，出来时读屏会念。 */
+@Composable
+private fun InputError(text: String) {
+    Text(
+        text,
+        style = ToolboxTheme.typography.label,
+        color = ToolboxTheme.colors.alert,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 private val FieldResult.isError: Boolean get() = this is FieldResult.Invalid || this is FieldResult.OutOfRange
@@ -668,14 +659,7 @@ private fun ProntoInputs(state: IrRemoteUiState, actions: IrRemoteActions) {
         value = state.prontoResult as? ProntoResult.Error,
         gap = 8.dp,
         above = { ProntoField(state.prontoText, actions.onProntoText) },
-    ) {
-        Text(
-            stringResource(R.string.irremote_pronto_error, it.reason),
-            style = ToolboxTheme.typography.label,
-            color = ToolboxTheme.colors.alert,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
+    ) { InputError(stringResource(R.string.irremote_pronto_error, it.reason)) }
 }
 
 @Composable

@@ -1,7 +1,6 @@
 package dev.toolbox.core.source.cellular
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -25,15 +24,6 @@ class CellFrequenciesTest {
         // 表里的空档
         assertNull(CellFrequencies.lteDownlinkMhz(10_500))
         assertNull(CellFrequencies.lteDownlinkMhz(300_000))
-    }
-
-    @Test
-    fun `lte offset table lines up with the band lookup`() {
-        CellFrequencies.lteBands.forEach { band ->
-            val offset = CellFrequencies.lteOffset(band) ?: throw AssertionError("B$band 没有起点")
-            assertEquals("B$band 起点", band, CellularMath.lteBandOf(offset))
-            if (offset > 0) assertNotEquals("B$band 起点之前", band, CellularMath.lteBandOf(offset - 1))
-        }
     }
 
     // ── NR ──

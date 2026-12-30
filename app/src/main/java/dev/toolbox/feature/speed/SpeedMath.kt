@@ -34,9 +34,6 @@ class SpeedStats(private val maxIntervalNanos: Long = DEFAULT_MAX_INTERVAL_NANOS
     /** 平均速度；还没有覆盖任何时间段（只收到一次定位）时为 null。 */
     val averageMetersPerSecond: Double? get() = if (totalSeconds > 0.0) weightedSum / totalSeconds else null
 
-    /** 已经计入平均的时长（秒）。 */
-    val coveredSeconds: Double get() = totalSeconds
-
     /** 收一次定位的速度。非有限值、负数忽略（不打断计时）。 */
     fun add(timestampNanos: Long, speedMetersPerSecond: Double) {
         if (!speedMetersPerSecond.isFinite() || speedMetersPerSecond < 0.0) return
@@ -102,10 +99,4 @@ object SpeedMath {
             else -> "−$text"
         }
     }
-
-    /**
-     * 速度低于系统给的速度精度：很可能是静止时 GNSS 的漂移（静止时速度常在 0–0.5 m/s 之间跳），不一定真的在动。
-     */
-    fun likelyDrift(speedMps: Double?, accuracyMps: Double?): Boolean =
-        speedMps != null && accuracyMps != null && speedMps.isFinite() && accuracyMps.isFinite() && speedMps <= accuracyMps
 }

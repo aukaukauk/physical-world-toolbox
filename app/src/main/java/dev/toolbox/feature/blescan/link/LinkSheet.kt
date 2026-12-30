@@ -26,6 +26,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.gatt.GattBond
 import dev.toolbox.core.gatt.GattPhy
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.feature.blescan.FactRow
 import dev.toolbox.feature.blescan.MenuRow
@@ -97,7 +98,7 @@ private fun MorePage(source: State<LinkUiState>, actions: LinkActions, onPage: (
         if (state.connected) {
             RowsTile {
                 val missing = stringResource(R.string.value_missing)
-                FactRow(stringResource(R.string.blelink_signal), state.rssiDbm?.let { stringResource(R.string.blelink_dbm, signedText(it)) } ?: missing)
+                FactRow(stringResource(R.string.blelink_signal), state.rssiDbm?.let { stringResource(R.string.blelink_dbm, signed(it)) } ?: missing)
                 FactRow(stringResource(R.string.blelink_mtu), state.mtu?.let { stringResource(R.string.blelink_bytes, it) } ?: missing)
                 FactRow(
                     stringResource(R.string.blelink_bond),
@@ -153,8 +154,6 @@ private fun phyText(phy: GattPhy): String = stringResource(
         GattPhy.CODED -> R.string.blelink_phy_coded
     },
 )
-
-private fun signedText(value: Int): String = displayNumber(value.toString())
 
 // ── 写入 ──
 

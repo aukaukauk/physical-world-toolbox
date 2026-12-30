@@ -88,16 +88,11 @@ class BatteryToolViewModel(
         battery.readings
             .map { r ->
                 record(r)
-                session.add(r).also { trailState.value = it.trail }
+                val view = session.add(r)
+                trailState.value = view.trail
+                BatteryUiState(reading = view.reading, stats = view.stats, estimate = view.estimate)
             }
-            .onStart<SessionView?> { emit(null) }
-            .map { view ->
-                BatteryUiState(
-                    reading = view?.reading,
-                    stats = view?.stats ?: SessionStats(),
-                    estimate = view?.estimate,
-                )
-            }
+            .onStart { emit(BatteryUiState()) }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, BatteryUiState())
     }

@@ -161,18 +161,13 @@ class LightCodeViewModelTest {
     }
 
     @Test
-    fun `switching to receive or going to the background stops playing`() = runTest(dispatcher) {
+    fun `switching to receive stops playing`() = runTest(dispatcher) {
         val vm = viewModel(clock = schedulerClock())
         vm.setText("hello")
         vm.startSending()
         vm.selectMode(TransferMode.RECEIVE)
         assertFalse(vm.state.value.send.playing)
         assertEquals(0L, vm.sendFrame.value!!.seq)
-        vm.selectMode(TransferMode.SEND)
-        vm.startSending()
-        assertTrue(vm.state.value.send.playing)
-        vm.onBackground()
-        assertFalse(vm.state.value.send.playing)
     }
 
     @Test
@@ -202,7 +197,7 @@ class LightCodeViewModelTest {
         sender.loadFile { FileRead.Ok("notes.txt", data) }
         sender.startSending()
         val receiver = ReceiveSession()
-        var progress = receiver.current
+        var progress = ReceiveProgress()
         var frames = 0
         while (progress.phase != ReceivePhase.SOLVING) {
             val frame = sender.sendFrame.value!!
@@ -270,7 +265,6 @@ class LightCodeViewModelTest {
         vm.onPickFailed()
         assertTrue(vm.state.value.send.noPicker)
         assertEquals(PayloadKind.FILE, vm.state.value.send.kind)
-        assertEquals(ContentNote.NO_PICKER, contentNote(vm.state.value.send))
         assertFalse(vm.state.value.send.ready)
     }
 
@@ -284,7 +278,7 @@ class LightCodeViewModelTest {
         assertNull(send.fileIssue)
         assertEquals(SendStatus.READY, send.status)
         assertTrue(send.ready)
-        assertEquals(ContentNote.NO_PICKER, contentNote(send))
+        assertTrue(send.noPicker)
         // 提示说「还能发」，按开始发的就是这个文件
         vm.startSending()
         assertTrue(vm.state.value.send.playing)
@@ -292,7 +286,6 @@ class LightCodeViewModelTest {
         // 下一次选成了，提示就收起
         vm.loadFile { FileRead.Ok("b.pdf", ByteArray(10)) }
         assertFalse(vm.state.value.send.noPicker)
-        assertEquals(ContentNote.FILE_SIZE, contentNote(vm.state.value.send))
     }
 
     @Test
@@ -414,7 +407,6 @@ class LightCodeViewModelTest {
         val progress = vm.state.value.receive.progress
         assertEquals(1, progress.rank)
         assertEquals(0, progress.foreign)
-        assertFalse(progress.switched)
     }
 
     @Test

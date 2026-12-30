@@ -76,7 +76,6 @@ class TagContentControllerTest {
         val port = FakePort()
         c.engage(port)
         assertTrue(hub.armed)
-        assertTrue(c.isEngaged)
         assertEquals(listOf("prefer", "listenOnly=true"), port.calls)
         assertEquals(true, c.state.value.preferred)
         assertEquals("0010D1010C55046578616D706C652E636F6D9000", hub.readAll())

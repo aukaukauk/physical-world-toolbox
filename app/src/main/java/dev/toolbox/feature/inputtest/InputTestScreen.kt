@@ -1,12 +1,8 @@
 package dev.toolbox.feature.inputtest
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
@@ -68,6 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.measure.DigitPace
@@ -172,14 +169,6 @@ fun InputTestRoute(nav: AppNavigator) {
             onClearKeys = vm::clearKeys,
         ),
     )
-}
-
-private fun openBluetoothSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
-    }
 }
 
 /** 页面的全部回调。 */

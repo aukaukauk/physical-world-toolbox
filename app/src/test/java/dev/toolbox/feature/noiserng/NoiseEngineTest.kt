@@ -129,11 +129,11 @@ class NoiseEngineTest {
         // 麦克风第一块全是静音，之后才有噪声
         p.sigma[NoiseSource.MIC] = 0.0
         p.run(500)
-        assertFalse(NoiseSource.MIC in p.engine.trustedNow())
+        assertFalse(NoiseSource.MIC in p.engine.trustedSources)
         p.sigma[NoiseSource.MIC] = 6.0
         p.run(1_000)
         // 第一块的位置已经用掉了，下一块要等按下以后，不会拿好的去换
-        assertFalse(NoiseSource.MIC in p.engine.trustedNow())
+        assertFalse(NoiseSource.MIC in p.engine.trustedSources)
         assertTrue(NoiseSource.MIC in p.draw().first.trusted)
     }
 
@@ -153,7 +153,7 @@ class NoiseEngineTest {
         p.run(3_000)
         val first = p.draw().first
         // 按下以前攒的都用掉了，马上再抽也得重新攒
-        assertEquals(emptySet<NoiseSource>(), p.engine.trustedNow())
+        assertEquals(emptySet<NoiseSource>(), p.engine.trustedSources)
         val second = p.draw().first
         assertNotEquals(first.cells, second.cells)
         assertEquals(listOf(2, 1), p.states.last().history.map { it.number })
@@ -208,9 +208,9 @@ class NoiseEngineTest {
     fun `switching a source off and on throws its blocks away`() {
         val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
         p.run(1_000)
-        assertTrue(NoiseSource.MIC in p.engine.trustedNow())
+        assertTrue(NoiseSource.MIC in p.engine.trustedSources)
         p.engine.resetSource(NoiseSource.MIC, p.now)
-        assertEquals(setOf(NoiseSource.CAMERA), p.engine.trustedNow())
+        assertEquals(setOf(NoiseSource.CAMERA), p.engine.trustedSources)
     }
 
     @Test
@@ -264,7 +264,7 @@ class NoiseEngineTest {
         assertTrue(p.wanted.isNotEmpty())
         p.sigma[NoiseSource.CAMERA] = 6.0
         p.run(3_000)
-        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), p.engine.trustedNow())
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), p.engine.trustedSources)
         assertEquals(emptySet<NoiseSource>(), p.wanted)
     }
 
@@ -354,15 +354,14 @@ class NoiseEngineTest {
     }
 
     @Test
-    fun `a snapshot is replaced only when another source starts`() {
+    fun `the running sources are replaced only when another one starts`() {
         val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
-        val opened = p.engine.snapshots.value
-        assertEquals(emptySet<NoiseSource>(), opened.running)
+        assertEquals(emptySet<NoiseSource>(), p.engine.running.value)
         p.run(100)
-        val both = p.engine.snapshots.value
-        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), both.running)
+        val both = p.engine.running.value
+        assertEquals(setOf(NoiseSource.CAMERA, NoiseSource.MIC), both)
         p.run(500)
-        assertTrue(both === p.engine.snapshots.value)
+        assertTrue(both === p.engine.running.value)
     }
 
     @Test

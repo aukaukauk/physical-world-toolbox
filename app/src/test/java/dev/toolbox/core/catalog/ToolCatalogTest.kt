@@ -70,21 +70,6 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `section notes match the permissions the tools ask for on entry`() {
-        // USB 设备的授权不是运行时权限，由 USB 页面按设备申请
-        fun entryPermissions(id: ToolId) = ToolCatalog[id].permissions - AppPermission.USB_DEVICE
-        val noPermission = R.string.section_note_no_permission
-        Category.entries.flatMap { ToolCatalog.sections(it) }.forEach { section ->
-            if (section.note == noPermission || section.title == noPermission) {
-                section.tools.forEach { assertTrue("$it", entryPermissions(it).isEmpty()) }
-            }
-            if (section.note == R.string.section_note_sound_measure) {
-                section.tools.forEach { assertTrue("$it", AppPermission.MICROPHONE in entryPermissions(it)) }
-            }
-        }
-    }
-
-    @Test
     fun `v0_0_1 tools plus the first light tools are implemented and only implemented tools open`() {
         val implemented = ToolCatalog.all.filter { it.implemented }.map { it.id }.toSet()
         assertTrue(

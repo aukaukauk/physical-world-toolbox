@@ -79,29 +79,20 @@ enum class AudioFocusMode {
 }
 
 /**
- * @property sampleRate 采样率。所有生成器都按 48 kHz 写，系统需要时自己重采样。
  * @property channels 1 = 单声道，2 = 立体声（交错）。
- * @property fadeInMillis 开始时的淡入（升余弦），防止「啪」一声。
- * @property fadeOutMillis 停止时的淡出。
- * @property gainGlideMillis 总音量 [AudioOutput.gain] 从 0 变到 1 要多久（线性滑过去）。
  */
 data class AudioOutputConfig(
-    val sampleRate: Int = 48_000,
     val channels: Int = 1,
     val focus: AudioFocusMode = AudioFocusMode.TRANSIENT,
     val contentType: Int = AudioAttributes.CONTENT_TYPE_MUSIC,
-    val fadeInMillis: Int = 10,
-    val fadeOutMillis: Int = 25,
-    val gainGlideMillis: Int = 40,
 ) {
     init {
         require(channels == 1 || channels == 2) { "只支持单声道或立体声：$channels" }
-        require(sampleRate in 8_000..192_000)
     }
 }
 
 /**
- * 共用的声音输出：一个 `AudioTrack`（float PCM，默认 48 kHz 单声道，低延迟模式），由 [AudioGenerator] 在音频线程上写数据。
+ * 共用的声音输出：一个 `AudioTrack`（float PCM，48 kHz，默认单声道，低延迟模式），由 [AudioGenerator] 在音频线程上写数据。
  * 声音发生器、节拍器都用它。
  *
  * ```
@@ -116,7 +107,7 @@ data class AudioOutputConfig(
  * // 页面里：AudioPageEffects(playing, onStop = vm::stop)  —— 退到后台、离开页面立即停止，播放中保持亮屏
  * ```
  *
- * - **开始 / 停止无爆音**：[start] 后先淡入 [AudioOutputConfig.fadeInMillis]；[stop] 后淡出 [AudioOutputConfig.fadeOutMillis]，
+ * - **开始 / 停止无爆音**：[start] 后先淡入 [FADE_IN_MILLIS]；[stop] 后淡出 [FADE_OUT_MILLIS]，
  *   再补一段静音、等它放完才 `stop` + `release`。[gain] 的变化也是平滑滑过去的。
  * - **线程**：每次播放一条专用的音频线程（`THREAD_PRIORITY_URGENT_AUDIO`）：建 `AudioTrack`、要音频焦点、循环调用生成器写数据、
  *   淡出、释放，都在这条线程上，主线程不会被阻塞。上一次的淡出没做完时，下一次等它释放完再打开。
@@ -131,14 +122,14 @@ data class AudioOutputConfig(
  *
  * 日志标签 `AudioOutput` 打印每次打开（采样率、burst、缓冲、路由）、缓冲调整和停止原因。
  */
-class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputConfig()) {
+class AudioOutput(context: Context, private val config: AudioOutputConfig = AudioOutputConfig()) {
 
     private val appContext: Context = context.applicationContext
     private val audioManager: AudioManager? = appContext.getSystemService(AudioManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** 生成器按这个采样率写。 */
-    val sampleRate: Int get() = config.sampleRate
+    /** 生成器按这个采样率写，系统需要时自己重采样。 */
+    val sampleRate: Int = 48_000
 
     private val stateFlow = MutableStateFlow<AudioOutputState>(AudioOutputState.Idle())
 
@@ -277,10 +268,10 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
             }
             val initialRoute = track.routedDevice?.type?.let(OutputRoute::fromDeviceType)
             route = initialRoute
-            publish(this, AudioOutputState.Playing(initialRoute ?: guessRoute()))
+            publish(this, AudioOutputState.Playing(initialRoute ?: guessRoute(audioManager)))
             Log.i(
                 TAG,
-                "open rate=${config.sampleRate} ch=${config.channels} burst=$burst " +
+                "open rate=$sampleRate ch=${config.channels} burst=$burst " +
                     "buffer=${track.bufferSizeInFrames}/${track.bufferCapacityInFrames} route=$initialRoute",
             )
 
@@ -292,11 +283,11 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         /** 写数据直到淡出做完；出错时提前结束。 */
         private fun loop(track: AudioTrack, burst: Int) {
             val channels = config.channels
-            val rate = config.sampleRate
+            val rate = sampleRate
             val buffer = FloatArray(burst * channels)
-            val fade = GainRamp(0f).apply { fadeTo(1f, rate * config.fadeInMillis / 1000) }
+            val fade = GainRamp(0f).apply { fadeTo(1f, rate * FADE_IN_MILLIS / 1000) }
             val master = GainRamp(gain)
-            val glide = 1f / (rate * config.gainGlideMillis / 1000f).coerceAtLeast(1f)
+            val glide = 1f / (rate * GAIN_GLIDE_MILLIS / 1000f)
             val timestamp = AudioTimestamp()
             var frame = 0L
             var fadingOut = false
@@ -305,7 +296,7 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
             while (true) {
                 if (!fadingOut && stopRequested) {
                     fadingOut = true
-                    fade.fadeTo(0f, rate * config.fadeOutMillis / 1000)
+                    fade.fadeTo(0f, rate * FADE_OUT_MILLIS / 1000)
                 }
                 try {
                     generator.render(buffer, burst, frame)
@@ -359,10 +350,10 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         private fun updateClock(track: AudioTrack, timestamp: AudioTimestamp, written: Long) {
             val ok = runCatching { track.getTimestamp(timestamp) }.getOrDefault(false)
             clock = if (ok && timestamp.framePosition > 0) {
-                FrameClock(timestamp.framePosition, timestamp.nanoTime, config.sampleRate, written)
+                FrameClock(timestamp.framePosition, timestamp.nanoTime, sampleRate, written)
             } else {
                 val head = track.playbackHeadPosition.toLong() and 0xFFFF_FFFFL
-                FrameClock(head, System.nanoTime(), config.sampleRate, written)
+                FrameClock(head, System.nanoTime(), sampleRate, written)
             }
         }
 
@@ -441,13 +432,13 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
             val mask = if (config.channels == 2) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO
             val format = AudioFormat.Builder()
                 .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-                .setSampleRate(config.sampleRate)
+                .setSampleRate(sampleRate)
                 .setChannelMask(mask)
                 .build()
             val bytesPerFrame = 4 * config.channels
-            val min = AudioTrack.getMinBufferSize(config.sampleRate, mask, AudioFormat.ENCODING_PCM_FLOAT)
+            val min = AudioTrack.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_FLOAT)
             // 容量留大一点（约 100 ms）给欠载时加缓冲；实际用的大小由 setBufferSizeInFrames 定
-            val capacityBytes = maxOf(min, config.sampleRate / 10 * bytesPerFrame, burst * 8 * bytesPerFrame)
+            val capacityBytes = maxOf(min, sampleRate / 10 * bytesPerFrame, burst * 8 * bytesPerFrame)
             val track = try {
                 AudioTrack.Builder()
                     .setAudioAttributes(attributes)
@@ -475,15 +466,19 @@ class AudioOutput(context: Context, val config: AudioOutputConfig = AudioOutputC
         private fun framesPerBurst(): Int =
             audioManager?.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()
                 ?.coerceIn(MIN_BURST, MAX_BURST) ?: DEFAULT_BURST
-
-        private fun guessRoute(): OutputRoute {
-            val outputs = runCatching { audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS) }.getOrNull().orEmpty()
-            return OutputRoute.guess(outputs.map { it.type })
-        }
     }
 
     private companion object {
         const val TAG = "AudioOutput"
+
+        /** 开始时的淡入（升余弦），防止「啪」一声。 */
+        const val FADE_IN_MILLIS = 10
+
+        /** 停止时的淡出。 */
+        const val FADE_OUT_MILLIS = 25
+
+        /** 总音量 [gain] 从 0 变到 1 要多久（线性滑过去）。 */
+        const val GAIN_GLIDE_MILLIS = 40
         const val DEFAULT_BURST = 240
         const val MIN_BURST = 64
         const val MAX_BURST = 1024

@@ -15,7 +15,6 @@
     <string name="ui_pad_cancel">取消</string>
     <!-- 可以点开直接输入的读数：点击的说明、正在输入时读屏念的开头 -->
     <string name="ui_number_edit">直接输入</string>
-    <string name="ui_number_entering">正在输入</string>
 
     <!-- 滚轮：时长的三列，和一位一列时各列的名字（只给读屏念） -->
     <string name="ui_wheel_hours">时</string>

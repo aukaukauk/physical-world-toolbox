@@ -106,18 +106,18 @@ private val STRIP_HEIGHT = 34.dp
 private val STRIP_LABELS = 26.dp
 private const val STRIP_MARK_SCALE = 1.15f
 
-/** 卫星：深色的舱体，左右各两块白色太阳翼。[tilt] 是顺时针转过的角度，[scale] 为 1 时翼展约 49 dp。 */
-fun DrawScope.drawSpacecraft(colors: ToolboxColors, at: Offset, tilt: Float = 0f, scale: Float = 1f, alpha: Float = 1f) = rotate(tilt, at) {
-    val u = 1.dp.toPx() * scale
+/** 卫星：深色的舱体，左右各两块白色太阳翼。[tilt] 是顺时针转过的角度，翼展约 49 dp。 */
+fun DrawScope.drawSpacecraft(colors: ToolboxColors, at: Offset, tilt: Float) = rotate(tilt, at) {
+    val u = 1.dp.toPx()
     val wing = Size(7 * u, 26 * u)
     val corner = CornerRadius(1.5f * u)
     for (x in WINGS) {
         val topLeft = Offset(at.x + (x - 3.5f) * u, at.y - 13 * u)
-        drawRoundRect(colors.card, topLeft, wing, corner, alpha = alpha)
-        drawRoundRect(colors.ink, topLeft, wing, corner, style = Stroke(2.5f * u), alpha = alpha)
+        drawRoundRect(colors.card, topLeft, wing, corner)
+        drawRoundRect(colors.ink, topLeft, wing, corner, style = Stroke(2.5f * u))
     }
-    drawLine(colors.ink, Offset(at.x - 24 * u, at.y), Offset(at.x + 24 * u, at.y), 4 * u, StrokeCap.Round, alpha = alpha)
-    drawRoundRect(colors.ink, Offset(at.x - 6 * u, at.y - 9 * u), Size(12 * u, 18 * u), CornerRadius(4 * u), alpha = alpha)
+    drawLine(colors.ink, Offset(at.x - 24 * u, at.y), Offset(at.x + 24 * u, at.y), 4 * u, StrokeCap.Round)
+    drawRoundRect(colors.ink, Offset(at.x - 6 * u, at.y - 9 * u), Size(12 * u, 18 * u), CornerRadius(4 * u))
 }
 
 /** 四块太阳翼的中心离舱体中心多远。 */

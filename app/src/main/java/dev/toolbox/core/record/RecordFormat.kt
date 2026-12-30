@@ -12,21 +12,17 @@ import java.util.Locale
 object RecordFormat {
 
     /** 时长：「0:05」「2:13」「1:02:03」（列表、详情页，同设计稿）。负数当 0。 */
-    fun duration(millis: Long): String {
-        val total = millis.coerceAtLeast(0) / 1000
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
-    }
+    fun duration(millis: Long): String = clock(millis.coerceAtLeast(0) / 1000, "%d:%02d")
 
     /** 录制按钮上的计时：「00:12」「12:34」「1:02:03」，分钟补足两位，跳秒时宽度不变。 */
-    fun timer(nanos: Long): String {
-        val total = nanos.coerceAtLeast(0) / 1_000_000_000
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%02d:%02d", m, s)
+    fun timer(nanos: Long): String = clock(nanos.coerceAtLeast(0) / 1_000_000_000, "%02d:%02d")
+
+    /** 满一小时写「时:分:秒」，不满时按 [underHour] 写分和秒。 */
+    private fun clock(seconds: Long, underHour: String): String {
+        val h = seconds / 3600
+        val m = (seconds % 3600) / 60
+        val s = seconds % 60
+        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, underHour, m, s)
     }
 
     /**

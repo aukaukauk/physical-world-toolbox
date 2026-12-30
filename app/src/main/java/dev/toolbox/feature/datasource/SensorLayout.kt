@@ -86,7 +86,6 @@ enum class RangeStyle {
  */
 data class SensorLayout(
     val family: LayoutFamily,
-    val known: DataSourceId?,
     val panel: PanelKind,
     @StringRes val unit: Int?,
     val number: NumberStyle,
@@ -186,7 +185,6 @@ object SensorLayouts {
 
     private fun threeAxis(id: DataSourceId, decimals: Int, lo: Float, hi: Float) = SensorLayout(
         family = LayoutFamily.KNOWN,
-        known = id,
         panel = PanelKind.MAGNITUDE,
         unit = id.unit,
         number = NumberStyle(decimals),
@@ -204,7 +202,6 @@ object SensorLayouts {
 
     private fun scalar(id: DataSourceId, number: NumberStyle, axis: ChartRange, proximityMaxRange: Float? = null) = SensorLayout(
         family = LayoutFamily.KNOWN,
-        known = id,
         panel = PanelKind.SCALAR,
         unit = id.unit,
         number = number,
@@ -231,7 +228,6 @@ object SensorLayouts {
         DataSourceId.MAGNETIC_FIELD -> threeAxis(id, 1, -60f, 60f)
         DataSourceId.ROTATION_VECTOR -> SensorLayout(
             family = LayoutFamily.KNOWN,
-            known = id,
             panel = PanelKind.QUATERNION_W,
             unit = null,
             number = NumberStyle(3),
@@ -299,7 +295,6 @@ object SensorLayouts {
     private fun generic(info: SensorTypeInfo): SensorLayout {
         val base = SensorLayout(
             family = LayoutFamily.GENERIC,
-            known = null,
             panel = PanelKind.NONE,
             unit = info.unit,
             number = numberFor(info.unit),
@@ -373,7 +368,6 @@ object SensorLayouts {
 
     private fun raw(family: LayoutFamily) = SensorLayout(
         family = family,
-        known = null,
         panel = PanelKind.NONE,
         unit = null,
         number = NumberStyle(null),

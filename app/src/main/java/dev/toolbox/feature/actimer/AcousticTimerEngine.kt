@@ -24,23 +24,12 @@ enum class TimerMode {
     CONTINUOUS,
 }
 
-/** 一次计时为什么作废了。 */
-enum class TimerNotice {
-    /** 计时中麦克风断过（退到后台、丢了采样），采样序号不连续，这次不算。 */
-    INTERRUPTED,
-
-    /** 超过 [AcousticTimerEngine.MAX_SECONDS] 还没有第二声。 */
-    TIMEOUT,
-}
-
 /**
  * 处理完一帧之后的样子（不可变，可以跨线程交给界面）。
  *
  * @property elapsedSeconds 计时中是从第一声到这一帧末尾的时间（按采样数算，每帧更新）；其余时候是这次监听里上一次的结果，
  *   还没有结果时为 null。
  * @property completed 这一帧里刚完成的计时，先后按时间；多数时候是空的。ViewModel 把它们加进历史。
- * @property levelDbfs 这一帧里 1 ms 均方的最大值（dBFS，高通之后），电平条用；还没听够环境声时为 null。
- *   整帧是数字静音（麦克风被系统关掉、模拟器没接麦克风）时也为 null：那不是一个很低的电平，是没有信号。
  * @property ambientDbfs 环境声（dBFS）；还没听够时为 null。
  * @property triggerDbfs 触发线（dBFS）；还没听够时为 null。
  * @property track 最近几秒的声音，主读数区里画。
@@ -49,9 +38,6 @@ data class TimerSnapshot(
     val phase: TimerPhase,
     val elapsedSeconds: Double?,
     val completed: List<Double> = emptyList(),
-    val notice: TimerNotice? = null,
-    val noSignal: Boolean = false,
-    val levelDbfs: Float? = null,
     val ambientDbfs: Float? = null,
     val triggerDbfs: Float? = null,
     val track: SoundTrack = SoundTrack.EMPTY,
@@ -75,7 +61,6 @@ class AcousticTimerEngine(
     private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_THRESHOLD_DB },
 ) {
     private val clock = SampleClock()
-    private val silence = SilenceWatch()
     private var detector: ClapDetector? = null
 
     private var phase = TimerPhase.CALIBRATING
@@ -87,18 +72,12 @@ class AcousticTimerEngine(
      */
     fun process(samples: FloatArray, sampleRateHz: Int, timestampNanos: Long): TimerSnapshot? {
         if (!clock.advance(samples.size, sampleRateHz, timestampNanos)) return null
-        var notice: TimerNotice? = null
-        val restart = clock.restartReason
-        if (restart != null) {
-            val d = detector
-            if (d == null || d.sampleRateHz != sampleRateHz) detector = ClapDetector(sampleRateHz) else d.reset()
-            silence.reset()
-            if (phase == TimerPhase.TIMING) notice = TimerNotice.INTERRUPTED
+        if (clock.restartReason != null) {
+            detector = ClapDetector(sampleRateHz)
             phase = TimerPhase.CALIBRATING
         }
         val d = detector ?: return null
         d.thresholdDb = thresholdDb().coerceIn(ClapDetector.MIN_THRESHOLD_DB, ClapDetector.MAX_THRESHOLD_DB)
-        val noSignal = silence.add(samples, sampleRateHz)
         d.process(samples, clock.frameStart)
 
         if (phase == TimerPhase.CALIBRATING && d.ready) {
@@ -126,22 +105,18 @@ class AcousticTimerEngine(
         }
         val end = clock.position
         if (phase == TimerPhase.TIMING && (end - startIndex).toDouble() / sampleRateHz > MAX_SECONDS) {
-            notice = TimerNotice.TIMEOUT
-            phase = TimerPhase.WAITING
+            // 这次不算；上一次的结果还留着就照常显示它
+            phase = if (lastResultSeconds != null) TimerPhase.STOPPED else TimerPhase.WAITING
         }
-        // 计时中断、超时后回到「等第一声」，但上一次的结果还留着：「已停止」照常显示它
-        if (notice != null && phase == TimerPhase.WAITING && lastResultSeconds != null) phase = TimerPhase.STOPPED
 
         val elapsed = if (phase == TimerPhase.TIMING) (end - startIndex).toDouble() / sampleRateHz else lastResultSeconds
+        // 整帧是数字静音（麦克风被系统关掉、模拟器没接麦克风）时没有电平：那不是一个很低的电平，是没有信号
         val level = if (d.ready && d.framePeakMeanSquare > MIN_DISPLAY_POWER) powerDb(d.framePeakMeanSquare, MIN_DISPLAY_DB).toFloat() else null
         val ambient = if (d.ready) powerDb(d.ambientMeanSquare, MIN_DISPLAY_DB).toFloat() else null
         return TimerSnapshot(
             phase = phase,
             elapsedSeconds = elapsed,
             completed = completed,
-            notice = notice,
-            noSignal = noSignal,
-            levelDbfs = level,
             ambientDbfs = ambient,
             triggerDbfs = if (d.ready) powerDb(d.triggerMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
             track = recorder.add(samples.size.toDouble() / sampleRateHz, if (level != null && ambient != null) level - ambient else null, timed),

@@ -67,9 +67,8 @@ fun EditableHeroReading(
     description: String,
     modifier: Modifier = Modifier,
     style: TextStyle = ToolboxTheme.typography.readingHero,
-    unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
-    color: Color = ToolboxTheme.colors.ink,
 ) {
+    val color = ToolboxTheme.colors.ink
     val motion = ToolboxTheme.motion
     val editing = entry != null
     val shown = entry?.display ?: value
@@ -102,7 +101,7 @@ fun EditableHeroReading(
                 .widthIn(min = if (editing && shown.isEmpty()) emptyWidth(style) else 0.dp),
         )
         Spacer(Modifier.width(gap))
-        Text(text = unit, style = unitStyle, color = color, maxLines = 1, modifier = Modifier.alignByBaseline())
+        Text(text = unit, style = ToolboxTheme.typography.unitLarge, color = color, maxLines = 1, modifier = Modifier.alignByBaseline())
     }
 }
 

@@ -61,9 +61,6 @@ class CellularDetailModelTest {
         assertEquals(R.string.datasource_cell_rscp, powerLabel(CellRat.TDSCDMA))
         assertEquals(R.string.datasource_cell_rssi, powerLabel(CellRat.GSM))
         assertEquals(R.string.datasource_cell_rssi, powerLabel(CellRat.CDMA))
-        assertEquals("−97", cellularHero(lte))
-        assertNull(cellularHero(lte.copy(primary = null)))
-        assertNull(cellularHero(null))
     }
 
     // ── 键值格 ──

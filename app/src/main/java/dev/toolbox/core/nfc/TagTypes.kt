@@ -7,7 +7,6 @@ data class NfcTagSummary(
     val typeLabel: String,
     val atqaHex: String?,
     val sakHex: String?,
-    val maxTransceiveLength: Int?,
     val mifareClassic: MifareClassicInfo?,
     val ultralight: UltralightInfo?,
     val ndef: NdefInfo?,

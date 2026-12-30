@@ -1,12 +1,7 @@
 package dev.toolbox.feature.integrity
 
-import android.location.GnssStatus
 import dev.toolbox.core.fixed
-import dev.toolbox.core.source.gnss.GnssAgc
-import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.Satellite
-import dev.toolbox.core.source.gnss.bandOf
-import dev.toolbox.core.source.gnss.primaryFrequencyHz
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
@@ -14,8 +9,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /*
- * 信号环境（干扰和欺骗的提示）的纯计算：阈值、中位数、强星平均 C/N0、标准差、球面距离、L5 的 AGC 和数字格式。
- * 只用 Android 的整数常量（编译时内联），不碰对象，单元测试覆盖。
+ * 信号环境（干扰和欺骗的提示）的纯计算：阈值、中位数、强星平均 C/N0、标准差、球面距离和数字格式。
+ * 不碰 android.*，单元测试覆盖。
  */
 object IntegrityMath {
 
@@ -100,8 +95,6 @@ object IntegrityMath {
     /** 地球平均半径（米），算球面距离用。 */
     const val EARTH_RADIUS_METERS = 6_371_000.0
 
-    private val L5_BANDS = setOf("L5", "E5a", "B2a")
-
     /** 中位数；空列表为 null。偶数个时取中间两个的平均。 */
     fun median(values: List<Double>): Double? {
         if (values.isEmpty()) return null
@@ -153,50 +146,21 @@ object IntegrityMath {
         maxOf(JUMP_MIN_METERS, JUMP_ACCURACY_FACTOR * accuracySum) +
             JUMP_SPEED_FACTOR * (speedMps ?: JUMP_UNKNOWN_SPEED_MPS) * seconds
 
-    /**
-     * L5 这一档（GPS L5、Galileo E5a、北斗 B2a）的 AGC（dB）：Android 13 起用整个历元的列表 [agc]，
-     * 以前用各条观测量自己带的；先取 GPS 的，没有 GPS 时取这一档上任何星座的，几条取平均；都没有为 null。
-     * 和数据源页录制里的同名函数一样，抄在这里是为了不跨到那个页面的包里引用。
-     */
-    fun agcL5Db(agc: List<GnssAgc>, observations: List<GnssObservation>): Double? {
-        val levels = agc.ifEmpty {
-            observations.mapNotNull { o ->
-                o.agcDb?.let { GnssAgc(o.constellationType, o.carrierFrequencyHz ?: primaryFrequencyHz(o.constellationType), it) }
-            }
-        }.filter { it.levelDb.isFinite() && bandOf(it.constellationType, it.carrierFrequencyHz) in L5_BANDS }
-        val gps = levels.filter { it.constellationType == GnssStatus.CONSTELLATION_GPS }
-        val pick = gps.ifEmpty { levels }
-        return if (pick.isEmpty()) null else pick.map { it.levelDb }.average()
-    }
-
     // ── 格式。Locale.ROOT，负号用 U+2212 ──
 
-    private fun oneDecimal(v: Double): String {
+    /** AGC 读数：一位小数，「−2.1」。 */
+    fun formatDb(v: Double): String {
         val text = fixed(v, 1)
         // 四舍五入后是 0 的负数不带负号
         return if (text == "-0.0") "0.0" else text.replace('-', '−')
     }
 
-    /** AGC 读数：一位小数，「−2.1」。 */
-    fun formatDb(v: Double): String = oneDecimal(v)
-
-    /** 相对正常值的变化：一位小数，带正负号，「+0.3」「−0.3」「0.0」。 */
-    fun formatDelta(v: Double): String {
-        val text = oneDecimal(v)
-        return if (text == "0.0" || text.startsWith('−')) text else "+$text"
-    }
-
     /** 「降了 / 掉了多少」：一位小数的正数。 */
-    fun formatDrop(v: Double): String = oneDecimal(abs(v))
+    fun formatDrop(v: Double): String = fixed(abs(v), 1)
 
     /** 强星平均 C/N0：取整。 */
     fun formatCn0(v: Double): String = fixed(v, 0)
 
-    /** 秒数：10 秒以下一位小数，以上取整。 */
-    fun formatSeconds(v: Double): String =
-        if (abs(v) < 10.0) oneDecimal(abs(v)) else fixed(abs(v), 0)
-
-    /** 千米：10 千米以下一位小数，以上取整。 */
-    fun formatKilometers(v: Double): String =
-        if (abs(v) < 10.0) oneDecimal(abs(v)) else fixed(abs(v), 0)
+    /** 秒数、千米数：10 以下一位小数，以上取整。 */
+    fun formatAmount(v: Double): String = fixed(abs(v), if (abs(v) < 10.0) 1 else 0)
 }

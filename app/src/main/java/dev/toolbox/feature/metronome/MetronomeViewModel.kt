@@ -168,10 +168,8 @@ class MetronomeViewModel(
         _state.update { it.copy(running = false) }
     }
 
-    /** 刻度拖到的、直接输入的速度，夹到 30–260 BPM。 */
-    fun enterBpm(bpm: Int) = setBpm(bpm)
-
-    private fun setBpm(bpm: Int) {
+    /** 刻度拖到的、直接输入的、点按测出的速度，夹到 30–260 BPM。 */
+    fun enterBpm(bpm: Int) {
         val clamped = MetronomeMath.clampBpm(bpm)
         _state.update { it.copy(settings = it.settings.copy(bpm = clamped)) }
         clock?.requestBpm(clamped)
@@ -223,7 +221,7 @@ class MetronomeViewModel(
 
     /** 点按测速：点两次以上得出速度，立即用上（在跑时从下一拍起）。 */
     fun tap() {
-        tapTempo.tap(System.nanoTime())?.let(::setBpm)
+        tapTempo.tap(System.nanoTime())?.let(::enterBpm)
     }
 
     /** 此刻（[nanoTime]，帧时间）放出来的是小节里的第几拍；没在跑或第一拍还没出来时为 null。 */

@@ -29,13 +29,6 @@ object SkyMath {
     /** 参考环（仰角）的半径，单位同 [polar]。 */
     fun ringRadius(elevationDegrees: Float): Float = (90f - elevationDegrees) / 90f
 
-    /**
-     * 地平线圆的半径（px）：平时是边长 [sidePx] 的 [fraction]；图上沿写着一行高 [labelHeightPx] 的「北」，
-     * 离上沿 [topPadPx]，圆的顶端至少还要再往下留 [gapPx]。大字体下字变高，圆跟着缩小，字不压在外圈上。
-     */
-    fun horizonPx(sidePx: Float, fraction: Float, labelHeightPx: Float, topPadPx: Float, gapPx: Float): Float =
-        min(sidePx * fraction, sidePx / 2 - topPadPx - labelHeightPx - gapPx)
-
     /** 天空的圆盘在图里的位置：圆心的 y 和半径，单位像素。 */
     data class Dome(val centerY: Float, val radius: Float)
 
@@ -98,12 +91,9 @@ object SkyMath {
                 )
             }
 
-    /** 按 C/N0 从高到低。 */
-    fun sortedByCn0(satellites: List<Satellite>): List<Satellite> = satellites.sortedByDescending { it.cn0DbHz }
-
-    /** 按星座分组，每组从强到弱。没有的星座不出现。 */
+    /** 按星座分组，每组按 C/N0 从强到弱。没有的星座不出现。 */
     fun byConstellation(satellites: List<Satellite>): Map<Constellation, List<Satellite>> =
-        sortedByCn0(satellites).groupBy { it.constellation }
+        satellites.sortedByDescending { it.cn0DbHz }.groupBy { it.constellation }
 
     fun usedCount(satellites: List<Satellite>): Int = satellites.count { it.usedInFix }
 

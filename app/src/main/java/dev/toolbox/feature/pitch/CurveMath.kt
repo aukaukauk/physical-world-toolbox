@@ -41,16 +41,13 @@ object CurveMath {
      * 最高、最低的各 2% 不算，偶尔认错的几帧不会把纵轴撑开。没有数据，或者 [previous] 还合适时不换。
      */
     fun window(values: FloatArray, previous: CurveWindow): CurveWindow {
-        val sorted = values.filter { !it.isNaN() }.sorted()
-        return window(DoubleArray(sorted.size) { sorted[it].toDouble() }, sorted.size, previous)
-    }
-
-    /** 同上，给已经排好的：[sorted] 的前 [count] 个从小到大，没有 NaN。 */
-    internal fun window(sorted: DoubleArray, count: Int, previous: CurveWindow): CurveWindow {
+        // NaN 排在最后
+        val sorted = values.sortedArray()
+        val count = sorted.count { !it.isNaN() }
         if (count == 0) return previous
         val trim = count / 50
-        val from = sorted[trim]
-        val to = sorted[count - 1 - trim]
+        val from = sorted[trim].toDouble()
+        val to = sorted[count - 1 - trim].toDouble()
         if (CurveWindow.SPEECH.holds(from, to)) return CurveWindow.SPEECH
         for (step in STEPS_HZ) {
             if (previous.stepHz == step && previous.holds(from, to)) return previous

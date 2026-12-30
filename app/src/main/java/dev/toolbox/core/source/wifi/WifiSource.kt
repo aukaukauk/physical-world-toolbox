@@ -1,12 +1,10 @@
 package dev.toolbox.core.source.wifi
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -27,6 +25,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +91,7 @@ data class WifiSourceInfo(override val name: String = "", override val vendor: S
  */
 class WifiSource(
     context: Context,
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
 ) : DataSource<WifiReading> {
     override val key: SourceKey = DataSourceId.WIFI.key
@@ -104,7 +103,6 @@ class WifiSource(
     // 数据源在应用启动时就建好，系统服务等真的有人订阅了再取
     private val wifi: WifiManager? by lazy { app.getSystemService(WifiManager::class.java) }
     private val connectivity: ConnectivityManager? by lazy { app.getSystemService(ConnectivityManager::class.java) }
-    private val foregroundState = foreground
 
     /** 主动扫描的次数安排，整个应用共用一份：系统的「2 分钟 4 次」是按应用算的，页面进出多少次都算在一起。 */
     private val planner = WifiScanPlanner()
@@ -181,16 +179,12 @@ class WifiSource(
      * - 冷流：每个收集者各自一份；app 不在前台时注销广播、停止扫描，回到前台再开始。
      *
      * @param continuous 要不要连续主动扫描（页面上的「扫描周围」）。
-     */
-    fun scans(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> = scans(continuous, emptyFlow())
-
-    /**
-     * 同 [scans]，另外接受「重新扫描」：[rescans] 每发一次，就在次数限制允许的最早时刻请求一次主动扫描
-     * （不管现有结果新不新；已经在扫描时不重复请求）。还没轮到时快照的 [WifiScanStatus.nextRequestMillis] 是预计时刻。
+     * @param rescans 「重新扫描」：每发一次，就在次数限制允许的最早时刻请求一次主动扫描
+     *   （不管现有结果新不新；已经在扫描时不重复请求）。还没轮到时快照的 [WifiScanStatus.nextRequestMillis] 是预计时刻。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun scans(continuous: Flow<Boolean>, rescans: Flow<Unit>): Flow<WifiScanSnapshot> =
-        foregroundState.flatMapLatest { inForeground -> if (inForeground) scanSession(continuous, rescans) else emptyFlow() }
+    fun scans(continuous: Flow<Boolean>, rescans: Flow<Unit> = emptyFlow()): Flow<WifiScanSnapshot> =
+        foreground.flatMapLatest { inForeground -> if (inForeground) scanSession(continuous, rescans) else emptyFlow() }
 
     /** 扫描里发生的事：模式切换、扫描结果广播、重新扫描。都交给同一个循环处理，状态不用加锁。 */
     private sealed interface ScanEvent {
@@ -309,11 +303,8 @@ class WifiSource(
         throttleEnabled = throttle,
     )
 
-    private fun hasFineLocation(): Boolean =
-        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
     private fun scanState(wm: WifiManager): WifiScanState = when {
-        !hasFineLocation() -> WifiScanState.NO_PERMISSION
+        !app.hasFineLocation() -> WifiScanState.NO_PERMISSION
         !runCatching { wm.isWifiEnabled }.getOrDefault(false) -> WifiScanState.WIFI_OFF
         app.getSystemService(LocationManager::class.java)?.let { LocationManagerCompat.isLocationEnabled(it) } != true ->
             WifiScanState.LOCATION_OFF
@@ -341,9 +332,6 @@ class WifiSource(
     @SuppressLint("MissingPermission")
     private fun readResults(wm: WifiManager): List<WifiAccessPoint> = try {
         WifiScanMath.dedupe(wm.scanResults.mapNotNull { it.toAccessPoint() })
-    } catch (e: SecurityException) {
-        Log.w(TAG, "读扫描结果被拒绝", e)
-        emptyList()
     } catch (e: RuntimeException) {
         Log.w(TAG, "读扫描结果失败", e)
         emptyList()
@@ -408,10 +396,9 @@ class WifiSource(
             return value
         }
 
+        @SuppressLint("MissingPermission")
         private fun scanEntries(): List<ScanEntry> {
-            val fine = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED
-            if (!fine) return emptyList()
+            if (!app.hasFineLocation()) return emptyList()
             return runCatching { wm.scanResults.map { ScanEntry(it.BSSID, it.channelWidth) } }
                 .getOrElse {
                     Log.w(TAG, "读扫描结果失败", it)
@@ -449,7 +436,7 @@ private fun ScanResult.toAccessPoint(): WifiAccessPoint? {
     val width = WifiMath.channelWidthOf(channelWidth)
     return WifiAccessPoint(
         bssid = mac,
-        ssid = WifiScanMath.ssidOf(SSID),
+        ssid = WifiMath.ssidOf(SSID),
         rssiDbm = rssi,
         frequencyMhz = freq,
         centerMhz = WifiScanMath.centerOf(freq, centerFreq0, width),

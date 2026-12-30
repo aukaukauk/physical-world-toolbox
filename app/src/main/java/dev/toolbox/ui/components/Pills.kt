@@ -37,11 +37,10 @@ import dev.toolbox.ui.theme.headingLineBreak
 /**
  * 浅灰小标签（原型 `.h`）：11 / 700、track 底、全圆角，只显示不可点。
  *
- * - 默认（内边距 10 / 4）：分类页分组标题旁边，「需要麦克风权限」「不需要权限」「原始读数」。
- *   [SectionTitle] 的 tag 参数就是它。
+ * - 默认：内边距 10 / 4。
  * - [compact]（内边距 8 / 3）：工具卡第二行里的硬件要求，「需气压计」「机型少」。
  *
- * 文字太长时换行，不截断。和 `StatusChip(tone = ChipTone.Track)` 是同一个样子，新代码用这个。
+ * 文字太长时换行，不截断。
  */
 @Composable
 fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -221,23 +220,14 @@ private fun PillBase(
 /**
  * 一组药丸，自动换行。横向间距 8；纵向不加间距，因为每个药丸自己带了 4 dp 的透明触控边，
  * 看起来的行距正好是 8（和原型 `gap: 8px` 一致）。
- *
- * @param label 前面的说明文字（「用到它的工具」），13 / 700 次要文字色，和药丸垂直居中。
  */
 @Composable
-fun PillRow(
-    modifier: Modifier = Modifier,
-    label: String? = null,
-    content: @Composable () -> Unit,
-) {
+fun PillRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (label != null) {
-            Text(label, style = ToolboxTheme.typography.sectionLabel.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
-        }
         content()
     }
 }
@@ -248,7 +238,6 @@ private fun PillsPreview() {
     ToolboxTheme(reducedMotion = true) {
         val c = ToolboxTheme.categories
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionTitle("测量", tag = "需要麦克风权限")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tag("原始读数")
                 Tag("需气压计", compact = true)
@@ -260,7 +249,7 @@ private fun PillsPreview() {
                 SourcePill("气压计", {}, dotColor = c.position.container, enabled = false, disabledReason = "本机没有")
                 SourcePill("GNSS 原始观测量", {}, dotColor = c.position.container, enabled = false, disabledReason = "待做")
             }
-            PillRow(label = "用到它的工具") {
+            PillRow {
                 ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "待做")
                 ToolPill("水平仪", c.motion.container, {})
                 ToolPill("直尺", c.other.container, {}, statusLabel = "本机不支持")

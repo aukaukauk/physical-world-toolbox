@@ -68,8 +68,7 @@ sealed interface ShiftOutcome {
         val horizontalMeters: Double get() = sqrt(eastMeters * eastMeters + northMeters * northMeters)
     }
 
-    data class Failed(val reason: ShiftFailure, val referenceKey: Int? = null, override val rows: List<StepRow> = emptyList()) :
-        ShiftOutcome
+    data class Failed(val reason: ShiftFailure, override val rows: List<StepRow> = emptyList()) : ShiftOutcome
 }
 
 /** 求位移的纯函数。 */
@@ -122,12 +121,8 @@ object PhaseShift {
      * 求位移。[epochs] 按时间排好；[directions] 是平移开始时各颗星的方向。
      * 平移那几秒（`0 < t < MOVING_SECONDS`）的历元只用来检查连续，不进拟合。
      */
-    fun solve(
-        epochs: List<ShiftEpoch>,
-        directions: Map<Int, SatDirection>,
-        movingSeconds: Double = MOVING_SECONDS.toDouble(),
-    ): ShiftOutcome {
-        val fitted = epochs.filter { it.tSeconds <= 0.0 || it.tSeconds >= movingSeconds }
+    fun solve(epochs: List<ShiftEpoch>, directions: Map<Int, SatDirection>): ShiftOutcome {
+        val fitted = epochs.filter { it.tSeconds <= 0.0 || it.tSeconds >= MOVING_SECONDS }
         val before = fitted.count { it.tSeconds <= 0.0 }
         val after = fitted.size - before
         if (before < MIN_EPOCHS_BEFORE || after < MIN_EPOCHS_AFTER) return ShiftOutcome.Failed(ShiftFailure.TooFewEpochs)
@@ -145,7 +140,7 @@ object PhaseShift {
         val half = ((t1 - t0) / 2).coerceAtLeast(1e-9)
         val design = fitted.map { e ->
             val tau = (e.tSeconds - mid) / half
-            doubleArrayOf(1.0, tau, tau * tau, tau * tau * tau, if (e.tSeconds >= movingSeconds) 1.0 else 0.0)
+            doubleArrayOf(1.0, tau, tau * tau, tau * tau * tau, if (e.tSeconds >= MOVING_SECONDS) 1.0 else 0.0)
         }
 
         val steps = HashMap<Int, Double>()
@@ -156,7 +151,7 @@ object PhaseShift {
                 val p = fitted[i].phases
                 p.getValue(key).adrMeters - p.getValue(reference).adrMeters - first
             }
-            val coefficients = leastSquares(design, y) ?: return ShiftOutcome.Failed(ShiftFailure.TooFewEpochs, reference)
+            val coefficients = leastSquares(design, y) ?: return ShiftOutcome.Failed(ShiftFailure.TooFewEpochs)
             steps[key] = coefficients[4]
         }
 
@@ -166,15 +161,14 @@ object PhaseShift {
             doubleArrayOf(-(e[0] - eRef[0]), -(e[1] - eRef[1]), -(e[2] - eRef[2]))
         }
         val measured = DoubleArray(others.size) { steps.getValue(others[it]) }
-        val d = leastSquares(rows, measured, MIN_PIVOT)
-            ?: return ShiftOutcome.Failed(ShiftFailure.BadGeometry, reference)
+        val d = leastSquares(rows, measured, MIN_PIVOT) ?: return ShiftOutcome.Failed(ShiftFailure.BadGeometry)
         val stepRows = others.mapIndexed { i, key ->
             val h = rows[i]
             StepRow(key, measured[i], h[0] * d[0] + h[1] * d[1] + h[2] * d[2])
         }
         val dof = (others.size - 3).coerceAtLeast(1)
         val rms = sqrt(stepRows.sumOf { it.differenceMeters * it.differenceMeters } / dof)
-        if (rms > MAX_RMS_METERS) return ShiftOutcome.Failed(ShiftFailure.Inconsistent(rms), reference, stepRows)
+        if (rms > MAX_RMS_METERS) return ShiftOutcome.Failed(ShiftFailure.Inconsistent(rms), stepRows)
         return ShiftOutcome.Success(d[0], d[1], d[2], rms, usable.size, reference, stepRows)
     }
 }

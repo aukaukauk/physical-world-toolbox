@@ -81,19 +81,16 @@ fun NoteBar(
 data class ScaleMark(val at: Float, val text: String)
 
 /**
- * 参照刻度条（v2 数据源页「参照」下面）：12 高的浅灰底轨，上面一段 [referenceBand] 色的「正常范围」，
+ * 参照刻度条（v2 数据源页「参照」下面）：12 高的浅灰底轨，
  * 一个 20 dp 的深色圆点表示当前值，下面一排刻度文字（11 / 700 次要文字，等宽数字）。
  *
  * [position] 是 0..1 的当前位置，**在绘制阶段读**（传 lambda），读数每秒几十次也只重绘这一条。
  * 圆点只在 2%–98% 之间移动，贴边时不会被裁一半。装饰图形，读屏跳过（读数在上面的主读数区）。
- *
- * @param band 正常范围，0..1，例如 9.81 附近 `0.465f..0.515f`；为 null 时不画。
  */
 @Composable
 fun ReferenceScale(
     position: () -> Float?,
     modifier: Modifier = Modifier,
-    band: ClosedFloatingPointRange<Float>? = null,
     marks: List<ScaleMark> = emptyList(),
 ) {
     val colors = ToolboxTheme.colors
@@ -112,11 +109,6 @@ fun ReferenceScale(
             val trackH = 12.dp.toPx()
             val top = (size.height - trackH) / 2f
             drawSmoothRoundRect(trackPath, colors.track, Offset(0f, top), Size(size.width, trackH), cornerRadius = trackH / 2f)
-            if (band != null) {
-                val s = band.start.coerceIn(0f, 1f) * size.width
-                val e = band.endInclusive.coerceIn(0f, 1f) * size.width
-                drawRect(colors.referenceBand, Offset(s, top), Size(e - s, trackH))
-            }
             val p = position()
             if (p != null && p.isFinite()) last[0] = p
             val alpha = presence.value
@@ -160,7 +152,6 @@ private fun NoteBarPreview() {
             NoteBar("手机静止时，合成值约等于重力加速度 9.81 m/s²。", label = "参照") {
                 ReferenceScale(
                     position = { 9.83f / 20f },
-                    band = 0.465f..0.515f,
                     marks = listOf(ScaleMark(0f, "0"), ScaleMark(0.49f, "9.81"), ScaleMark(1f, "20")),
                 )
             }

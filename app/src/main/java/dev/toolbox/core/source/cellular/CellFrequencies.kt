@@ -38,7 +38,7 @@ object CellFrequencies {
 
     // ── LTE ──
 
-    /** LTE 频段号 → 下行最低频率 F_DL_low（MHz），3GPP TS 36.101 表 5.7.3-1。N_Offs-DL 是 [CellularMath.lteBandOf] 那张表每段的起点。 */
+    /** LTE 频段号 → 下行最低频率 F_DL_low（MHz），3GPP TS 36.101 表 5.7.3-1。N_Offs-DL 是 [CellularMath.lteBandRange] 每段的起点。 */
     private val LTE_DL_LOW: Map<Int, Double> = mapOf(
         1 to 2110.0, 2 to 1930.0, 3 to 1805.0, 4 to 2110.0, 5 to 869.0, 6 to 875.0, 7 to 2620.0, 8 to 925.0,
         9 to 1844.9, 10 to 2110.0, 11 to 1475.9, 12 to 729.0, 13 to 746.0, 14 to 758.0, 17 to 734.0, 18 to 860.0,
@@ -51,30 +51,11 @@ object CellFrequencies {
         87 to 420.0, 88 to 422.0,
     )
 
-    /** LTE 频段号 → 下行 EARFCN 的起点 N_Offs-DL。和 [CellularMath.lteBandOf] 用的是同一张表（单元测试对齐）。 */
-    private val LTE_DL_OFFSET: Map<Int, Int> = mapOf(
-        1 to 0, 2 to 600, 3 to 1200, 4 to 1950, 5 to 2400, 6 to 2650, 7 to 2750, 8 to 3450, 9 to 3800, 10 to 4150,
-        11 to 4750, 12 to 5010, 13 to 5180, 14 to 5280, 17 to 5730, 18 to 5850, 19 to 6000, 20 to 6150, 21 to 6450,
-        22 to 6600, 23 to 7500, 24 to 7700, 25 to 8040, 26 to 8690, 27 to 9040, 28 to 9210, 29 to 9660, 30 to 9770,
-        31 to 9870, 32 to 9920, 33 to 36_000, 34 to 36_200, 35 to 36_350, 36 to 36_950, 37 to 37_550, 38 to 37_750,
-        39 to 38_250, 40 to 38_650, 41 to 39_650, 42 to 41_590, 43 to 43_590, 44 to 45_590, 45 to 46_590, 46 to 46_790,
-        47 to 54_540, 48 to 55_240, 49 to 56_740, 50 to 58_240, 51 to 59_090, 52 to 59_140, 53 to 60_140, 65 to 65_536,
-        66 to 66_436, 67 to 67_336, 68 to 67_536, 69 to 67_836, 70 to 68_336, 71 to 68_586, 72 to 68_936, 73 to 68_986,
-        74 to 69_036, 75 to 69_466, 76 to 70_316, 85 to 70_366, 87 to 70_546, 88 to 70_596,
-    )
-
-    /** 有下行频率表的 LTE 频段（单元测试用来和 [CellularMath.lteBandOf] 对齐）。 */
-    internal val lteBands: Set<Int> get() = LTE_DL_LOW.keys
-
-    /** 下行 EARFCN 的起点（单元测试用）。 */
-    internal fun lteOffset(band: Int): Int? = LTE_DL_OFFSET[band]
-
     /** F_DL = F_DL_low + 0.1 ×（N_DL − N_Offs-DL）。 */
     fun lteDownlinkMhz(earfcn: Int): Double? {
-        val band = CellularMath.lteBandOf(earfcn) ?: return null
+        val (band, earfcns) = CellularMath.lteBandRange(earfcn) ?: return null
         val low = LTE_DL_LOW[band] ?: return null
-        val offset = LTE_DL_OFFSET[band] ?: return null
-        return round1(low + 0.1 * (earfcn - offset))
+        return round1(low + 0.1 * (earfcn - earfcns.first))
     }
 
     // ── NR ──

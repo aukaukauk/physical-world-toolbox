@@ -51,7 +51,7 @@ import kotlinx.coroutines.flow.collectLatest
  *   （一般是「相机权限已授予」，再加上页面自己的开关）时打开。转场期间不绑定相机：绑定要在主线程上做几十毫秒，
  *   放在转场中间会掉帧；这段时间取景框显示占位（[CameraPreview]）。
  * - app 退后台、锁屏立即释放，回来后自动重新打开；
- * - 页面开始离开（返回、被别的页盖住）时先静默（[rememberPageLeaving]：不分析、关补光、预览盖上占位后设为不可见），
+ * - 页面开始离开（返回、被别的页盖住）时先静默（[rememberPageLeaving]：不分析、预览盖上占位后设为不可见），
  *   离开被打断、页面又回来时全部恢复；
  * - 页面离开组合（离开的转场走完）时也不当场解绑：交给 [CameraReleaseQueue]，等所有转场走完、主线程空闲时再放，
  *   最多再等 [CameraReleaseQueue.MAX_DELAY_MILLIS]。
@@ -65,7 +65,7 @@ import kotlinx.coroutines.flow.collectLatest
  *     config = CameraConfig(lens = CameraLens.BACK, analysis = AnalysisSize.VGA),
  *     enabled = gate.state.isReady,
  *     analyzer = vm.analyzer,                       // FrameAnalyzer：取中心色块、逐行亮度……
- *     settings = CameraSettings(awb = AwbSetting.LOCKED),
+ *     settings = CameraSettings(awb = AwbSetting.DAYLIGHT),
  * )
  * val status by session.status.collectAsStateWithLifecycle()
  * CameraViewfinder { CameraPreview(session) }
@@ -114,7 +114,7 @@ fun rememberCameraSession(
 
 /**
  * 相机预览画面，铺满父布局（一般放在 [dev.toolbox.ui.components.CameraViewfinder] 里）。
- * 用 TextureView 模式（`COMPATIBLE`）：能盖在圆角下面、能截图（[CameraSession.snapshot]）；换一帧只重画这一块（[LiveViewHost]）。
+ * 用 TextureView 模式（`COMPATIBLE`）：能盖在圆角下面；换一帧只重画这一块（[LiveViewHost]）。
  * 画面按 FILL_CENTER 裁成父布局的比例，中心对准中心。
  *
  * 画面上盖着取景框占位（[CameraViewfinderPlaceholder]，和取景框同色、中间一个淡淡的相机图形）：
@@ -214,7 +214,7 @@ fun CameraPanelGate(
                 onAction = onPermissionAction,
                 containerColor = containerColor,
             )
-            is CameraPanel.Failure -> CameraFailurePanel(shown.reason, onRetry, containerColor, lens = lens)
+            is CameraPanel.Failure -> CameraFailurePanel(shown.reason, onRetry, containerColor, lens)
             CameraPanel.Content -> content()
         }
     }
@@ -232,16 +232,9 @@ private sealed interface CameraPanel {
  * 被占用时相机空出来后会自动恢复，重试只是让用户不必等。
  */
 @Composable
-fun CameraFailurePanel(
-    failure: CameraFailure,
-    onRetry: () -> Unit,
-    containerColor: Color,
-    modifier: Modifier = Modifier,
-    lens: CameraLens = CameraLens.BACK,
-) {
+private fun CameraFailurePanel(failure: CameraFailure, onRetry: () -> Unit, containerColor: Color, lens: CameraLens) {
     InstrumentPanel(
         containerColor = containerColor,
-        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(

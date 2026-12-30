@@ -7,18 +7,12 @@ import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.EmvStep
 import dev.toolbox.core.nfc.emv.LogStatus
 import dev.toolbox.ui.haptics.HapticKind
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BankCardModelsTest {
-    @Test fun `masked number keeps only the last four digits`() {
-        assertEquals("•••• 1234", maskedPan("1234"))
-    }
-
     @Test fun `money is written with the currency's own decimals`() {
         assertEquals(Money("12.50", MoneyUnit.Yuan), formatMoney(1250, 156))
         assertEquals(Money("0.05", MoneyUnit.Yuan), formatMoney(5, 156))
@@ -47,11 +41,8 @@ class BankCardModelsTest {
         assertEquals("036", countryCode(36))
     }
 
-    @Test fun `dates and identifiers`() {
+    @Test fun `expiry is year and month`() {
         assertEquals("2027-08", formatYearMonth(YearMonth.of(2027, 8)))
-        assertEquals("2022-08-01", formatDay(LocalDate.of(2022, 8, 1)))
-        assertEquals("2024-12-01 14:30", formatLogTime(LocalDateTime.of(2024, 12, 1, 14, 30, 25)))
-        assertEquals("A000 0003 3301 0101", formatAid("a000000333010101"))
     }
 
     @Test fun `every step and network has a name`() {

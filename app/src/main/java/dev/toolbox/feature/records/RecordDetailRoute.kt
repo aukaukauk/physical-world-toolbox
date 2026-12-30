@@ -3,6 +3,7 @@ package dev.toolbox.feature.records
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -67,6 +68,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.haptics.TransitionHaptic
@@ -119,55 +121,35 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
     }
     val chooserTitle = stringResource(R.string.records_share)
     val attachmentChooserTitle = stringResource(R.string.records_attachment_share)
+    fun share(intent: Intent?, title: String) {
+        try {
+            if (intent == null) vm.onShareFailed() else context.startActivity(Intent.createChooser(intent, title))
+        } catch (_: ActivityNotFoundException) {
+            vm.onShareFailed()
+        }
+    }
+    fun save(launcher: ActivityResultLauncher<String>, name: String?) {
+        try {
+            if (name != null) launcher.launch(name)
+        } catch (_: ActivityNotFoundException) {
+            vm.onShareFailed()
+        }
+    }
     RecordDetailScreen(
         meta = meta,
         preview = preview,
         message = message,
         onBack = nav::back,
         onRename = vm::rename,
-        onShare = {
-            val intent = vm.shareIntent(context)
-            try {
-                if (intent == null) vm.onShareFailed() else context.startActivity(Intent.createChooser(intent, chooserTitle))
-            } catch (_: ActivityNotFoundException) {
-                vm.onShareFailed()
-            }
-        },
-        onSaveTo = {
-            vm.suggestedFileName()?.let { name ->
-                try {
-                    saveLauncher.launch(name)
-                } catch (_: ActivityNotFoundException) {
-                    vm.onShareFailed()
-                }
-            }
-        },
+        onShare = { share(vm.shareIntent(context), chooserTitle) },
+        onSaveTo = { save(saveLauncher, vm.suggestedFileName()) },
         onDelete = vm::delete,
         onOpenTool = nav::openTool,
         onOpenSource = nav::openDataSource,
         sourceAvailable = vm::sourceAvailable,
         reportsOnChange = vm::reportsOnChange,
-        onShareAttachment = {
-            val intent = vm.shareAttachmentIntent(context)
-            try {
-                if (intent == null) {
-                    vm.onShareFailed()
-                } else {
-                    context.startActivity(Intent.createChooser(intent, attachmentChooserTitle))
-                }
-            } catch (_: ActivityNotFoundException) {
-                vm.onShareFailed()
-            }
-        },
-        onSaveAttachment = {
-            vm.suggestedAttachmentName()?.let { name ->
-                try {
-                    saveAttachmentLauncher.launch(name)
-                } catch (_: ActivityNotFoundException) {
-                    vm.onShareFailed()
-                }
-            }
-        },
+        onShareAttachment = { share(vm.shareAttachmentIntent(context), attachmentChooserTitle) },
+        onSaveAttachment = { save(saveAttachmentLauncher, vm.suggestedAttachmentName()) },
         onStop = vm::stop.takeIf { stoppable },
     )
 }
@@ -613,19 +595,6 @@ private fun attachmentDescription(attachment: AttachmentInfo, detail: RecordDeta
     }
     val csv = detail.csvSizeText ?: return body
     return stringResource(R.string.records_attachment_with_csv, body, csv)
-}
-
-/** 一块内容收起途中还显示收起前的样子：返回最近一次不为 null 的 [value]。 */
-@Composable
-private fun <T : Any> rememberLastNonNull(value: T?): T? {
-    val last = remember { LastValue<T>() }
-    if (value != null) last.value = value
-    return last.value
-}
-
-/** [rememberLastNonNull] 的存放处。不是 State：它只跟着 [value] 变，变的时候调用的地方本来就在重组。 */
-private class LastValue<T : Any> {
-    var value: T? = null
 }
 
 @Composable

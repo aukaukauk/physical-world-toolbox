@@ -36,14 +36,8 @@ data class ToolCardUi(val tool: Tool, val status: ToolCardStatus) {
     }
 }
 
-/**
- * 分类页的一栏（目录的 `ToolCatalog.sections`）：标题、标题旁的标签（「需要麦克风权限」「不需要权限」）、工具卡。
- */
-data class CategorySectionUi(
-    @StringRes val title: Int,
-    @StringRes val note: Int?,
-    val cards: List<ToolCardUi>,
-)
+/** 分类页的一栏（目录的 `ToolCatalog.sections`）：标题、工具卡。 */
+data class CategorySectionUi(@StringRes val title: Int, val cards: List<ToolCardUi>)
 
 /** 「背后的数据源」里一个药丸。只有 [AVAILABLE] 的可点。 */
 enum class SourcePillStatus {
@@ -80,13 +74,12 @@ fun buildCategoryUiState(
     hardware: HardwareInventory,
     preferences: AppPreferences = AppPreferences(),
 ): CategoryUiState {
-    val allSections = catalog.sections(category)
-    val sections = allSections.map { section ->
-        section to section.tools.map { catalog[it] }
+    val sections = catalog.sections(category).mapNotNull { section ->
+        val cards = section.tools.map { catalog[it] }
             .filter { preferences.shows(it, hardware) }
             .map { ToolCardUi.of(it, hardware) }
-    }.filter { (_, cards) -> cards.isNotEmpty() }
-        .map { (section, cards) -> CategorySectionUi(section.title, section.note, cards) }
+        if (cards.isEmpty()) null else CategorySectionUi(section.title, cards)
+    }
     val sources = catalog.sourcesBehind(category).map { id ->
         SourcePillUi(
             source = id,

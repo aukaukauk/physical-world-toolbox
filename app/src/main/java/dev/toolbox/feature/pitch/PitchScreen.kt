@@ -45,11 +45,12 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.feature.actimer.MicPanelSlot
+import dev.toolbox.feature.actimer.MicPanelSwitch
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullContent
@@ -61,7 +62,6 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -159,12 +159,7 @@ fun PitchScreen(
     val colors = ToolboxTheme.colors
     val layout by rememberStructure(state) { PitchLayout(state.value) }
     val paused = layout.paused
-    val failure = layout.failure
-    val slot = when {
-        !permission.isReady && !paused -> PanelSlot.Permission(permission)
-        failure != null -> PanelSlot.Failure(failure)
-        else -> PanelSlot.Reading
-    }
+    val slot = MicPanelSlot.of(permission, layout.failure, held = paused)
     ToolScaffold(
         title = stringResource(R.string.tool_pitch),
         onBack = onBack,
@@ -201,22 +196,17 @@ fun PitchScreen(
                 principle = stringResource(R.string.pitch_info_principle),
                 usage = stringResource(R.string.pitch_info_usage),
             )
-            FullPanelLayer(full, category.container, available = slot == PanelSlot.Reading, keepScreenOn = false) { PitchFull(state, layout.view, curve) }
+            FullPanelLayer(full, category.container, available = slot == MicPanelSlot.Reading, keepScreenOn = false) { PitchFull(state, layout.view, curve) }
         },
     ) {
-        // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "pitch-panel") { shown ->
-            when (shown) {
-                is PanelSlot.Permission -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(R.string.pitch_rationale),
-                    onAction = actions.onPermission,
-                    containerColor = category.container,
-                )
-                is PanelSlot.Failure -> MicFailurePanel(shown.failure, actions.onRetry)
-                PanelSlot.Reading -> PitchPanel(full.still(state), layout.view, full.still(curve), full)
-            }
-        }
+        MicPanelSwitch(
+            slot = slot,
+            rationale = stringResource(R.string.pitch_rationale),
+            streamError = R.string.pitch_mic_stream_error,
+            onPermissionAction = actions.onPermission,
+            onRetry = actions.onRetry,
+            label = "pitch-panel",
+        ) { PitchPanel(full.still(state), layout.view, full.still(curve), full) }
         // 偏差和清晰度只在看偏差时有，换图时连同间距一起展开、收起
         FollowedBy(
             value = Unit.takeIf { layout.view == PitchView.DEVIATION },
@@ -420,13 +410,6 @@ private fun CentsAxis() {
 /** 主读数区那一行写什么：音名和频率（写的时候才读）；没有读数时 [hz] 为 null，音名写「—」或者空着。 */
 private data class NoteLine(val note: () -> String, val hz: (() -> String)?)
 
-/** 主读数区的位置上放什么。 */
-private sealed interface PanelSlot {
-    data class Permission(val permission: PermissionUiState) : PanelSlot
-    data class Failure(val failure: MicFailure) : PanelSlot
-    data object Reading : PanelSlot
-}
-
 /**
  * 偏差条：浅色底轨、正中一条竖线（音准），白色圆点在 −50..+50 音分之间移动，超出的贴边。
  * 圆点平滑地追着读数走（[rememberGlidingValue]），在绘制阶段读，读数变化只重画这一条。
@@ -474,32 +457,6 @@ private fun CentsBar(state: State<PitchUiState>, scale: Float = 1f) {
             drawCircle(colors.card, radius = dot / 2f, center = center, alpha = alpha)
             drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, alpha = alpha, style = ring)
         }
-    }
-}
-
-/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。 */
-@Composable
-private fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
-    InstrumentPanel(
-        containerColor = Category.SOUND.color.container,
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        Text(
-            text = stringResource(
-                when (failure) {
-                    MicFailure.OPEN_FAILED -> R.string.pitch_mic_open_failed
-                    MicFailure.STREAM_ERROR -> R.string.pitch_mic_stream_error
-                },
-            ),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(
-            text = stringResource(R.string.pitch_mic_retry),
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

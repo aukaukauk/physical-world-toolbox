@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
@@ -84,6 +83,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
@@ -368,7 +368,6 @@ fun BleScanScreen(
     // 正在编辑第几个自定义特征；等于个数时是新加一个
     var editing by rememberSaveable { mutableStateOf(initialEditor) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
     val body = bodyKind(state, permission, tab, pair, sim)
     ToolScaffold(
         title = stringResource(R.string.tool_ble_scan),
@@ -490,8 +489,6 @@ fun BleScanScreen(
         }
     }
 }
-
-
 
 /**
  * 底部按钮。主按钮是当前这一档的开关；在能连接的设备的详情里是「连接」。
@@ -1111,12 +1108,13 @@ internal fun ItemBlock(title: String, tag: String?, lines: List<String>, divider
 
 // ── 共用 ──
 
-/** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。 */
+/** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。[description] 是读屏念的卡片名。 */
 @Composable
-internal fun WhiteCard(content: @Composable () -> Unit) {
+internal fun WhiteCard(description: String? = null, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),

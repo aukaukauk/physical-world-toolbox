@@ -72,30 +72,6 @@ class LightCodeModelTest {
         assertTrue(SendUiState(text = "hi", textBytes = 2, loading = true).ready)
     }
 
-    @Test
-    fun `the content note agrees with the send status`() {
-        // 没写文字时发默认内容，照样有大小
-        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState()))
-        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = " \n ", textBytes = 3)))
-        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = "abc", textBytes = 3)))
-        assertEquals(
-            ContentNote.TEXT_TOO_LARGE,
-            contentNote(SendUiState(text = "x", textBytes = TransferContainer.MAX_TEXT_BYTES + 1)),
-        )
-        val file = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 10))
-        assertEquals(ContentNote.FILE_SIZE, contentNote(file))
-        assertEquals(ContentNote.FILE_LOADING, contentNote(file.copy(loading = true)))
-        assertEquals(ContentNote.NO_PICKER, contentNote(file.copy(noPicker = true)))
-        assertTrue(file.copy(noPicker = true).ready)
-        assertEquals(ContentNote.FILE_UNREADABLE, contentNote(SendUiState(kind = PayloadKind.FILE, fileIssue = FileIssue.UNREADABLE)))
-        assertEquals(
-            ContentNote.FILE_TOO_LARGE,
-            contentNote(SendUiState(kind = PayloadKind.FILE, file = PickedFile("big", 0), fileIssue = FileIssue.TOO_LARGE)),
-        )
-        assertTrue(ContentNote.NO_PICKER.alert)
-        assertFalse(ContentNote.TEXT_SIZE.alert)
-    }
-
     private fun receiving(phase: ReceivePhase, canReceive: Boolean = true) = LightCodeUiState(
         canReceive = canReceive,
         mode = TransferMode.RECEIVE,

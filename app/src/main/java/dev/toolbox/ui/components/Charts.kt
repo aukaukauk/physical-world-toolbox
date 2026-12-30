@@ -276,14 +276,17 @@ private class YAxisLabels(
 }
 
 /** 窗口里第一个要画的点：窗口开始前的最后一个点也画上，曲线从左边缘接进来。 */
-internal fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
+internal fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int = (firstNotBefore(data, from) - 1).coerceAtLeast(0)
+
+/** 第一个不早于 [t] 的采样；都比 [t] 早时是最后一个。 */
+internal fun firstNotBefore(data: TimeSeriesBuffer, t: Long): Int {
     var lo = 0
     var hi = data.size - 1
     while (lo < hi) {
         val mid = (lo + hi) ushr 1
-        if (data.timeAt(mid) < from) lo = mid + 1 else hi = mid
+        if (data.timeAt(mid) < t) lo = mid + 1 else hi = mid
     }
-    return (lo - 1).coerceAtLeast(0)
+    return lo
 }
 
 private fun visibleRange(
@@ -428,78 +431,6 @@ internal class SeriesPainter {
     }
 }
 
-/**
- * 迷你曲线（v2 数据源列表行右侧）：64 × 24，ink 线宽 2，按自己的最小 / 最大值铺满（上下各留 3），
- * 数据全相等时是正中一条横线。不画坐标、不画参考线，只看趋势。装饰图形，读屏跳过（数值在旁边）。
- *
- * 数据在绘制阶段读，[data] 写入时只重绘这一小块。横轴按采样的顺序均匀铺开，不看时间戳。
- *
- * @param line 画缓冲里的第几条线（多轴数据源画合成值那条）。
- * @param maxPoints 只画最近这么多个点（原型是 16 个）。
- */
-@Composable
-fun Sparkline(
-    data: TimeSeriesBuffer,
-    modifier: Modifier = Modifier,
-    line: Int = 0,
-    maxPoints: Int = 16,
-    color: Color = ToolboxTheme.colors.ink,
-) {
-    val mesh = remember { LineMesh() }
-    LiveCanvas(modifier.size(64.dp, 24.dp), bleed = 2.dp) {
-        data.version
-        val n = minOf(maxPoints, data.size)
-        if (n == 0 || line >= data.lineCount) return@LiveCanvas
-        val start = data.size - n
-        drawSpark(mesh, n, color) { data.valueAt(line, start + it) }
-    }
-}
-
-/** 静态数据的迷你曲线，预览或一次性的数据用。 */
-@Composable
-fun Sparkline(
-    values: List<Float>,
-    modifier: Modifier = Modifier,
-    color: Color = ToolboxTheme.colors.ink,
-) {
-    val mesh = remember { LineMesh() }
-    Canvas(modifier.size(64.dp, 24.dp)) {
-        if (values.isEmpty()) return@Canvas
-        drawSpark(mesh, values.size, color) { values[it] }
-    }
-}
-
-private inline fun DrawScope.drawSpark(mesh: LineMesh, n: Int, color: Color, value: (Int) -> Float) {
-    var lo = Float.POSITIVE_INFINITY
-    var hi = Float.NEGATIVE_INFINITY
-    for (i in 0 until n) {
-        val v = value(i)
-        if (v.isFinite()) {
-            if (v < lo) lo = v
-            if (v > hi) hi = v
-        }
-    }
-    if (!lo.isFinite()) return
-    val u = size.height / 24f
-    val top = 3f * u
-    val bottom = 21f * u
-    // 线宽 2，圆头比画布左右各宽出半个线宽
-    val width = 2.dp.toPx()
-    mesh.draw(this, color, width, -width, size.width + width) {
-        var penDown = false
-        for (i in 0 until n) {
-            val yv = sparkY(value(i), lo, hi, top, bottom)
-            if (yv.isNaN()) {
-                penDown = false
-                continue
-            }
-            val xv = if (n == 1) size.width else i * size.width / (n - 1)
-            if (penDown) lineTo(xv, yv) else moveTo(xv, yv)
-            penDown = true
-        }
-    }
-}
-
 /** 图例上的线样：14 × 4 的短条（点线是三个圆点），和曲线里的线一个样子。装饰，读屏跳过。 */
 @Composable
 fun ChartLineSwatch(line: ChartLine, modifier: Modifier = Modifier) {
@@ -524,19 +455,17 @@ fun ChartLegend(text: String, modifier: Modifier = Modifier, line: ChartLine? = 
     }
 }
 
-private fun demoSeries(n: Int, f: (Int) -> Float): List<Float> = List(n) { f(it) }
-
 @Preview(name = "曲线", widthDp = 360, backgroundColor = 0xFFFFFFFF, showBackground = true)
 @Composable
 private fun ChartsPreview() {
     ToolboxTheme(reducedMotion = true) {
         val n = 81
-        val x = demoSeries(n) { 0.21f + 0.3f * sin(it * 0.3f) }
-        val yv = demoSeries(n) { 0.08f + 0.2f * sin(it * 0.17f + 1f) }
-        val z = demoSeries(n) { 9.8f + 0.2f * sin(it * 0.5f) }
-        val m = demoSeries(n) { kotlin.math.sqrt(x[it] * x[it] + yv[it] * yv[it] + z[it] * z[it]) }
+        val x = List(n) { 0.21f + 0.3f * sin(it * 0.3f) }
+        val yv = List(n) { 0.08f + 0.2f * sin(it * 0.17f + 1f) }
+        val z = List(n) { 9.8f + 0.2f * sin(it * 0.5f) }
+        val m = List(n) { kotlin.math.sqrt(x[it] * x[it] + yv[it] * yv[it] + z[it] * z[it]) }
         val buffer = remember { TimeSeriesBuffer.of(10_000, x, yv, z, m) }
-        val single = remember { TimeSeriesBuffer.of(10_000, demoSeries(n) { 318f + 9f * sin(it * 0.2f) - if (it > 60) 180f else 0f }) }
+        val single = remember { TimeSeriesBuffer.of(10_000, List(n) { 318f + 9f * sin(it * 0.2f) - if (it > 60) 180f else 0f }) }
         val empty = remember { TimeSeriesBuffer(10) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ChartLegend("粗线是合成值 · 纵轴 −4 到 12 m/s²", line = ChartLines.primary)
@@ -544,8 +473,6 @@ private fun ChartsPreview() {
             TimeSeriesChart(single, listOf(ChartLines.primary), "光线最近十秒的曲线", yLabels = { "%.0f".format(it) })
             TimeSeriesChart(empty, listOf(ChartLines.primary), "空", height = 60.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Sparkline(x)
-                Sparkline(List(16) { 3f })
                 ChartLineSwatch(ChartLines.x)
                 ChartLineSwatch(ChartLines.z)
                 ChartLineSwatch(ChartLines.comparison)

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +32,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -51,6 +46,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveCanvas
+import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -94,7 +90,7 @@ fun LevelRoute(nav: AppNavigator) {
 
 /** [LevelUiState] 里决定版式、颜色、触感的部分，变了才重组；度数由写它们的地方自己读。 */
 private data class LevelFrame(
-    val sensor: LevelSensor,
+    val available: Boolean,
     val mode: LevelMode,
     val held: Boolean,
     val zeroed: Boolean,
@@ -109,7 +105,7 @@ private data class LevelFrame(
     val edge: Int?,
 ) {
     constructor(s: LevelUiState) : this(
-        s.sensor, s.mode, s.held, s.zeroed, s.canZero, s.isLevel, s.farFromLevel,
+        s.available, s.mode, s.held, s.zeroed, s.canZero, s.isLevel, s.farFromLevel,
         waiting = s.tilt == null,
         present = s.off != null,
         edge = s.upright?.edge,
@@ -135,7 +131,6 @@ internal fun LevelScreen(
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val frame by rememberStructure(state) { LevelFrame(state.value) }
-    val available = frame.sensor != LevelSensor.NONE
     // 调平的那一刻轻轻一下，和仪表区变深色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
     val levelDetector = remember { ArrivalDetector() }
     ArrivalHaptic(levelDetector, inside = frame.isLevel, beyondExit = frame.farFromLevel, origin = "level.arrive")
@@ -156,7 +151,7 @@ internal fun LevelScreen(
                         active = frame.held,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = available,
+                        enabled = frame.available,
                     )
                 },
                 secondary = {
@@ -180,8 +175,8 @@ internal fun LevelScreen(
             )
         },
     ) {
-        if (!available) {
-            NoteCard(label = null, text = stringResource(R.string.level_no_sensor))
+        if (!frame.available) {
+            NoteBar(stringResource(R.string.level_no_sensor))
             return@ToolScaffold
         }
         LevelStage(frame, state, bubble)
@@ -419,29 +414,6 @@ private const val POUR_REACH = 0.72f
 /** 深色铺到几成时盖住了中间的数字。 */
 private const val POUR_OVER_NUMBER = 0.35f
 
-/** 白色说明卡片：[label] 加粗在前，后面是说明。 */
-@Composable
-private fun NoteCard(label: String?, text: String) {
-    val colors = ToolboxTheme.colors
-    val annotated = buildAnnotatedString {
-        if (label != null) {
-            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)) { append(label) }
-            append(' ')
-        }
-        append(text)
-    }
-    Text(
-        text = annotated,
-        style = ToolboxTheme.typography.note,
-        color = colors.inkSecondary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.card, ToolboxTheme.shapes.card)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
-}
-
-
 // ── 预览 ──
 
 @Composable
@@ -508,5 +480,5 @@ private fun LevelFaceDownPreview() {
 @Preview(name = "没有传感器", widthDp = 390, heightDp = 844)
 @Composable
 private fun LevelNoSensorPreview() {
-    LevelPreviewFrame(LevelUiState(sensor = LevelSensor.NONE), LevelBubble.Hidden)
+    LevelPreviewFrame(LevelUiState(available = false), LevelBubble.Hidden)
 }

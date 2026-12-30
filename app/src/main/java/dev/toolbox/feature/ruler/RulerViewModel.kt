@@ -24,8 +24,6 @@ data class RulerUiState(
     val scale: RulerScale? = null,
     val draftPxPerMm: Float? = null,
 ) {
-    val lengthMm: Float get() = bottomMm - topMm
-
     companion object {
         /** 打开时夹着 5 cm。 */
         const val DEFAULT_TOP_MM = 20f

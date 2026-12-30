@@ -250,7 +250,6 @@ fun BarcodeScreen(
                                     // 全屏那一层在时由它画，同一个码不出现两份
                                     .drawWithContent { if (!full.visible) drawContent() },
                                 contentDescription = description,
-                                background = Color.Transparent,
                             )
                         } else {
                             Text(

@@ -196,8 +196,7 @@ class ColorTempViewModel(
             offLocus = ColorTempMath.offLocus(previous?.offLocus == true, published.second),
         )
         if (recorder.isRecording) {
-            val lux = if (light == null) null else lastLux
-            ColorTempRecording.fill(row, published.first, published.second, lux, tracker.method.value)
+            ColorTempRecording.fill(row, published.first, published.second, lastLux, tracker.method.value)
             recorder.append(row)
         }
     }

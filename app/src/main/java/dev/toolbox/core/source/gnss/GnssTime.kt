@@ -23,9 +23,3 @@ fun gpsNanosOf(clock: GnssClockData): Long? = clock.fullBiasNanos?.let {
 /** GPS 时 → UTC（Unix 纪元起的纳秒）。[leapSeconds] 是 GPS − UTC 的闰秒数。 */
 fun utcUnixNanosOf(gpsNanos: Long, leapSeconds: Int): Long =
     GPS_EPOCH_UNIX_NANOS + gpsNanos - leapSeconds * NANOS_PER_SECOND
-
-/** GPS 周数（不折 1024 周）。 */
-fun gpsWeekOf(gpsNanos: Long): Int = (gpsNanos / WEEK_NANOS).toInt()
-
-/** 周内秒。 */
-fun gpsTowSecondsOf(gpsNanos: Long): Double = (gpsNanos % WEEK_NANOS) / 1e9

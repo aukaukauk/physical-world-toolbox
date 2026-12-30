@@ -3,22 +3,13 @@ package dev.toolbox.feature.radioclock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimeReferenceTest {
 
-    private val system = TimeReference(1_800_000_000_000.0, TimeKind.SYSTEM)
-    private val network = TimeReference(1_800_000_000_400.0, TimeKind.NETWORK)
-    private val satellite = TimeReference(1_800_000_000_350.0, TimeKind.SATELLITE)
-
-    @Test
-    fun `satellite beats network beats system`() {
-        assertSame(satellite, TimeReference.pick(satellite, network, system))
-        assertSame(network, TimeReference.pick(null, network, system))
-        assertSame(system, TimeReference.pick(null, null, system))
-    }
+    private val system = TimeReference(1_800_000_000_000.0)
+    private val network = TimeReference(1_800_000_000_400.0)
 
     @Test
     fun `utc follows the monotonic clock linearly`() {
@@ -30,7 +21,7 @@ class TimeReferenceTest {
     @Test
     fun `base is utc minus the monotonic clock`() {
         assertEquals(1_799_999_990_000.0, TimeReference.base(1_800_000_000_000L, 10_000_000_000L), 1e-3)
-        val ref = TimeReference(TimeReference.base(1_800_000_000_000L, 10_000_000_000L), TimeKind.SYSTEM)
+        val ref = TimeReference(TimeReference.base(1_800_000_000_000L, 10_000_000_000L))
         assertEquals(1_800_000_000_000.0, ref.utcMillisAt(10_000_000_000L), 1e-3)
     }
 

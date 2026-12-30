@@ -274,15 +274,4 @@ class FinderMathTest {
         assertEquals(same, sameLooking(target, snapshot(sec, same, different)))
         assertNull(sameLooking(target, snapshot(sec, different)))
     }
-
-    // ── 格式 ──
-
-    @Test
-    fun `formats dbm and seconds with the root locale`() {
-        assertEquals("−52", FinderFormat.dbm(-52.4f))
-        assertEquals("0", FinderFormat.dbm(-0.3f))
-        assertEquals("0.4", FinderFormat.seconds(438))
-        assertEquals("1.6", FinderFormat.seconds(1600))
-        assertEquals("0.1", FinderFormat.seconds(120))
-    }
 }

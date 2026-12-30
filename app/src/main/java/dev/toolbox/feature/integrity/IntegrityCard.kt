@@ -164,12 +164,12 @@ private fun reasonText(reason: IntegrityReason): String = when (reason) {
     )
     is IntegrityReason.PositionJump -> stringResource(
         R.string.integrity_reason_position_jump,
-        IntegrityMath.formatSeconds(reason.seconds),
-        IntegrityMath.formatKilometers(reason.kilometers),
+        IntegrityMath.formatAmount(reason.seconds),
+        IntegrityMath.formatAmount(reason.kilometers),
     )
-    is IntegrityReason.TimeJump -> stringResource(R.string.integrity_reason_time_jump, IntegrityMath.formatSeconds(reason.seconds))
+    is IntegrityReason.TimeJump -> stringResource(R.string.integrity_reason_time_jump, IntegrityMath.formatAmount(reason.seconds))
     is IntegrityReason.TimeVsSystem ->
-        stringResource(R.string.integrity_reason_time_vs_system, IntegrityMath.formatSeconds(reason.seconds))
+        stringResource(R.string.integrity_reason_time_vs_system, IntegrityMath.formatAmount(reason.seconds))
     is IntegrityReason.Uniform -> stringResource(R.string.integrity_reason_uniform, reason.satellites)
     IntegrityReason.Mock -> stringResource(R.string.integrity_reason_mock)
 }
@@ -203,7 +203,6 @@ private val normalState = IntegrityUiState(
     agcL1Db = -2.1,
     agcL1DeltaDb = -0.3,
     agcL5Db = 1.4,
-    agcL5DeltaDb = 0.2,
     cn0TopDbHz = 41.2,
     cn0DeltaDb = -0.6,
 )

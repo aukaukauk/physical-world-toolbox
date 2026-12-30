@@ -28,8 +28,6 @@ enum class ReceivePhase {
  * @property useful / duplicate / foreign 有用的帧、重复的帧、别的传输（会话对不上）的帧。
  * @property bytesPerSecond 最近 [ReceiveSession.RATE_WINDOW_NANOS] 内有用帧折算的速率；没有时为 null。
  * @property remainingSeconds 按这个速率还要多久；没有速率时为 null。
- * @property switched 途中对面重新开始了播放或换了内容（两者分不出），已经改跟新的那一次。
- * @property stalled 好一阵没认出本工具的码（见 [ReceiveSession.STALL_NANOS]）。
  * @property content 收完的内容（只在 [ReceivePhase.DONE] 时有）。
  */
 data class ReceiveProgress(
@@ -43,8 +41,6 @@ data class ReceiveProgress(
     val foreign: Int = 0,
     val bytesPerSecond: Double? = null,
     val remainingSeconds: Double? = null,
-    val switched: Boolean = false,
-    val stalled: Boolean = false,
     val content: TransferContent? = null,
 ) {
     /** 0–100；还不知道 k 时为 null。 */
@@ -70,27 +66,18 @@ class ReceiveSession {
     private val pending = ArrayList<TransferFrame>(SWITCH_AFTER)
 
     private val usefulTimes = ArrayDeque<Long>()
-    private var lastSeenNanos: Long? = null
-    private var lastCallNanos: Long? = null
 
     private var progress = ReceiveProgress()
 
-    val current: ReceiveProgress get() = progress
-
-    /** 这一帧没认出本工具的码（或根本没有码）。只更新「好一阵没认出」。 */
-    fun tick(nowNanos: Long): ReceiveProgress {
-        touch(nowNanos)
-        return publish(nowNanos)
-    }
+    /** 这一帧没认出本工具的码（或根本没有码）。只更新速率。 */
+    fun tick(nowNanos: Long): ReceiveProgress = publish(nowNanos)
 
     /** 认出一帧。 */
     fun offer(frame: TransferFrame, nowNanos: Long): ReceiveProgress {
-        touch(nowNanos)
-        lastSeenNanos = nowNanos
         if (progress.phase.finished || progress.phase == ReceivePhase.SOLVING) return publish(nowNanos)
         val current = header
         if (current == null) {
-            start(frame.header, switched = false)
+            start(frame.header)
         } else if (frame.header != current) {
             progress = progress.copy(foreign = progress.foreign + 1)
             if (frame.header == candidate) {
@@ -102,7 +89,7 @@ class ReceiveSession {
             }
             if (pending.size < SWITCH_AFTER) return publish(nowNanos)
             val replay = pending.toList()
-            start(frame.header, switched = true)
+            start(frame.header)
             replay.forEach { feed(it, nowNanos) }
             return publish(nowNanos)
         } else {
@@ -130,7 +117,7 @@ class ReceiveSession {
         return publish(nowNanos)
     }
 
-    private fun start(h: TransferHeader, switched: Boolean) {
+    private fun start(h: TransferHeader) {
         header = h
         decoder = FountainDecoder(h.k, h.blockSize, h.sessionId)
         lastSeq = -1
@@ -147,7 +134,6 @@ class ReceiveSession {
             duplicate = 0,
             // 改跟新的一组时，之前记成「别的传输」的就是现在这一次，不再算
             foreign = 0,
-            switched = progress.switched || switched,
         )
     }
 
@@ -172,23 +158,13 @@ class ReceiveSession {
         }
     }
 
-    /** 两次调用隔得太久（相机关过：退后台、切到发送）时，从现在重新计「好一阵没认出」。 */
-    private fun touch(nowNanos: Long) {
-        val last = lastCallNanos
-        if (last == null || nowNanos - last > RESUME_GAP_NANOS) lastSeenNanos = nowNanos
-        lastCallNanos = nowNanos
-    }
-
     private fun publish(nowNanos: Long): ReceiveProgress {
         while (usefulTimes.isNotEmpty() && nowNanos - usefulTimes.first() >= RATE_WINDOW_NANOS) usefulTimes.removeFirst()
         val active = progress.phase == ReceivePhase.RECEIVING
         val perSecond = usefulTimes.size / (RATE_WINDOW_NANOS / 1e9)
         val rate = if (active && usefulTimes.isNotEmpty()) perSecond * progress.blockSize else null
         val remaining = if (rate != null) (progress.k - progress.rank) / perSecond else null
-        val seen = lastSeenNanos
-        val stalled = !progress.phase.finished && progress.phase != ReceivePhase.SOLVING &&
-            seen != null && nowNanos - seen >= STALL_NANOS
-        progress = progress.copy(bytesPerSecond = rate, remainingSeconds = remaining, stalled = stalled)
+        progress = progress.copy(bytesPerSecond = rate, remainingSeconds = remaining)
         return progress
     }
 
@@ -198,11 +174,5 @@ class ReceiveSession {
 
         /** 速率按最近这么长时间里的有用帧算。 */
         const val RATE_WINDOW_NANOS = 3_000_000_000L
-
-        /** 这么久没认出本工具的码，就提示靠近、换小密度。 */
-        const val STALL_NANOS = 5_000_000_000L
-
-        /** 两次调用隔这么久，当作相机关过又开了。 */
-        const val RESUME_GAP_NANOS = 1_000_000_000L
     }
 }

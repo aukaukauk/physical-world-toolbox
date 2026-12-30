@@ -110,6 +110,6 @@ object BaroMath {
     fun formatOxygen(percent: Double): String? = if (percent.isFinite()) fixed(percent, 0) else null
 
     /** 把 ASCII 负号换成「−」；「-0.0」去掉负号。 */
-    fun minus(text: String): String =
+    private fun minus(text: String): String =
         if (text.startsWith('-') && text.drop(1).all { it == '0' || it == '.' }) text.drop(1) else text.replace('-', '−')
 }

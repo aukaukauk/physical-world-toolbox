@@ -1,12 +1,10 @@
 package dev.toolbox.feature.datasource.radio
 
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
@@ -15,6 +13,7 @@ import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,12 +55,7 @@ class BluetoothDetailViewModel(
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
 
-    override val recorder = Recorder(
-        store = records,
-        scope = viewModelScope,
-        finishScope = appScope,
-        clock = SystemClock::elapsedRealtimeNanos,
-    )
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     private val row = DoubleArray(BluetoothRecording.COLUMNS.size)
 

@@ -94,9 +94,6 @@ class RadioClockViewModel(
         ),
     )
 
-    /** 只在拼界面状态的那个协程里用。 */
-    private val minuteMasks = MinuteMasks()
-
     /** 媒体音量和它的最大值。按音量键、换耳机都会变，跟着每拍重读。 */
     private val volume = MutableStateFlow(readVolume())
 
@@ -123,16 +120,14 @@ class RadioClockViewModel(
             session = c.session,
             outputActive = out.active,
             route = (out as? AudioOutputState.Playing)?.route ?: predicted,
-            reference = c.reference.kind,
             satellite = c.satellite,
             satelliteSupported = gnssPresent,
-            clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(elapsedNanos), minuteMasks::of),
+            clock = StationClock.of(c.settings.station, c.reference.utcMillisAt(elapsedNanos)),
             volume = level,
         )
     }.stateInScreenWhenChanged(
         viewModelScope,
-        RadioClockUiState.opening(hasSpeaker, gnssPresent, baseReference.kind)
-            .copy(settings = controls.value.settings, volume = volume.value),
+        RadioClockUiState(hasSpeaker, controls.value.settings, satelliteSupported = gnssPresent, volume = volume.value),
         Dispatchers.Default,
     )
 
@@ -160,7 +155,7 @@ class RadioClockViewModel(
         if (!hasSpeaker) return
         // 用户可能在这一页停了很久，中间系统对过时：开始前重取一次
         baseReference = readBaseReference()
-        val reference = TimeReference.pick(satelliteReference, null, baseReference)
+        val reference = satelliteReference ?: baseReference
         val settings = controls.value.settings
         val gen = TimeCodeGenerator(output.sampleRate, settings.audioHz, settings.square, TimeCodeSchedule.EMPTY)
         generator = gen
@@ -285,7 +280,7 @@ class RadioClockViewModel(
     private fun applySatellite(base: Double) {
         val verdict = TimeReference.accept(base, readNetworkReference()?.baseMillis, readSystemReference().baseMillis)
         if (verdict.accepted) {
-            val reference = TimeReference(base, TimeKind.SATELLITE)
+            val reference = TimeReference(base)
             satelliteReference = reference
             controls.update { it.copy(satellite = SatelliteStatus.Done(verdict), reference = reference) }
             retime(reference)
@@ -320,12 +315,12 @@ class RadioClockViewModel(
 
     // ── 读系统 ──
 
-    private fun readBaseReference(): TimeReference = TimeReference.pick(null, readNetworkReference(), readSystemReference())
+    private fun readBaseReference(): TimeReference = readNetworkReference() ?: readSystemReference()
 
     private fun readSystemReference(): TimeReference {
         val utc = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtimeNanos()
-        return TimeReference(TimeReference.base(utc, elapsed), TimeKind.SYSTEM)
+        return TimeReference(TimeReference.base(utc, elapsed))
     }
 
     /** 系统上次联网对到的时间（Android 13 起）；拿不到为 null。不做网络请求。 */
@@ -335,7 +330,7 @@ class RadioClockViewModel(
             val clock = SystemClock.currentNetworkTimeClock()
             val utc = clock.millis()
             val elapsed = SystemClock.elapsedRealtimeNanos()
-            TimeReference(TimeReference.base(utc, elapsed), TimeKind.NETWORK)
+            TimeReference(TimeReference.base(utc, elapsed))
         } catch (_: DateTimeException) {
             null
         }

@@ -1,24 +1,16 @@
 package dev.toolbox.feature.datasource.radio
 
-import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
-import dev.toolbox.core.record.RecordingPage
-import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
-import dev.toolbox.core.source.HistorySpan
-import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSource
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.RecentRows
-import dev.toolbox.feature.datasource.SourceCsvExporter
-import dev.toolbox.feature.datasource.sourceRecorder
+import dev.toolbox.feature.datasource.SourceDetailViewModel
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -41,7 +33,7 @@ class WifiDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel(), RecordingPage {
+) : SourceDetailViewModel(DataSourceId.WIFI, WifiDetailRecording.COLUMNS, records, appScope) {
 
     private val base = WifiDetailUiState(
         present = wifi != null,
@@ -50,14 +42,6 @@ class WifiDetailViewModel(
         tools = toolChips(catalog.usingSource(DataSourceId.WIFI)) { hardware.supports(it) },
     )
 
-    /** 录制器。Wi-Fi 读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    override val recorder = sourceRecorder(records, viewModelScope, appScope)
-
-    /** 「导出 CSV」：最近 10 秒的读数（约 20 行），列和录制的一样（[WifiDetailRecording]）。 */
-    val exporter = SourceCsvExporter(viewModelScope)
-    private val recent = RecentRows(WifiDetailRecording.COLUMNS.size)
-    private val row = DoubleArray(WifiDetailRecording.COLUMNS.size)
-
     /** 每条读数（约 500 ms 一条）都经过这里：放进导出的缓冲，在录时追加一行。断开、关闭时也录（各列留空）。 */
     private fun take(r: WifiReading) {
         WifiDetailRecording.fill(r, row)
@@ -65,32 +49,7 @@ class WifiDetailViewModel(
         if (recorder.isRecording) recorder.append(row, r.timestampNanos)
     }
 
-    /** 开始 / 停止录制。[title] 是页面标题（「Wi-Fi」）。 */
-    fun toggleRecording(title: String) {
-        if (recorder.state.value.isActive) {
-            recorder.stop()
-        } else {
-            recorder.start(
-                tool = null,
-                toolName = title,
-                columns = WifiDetailRecording.COLUMNS,
-                sourceKey = DataSourceId.WIFI.key.encode(),
-            )
-        }
-    }
-
-    fun dismissRecording() = recorder.dismiss()
-
-    fun export(context: Context, title: String) =
-        exporter.export(context, title, WifiDetailRecording.COLUMNS, recent.snapshot())
-
-    fun dismissExport() = exporter.dismiss()
-
     override val pipeline: Flow<*> get() = state
-
-    override fun onCleared() {
-        recorder.close()
-    }
 
     val state: StateFlow<WifiDetailUiState> = if (wifi == null) {
         flowOf(base)
@@ -104,18 +63,6 @@ class WifiDetailViewModel(
             .map { r -> base.copy(reading = r) }
     }
         .stateInScreen(viewModelScope, base)
-
-    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
-
-    /** 图表看多长。 */
-    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
-
-    fun selectSpan(value: HistorySpan) {
-        _chartSpan.value = value
-    }
-
-    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
-    private val spans = SpanHistory(axes = 1)
 
     /** RSSI（dBm）的历史。 */
     val history: StateFlow<HistorySnapshot> = if (wifi == null) {

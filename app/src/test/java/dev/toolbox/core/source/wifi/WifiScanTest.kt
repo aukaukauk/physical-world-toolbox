@@ -37,12 +37,12 @@ class WifiScanTest {
 
     @Test
     fun `ssid strips quotes and treats empty or unknown as hidden`() {
-        assertEquals("家里", WifiScanMath.ssidOf("家里"))
-        assertEquals("Office", WifiScanMath.ssidOf("\"Office\""))
-        assertNull(WifiScanMath.ssidOf(""))
-        assertNull(WifiScanMath.ssidOf(null))
-        assertNull(WifiScanMath.ssidOf("<unknown ssid>"))
-        assertNull(WifiScanMath.ssidOf("\u0000\u0000\u0000"))
+        assertEquals("家里", WifiMath.ssidOf("家里"))
+        assertEquals("Office", WifiMath.ssidOf("\"Office\""))
+        assertNull(WifiMath.ssidOf(""))
+        assertNull(WifiMath.ssidOf(null))
+        assertNull(WifiMath.ssidOf("<unknown ssid>"))
+        assertNull(WifiMath.ssidOf("\u0000\u0000\u0000"))
         assertTrue(WifiAccessPoint("aa", null, -50, 2412).hidden)
         assertFalse(WifiAccessPoint("aa", "x", -50, 2412).hidden)
     }

@@ -18,7 +18,7 @@ class ScopeStateReducerTest {
 
     private val running = MicStatus.Running(MicAudioSource.UNPROCESSED, 48_000, "未处理")
     private val trace = ScopeTrace(FloatArray(4) { -0.1f }, FloatArray(4) { 0.1f })
-    private val readings = ScopeMeasurements(peakToPeak = 0.2f, rmsDbfs = -20f, triggered = true)
+    private val readings = ScopeMeasurements(peakToPeak = 0.2f, rmsDbfs = -20f)
     private val frame = ScopeFrame(trace, true, 0.1f, Timebase.MS_5, readings, false)
 
     @Test

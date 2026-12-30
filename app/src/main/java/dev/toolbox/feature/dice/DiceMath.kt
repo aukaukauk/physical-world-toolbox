@@ -1,26 +1,17 @@
 package dev.toolbox.feature.dice
 
 /** 骰子种类和面数。顺序和字符串数组 `dice_kinds`、`dice_kind_descriptions` 一一对应。 */
-enum class DieKind(val sides: Int) {
-    D4(4),
-    D6(6),
-    D8(8),
-    D10(10),
-    D12(12),
-    D20(20),
-    D100(100),
+enum class DieKind(internal val shape: SolidShape) {
+    D4(SolidShape.D4),
+    D6(SolidShape.D6),
+    D8(SolidShape.D8),
+    D10(SolidShape.D10),
+    D12(SolidShape.D12),
+    D20(SolidShape.D20),
+    D100(SolidShape.D100),
     ;
 
-    internal val shape: SolidShape
-        get() = when (this) {
-            D4 -> SolidShape.D4
-            D6 -> SolidShape.D6
-            D8 -> SolidShape.D8
-            D10 -> SolidShape.D10
-            D12 -> SolidShape.D12
-            D20 -> SolidShape.D20
-            D100 -> SolidShape.D100
-        }
+    val sides: Int get() = shape.faces
 }
 
 /** 几颗的点数怎么算成一个数。 */

@@ -72,6 +72,13 @@ fun parseRemoteFile(text: String): ParseResult {
 /** 去掉开头的 BOM，按 `\n` 分行，每行去掉首尾空白（含 Windows 的 `\r`）。下标 + 1 就是行号。 */
 internal fun splitLines(text: String): List<String> = text.removePrefix("\uFEFF").split('\n').map { it.trim() }
 
+/** 在第一个冒号处拆成键（转小写）和值；没有冒号的行为 null。 */
+internal fun keyValue(line: String): Pair<String, String>? {
+    val colon = line.indexOf(':')
+    if (colon < 0) return null
+    return line.substring(0, colon).trim().lowercase(Locale.ROOT) to line.substring(colon + 1).trim()
+}
+
 private val FLIPPER_FILETYPES = setOf("ir signals file", "ir library file")
 
 /**
@@ -100,11 +107,8 @@ fun parseFlipper(lines: List<String>): ParseResult {
     }
 
     for ((i, line) in lines.withIndex()) {
-        if (line.isEmpty() || line.startsWith("#")) continue
-        val colon = line.indexOf(':')
-        if (colon < 0) continue
-        val key = line.substring(0, colon).trim().lowercase(Locale.ROOT)
-        val value = line.substring(colon + 1).trim()
+        if (line.startsWith("#")) continue
+        val (key, value) = keyValue(line) ?: continue
         if (!headerSeen) {
             // 第一行必须是 Filetype，而且是红外的那两种
             if (key != "filetype" || value.lowercase(Locale.ROOT) !in FLIPPER_FILETYPES) {
@@ -147,13 +151,7 @@ private class SignalFields(val line: Int, val name: String) {
                 SignalBody.Raw(carrier, timings)
             }
             // 本应用改过的文件里，IRDB 码表来的键（见 encodeRemoteFile）
-            "irdb" -> {
-                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
-                val device = fields["device"]?.toIntOrNull() ?: return null
-                val subdevice = fields["subdevice"]?.toIntOrNull() ?: return null
-                val function = fields["function"]?.toIntOrNull() ?: return null
-                SignalBody.Irdb(protocol, device, subdevice, function)
-            }
+            "irdb" -> irdbBody(listOf("protocol", "device", "subdevice", "function").map { fields[it].orEmpty() }) ?: return null
             else -> return null
         }
         return LibrarySignal(name.take(MAX_SIGNAL_NAME), body)
@@ -203,12 +201,20 @@ fun parseIrdb(lines: List<String>): ParseResult {
 private fun irdbRow(line: String): LibrarySignal? {
     val parts = line.split(',')
     if (parts.size < 5) return null
-    val tail = parts.takeLast(4).map { it.trim() }
-    val protocol = tail[0].takeIf { it.isNotEmpty() } ?: return null
-    val device = tail[1].toIntOrNull() ?: return null
-    val subdevice = tail[2].toIntOrNull() ?: return null
-    val function = tail[3].toIntOrNull() ?: return null
+    val body = irdbBody(parts.takeLast(4).map { it.trim() }) ?: return null
     val name = parts.dropLast(4).joinToString(",").trim().removeSurrounding("\"").trim()
     if (name.isEmpty()) return null
-    return LibrarySignal(name.take(MAX_SIGNAL_NAME), SignalBody.Irdb(protocol, device, subdevice, function))
+    return LibrarySignal(name.take(MAX_SIGNAL_NAME), body)
+}
+
+/** 四段文字：协议、D、S、F。协议空着、数字不合法时为 null。 */
+private fun irdbBody(fields: List<String>): SignalBody.Irdb? {
+    val (protocol, device, subdevice, function) = fields
+    if (protocol.isEmpty()) return null
+    return SignalBody.Irdb(
+        protocol,
+        device.toIntOrNull() ?: return null,
+        subdevice.toIntOrNull() ?: return null,
+        function.toIntOrNull() ?: return null,
+    )
 }

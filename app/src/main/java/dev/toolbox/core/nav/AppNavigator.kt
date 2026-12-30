@@ -60,27 +60,6 @@ interface AppNavigator {
 
     /** 连接 [address]（`AA:BB:CC:DD:EE:FF` 形式）这台蓝牙设备；[name] 是广播里的名称，当页面标题。地址不合法时什么也不做。 */
     fun openBleLink(address: String, name: String?)
-
-    companion object {
-        /** 预览用：什么也不做。 */
-        val Noop: AppNavigator = object : AppNavigator {
-            override fun back() = Unit
-            override fun openCategory(category: Category) = Unit
-            override fun openTool(tool: ToolId) = Unit
-            override fun openDataSource(key: SourceKey) = Unit
-            override fun openSearch() = Unit
-            override fun openSettings() = Unit
-            override fun openVisibleTools() = Unit
-            override fun openHomeTiles(slot: Int) = Unit
-            override fun openAbout() = Unit
-            override fun openLicenses() = Unit
-            override fun openLicense(name: String) = Unit
-            override fun openRecord(id: String) = Unit
-            override fun openNewRecording() = Unit
-            override fun openBleFinder(address: String) = Unit
-            override fun openBleLink(address: String, name: String?) = Unit
-        }
-    }
 }
 
 /**

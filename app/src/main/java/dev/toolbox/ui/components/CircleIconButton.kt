@@ -36,7 +36,6 @@ fun CircleIconButton(
     modifier: Modifier = Modifier,
     containerColor: Color = ToolboxTheme.colors.card,
     contentColor: Color = ToolboxTheme.colors.ink,
-    enabled: Boolean = true,
     size: Dp = ToolboxDimens.MinTouchTarget,
     iconSize: Dp = 22.dp,
 ) {
@@ -44,7 +43,7 @@ fun CircleIconButton(
         modifier = modifier
             .sizeIn(minWidth = ToolboxDimens.MinTouchTarget, minHeight = ToolboxDimens.MinTouchTarget)
             .semantics { this.contentDescription = contentDescription }
-            .pressable(enabled = enabled, onClick = onClick),
+            .pressable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -56,7 +55,7 @@ fun CircleIconButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (enabled) contentColor else ToolboxTheme.colors.inkSecondary,
+                tint = contentColor,
                 modifier = Modifier.size(iconSize),
             )
         }

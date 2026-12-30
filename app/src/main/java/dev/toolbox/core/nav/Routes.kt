@@ -1,7 +1,6 @@
 package dev.toolbox.core.nav
 
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
@@ -117,8 +116,6 @@ object Routes {
 
     fun category(category: Category) = "category/${category.name}"
 
-    fun dataSource(id: DataSourceId) = dataSource(SourceKey.Builtin(id))
-
     fun dataSource(key: SourceKey) = "source/${key.encode()}"
 
     fun homeTiles(slot: Int) = "settings/home_tiles/$slot"
@@ -230,9 +227,6 @@ object Routes {
         if (arg == REMOVED_SIZE_ANGLE) Category.OTHER else Category.entries.firstOrNull { it.name == arg }
 
     private const val REMOVED_SIZE_ANGLE = "SIZE_ANGLE"
-
-    /** 只认枚举里的数据源（v0.0.1 的写法）；任意传感器用 [parseSourceKey]。 */
-    fun parseDataSource(arg: String?): DataSourceId? = parseSourceKey(arg)?.builtinId
 
     fun parseSourceKey(arg: String?): SourceKey? = SourceKey.decode(arg)
 }

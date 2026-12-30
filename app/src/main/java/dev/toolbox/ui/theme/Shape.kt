@@ -28,8 +28,6 @@ class ToolboxShapes internal constructor(
      * 正方形元素（圆形图标按钮、圆点）用它也是正圆，和 `CircleShape` 一样。
      */
     val pill: SmoothCornerShape,
-    /** 主操作按钮在「进行中」状态（录制中、已锁定）变形后的圆角：20。 */
-    val pillActive: SmoothCornerShape,
     /** 数据源详情页的白色主读数区：32（和说明卡同值，名字按用途分开）。 */
     val dataPanel: SmoothCornerShape,
     /** 相机取景框：26，放在分类色主读数区里面，比外框（36）小一圈。 */
@@ -46,7 +44,6 @@ internal val DefaultShapes = ToolboxShapes(
     card = SmoothCornerShape(22.dp),
     row = SmoothCornerShape(18.dp),
     pill = SmoothCapsuleShape,
-    pillActive = SmoothCornerShape(20.dp),
     dataPanel = SmoothCornerShape(32.dp),
     viewfinder = SmoothCornerShape(26.dp),
     swatch = SmoothCornerShape(14.dp),

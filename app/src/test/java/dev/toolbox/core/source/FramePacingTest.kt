@@ -1,7 +1,6 @@
 package dev.toolbox.core.source
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -122,12 +121,9 @@ class FramePacingTest {
     }
 
     @Test
-    fun `list pages refresh ten times a second and sleep between refreshes`() = runTest {
-        var awaited = 0
-        val frames = TestFrameClock(testScheduler, periodMillis = 8)
-        val counting = FrameClock { awaited++; frames.awaitFrame() }
+    fun `list pages refresh ten times a second`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 128)
-        val out = paced(src, counting, maxHz = LIST_REFRESH_HZ)
+        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 8), maxHz = LIST_REFRESH_HZ)
         // 60 Hz 的读数，120 Hz 的屏幕，一秒
         for (i in 0 until 60) {
             src.tryEmit(i)
@@ -138,8 +134,6 @@ class FramePacingTest {
         assertTrue("got ${out.size}", out.size in 10..12)
         // 第一条立即发，第二条在第一帧之后到达也立即发；之后两次刷新之间至少 90 ms（帧间隔 96 ms）
         assertTrue("gaps $gaps", gaps.drop(2).all { it >= 90 })
-        // 不在中间的每一帧都醒：一秒 120 帧，只等了不到一半
-        assertTrue("awaited $awaited frames", awaited < 60)
     }
 
     @Test
@@ -219,16 +213,10 @@ class FramePacingTest {
 
     @Test
     fun `a slower reading refreshes on frames the faster one already uses`() = runTest {
-        // 60、120 Hz 屏上 32 ms 一次；90 Hz 屏上跟着快的那一路每拍都刷新，不会掉到 44 ms 一次
-        for ((period, expected) in listOf(8L to 32L, 11L to 22L, 16L to 32L)) {
-            // 谁先开始、每一拍谁先排队都一样。录制时小红点也在刷新，快的就有两路
-            for (hz in listOf(listOf(60, 30), listOf(30, 60), listOf(60, 60, 30), listOf(30, 60, 60), listOf(60, 30, 60))) {
-                val times = refreshTimes(period, hz)
-                val slow = times[hz.indexOf(30)]
-                val fast = times[hz.indexOf(60)]
-                assertTrue("period $period $hz", slow.isNotEmpty() && fast.containsAll(slow))
-                assertTrue("period $period $hz $slow", slow.zipWithNext { a, b -> b - a }.all { it == expected })
-            }
+        for (period in listOf(8L, 16L)) {
+            val (fast, slow) = refreshTimes(period, listOf(60, 30))
+            assertTrue("period $period", slow.isNotEmpty() && fast.containsAll(slow))
+            assertTrue("period $period $slow", slow.zipWithNext { a, b -> b - a }.all { it == 32L })
         }
     }
 
@@ -267,54 +255,20 @@ class FramePacingTest {
         }
     }
 
-    /** 曲线在按 [periodMillis] 一帧滚动（[driven]）时，跟着它的下一帧走。 */
-    private class ScrollingChart(private val scope: TestScope, private val periodMillis: Long) : DrivenBeat {
-        var driven = true
-        override fun isDriven() = driven
-        override suspend fun follow(lastFrame: Long, minInterval: Long): Long {
-            val now = scope.testScheduler.currentTime
-            delay(periodMillis - now % periodMillis)
-            return scope.testScheduler.currentTime * 1_000_000
-        }
-    }
-
     @Test
-    fun `slow readings land on the frames of the scrolling chart`() = runTest {
-        // 麦克风 50 帧/秒，曲线 22 ms 一帧（90 Hz 隔一帧）
+    fun `values put on the beat wait for the next frame and keep only the newest`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
-        val chart = ScrollingChart(this, periodMillis = 22)
         val out = mutableListOf<Pair<Long, Int>>()
-        backgroundScope.launch { src.onBeat(chart).collect { out += testScheduler.currentTime to it } }
-        runCurrent()
-        for (i in 0 until 50) {
-            src.tryEmit(i)
-            advanceTimeBy(20)
-            runCurrent()
+        backgroundScope.launch {
+            src.onBeat(TestFrameClock(testScheduler, periodMillis = 16)).collect { out += testScheduler.currentTime to it }
         }
+        runCurrent()
+        src.tryEmit(1)
+        advanceTimeBy(5)
+        src.tryEmit(2)
+        src.tryEmit(3)
         advanceTimeBy(40)
-        runCurrent()
-        // 都落在曲线的帧上，一帧最多一次，最后一个一定发出，不乱序
-        assertTrue(out.all { it.first % 22 == 0L })
-        assertEquals(out.size, out.map { it.first }.distinct().size)
-        assertEquals(49, out.last().second)
-        assertTrue(out.zipWithNext().all { (a, b) -> b.second > a.second })
-        // 最多晚一帧
-        assertTrue(out.all { (at, value) -> at - value * 20 <= 22 })
-    }
-
-    @Test
-    fun `without a scrolling chart readings pass at once`() = runTest {
-        val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
-        val chart = ScrollingChart(this, periodMillis = 22).apply { driven = false }
-        val out = mutableListOf<Pair<Long, Int>>()
-        backgroundScope.launch { src.onBeat(chart).collect { out += testScheduler.currentTime to it } }
-        runCurrent()
-        for (i in 0 until 5) {
-            src.tryEmit(i)
-            advanceTimeBy(20)
-        }
-        runCurrent()
-        assertEquals(List(5) { it * 20L to it }, out)
+        assertEquals(listOf(16L to 1, 32L to 3), out)
     }
 
     @Test

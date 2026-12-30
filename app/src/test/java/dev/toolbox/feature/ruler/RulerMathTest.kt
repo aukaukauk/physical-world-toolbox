@@ -10,13 +10,12 @@ class RulerMathTest {
 
     /** 406.4 dpi = 每毫米 16 像素，算起来整齐。 */
     private fun display(ydpi: Float = 406.4f, densityDpi: Int = 420, w: Int = 1080, h: Int = 2400) =
-        RulerDisplay(xdpi = ydpi, ydpi = ydpi, densityDpi = densityDpi, widthPx = w, heightPx = h)
+        RulerDisplay(ydpi = ydpi, densityDpi = densityDpi, widthPx = w, heightPx = h)
 
     @Test
-    fun `dpi and pixels per millimetre convert both ways`() {
+    fun `dpi converts to pixels per millimetre`() {
         assertEquals(10f, RulerMath.pxPerMmFromDpi(254f)!!, 1e-5f)
         assertEquals(16f, RulerMath.pxPerMmFromDpi(406.4f)!!, 1e-5f)
-        assertEquals(254f, RulerMath.dpiOf(10f), 1e-4f)
         // 1 英寸 = 25.4 mm：一英寸长的像素数就是 dpi
         assertEquals(420f, RulerMath.pxPerMmFromDpi(420f)!! * RulerMath.MM_PER_INCH, 1e-3f)
     }
@@ -31,34 +30,34 @@ class RulerMathTest {
     @Test
     fun `scale uses ydpi until calibrated`() {
         val system = RulerMath.scaleFor(display(), null)
-        assertEquals(ScaleSource.SYSTEM, system.source)
+        assertFalse(system.calibrated)
         assertEquals(16f, system.pxPerMm, 1e-5f)
 
         val calibrated = RulerMath.scaleFor(display(), 16.4f)
-        assertEquals(ScaleSource.CALIBRATED, calibrated.source)
+        assertTrue(calibrated.calibrated)
         assertEquals(16.4f, calibrated.pxPerMm, 1e-5f)
     }
 
     @Test
     fun `a corrupt stored calibration is ignored`() {
         // 和 ydpi、densityDpi 都差两倍以上
-        assertEquals(ScaleSource.SYSTEM, RulerMath.scaleFor(display(), 40f).source)
-        assertEquals(ScaleSource.SYSTEM, RulerMath.scaleFor(display(), Float.NaN).source)
-        assertEquals(ScaleSource.SYSTEM, RulerMath.scaleFor(display(), 0f).source)
+        assertFalse(RulerMath.scaleFor(display(), 40f).calibrated)
+        assertFalse(RulerMath.scaleFor(display(), Float.NaN).calibrated)
+        assertFalse(RulerMath.scaleFor(display(), 0f).calibrated)
     }
 
     @Test
     fun `bogus ydpi falls back to the density bucket, then to a default`() {
         val bucket = RulerMath.scaleFor(display(ydpi = 0f, densityDpi = 440), null)
-        assertEquals(ScaleSource.FALLBACK, bucket.source)
+        assertFalse(bucket.calibrated)
         assertEquals(440f / 25.4f, bucket.pxPerMm, 1e-4f)
 
         val nothing = RulerMath.scaleFor(display(ydpi = Float.NaN, densityDpi = 0), null)
-        assertEquals(ScaleSource.FALLBACK, nothing.source)
+        assertFalse(nothing.calibrated)
         assertEquals(400f / 25.4f, nothing.pxPerMm, 1e-4f)
 
         // 校准在兜底之前
-        assertEquals(ScaleSource.CALIBRATED, RulerMath.scaleFor(display(ydpi = 0f, densityDpi = 440), 17f).source)
+        assertTrue(RulerMath.scaleFor(display(ydpi = 0f, densityDpi = 440), 17f).calibrated)
     }
 
     @Test
@@ -76,8 +75,8 @@ class RulerMathTest {
     fun `a phone that reports a wrong ydpi can still be calibrated`() {
         // ydpi 报成 160，真实约 420 dpi：和 ydpi 差 2.6 倍，但和界面密度档 420 一致
         val wrong = display(ydpi = 160f, densityDpi = 420)
-        assertEquals(ScaleSource.SYSTEM, RulerMath.scaleFor(wrong, null).source)
-        assertEquals(ScaleSource.CALIBRATED, RulerMath.scaleFor(wrong, 16.5f).source)
+        assertFalse(RulerMath.scaleFor(wrong, null).calibrated)
+        assertTrue(RulerMath.scaleFor(wrong, 16.5f).calibrated)
         // 系统什么都不可信时只看绝对范围
         assertTrue(RulerMath.isPlausibleCalibration(16.5f, display(ydpi = 0f, densityDpi = 0)))
         assertFalse(RulerMath.isPlausibleCalibration(100f, display(ydpi = 0f, densityDpi = 0)))

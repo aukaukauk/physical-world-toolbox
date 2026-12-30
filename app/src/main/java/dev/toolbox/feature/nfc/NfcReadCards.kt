@@ -183,7 +183,7 @@ private fun BankLogRow(entry: EmvLogEntry) {
         }
     }
     LogRow(
-        time = entry.time?.let(::formatLogTime) ?: missing,
+        time = entry.time?.let(::formatDateTime) ?: missing,
         detail = listOfNotNull(kind, entry.merchant).joinToString("\u00A0· "),
         amount = entry.amountMinor?.let { moneyText(formatMoney(it, entry.currency)) } ?: missing,
     )

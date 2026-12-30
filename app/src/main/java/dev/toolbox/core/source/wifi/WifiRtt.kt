@@ -23,7 +23,7 @@ enum class RttResultStatus {
  * 一个接入点一轮测距的结果。只有 [status] 是 [RttResultStatus.SUCCESS] 时数值才有。
  *
  * @property bssid 接入点 MAC 地址（小写）。
- * @property distanceMm 距离（毫米）；近距离时可能是负数（系统照实给出，见 [WifiRttMath.NEAR_FIELD_MM]）。
+ * @property distanceMm 距离（毫米）；1 米以内测不准，可能是负数（系统照实给出）。
  * @property stdDevMm 系统给的这一轮多次测量的标准差（毫米）。
  * @property rssiDbm 测距帧的信号强度。
  * @property attempted 这一轮尝试测量的次数（一轮里固件会连发好几次）。
@@ -86,9 +86,6 @@ object WifiRttMath {
 
     /** 两轮之间至少隔这么久，即使上一轮花的时间超过了周期（不连着发，给 Wi-Fi 留出空闲）。 */
     const val MIN_GAP_MILLIS = 100L
-
-    /** 1 米以内测距不准，可能出现负数。 */
-    const val NEAR_FIELD_MM = 1_000
 
     /**
      * 这一轮结束后，等多久再发下一轮：让两轮的开始相隔 [periodMillis]；这一轮本身超过周期时只隔 [MIN_GAP_MILLIS]。

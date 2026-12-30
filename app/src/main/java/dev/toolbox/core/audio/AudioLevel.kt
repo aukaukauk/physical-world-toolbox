@@ -2,9 +2,7 @@ package dev.toolbox.core.audio
 
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.log10
 import kotlin.math.pow
-import kotlin.math.roundToInt
 
 /**
  * 电平换算、淡入淡出和总音量平滑。纯函数，单元测试覆盖（`AudioLevelTest`）。
@@ -14,31 +12,15 @@ import kotlin.math.roundToInt
  */
 object AudioLevel {
 
-    /** 工具页电平步进器的范围和步长（dB）。 */
+    /** 工具页电平的范围（dB）。 */
     const val MIN_DB = -36
     const val MAX_DB = 0
-    const val STEP_DB = 3
 
     /** 默认电平：适中，不吓人。配合系统音量再调。 */
     const val DEFAULT_DB = -12
 
     /** 分贝 → 线性增益。低于 [MIN_DB] − 1 时当作静音。 */
     fun dbToGain(db: Double): Float = if (db.isNaN() || db < MIN_DB - 1) 0f else 10.0.pow(db / 20.0).toFloat()
-
-    /** 线性增益 → 分贝；0 或负数为负无穷。 */
-    fun gainToDb(gain: Double): Double = if (gain <= 0.0 || gain.isNaN()) Double.NEGATIVE_INFINITY else 20.0 * log10(gain)
-
-    /** 步进一格，夹在范围内；非整格的值先对齐到格点。 */
-    fun stepDb(db: Int, up: Boolean): Int {
-        val snapped = (db.toDouble() / STEP_DB).roundToInt() * STEP_DB
-        val next = when {
-            up && snapped > db -> snapped
-            !up && snapped < db -> snapped
-            up -> snapped + STEP_DB
-            else -> snapped - STEP_DB
-        }
-        return next.coerceIn(MIN_DB, MAX_DB)
-    }
 
     /** 电平的单位。 */
     const val UNIT = "dB"

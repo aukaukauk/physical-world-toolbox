@@ -88,10 +88,6 @@ fun wifiFields(reading: WifiReading?): List<RadioField> {
     )
 }
 
-/** 主读数（RSSI）的文字；没有时为 null（界面写「—」）。 */
-fun wifiHero(reading: WifiReading?): String? =
-    reading?.takeIf { it.link == WifiLink.CONNECTED }?.rssiDbm?.let(::signalNumber)
-
 @StringRes
 fun generationLabel(generation: WifiGeneration): Int = when (generation) {
     WifiGeneration.LEGACY -> R.string.datasource_wifi_gen_legacy

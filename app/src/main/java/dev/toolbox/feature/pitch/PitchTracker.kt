@@ -110,14 +110,6 @@ class PitchTracker {
         return PitchOutput(reading, status)
     }
 
-    /** 从头开始（暂停后继续、重新打开麦克风）。 */
-    fun reset() {
-        recent.clear()
-        statusWindow.clear()
-        clearReading()
-        gap = 0.0
-    }
-
     private fun onPitched(estimate: PitchEstimate, seconds: Double) {
         val c = absoluteCents(estimate.frequencyHz)
         if (gap > RECENT_RESET_SECONDS) recent.clear()

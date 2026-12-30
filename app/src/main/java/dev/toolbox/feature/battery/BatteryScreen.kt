@@ -569,7 +569,6 @@ internal object BatteryFormat {
     fun chargerWatts(w: Float): String = SourceFormat.number(w, if (w < 10f) 1 else 0)
     fun milliAmpHours(mah: Double): String = SourceFormat.number(mah.toFloat(), if (mah < 10.0) 1 else 0)
     fun wattHours(wh: Double): String = SourceFormat.number(wh.toFloat(), if (wh < 1.0) 3 else 2)
-    fun axisWatts(w: Float): String = SourceFormat.number(w, 1)
 
     /** 电量变化带正负号（「+3」「−1」「0」）。 */
     fun signedInt(v: Int): String = when {
@@ -600,7 +599,6 @@ private val previewReading = BatteryReading(
 private val previewState = BatteryUiState(
     reading = previewReading,
     stats = SessionStats(
-        startNanos = 0L,
         coveredNanos = 205_000_000_000L,
         drainedMilliAmpHours = 23.4,
         drainedWattHours = 0.096,

@@ -33,7 +33,7 @@ interface IrLibraryStore {
 
 /**
  * 存在应用私有目录 `irlibrary/` 下：原文 `r_<编号>.txt`，索引 `index.txt`。
- * 写索引先写临时文件再改名，写到一半被杀掉也不会留下半个索引。清除应用数据会一起清掉。
+ * 写的时候先写临时文件再改名，写到一半被杀掉也不会留下半个文件。清除应用数据会一起清掉。
  */
 class FileIrLibraryStore(context: Context) : IrLibraryStore {
     private val dir by lazy { File(context.applicationContext.filesDir, "irlibrary") }
@@ -49,16 +49,7 @@ class FileIrLibraryStore(context: Context) : IrLibraryStore {
         }
     }
 
-    override fun saveIndex(index: LibraryIndex) {
-        dir.mkdirs()
-        val tmp = File(dir, "index.tmp")
-        tmp.writeText(encodeIndex(index), Charsets.UTF_8)
-        if (!tmp.renameTo(indexFile)) {
-            // 有的文件系统不允许改名覆盖已有文件：先删再改
-            indexFile.delete()
-            if (!tmp.renameTo(indexFile)) throw IOException("rename failed")
-        }
-    }
+    override fun saveIndex(index: LibraryIndex) = replace(indexFile, encodeIndex(index))
 
     override fun readRemote(id: String): String? = try {
         remoteFile(id).takeIf { it.isFile }?.readText(Charsets.UTF_8)
@@ -66,13 +57,15 @@ class FileIrLibraryStore(context: Context) : IrLibraryStore {
         null
     }
 
-    override fun writeRemote(id: String, text: String) {
+    override fun writeRemote(id: String, text: String) = replace(remoteFile(id), text)
+
+    /** 先写临时文件再改名，换掉 [target]。 */
+    private fun replace(target: File, text: String) {
         dir.mkdirs()
-        val tmp = File(dir, "r_$id.tmp")
+        val tmp = File(dir, "${target.nameWithoutExtension}.tmp")
         tmp.writeText(text, Charsets.UTF_8)
-        val target = remoteFile(id)
         if (!tmp.renameTo(target)) {
-            // 改过的遥控器要覆盖已有的原文；有的文件系统不允许改名覆盖：先删再改
+            // 有的文件系统不允许改名覆盖已有文件：先删再改
             target.delete()
             if (!tmp.renameTo(target)) throw IOException("rename failed")
         }

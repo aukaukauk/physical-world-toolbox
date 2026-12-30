@@ -21,8 +21,26 @@ class Tlv(val tag: Int, val raw: ByteArray, val valueOffset: Int) {
 }
 
 /**
+ * 从 [from] 起读一个标签，不越过 [to]，返回标签和它后面的位置。
+ * 标签首字节低 5 位全 1 时是多字节标签，后续字节最高位为 1 表示还有。
+ */
+private fun readTag(bytes: ByteArray, from: Int, to: Int): Pair<Int, Int> {
+    var tag = bytes[from].toInt() and 0xFF
+    var i = from + 1
+    var more = (tag and 0x1F) == 0x1F
+    while (more) {
+        if (i >= to) throw TlvFormatException("tag runs past the end")
+        if (i - from > 3) throw TlvFormatException("tag too long")
+        val b = bytes[i++].toInt() and 0xFF
+        tag = (tag shl 8) or b
+        more = (b and 0x80) != 0
+    }
+    return tag to i
+}
+
+/**
  * 解析 [bytes] 的 [from] 到 [to] 之间连续的一层 TLV。TLV 之间的 `00`、`FF` 填充跳过。
- * 标签首字节低 5 位全 1 时是多字节标签，后续字节最高位为 1 表示还有；长度只认 `<0x80`、`81 xx`、`82 xx xx`。
+ * 长度只认 `<0x80`、`81 xx`、`82 xx xx`。
  */
 fun parseTlvs(bytes: ByteArray, from: Int = 0, to: Int = bytes.size): List<Tlv> {
     if (from < 0 || to > bytes.size || from > to) throw TlvFormatException("range out of bounds")
@@ -35,20 +53,8 @@ fun parseTlvs(bytes: ByteArray, from: Int = 0, to: Int = bytes.size): List<Tlv> 
             continue
         }
         val start = i
-        var tag = first
-        i++
-        if ((first and 0x1F) == 0x1F) {
-            var more = true
-            var extra = 0
-            while (more) {
-                if (i >= to) throw TlvFormatException("tag runs past the end")
-                if (++extra > 3) throw TlvFormatException("tag too long")
-                val b = bytes[i].toInt() and 0xFF
-                tag = (tag shl 8) or b
-                more = (b and 0x80) != 0
-                i++
-            }
-        }
+        val (tag, afterTag) = readTag(bytes, start, to)
+        i = afterTag
         if (i >= to) throw TlvFormatException("missing length")
         val lead = bytes[i].toInt() and 0xFF
         i++
@@ -82,24 +88,10 @@ fun parseDol(bytes: ByteArray): List<Pair<Int, Int>> {
     val out = mutableListOf<Pair<Int, Int>>()
     var i = 0
     while (i < bytes.size) {
-        val first = bytes[i].toInt() and 0xFF
-        var tag = first
-        i++
-        if ((first and 0x1F) == 0x1F) {
-            var more = true
-            var extra = 0
-            while (more) {
-                if (i >= bytes.size) throw TlvFormatException("tag runs past the end")
-                if (++extra > 3) throw TlvFormatException("tag too long")
-                val b = bytes[i].toInt() and 0xFF
-                tag = (tag shl 8) or b
-                more = (b and 0x80) != 0
-                i++
-            }
-        }
-        if (i >= bytes.size) throw TlvFormatException("missing length")
-        out += tag to (bytes[i].toInt() and 0xFF)
-        i++
+        val (tag, afterTag) = readTag(bytes, i, bytes.size)
+        if (afterTag >= bytes.size) throw TlvFormatException("missing length")
+        out += tag to (bytes[afterTag].toInt() and 0xFF)
+        i = afterTag + 1
     }
     return out
 }

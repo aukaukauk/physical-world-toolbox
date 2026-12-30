@@ -43,8 +43,6 @@ import kotlinx.coroutines.flow.update
  * 速度表的界面状态（纯数据，速度都是 m/s，界面按 [unit] 换算）。
  *
  * @property speedMps 最近一次定位的水平速度；没有新鲜定位（还在搜索、信号丢了）或定位没给速度时为 null。
- * @property hasFix 收到过定位（区分「还在搜索」和「定位了但没给速度」）。
- * @property lostSeconds 多少秒没有新定位；还新鲜时为 0。
  * @property verticalMps 气压计算出的垂直速度（向上为正），写出来的那一位小数变了才换新的；没有气压计或还没算出来时为 null。
  */
 data class SpeedometerUiState(
@@ -52,8 +50,6 @@ data class SpeedometerUiState(
     val barometerPresent: Boolean = true,
     val speedMps: Double? = null,
     val speedAccuracyMps: Double? = null,
-    val hasFix: Boolean = false,
-    val lostSeconds: Int = 0,
     val maxMps: Double? = null,
     val avgMps: Double? = null,
     val verticalMps: Double? = null,
@@ -174,14 +170,11 @@ class SpeedometerViewModel(
 
     val state: StateFlow<SpeedometerUiState> =
         combine(fixes, vertical, ticks, controls) { fix, v, now, c ->
-            val lost = fix?.let { SpeedLogic.lostSeconds(it.timestampNanos, now) } ?: 0
-            val fresh = fix != null && lost == 0
+            val fresh = fix?.takeIf { SpeedLogic.isFresh(it.timestampNanos, now) }
             val (max, avg) = synchronized(stats) { stats.maxMetersPerSecond to stats.averageMetersPerSecond }
             baseState.copy(
-                speedMps = fix?.speedMetersPerSecond?.toDouble()?.takeIf { fresh },
-                speedAccuracyMps = fix?.speedAccuracyMetersPerSecond?.toDouble()?.takeIf { fresh },
-                hasFix = fix != null,
-                lostSeconds = lost,
+                speedMps = fresh?.speedMetersPerSecond?.toDouble(),
+                speedAccuracyMps = fresh?.speedAccuracyMetersPerSecond?.toDouble(),
                 maxMps = max,
                 avgMps = avg,
                 verticalMps = v,
@@ -225,16 +218,13 @@ class SpeedometerViewModel(
     companion object {
         const val TICK_MILLIS = 1_000L
 
-        /** 超过这么多秒没有新定位就不再显示速度（GNSS 每秒一次）。 */
-        const val STALE_SECONDS = 3
+        /** 这么久没有新定位就不再显示速度（GNSS 每秒一次）。 */
+        const val STALE_NANOS = 3_000_000_000L
     }
 }
 
 /** 速度表的小判断，纯函数，单元测试覆盖。 */
 object SpeedLogic {
-    /** 多少秒没有新定位；不到 [SpeedometerViewModel.STALE_SECONDS] 秒返回 0（还算新鲜）。 */
-    fun lostSeconds(fixNanos: Long, nowNanos: Long): Int {
-        val age = ((nowNanos - fixNanos) / 1_000_000_000L).toInt()
-        return if (age >= SpeedometerViewModel.STALE_SECONDS) age else 0
-    }
+    /** 这次定位还算新鲜：离现在不到 [SpeedometerViewModel.STALE_NANOS]。 */
+    fun isFresh(fixNanos: Long, nowNanos: Long): Boolean = nowNanos - fixNanos < SpeedometerViewModel.STALE_NANOS
 }

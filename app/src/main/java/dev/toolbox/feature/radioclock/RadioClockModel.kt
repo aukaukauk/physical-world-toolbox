@@ -130,11 +130,8 @@ data class StationClock(
     val text: String get() = String.format(Locale.ROOT, "%02d:%02d:%02d", hour, minute, second)
 
     companion object {
-        /**
-         * [utcMillis] 那一刻台站当地的时间，柱子取这一分钟的码。[masks] 给出某一分钟（起点 UTC 秒）的 60 个掩码，
-         * 页面每 200 ms 算一次，传一个按分钟缓存的函数进来。
-         */
-        fun of(station: TimeStation, utcMillis: Double, masks: (TimeStation, Long) -> IntArray): StationClock {
+        /** [utcMillis] 那一刻台站当地的时间，柱子取这一分钟的码。 */
+        fun of(station: TimeStation, utcMillis: Double): StationClock {
             val epochSecond = Math.floorDiv(utcMillis.toLong(), 1000L)
             val local = Instant.ofEpochSecond(epochSecond).atZone(station.zone)
             val minuteStart = Math.floorDiv(epochSecond, 60L) * 60L
@@ -143,37 +140,17 @@ data class StationClock(
                 minute = local.minute,
                 second = local.second,
                 offsetLabel = station.offsetLabel(epochSecond),
-                bars = masks(station, minuteStart).map(Integer::bitCount),
+                bars = TimeCode.masks(station, minuteStart).map(Integer::bitCount),
             )
         }
     }
 }
-
-/** 按分钟缓存台站的码：同一分钟里每 200 ms 问一次，只在换分钟、换台时重算。不是线程安全的。 */
-class MinuteMasks {
-    private var station: TimeStation? = null
-    private var minute = Long.MIN_VALUE
-    private var masks = IntArray(0)
-
-    fun of(station: TimeStation, minuteStartEpochSecond: Long): IntArray {
-        if (station != this.station || minuteStartEpochSecond != minute) {
-            masks = TimeCode.masks(station, minuteStartEpochSecond)
-            this.station = station
-            minute = minuteStartEpochSecond
-        }
-        return masks
-    }
-}
-
-/** 状态标签。 */
-enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPORTED }
 
 /**
  * 电波钟对时的界面状态（纯数据）。
  *
  * @property outputActive 声音输出正在打开或正在出声。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
- * @property reference 现在用的时间来源（发送中是这次发送用的）。
  * @property satelliteSupported 本机有卫星定位：没有时不出「校时」。
  * @property clock 台站此刻的时间；页面还没订阅时为 null。
  * @property volume 媒体音量和它的最大值；读不到时为 null。
@@ -184,7 +161,6 @@ data class RadioClockUiState(
     val session: SendSession = SendSession(),
     val outputActive: Boolean = false,
     val route: OutputRoute = OutputRoute.SPEAKER,
-    val reference: TimeKind = TimeKind.SYSTEM,
     val satellite: SatelliteStatus = SatelliteStatus.Idle,
     val satelliteSupported: Boolean = true,
     val clock: StationClock? = null,
@@ -192,15 +168,6 @@ data class RadioClockUiState(
 ) {
     /** 正在发（或正在打开声音）：亮屏、主按钮显示「停止」。 */
     val sending: Boolean get() = session.active || outputActive
-
-    val status: RadioClockStatus
-        get() = when {
-            !supported -> RadioClockStatus.UNSUPPORTED
-            session.phase == SendPhase.ALIGNING -> RadioClockStatus.ALIGNING
-            session.phase == SendPhase.SENDING -> RadioClockStatus.SENDING
-            session.note == SendNote.AutoStopped -> RadioClockStatus.AUTO_STOPPED
-            else -> RadioClockStatus.STANDBY
-        }
 
     /** 停下的原因（读数区最下面一行）；没有为 null。 */
     @get:StringRes
@@ -214,15 +181,6 @@ data class RadioClockUiState(
     val bluetooth: Boolean get() = route == OutputRoute.BLUETOOTH
 
     val satelliteWaiting: Boolean get() = satellite == SatelliteStatus.Waiting
-
-    companion object {
-        /** 刚打开页面、第一拍还没来时：时间来源 [reference] 已经知道，台站时间还不知道。 */
-        fun opening(supported: Boolean, satelliteSupported: Boolean, reference: TimeKind) = RadioClockUiState(
-            supported = supported,
-            satelliteSupported = satelliteSupported,
-            reference = reference,
-        )
-    }
 }
 
 /** 页面上的数字格式（纯函数）。 */
@@ -230,10 +188,6 @@ object RadioClockFormat {
 
     /** 「13.7 kHz」「9.8 kHz」：数字和单位之间是不换行空格。 */
     fun khz(hz: Double): String = "${fixed(hz / 1000, 1)}\u00A0kHz"
-
-    /** 「68.5 kHz」这类载波：整千赫时不带小数。 */
-    fun carrierKhz(hz: Int): String =
-        if (hz % 1000 == 0) "${hz / 1000}\u00A0kHz" else "${fixed(hz / 1000.0, 1)}\u00A0kHz"
 
     /** 媒体音量的百分比（四舍五入）；最大值不是正数时为 null。 */
     fun volumePercent(volume: Int, max: Int): Int? =

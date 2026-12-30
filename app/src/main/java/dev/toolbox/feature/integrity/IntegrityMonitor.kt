@@ -5,6 +5,7 @@ import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.agcL1Db
+import dev.toolbox.core.source.gnss.agcL5Db
 import dev.toolbox.core.source.gnss.gpsNanosOf
 import dev.toolbox.core.source.gnss.utcUnixNanosOf
 import dev.toolbox.core.source.location.GnssLocation
@@ -118,7 +119,6 @@ data class IntegrityUiState(
     val agcL1Db: Double? = null,
     val agcL1DeltaDb: Double? = null,
     val agcL5Db: Double? = null,
-    val agcL5DeltaDb: Double? = null,
     val cn0TopDbHz: Double? = null,
     val cn0DeltaDb: Double? = null,
 ) {
@@ -323,7 +323,7 @@ class IntegrityMonitor(
             else -> return
         }
         val l1 = agcL1Db(snapshot.agc, snapshot.observations)
-        val l5 = IntegrityMath.agcL5Db(snapshot.agc, snapshot.observations)
+        val l5 = agcL5Db(snapshot.agc, snapshot.observations)
         lastRawNanos = snapshot.timestampNanos
         lastAgcL1 = l1
         lastAgcL5 = l5
@@ -415,7 +415,6 @@ class IntegrityMonitor(
             agcL1Db = agcL1.now,
             agcL1DeltaDb = agcL1.delta,
             agcL5Db = agcL5.now,
-            agcL5DeltaDb = agcL5.delta,
             cn0TopDbHz = cn0Shown.now,
             cn0DeltaDb = cn0.delta,
         )

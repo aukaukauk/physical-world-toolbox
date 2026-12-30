@@ -18,7 +18,7 @@ class NoiseRngReducerTest {
         draws: DrawState = DrawState.EMPTY,
         camera: SwitchControl = on,
         mic: SwitchControl = on,
-    ) = NoiseRngReducer.reduce(NoiseSnapshot(everything, everything), settings, draws, camera, mic, copied = false)
+    ) = NoiseRngReducer.reduce(everything, settings, draws, camera, mic, copied = false)
 
     @Test
     fun `camera and microphone go quiet when they are off or cannot open`() {

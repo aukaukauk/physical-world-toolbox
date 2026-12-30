@@ -514,12 +514,12 @@ class DotCodeReader {
             for (c in 0 until 3) f[3 * cell + c] = features[3 * at + c]
         }
         val centers = pilotCenters(f)
-        assign(f, centers, null, null)
+        assign(f, centers, null)
         DotCodeCodec.decode(colors, corrector)?.let { return it }
         if (doubtful < MIXED_DOUBT) return null
         val near = neighbors(centers.values)
         val next = feedbackCenters(f, near) ?: return null
-        assign(f, next, near, next.bleed)
+        assign(f, next, near)
         return DotCodeCodec.decode(colors, corrector)
     }
 
@@ -551,7 +551,10 @@ class DotCodeReader {
             shadeBasis(layout.pilots[i], row, DotCodeLayout.COLORS)
             fit.add(row, f, 3 * layout.pilots[i])
         }
-        return centers(fit, null)!!
+        val x = fit.solve()!!
+        val split = DotCodeLayout.COLORS * 3
+        val weight = DoubleArray(3) { 1 / (fit.residual(x, it) + 1.0) }
+        return Centers(x.copyOfRange(0, split), x.copyOfRange(split, split + SHADE * 3), null, weight)
     }
 
     private fun feedbackCenters(f: FloatArray, near: FloatArray): Centers? {
@@ -583,17 +586,6 @@ class DotCodeReader {
         return Centers(values, shade, bleed, weight)
     }
 
-    private fun centers(fit: LeastSquares, bleed: DoubleArray?): Centers? {
-        val x = fit.solve() ?: return null
-        val split = DotCodeLayout.COLORS * 3
-        return Centers(
-            x.copyOfRange(0, split),
-            x.copyOfRange(split, split + SHADE * 3),
-            bleed,
-            DoubleArray(3) { 1 / (fit.residual(x, it) + 1.0) },
-        )
-    }
-
     /** 每个格子六个数：四邻三通道的平均、斜邻三通道的平均；边上缺的用所有颜色的平均代替。 */
     private fun neighbors(values: DoubleArray): FloatArray {
         val mean = FloatArray(3)
@@ -610,7 +602,8 @@ class DotCodeReader {
         return out
     }
 
-    private fun assign(f: FloatArray, m: Centers, near: FloatArray?, bleed: DoubleArray?) {
+    private fun assign(f: FloatArray, m: Centers, near: FloatArray?) {
+        val bleed = m.bleed
         val basis = DoubleArray(SHADE)
         val v = DoubleArray(3)
         doubtful = 0

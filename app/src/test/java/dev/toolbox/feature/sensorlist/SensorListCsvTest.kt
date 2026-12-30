@@ -5,6 +5,7 @@ import dev.toolbox.core.source.RawSensor
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorListing
+import dev.toolbox.feature.datasource.csvField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,7 +82,7 @@ class SensorListCsvTest {
 
     @Test fun knownSensorRowHasEveryDetailField() {
         val accel = entries.first { it.type == 1 }
-        val extras = SensorExtras(maxDelayMicros = 200_000, fifoReserved = 300, fifoMax = 10_000, dynamic = false, additionalInfo = false)
+        val extras = SensorExtras(maxDelayMicros = 200_000, fifoReserved = 300, fifoMax = 10_000, dynamic = false)
         val row = SensorListCsv.row(SensorListItem(accel, extras, 0), device, text)
         assertEquals(SensorListCsv.HEADER.size, row.size)
         val byHeader = SensorListCsv.HEADER.zip(row).toMap()
@@ -124,11 +125,11 @@ class SensorListCsvTest {
     }
 
     @Test fun commasQuotesAndNewlinesAreEscaped() {
-        assertEquals("plain", SensorListCsv.escape("plain"))
-        assertEquals("\"a,b\"", SensorListCsv.escape("a,b"))
-        assertEquals("\"say \"\"hi\"\"\"", SensorListCsv.escape("say \"hi\""))
-        assertEquals("\"two\r\nlines\"", SensorListCsv.escape("two\r\nlines"))
-        assertEquals("\"x\ny\"", SensorListCsv.escape("x\ny"))
+        assertEquals("plain", csvField("plain"))
+        assertEquals("\"a,b\"", csvField("a,b"))
+        assertEquals("\"say \"\"hi\"\"\"", csvField("say \"hi\""))
+        assertEquals("\"two\r\nlines\"", csvField("two\r\nlines"))
+        assertEquals("\"x\ny\"", csvField("x\ny"))
 
         val csv = SensorListCsv.build(entries.mapIndexed { i, e -> SensorListItem(e, null, i) }, device, text)
         assertTrue(csv.contains("\r\n\"amd, \"\"lite\"\"\nv2\",,"))

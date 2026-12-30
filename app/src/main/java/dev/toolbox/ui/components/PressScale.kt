@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -99,13 +98,12 @@ fun Modifier.pressable(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     onClickLabel: String? = null,
-    interactionSource: MutableInteractionSource? = null,
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier = if (onLongClick == null) {
     clickable(
-        interactionSource = interactionSource,
+        interactionSource = null,
         indication = PressScaleIndication,
         enabled = enabled,
         onClickLabel = onClickLabel,
@@ -114,7 +112,7 @@ fun Modifier.pressable(
     )
 } else {
     combinedClickable(
-        interactionSource = interactionSource,
+        interactionSource = null,
         indication = PressScaleIndication,
         enabled = enabled,
         onClickLabel = onClickLabel,

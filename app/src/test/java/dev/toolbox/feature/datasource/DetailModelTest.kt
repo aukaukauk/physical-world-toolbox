@@ -40,19 +40,7 @@ class DetailModelTest {
 
     private fun static(key: SourceKey, info: SensorHardwareInfo?): SensorStatic {
         val type = info?.type ?: (key as SourceKey.Sensor).type
-        val typeInfo = SensorTypes[type]
-        val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
-        return SensorStatic(
-            title = titleOf(key, typeInfo, info?.stringType.orEmpty()),
-            layout = layout,
-            info = info,
-            type = type,
-            kind = sensorKindOf(type, typeInfo),
-            basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
-            permission = typeInfo?.permission,
-            tools = emptyList(),
-            showIdentity = key !is SourceKey.Builtin,
-        )
+        return sensorStatic(key, type, SensorTypes[type], info, ToolCatalog) { true }
     }
 
     private fun reading(vararg v: Float, rate: Float? = 50f) = SensorReading(v, 0L, SensorAccuracy.HIGH, rate)
@@ -245,7 +233,7 @@ class DetailModelTest {
     fun `a listening sensor shows its reading and fields`() {
         val s = static(DataSourceId.ACCELEROMETER.key, info(1))
         val state = s.reduce(SensorStatus.Listening, reading(0.3f, 0.2f, 9.8f))
-        assertTrue(state.readable)
+        assertNull(state.blocker)
         assertEquals(listOf(0.3f, 0.2f, 9.8f), state.reading!!.values)
         assertEquals(DetailTitle.Res(R.string.source_accelerometer), state.title)
         assertTrue(state.fields.isNotEmpty())
@@ -267,7 +255,6 @@ class DetailModelTest {
     fun `a missing sensor is absent without fields`() {
         val s = static(SourceKey.Sensor(65_600, "Gone", "V", false), null)
         val state = s.reduce(null, null)
-        assertFalse(state.present)
         assertEquals(Blocker.Absent, state.blocker)
         assertTrue(state.fields.isEmpty())
     }

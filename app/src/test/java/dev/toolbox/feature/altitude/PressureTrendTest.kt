@@ -122,11 +122,12 @@ class PressureTrendTest {
     @Test
     fun `invalid readings are ignored`() {
         val trend = PressureTrend()
-        assertFalse(trend.add(0L, Float.NaN))
-        assertFalse(trend.add(0L, 0f))
-        assertFalse(trend.add(0L, -3f))
+        trend.add(0L, Float.NaN)
+        trend.add(0L, 0f)
+        trend.add(0L, -3f)
         assertTrue(trend.snapshot().isEmpty)
-        assertTrue(trend.add(0L, 1000f))
+        trend.add(0L, 1000f)
+        assertFalse(trend.snapshot().isEmpty)
         trend.clear()
         assertTrue(trend.snapshot().isEmpty)
     }
@@ -137,8 +138,8 @@ class PressureTrendTest {
             longArrayOf(0L, 600_000L, 900_000L, 1_200_000L),
             floatArrayOf(1000f, 1001f, Float.NaN, 1002f),
         )
-        assertEquals(2f to 1_200_000L, PressureTrend.change(snap, 3_600_000L))
-        assertEquals(1f to 600_000L, PressureTrend.change(snap, 600_000L))
+        assertEquals(2f, PressureTrend.change(snap, 3_600_000L))
+        assertEquals(1f, PressureTrend.change(snap, 600_000L))
         // 窗口里只有最新一个有效点
         assertNull(PressureTrend.change(snap, 100_000L))
         assertNull(PressureTrend.change(TrendSnapshot.EMPTY, 3_600_000L))
@@ -163,7 +164,7 @@ class PressureTrendTest {
             val trend = TrendSnapshot(times, floatArrayOf(1000f, 1003f, 1000f + k * 0.013f))
             val note = TrendNote.of(trend)
             assertEquals(TrendWindow.MIN_1, note.window)
-            val change = PressureTrend.change(trend, note.window.millis)!!.first.toDouble()
+            val change = PressureTrend.change(trend, note.window.millis)!!.toDouble()
             assertEquals(BaroMath.formatSigned(change), BaroMath.formatSigned(note.changeHpa!!))
         }
     }

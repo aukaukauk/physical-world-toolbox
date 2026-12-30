@@ -13,7 +13,6 @@ import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DisplayFrameClock
-import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
@@ -38,34 +37,18 @@ import kotlinx.coroutines.launch
  * 声级计的界面状态。电平都是近似的 A 计权声级，单位 dB(A)，已经加上当前音源的校准偏移。
  *
  * @property measurement 最近一帧的结果；还没收到第一帧、或麦克风出了问题时为 null。
- * @property audioSource 实际打开的音源；还没打开时为 null。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」，不显示旧读数。
- * @property recordHint 不再使用（录制已经接上，状态在 SoundLevelViewModel.recorder），一直是 false；留着是为了 [SoundStateReducer] 的签名不变。
- * @property calibrationSource 校准作用在哪个音源上：在录音时是实际的音源，没在录音时是预计会用的那个。
- * @property userOffsets 每个音源的用户校准偏移（dB）；没校准的不在表里。
- * @property calibrationReady 存的校准偏移已经读出来了，校准卡里的按钮这时才可用。
- * @property compare 校准卡里「对比」进行到哪一步。
+ * @property calibrated 当前音源校准过。在录音时看实际的音源，没在录音时看预计会用的那个。
  */
 data class SoundLevelUiState(
     val measurement: SoundMeasurement? = null,
-    val audioSource: MicAudioSource? = null,
     val failure: MicFailure? = null,
-    val recordHint: Boolean = false,
-    val calibrationSource: MicAudioSource? = null,
-    val userOffsets: Map<MicAudioSource, Float> = emptyMap(),
-    val calibrationReady: Boolean = false,
-    val compare: CompareStep = CompareStep.Idle,
-) {
-    /** 当前音源的用户偏移（dB），没校准为 0。 */
-    val userOffsetDb: Float get() = calibrationSource?.let { userOffsets[it] } ?: 0f
-
-    /** 当前音源校准过。 */
-    val calibrated: Boolean get() = userOffsetDb != 0f
-}
+    val calibrated: Boolean = false,
+)
 
 /**
  * 声级计。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；麦克风每来一帧（20 ms）就出一次结果，
- * 读数和频谱都按这个速度刷新。分析（A 计权、时间计权、FFT、对比用的 LAeq）和拼界面状态都在麦克风收帧的那一条上做
+ * 读数和频谱都按这个速度刷新。分析（A 计权、时间计权、FFT）和拼界面状态都在麦克风收帧的那一条上做
  * （[MicrophoneSource.frameDispatcher]），不占主线程。
  *
  * 校准偏移按音源分别保存（[SoundCalibration]）：每一帧按它实际来自的音源取偏移，
@@ -79,7 +62,6 @@ class SoundLevelViewModel(
     appScope: CoroutineScope,
 ) : ViewModel(), RecordingPage {
     private val active = MutableStateFlow(false)
-    private val compare = CompareController()
 
     /**
      * 录制：每来一帧麦克风（约 20 ms，每秒约 50 行）记一行 LAF 和当时的校准偏移。时间戳用帧自带的
@@ -121,7 +103,7 @@ class SoundLevelViewModel(
 
     /**
      * 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。
-     * 录制中不能打开校准卡（改偏移会改变读数的含义），见 `SoundLevelScreen`；偏移也写进了每一行。
+     * 校准偏移也写进了每一行。
      */
     fun toggleRecording(toolName: String) {
         if (recorder.state.value.isActive) {
@@ -140,37 +122,6 @@ class SoundLevelViewModel(
         recorder.close()
     }
 
-    // ---- 校准 ----
-
-    /** 「对比」：开始测 [CalibrationMath.COMPARE_SECONDS] 秒的 LAeq。 */
-    fun startCompare() = compare.start()
-
-    /** 取消对比（点「取消」、关掉校准卡）。 */
-    fun cancelCompare() = compare.cancel()
-
-    /** 输入了参照读数：偏移 = 参照 − 测得（夹在 ±15 dB），存下来，回到说明。 */
-    fun applyReference(referenceDb: Float) {
-        val entry = compare.step.value as? CompareStep.Entry ?: return
-        calibration.calibrate(entry.source, referenceDb, entry.nominalDb)
-        compare.finish()
-    }
-
-    /** 微调当前音源的偏移，正数调高读数。 */
-    fun nudgeOffset(deltaDb: Float) {
-        val source = currentSource() ?: return
-        calibration.nudge(source, deltaDb)
-    }
-
-    /** 恢复默认：当前音源的偏移回到 0。 */
-    fun resetOffset() {
-        val source = currentSource() ?: return
-        calibration.reset(source)
-    }
-
-    /** 校准作用的音源：在录音时是实际的，否则是预计会用的。 */
-    private fun currentSource(): MicAudioSource? =
-        (microphone?.status?.value as? MicStatus.Running)?.source ?: microphone?.info?.audioSource
-
     // 存的偏移读出来之后才订阅：麦克风打开本来就要上百毫秒，读一个小文件只要几毫秒，读数不会先跳一下未校准的值
     private val measurements = combine(active, calibration.loaded) { on, loaded -> on && loaded }
         .distinctUntilChanged()
@@ -185,7 +136,6 @@ class SoundLevelViewModel(
             analyzer.spectrumWanted = visible
             val result = analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos)
                 ?: return@mapNotNull null
-            compare.onFrame(analyzer.lastFrameSumOfSquares, analyzer.lastFrameSamples, frame.sampleRateHz, frame.audioSource)
             if (recorder.isRecording) {
                 // 数字静音的帧没有读数：LAF 一格留空
                 row[0] = result.levelDb?.toDouble() ?: Double.NaN
@@ -197,27 +147,19 @@ class SoundLevelViewModel(
 
     private val reducer = SoundStateReducer()
 
-    private val calibrationState = combine(calibration.offsets, calibration.loaded, compare.step) { offsets, loaded, step ->
-        Triple(offsets, loaded, step)
-    }
-
     /**
-     * 从收到一帧到写进这个状态，中间不经过主线程。分析要吃到每一帧（统计、对比的 5 秒 LAeq 都按收到的样本算）：
+     * 从收到一帧到写进这个状态，中间不经过主线程。分析要吃到每一帧（统计按收到的样本算）：
      * 哪一步要等主线程，主线程一慢，背压就会一路传回麦克风的读线程，那边的缓冲满了就丢帧。
      * 界面自己来取最新的一份，取得慢也只是少看几份。
      */
     val state: StateFlow<SoundLevelUiState> = combine(
         measurements.onStart<SoundMeasurement?> { emit(null) },
         microphone?.status ?: flowOf(MicStatus.Idle),
-        calibrationState,
-    ) { m, status, (offsets, loaded, step) ->
-        val base = reducer.reduce(m, status, hint = false)
-        base.copy(
-            calibrationSource = base.audioSource ?: microphone?.info?.audioSource,
-            userOffsets = offsets,
-            calibrationReady = loaded,
-            compare = step,
-        )
+        // 存的偏移读出来以后再看一次校准过没有
+        calibration.loaded,
+    ) { m, status, _ ->
+        val source = (status as? MicStatus.Running)?.source ?: microphone?.info?.audioSource
+        reducer.reduce(m, status).copy(calibrated = source != null && calibration.offset(source) != 0f)
     }
         // 和跟着声音走的柱子同一拍，画进同一帧
         .onBeat()
@@ -252,20 +194,15 @@ internal class SoundStateReducer {
     /** 出错时手里的最后一帧；恢复后它不算新读数。 */
     private var staleMeasurement: SoundMeasurement? = null
 
-    fun reduce(m: SoundMeasurement?, status: MicStatus, hint: Boolean): SoundLevelUiState {
-        val failure = (status as? MicStatus.Failed)?.reason
-        if (failure != null) {
+    fun reduce(m: SoundMeasurement?, status: MicStatus): SoundLevelUiState {
+        if (status is MicStatus.Failed) {
             lastMeasurement = null
             staleMeasurement = m
-            return SoundLevelUiState(failure = failure, recordHint = hint)
+            return SoundLevelUiState(failure = status.reason)
         }
         // 重试后、新的一帧还没出来之前，combine 手里还是出错前那一帧，不显示它
         val fresh = m?.takeUnless { it === staleMeasurement }
         lastMeasurement = fresh ?: lastMeasurement
-        return SoundLevelUiState(
-            measurement = lastMeasurement,
-            audioSource = (status as? MicStatus.Running)?.source,
-            recordHint = hint,
-        )
+        return SoundLevelUiState(measurement = lastMeasurement)
     }
 }

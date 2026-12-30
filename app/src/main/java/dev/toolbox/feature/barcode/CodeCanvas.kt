@@ -39,11 +39,10 @@ class ModuleGrid(val width: Int, val height: Int, val cells: BooleanArray) {
 }
 
 /**
- * 画一个码：先整块涂 [background]，再把每行连续的黑模块合成一个矩形画。模块宽按整数像素取（[BarcodeLayout.place]），
+ * 画一个码：把每行连续的黑模块合成一个矩形画，直接画在分类色的主读数区上，没有底色。模块宽按整数像素取（[BarcodeLayout.place]），
  * 放不下一像素时退回小数宽度。
  *
- * 模块写死成 [Color.Black]，底色默认 [Color.White]，不跟主题：扫码要最大对比。
- * 条码生成的预览直接画在分类色的主读数区上，传透明底。全屏的那一份见 [CarriedCode]。
+ * 模块写死成 [Color.Black]，不跟主题：扫码要最大对比。全屏的那一份见 [CarriedCode]。
  */
 @Composable
 internal fun ModuleGridCanvas(
@@ -51,11 +50,9 @@ internal fun ModuleGridCanvas(
     quiet: Int,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
-    background: Color = Color.White,
 ) {
     val semantics = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier
     Canvas(modifier.then(semantics)) {
-        if (background != Color.Transparent) drawRect(background)
         drawModules(grid, BarcodeLayout.place(grid, quiet, size.width, size.height, alongLongEdge = false))
     }
 }

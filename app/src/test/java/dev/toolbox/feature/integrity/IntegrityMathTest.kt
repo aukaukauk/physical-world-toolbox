@@ -1,8 +1,6 @@
 package dev.toolbox.feature.integrity
 
 import dev.toolbox.core.source.gnss.Constellation
-import dev.toolbox.core.source.gnss.GnssAgc
-import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.Satellite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -53,39 +51,14 @@ class IntegrityMathTest {
     }
 
     @Test
-    fun `agcL5 reads the epoch list from Android 13 on`() {
-        val agc = listOf(
-            GnssAgc(1, 1_575.42e6, -1.0),
-            GnssAgc(1, 1_176.45e6, -3.0),
-            GnssAgc(6, 1_176.45e6, -5.0),
-        )
-        // 有 GPS 的就只取 GPS 的
-        assertEquals(-3.0, IntegrityMath.agcL5Db(agc, emptyList())!!, 1e-9)
-        // 没有 GPS 时取这一档上其他星座的
-        assertEquals(-5.0, IntegrityMath.agcL5Db(listOf(GnssAgc(6, 1_176.45e6, -5.0)), emptyList())!!, 1e-9)
-        assertNull(IntegrityMath.agcL5Db(listOf(GnssAgc(1, 1_575.42e6, -1.0)), emptyList()))
-    }
-
-    @Test
-    fun `agcL5 falls back to per-observation values before Android 13`() {
-        fun obs(svid: Int, hz: Double, agc: Double?) = GnssObservation(1, svid, hz, 40.0, 0.0, 0, agcDb = agc)
-        val observations = listOf(obs(1, 1_575.42e6, -1.0), obs(2, 1_176.45e6, -2.0), obs(3, 1_176.45e6, -4.0))
-        assertEquals(-3.0, IntegrityMath.agcL5Db(emptyList(), observations)!!, 1e-9)
-        assertNull(IntegrityMath.agcL5Db(emptyList(), listOf(obs(1, 1_176.45e6, null))))
-    }
-
-    @Test
     fun formats() {
         assertEquals("−2.1", IntegrityMath.formatDb(-2.1))
         assertEquals("1.4", IntegrityMath.formatDb(1.4))
-        assertEquals("+0.3", IntegrityMath.formatDelta(0.3))
-        assertEquals("−0.3", IntegrityMath.formatDelta(-0.3))
-        assertEquals("0.0", IntegrityMath.formatDelta(-0.04))
+        assertEquals("0.0", IntegrityMath.formatDb(-0.04))
         assertEquals("5.0", IntegrityMath.formatDrop(-5.0))
         assertEquals("41", IntegrityMath.formatCn0(41.2))
-        assertEquals("37", IntegrityMath.formatSeconds(37.0))
-        assertEquals("2.0", IntegrityMath.formatSeconds(2.0))
-        assertEquals("1.5", IntegrityMath.formatKilometers(1.5))
-        assertEquals("12", IntegrityMath.formatKilometers(12.3))
+        assertEquals("37", IntegrityMath.formatAmount(37.0))
+        assertEquals("2.0", IntegrityMath.formatAmount(2.0))
+        assertEquals("12", IntegrityMath.formatAmount(12.3))
     }
 }

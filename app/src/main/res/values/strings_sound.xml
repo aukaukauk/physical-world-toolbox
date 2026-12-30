@@ -11,8 +11,6 @@
     <string name="sound_level_description">声级 %1$s 分贝，A 计权，未校准</string>
     <string name="sound_level_description_calibrated">声级 %1$s 分贝，A 计权，已校准</string>
 
-    <string name="sound_no_signal">未收到声音信号</string>
-
     <string name="sound_min">最小</string>
     <string name="sound_avg">平均</string>
     <string name="sound_max">最大</string>
@@ -27,8 +25,6 @@
     <string name="sound_axis_20k">20&#160;kHz</string>
     <string name="sound_spectrum_description">频谱，20 赫兹到 20 千赫兹，峰值 %1$s</string>
 
-    <!-- 页面底部的「参照」，下面是「校准」按钮 -->
-
     <!-- 音源名称，MicrophoneSource 也用 -->
     <string name="sound_source_unprocessed">未处理</string>
     <string name="sound_source_voice_recognition">语音识别</string>
@@ -38,45 +34,6 @@
     <string name="sound_info_principle">麦克风采集声音，按人耳对各频率的灵敏度修正（A 计权），再换算为分贝。手机麦克风未经逐台校准，读数可能相差几分&#8288;贝。</string>
     <string name="sound_info_usage">麦克风朝向声源，不要遮挡。显示「音量过大」时读数偏低，应离声源远一些。点击读数可全屏查&#8288;看。</string>
 
-    <!-- 校准卡 -->
-    <string name="sound_cal_title">校准</string>
-    <string name="sound_cal_close">关闭校准</string>
-    <string name="sound_cal_current">当前读数</string>
-    <string name="sound_cal_step_place">手机紧邻参照设备（如 Apple Watch「噪声」），麦克风朝向一&#8288;致。</string>
-    <string name="sound_cal_step_distance">两者与声源的距离须一致：距离减半，读数约高 6&#160;dB。</string>
-    <string name="sound_cal_step_sound">使用稳定声源（风扇、流水或白噪声，60–75&#160;dB 为佳），不用语&#8288;音。</string>
-    <string name="sound_cal_step_wait">两侧读数稳定后，点击「对比」。</string>
-    <string name="sound_cal_compare">对比</string>
-    <string name="sound_cal_measuring">正在测量 5&#160;秒平均值 · 剩余 %1$s&#160;秒</string>
-    <string name="sound_cal_measuring_description">测量进度</string>
-    <string name="sound_cal_cancel">取消</string>
-    <string name="sound_cal_measured">5&#160;秒平均值</string>
-    <string name="sound_cal_reference">参照设备的读数</string>
-    <string name="sound_cal_reference_description">参照设备的读数，分贝</string>
-    <string name="sound_cal_minus_1">−1</string>
-    <string name="sound_cal_minus_01">−0.1</string>
-    <string name="sound_cal_plus_01">+0.1</string>
-    <string name="sound_cal_plus_1">+1</string>
-    <string name="sound_cal_minus_1_description">参照读数减 1 分贝</string>
-    <string name="sound_cal_minus_01_description">参照读数减 0.1 分贝</string>
-    <string name="sound_cal_plus_01_description">参照读数加 0.1 分贝</string>
-    <string name="sound_cal_plus_1_description">参照读数加 1 分贝</string>
-    <string name="sound_cal_preview">偏移将设为 %1$s&#160;dB</string>
-    <string name="sound_cal_preview_clamped">相差超过 15&#160;dB，偏移限为 %1$s&#160;dB。请检查两者是否在同一位&#8288;置。</string>
-    <string name="sound_cal_reference_invalid">请输入 20–140 之间的数</string>
-    <string name="sound_cal_apply">校准</string>
-    <string name="sound_cal_offset">校准偏移</string>
-    <string name="sound_cal_offset_value">%1$s&#160;dB</string>
-    <string name="sound_cal_offset_step">每次 0.5&#160;dB</string>
-    <string name="sound_cal_offset_down">偏移减 0.5 分贝</string>
-    <string name="sound_cal_offset_up">偏移加 0.5 分贝</string>
-    <string name="sound_cal_reset">恢复默认</string>
-    <string name="sound_cal_source_line">音源：%1$s，按标称 %2$s 换算 · 总偏移 %3$s&#160;dB</string>
-    <string name="sound_cal_basis_unprocessed">94&#160;dB = −36.0&#160;dBFS</string>
-    <string name="sound_cal_basis_voice_recognition">90&#160;dB = −22.4&#160;dBFS</string>
-
     <!-- 麦克风打不开或中途断了 -->
-    <string name="sound_mic_open_failed">麦克风无法开启，可能被其他应用占&#8288;用。</string>
     <string name="sound_mic_stream_error">麦克风数据中断，读数已停&#8288;止。</string>
-    <string name="sound_mic_retry">重试</string>
 </resources>

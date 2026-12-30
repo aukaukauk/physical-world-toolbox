@@ -27,11 +27,8 @@ import dev.toolbox.core.nfc.NfcReader
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 
-/** 读卡页拿到的东西：NFC 现在能不能用，以及打开系统 NFC 设置的办法。 */
-class NfcReading(val availability: NfcAvailability, val openSettings: () -> Unit)
-
 /**
- * 读卡模式的启停。
+ * 读卡模式的启停，返回 NFC 现在能不能用。
  *
  * 读卡模式只在页面处于前台、转场走完、NFC 已开且 [wanted] 时打开，其余时候关掉。可用性第一帧就是真的
  * （没有 NFC 的机器不会先闪一下「等待」），回到前台和系统 NFC 开关变化时重查。
@@ -42,8 +39,7 @@ internal fun rememberNfcReading(
     wanted: Boolean,
     round: Int,
     onTag: (Tag) -> Unit,
-): NfcReading {
-    val context = LocalContext.current
+): NfcAvailability {
     val activity = LocalActivity.current
     val reader = remember(activity) { activity?.let(::NfcReader) }
     var availability by remember(reader) { mutableStateOf(reader?.availability() ?: NfcAvailability.UNSUPPORTED) }
@@ -56,20 +52,7 @@ internal fun rememberNfcReading(
     LaunchedEffect(reader, resumed) {
         availability = reader?.availability() ?: NfcAvailability.UNSUPPORTED
     }
-    // 快捷设置里开关 NFC 不一定让页面暂停，所以也听系统广播。
-    DisposableEffect(reader, context) {
-        if (reader == null) return@DisposableEffect onDispose { }
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                availability = reader.availability()
-            }
-        }
-        // 这个广播由 NFC 服务的进程发出，不是系统进程：不导出的接收器收不到。它是受保护的系统广播，别的应用发不了。
-        ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
-        )
-        onDispose { context.unregisterReceiver(receiver) }
-    }
+    NfcSwitchEffect { availability = reader?.availability() ?: NfcAvailability.UNSUPPORTED }
 
     val currentOnTag by rememberUpdatedState(onTag)
     val readerOn = resumed && settled && !leaving && availability == NfcAvailability.READY && wanted
@@ -78,15 +61,31 @@ internal fun rememberNfcReading(
         onDispose { reader?.stop() }
     }
 
-    val openSettings: () -> Unit = remember(reader, context) {
-        {
-            val intent = reader?.settingsIntent() ?: Intent(Settings.ACTION_WIRELESS_SETTINGS)
-            try {
-                context.startActivity(intent)
-            } catch (_: ActivityNotFoundException) {
-                context.startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
+    return availability
+}
+
+/** 系统的 NFC 开关变化时调 [onChange]：在快捷设置里开关 NFC 不一定让页面暂停，只在回到前台时重查不够。 */
+@Composable
+internal fun NfcSwitchEffect(onChange: () -> Unit) {
+    val context = LocalContext.current
+    val currentOnChange by rememberUpdatedState(onChange)
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = currentOnChange()
         }
+        // 这个广播由 NFC 服务的进程发出，不是系统进程：不导出的接收器收不到。它是受保护的系统广播，别的应用发不了。
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
     }
-    return NfcReading(availability, openSettings)
+}
+
+/** 打开系统的 NFC 设置；[intent] 为 null 时打开无线设置，没有那一页的机器打开设置首页。 */
+internal fun openNfcSettings(context: Context, intent: Intent?) {
+    try {
+        context.startActivity(intent ?: Intent(Settings.ACTION_WIRELESS_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
 }

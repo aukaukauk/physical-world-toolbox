@@ -3,7 +3,6 @@ package dev.toolbox.core.camera
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import kotlin.random.Random
 
 class ColorMathTest {
 
@@ -60,29 +59,12 @@ class ColorMathTest {
     }
 
     @Test
-    fun hslRoundTripsEvery8BitColorSample() {
-        val rnd = Random(7)
-        repeat(5_000) {
-            val c = Rgb(rnd.nextInt(256), rnd.nextInt(256), rnd.nextInt(256))
-            assertEquals(c, ColorMath.hslToRgb(ColorMath.rgbToHsl(c)))
-        }
-    }
-
-    @Test
     fun luminanceAndContrast() {
         assertEquals(1.0, ColorMath.relativeLuminance(Rgb(255, 255, 255)), 1e-9)
         assertEquals(0.0, ColorMath.relativeLuminance(Rgb(0, 0, 0)), 1e-9)
         assertEquals(0.2126, ColorMath.relativeLuminance(Rgb(255, 0, 0)), 1e-6)
         assertEquals(21.0, ColorMath.contrastRatio(1.0, 0.0), 1e-9)
         assertEquals(21.0, ColorMath.contrastRatio(0.0, 1.0), 1e-9)
-    }
-
-    @Test
-    fun srgbTransferRoundTrip() {
-        for (i in 0..255) {
-            val e = i / 255.0
-            assertEquals(e, ColorMath.linearToSrgb(ColorMath.srgbToLinear(e)), 1e-12)
-        }
     }
 
     @Test

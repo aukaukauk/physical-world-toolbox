@@ -26,8 +26,7 @@ class ReadingRowPlanTest {
         )
     }
 
-    private fun plan(vararg items: ReadingRowItem, uniform: Boolean = true, scaling: TestFontScaling = phone) =
-        readingRowPlan(items.toList(), uniform, 0.6f, scaling::spToPx)
+    private fun plan(vararg items: ReadingRowItem) = readingRowPlan(items.toList(), phone::spToPx)
 
     @Test
     fun `labels of one and two lines push every value down to the same top`() {
@@ -65,15 +64,6 @@ class ReadingRowPlanTest {
         assertEquals(card(caption = 36).height - value + 35, p.height)
         val withTallLongValue = plan(Card(height = 400, labelHeight = oneLine, valueHeight = 300, value = ValueFont(28f, 11f, 1.1f)), card())
         assertEquals(400, withTallLongValue.height)
-    }
-
-    @Test
-    fun `uniform values off keeps every value at its own size`() {
-        val captioned = card(caption = 36)
-        val p = plan(card(resolved = 21f), captioned, card(label = twoLines), uniform = false)
-        assertEquals(1f, p.valueScale, 0f)
-        assertEquals(twoLines, p.labelMinHeight)
-        assertEquals(captioned.height + twoLines - oneLine, p.height)
     }
 
     @Test
@@ -126,7 +116,7 @@ class ReadingRowPlanTest {
                     medium.card(medium.fitSp + nudge, label = twoLines),
                     small.card(small.fitSp, label = oneLine, caption = 36),
                 )
-                val p = readingRowPlan(cards, true, 0.6f, scaling::spToPx)
+                val p = readingRowPlan(cards, scaling::spToPx)
                 assertEquals("$scaling nudge=$nudge", 1f, p.valueScale, 0f)
                 assertEquals("$scaling nudge=$nudge", cards.maxOf { it.height - it.labelHeight + twoLines }, p.height)
             }
@@ -143,7 +133,7 @@ class ReadingRowPlanTest {
         assertEquals(54f, scaling.spToPx(model.fitSp), 1e-3f)
         assertEquals(69, model.line(54f))
         val cards = listOf(model.card(11f, label = oneLine), model.card(model.fitSp, label = oneLine), model.card(model.fitSp, label = twoLines))
-        val p = readingRowPlan(cards, true, 0.6f, scaling::spToPx)
+        val p = readingRowPlan(cards, scaling::spToPx)
         assertEquals(0.6f, p.valueScale, 1e-6f)
         assertEquals(42f, model.placedPx(p.valueScale), 1e-3f)
         assertEquals(53, model.placedLine(p.valueScale))
@@ -176,7 +166,7 @@ class ReadingRowPlanTest {
                     model.card(model.fitSp, label = label, caption = caption),
                     model.card(model.fitSp, label = label * 2),
                 )
-                val p = readingRowPlan(cards, true, 0.6f, scaling::spToPx)
+                val p = readingRowPlan(cards, scaling::spToPx)
                 val where = "$scaling style=$styleSp em=$em $metrics steps=$steps"
                 assertEquals(where, (longSp / styleSp).coerceIn(0.6f, 1f), p.valueScale, 1e-5f)
                 // 放置时：长读数那格还是自己的字号，另外两格排到「样式字号 × 比例」以下最高的那一档
@@ -201,7 +191,7 @@ class ReadingRowPlanTest {
         val broken = listOf(0f, -1f, Float.POSITIVE_INFINITY, Float.NaN).map { resolved ->
             card().copy(value = ValueFont(28f, resolved, 1.1f))
         }
-        val p = readingRowPlan(broken, true, 0.6f, phone::spToPx)
+        val p = readingRowPlan(broken, phone::spToPx)
         assertEquals(1f, p.valueScale, 0f)
         assertEquals(card().height, p.height)
         val badStyle = plan(card().copy(value = ValueFont(Float.NaN, 28f, 1.1f)), card().copy(value = ValueFont(0f, 28f, 1.1f)))

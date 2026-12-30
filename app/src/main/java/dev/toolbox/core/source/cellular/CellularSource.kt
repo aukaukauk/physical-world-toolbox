@@ -1,9 +1,7 @@
 package dev.toolbox.core.source.cellular
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
@@ -33,13 +31,13 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.annotation.RequiresApi
-import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -181,31 +179,37 @@ class CellularSource(
      * 页面第一帧用它定版式，等第一条读数来了再换的话整页会跳一下。
      */
     fun blockedNow(): CellularReading? {
-        val base = telephony ?: return null
         val subId = dataSubscriptionId()
-        val validSub = SubscriptionManager.isValidSubscriptionId(subId)
-        val tm = if (validSub) base.createForSubscriptionId(subId) else base
+        val tm = managerOf(subId) ?: return null
+        val state = stateOf(tm, SubscriptionManager.isValidSubscriptionId(subId), service = null, signals = emptyList()) ?: return null
+        return CellularMath.reading(state, emptyList(), null, SystemClock.elapsedRealtimeNanos())
+    }
+
+    /** 管一张卡的 TelephonyManager；[subId] 无效时用默认的。没有这个系统服务为 null。 */
+    private fun managerOf(subId: Int): TelephonyManager? =
+        if (SubscriptionManager.isValidSubscriptionId(subId)) telephony?.createForSubscriptionId(subId) else telephony
+
+    /** 现在的状态：飞行模式、SIM 卡现问系统，[service]、[signals] 是最近收到的。 */
+    private fun stateOf(tm: TelephonyManager, validSub: Boolean, service: Int?, signals: List<CellSignal>): CellState? {
         val simState = runCatching { tm.simState }.getOrDefault(TelephonyManager.SIM_STATE_UNKNOWN)
-        val state = CellularMath.stateOf(
+        return CellularMath.stateOf(
             airplane = airplaneMode(),
             simUsable = validSub || simState == TelephonyManager.SIM_STATE_READY,
             simKnown = simState != TelephonyManager.SIM_STATE_UNKNOWN,
-            serviceState = null,
-            signals = emptyList(),
-        ) ?: return null
-        return CellularMath.reading(state, emptyList(), null, SystemClock.elapsedRealtimeNanos())
+            serviceState = service,
+            signals = signals,
+        )
     }
 
     /** 一张卡（[subId]）的信号读数；[subId] 无效时用默认的 TelephonyManager。 */
     private fun signalReadings(subId: Int): Flow<CellularReading> = callbackFlow {
-        val base = telephony
-        if (base == null) {
+        val tm = managerOf(subId)
+        if (tm == null) {
             Log.i(TAG, "没有 TelephonyManager，不注册")
             close()
             return@callbackFlow
         }
         val validSub = SubscriptionManager.isValidSubscriptionId(subId)
-        val tm = if (validSub) base.createForSubscriptionId(subId) else base
         val slot = if (validSub) SubscriptionManager.getSlotIndex(subId).takeIf { it >= 0 } else null
 
         // 两个回调在同一条线程上按顺序来；第一次读在注册之前，所以不用加锁
@@ -213,14 +217,7 @@ class CellularSource(
         var service: Int? = null
         var bandwidths: List<Int> = emptyList()
         fun publish() {
-            val simState = runCatching { tm.simState }.getOrDefault(TelephonyManager.SIM_STATE_UNKNOWN)
-            val state = CellularMath.stateOf(
-                airplane = airplaneMode(),
-                simUsable = validSub || simState == TelephonyManager.SIM_STATE_READY,
-                simKnown = simState != TelephonyManager.SIM_STATE_UNKNOWN,
-                serviceState = service,
-                signals = signals,
-            )
+            val state = stateOf(tm, validSub, service, signals)
             trySend(CellularMath.reading(state, signals, slot, SystemClock.elapsedRealtimeNanos(), bandwidths))
         }
         publish()
@@ -233,7 +230,6 @@ class CellularSource(
             service = it.state
             // 系统按位置权限裁剪 ServiceState 时只去掉注册信息和运营商名，带宽照样在
             bandwidths = runCatching { it.cellBandwidths.toList() }.getOrDefault(emptyList())
-                .filter { b -> b in CellularMath.CELL_BANDWIDTH_KHZ }
             publish()
         }
         val unregister: () -> Unit = try {
@@ -261,7 +257,7 @@ class CellularSource(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val cellInfo: SharedFlow<CellInfoSnapshot> = flow {
-        if (telephony == null || !hasFineLocation()) {
+        if (telephony == null || !app.hasFineLocation()) {
             Log.i(TAG, "没有精确位置权限，不读小区信息")
             return@flow
         }
@@ -269,19 +265,15 @@ class CellularSource(
     }
         .shareWhileForeground(foreground, scope)
 
-    private fun hasFineLocation(): Boolean =
-        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
     /** 一张卡（[subId]）的小区信息，每 [CELL_INFO_MILLIS] 请求一次。 */
     @SuppressLint("MissingPermission") // 下面先检查了精确位置权限
     private fun cellInfoUpdates(subId: Int): Flow<CellInfoSnapshot> = callbackFlow {
-        val base = telephony
-        if (base == null || !hasFineLocation()) {
+        val tm = managerOf(subId)
+        if (tm == null || !app.hasFineLocation()) {
             Log.i(TAG, "没有精确位置权限，不读小区信息")
             close()
             return@callbackFlow
         }
-        val tm = if (SubscriptionManager.isValidSubscriptionId(subId)) base.createForSubscriptionId(subId) else base
         val callback = object : TelephonyManager.CellInfoCallback() {
             override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
                 trySend(CellInfoSnapshot(cellInfo.mapNotNull { it.toIdentity() }, SystemClock.elapsedRealtimeNanos()))
@@ -325,9 +317,7 @@ class CellularSource(
     @SuppressLint("MissingPermission") // 下面先检查了精确位置权限
     val simCells: SharedFlow<SimCellsSnapshot> = callbackFlow {
         val base = telephony
-        val fine = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (base == null || !fine) {
+        if (base == null || !app.hasFineLocation()) {
             Log.i(TAG, "没有精确位置权限，不读各卡的小区信息")
             close()
             return@callbackFlow

@@ -7,8 +7,6 @@ import dev.toolbox.core.nfc.emv.CardNetwork
 import dev.toolbox.core.nfc.emv.EmvCard
 import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.EmvStep
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.Currency
 import java.util.Locale
@@ -29,9 +27,6 @@ sealed interface BankCardOutcome {
     /** 一个应用都没选中就停了。 */
     data class Failed(val problem: EmvProblem) : BankCardOutcome
 }
-
-/** 卡号只显示后四位：「•••• 1234」（不换行）。 */
-fun maskedPan(last4: String): String = "••••\u00A0$last4"
 
 /** 一笔金额的数字和单位。 */
 data class Money(val amount: String, val unit: MoneyUnit)
@@ -55,13 +50,13 @@ sealed interface MoneyUnit {
  * （日元 0 位）；查不到的按两位小数，带上数字码。
  */
 fun formatMoney(minor: Long, currency: Int?): Money {
-    if (currency == null) return Money(decimal(minor, 2), MoneyUnit.None)
-    if (currency == CNY) return Money(decimal(minor, 2), MoneyUnit.Yuan)
+    if (currency == null) return Money(formatMinor(minor, 2), MoneyUnit.None)
+    if (currency == CNY) return Money(formatMinor(minor, 2), MoneyUnit.Yuan)
     val known = currencyOf(currency)
     return if (known != null) {
-        Money(decimal(minor, known.defaultFractionDigits.coerceAtLeast(0)), MoneyUnit.Code(known.currencyCode))
+        Money(formatMinor(minor, known.defaultFractionDigits.coerceAtLeast(0)), MoneyUnit.Code(known.currencyCode))
     } else {
-        Money(decimal(minor, 2), MoneyUnit.Unknown(String.format(Locale.ROOT, "%04d", currency)))
+        Money(formatMinor(minor, 2), MoneyUnit.Unknown(String.format(Locale.ROOT, "%04d", currency)))
     }
 }
 
@@ -69,16 +64,6 @@ private fun currencyOf(numeric: Int): Currency? = try {
     Currency.getAvailableCurrencies().firstOrNull { it.numericCode == numeric }
 } catch (_: RuntimeException) {
     null
-}
-
-private fun decimal(minor: Long, digits: Int): String {
-    val negative = minor < 0
-    val abs = minor.toBigInteger().abs()
-    if (digits == 0) return (if (negative) "−" else "") + abs.toString()
-    val scale = 10.toBigInteger().pow(digits)
-    val whole = abs.divide(scale)
-    val frac = abs.mod(scale).toString().padStart(digits, '0')
-    return (if (negative) "−" else "") + "$whole.$frac"
 }
 
 /** 交易类型字节：00 消费、01 取现、20 退货，其余原样给出十六进制。 */
@@ -139,14 +124,6 @@ fun stepName(step: EmvStep): Int = when (step) {
     EmvStep.LOG -> R.string.nfc_bank_step_log
 }
 
-/** 应用标识每 2 个字节空一格，方便对照。 */
-fun formatAid(aidHex: String): String = aidHex.uppercase().chunked(4).joinToString(" ")
-
 fun formatYearMonth(value: YearMonth): String = String.format(Locale.ROOT, "%04d-%02d", value.year, value.monthValue)
-
-fun formatDay(date: LocalDate): String = String.format(Locale.ROOT, "%04d-%02d-%02d", date.year, date.monthValue, date.dayOfMonth)
-
-fun formatLogTime(time: LocalDateTime): String =
-    String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d", time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute)
 
 internal const val CNY = 156

@@ -59,9 +59,6 @@ fun powerLabel(rat: CellRat?): Int = when (rat) {
     CellRat.LTE, CellRat.NR, null -> R.string.datasource_cell_rsrp
 }
 
-/** 主读数的文字；不在服务中、无效时为 null（界面写「—」）。 */
-fun cellularHero(reading: CellularReading?): String? = reading?.primary?.power?.let(::signalNumber)
-
 @StringRes
 fun modeLabel(mode: CellMode): Int = when (mode) {
     CellMode.NR_SA -> R.string.datasource_cell_mode_nr_sa
