@@ -175,6 +175,30 @@ class ScopeAnalyzerTest {
         }
     }
 
+    /** 正常说话：音高一秒里上下滑 15%，底噪比人声低 20 dB。 */
+    private fun speech(hz: Double, seconds: Double): FloatArray {
+        val random = java.util.Random(3)
+        fun near(f: Double, center: Double, gain: Double) = gain / (1 + ((f - center) / 90).let { it * it })
+        val partials = (1 until (4500 / hz).toInt()).map { k -> near(k * hz, 600.0, 1.0) + near(k * hz, 1100.0, 0.6) + 0.05 / k }
+        val rms = sqrt(partials.sumOf { it * it } / 2)
+        var phase = 0.0
+        return FloatArray((rate * seconds).toInt()) { i ->
+            phase += 2 * PI * hz * (1 + 0.15 * sin(2 * PI * 1.2 * i / rate)) / rate
+            var v = 0.0
+            for ((k, a) in partials.withIndex()) v += a * sin((k + 1) * phase)
+            (0.05 * (v / rms + 0.1 * random.nextGaussian())).toFloat()
+        }
+    }
+
+    @Test
+    fun `speech with a moving pitch keeps its frequency`() {
+        for (hz in listOf(110.0, 200.0)) {
+            val got = run(speech(hz, 3.0)).mapNotNull { it.measurements }.distinctBy { System.identityHashCode(it) }
+            val near = got.count { m -> m.frequencyHz?.let { abs(it / hz - 1) < 0.25 } == true }
+            assertTrue("$hz Hz：${got.map { it.frequencyHz }}", near >= got.size * 0.9)
+        }
+    }
+
     @Test
     fun `noise has no frequency`() {
         val random = kotlin.random.Random(9)
