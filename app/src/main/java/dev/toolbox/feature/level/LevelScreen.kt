@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
@@ -53,6 +54,7 @@ import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FullDial
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
 import dev.toolbox.ui.components.HoldButton
@@ -69,6 +71,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.fullReadingStyle
 import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.rememberArrival
 import dev.toolbox.ui.components.rememberFullPanel
@@ -326,7 +329,8 @@ private fun BoxScope.LevelFace(
             .let { if (part == 1f) it else it.copy(x = it.x * part, y = it.y * part) }
         val filled = look.pour.value
         val area = spot?.area ?: Rect(Offset.Zero, size)
-        val dial = DialPose(area, pose, look.presence.value, look.ringScale.value, look.stand.value, look.turn.value)
+        val center = spot?.center(look.stand.value) ?: area.center
+        val dial = DialPose(center, area.minDimension / LevelMath.STAGE_UNITS, pose, look.presence.value, look.ringScale.value, look.stand.value, look.turn.value)
         val fillStage = { if (spot == null) drawOutline(stage.createOutline(size, layoutDirection, this), colors.inkFill) else drawRect(colors.inkFill) }
         if (poured) {
             // 铺满了：深色就是整块的形状，表盘碰不到四个角，不用裁。全屏的底色已经换成深色
@@ -338,7 +342,8 @@ private fun BoxScope.LevelFace(
         if (filled > 0f) {
             // 铺开的深色圆里是反过来的颜色，圆外还是原来的；圆伸到四个角以外的部分按仪表区的形状去掉
             spread.reset()
-            spread.addOval(Rect(area.center, hypot(area.width, area.height) / 2f * POUR_REACH * filled))
+            val far = hypot(maxOf(center.x - area.left, area.right - center.x), maxOf(center.y - area.top, area.bottom - center.y))
+            spread.addOval(Rect(center, far * POUR_REACH * filled))
             clipPath(spread) {
                 fillStage()
                 drawDial(category.container, colors.inkFill, dial)
@@ -350,13 +355,13 @@ private fun BoxScope.LevelFace(
             // 环走过一半，中间空出来了才写数字
             alpha = (look.stand.value * 2f - 1f).coerceIn(0f, 1f) * look.presence.value
             rotationZ = look.turn.value
-            spot?.run { follow(look.panelWidth) }
+            spot?.run { follow(look) }
         }
     }
     // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（UprightMath.mode），在分界附近抖动时不会一直开合
     AnimatedVisibility(
         visible = frame.mode == LevelMode.FACE_DOWN,
-        modifier = Modifier.align(Alignment.Center).graphicsLayer { spot?.run { follow(look.panelWidth) } },
+        modifier = Modifier.align(Alignment.Center).graphicsLayer { spot?.run { follow(look, sideways = true) } },
         enter = fadeIn(motion.itemFade()),
         exit = fadeOut(motion.itemFade()),
     ) {
@@ -378,42 +383,56 @@ private fun BoxScope.LevelFace(
 private class FullSpot(private val full: FullPanel) {
     var layer: LayoutCoordinates? by mutableStateOf(null)
 
+    /** 平放时表盘的位置，[FullDial] 左边那个正方形。 */
+    var seat: LayoutCoordinates? by mutableStateOf(null)
+
     private val screen: Size get() = layer?.size?.toSize() ?: Size.Zero
 
-    /** 此刻的框。表盘画在它正中，按宽度定大小。 */
+    /** 此刻的框。表盘按它的宽度定大小。 */
     val area: Rect get() = full.frame(layer, screen)
 
-    /** 居中的字跟着框走，按框比页面上的仪表区（[panelWidth]）宽多少放大。 */
-    fun GraphicsLayerScope.follow(panelWidth: Int) {
-        val now = area
-        translationX = now.center.x - screen.width / 2f
-        translationY = now.center.y - screen.height / 2f
-        if (panelWidth > 0) {
-            scaleX = now.minDimension / panelWidth
-            scaleY = scaleX
-        }
+    /** 表盘的正中：立着时（[stand] 为 1）在框的正中，平放时边长大边让到一侧，给度数腾地方。 */
+    fun center(stand: Float): Offset {
+        val middle = area.center
+        val host = layer?.takeIf { it.isAttached } ?: return middle
+        val aside = seat?.takeIf { it.isAttached }?.let { host.localBoundingBoxOf(it, clipBounds = false).center } ?: return middle
+        return middle + (aside - screen.center) * (full.grown * (1f - stand))
     }
 
-    /** 居中的字挪到表盘那个正方形和下沿的正中间，和 [dev.toolbox.ui.components.FullDial] 同一个位置。 */
-    fun GraphicsLayerScope.below() {
-        val now = area
-        translationX = now.center.x - screen.width / 2f
-        translationY = now.center.y - screen.height / 2f + (now.height + now.minDimension) / 4f
-        alpha = ((full.grown - 0.5f) * 2f).coerceIn(0f, 1f)
+    /** 表盘中间的字跟着表盘走，按框比页面上的仪表区宽多少放大。[sideways] 的随着长大横过来。 */
+    fun GraphicsLayerScope.follow(look: LevelLook, sideways: Boolean = false) {
+        val at = center(look.stand.value)
+        translationX = at.x - screen.width / 2f
+        translationY = at.y - screen.height / 2f
+        if (look.panelWidth > 0) {
+            scaleX = area.minDimension / look.panelWidth
+            scaleY = scaleX
+        }
+        if (sideways) rotationZ = 90f * full.grown
     }
+
+    /** 表盘旁边的度数多浓：长到一半以后才出现。 */
+    val aside: Float get() = ((full.grown - 0.5f) * 2f).coerceIn(0f, 1f)
 }
 
 /** 深色从中心铺开，会盖到数字：两种颜色各写一份，按盖住了几成交替，都在绘制阶段读。[place] 里定浓淡和位置。 */
 @Composable
-private fun BoxScope.PouredNumber(text: () -> String, style: TextStyle, covered: () -> Float, place: GraphicsLayerScope.() -> Unit) {
+private fun BoxScope.PouredNumber(
+    text: () -> String,
+    style: TextStyle,
+    covered: () -> Float,
+    alignment: Alignment = Alignment.Center,
+    autoShrink: Boolean = false,
+    place: GraphicsLayerScope.() -> Unit,
+) {
     listOf(ToolboxTheme.colors.ink to false, Category.MOTION.color.container to true).forEach { (color, over) ->
         NumericText(
             text = text,
             style = style,
             color = color,
-            autoShrink = false,
+            autoShrink = autoShrink,
             modifier = Modifier
-                .align(Alignment.Center)
+                .align(alignment)
                 .clearAndSetSemantics { }
                 .graphicsLayer {
                     place()
@@ -424,8 +443,8 @@ private fun BoxScope.PouredNumber(text: () -> String, style: TextStyle, covered:
 }
 
 /**
- * 全屏：表盘从仪表区走到屏幕正中，深色铺满整块屏幕。内容不横过来，气泡要和手机真的往哪边歪对得上。
- * 平放时度数写在表盘下面；立着时和页面上一样写在中间，跟着朝上的那条边转。
+ * 全屏，横着看：平放时表盘从仪表区走到左边，度数写在右边；立着时表盘在正中，度数和页面上一样写在里面，跟着朝上的那条边转。
+ * 深色铺满整块屏幕。表盘是圆的，横过来还是同一个，所以直接按手机的方向画，气泡和手机真的往哪边歪对得上。
  */
 @Composable
 private fun LevelFull(full: FullPanel, frame: LevelFrame, look: LevelLook, state: State<LevelUiState>, bubble: () -> BubblePose) {
@@ -433,10 +452,20 @@ private fun LevelFull(full: FullPanel, frame: LevelFrame, look: LevelLook, state
     val tilt = rememberPacedText(DigitPace.MAIN) { state.value.tilt?.let { LevelMath.formatMagnitude(it.total) }.orEmpty() }
     Box(Modifier.fillMaxSize().onPlaced { spot.layer = it }) {
         LevelFace(frame, look, bubble, spot = spot, flatNumber = tilt)
-        PouredNumber(tilt, ToolboxTheme.typography.readingHero, covered = { look.covered(POUR_BELOW_DIAL) }) {
-            spot.run { below() }
-            alpha *= (1f - look.stand.value * 2f).coerceIn(0f, 1f) * look.presence.value
-        }
+        FullDial(
+            dial = { Box(Modifier.fillMaxSize().onPlaced { spot.seat = it }) },
+            reading = {
+                PouredNumber(
+                    tilt,
+                    fullReadingStyle(140.dp),
+                    covered = { look.covered(POUR_BESIDE_DIAL) },
+                    alignment = Alignment.CenterStart,
+                    autoShrink = true,
+                ) {
+                    alpha = spot.aside * (1f - look.stand.value * 2f).coerceIn(0f, 1f) * look.presence.value
+                }
+            },
+        )
     }
 }
 
@@ -465,13 +494,13 @@ private fun rememberEdgeTurn(edge: Int?): State<Float> {
     return turn.asState()
 }
 
-/** 表盘这一帧的样子：[area] 是它占的那一块，[stand] 从平放（0）到立着（1），[turn] 是环在大圆上转到的角度（度，从顶边起顺时针）。 */
-private class DialPose(val area: Rect, val bubble: BubblePose, val presence: Float, val ringScale: Float, val stand: Float, val turn: Float)
+/** 表盘这一帧的样子：[center] 是正中，[unit] 是设计图上的 1 有多长（px），[stand] 从平放（0）到立着（1），[turn] 是环在大圆上转到的角度（度，从顶边起顺时针）。 */
+private class DialPose(val center: Offset, val unit: Float, val bubble: BubblePose, val presence: Float, val ringScale: Float, val stand: Float, val turn: Float)
 
 /** 用一种颜色画整个表盘，[back] 是底色：参考环、十字线（平放）或四边的小点（立着）、环和气泡。 */
 private fun DrawScope.drawDial(mark: Color, back: Color, dial: DialPose) {
-    val s = dial.area.minDimension / LevelMath.STAGE_UNITS
-    val c = dial.area.center
+    val s = dial.unit
+    val c = dial.center
     val stand = dial.stand
     val guide = mark.copy(alpha = mark.alpha * 0.22f)
     val rail = UprightMath.RAIL_RADIUS
@@ -516,8 +545,8 @@ private const val POUR_REACH = 1.02f
 /** 深色铺到几成时盖住了中间的数字。 */
 private const val POUR_OVER_NUMBER = 0.35f
 
-/** 深色铺到几成时盖住了全屏里表盘下面的数字。 */
-private const val POUR_BELOW_DIAL = 0.7f
+/** 深色铺到几成时盖住了全屏里表盘旁边的数字。 */
+private const val POUR_BESIDE_DIAL = 0.8f
 
 // ── 预览 ──
 

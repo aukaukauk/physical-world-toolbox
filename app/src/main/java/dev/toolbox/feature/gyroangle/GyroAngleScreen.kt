@@ -35,8 +35,6 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.TurnAxis
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.FullPanelLayer
-import dev.toolbox.ui.components.FullStage
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InstrumentStage
@@ -50,12 +48,9 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.opensFull
 import dev.toolbox.ui.components.pointOnDial
-import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.spoken
-import dev.toolbox.ui.components.still
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -123,10 +118,8 @@ fun GyroAngleScreen(
     onToggleHold: () -> Unit,
     onAxis: (TurnAxis) -> Unit,
     modifier: Modifier = Modifier,
-    fullscreen: Boolean = false,
 ) {
     val category = Category.MOTION.color
-    val full = rememberFullPanel(initial = fullscreen)
     val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null, axis) } }
     val side = rememberSide(state)
     // 置零、解除锁定时空心圈从原来的位置转过去，不跳：turn 从 0 走到 1，画的是 turnFrom 和实时角度之间
@@ -134,9 +127,9 @@ fun GyroAngleScreen(
     val scope = rememberCoroutineScope()
     val turn = remember { Animatable(1f) }
     val turnFrom = remember { FloatArray(1) }
-    val sweepOf = { source: State<Float?> -> lerp(turnFrom[0], source.value ?: 0f, turn.value) }
+    val sweep = { lerp(turnFrom[0], dial.value ?: 0f, turn.value) }
     val turnAway = {
-        turnFrom[0] = sweepOf(dial)
+        turnFrom[0] = sweep()
         // UNDISPATCHED：在新的角度画出来之前就回到起点
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             turn.snapTo(0f)
@@ -176,20 +169,20 @@ fun GyroAngleScreen(
                 },
             )
         },
-        overlay = {
-            // 页面自己管亮屏
-            FullPanelLayer(full, category.container, available = frame.ready, keepScreenOn = false, carried = true) {
-                FullStage(full) { TurnFace(state, { sweepOf(dial) }, side) }
-            }
-        },
     ) {
         if (!frame.available) {
             ReasonPanel(stringResource(R.string.gyroangle_no_sensor), category.container)
             return@ToolScaffold
         }
-        val shown = full.still(dial)
-        InstrumentStage(category.container, Modifier.opensFull(full, ToolboxTheme.shapes.stage, category.container, enabled = frame.ready)) {
-            TurnFace(full.still(state), { sweepOf(shown) }, side)
+        InstrumentStage(category.container) {
+            TurnRing(sweep, side, Modifier.fillMaxSize())
+            HeroReading(
+                value = { GyroAngleMath.format(state.value.angle) },
+                unit = stringResource(R.string.gyroangle_unit),
+                style = ToolboxTheme.typography.readingLarge,
+                // 「°」挂在数字右边，往右让一点看起来才居中
+                modifier = Modifier.offset(x = 4.dp).spokenAngle(state),
+            )
         }
         SegmentedToggle(
             labels = TurnAxis.entries.map { stringResource(it.label) },
@@ -209,19 +202,6 @@ fun GyroAngleScreen(
             ReadingTile(stringResource(R.string.gyroangle_half), { state.value.half?.let(GyroAngleMath::format) }, degree)
         }
     }
-}
-
-/** 圆环和环里的大读数，页面上和全屏里同一份。 */
-@Composable
-private fun TurnFace(state: State<GyroAngleUiState>, sweep: () -> Float, side: State<Float>) {
-    TurnRing(sweep, side, Modifier.fillMaxSize())
-    HeroReading(
-        value = { GyroAngleMath.format(state.value.angle) },
-        unit = stringResource(R.string.gyroangle_unit),
-        style = ToolboxTheme.typography.readingLarge,
-        // 「°」挂在数字右边，往右让一点看起来才居中
-        modifier = Modifier.offset(x = 4.dp).spokenAngle(state),
-    )
 }
 
 private val TurnAxis.label: Int
@@ -308,10 +288,10 @@ private const val UP = -90f
 // ── 预览 ──
 
 @Composable
-private fun GyroAnglePreviewFrame(state: GyroAngleUiState, fullscreen: Boolean = false) {
+private fun GyroAnglePreviewFrame(state: GyroAngleUiState) {
     val sweep = (state.angle ?: 0f) * if (state.clockwise) -1f else 1f
     ToolboxTheme(reducedMotion = true) {
-        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, onAxis = {}, fullscreen = fullscreen)
+        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, onAxis = {})
     }
 }
 
@@ -328,10 +308,6 @@ private fun GyroAngleZeroPreview() = GyroAnglePreviewFrame(GyroAngleUiState(axis
 private fun GyroAngleHeldPreview() = GyroAnglePreviewFrame(
     GyroAngleUiState(axis = TurnAxis.Z, liveAngle = 12f, held = HeldAngle(112.5f, clockwise = true)),
 )
-
-@Preview(name = "全屏", widthDp = 390, heightDp = 844)
-@Composable
-private fun GyroAngleFullPreview() = GyroAnglePreviewFrame(GyroAngleUiState(liveAngle = 112.4f), fullscreen = true)
 
 @Preview(name = "等读数", widthDp = 390, heightDp = 844)
 @Composable
