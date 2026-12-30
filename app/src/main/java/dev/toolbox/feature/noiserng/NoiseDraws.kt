@@ -6,7 +6,7 @@ import java.math.BigInteger
 enum class NoiseMode {
     INTEGER, PASSWORD, HEX, COIN;
 
-    /** 结果要保密：格子、余数都不画。 */
+    /** 结果要保密：格子上只画替身（[FusionTrace.standIn]）。 */
     val secret: Boolean get() = this == PASSWORD || this == HEX
 }
 
@@ -88,7 +88,7 @@ sealed interface DrawRequest {
  * @property values 硬币是 0 / 1（1 是正面）；整数是数本身；密码是字符的下标；密钥是各字节（0..255）。
  * @property trusted 哪些源有通过检测的块进了哈希。
  * @property mixed 哪些源有数据进了哈希。
- * @property trace 密码和密钥没有。
+ * @property trace 计算过程；密码和密钥的是替身。
  */
 class DrawResult(
     val number: Int,
@@ -96,7 +96,7 @@ class DrawResult(
     val values: List<Long>,
     val trusted: Set<NoiseSource>,
     val mixed: Set<NoiseSource>,
-    val trace: FusionTrace?,
+    val trace: FusionTrace,
 ) {
     val mode: NoiseMode get() = request.mode
 

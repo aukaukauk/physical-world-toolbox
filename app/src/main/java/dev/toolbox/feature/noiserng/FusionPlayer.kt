@@ -17,9 +17,9 @@ import kotlinx.coroutines.launch
 enum class FusionStep { GATHER, COMPRESS, MIX, REDUCE, SHOW }
 
 /**
- * 计算过程放到哪儿了。[time] 从 0 到 5，每一段占 1；停在 5 就是结果。只管动画，不管算。
+ * 计算过程放到哪儿了，和格子上现在画的是哪一次的结果。[time] 从 0 到 5，每一段占 1；停在 5 就是结果。只管动画，不管算。
  *
- * 同一时刻只放一段：[launchIn] 开新的一段前，先等旧的收完尾。
+ * 同一时刻只放一段：[launchIn] 开新的一段前，先等旧的停下。
  *
  * 参数 `time` 和 `step` 是一开始停在哪儿，预览用。
  */
@@ -30,14 +30,27 @@ class FusionPlayer(
     step: FusionStep? = null,
 ) {
     private val clock = Animatable(time)
+    private val level = Animatable(1f)
     private var job: Job? = null
 
     /** 在绘制阶段读。 */
     val time: Float get() = clock.value
 
+    /** 格子和字有多浓，换结果时先淡掉再出来。在绘制阶段读。 */
+    val strength: Float get() = level.value
+
     /** 正在放的那一步；停着为 null。 */
     var step: FusionStep? by mutableStateOf(step)
         private set
+
+    /** 格子上画的是哪一次的结果。新结果算好了也要等旧的淡完才换，不会闪一下。 */
+    var shown: DrawResult? by mutableStateOf(null)
+        private set
+
+    /** 页面刚打开，直接画上 [result]。 */
+    fun start(result: DrawResult?) {
+        shown = result
+    }
 
     /** 停掉正在放的，再放 [block]。 */
     fun launchIn(scope: CoroutineScope, block: suspend FusionPlayer.() -> Unit) {
@@ -53,26 +66,32 @@ class FusionPlayer(
         step = FusionStep.GATHER
         clock.snapTo(0f)
         clock.animateTo(1f, motion.walkthrough(CLEAR_MILLIS))
+        // 上一次换结果没换完就按下了
+        if (level.value < 1f) level.animateTo(1f, motion.valueIn())
     }
 
-    /** 数据采完了：从压缩一路放到结果。 */
-    suspend fun play() {
-        try {
-            for (s in FusionStep.entries.drop(1)) {
-                step = s
-                clock.snapTo(s.ordinal.toFloat())
-                clock.animateTo(s.ordinal + 1f, motion.walkthrough(DURATIONS[s.ordinal - 1]))
-            }
-        } finally {
-            step = null
+    /** 数据采完了：从压缩一路放到 [result]。中途被停掉时停在原地，由接着放的那一段收拾。 */
+    suspend fun play(result: DrawResult) {
+        // 采得太快，上次的还没淡完
+        if (step == FusionStep.GATHER && time < 1f) clock.animateTo(1f, motion.walkthrough(((1 - time) * CLEAR_MILLIS).toInt()))
+        shown = result
+        level.snapTo(1f)
+        for (s in FusionStep.entries.drop(1)) {
+            step = s
+            clock.snapTo(s.ordinal.toFloat())
+            clock.animateTo(s.ordinal + 1f, motion.walkthrough(DURATIONS[s.ordinal - 1]))
         }
-        clock.snapTo(REST)
+        step = null
     }
 
-    /** 直接看结果。 */
-    suspend fun rest() {
+    /** 不放过程，换成 [result]：现在画着的淡掉，再淡入。 */
+    suspend fun rest(result: DrawResult?) {
+        if (step == null && shown === result && strength == 1f) return
+        level.animateTo(0f, motion.valueOut())
         step = null
+        shown = result
         clock.snapTo(REST)
+        level.animateTo(1f, motion.valueIn())
     }
 
     companion object {
@@ -80,7 +99,7 @@ class FusionPlayer(
         private const val CLEAR_MILLIS = 450
 
         /** 从压缩起，每一段放多久。 */
-        private val DURATIONS = intArrayOf(1_500, 650, 1_100, 800)
+        private val DURATIONS = intArrayOf(1_900, 650, 900, 900)
 
         /** 出结果以后噪声格最多还要流这么久：压缩、异或两段，加上开始放之前的零头。 */
         val FLOW_NANOS = (DURATIONS[0] + DURATIONS[1] + 500) * 1_000_000L
@@ -88,7 +107,7 @@ class FusionPlayer(
 }
 
 /**
- * 每个源旁边往方格里流的那几个噪声格。流动时每进来一格取一位真的数据，流过去的路上不变色；停着就停在原地。
+ * 每个源旁边往方格里流的那几个噪声格。流动时每进来一格取一位真的数据，流过去的路上不变色；停下时走完这一格，不停在半路。
  * 只在主线程上用。
  */
 @Stable
@@ -101,17 +120,25 @@ class NoiseFlow {
     var frame by mutableIntStateOf(0)
         private set
 
-    /** 走一帧。[rate] 是第几个源每秒进来几格，0 是不动。 */
+    /** 流了多少秒。跟着 [frame] 变，不是状态。 */
+    var seconds = 0f
+        private set
+
+    /** 都停在整格上，没有露半格的。 */
+    val settled: Boolean get() = offset.all { it == 0f }
+
+    /** 走一帧。[rate] 是第几个源每秒进来几格，0 是不再进新的，把这一格走完。 */
     fun advance(seconds: Float, traces: NoiseTraces, rate: (Int) -> Float) {
         for (i in 0 until LANES) {
             val r = rate(i)
-            if (r <= 0f) continue
-            offset[i] += r * seconds
+            if (r <= 0f && offset[i] == 0f) continue
+            offset[i] += (if (r > 0f) r else SETTLE_CELLS) * seconds
             while (offset[i] >= 1f) {
-                offset[i] -= 1f
+                offset[i] = if (r > 0f) offset[i] - 1f else 0f
                 push(i, traces)
             }
         }
+        this.seconds += seconds
         frame++
     }
 
@@ -146,10 +173,14 @@ class NoiseFlow {
         const val CELLS = 5
         private const val MAX_FRAME_SECONDS = 0.05f
 
-        /** 每帧往前走，直到协程取消。 */
-        suspend fun run(flow: NoiseFlow, traces: () -> NoiseTraces, rate: (Int) -> Float) {
+        /** 停下来时最后一格每秒走几格。 */
+        private const val SETTLE_CELLS = 12f
+
+        /** 每帧往前走，直到协程取消；不 [flowing] 时只把没走完的那一格走完。 */
+        suspend fun run(flow: NoiseFlow, traces: () -> NoiseTraces, flowing: Boolean, rate: (Int) -> Float) {
+            if (!flowing && flow.settled) return
             var last = withFrameNanos { it }
-            while (true) {
+            while (flowing || !flow.settled) {
                 withFrameNanos { now ->
                     val seconds = ((now - last) / 1e9f).coerceIn(0f, MAX_FRAME_SECONDS)
                     last = now

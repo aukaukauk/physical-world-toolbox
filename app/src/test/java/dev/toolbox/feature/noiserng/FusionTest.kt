@@ -36,6 +36,18 @@ class FusionTest {
     }
 
     @Test
+    fun `a stand-in shows which sources were mixed and nothing of the bits`() {
+        val real = Fusion.run(hash, data(5).filterKeys { it.source != NoiseSource.CAMERA }) { it.fill(7) }
+        val random = Random(6)
+        val drawn = real.standIn { Bits256.of(random.nextBytes(Bits256.BYTES)) }
+        for (i in 1 until real.stages.size) {
+            assertEquals(real.stages[i] == real.stages[i - 1], drawn.stages[i] == drawn.stages[i - 1])
+        }
+        assertFalse(drawn.hash == real.hash || drawn.key == real.key)
+        assertFalse(drawn.hash xor drawn.key == real.hash xor real.key)
+    }
+
+    @Test
     fun `printing bits never prints their content`() {
         val trace = Fusion.run(hash, data(4)) { it.fill(1) }
         assertEquals("Bits256", trace.key.toString())

@@ -423,11 +423,17 @@ class NoiseEngine(
             values = NoiseDraws.decode(g.request, trace.key.toBigInteger()),
             trusted = trusted,
             mixed = blocks.keys.mapTo(LinkedHashSet()) { it.source },
-            trace = trace.takeUnless { g.request.mode.secret },
+            trace = if (g.request.mode.secret) trace.standIn(::freshBits) else trace,
         )
         history = (listOf(result) + history).take(NoiseParams.HISTORY_LIMIT)
         gather = null
         onDraw(drawState())
+    }
+
+    private fun freshBits(): Bits256 {
+        val bytes = ByteArray(Bits256.BYTES)
+        secureBytes(bytes)
+        return Bits256.of(bytes).also { bytes.fill(0) }
     }
 
     fun drawState(): DrawState = DrawState(history, gather?.request)

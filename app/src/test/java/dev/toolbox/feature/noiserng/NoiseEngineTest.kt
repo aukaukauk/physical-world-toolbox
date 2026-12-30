@@ -4,7 +4,6 @@ import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,7 +155,7 @@ class NoiseEngineTest {
         // 按下以前攒的都用掉了，马上再抽也得重新攒
         assertEquals(emptySet<NoiseSource>(), p.engine.trustedNow())
         val second = p.draw().first
-        assertNotEquals(first.trace!!.hash, second.trace!!.hash)
+        assertNotEquals(first.trace.hash, second.trace.hash)
         assertEquals(listOf(2, 1), p.states.last().history.map { it.number })
     }
 
@@ -165,7 +164,7 @@ class NoiseEngineTest {
         fun key(fill: Int): FusionTrace {
             val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC, seed = 3, secure = { it.fill(fill.toByte()) })
             p.run(1_000)
-            return p.draw().first.trace!!
+            return p.draw().first.trace
         }
         val a = key(1)
         val b = key(2)
@@ -174,11 +173,15 @@ class NoiseEngineTest {
     }
 
     @Test
-    fun `passwords and keys leave no trace behind`() {
+    fun `passwords and keys keep only a stand-in trace`() {
         val p = Phone(NoiseSource.CAMERA, NoiseSource.MIC)
-        assertNull(p.draw(DrawRequest.Password(16, PasswordCharset.SYMBOLS)).first.trace)
-        assertNull(p.draw(DrawRequest.Hex(16)).first.trace)
-        assertNotNull(p.draw(DrawRequest.Coin).first.trace)
+        fun decoded(request: DrawRequest) = p.draw(request).first.let { it.values to NoiseDraws.decode(request, it.trace.key.toBigInteger()) }
+        for (request in listOf(DrawRequest.Password(16, PasswordCharset.SYMBOLS), DrawRequest.Hex(16))) {
+            val (real, drawn) = decoded(request)
+            assertNotEquals(real, drawn)
+        }
+        val (real, drawn) = decoded(DrawRequest.Integer(1, 1_000_000))
+        assertEquals(real, drawn)
     }
 
     @Test
@@ -279,7 +282,7 @@ class NoiseEngineTest {
             p.onlyWanted = onlyWanted
             p.run(12_000)
             assertEquals(emptySet<NoiseSource>(), p.wanted)
-            return p.draw().first.trace!!
+            return p.draw().first.trace
         }
         val everything = trace(onlyWanted = false)
         val asked = trace(onlyWanted = true)
