@@ -18,6 +18,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -138,14 +139,15 @@ private class LastShown<T>(var value: T, var waiting: Boolean)
 
 /**
  * [waiting] 是不是已经持续了一会儿。刚打开页面时读数马上就来，先写「—」再换成数字只是闪一下；
- * 所以先空着，过了这么久还没有才写「—」。
+ * 所以先空着，过了这么久还没有才写「—」。已经写着「—」的页面被盖住再露出来，接着写，不从头等。
  */
 @Composable
 fun rememberLongWait(waiting: Boolean): Boolean {
-    var long by remember { mutableStateOf(false) }
+    var long by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(waiting) {
-        long = false
-        if (waiting) {
+        if (!waiting) {
+            long = false
+        } else if (!long) {
             delay(LONG_WAIT_MILLIS)
             long = true
         }

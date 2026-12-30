@@ -372,3 +372,14 @@ fun buildCellState(
 
 /** 整数 dBm / dB，负号用「−」。 */
 fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()
+
+/** 刚开始收的时候每张卡都还没回过结果（[SimCells.cells] 为 null）：先用 [last] 里同一张卡的。定位关着时系统不给小区，不补。 */
+fun SimCellsSnapshot.keepingCells(last: SimCellsSnapshot?): SimCellsSnapshot {
+    if (last == null || !locationOn) return this
+    return copy(
+        sims = sims.map { sim ->
+            val old = last.sims.firstOrNull { it.subscriptionId == sim.subscriptionId }
+            if (sim.cells != null || old == null) sim else sim.copy(cells = old.cells, updatedNanos = old.updatedNanos)
+        },
+    )
+}

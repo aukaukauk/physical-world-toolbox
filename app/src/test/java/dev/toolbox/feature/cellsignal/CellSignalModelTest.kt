@@ -337,4 +337,20 @@ class CellSignalModelTest {
         assertEquals("−97", signed(-97))
         assertEquals("14", signed(14))
     }
+
+    @Test
+    fun `a card that has not answered yet keeps its last cells`() {
+        fun snapshot(cells: List<CellIdentityInfo>?, subscription: Int = 1, locationOn: Boolean = true) = SimCellsSnapshot(
+            listOf(SimCells(0, subscription, null, true, cells, updatedNanos = cells?.let { 1L })),
+            locationOn,
+            timestampNanos = 2,
+        )
+        val before = snapshot(listOf(lte(214, 1300, -97, registered = true)))
+        val after = snapshot(listOf(lte(87, 1300, -101)))
+        assertEquals(before.sims, snapshot(null).keepingCells(before).sims)
+        assertEquals(after, after.keepingCells(before))
+        assertEquals(null, snapshot(null, subscription = 2).keepingCells(before).sims.single().cells)
+        assertEquals(null, snapshot(null, locationOn = false).keepingCells(before).sims.single().cells)
+        assertEquals(snapshot(null), snapshot(null).keepingCells(null))
+    }
 }

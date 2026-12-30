@@ -125,6 +125,10 @@ class CellSignalViewModel(
         recorder.close()
     }
 
+    private var keptCells: SimCellsSnapshot? = null
+
+    private fun Flow<SimCellsSnapshot?>.keepingLast() = map { now -> now?.keepingCells(keptCells).also { keptCells = it } }
+
     private val series = SignalSeries()
 
     /** 每秒取一次最近的主读数，攒成 60 秒的曲线（只给界面，不进记录）。离开一会儿再回来接着画，中间断开。 */
@@ -139,9 +143,10 @@ class CellSignalViewModel(
         }
     }
 
+    // 录制用的是数据源原样给的；页面上画的在卡还没回结果时接着用离开前的
     private val cells: Flow<SimCellsSnapshot?> = active.flatMapLatest { on ->
         if (on && cellular != null) cellular.simCells else flowOf(null)
-    }.startingWithLast().onEach { latestCells = it }
+    }.onEach { latestCells = it }.keepingLast().startingWithLast()
 
     val state: StateFlow<CellSignalUiState> = if (cellular == null) {
         flowOf(CellSignalUiState(present = false))
