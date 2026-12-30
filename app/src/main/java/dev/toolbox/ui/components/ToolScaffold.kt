@@ -254,6 +254,7 @@ fun ToolScaffold(
     action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val backdrop = remember { PanelBackdrop() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -293,9 +294,11 @@ fun ToolScaffold(
             },
             content = content,
             // 顶栏在状态栏下沿；模糊时滚动区也从这里开始，顶栏浮在它上面
-            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+            modifier = Modifier
+                .recedes(backdrop)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
-        overlay()
+        CompositionLocalProvider(LocalPanelBackdrop provides backdrop) { overlay() }
     }
 }
 

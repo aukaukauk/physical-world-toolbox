@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.toSize
@@ -43,6 +44,7 @@ import dev.toolbox.ui.theme.PageTransitions
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pageSurface
 import dev.toolbox.ui.theme.rememberPageStage
+import dev.toolbox.ui.theme.screenCorner
 import androidx.navigation.compose.composable as navComposable
 
 /** 一页的内容。 */
@@ -106,6 +108,8 @@ internal fun PageHost(
     }
     val layers = transitions.layers
     layers.mirrored = LocalLayoutDirection.current == LayoutDirection.Rtl
+    transitions.background = ToolboxTheme.colors.background
+    val view = LocalView.current
     visible.forEach { entries[it.id] = it }
     layers.show(entry.id, pageKey(entry), ToolboxTheme.motion.reduced) { id -> backStack.any { it.id == id } }
 
@@ -114,7 +118,12 @@ internal fun PageHost(
         onDispose { navController.visibleEntries.value.forEach(navigator::onTransitionComplete) }
     }
     CompositionLocalProvider(LocalPageTransitions provides transitions) {
-        Box(modifier.onSizeChanged { layers.root = it.toSize() }) {
+        Box(
+            modifier.onSizeChanged {
+                layers.root = it.toSize()
+                layers.corner = view.screenCorner()
+            },
+        ) {
             for (layer in layers.all) {
                 key(layer.id) {
                     entries[layer.id]?.let { shown ->

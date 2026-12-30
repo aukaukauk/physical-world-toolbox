@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy as LayerStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -53,9 +55,10 @@ import kotlin.math.ceil
  * 每一页始终按整屏排版、停在原来的位置。在动的时候它自己那里什么也不画，只把画面录成一张图；
  * 最上面一层透明的画布（[PageOverlay]）再把这些图按各自的框缩放、裁圆角、盖上卡片的底色画出来。
  * 所以动的过程中没有任何排版，也不挡下面那页的点击：正在收回的页只是画布上的一张图。
+ * 下面那页退后时也只是画小一点，页里的坐标不变。
  */
 
-/** 圆角从 0 长到卡片圆角所需的「比整屏小多少」。 */
+/** 屏幕是直角时，圆角从 0 长到卡片圆角所需的「比整屏小多少」。 */
 private val CornerRamp = 64.dp
 
 /** 读圆角大小时假设的卡片尺寸（px），只对百分比圆角有影响。 */
@@ -84,7 +87,7 @@ internal class PageCanvases {
 }
 
 /**
- * 包住一整页。停着时照常画，被上面的页盖住时按它打开的程度压暗、错开；在动时只录成图，由 [PageOverlay] 画。
+ * 包住一整页。停着时照常画，被上面的页盖住时按它打开的程度退后、压暗、错开；在动时只录成图，由 [PageOverlay] 画。
  * 不是最上面的一页、或者还没展开到差不多时，不接受点击。
  */
 @Composable
@@ -120,11 +123,11 @@ internal fun Modifier.pageSurface(transitions: PageTransitions, layer: PageLayer
             if (layer.moving && target != null) {
                 if (layer.ready) target.record { this@drawWithContent.drawContent() }
             } else {
-                covered(layers, layer.id) { this@drawWithContent.drawContent() }
+                covered(transitions, layer.id) { this@drawWithContent.drawContent() }
             }
         }
-        // 上面每帧重画的只有这一层的外壳，页面自己不重画
-        .graphicsLayer()
+        // 上面每帧重画的只有这一层的外壳，页面自己不重画。退后时先画成一张图再缩，不然每一帧都要按新的大小重画一遍字
+        .graphicsLayer { compositingStrategy = if (layer.depth.active && !layer.moving) LayerStrategy.Offscreen else LayerStrategy.Auto }
         .onPlaced { canvas.coordinates = it }
 }
 
@@ -138,11 +141,20 @@ private class HoldScroll(private val holding: () -> Boolean) : NestedScrollConne
     override suspend fun onPreFling(available: Velocity): Velocity = if (holding()) available else Velocity.Zero
 }
 
-/** 画一页的内容，按上面盖着的页打开的程度错开（横滑）、压暗。 */
-private inline fun DrawScope.covered(layers: PageLayers, pageId: String, content: DrawScope.() -> Unit) {
-    var dim = 0f
-    layers.forEachMovingOn(pageId) { dim = maxOf(dim, it.openness(layers.root)) }
-    translate(left = layers.aside(pageId)) { content() }
+/** 画一页的内容，按上面盖着的页打开的程度错开（横滑）、退后（展开）、压暗。 */
+private inline fun DrawScope.covered(transitions: PageTransitions, pageId: String, content: DrawScope.() -> Unit) {
+    val layers = transitions.layers
+    val scale = layers.depth(pageId)?.scale ?: 1f
+    translate(left = layers.aside(pageId)) {
+        if (scale == 1f) {
+            content()
+        } else {
+            // 缩小以后四边空出来的一圈，和页面的底色一样，看不出页面的边
+            drawRect(transitions.background)
+            scale(scale) { content() }
+        }
+    }
+    val dim = layers.dim(pageId)
     if (dim > 0f) drawRect(PageMotion.Veil, alpha = dim)
 }
 
@@ -176,8 +188,15 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
     val card = layer.key?.let { key -> layer.parentId?.let { transitions.card(it, key) } }
     // 从卡片来的页贴着那张卡片：又有一页横滑进来、把下面那页带着错开时，它跟着一起走
     val aside = layer.parentId?.let(layers::aside) ?: 0f
-    translate(frame.left + aside, frame.top) {
-        rounded(transitions.canvases[layer.id].outline, layers.root, layer, frame) {
+    // 刚离开、快落回卡片时，和下面那页一起退后，见 [PageLayer.resting]
+    val scale = layers.scaleOn(layer)
+    val center = Offset(layers.root.width / 2f, layers.root.height / 2f)
+    withTransform({
+        translate(aside, 0f)
+        scale(scale, scale, center)
+        translate(frame.left, frame.top)
+    }) {
+        rounded(transitions.canvases[layer.id].outline, layers, layer, frame) {
             // 底色全盖着时才可能透出下面的卡片：先画放大到框那么宽的卡片，下面铺满它的底色，不会透出别的卡片。
             // 卡片已经不在了（在页面里删掉了那条记录）就没有可露的，底色直接淡掉
             if (opacity < 1f && card != null) {
@@ -192,12 +211,16 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
             if (veil > 0f) drawRect(layer.cardColor, size = frame.size, alpha = veil)
             // 卡片被那一页的浮动栏压着：框里叠一份栏，框外露着的是原位的那条，两边对得上
             if (layer.underBar) {
-                translate(-frame.left, -frame.top) {
+                val under = (layers.depth(layer.parentId)?.scale ?: 1f) / scale
+                withTransform({
+                    translate(-frame.left, -frame.top)
+                    scale(under, under, center)
+                }) {
                     layer.parentId?.let { transitions.bars[it] }?.draw?.invoke(this, layers.barAlpha(layer))
                 }
             }
             // 卡片不在了、底色淡掉时，透出来的那一页自己已经压暗了，不再压一遍
-            val dim = layers.dimBeside(layer) * if (card == null) opacity else 1f
+            val dim = layers.dimOn(layer) * if (card == null) opacity else 1f
             if (dim > 0f) drawRect(PageMotion.Veil, size = frame.size, alpha = dim)
         }
     }
@@ -207,18 +230,17 @@ private fun DrawScope.moving(transitions: PageTransitions, layer: PageLayer) {
 private fun DrawScope.page(transitions: PageTransitions, layer: PageLayer) {
     val layers = transitions.layers
     val picture = transitions.canvases[layer.id].picture ?: return
-    covered(layers, layer.id) { drawLayer(picture) }
+    covered(transitions, layer.id) { drawLayer(picture) }
     layers.forEachMovingOn(layer.id) { moving(transitions, it) }
 }
 
-/**
- * 裁成框的圆角：按框比整屏小了多少插值（宽和高里差得多的那个，通栏的卡片一开始就和屏幕差不多宽），整屏时是直角，
- * 小了 [CornerRamp] 以上就是卡片的圆角，和卡片自己的轮廓完全重合，收回的最后一帧不会跳。
- */
-private inline fun DrawScope.rounded(outline: SmoothRoundRectPath, root: Size, layer: PageLayer, frame: Rect, content: DrawScope.() -> Unit) {
-    val shrink = maxOf(root.width - frame.width, root.height - frame.height, 0f)
-    val radius = layer.cardRadius * (shrink / CornerRamp.toPx()).coerceIn(0f, 1f)
-    clipRounded(outline, frame.size, radius, layer.cardSmoothing, content)
+/** 裁成框的圆角，见 [frameCorner]。屏幕的圆角是普通圆弧，越接近铺满越不带平滑，两条边才贴得上。 */
+private inline fun DrawScope.rounded(outline: SmoothRoundRectPath, layers: PageLayers, layer: PageLayer, frame: Rect, content: DrawScope.() -> Unit) {
+    val root = layers.root
+    val open = layer.openness(root)
+    val lack = maxOf(root.width - frame.width, root.height - frame.height, 0f)
+    val radius = frameCorner(layer.cardRadius, layers.corner, open, lack, CornerRamp.toPx())
+    clipRounded(outline, frame.size, radius, if (layers.corner > 0f) layer.cardSmoothing * (1f - open) else layer.cardSmoothing, content)
 }
 
 /**

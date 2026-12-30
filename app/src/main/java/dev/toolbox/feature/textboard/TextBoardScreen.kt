@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -82,6 +83,9 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FullPanel
 import dev.toolbox.ui.components.FullPanelLayer
+import dev.toolbox.ui.components.LocalPanelBackdrop
+import dev.toolbox.ui.components.PanelBackdrop
+import dev.toolbox.ui.components.recedes
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.rememberRowFades
@@ -181,6 +185,7 @@ fun TextBoardScreen(
     val motion = ToolboxTheme.motion
     // 打开由「展示」按钮带着打好的字去开
     val full = rememberFullPanel(state.showing) { if (!it) actions.onExitShow() }
+    val backdrop = remember { PanelBackdrop() }
     Box(
         modifier
             .fillMaxSize()
@@ -188,6 +193,7 @@ fun TextBoardScreen(
     ) {
         AnimatedContent(
             targetState = state.page,
+            modifier = Modifier.recedes(backdrop),
             transitionSpec = { motion.contentSwap() },
             label = "textboard-page",
         ) { page ->
@@ -196,7 +202,7 @@ fun TextBoardScreen(
                 BoardPage.PHRASES -> PhrasesPage(state, field, actions)
             }
         }
-        ShowLayer(full, state, actions)
+        CompositionLocalProvider(LocalPanelBackdrop provides backdrop) { ShowLayer(full, state, actions) }
     }
 }
 

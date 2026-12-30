@@ -1,5 +1,9 @@
 package dev.toolbox.ui.theme
 
+import android.os.Build
+import android.view.RoundedCorner
+import android.view.View
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.AnimationVector4D
@@ -27,6 +31,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
@@ -43,14 +48,14 @@ import kotlinx.coroutines.flow.map
  *
  * 只有两种，看点的是什么：
  * - 成格的卡片（首页的读数和分类色块、分类页的工具卡、数据源格子）和「记录」里的每一条：页面从那张卡片展开到整屏，关闭时收回卡片（容器变换）。
- *   卡片的底色先铺满容器、盖掉卡片上的字，再退掉露出页面，两边的字不重叠；圆角从卡片的圆角变成直角。
- *   下面那页原地不动、稍微压暗，展开的这一块才看得出边。
+ *   卡片的底色先铺满容器、盖掉卡片上的字，再退掉露出页面，两边的字不重叠；圆角从卡片的圆角变成屏幕自己的圆角，铺满为止。
+ *   位置、大小、形状各走各的，收回时先变回卡片的形状、再飞到位。下面那页往后退一点（[PageDepth]）、稍微压暗，页面走了它再慢慢回来。
  * - 其余（别处通栏的列表行、设置项、按钮和图标，以及找不到卡片时：配置变化后重建、卡片已经滚出屏幕）：
  *   整屏从右侧滑入，下面那页错开四分之一，压暗的程度和上面一样。
  * - 每一页各走各的（`PageLayers.kt`）：展开到一半能返回，从当时的位置和速度掉头，走平常收回的曲线；
  *   上一页还在收回时能点开别的卡片，两边同时动。
  * - 转场期间下面那页能点、不能滚动：卡片的位置在起步时就定了，一滚就对不上。
- * - 首页底部的导航栏（[pageBar]）一直不动，页面从它上面盖过去。只有卡片被它压着时，页面的框里再叠一份，打开时淡掉、收回时淡出来：卡片收回时一直在它下面。
+ * - 首页底部的导航栏（[pageBar]）只跟着首页一起退后，页面从它上面盖过去。只有卡片被它压着时，页面的框里再叠一份，打开时淡掉、收回时淡出来：卡片收回时一直在它下面。
  * - 转场里每帧只改图层的位置、缩放、透明度和裁剪，不重新排版，不用模糊和阴影；停下以后没有任何开销。
  *   整页和卡片先各画成一张图再缩放（`PageLayer.kt`），被页面挡住的卡片不画。
  * - 返回只走系统的返回手势（和返回键）：系统显示它自己的返回提示，松手后才返回，页面照常收回卡片或横滑出去。
@@ -70,23 +75,37 @@ object PageMotion {
     val SlideStiffness = 450f
 
     /**
-     * 卡片展开成页面：左右和上下各走一根弹簧，宽先到、高跟上，像把卡片拉开；不回弹（到屏幕边就停）。
+     * 卡片展开成页面、收回卡片。框拆成三样（见 [FrameSpring]）：中心在哪、多宽、高是宽的几倍，各用各的弹簧。
+     * 比例照着系统打开应用的动画定。
+     *
+     * 展开：起步快，收尾放得很慢，不回弹。形状比大小慢一点，像先拉开、再长高。
      */
-    const val ContainerFastStiffness = 600f
-    const val ContainerSlowStiffness = 450f
-    const val ContainerOpenDamping = 1f
+    private const val OpenDamping = 1.2f
+    private const val OpenStiffness = 600f
+    private const val OpenShapeDamping = 1.15f
+    private const val OpenShapeStiffness = 440f
 
     /**
-     * 收回卡片：四条边同一根弹簧，看着是朝卡片那一点缩过去。从静止起步、不回弹，约 0.2 秒缩掉九成，0.35 秒看着已经停住。
+     * 收回：形状先变回卡片的样子，位置和大小慢半拍，看着是一张卡片飞回原处。落位时冲过头百分之一再回来。
      * 展开到一半就返回时也是这一条，只是起步的位置和速度不同。
      */
-    const val ContainerCloseStiffness = 324f
+    private const val ClosePlaceDamping = 0.83f
+    private const val CloseWidthDamping = 0.92f
+    private const val CloseStiffness = 176f
+    private const val CloseShapeDamping = 1.04f
+    private const val CloseShapeStiffness = 386f
+
+    /** 下面那页退后、回来：比上面那页慢，页面落回卡片以后它还在往回走一点。 */
+    private const val DepthStiffness = 195f
+
+    /** 下面那页退到最后时缩小多少。 */
+    const val Recede = 0.07f
 
     /** 滑动时下面那页错开的比例。 */
     const val Parallax = 0.25f
 
     /** 压在下面那页上的颜色，两种转场一样。 */
-    val Veil = Color(0x1F000000)
+    val Veil = Color(0x29000000)
 
     /** 转场结束后才出现的内容（相机画面）淡入、离开时盖回占位的时长。 */
     const val ContentFadeMillis = 150
@@ -94,43 +113,62 @@ object PageMotion {
     fun <T> slide(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
         spring(Spring.DampingRatioNoBouncy, SlideStiffness, visibilityThreshold)
 
-    internal val ContainerOpen = SidesSpring(
-        horizontal = FloatSpringSpec(ContainerOpenDamping, ContainerFastStiffness, BoundsThreshold),
-        vertical = FloatSpringSpec(ContainerOpenDamping, ContainerSlowStiffness, BoundsThreshold),
+    internal val ContainerOpen = opening<Rect>(BoundsThreshold, ShapeThreshold)
+    internal val ContainerClose = closing<Rect>(BoundsThreshold, ShapeThreshold)
+
+    /** 主读数区长大成全屏、缩回去：同样的弹簧，走的是「走了几成」。 */
+    internal val PanelOpen = opening<FrameShare>(ShareThreshold, ShareThreshold)
+    internal val PanelClose = closing<FrameShare>(ShareThreshold, ShareThreshold)
+
+    internal val Depth: FiniteAnimationSpec<Float> = spring(Spring.DampingRatioNoBouncy, DepthStiffness, ShareThreshold)
+
+    private fun <T> opening(bounds: Float, shape: Float): FrameSpring<T> {
+        val body = FloatSpringSpec(OpenDamping, OpenStiffness, bounds)
+        return FrameSpring(place = body, width = body, shape = FloatSpringSpec(OpenShapeDamping, OpenShapeStiffness, shape))
+    }
+
+    private fun <T> closing(bounds: Float, shape: Float): FrameSpring<T> = FrameSpring(
+        place = FloatSpringSpec(ClosePlaceDamping, CloseStiffness, bounds),
+        width = FloatSpringSpec(CloseWidthDamping, CloseStiffness, bounds),
+        shape = FloatSpringSpec(CloseShapeDamping, CloseShapeStiffness, shape),
     )
-    internal val ContainerClose: FiniteAnimationSpec<Rect> =
-        spring(Spring.DampingRatioNoBouncy, ContainerCloseStiffness, Rect(CloseThreshold, CloseThreshold, CloseThreshold, CloseThreshold))
 
     /** 整屏横向滑动，也当成一个框的移动。 */
-    internal val SlideFrame: FiniteAnimationSpec<Rect> = slide(Rect(BoundsThreshold, BoundsThreshold, BoundsThreshold, BoundsThreshold))
+    internal val SlideFrame = FloatSpringSpec(Spring.DampingRatioNoBouncy, SlideStiffness, BoundsThreshold)
+        .let { FrameSpring<Rect>(place = it, width = it, shape = it) }
 
     /** 相机画面这类晚到的内容的淡入淡出；「减少动态效果」时直接切换。 */
     fun <T> contentFade(reduced: Boolean): FiniteAnimationSpec<T> =
         if (reduced) snap() else tween(ContentFadeMillis, easing = LinearEasing)
 }
 
-/** 容器边界差到多少像素以内算到位。 */
-private const val BoundsThreshold = 0.5f
+/** 框的位置和宽差到多少像素以内算到位。 */
+private const val BoundsThreshold = 1f
 
-/** 收回的最后一个像素看不出来。 */
-private const val CloseThreshold = 1f
+/** 高宽比差多少算到位：整屏宽时高差一个像素。 */
+private const val ShapeThreshold = 0.001f
+
+/** 按「几成」走的差多少算到位：两千多像素高的屏幕上一个像素。 */
+private const val ShareThreshold = 0.0005f
 
 /**
- * 矩形的弹簧：左右两边用 [horizontal]，上下两边用 [vertical]。
- * 自带的 `spring<Rect>` 四条边只能同快同慢；中途被打断时和它一样带着速度接着走。
+ * 框的弹簧。一个框拆成中心、宽、高宽比四个数（[FrameVector]），中心用 [place]，宽用 [width]，高宽比用 [shape]。
+ * 自带的 `spring<Rect>` 四条边只能同快同慢，做不出「先变形状、再飞到位」；中途被打断时和它一样带着速度接着走。
  */
-internal class SidesSpring(
-    private val horizontal: FloatSpringSpec,
-    private val vertical: FloatSpringSpec,
-) : FiniteAnimationSpec<Rect> {
-    override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<Rect, V>): VectorizedFiniteAnimationSpec<V> {
-        @Suppress("UNCHECKED_CAST") // Rect 的向量就是（左、上、右、下）四维
-        return Vectorized(horizontal, vertical) as VectorizedFiniteAnimationSpec<V>
+internal class FrameSpring<T>(
+    private val place: FloatSpringSpec,
+    private val width: FloatSpringSpec,
+    private val shape: FloatSpringSpec,
+) : FiniteAnimationSpec<T> {
+    override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<T, V>): VectorizedFiniteAnimationSpec<V> {
+        @Suppress("UNCHECKED_CAST") // 用它的都是（中心 x、中心 y、宽、高宽比）四维
+        return Vectorized(place, width, shape) as VectorizedFiniteAnimationSpec<V>
     }
 
     private class Vectorized(
-        private val x: FloatSpringSpec,
-        private val y: FloatSpringSpec,
+        private val place: FloatSpringSpec,
+        private val width: FloatSpringSpec,
+        private val shape: FloatSpringSpec,
     ) : VectorizedFiniteAnimationSpec<AnimationVector4D> {
 
         override fun getValueFromNanos(
@@ -139,10 +177,10 @@ internal class SidesSpring(
             targetValue: AnimationVector4D,
             initialVelocity: AnimationVector4D,
         ) = AnimationVector4D(
-            x.getValueFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
-            y.getValueFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
-            x.getValueFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
-            y.getValueFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+            place.getValueFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            place.getValueFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            width.getValueFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            shape.getValueFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
         )
 
         override fun getVelocityFromNanos(
@@ -151,10 +189,10 @@ internal class SidesSpring(
             targetValue: AnimationVector4D,
             initialVelocity: AnimationVector4D,
         ) = AnimationVector4D(
-            x.getVelocityFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
-            y.getVelocityFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
-            x.getVelocityFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
-            y.getVelocityFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
+            place.getVelocityFromNanos(playTimeNanos, initialValue.v1, targetValue.v1, initialVelocity.v1),
+            place.getVelocityFromNanos(playTimeNanos, initialValue.v2, targetValue.v2, initialVelocity.v2),
+            width.getVelocityFromNanos(playTimeNanos, initialValue.v3, targetValue.v3, initialVelocity.v3),
+            shape.getVelocityFromNanos(playTimeNanos, initialValue.v4, targetValue.v4, initialVelocity.v4),
         )
 
         override fun getDurationNanos(
@@ -163,16 +201,69 @@ internal class SidesSpring(
             initialVelocity: AnimationVector4D,
         ): Long = maxOf(
             maxOf(
-                x.getDurationNanos(initialValue.v1, targetValue.v1, initialVelocity.v1),
-                x.getDurationNanos(initialValue.v3, targetValue.v3, initialVelocity.v3),
+                place.getDurationNanos(initialValue.v1, targetValue.v1, initialVelocity.v1),
+                place.getDurationNanos(initialValue.v2, targetValue.v2, initialVelocity.v2),
             ),
-            maxOf(
-                y.getDurationNanos(initialValue.v2, targetValue.v2, initialVelocity.v2),
-                y.getDurationNanos(initialValue.v4, targetValue.v4, initialVelocity.v4),
-            ),
+            width.getDurationNanos(initialValue.v3, targetValue.v3, initialVelocity.v3),
+            shape.getDurationNanos(initialValue.v4, targetValue.v4, initialVelocity.v4),
         )
     }
 }
+
+/** 框在动画里的四个数：中心 x、中心 y、宽、高宽比。 */
+internal val FrameVector: TwoWayConverter<Rect, AnimationVector4D> = TwoWayConverter(
+    convertToVector = { AnimationVector4D(it.center.x, it.center.y, it.width, if (it.width > 0f) it.height / it.width else 0f) },
+    convertFromVector = { v ->
+        val w = v.v3 / 2f
+        val h = w * v.v4
+        Rect(v.v1 - w, v.v2 - h, v.v1 + w, v.v2 + h)
+    },
+)
+
+/** 从一个框走到另一个框，三样各走了几成。起点会动（下面那页在退后、在滚动）时用它，不用记住起点。 */
+internal data class FrameShare(val place: Float, val width: Float, val shape: Float) {
+    val isFull: Boolean get() = place >= 1f && width >= 1f && shape >= 1f
+
+    fun between(from: Rect, to: Rect): Rect {
+        val a = FrameVector.convertToVector(from)
+        val b = FrameVector.convertToVector(to)
+        return FrameVector.convertFromVector(
+            AnimationVector4D(lerp(a.v1, b.v1, place), lerp(a.v2, b.v2, place), lerp(a.v3, b.v3, width), lerp(a.v4, b.v4, shape)),
+        )
+    }
+
+    companion object {
+        val Closed = FrameShare(0f, 0f, 0f)
+        val Full = FrameShare(1f, 1f, 1f)
+
+        val Vector: TwoWayConverter<FrameShare, AnimationVector4D> = TwoWayConverter(
+            convertToVector = { AnimationVector4D(it.place, it.place, it.width, it.shape) },
+            convertFromVector = { FrameShare(it.v1, it.v3, it.v4) },
+        )
+    }
+}
+
+/**
+ * 展开的框的圆角。[open] 是展开了几成：从卡片的圆角 [card] 变到屏幕自己的圆角 [screen]，留到铺满，最后一帧正好藏在屏幕的圆角后面。
+ * 屏幕是直角（或者不知道，[screen] 为 0）时，比整屏小 [ramp] 以内才开始变直，不然铺满的那一下会跳。[lack] 是现在比整屏小多少。
+ */
+internal fun frameCorner(card: Float, screen: Float, open: Float, lack: Float, ramp: Float): Float =
+    if (screen > 0f) lerp(card, screen, open.coerceIn(0f, 1f)) else card * (lack / ramp).coerceIn(0f, 1f)
+
+/** 屏幕的圆角（px），四个角里最小的；有直角、窗口没占满屏幕、系统不说时为 0。 */
+internal fun View.screenCorner(): Float {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
+    val insets = rootWindowInsets ?: return 0f
+    return ScreenCorners.minOf { insets.getRoundedCorner(it)?.radius ?: 0 }.toFloat()
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private val ScreenCorners = intArrayOf(
+    RoundedCorner.POSITION_TOP_LEFT,
+    RoundedCorner.POSITION_TOP_RIGHT,
+    RoundedCorner.POSITION_BOTTOM_RIGHT,
+    RoundedCorner.POSITION_BOTTOM_LEFT,
+)
 
 /**
  * 转场的公共状态：屏幕上的各页（[PageLayers]）和它们里面登记过的卡片。由导航图创建，通过 [LocalPageTransitions] 提供。
@@ -184,6 +275,9 @@ class PageTransitions(keepUnderChild: (String) -> Boolean = { false }) {
 
     internal val layers = PageLayers(findBar = { bars[it]?.bounds?.invoke() }, keepUnderChild = keepUnderChild, findCard = ::card)
     internal val canvases = PageCanvases()
+
+    /** 页面的底色，垫在退后的页下面。 */
+    internal var background = Color.Transparent
 
     /** 各页底部的浮动栏：页面 id → 栏。由 [pageBar] 登记。 */
     internal val bars = HashMap<String, PageBar>()
