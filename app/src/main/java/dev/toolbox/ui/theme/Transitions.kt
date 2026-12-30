@@ -361,6 +361,13 @@ object PageTransitionCount {
     var running: Int = 0
         private set
 
+    /** 等到没有页面在动。要动窗口、要占住主线程一阵的事先等它。 */
+    suspend fun awaitIdle() {
+        while (running > 0) delay(IDLE_CHECK_MILLIS)
+    }
+
+    private const val IDLE_CHECK_MILLIS = 50L
+
     internal fun begin() {
         running++
         RefreshBoost.motions(running)

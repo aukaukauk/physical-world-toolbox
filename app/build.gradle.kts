@@ -66,6 +66,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    androidResources {
+        // 应用自己的文字只有中文。不写的话，各个库自带的八十多种语言都会打进包里，占一兆多
+        localeFilters += "zh-rCN"
+    }
+
+    packaging {
+        // 各个库附带的许可证全文、Kotlin 的编译期描述，运行时都用不到。许可证在「关于」里另有一份
+        resources.excludes += listOf("META-INF/**/LICENSE.txt", "META-INF/*.version", "**/*.kotlin_builtins", "DebugProbesKt.bin")
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

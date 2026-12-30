@@ -132,6 +132,16 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/record_paths" />
         </provider>
+        <!-- 不要 Compose 带进来的表情字体：它启动后向 Google 服务要一份字体放进内存，Android 10 起系统自带的就够用 -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+        </provider>
         <!-- 后台录制的前台服务，只在用户点了「录制」时启动，录完就退。这一版应用只有它和下面的卡模拟两个 Service -->
         <service
             android:name=".core.record.RecordingService"

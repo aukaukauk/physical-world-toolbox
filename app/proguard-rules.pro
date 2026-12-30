@@ -12,3 +12,11 @@
 # 崩溃堆栈保留行号，文件名统一写成 SourceFile；用 build/outputs/mapping/<变体>/mapping.txt 还原类名和方法名
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Kotlin 在每个公开函数开头检查参数是不是 null，只有 Java 代码传错时才有用。正式包去掉，代码更小也更快
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(...);
+    public static void checkParameterIsNotNull(...);
+    public static void checkNotNullExpressionValue(...);
+    public static void checkExpressionValueIsNotNull(...);
+}
