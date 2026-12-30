@@ -11,11 +11,16 @@
     <string name="gyroangle_half">半角</string>
     <string name="gyroangle_dial_description">转角示意：空心圆是置零时的方向，实心圆是手机现在的方向</string>
 
+    <!-- 转轴：只画图标，这几句给读屏念 -->
+    <string name="gyroangle_axis_x">左右方向的轴</string>
+    <string name="gyroangle_axis_y">上下方向的轴</string>
+    <string name="gyroangle_axis_z">垂直于屏幕的轴</string>
+
     <!-- 按钮 -->
     <string name="gyroangle_zero">置零</string>
 
     <!-- 说明卡 -->
-    <string name="gyroangle_info_what">测量手机在水平方向转过的角度，可用于测量墙角、斜口等夹\u2060角。</string>
-    <string name="gyroangle_info_principle">陀螺仪测量转动的速度，累加后得出角度。只计算水平方向的转动，中途拿起或倾斜不影响读数。误差随时间增加，半分钟内完成时约 ±1°。</string>
-    <string name="gyroangle_info_usage">手机平放，长边贴住角的一边，停稳后点击「置零」，再转到贴住另一边，停稳后读数。测量墙角等内角时查看「补角」，切割拼角时查看「半角」。</string>
+    <string name="gyroangle_info_what">测量手机绕所选轴转过的角度，可用于测量墙角、斜口、屏幕开合等夹\u2060角。</string>
+    <string name="gyroangle_info_principle">陀螺仪测量转动的速度，累加后得出角度。只计算绕所选轴的转动，中途拿起再放回不影响读数。误差随时间增加，半分钟内完成时约 ±1°。</string>
+    <string name="gyroangle_info_usage">手机竖直时，三个图标依次为左右、上下、垂直于屏幕的轴。手机贴住角的一边，停稳后点击「置零」，再转到贴住另一边，停稳后读数。测量墙角等内角时查看「补角」，切割拼角时查看「半角」。</string>
 </resources>

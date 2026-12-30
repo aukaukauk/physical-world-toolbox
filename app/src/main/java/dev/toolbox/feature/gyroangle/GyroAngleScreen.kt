@@ -35,6 +35,8 @@ import androidx.compose.ui.util.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.TurnAxis
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
@@ -49,6 +51,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
@@ -73,7 +76,7 @@ import kotlinx.coroutines.launch
 /** 转角仪入口。签名固定，导航图直接调用。 */
 @Composable
 fun GyroAngleRoute(nav: AppNavigator) {
-    val vm = appViewModel { GyroAngleViewModel(it.sources) }
+    val vm = appViewModel { GyroAngleViewModel(it.sources, it.options.of(ToolId.GYRO_ANGLE)) }
     // 角度每秒变几十次：只把 State 传下去，写数字、画表盘的地方自己读
     val state = vm.state.collectAsStateWhenSettled()
     // 圆环上的位置每个显示帧都变：只把 State 传下去，在绘制阶段读
@@ -99,6 +102,7 @@ fun GyroAngleRoute(nav: AppNavigator) {
             zeroCount++
         },
         onToggleHold = vm::toggleHold,
+        onAxis = vm::selectAxis,
     )
 }
 
@@ -106,7 +110,7 @@ fun GyroAngleRoute(nav: AppNavigator) {
 private const val KEEP_ON_MILLIS = 120_000L
 
 /** [GyroAngleUiState] 里决定版式的部分，变了才重组；角度由写它的地方自己读。 */
-private data class GyroAngleFrame(val available: Boolean, val ready: Boolean, val held: Boolean)
+private data class GyroAngleFrame(val available: Boolean, val ready: Boolean, val held: Boolean, val axis: TurnAxis)
 
 /**
  * 转角仪页面（无状态）。
@@ -115,6 +119,7 @@ private data class GyroAngleFrame(val available: Boolean, val ready: Boolean, va
  * @param dial 圆环上画的角度，见 [GyroAngleViewModel.dial]；每个显示帧都可能不同，只在绘制阶段读。
  * @param onZero 主按钮：把现在的朝向当零点。
  * @param onToggleHold 次按钮：锁定读数 / 继续。
+ * @param onAxis 换一根轴，从现在的朝向重新算起。
  */
 @Composable
 fun GyroAngleScreen(
@@ -123,12 +128,13 @@ fun GyroAngleScreen(
     onBack: () -> Unit,
     onZero: () -> Unit,
     onToggleHold: () -> Unit,
+    onAxis: (TurnAxis) -> Unit,
     modifier: Modifier = Modifier,
     fullscreen: Boolean = false,
 ) {
     val category = Category.MOTION.color
     val resources = LocalResources.current
-    val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null) } }
+    val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null, axis) } }
     val full = rememberFullPanel(initial = fullscreen)
     val side = rememberSide(state)
     // 置零、解除锁定时空心圈从原来的位置转过去，不跳：turn 从 0 走到 1，画的是 turnFrom 和实时角度之间
@@ -198,6 +204,18 @@ fun GyroAngleScreen(
                 modifier = Modifier.offset(x = 4.dp).spokenAngle(text),
             )
         }
+        SegmentedToggle(
+            labels = TurnAxis.entries.map { stringResource(it.label) },
+            selectedIndex = frame.axis.ordinal,
+            onSelect = {
+                val axis = TurnAxis.entries[it]
+                if (axis != frame.axis) {
+                    turnAway()
+                    onAxis(axis)
+                }
+            },
+            icons = TurnAxis.entries.map(AxisIcons::of),
+        )
         val degree = stringResource(R.string.gyroangle_unit)
         ReadingCardRow {
             ReadingTile(stringResource(R.string.gyroangle_supplement), { state.value.supplement?.let(GyroAngleMath::format) }, degree)
@@ -205,6 +223,13 @@ fun GyroAngleScreen(
         }
     }
 }
+
+private val TurnAxis.label: Int
+    get() = when (this) {
+        TurnAxis.X -> R.string.gyroangle_axis_x
+        TurnAxis.Y -> R.string.gyroangle_axis_y
+        TurnAxis.Z -> R.string.gyroangle_axis_z
+    }
 
 /** 大读数念整句。 */
 @Composable
@@ -250,7 +275,7 @@ private fun TurnFull(state: State<GyroAngleUiState>, sweep: () -> Float, side: S
 
 /**
  * 圆环，和立着的水平仪同一种画法：实心球是手机现在的方向，始终在正上方；空心圈是置零时的方向，留在原地不动，
- * 所以手机逆时针转，它在屏幕上就顺时针转开。中间的粗弧就是读数。
+ * 所以手机逆时针转，它在屏幕上就顺时针转开。中间的粗弧就是读数。绕另外两根轴转时一样，画的是轴朝着自己看的样子。
  *
  * @param sweep 空心圈在屏幕上转开了多少度，顺时针为正。
  * @param side 弧在哪一边，见 [rememberSide]。
@@ -307,7 +332,7 @@ private const val UP = -90f
 private fun GyroAnglePreviewFrame(state: GyroAngleUiState, fullscreen: Boolean = false) {
     val sweep = (state.angle ?: 0f) * if (state.clockwise) -1f else 1f
     ToolboxTheme(reducedMotion = true) {
-        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, fullscreen = fullscreen)
+        GyroAngleScreen(rememberUpdatedState(state), rememberUpdatedState(sweep), onBack = {}, onZero = {}, onToggleHold = {}, onAxis = {}, fullscreen = fullscreen)
     }
 }
 
@@ -317,12 +342,12 @@ private fun GyroAngleTurningPreview() = GyroAnglePreviewFrame(GyroAngleUiState(l
 
 @Preview(name = "刚置零", widthDp = 390, heightDp = 844)
 @Composable
-private fun GyroAngleZeroPreview() = GyroAnglePreviewFrame(GyroAngleUiState(liveAngle = 0f))
+private fun GyroAngleZeroPreview() = GyroAnglePreviewFrame(GyroAngleUiState(axis = TurnAxis.Y, liveAngle = 0f))
 
 @Preview(name = "已锁定 · 顺时针", widthDp = 390, heightDp = 844)
 @Composable
 private fun GyroAngleHeldPreview() = GyroAnglePreviewFrame(
-    GyroAngleUiState(liveAngle = 12f, held = HeldAngle(112.5f, clockwise = true)),
+    GyroAngleUiState(axis = TurnAxis.Z, liveAngle = 12f, held = HeldAngle(112.5f, clockwise = true)),
 )
 
 @Preview(name = "全屏", widthDp = 390, heightDp = 844)

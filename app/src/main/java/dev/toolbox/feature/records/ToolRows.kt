@@ -6,6 +6,7 @@ import dev.toolbox.core.measure.Pose
 import dev.toolbox.core.measure.PoseFusion
 import dev.toolbox.core.measure.Rotation
 import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.core.measure.TurnAxis
 import dev.toolbox.core.record.FAST_ROW_INTERVAL_NANOS
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RowThrottle
@@ -61,7 +62,11 @@ internal object ToolRows {
         RecordColumn("edge", "立放时下边的坡度（右边高为正；平放时留空）", "°"),
     )
 
-    val GYRO_ANGLE = listOf(RecordColumn("angle", "水平方向的转角（从开始录制时的朝向算起，0–180）", "°"))
+    val GYRO_ANGLE = listOf(
+        RecordColumn("angle_x", "绕左右方向的轴转过的角度（从开始录制时算起，0–180）", "°"),
+        RecordColumn("angle_y", "绕上下方向的轴转过的角度（从开始录制时算起，0–180）", "°"),
+        RecordColumn("angle_z", "绕垂直于屏幕的轴转过的角度（从开始录制时算起，0–180）", "°"),
+    )
 
     val STEPS = listOf(
         RecordColumn("steps", "步数（从开始录制算起）", "步"),
@@ -140,7 +145,10 @@ internal object ToolRows {
         samples.collect { s ->
             val pose = fusion.add(s) ?: return@collect
             val start = from?.takeIf { it.generation == pose.generation } ?: pose.also { from = it }
-            if (throttle.tryPass(s.reading.timestampNanos)) emit(row(s.reading.timestampNanos, abs(Rotation.turnDegrees(start.measured, pose.measured))))
+            if (throttle.tryPass(s.reading.timestampNanos)) {
+                val (x, y, z) = TurnAxis.entries.map { abs(Rotation.turnDegrees(start.measured, pose.measured, it)) }
+                emit(row(s.reading.timestampNanos, x, y, z))
+            }
         }
     }
 

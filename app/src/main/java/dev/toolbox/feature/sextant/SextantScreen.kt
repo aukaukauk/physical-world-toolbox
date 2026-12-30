@@ -57,6 +57,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
+import dev.toolbox.ui.components.Crosshair
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
@@ -70,7 +71,6 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.liveDrawWithCache
 import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPhrase
@@ -132,7 +132,7 @@ fun SextantRoute(nav: AppNavigator) {
         },
         onSelectTarget = vm::selectTarget,
         onSelectSunSide = vm::selectSunSide,
-        preview = { CameraPreview(session, Modifier.fillMaxSize()) },
+        preview = { CameraPreview(session, Modifier.fillMaxSize()) { Crosshair(Modifier.matchParentSize()) } },
     )
 }
 
@@ -234,7 +234,6 @@ fun SextantScreen(
                     ReadingPanel(state) {
                         CameraViewfinder(
                             height = ViewfinderHeight,
-                            overlay = ViewfinderOverlay.Crosshair,
                             contentDescription = stringResource(R.string.sextant_viewfinder_description),
                             outside = category.container,
                             content = preview,
