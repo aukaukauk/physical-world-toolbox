@@ -336,17 +336,6 @@ internal fun bandLabel(band: WifiBand): Int = when (band) {
 }
 
 @StringRes
-internal fun generationLabel(g: WifiGeneration): Int = when (g) {
-    WifiGeneration.LEGACY -> R.string.wifisignal_gen_legacy
-    WifiGeneration.WIFI_4 -> R.string.wifisignal_gen_4
-    WifiGeneration.WIFI_5 -> R.string.wifisignal_gen_5
-    WifiGeneration.WIFI_6 -> R.string.wifisignal_gen_6
-    WifiGeneration.WIFI_6E -> R.string.wifisignal_gen_6e
-    WifiGeneration.WIFI_7 -> R.string.wifisignal_gen_7
-    WifiGeneration.WIGIG -> R.string.wifisignal_gen_wigig
-}
-
-@StringRes
 internal fun apSecurityLabel(s: WifiApSecurity): Int = when (s) {
     WifiApSecurity.OPEN -> R.string.wifisignal_sec_open
     WifiApSecurity.OWE -> R.string.wifisignal_sec_owe

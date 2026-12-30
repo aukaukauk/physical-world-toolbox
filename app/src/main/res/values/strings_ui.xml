@@ -63,6 +63,22 @@
     <string name="ui_note_formula">公式</string>
     <string name="ui_note_limit">限制</string>
 
+    <!-- Wi-Fi 代际、蜂窝制式：工具页和数据源页共用 -->
+    <string name="ui_wifi_gen_legacy">802.11a/b/g</string>
+    <string name="ui_wifi_gen_4">Wi-Fi 4</string>
+    <string name="ui_wifi_gen_5">Wi-Fi 5</string>
+    <string name="ui_wifi_gen_6">Wi-Fi 6</string>
+    <string name="ui_wifi_gen_6e">Wi-Fi 6E</string>
+    <string name="ui_wifi_gen_7">Wi-Fi 7</string>
+    <string name="ui_wifi_gen_wigig">WiGig</string>
+    <string name="ui_cell_nr_sa">5G SA</string>
+    <string name="ui_cell_nr_nsa">5G NSA</string>
+    <string name="ui_cell_lte">LTE</string>
+    <string name="ui_cell_wcdma">WCDMA</string>
+    <string name="ui_cell_tdscdma">TD-SCDMA</string>
+    <string name="ui_cell_gsm">GSM</string>
+    <string name="ui_cell_cdma">CDMA</string>
+
     <!-- 从哪里出来：声音、振动还是两样一起。节拍器、蓝牙寻物共用，顺序对应 BeatOutput 和 FinderMode -->
     <string-array name="ui_output_kinds">
         <item>声音</item>

@@ -2,13 +2,13 @@ package dev.toolbox.feature.datasource.radio
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
-import dev.toolbox.core.source.wifi.WifiGeneration
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.wifiGenerationLabel
 
 /** Wi-Fi图表的纵轴：−95 到 −30 dBm，超出时往外放。 */
 val WIFI_RANGE = ChartRange.AtLeast(-95f, -30f)
@@ -79,24 +79,13 @@ fun wifiFields(reading: WifiReading?): List<RadioField> {
         ),
         RadioField(
             R.string.datasource_wifi_generation,
-            r?.generation?.let { InfoValue.Res(generationLabel(it)) } ?: InfoValue.Missing,
+            r?.generation?.let { InfoValue.Res(wifiGenerationLabel(it)) } ?: InfoValue.Missing,
         ),
         RadioField(
             R.string.datasource_wifi_security,
             r?.security?.let { InfoValue.Res(securityLabel(it)) } ?: InfoValue.Missing,
         ),
     )
-}
-
-@StringRes
-fun generationLabel(generation: WifiGeneration): Int = when (generation) {
-    WifiGeneration.LEGACY -> R.string.datasource_wifi_gen_legacy
-    WifiGeneration.WIFI_4 -> R.string.datasource_wifi_gen_4
-    WifiGeneration.WIFI_5 -> R.string.datasource_wifi_gen_5
-    WifiGeneration.WIFI_6 -> R.string.datasource_wifi_gen_6
-    WifiGeneration.WIFI_6E -> R.string.datasource_wifi_gen_6e
-    WifiGeneration.WIFI_7 -> R.string.datasource_wifi_gen_7
-    WifiGeneration.WIGIG -> R.string.datasource_wifi_gen_wigig
 }
 
 @StringRes

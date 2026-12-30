@@ -3,13 +3,13 @@ package dev.toolbox.feature.datasource.radio
 import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
-import dev.toolbox.core.source.cellular.CellMode
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularMath
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.ToolChip
+import dev.toolbox.ui.cellModeLabel
 import dev.toolbox.ui.components.ChartRange
 
 /** 蜂窝图表的纵轴：−125 到 −70 dBm，超出时往外放。 */
@@ -59,17 +59,6 @@ fun powerLabel(rat: CellRat?): Int = when (rat) {
     CellRat.LTE, CellRat.NR, null -> R.string.datasource_cell_rsrp
 }
 
-@StringRes
-fun modeLabel(mode: CellMode): Int = when (mode) {
-    CellMode.NR_SA -> R.string.datasource_cell_mode_nr_sa
-    CellMode.NR_NSA -> R.string.datasource_cell_mode_nr_nsa
-    CellMode.LTE -> R.string.datasource_cell_mode_lte
-    CellMode.WCDMA -> R.string.datasource_cell_mode_wcdma
-    CellMode.TDSCDMA -> R.string.datasource_cell_mode_tdscdma
-    CellMode.GSM -> R.string.datasource_cell_mode_gsm
-    CellMode.CDMA -> R.string.datasource_cell_mode_cdma
-}
-
 /** 小区标识那一项叫什么：LTE / NR 的 PCI，WCDMA 的 PSC，GSM 的 BSIC，TD-SCDMA 的 CPID。 */
 @StringRes
 fun cellIdLabel(rat: CellRat?): Int = when (rat) {
@@ -109,7 +98,7 @@ fun cellularFields(reading: CellularReading?, cells: CellInfoSnapshot?): List<Ra
     fun db(v: Int?): InfoValue = v?.let { InfoValue.Quantity(signalNumber(it), R.string.datasource_cell_db) } ?: InfoValue.Missing
     fun text(v: Any?): InfoValue = v?.let { InfoValue.Text(it.toString()) } ?: InfoValue.Missing
     return buildList {
-        add(RadioField(R.string.datasource_cell_mode, reading?.mode?.let { InfoValue.Res(modeLabel(it)) } ?: InfoValue.Missing))
+        add(RadioField(R.string.datasource_cell_mode, reading?.mode?.let { InfoValue.Res(cellModeLabel(it)) } ?: InfoValue.Missing))
         when {
             lteLike -> {
                 add(RadioField(R.string.datasource_cell_rsrq, db(primary?.quality)))

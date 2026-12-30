@@ -13,15 +13,6 @@
     <string name="datasource_wifi_mhz">MHz</string>
     <string name="datasource_wifi_mbps">Mbps</string>
 
-    <!-- 代际 -->
-    <string name="datasource_wifi_gen_legacy">802.11a/b/g</string>
-    <string name="datasource_wifi_gen_4">Wi-Fi 4</string>
-    <string name="datasource_wifi_gen_5">Wi-Fi 5</string>
-    <string name="datasource_wifi_gen_6">Wi-Fi 6</string>
-    <string name="datasource_wifi_gen_6e">Wi-Fi 6E</string>
-    <string name="datasource_wifi_gen_7">Wi-Fi 7</string>
-    <string name="datasource_wifi_gen_wigig">WiGig</string>
-
     <!-- 加密方式 -->
     <string name="datasource_wifi_sec_open">开放</string>
     <string name="datasource_wifi_sec_wep">WEP</string>
