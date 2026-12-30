@@ -1,7 +1,9 @@
 package dev.toolbox.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -42,12 +44,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireGraphicsContext
@@ -59,8 +64,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.theme.FrameMotion
 import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.SmoothRoundRectPath
@@ -73,6 +80,7 @@ import kotlinx.coroutines.flow.StateFlow
  * 主读数区点开成全屏，各页同一套。
  *
  * 点主读数区，它从原来的位置长大、铺满屏幕，里面换成横过来的大图（[sideways]），点任意处或按返回缩回原位。
+ * 随时能打断：长到一半点一下就缩回，缩到一半再点面板就接着长大，都从当时的位置和速度走；收回途中下面的页面已经能点。
  * 不加按钮，也不写提示。不转 Activity，所以正在测的、正在录的都不会断。
  *
  * 用法：[rememberFullPanel] 记住开没开；主读数区加 [opensFull]；`ToolScaffold` 的 `overlay` 里放 [FullPanelLayer]，
@@ -81,13 +89,26 @@ import kotlinx.coroutines.flow.StateFlow
  * 过程中动的只有绘制：一个圆角矩形从面板的框走到整屏；面板原来的内容录成一张图先淡出，横着的内容再淡入。
  */
 
+/** 面板长到哪了：0 是原来的框，1 是整屏。 */
+internal class PanelMotion(initial: Float) : FrameMotion<Float, AnimationVector1D>(initial, Float.VectorConverter) {
+    var moving: Boolean by mutableStateOf(false)
+        private set
+
+    suspend fun run(open: Boolean, spec: FiniteAnimationSpec<Float>) {
+        moving = true
+        moveTo(if (open) 1f else 0f, spec)
+        // 中途换了方向的话走不到这里，由接着走的那一段来收
+        moving = false
+    }
+}
+
 /** 一块面板的全屏：开没开、长到哪了。 */
 @Stable
 class FullPanel internal constructor(private val isOpen: () -> Boolean, private val setOpen: (Boolean) -> Unit) {
     internal val wanted: Boolean get() = isOpen()
 
     /** 长到哪了：0 是面板原来的框，1 是整屏。全屏那一层第一次组合时才有。 */
-    internal var progress: Animatable<Float, *>? by mutableStateOf(null)
+    internal var progress: PanelMotion? by mutableStateOf(null)
 
     /** 全屏那一层在不在。它不在时面板照常画自己。 */
     internal val visible: Boolean by derivedStateOf { progress != null && (target || (progress?.value ?: 0f) > 0f) }
@@ -96,7 +117,7 @@ class FullPanel internal constructor(private val isOpen: () -> Boolean, private 
     internal var target: Boolean by mutableStateOf(false)
 
     /** 整个盖住了，不在动。 */
-    val covered: Boolean by derivedStateOf { target && progress?.let { it.value >= 1f && !it.isRunning } == true }
+    val covered: Boolean by derivedStateOf { target && progress?.let { it.value >= 1f && !it.moving } == true }
 
     /** 页面上的那块面板。 */
     internal var source: FullPanelSource? = null
@@ -288,7 +309,7 @@ fun FullPanelLayer(
     val open = panel.wanted && available
     val progress = remember(panel) {
         // 重建后还开着、或者预览里一开始就开着的，直接就是全屏
-        Animatable(if (open) 1f else 0f).also {
+        PanelMotion(if (open) 1f else 0f).also {
             panel.target = open
             panel.progress = it
         }
@@ -304,7 +325,7 @@ fun FullPanelLayer(
             focus.clearFocus()
             keyboard?.hide()
         }
-        progress.animateTo(if (open) 1f else 0f, if (open) motion.panelOpen() else motion.panelClose())
+        progress.run(open, if (open) motion.panelOpen() else motion.panelClose())
     }
     // 从有读数变成没有才收回；刚重建、读数还没来时等着，来了接着是全屏
     val seen = remember(panel) { booleanArrayOf(false) }
@@ -323,20 +344,20 @@ fun FullPanelLayer(
         Modifier
             .fillMaxSize()
             .then(
-                if (tapToClose) {
+                if (!open) {
+                    // 正在收回的只是一张图，点击归下面的页面：点面板就重新长大，点别的也不用等它停稳
+                    Modifier.letPointersThrough()
+                } else if (tapToClose) {
                     Modifier.clickable(
                         interactionSource = null,
                         indication = null,
-                        enabled = open,
                         role = Role.Button,
                         onClickLabel = close,
                         onClick = panel::close,
                     )
-                } else if (open) {
+                } else {
                     // 下面的页面还在，空白处的点击不能漏下去
                     Modifier.pointerInput(Unit) { detectTapGestures { } }
-                } else {
-                    Modifier
                 },
             )
             .onPlaced { place[0] = it }
@@ -386,6 +407,27 @@ fun FullPanelLayer(
             content = content,
         )
     }
+}
+
+/** 盖在上面，但点击也交给下面的兄弟。没有它的话，里面带手势的内容会把整块屏幕的点击都占住。 */
+private fun Modifier.letPointersThrough(): Modifier = this then PointersThroughElement
+
+private data object PointersThroughElement : ModifierNodeElement<PointersThroughNode>() {
+    override fun create() = PointersThroughNode()
+
+    override fun update(node: PointersThroughNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "letPointersThrough"
+    }
+}
+
+private class PointersThroughNode : Modifier.Node(), PointerInputModifierNode {
+    override fun sharePointerInputWithSiblings(): Boolean = true
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) = Unit
+
+    override fun onCancelPointerInput() = Unit
 }
 
 /** 从哪长出来、往哪缩回去：面板现在的框；面板不在了用最后一次的，从来没有过就用屏幕正中的一点。 */
