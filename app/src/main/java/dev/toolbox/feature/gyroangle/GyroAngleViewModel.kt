@@ -6,23 +6,31 @@ import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.Pose
 import dev.toolbox.core.measure.PoseFusion
 import dev.toolbox.core.measure.Rotation
+import dev.toolbox.core.measure.Trajectory
+import dev.toolbox.core.measure.map
+import dev.toolbox.core.shareInScreen
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.MOTION_PX_PER_DP
 import dev.toolbox.core.source.MotionSource
 import dev.toolbox.core.source.PoseSmoother
+import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.startingWithLast
+import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 
 /** 锁定下来的读数：角度和当时示意图画在哪一边。 */
-data class HeldAngle(val degrees: Float, val clockwise: Boolean)
+data class HeldAngle(val degrees: Float, val clockwise: Boolean) {
+    /** 图上画的角度，见 [GyroAngleViewModel.dial]。 */
+    val sweep: Float get() = if (clockwise) -degrees else degrees
+}
 
 /**
  * 转角仪页面的状态，每秒最多刷新 60 次。
@@ -70,41 +78,53 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
     // 离开页面再回来接着用同一个：朝向是一条条累加出来的
     private val smoother = PoseSmoother(hasGyroscope = true)
 
-    /** 最新的姿态：置零用它。 */
-    @Volatile
-    private var latest: Pose? = null
-
-    /** 文字最后一位（0.1°）的回差，和它对着的零点（换了零点要从头来）。只在拼状态那一路里用。 */
+    /** 文字最后一位（0.1°）的回差，和它对着的零点（换了零点要从头来）。只在 [samples] 的上游里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
     private var steadyFrom: Reference? = null
 
-    private val poses = (motion?.samples() ?: emptyFlow())
-        .smoothPerFrame({ smoother })
-        .map { it.state }
-        .onEach { latest = it }
+    /** 上一次画的角度，同样只在 [samples] 的上游里读写。 */
+    private var sweep = 0f
 
-    val state: StateFlow<GyroAngleUiState> =
-        combine(poses.startingWithLast(), controls) { pose, c -> read(pose, c) }
-            .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = motion != null))
+    /** 一次刷新：姿态、它对着的零点、这一刻画的角度和写的角度。 */
+    private class Sample(val frame: SmoothedFrame<Pose>, val from: Rotation, val sweep: Float, val degrees: Float, val held: HeldAngle?)
 
-    private fun read(pose: Pose?, c: Controls): GyroAngleUiState {
-        if (pose == null) return GyroAngleUiState(available = motion != null, held = c.held)
-        if (c.held != null) return GyroAngleUiState(liveAngle = c.held.degrees, liveClockwise = c.held.clockwise, held = c.held)
+    // 图和文字共用同一次订阅。锁定期间照常累加，解除以后接着算
+    private val samples = combine((motion?.samples() ?: emptyFlow()).smoothPerFrame({ smoother }), controls) { frame, c ->
         if (c.reference !== steadyFrom) {
             steadyText.reset()
             steadyFrom = c.reference
         }
-        val from = c.reference?.takeIf { it.generation == pose.generation }?.rotation ?: Rotation.IDENTITY
-        val turn = Rotation.turnDegrees(from, pose.rotation)
-        val degrees = steadyText.apply(abs(turn))
-        // 写着 0.0° 时两条线重合，画在哪边都一样：这时的正负全是噪声，会来回翻
-        return GyroAngleUiState(liveAngle = degrees, liveClockwise = turn < 0 && degrees != 0f)
-    }
+        val pose = frame.state.at(frame.nanos)
+        val from = c.reference?.takeIf { it.generation == frame.state.generation }?.rotation ?: Rotation.IDENTITY
+        sweep = GyroAngleMath.follow(sweep, Rotation.turnDegrees(from, pose))
+        Sample(frame, from, sweep, steadyText.apply(GyroAngleMath.shown(sweep)), c.held)
+    }.shareInScreen(viewModelScope)
+
+    /**
+     * 图上画的角度的轨迹：每秒最多换 60 次，界面在每个显示帧上求值，在绘制阶段读。放着不动时不再发（[visibleMotion]）。
+     * 从屏幕这一面看，逆时针转过去为正。
+     */
+    val dial: StateFlow<Trajectory<Float>> = samples
+        .map { s ->
+            val path = s.held?.let { Trajectory.constant(it.sweep) }
+                ?: s.frame.state.map { GyroAngleMath.near(s.sweep, Rotation.turnDegrees(s.from, it)) }
+            SmoothedFrame(path, s.frame.nanos)
+        }
+        .visibleMotion { a, b -> abs(a - b) * PIXELS_PER_DEGREE }
+        .stateInScreenWhenChanged(viewModelScope, Trajectory.constant(0f))
+
+    val state: StateFlow<GyroAngleUiState> = samples
+        .map { s ->
+            val angle = s.held?.degrees ?: s.degrees
+            // 写着 0.0° 时正负全是噪声，会来回翻
+            GyroAngleUiState(liveAngle = angle, liveClockwise = s.held?.clockwise ?: (s.sweep < 0 && angle != 0f), held = s.held)
+        }
+        .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = motion != null))
 
     /** 把现在的朝向当零点，同时解除锁定。 */
     fun zero() {
-        val pose = latest ?: return
-        controls.value = Controls(reference = Reference(pose.generation, pose.rotation))
+        val pose = samples.replayCache.lastOrNull()?.frame?.state ?: return
+        controls.value = Controls(reference = Reference(pose.generation, pose.at(System.nanoTime())))
     }
 
     /** 锁定现在显示的读数 / 解除锁定。 */
@@ -121,5 +141,8 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
 
     private companion object {
         const val TENTH_DEGREE = 0.1f
+
+        /** 转 1° 时圆环上的球走多少像素：圆环的半径约 135 dp。 */
+        const val PIXELS_PER_DEGREE = 135f * PI.toFloat() / 180f * MOTION_PX_PER_DP
     }
 }
