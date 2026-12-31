@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sound_rationale">Needs microphone access to measure sound level. Used only on this page and while recording; no audio is recorded, only level readings are saved.</string>
+    <string name="sound_clipping">Too loud</string>
+    <string name="sound_unit_dba">dB(A)</string>
+    <string name="sound_level_description">Sound level %1$s decibels, A-weighted, uncalibrated</string>
+    <string name="sound_level_description_calibrated">Sound level %1$s decibels, A-weighted, calibrated</string>
+    <string name="sound_min">Min</string>
+    <string name="sound_avg">Average</string>
+    <string name="sound_max">Max</string>
+    <string name="sound_spectrum">Spectrum</string>
+    <string name="sound_peak">Peak %1$s</string>
+    <string name="sound_hz">%1$s&#160;Hz</string>
+    <string name="sound_khz">%1$s&#160;kHz</string>
+    <string name="sound_axis_20">20&#160;Hz</string>
+    <string name="sound_axis_200">200</string>
+    <string name="sound_axis_2k">2 k</string>
+    <string name="sound_axis_20k">20&#160;kHz</string>
+    <string name="sound_spectrum_description">Spectrum, 20 hertz to 20 kilohertz, peak %1$s</string>
+    <string name="sound_source_unprocessed">Unprocessed</string>
+    <string name="sound_source_voice_recognition">Voice recognition</string>
+    <string name="sound_info_what">Measures ambient sound level, in dB(A).</string>
+    <string name="sound_info_principle">The microphone samples sound, which is corrected for the ear’s sensitivity at each frequency (A-weighting) and converted to decibels. Phone microphones are not calibrated individually; readings can be off by several decibels.</string>
+    <string name="sound_info_usage">Point the microphone at the source and keep it uncovered. When “Too loud” appears the reading is low; move farther from the source. Tap the reading for full screen.</string>
+    <string name="sound_mic_stream_error">Microphone stream interrupted. Reading stopped.</string>
+</resources>

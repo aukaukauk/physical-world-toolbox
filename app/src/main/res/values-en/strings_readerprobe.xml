@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="readerprobe_info_what">Detects which card types an NFC reader is looking for and infers its purpose.</string>
+    <string name="readerprobe_info_principle">A reader polls for cards in a loop, and the signals for types A, B and F differ. In observe mode the phone only listens and does not respond, which shows which cards the reader supports.</string>
+    <string name="readerprobe_info_usage">Tap “Start” and hold the back of the phone within 3\u00A0cm of the reader. Card payments with the phone do not work while listening and resume when it stops. Requires Android\u00A015 or later and an NFC chip that supports observe mode.</string>
+    <string name="readerprobe_too_old_text">This phone runs Android %1$s. Observe mode requires Android 15 or later.</string>
+    <string name="readerprobe_no_hce_text">This phone does not support NFC card emulation, so observe mode is unavailable.</string>
+    <string name="readerprobe_open_settings">NFC settings</string>
+    <string name="readerprobe_no_observe_text">The NFC chip in this phone does not support observe mode.</string>
+    <string name="readerprobe_line_too_old">Android too old</string>
+    <string name="readerprobe_line_unsupported">Not supported</string>
+    <string name="readerprobe_line_failed">Failed to start</string>
+    <string name="readerprobe_line_unknown">Unknown frame</string>
+    <string name="readerprobe_failed_text">Could not enter observe mode. Another app may be the preferred service.</string>
+    <string name="readerprobe_status_idle">Not started</string>
+    <string name="readerprobe_status_stopped">Stopped</string>
+    <string name="readerprobe_status_entering">Entering observe mode</string>
+    <string name="readerprobe_status_listening">Listening</string>
+    <string name="readerprobe_status_no_reader">No reader nearby</string>
+    <string name="readerprobe_start">Start</string>
+    <string name="readerprobe_stop">Stop</string>
+    <string name="readerprobe_retry">Retry</string>
+    <string name="readerprobe_types">Polled types</string>
+    <string name="readerprobe_guess">Likely purpose</string>
+    <string name="readerprobe_guess_access">Access control or gate</string>
+    <string name="readerprobe_guess_payment">Payment terminal</string>
+    <string name="readerprobe_guess_universal">Universal reader</string>
+    <string name="readerprobe_period">Cycle</string>
+    <string name="readerprobe_period_value">%1$s\u00A0ms</string>
+    <string name="readerprobe_gain">Field strength</string>
+    <string name="readerprobe_frames_description">Frames received</string>
+    <string name="readerprobe_frame_typed">%1$s · %2$s</string>
+    <string name="readerprobe_frame_reqa">REQA</string>
+    <string name="readerprobe_frame_wupa">WUPA</string>
+    <string name="readerprobe_frame_reqb">REQB</string>
+    <string name="readerprobe_frame_wupb">WUPB</string>
+    <string name="readerprobe_frame_sensf">System code %1$s</string>
+    <string name="readerprobe_frame_ecp">Apple ECP</string>
+    <string name="readerprobe_frame_unknown">Unknown frame</string>
+</resources>

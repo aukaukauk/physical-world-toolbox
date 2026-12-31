@@ -2,6 +2,7 @@ package dev.toolbox.feature.search
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -215,6 +216,9 @@ data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
             SearchExample(R.string.search_example_initials, R.string.search_example_initials_kind),
             SearchExample(R.string.search_example_english, R.string.search_example_english_kind),
         )
+
+        /** 现在的语言下摆出来的几个。英文界面不举拼音的例子。 */
+        val shown: List<SearchExample> get() = if (AppLanguage.english) listOf(all.first(), all.last()) else all
     }
 }
 

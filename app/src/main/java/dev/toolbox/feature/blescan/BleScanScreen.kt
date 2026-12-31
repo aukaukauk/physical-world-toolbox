@@ -84,6 +84,7 @@ import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.core.source.bluetooth.parseBleAdvertising
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.classic.BtClassicActions
 import dev.toolbox.feature.blescan.classic.BtClassicUiState
 import dev.toolbox.feature.blescan.classic.BtClassicViewModel
@@ -881,7 +882,7 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
         description = {
             val now = current.value
             val connectable = resources.getString(if (now.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
-            val details = (words.known + words.tail + connectable).joinToString("，")
+            val details = (words.known + words.tail + connectable).joinToString(tr("，", ", "))
             resources.getString(R.string.blescan_row_description, words.title, signed(now.rssiDbm), details)
         },
         onClickLabel = stringResource(R.string.blescan_row_action),

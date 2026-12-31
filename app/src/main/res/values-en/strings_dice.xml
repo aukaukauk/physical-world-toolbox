@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="dice_kinds">
+        <item>4</item>
+        <item>6</item>
+        <item>8</item>
+        <item>10</item>
+        <item>12</item>
+        <item>20</item>
+        <item>100</item>
+    </string-array>
+    <string-array name="dice_kind_descriptions">
+        <item>Four-sided die</item>
+        <item>Six-sided die</item>
+        <item>Eight-sided die</item>
+        <item>Ten-sided die</item>
+        <item>Twelve-sided die</item>
+        <item>Twenty-sided die</item>
+        <item>Hundred-sided die</item>
+    </string-array>
+    <string-array name="dice_picks">
+        <item>Sum</item>
+        <item>High</item>
+        <item>Low</item>
+    </string-array>
+    <string name="dice_dock_add">Add one</string>
+    <string name="dice_dock_remove">Remove one</string>
+    <string name="dice_dock_count">%1$d in the tray</string>
+    <string name="dice_roll">Roll</string>
+    <string name="dice_roll_rest">Reroll rest</string>
+    <string name="dice_clear">Clear</string>
+    <string name="dice_undo">Undo</string>
+    <string name="dice_action_hold">Hold</string>
+    <string name="dice_action_release">Release</string>
+    <string name="dice_description_rolling">Rolling</string>
+    <string name="dice_description_empty">No dice in the tray</string>
+    <string name="dice_description_waiting">Not rolled yet: %1$s</string>
+    <string name="dice_description_result">Roll %1$d, result %2$s. %3$s</string>
+    <string name="dice_info_what">Rolls four-sided to hundred-sided dice, in any mix, up to 12.</string>
+    <string name="dice_info_principle">Motion sensor noise is collected from the moment the page opens and mixed with the system’s secure random numbers on each roll. Every face is equally likely. How hard you shake does not affect the result.</string>
+    <string name="dice_info_usage">Tap a die below to add it, press and hold to remove it. To roll, tap “Roll”, shake the phone or swipe across the tray. Tap a die in the tray to keep its value; press and hold to remove it.</string>
+</resources>

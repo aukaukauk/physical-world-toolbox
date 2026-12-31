@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 代码里的文字（core/Language.kt）用不用英文：跟着这份资源取的是哪种语言走。 -->
+    <bool name="language_english">false</bool>
+</resources>

@@ -26,6 +26,7 @@ import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.core.tr
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -414,11 +415,11 @@ internal object AltitudeRecording {
     /** 数据源：气压计。 */
     val SOURCE_KEY: String = SourceKey.Builtin(DataSourceId.PRESSURE).encode()
 
-    val COLUMNS = listOf(
-        RecordColumn("pressure", "气压（气压计原始读数）", "hPa"),
-        RecordColumn("altitude", "气压高度（按参考气压换算）", "m"),
-        RecordColumn("reference", "海平面参考气压", "hPa"),
-        RecordColumn("vertical_speed", "垂直速度（标准大气，向上为正）", "m/s"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("pressure", tr("气压（气压计原始读数）", "Pressure (raw barometer reading)"), "hPa"),
+        RecordColumn("altitude", tr("气压高度（按参考气压换算）", "Pressure altitude (from the reference pressure)"), "m"),
+        RecordColumn("reference", tr("海平面参考气压", "Sea-level reference pressure"), "hPa"),
+        RecordColumn("vertical_speed", tr("垂直速度（标准大气，向上为正）", "Vertical speed (standard atmosphere, up is positive)"), "m/s"),
     )
 
     /** 相邻两行至少隔 10 ms（每秒最多约 100 行）；同一时刻重发的读数（精度变化时）也就跳过了。 */

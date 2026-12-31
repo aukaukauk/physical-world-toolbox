@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="integrity_title">Signal environment</string>
+    <string name="integrity_level_learning">Learning</string>
+    <string name="integrity_level_normal">Normal</string>
+    <string name="integrity_level_notice">Caution</string>
+    <string name="integrity_level_suspicious">Suspicious</string>
+    <string name="integrity_learning_left">Learning, %1$d\u00A0s left</string>
+    <string name="integrity_blocked">C/N0 down %1$s\u00A0dB with receiver gain unchanged. Most likely obstruction, not interference.</string>
+    <string name="integrity_blocked_no_agc">C/N0 down %1$s\u00A0dB, most likely obstruction. No gain reading on this phone, so interference cannot be ruled out.</string>
+    <string name="integrity_blocked_agc_missing">C/N0 down %1$s\u00A0dB. No comparable gain yet, so obstruction and interference cannot be told apart.</string>
+    <string name="integrity_reason_agc_only">Receiver gain down %1$s\u00A0dB with satellite signals still present. There may be a transmitter nearby.</string>
+    <string name="integrity_reason_time_vs_system">Satellite time and the phone clock differ by %1$s\u00A0s. The phone clock may also be wrong.</string>
+    <string name="integrity_reason_uniform">%1$d\u00A0satellites have almost identical signal strength (within 1\u00A0dB). The signals may not be genuine.</string>
+    <string name="integrity_reason_mock">The current position comes from a mock location app, not from satellites.</string>
+    <string name="integrity_reason_jamming">Receiver gain down %1$s\u00A0dB, C/N0 down %2$s\u00A0dB. There may be a strong signal on the same frequency nearby.</string>
+    <string name="integrity_reason_position_jump">Position jumped %2$s\u00A0km within %1$s\u00A0s.</string>
+    <string name="integrity_reason_time_jump">Satellite time jumped %1$s\u00A0s.</string>
+    <string name="integrity_level">Now</string>
+    <string name="integrity_close">Close signal environment</string>
+    <string name="integrity_agc_l1">AGC L1</string>
+    <string name="integrity_agc_l5">AGC L5</string>
+    <string name="integrity_cn0_top">Top C/\u2060N0</string>
+    <string name="integrity_unit_db">dB</string>
+    <string name="integrity_unit_dbhz">dB-Hz</string>
+    <string name="integrity_reset">Relearn normal values</string>
+</resources>

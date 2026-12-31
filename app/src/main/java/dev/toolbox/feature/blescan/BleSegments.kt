@@ -7,6 +7,7 @@ import dev.toolbox.core.source.bluetooth.BleAdSegment
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.parseBleAdvertising
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.translate.formatDecimal
 
 /*
@@ -75,7 +76,7 @@ private fun segmentNote(s: BleAdSegment): String? {
         SegmentKind.APPEARANCE, SegmentKind.BROADCAST_NAME, SegmentKind.MANUFACTURER,
         -> decoded(s)
         SegmentKind.WANTED_SERVICES -> if (s.type == 0x14 && d.size >= 2) {
-            (0 until d.size / 2).joinToString("、") { serviceText(bleUuid16(u16(d, 2 * it).toLong())) }
+            (0 until d.size / 2).joinToString(tr("、", ", ")) { serviceText(bleUuid16(u16(d, 2 * it).toLong())) }
         } else {
             null
         }
@@ -97,7 +98,7 @@ private fun decoded(s: BleAdSegment): String? {
         ?: return null
     ad.manufacturerData.firstOrNull()?.let { return named(BleNames.company(it.companyId), companyIdText(it.companyId)) }
     ad.serviceData.firstOrNull()?.let { return serviceText(it.uuid) }
-    if (ad.serviceUuids.isNotEmpty()) return ad.serviceUuids.joinToString("、", transform = ::serviceText)
+    if (ad.serviceUuids.isNotEmpty()) return ad.serviceUuids.joinToString(tr("、", ", "), transform = ::serviceText)
     ad.txPowerDbm?.let { return "${signed(it)}\u00A0dBm" }
     ad.appearance?.let { return BleNames.appearance(it) }
     return ad.localName ?: ad.broadcastName

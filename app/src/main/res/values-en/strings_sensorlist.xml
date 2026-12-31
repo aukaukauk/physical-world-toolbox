@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sensorlist_export">Export list</string>
+    <string name="sensorlist_export_chooser">Share sensor list</string>
+    <string name="sensorlist_file_name">Sensor list</string>
+    <string name="sensorlist_wakeup_yes">Wake-up</string>
+    <string name="sensorlist_wakeup_no">Non-wake-up</string>
+    <string name="sensorlist_wakeup_both">Both</string>
+    <string name="sensorlist_csv_yes">Yes</string>
+    <string name="sensorlist_csv_no">No</string>
+</resources>

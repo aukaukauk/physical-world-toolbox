@@ -4,6 +4,7 @@ import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleManufacturerData
 import dev.toolbox.core.source.bluetooth.COMPANY_APPLE
 import dev.toolbox.core.source.bluetooth.iBeaconOf
+import dev.toolbox.core.tr
 
 /*
  * 苹果厂商数据（Continuity）：一串「类型 1 字节、长度 1 字节、内容」的消息。格式是社区逆向出来的，
@@ -55,7 +56,7 @@ internal fun appleTranslations(data: BleBytes): List<BleTranslation> {
     if (others.isNotEmpty()) {
         // 只写消息类型；Nearby Info 里的锁屏、通话、开车这些状态是别人手机的使用情况，不解、不上屏
         val types = others.distinct().joinToString(" · ") { continuityTypeName(it) }
-        out += BleTranslation(BleKind.APPLE_DEVICE, "苹果设备", BleOrigin.APPLE, listOf(BleFact(FactLabel.ADVERT_TYPE, FactValue.Text(types))))
+        out += BleTranslation(BleKind.APPLE_DEVICE, tr("苹果设备", "Apple device"), BleOrigin.APPLE, listOf(BleFact(FactLabel.ADVERT_TYPE, FactValue.Text(types))))
     }
     return out
 }
@@ -123,7 +124,7 @@ private fun airPods(c: BleBytes): BleTranslation? {
     if (c.size < PROXIMITY_MIN_LENGTH) return null
     val model = "%02X%02X".format(c[1], c[2])
     val known = airPodsModels[model]
-    val title = known?.first ?: "苹果 / Beats 耳机（$model）"
+    val title = known?.first ?: tr("苹果 / Beats 耳机（$model）", "Apple / Beats headphones ($model)")
     val status = c[3]
     val battery = c[4]
     val flags = c[5] and 0xF0

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="compass_directions">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+    <string name="compass_dial_description">Dial. The top edge of the phone points %1$s, %2$s°</string>
+    <string name="compass_no_heading">Hold the phone flat</string>
+    <string name="compass_interference">Magnetic interference nearby, heading unreliable</string>
+    <string name="compass_interference_short">Interference</string>
+    <string name="compass_magnetic_north">Magnetic north</string>
+    <string name="compass_true_north">True north</string>
+    <string name="compass_notice_locating">Locating</string>
+    <string name="compass_notice_no_location">No location</string>
+    <string name="compass_notice_denied">No location access</string>
+    <string name="compass_notice_location_off">Location is off</string>
+    <string name="compass_field">Field μT</string>
+    <string name="compass_declination">Declination</string>
+    <string name="compass_calibration">Calibration</string>
+    <string name="compass_calibration_high">Good</string>
+    <string name="compass_calibration_medium">Fair</string>
+    <string name="compass_calibration_low">Needed</string>
+    <string name="compass_calibration_unreliable">Unreliable</string>
+    <string name="compass_no_sensor">No magnetometer on this phone.</string>
+    <string name="compass_no_orientation_sensor">No rotation vector sensor or accelerometer on this phone.</string>
+    <string name="compass_info_what">Shows the direction of the phone’s top edge and the strength of the surrounding magnetic field.</string>
+    <string name="compass_info_principle">The magnetometer measures the direction of Earth’s magnetic field; the accelerometer and gyroscope correct for tilt and movement. True north is magnetic north plus the local declination.</string>
+    <string name="compass_info_usage">Hold the phone flat, point the top edge at the target and keep away from magnets and iron. When calibration reads “Needed”, move the phone slowly in a figure eight.</string>
+</resources>

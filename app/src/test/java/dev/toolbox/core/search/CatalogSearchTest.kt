@@ -1,6 +1,7 @@
 package dev.toolbox.core.search
 
 import dev.toolbox.R
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -15,11 +16,10 @@ import org.w3c.dom.Element
 
 class CatalogSearchTest {
     private companion object {
-        val resources: Map<String, String> by lazy {
-            val values = File("src/main/res/values")
-            val files = requireNotNull(values.listFiles()).filter { it.name.startsWith("strings") && it.extension == "xml" }
+        fun strings(dir: String): Map<String, String> {
+            val files = requireNotNull(File("src/main/res/$dir").listFiles()).filter { it.name.startsWith("strings") && it.extension == "xml" }
             val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            buildMap {
+            return buildMap {
                 for (file in files) {
                     val nodes = xml.parse(file).getElementsByTagName("string")
                     for (i in 0 until nodes.length) {
@@ -29,10 +29,25 @@ class CatalogSearchTest {
                 }
             }
         }
-        val entries by lazy {
+
+        fun entriesOf(strings: Map<String, String>): List<SearchEntry> {
             val names = R.string::class.java.fields.associate { field -> field.getInt(null) to field.name }
-            catalogSearchEntries { id -> resources.getValue(names.getValue(id)) }
+            return catalogSearchEntries { id -> strings.getValue(names.getValue(id)) }
         }
+
+        val resources: Map<String, String> by lazy { strings("values") }
+        val entries by lazy { entriesOf(resources) }
+
+        /** 英文界面：没翻译的（专名、单位）和系统一样退回默认那份。 */
+        val english by lazy {
+            AppLanguage.english = true
+            try {
+                entriesOf(resources + strings("values-en"))
+            } finally {
+                AppLanguage.english = false
+            }
+        }
+        val englishIndex by lazy { SearchIndex(english) }
         val index by lazy { SearchIndex(entries) }
     }
 
@@ -179,6 +194,29 @@ class CatalogSearchTest {
         val other = ToolCatalog.inCategory(Category.OTHER).map { "tool:${it.id.name}" }.toSet()
         for (query in listOf("jt", "dx")) assertTrue(query, index.search(query).none { it.entry.id in other })
         assertTrue(index.search("jt").any { it.entry.id == "tool:NFC" })
+    }
+
+    @Test
+    fun everyEntryIsFoundByItsEnglishNameAndEveryToolByItsEnglishBlurb() {
+        for (entry in english) {
+            val first = englishIndex.search(entry.title).firstOrNull()?.entry
+            assertEquals(entry.title, first?.title)
+            for (part in entry.subtitle.orEmpty().split(" · ")) assertTrue("$part → ${entry.title}", englishIndex.search(part).any { it.entry.id == entry.id })
+        }
+    }
+
+    @Test
+    fun commonEnglishWordsFindTheTool() {
+        val bad = listOf(
+            "decibel" to "tool:SOUND_LEVEL", "tuner" to "tool:PITCH", "qr" to "tool:BARCODE", "flashlight" to "tool:FLASH",
+            "protractor" to "tool:GYRO_ANGLE", "barometer" to "tool:ALTITUDE_PRESSURE", "satellite" to "tool:SKY_VIEW", "bubble" to "tool:LEVEL",
+            "remote" to "tool:IR_REMOTE", "wifi" to "tool:WIFI_SIGNAL", "north" to "tool:COMPASS", "lux" to "tool:LIGHT_METER",
+            "tilt" to "tool:LEVEL", "torch" to "tool:FLASH", "transit card" to "tool:NFC", "webcam" to "tool:USB",
+        ).mapNotNull { (query, id) ->
+            val found = englishIndex.search(query).map { it.entry.id }
+            "$query → $id：$found".takeIf { id !in found.take(3) }
+        }
+        assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
     @Test

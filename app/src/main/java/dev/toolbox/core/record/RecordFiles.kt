@@ -1,6 +1,7 @@
 package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.tr
 import java.io.File
 import java.io.RandomAccessFile
 import java.math.BigDecimal
@@ -15,7 +16,7 @@ private val precision = MathContext(9, RoundingMode.HALF_UP)
 
 internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     append('\uFEFF')
-    append("时间 (s)")
+    append(tr("时间 (s)", "Time (s)"))
     for (column in columns) {
         append(',')
         val label = column.unit?.takeIf(String::isNotBlank)?.let { "${column.label} ($it)" } ?: column.label

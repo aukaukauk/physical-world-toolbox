@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hid_info_what">Uses the phone as a keyboard and mouse for a computer, tablet or TV box. No software is needed on the other side.</string>
+    <string name="hid_info_principle">The phone emulates a keyboard and mouse over the Bluetooth HID protocol, and the host sees it as an ordinary peripheral.</string>
+    <string name="hid_info_usage">Tap “Connect” and select a device. On first use, tap “Add device”, then pair from the host’s Bluetooth settings. If a paired host does not connect, remove this phone on the host and pair again. “Type” supports only ASCII letters, digits and common symbols. The connection drops when you switch apps or lock the screen.</string>
+    <string name="hid_info_gesture_label">Gestures</string>
+    <string name="hid_info_gesture">One finger moves the pointer, tap for left click, tap and hold to drag. Two fingers scroll, pinch to zoom, tap for right click. Three fingers: swipe up for all windows, down for the desktop, left or right to switch apps, tap for middle click. Four fingers: swipe left or right to switch desktops. Select the host’s system first; some gestures differ slightly on a Mac.</string>
+    <string name="hid_info_script">Runs the same .txt scripts as BadUSB on the Flipper Zero, pressing keys on the host automatically. Switch the host to an English input method first. Read scripts from others before running them, and use them only on your own devices.</string>
+    <string name="hid_rationale">Needs nearby devices access so that a computer or tablet can connect to this phone. Active only after you tap “Connect”, and disconnects when you leave; sends only the keys and scripts from this page.</string>
+    <string name="hid_unsupported_text">The system on this phone does not expose Bluetooth keyboard and mouse (HID).</string>
+    <string name="hid_bluetooth_off_text">Bluetooth is off</string>
+    <string name="hid_open_settings">Bluetooth settings</string>
+    <string name="hid_start">Connect</string>
+    <string name="hid_stop">Stop</string>
+    <string name="hid_disconnect">Disconnect</string>
+    <string name="hid_cancel_link">Stop connecting</string>
+    <string name="hid_state_waiting">Waiting for host · This phone is “%1$s”</string>
+    <string name="hid_state_waiting_unnamed">Waiting for host</string>
+    <string name="hid_state_connecting">Connecting to %1$s</string>
+    <string name="hid_state_connecting_unnamed">Connecting to host</string>
+    <string name="hid_state_connected">Connected to %1$s</string>
+    <string name="hid_state_connected_unnamed">Connected to host</string>
+    <string name="hid_state_idle">Not connected</string>
+    <string name="hid_state_registering">Registering</string>
+    <string name="hid_state_failed">Failed to start</string>
+    <string name="hid_state_connecting_short">Connecting</string>
+    <string name="hid_wait_new_host">Waiting for a device</string>
+    <string name="hid_failed_busy">Bluetooth keyboard and mouse is in use by another app or was reclaimed by the system. Close that app and connect again.</string>
+    <string name="hid_failed_timeout">No response from the system within 5\u00A0s. Connect again.</string>
+    <string name="hid_tab_script">Script</string>
+    <string-array name="hid_tabs">
+        <item>Slides</item>
+        <item>Media</item>
+        <item>Mouse</item>
+        <item>Type</item>
+        <item>@string/hid_tab_script</item>
+    </string-array>
+    <string name="hid_pick_title">Connect to</string>
+    <string name="hid_discoverable">Add device</string>
+    <string name="hid_kind_computer">Computer</string>
+    <string name="hid_kind_phone">Phone or tablet</string>
+    <string name="hid_kind_audio">Audio/video</string>
+    <string name="hid_kind_wearable">Wearable</string>
+    <string name="hid_host_unnamed">Unnamed device</string>
+    <string name="hid_address_tail">…%1$s</string>
+    <string name="hid_host_action">Connect</string>
+    <string name="hid_host_description">%1$s, %2$s</string>
+    <string name="hid_page_up">Previous page</string>
+    <string name="hid_page_down">Next page</string>
+    <string name="hid_slideshow_start">Start slide show</string>
+    <string name="hid_slideshow_end">End slide show</string>
+    <string name="hid_blank_screen">Black screen</string>
+    <string name="hid_pad_start">Start</string>
+    <string name="hid_pad_end">End</string>
+    <string name="hid_previous_track">Previous track</string>
+    <string name="hid_play_pause">Play / pause</string>
+    <string name="hid_next_track">Next track</string>
+    <string name="hid_volume_down">Volume −</string>
+    <string name="hid_mute">Mute</string>
+    <string name="hid_volume_up">Volume +</string>
+    <string name="hid_shutter">Shutter</string>
+    <string name="hid_touchpad_hint">Touchpad. Swipe to move the pointer, tap for left click</string>
+    <string name="hid_fullscreen">Full screen</string>
+    <string name="hid_exit_fullscreen">Exit full screen</string>
+    <string name="hid_fullscreen_hint">Tap the empty area above to exit</string>
+    <string name="hid_system_label">System</string>
+    <string-array name="hid_systems">
+        <item>Windows</item>
+        <item>Mac</item>
+    </string-array>
+    <string name="hid_left_button">Left button</string>
+    <string name="hid_right_button">Right button</string>
+    <string name="hid_speed_label">Pointer speed</string>
+    <string-array name="hid_speeds">
+        <item>Slow</item>
+        <item>Medium</item>
+        <item>Fast</item>
+    </string-array>
+    <string name="hid_typing_send">Send</string>
+    <string name="hid_typing_stop">Stop\u00A0· %1$d / %2$d</string>
+    <string name="hid_typing_field">Text to send</string>
+    <string name="hid_typing_hint">ASCII letters, digits or symbols</string>
+    <string name="hid_script_run">Run</string>
+    <string name="hid_script_continue">Resume</string>
+    <string name="hid_script_unknown_line">Unrecognized line: %1$d</string>
+    <string name="hid_script_none">No scripts yet</string>
+    <string name="hid_script_blank">Empty</string>
+    <string name="hid_script_skipped">Skipped</string>
+    <string name="hid_script_partial">Partly skipped</string>
+    <string name="hid_script_unknown">Not recognized</string>
+    <string name="hid_script_lines">Lines: %1$d</string>
+    <string name="hid_script_add">Add</string>
+    <string name="hid_script_write">New script</string>
+    <string name="hid_script_import">Import file</string>
+    <string name="hid_script_new">New script</string>
+    <string name="hid_script_edit">Edit script</string>
+    <string name="hid_script_edit_short">Edit</string>
+    <string name="hid_script_text">Script</string>
+    <string name="hid_script_hint">GUI r</string>
+    <string name="hid_script_name">Name</string>
+    <string name="hid_script_untitled">Untitled</string>
+    <string name="hid_script_done">Done</string>
+    <string name="hid_script_more">More</string>
+    <string name="hid_script_export">Export file</string>
+    <string name="hid_script_delete_question">Delete this script?</string>
+    <string name="hid_script_close">Close</string>
+    <string name="hid_script_not_text">Not a text file. Cannot import.</string>
+    <string name="hid_script_too_big">File exceeds the 256\u00A0KB limit. Cannot import.</string>
+    <string name="hid_script_unreadable">Cannot read file.</string>
+    <string name="hid_script_no_picker">No file picker on this phone.</string>
+    <string name="hid_script_not_saved">Save failed. Storage may be full.</string>
+    <string name="hid_script_not_exported">Export failed.</string>
+</resources>

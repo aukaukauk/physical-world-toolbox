@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="soundgen_modes">
+        <item>Tone</item>
+        <item>Sweep</item>
+        <item>Noise</item>
+    </string-array>
+    <string-array name="soundgen_waveforms">
+        <item>Sine</item>
+        <item>Square</item>
+        <item>Triangle</item>
+        <item>Saw</item>
+    </string-array>
+    <string-array name="soundgen_sweep_modes">
+        <item>Log</item>
+        <item>Linear</item>
+    </string-array>
+    <string-array name="soundgen_noises">
+        <item>White</item>
+        <item>Pink</item>
+        <item>Brown</item>
+    </string-array>
+    <string name="soundgen_hz">Hz</string>
+    <string name="soundgen_entry_field">Entering frequency, in hertz</string>
+    <string name="soundgen_ruler">Note scale, one semitone per division</string>
+    <string name="soundgen_duration">Duration</string>
+    <string name="soundgen_seconds">s</string>
+    <string name="soundgen_volume">Volume</string>
+    <string name="soundgen_play">Play</string>
+    <string name="soundgen_stop">Stop</string>
+    <string name="soundgen_info_what">Plays a tone, a sweep or noise. Suits testing speakers and headphones, or finding resonances and rattles.</string>
+    <string name="soundgen_info_principle">The waveform is generated in real time at the set frequency and played through the speaker or headphones. White noise has equal energy at every frequency, pink noise equal energy per octave; brown noise is mostly low frequency.</string>
+    <string name="soundgen_info_usage">Drag the scale, or tap the frequency to enter it. Start at low volume and keep away from your ears; if a high tone is inaudible, do not turn the volume up further. Phone speakers reproduce little below 300\u00A0Hz or above 15\u00A0kHz.</string>
+</resources>

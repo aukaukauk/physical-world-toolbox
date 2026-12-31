@@ -64,6 +64,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.DeviceGlyph
@@ -358,7 +359,7 @@ private fun DevicePanel(state: State<InputTestUiState>, keyboard: Boolean) {
         val description = when {
             device == null -> ""
             names.isEmpty() -> stringResource(R.string.inputtest_drawing_idle)
-            else -> stringResource(R.string.inputtest_drawing_pressed, names.joinToString("、"))
+            else -> stringResource(R.string.inputtest_drawing_pressed, names.joinToString(tr("、", ", ")))
         }
         val semantics = Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }
         if (keyboard) {

@@ -51,6 +51,7 @@ import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordStatus
+import dev.toolbox.core.tr
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.EmptyState
@@ -368,11 +369,11 @@ private fun HeaderCard(
             Text(endReasonText(it), style = typography.note, color = colors.inkSecondary)
         }
         if (detail.broken.isNotEmpty()) {
-            val names = detail.broken.map { choiceText(it) }.joinToString("、")
+            val names = detail.broken.map { choiceText(it) }.joinToString(tr("、", ", "))
             Text(stringResource(R.string.records_broken_note, names), style = typography.note, color = colors.inkSecondary)
         }
         if (detail.lost.isNotEmpty()) {
-            val names = detail.lost.map { choiceText(it) }.joinToString("、")
+            val names = detail.lost.map { choiceText(it) }.joinToString(tr("、", ", "))
             Text(stringResource(R.string.records_lost_note, names), style = typography.note, color = colors.inkSecondary)
         }
         // 小按钮一排和输入框互换：旧的先淡出，新的再淡入，卡片高度跟着平滑变化。

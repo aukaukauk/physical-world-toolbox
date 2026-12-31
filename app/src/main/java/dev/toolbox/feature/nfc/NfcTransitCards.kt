@@ -18,6 +18,7 @@ import dev.toolbox.core.nfc.transit.TransitNotice
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.core.sentenceGap
 import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.components.FactLine
 import dev.toolbox.ui.components.NoteBar
@@ -77,7 +78,7 @@ internal fun TransitCardView(card: TransitCard, showBalance: Boolean) {
                 )
             }
         }
-        if (gapTexts.isNotEmpty()) NoteBar(text = gapTexts.joinToString(""), tone = NoteTone.Caution)
+        if (gapTexts.isNotEmpty()) NoteBar(text = gapTexts.joinToString(sentenceGap), tone = NoteTone.Caution)
     }
 }
 

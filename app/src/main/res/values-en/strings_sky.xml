@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sky_rationale">Needs precise location access to read satellite information. Used only on this page and while recording.</string>
+    <string name="sky_no_gnss">No GNSS receiver on this phone.</string>
+    <string name="sky_plot_description">Sky plot: the center is overhead, the outer ring is the horizon, each shape is a satellite. In view: %1$d, used in fix: %2$d</string>
+    <string name="sky_globe_description">Earth and the satellites overhead; those with a line are used in the fix. In view: %1$d, used in fix: %2$d</string>
+    <string name="sky_perspective_sky">Sky</string>
+    <string name="sky_perspective_globe">Globe</string>
+    <string name="sky_north">N</string>
+    <string name="sky_ring_60">60°</string>
+    <string name="sky_ring_30">30°</string>
+    <string name="sky_gps">GPS</string>
+    <string name="sky_beidou">BeiDou</string>
+    <string name="sky_galileo">Galileo</string>
+    <string name="sky_glonass">GLONASS</string>
+    <string name="sky_other">Other</string>
+    <string name="sky_used">Used in fix</string>
+    <string name="sky_used_of">/\u00A0%1$d</string>
+    <string name="sky_accuracy">Accuracy</string>
+    <string name="sky_accuracy_value">±%1$s</string>
+    <string name="sky_accuracy_unit">m</string>
+    <string name="sky_constellation_description">%1$s only. In view: %2$d, used in fix: %3$d, strongest: %4$d\u00A0dB-Hz</string>
+    <string name="sky_constellation_none_description">%1$s only, no satellites received yet</string>
+    <string name="sky_raw">Raw data</string>
+    <string name="sky_info_what">Shows the navigation satellites received by the phone, with their azimuth, elevation and signal strength.</string>
+    <string name="sky_info_principle">Satellite directions are calculated from orbit data; signal strength is measured by the GNSS chip. The larger the shape, the stronger the signal. Translucent satellites are not used in the fix.</string>
+    <string name="sky_info_usage">Use in the open, outdoors. In “Sky” the center is overhead and the outer ring is the horizon. Circles are GPS, squares BeiDou, diamonds Galileo, triangles GLONASS, hexagons others. Tap a constellation below to view it alone.</string>
+    <string name="sky_info_integrity">The first 30\u00A0s after opening set the normal values; later abnormal changes in signal, position or time show as “Caution” or “Suspicious”. The result is for reference only and cannot confirm interference.</string>
+</resources>

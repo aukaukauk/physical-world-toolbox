@@ -1,5 +1,7 @@
 package dev.toolbox.core.gatt
 
+import dev.toolbox.core.AppLanguage
+import dev.toolbox.core.tr
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.nio.BufferUnderflowException
@@ -63,17 +65,17 @@ private fun ByteBuffer.dateTime(): String {
 private fun ByteBuffer.heartRate() = buildList {
     val flags = u8()
     val bpm = if (flags and 1 == 0) u8() else u16()
-    add(GattField("心率", bpm.toString(), "次/分"))
+    add(GattField(tr("心率", "Heart rate"), bpm.toString(), tr("次/分", "bpm")))
     val contact = when {
-        flags and 4 == 0 -> "不支持检测"
-        flags and 2 != 0 -> "已接触"
-        else -> "未接触"
+        flags and 4 == 0 -> tr("不支持检测", "Detection not supported")
+        flags and 2 != 0 -> tr("已接触", "In contact")
+        else -> tr("未接触", "No contact")
     }
-    add(GattField("传感器接触", contact))
-    if (flags and 8 != 0) add(GattField("累计能量消耗", u16().toString(), "kJ"))
+    add(GattField(tr("传感器接触", "Sensor contact"), contact))
+    if (flags and 8 != 0) add(GattField(tr("累计能量消耗", "Energy expended"), u16().toString(), "kJ"))
     if (flags and 16 != 0) {
         require(remaining() >= 2)
-        while (hasRemaining()) add(GattField("RR 间期", decimal(u16() / 1024.0), "s"))
+        while (hasRemaining()) add(GattField(tr("RR 间期", "RR interval"), decimal(u16() / 1024.0), "s"))
     }
 }
 
@@ -82,44 +84,44 @@ private fun ByteBuffer.thermometer() = buildList {
     val bytes = ByteArray(4)
     get(bytes)
     val temperature = ieee11073Float(bytes, 0)
-    add(GattField("体温", temperature?.let(::decimal) ?: "未知", if (flags and 1 == 0) "°C" else "°F"))
-    if (flags and 2 != 0) add(GattField("测量时间", dateTime()))
+    add(GattField(tr("体温", "Body temperature"), temperature?.let(::decimal) ?: tr("未知", "Unknown"), if (flags and 1 == 0) "°C" else "°F"))
+    if (flags and 2 != 0) add(GattField(tr("测量时间", "Measured at"), dateTime()))
     if (flags and 4 != 0) {
-        val types = listOf("保留", "腋窝", "全身", "耳", "指端", "胃肠道", "口腔", "直肠", "足趾", "鼓膜")
+        val types = listOf(tr("保留", "Reserved"), tr("腋窝", "Armpit"), tr("全身", "Body"), tr("耳", "Ear"), tr("指端", "Finger"), tr("胃肠道", "Gastrointestinal tract"), tr("口腔", "Mouth"), tr("直肠", "Rectum"), tr("足趾", "Toe"), tr("鼓膜", "Eardrum"))
         val type = u8()
-        add(GattField("测温部位", types.getOrNull(type) ?: type.toString()))
+        add(GattField(tr("测温部位", "Measurement site"), types.getOrNull(type) ?: type.toString()))
     }
 }
 
 private fun ByteBuffer.cycling() = buildList {
     val flags = u8()
     if (flags and 1 != 0) {
-        add(GattField("累计车轮转数", u32().toString(), "转"))
-        add(GattField("上次车轮事件时间", decimal(u16() / 1024.0), "s"))
+        add(GattField(tr("累计车轮转数", "Cumulative wheel revolutions"), u32().toString(), tr("转", "rev")))
+        add(GattField(tr("上次车轮事件时间", "Last wheel event time"), decimal(u16() / 1024.0), "s"))
     }
     if (flags and 2 != 0) {
-        add(GattField("累计曲柄转数", u16().toString(), "转"))
-        add(GattField("上次曲柄事件时间", decimal(u16() / 1024.0), "s"))
+        add(GattField(tr("累计曲柄转数", "Cumulative crank revolutions"), u16().toString(), tr("转", "rev")))
+        add(GattField(tr("上次曲柄事件时间", "Last crank event time"), decimal(u16() / 1024.0), "s"))
     }
 }
 
 private fun ByteBuffer.running() = buildList {
     val flags = u8()
-    add(GattField("瞬时速度", decimal(u16() / 256.0), "m/s"))
-    add(GattField("瞬时步频", u8().toString(), "步/分"))
-    if (flags and 1 != 0) add(GattField("瞬时步幅", decimal(u16() / 100.0), "m"))
-    if (flags and 2 != 0) add(GattField("累计距离", decimal(u32() / 10.0), "m"))
-    add(GattField("运动状态", if (flags and 4 == 0) "步行" else "跑步"))
+    add(GattField(tr("瞬时速度", "Instantaneous speed"), decimal(u16() / 256.0), "m/s"))
+    add(GattField(tr("瞬时步频", "Instantaneous cadence"), u8().toString(), tr("步/分", "steps/min")))
+    if (flags and 1 != 0) add(GattField(tr("瞬时步幅", "Instantaneous stride length"), decimal(u16() / 100.0), "m"))
+    if (flags and 2 != 0) add(GattField(tr("累计距离", "Total distance"), decimal(u32() / 10.0), "m"))
+    add(GattField(tr("运动状态", "Activity"), if (flags and 4 == 0) tr("步行", "Walking") else tr("跑步", "Running")))
 }
 
 private fun ByteBuffer.currentTime() = buildList {
-    add(GattField("日期时间", dateTime()))
-    val weekdays = listOf("未知", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
-    add(GattField("星期", weekdays.getOrNull(u8()) ?: throw IllegalArgumentException()))
-    add(GattField("秒的小数部分", decimal(u8() / 256.0), "s"))
+    add(GattField(tr("日期时间", "Date and time"), dateTime()))
+    val weekdays = listOf(tr("未知", "Unknown"), tr("星期一", "Monday"), tr("星期二", "Tuesday"), tr("星期三", "Wednesday"), tr("星期四", "Thursday"), tr("星期五", "Friday"), tr("星期六", "Saturday"), tr("星期日", "Sunday"))
+    add(GattField(tr("星期", "Day of week"), weekdays.getOrNull(u8()) ?: throw IllegalArgumentException()))
+    add(GattField(tr("秒的小数部分", "Fraction of second"), decimal(u8() / 256.0), "s"))
     val flags = u8()
-    val reasons = listOf("手动设置", "外部时间参考", "时区变更", "夏令时变更")
-    add(GattField("调整原因", reasons.filterIndexed { bit, _ -> flags and (1 shl bit) != 0 }.joinToString("、").ifEmpty { "无" }))
+    val reasons = listOf(tr("手动设置", "Manual update"), tr("外部时间参考", "External time reference"), tr("时区变更", "Time zone change"), tr("夏令时变更", "DST change"))
+    add(GattField(tr("调整原因", "Adjust reason"), reasons.filterIndexed { bit, _ -> flags and (1 shl bit) != 0 }.joinToString(tr("、", ", ")).ifEmpty { tr("无", "None") }))
 }
 
 /**
@@ -130,35 +132,35 @@ fun parseCharacteristic(uuid: UUID, value: ByteArray): List<GattField>? {
     val id = uuid.shortOrNull() ?: return null
     if (id in 0x2a24..0x2a29 || id == 0x2a00) {
         val text = value.text(Charsets.UTF_8) ?: return null
-        return listOf(GattField(GattNames.characteristic(uuid)?.chinese ?: "文本", text))
+        return listOf(GattField(GattNames.characteristic(uuid)?.let { if (AppLanguage.english) it.english.removeSuffix(" String") else it.chinese } ?: tr("文本", "Text"), text))
     }
     val b = value.little()
     return try {
         val fields = when (id) {
             0x2a01 -> {
                 val raw = b.u16()
-                listOf(GattField("外观", hex16(raw)), GattField("类别", (raw ushr 6).toString()),
-                    GattField("子类别", (raw and 63).toString()))
+                listOf(GattField(tr("外观", "Appearance"), hex16(raw)), GattField(tr("类别", "Category"), (raw ushr 6).toString()),
+                    GattField(tr("子类别", "Subcategory"), (raw and 63).toString()))
             }
-            0x2a19 -> listOf(GattField("电量", b.u8().let { if (it <= 100) it.toString() else "未知" }, "%"))
+            0x2a19 -> listOf(GattField(tr("电量", "Battery level"), b.u8().let { if (it <= 100) it.toString() else tr("未知", "Unknown") }, "%"))
             0x2a1c -> b.thermometer()
             0x2a2b -> b.currentTime()
             0x2a37 -> b.heartRate()
             0x2a38 -> {
-                val places = listOf("其他", "胸口", "手腕", "手指", "手", "耳垂", "脚")
-                listOf(GattField("佩戴部位", places.getOrNull(b.u8()) ?: return null))
+                val places = listOf(tr("其他", "Other"), tr("胸口", "Chest"), tr("手腕", "Wrist"), tr("手指", "Finger"), tr("手", "Hand"), tr("耳垂", "Earlobe"), tr("脚", "Foot"))
+                listOf(GattField(tr("佩戴部位", "Sensor location"), places.getOrNull(b.u8()) ?: return null))
             }
             0x2a50 -> {
                 val source = when (val code = b.u8()) { 1 -> "Bluetooth SIG"; 2 -> "USB-IF"; else -> code.toString() }
-                listOf(GattField("厂商编号来源", source), GattField("厂商编号", hex16(b.u16())),
-                    GattField("产品编号", hex16(b.u16())), GattField("产品版本", hex16(b.u16())))
+                listOf(GattField(tr("厂商编号来源", "Vendor ID source"), source), GattField(tr("厂商编号", "Vendor ID"), hex16(b.u16())),
+                    GattField(tr("产品编号", "Product ID"), hex16(b.u16())), GattField(tr("产品版本", "Product version"), hex16(b.u16())))
             }
             0x2a53 -> b.running()
             0x2a5b -> b.cycling()
-            0x2afb -> listOf(GattField("照度", (b.u16() or (b.u8() shl 16)).let { if (it == 0xffffff) "未知" else decimal(it / 100.0) }, "lx"))
-            0x2a6d -> listOf(GattField("气压", decimal(b.u32() / 10.0), "Pa"))
-            0x2a6e -> listOf(GattField("温度", b.short.toInt().let { if (it < -27315) "未知" else decimal(it / 100.0) }, "°C"))
-            0x2a6f -> listOf(GattField("湿度", b.u16().let { if (it > 10000) "未知" else decimal(it / 100.0) }, "%"))
+            0x2afb -> listOf(GattField(tr("照度", "Illuminance"), (b.u16() or (b.u8() shl 16)).let { if (it == 0xffffff) tr("未知", "Unknown") else decimal(it / 100.0) }, "lx"))
+            0x2a6d -> listOf(GattField(tr("气压", "Pressure"), decimal(b.u32() / 10.0), "Pa"))
+            0x2a6e -> listOf(GattField(tr("温度", "Temperature"), b.short.toInt().let { if (it < -27315) tr("未知", "Unknown") else decimal(it / 100.0) }, "°C"))
+            0x2a6f -> listOf(GattField(tr("湿度", "Humidity"), b.u16().let { if (it > 10000) tr("未知", "Unknown") else decimal(it / 100.0) }, "%"))
             else -> return null
         }
         fields.takeUnless { b.hasRemaining() }
@@ -173,8 +175,8 @@ private val presentationUnits = mapOf(
     0x2701 to "m", 0x2702 to "kg", 0x2703 to "s", 0x2704 to "A", 0x2705 to "K",
     0x2712 to "m/s", 0x2722 to "Hz", 0x2724 to "Pa", 0x2725 to "J", 0x2726 to "W",
     0x2728 to "V", 0x272f to "°C", 0x2731 to "lx", 0x2760 to "min", 0x2761 to "h",
-    0x2781 to "mmHg", 0x27a6 to "km/h", 0x27a8 to "转/分", 0x27ac to "°F",
-    0x27ad to "%", 0x27af to "次/分",
+    0x2781 to "mmHg", 0x27a6 to "km/h", 0x27a8 to tr("转/分", "rpm"), 0x27ac to "°F",
+    0x27ad to "%", 0x27af to tr("次/分", "bpm"),
 )
 
 private fun presentationInteger(bytes: ByteArray, format: Int): BigInteger? {
@@ -195,7 +197,7 @@ fun parseWithPresentationFormat(value: ByteArray, format: ByteArray): GattField?
     val unitId = descriptor.u16()
     val unit = if (unitId == 0x2700 || unitId == 0) null else presentationUnits[unitId] ?: hex16(unitId)
     val result = when (type) {
-        0x01 -> when (value.singleOrNull()?.toInt()) { 0 -> "否"; 1 -> "是"; else -> null }
+        0x01 -> when (value.singleOrNull()?.toInt()) { 0 -> tr("否", "No"); 1 -> tr("是", "Yes"); else -> null }
         in 0x02..0x13 -> presentationInteger(value, type)?.toBigDecimal()?.scaleByPowerOfTen(exponent)
             ?.stripTrailingZeros()?.toPlainString()
         0x14 -> if (value.size == 4) value.little().float.toString() else null
@@ -207,5 +209,5 @@ fun parseWithPresentationFormat(value: ByteArray, format: ByteArray): GattField?
         0x1a -> value.text(Charsets.UTF_16LE)
         else -> null
     } ?: return null
-    return GattField("特征值", result, unit)
+    return GattField(tr("特征值", "Value"), result, unit)
 }

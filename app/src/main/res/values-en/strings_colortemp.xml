@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colortemp_rationale">Needs camera access to analyze the color of the light. Used only on this page; no images are saved.</string>
+    <string-array name="colortemp_references">
+        <item>Warm white</item>
+        <item>Neutral white</item>
+        <item>Daylight</item>
+        <item>Overcast</item>
+    </string-array>
+    <string name="colortemp_unit">K</string>
+    <string name="colortemp_reading_with_hint">%1$s. %2$s</string>
+    <string name="colortemp_reading_description">Correlated color temperature about %1$s\u00A0K, %2$s</string>
+    <string name="colortemp_waiting">Measuring…</string>
+    <string name="colortemp_opening">Opening camera…</string>
+    <string name="colortemp_unsupported">The camera on this phone lacks color calibration or daylight white balance.</string>
+    <string name="colortemp_too_dark">Too dark</string>
+    <string name="colortemp_dark">Too dark, no reading</string>
+    <string name="colortemp_bright">Too bright, reading unreliable</string>
+    <string name="colortemp_out_of_range">Outside 2000–10000\u00A0K, for reference only</string>
+    <string name="colortemp_off_locus">Off white, for reference only</string>
+    <string name="colortemp_scale_low">2000\u00A0K</string>
+    <string name="colortemp_scale_mid">5500\u00A0K</string>
+    <string name="colortemp_scale_high">10000\u00A0K</string>
+    <string name="colortemp_lux">%1$s\u00A0lx</string>
+    <string name="colortemp_lux_front">Front illuminance</string>
+    <string name="colortemp_lux_back">Back illuminance</string>
+    <string name="colortemp_lux_description">Illuminance %1$s lux</string>
+    <string name="colortemp_source_kelvin">%1$s\u00A0K</string>
+    <string name="colortemp_source_description">%1$s, about %2$s\u00A0K</string>
+    <string name="colortemp_source_current_description">%1$s, about %2$s\u00A0K, matches the current reading</string>
+    <string name="colortemp_info_what">Measures the color temperature of the ambient light. Lower values are warmer, higher values cooler.</string>
+    <string name="colortemp_info_principle">The back camera analyzes the white balance of the image and converts it to color temperature. The error is about ±300\u00A0K.</string>
+    <string name="colortemp_info_usage">Face the back of the phone toward the light and avoid large areas of vivid color in the frame. Under mixed or colored light, color temperature is meaningless. Tap the reading for full screen.</string>
+    <string name="colortemp_sensor_info_principle">The color temperature sensor on the back measures the color of the light and converts it to color temperature. The maker does not state its error; the reading is for reference only.</string>
+    <string name="colortemp_sensor_info_usage">Face the back of the phone toward the light and keep the sensor uncovered. Under mixed or colored light, color temperature is meaningless. Tap the reading for full screen.</string>
+</resources>

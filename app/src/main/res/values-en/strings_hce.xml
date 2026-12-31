@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hce_service_description">NFC tag emulation (responds only while its page is open)</string>
+    <string name="hce_aid_description">NDEF tag</string>
+</resources>

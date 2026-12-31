@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="audio_route_speaker">Speaker</string>
+    <string name="audio_route_earpiece">Earpiece</string>
+    <string name="audio_route_wired">Headphones</string>
+    <string name="audio_route_bluetooth">Bluetooth</string>
+    <string name="audio_route_other">External device</string>
+    <string name="audio_stopped_focus">Stopped: a call or another app is playing sound.</string>
+    <string name="audio_stopped_noisy">Headphones disconnected. Playback stopped.</string>
+    <string name="audio_open_failed">Cannot play. Audio may be in use by a call or another app.</string>
+    <string name="audio_stream_error">Playback error. Stopped.</string>
+</resources>

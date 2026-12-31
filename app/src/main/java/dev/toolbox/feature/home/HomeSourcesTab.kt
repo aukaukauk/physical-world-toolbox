@@ -166,7 +166,7 @@ private fun SourceCell(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val title = (row.title?.let { stringResource(it) } ?: row.rawTitle).let {
+    val title = (row.title?.let { stringResource(HomeSourceRow.cellTitle(it)) } ?: row.rawTitle).let {
         if (row.ordinal > 1) stringResource(R.string.home_source_ordinal, it, row.ordinal) else it
     }
     Row(

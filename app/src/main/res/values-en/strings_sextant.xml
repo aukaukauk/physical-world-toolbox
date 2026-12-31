@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sextant_unit_north">°N</string>
+    <string name="sextant_unit_south">°S</string>
+    <string name="sextant_reading_north">Latitude %1$s degrees north</string>
+    <string name="sextant_reading_south">Latitude %1$s degrees south</string>
+    <string name="sextant_reading_none">No latitude yet</string>
+    <string name="sextant_target_polaris">Polaris</string>
+    <string name="sextant_sun_south">Sun to south</string>
+    <string name="sextant_sun_north">Sun to north</string>
+    <string name="sextant_record">Record altitude</string>
+    <string name="sextant_recorded">Recorded\u00A0· Tap to redo</string>
+    <string name="sextant_compare">Compare with GPS</string>
+    <string name="sextant_compare_off">Stop comparing</string>
+    <string name="sextant_altitude">Altitude</string>
+    <string name="sextant_equator">To equator</string>
+    <string name="sextant_declination">Sun declination</string>
+    <string name="sextant_reference">GPS latitude</string>
+    <string name="sextant_difference">Difference</string>
+    <string name="sextant_degrees">%1$s°</string>
+    <string name="sextant_equator_value">%1$s\u00A0km</string>
+    <string name="sextant_latitude_value">%1$s%2$s</string>
+    <string name="sextant_km">about\u00A0%1$s\u00A0km</string>
+    <string name="sextant_reference_locating">Locating</string>
+    <string name="sextant_reference_failed">Location failed</string>
+    <string name="sextant_no_sensor">No gravity sensor or accelerometer on this phone.</string>
+    <string name="sextant_rationale">Needs camera access to aim at the Sun. Shows the viewfinder only; nothing is saved.</string>
+    <string name="sextant_viewfinder_description">Viewfinder. Aim the center crosshair at the Sun</string>
+    <string name="sextant_diagram_description">Diagram: the horizon and the line of sight to Polaris; the angle between them is the altitude</string>
+    <string name="sextant_info_what">Measures the altitude of a celestial body and calculates the local latitude.</string>
+    <string name="sextant_polaris_info_principle">Polaris lies close to the extension of Earth’s axis, so its altitude is about equal to the local latitude. The phone measures the angle with its accelerometer; the error is about 0.5°–1°, or 55–110\u00A0km north–south.</string>
+    <string name="sextant_polaris_info_usage">Sight Polaris along the long edge of the phone and tap “Record altitude” when aligned. Polaris is found by extending the line through the two stars at the end of the Big Dipper’s bowl about five times. Visible only in the Northern Hemisphere.</string>
+    <string name="sextant_sun_info_principle">The altitude of the Sun at local noon is set by the local latitude and the Sun’s declination that day, so latitude follows from the measured altitude. The phone measures the angle with its accelerometer; the error is about 0.5°–1°, or 55–110\u00A0km north–south.</string>
+    <string name="sextant_sun_info_usage">At local noon, use the back camera to place the crosshair at the center of the screen on the Sun, then tap “Record altitude”. Look only at the screen, never directly at the Sun, and do not keep the lens on the Sun for long.</string>
+</resources>

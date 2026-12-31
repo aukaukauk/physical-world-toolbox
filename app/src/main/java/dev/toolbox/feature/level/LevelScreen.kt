@@ -53,6 +53,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FullDial
 import dev.toolbox.ui.components.FullPanel
@@ -319,7 +320,7 @@ private fun BoxScope.LevelFace(
     LiveCanvas(
         Modifier
             .fillMaxSize()
-            .spoken(clear = false) { stageText + "，" + if (spokenNumber != null) "$status，${spokenNumber()}" else status },
+            .spoken(clear = false) { stageText + tr("，", ", ") + if (spokenNumber != null) tr("$status，${spokenNumber()}", "$status, ${spokenNumber()}") else status },
         // 气泡贴边冲过头时比仪表区大一点点，在边上切平
         bleed = 0.dp,
     ) {

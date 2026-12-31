@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
+import dev.toolbox.core.tr
 import java.io.IOException
 
 /** 建议的下载文件名。为扩展名和日期预留空间，避免长中文标题超出文件系统的字节限制。 */
@@ -19,7 +20,7 @@ fun RecordStore.suggestedAttachmentName(id: String): String? {
 }
 
 private fun fileNameFor(meta: RecordMeta, extension: String): String =
-    exportFileName(meta.title, extension, meta.startedAtEpochMillis, emptyTitle = "录制")
+    exportFileName(meta.title, extension, meta.startedAtEpochMillis, emptyTitle = tr("录制", "Recording"))
 
 /** 分享附件（同 [shareIntent]，MIME 类型用附件登记的）。没有附件时抛 [IllegalArgumentException]。 */
 fun RecordStore.attachmentShareIntent(context: Context, id: String): Intent {

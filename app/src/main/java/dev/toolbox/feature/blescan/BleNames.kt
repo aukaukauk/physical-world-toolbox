@@ -1,6 +1,8 @@
 package dev.toolbox.feature.blescan
 
+import dev.toolbox.core.Term
 import dev.toolbox.core.source.bluetooth.bleShortUuid
+import dev.toolbox.core.tr
 
 /*
  * 广播里几种编号对应的名称（Bluetooth Assigned Numbers 里常见的一小部分）：厂商数据的公司编号、
@@ -122,100 +124,100 @@ object BleNames {
     )
 
     /** 16 位服务 UUID → 名称：标准 GATT 服务和几个厂商注册的服务。 */
-    private val services: Map<Int, String> = mapOf(
-        0x1800 to "通用访问",
-        0x1801 to "通用属性",
-        0x1802 to "即时提醒",
-        0x1803 to "链路丢失",
-        0x1804 to "发射功率",
-        0x1805 to "当前时间",
-        0x1808 to "血糖",
-        0x1809 to "体温计",
-        0x180A to "设备信息",
-        0x180D to "心率",
-        0x180F to "电池",
-        0x1810 to "血压",
-        0x1812 to "人机输入设备（HID）",
-        0x1814 to "跑步速度和步频",
-        0x1816 to "骑行速度和踏频",
-        0x1818 to "骑行功率",
-        0x1819 to "位置和导航",
-        0x181A to "环境传感",
-        0x181B to "身体成分",
-        0x181C to "用户数据",
-        0x181D to "体重秤",
-        0x181F to "连续血糖",
-        0x1822 to "脉搏血氧",
-        0x1826 to "健身器材",
-        0x1827 to "Mesh 配网",
-        0x1828 to "Mesh 代理",
-        0x1844 to "音量控制",
-        0x184E to "音频流",
-        0x184F to "广播音频扫描",
-        0x1850 to "音频能力",
-        0x1852 to "广播音频",
-        0x1853 to "通用音频",
-        0x1854 to "助听器",
-        0x1855 to "电话和媒体音频",
-        0x1856 to "公开广播",
-        0xFD6F to "暴露通知",
-        0xFE2C to "Google 快速配对",
-        0xFE59 to "Nordic 固件升级",
-        0xFEAA to "Eddystone",
-        0xFEE7 to "微信",
+    private val services: Map<Int, Term> = mapOf(
+        0x1800 to Term("通用访问", "Generic access"),
+        0x1801 to Term("通用属性", "Generic attribute"),
+        0x1802 to Term("即时提醒", "Immediate alert"),
+        0x1803 to Term("链路丢失", "Link loss"),
+        0x1804 to Term("发射功率", "TX power"),
+        0x1805 to Term("当前时间", "Current time"),
+        0x1808 to Term("血糖", "Glucose"),
+        0x1809 to Term("体温计", "Thermometer"),
+        0x180A to Term("设备信息", "Device information"),
+        0x180D to Term("心率", "Heart rate"),
+        0x180F to Term("电池", "Battery"),
+        0x1810 to Term("血压", "Blood pressure"),
+        0x1812 to Term("人机输入设备（HID）", "Human interface device (HID)"),
+        0x1814 to Term("跑步速度和步频", "Running speed and cadence"),
+        0x1816 to Term("骑行速度和踏频", "Cycling speed and cadence"),
+        0x1818 to Term("骑行功率", "Cycling power"),
+        0x1819 to Term("位置和导航", "Location and navigation"),
+        0x181A to Term("环境传感", "Environmental sensing"),
+        0x181B to Term("身体成分", "Body composition"),
+        0x181C to Term("用户数据", "User data"),
+        0x181D to Term("体重秤", "Weight scale"),
+        0x181F to Term("连续血糖", "Continuous glucose"),
+        0x1822 to Term("脉搏血氧", "Pulse oximeter"),
+        0x1826 to Term("健身器材", "Fitness machine"),
+        0x1827 to Term("Mesh 配网", "Mesh provisioning"),
+        0x1828 to Term("Mesh 代理", "Mesh proxy"),
+        0x1844 to Term("音量控制", "Volume control"),
+        0x184E to Term("音频流", "Audio stream"),
+        0x184F to Term("广播音频扫描", "Broadcast audio scan"),
+        0x1850 to Term("音频能力", "Audio capabilities"),
+        0x1852 to Term("广播音频", "Broadcast audio"),
+        0x1853 to Term("通用音频", "Common audio"),
+        0x1854 to Term("助听器", "Hearing aid"),
+        0x1855 to Term("电话和媒体音频", "Telephony and media audio"),
+        0x1856 to Term("公开广播", "Public broadcast"),
+        0xFD6F to Term("暴露通知", "Exposure Notification"),
+        0xFE2C to Term("Google 快速配对", "Google Fast Pair"),
+        0xFE59 to Term("Nordic 固件升级", "Nordic firmware update"),
+        0xFEAA to Term("Eddystone", "Eddystone"),
+        0xFEE7 to Term("微信", "WeChat"),
     )
 
     /** 外观类别（外观编号的高 10 位）→ 名称。 */
-    private val appearances: Map<Int, String> = mapOf(
-        0x001 to "手机",
-        0x002 to "电脑",
-        0x003 to "手表",
-        0x004 to "时钟",
-        0x005 to "显示器",
-        0x006 to "遥控器",
-        0x007 to "眼镜",
-        0x008 to "标签",
-        0x009 to "钥匙扣",
-        0x00A to "媒体播放器",
-        0x00B to "条码扫描器",
-        0x00C to "体温计",
-        0x00D to "心率传感器",
-        0x00E to "血压计",
-        0x00F to "输入设备",
-        0x010 to "血糖仪",
-        0x011 to "跑步传感器",
-        0x012 to "骑行传感器",
-        0x013 to "控制器",
-        0x014 to "网络设备",
-        0x015 to "传感器",
-        0x016 to "灯具",
-        0x017 to "风扇",
-        0x018 to "暖通设备",
-        0x019 to "空调",
-        0x01A to "加湿器",
-        0x01B to "取暖器",
-        0x01C to "门禁",
-        0x01D to "电动装置",
-        0x01E to "电源",
-        0x01F to "光源",
-        0x020 to "窗帘",
-        0x021 to "音箱",
-        0x022 to "麦克风",
-        0x023 to "车辆",
-        0x024 to "家电",
-        0x025 to "耳机",
-        0x026 to "飞行器",
-        0x027 to "影音设备",
-        0x028 to "显示设备",
-        0x029 to "助听器",
-        0x02A to "游戏设备",
-        0x02B to "标牌",
-        0x031 to "血氧仪",
-        0x032 to "体重秤",
-        0x033 to "助行设备",
-        0x034 to "连续血糖仪",
-        0x035 to "胰岛素泵",
-        0x051 to "户外运动设备",
+    private val appearances: Map<Int, Term> = mapOf(
+        0x001 to Term("手机", "Phone"),
+        0x002 to Term("电脑", "Computer"),
+        0x003 to Term("手表", "Watch"),
+        0x004 to Term("时钟", "Clock"),
+        0x005 to Term("显示器", "Display"),
+        0x006 to Term("遥控器", "Remote control"),
+        0x007 to Term("眼镜", "Eyeglasses"),
+        0x008 to Term("标签", "Tag"),
+        0x009 to Term("钥匙扣", "Keyring"),
+        0x00A to Term("媒体播放器", "Media player"),
+        0x00B to Term("条码扫描器", "Barcode scanner"),
+        0x00C to Term("体温计", "Thermometer"),
+        0x00D to Term("心率传感器", "Heart rate sensor"),
+        0x00E to Term("血压计", "Blood pressure monitor"),
+        0x00F to Term("输入设备", "Input device"),
+        0x010 to Term("血糖仪", "Glucose meter"),
+        0x011 to Term("跑步传感器", "Running sensor"),
+        0x012 to Term("骑行传感器", "Cycling sensor"),
+        0x013 to Term("控制器", "Control device"),
+        0x014 to Term("网络设备", "Network device"),
+        0x015 to Term("传感器", "Sensor"),
+        0x016 to Term("灯具", "Light fixture"),
+        0x017 to Term("风扇", "Fan"),
+        0x018 to Term("暖通设备", "HVAC"),
+        0x019 to Term("空调", "Air conditioner"),
+        0x01A to Term("加湿器", "Humidifier"),
+        0x01B to Term("取暖器", "Heater"),
+        0x01C to Term("门禁", "Access control"),
+        0x01D to Term("电动装置", "Motorized device"),
+        0x01E to Term("电源", "Power device"),
+        0x01F to Term("光源", "Light source"),
+        0x020 to Term("窗帘", "Window covering"),
+        0x021 to Term("音箱", "Speaker"),
+        0x022 to Term("麦克风", "Microphone"),
+        0x023 to Term("车辆", "Vehicle"),
+        0x024 to Term("家电", "Appliance"),
+        0x025 to Term("耳机", "Headphones"),
+        0x026 to Term("飞行器", "Aircraft"),
+        0x027 to Term("影音设备", "AV equipment"),
+        0x028 to Term("显示设备", "Display equipment"),
+        0x029 to Term("助听器", "Hearing aid"),
+        0x02A to Term("游戏设备", "Gaming device"),
+        0x02B to Term("标牌", "Signage"),
+        0x031 to Term("血氧仪", "Pulse oximeter"),
+        0x032 to Term("体重秤", "Weight scale"),
+        0x033 to Term("助行设备", "Mobility aid"),
+        0x034 to Term("连续血糖仪", "Continuous glucose monitor"),
+        0x035 to Term("胰岛素泵", "Insulin pump"),
+        0x051 to Term("户外运动设备", "Outdoor sports device"),
     )
 
     /** 分给各家公司的 16 位服务 UUID → 公司名。没有厂商数据的设备常常只带一个这样的编号。 */
@@ -277,49 +279,89 @@ object BleNames {
     }
 
     /** 提供这项服务的一般是什么设备。排在前面的优先：体重秤也会带电池、心率。 */
-    private val serviceKinds: List<Pair<Int, String>> = listOf(
-        0x1812 to "输入设备",
-        0x1854 to "助听器",
-        0x184E to "音频设备",
-        0x1850 to "音频设备",
-        0x1853 to "音频设备",
-        0x181D to "体重秤",
-        0x181B to "体脂秤",
-        0x1810 to "血压计",
-        0x1809 to "体温计",
-        0x1808 to "血糖仪",
-        0x181F to "连续血糖仪",
-        0x1822 to "血氧仪",
-        0x1826 to "健身器材",
-        0x1816 to "骑行传感器",
-        0x1818 to "骑行传感器",
-        0x1814 to "跑步传感器",
-        0x180D to "心率设备",
-        0x1827 to "Mesh 设备",
-        0x1828 to "Mesh 设备",
-        0x181A to "环境传感器",
+    private val serviceKinds: List<Pair<Int, Term>> = listOf(
+        0x1812 to Term("输入设备", "Input device"),
+        0x1854 to Term("助听器", "Hearing aid"),
+        0x184E to Term("音频设备", "Audio device"),
+        0x1850 to Term("音频设备", "Audio device"),
+        0x1853 to Term("音频设备", "Audio device"),
+        0x181D to Term("体重秤", "Weight scale"),
+        0x181B to Term("体脂秤", "Body composition scale"),
+        0x1810 to Term("血压计", "Blood pressure monitor"),
+        0x1809 to Term("体温计", "Thermometer"),
+        0x1808 to Term("血糖仪", "Glucose meter"),
+        0x181F to Term("连续血糖仪", "Continuous glucose monitor"),
+        0x1822 to Term("血氧仪", "Pulse oximeter"),
+        0x1826 to Term("健身器材", "Fitness machine"),
+        0x1816 to Term("骑行传感器", "Cycling sensor"),
+        0x1818 to Term("骑行传感器", "Cycling sensor"),
+        0x1814 to Term("跑步传感器", "Running sensor"),
+        0x180D to Term("心率设备", "Heart rate device"),
+        0x1827 to Term("Mesh 设备", "Mesh device"),
+        0x1828 to Term("Mesh 设备", "Mesh device"),
+        0x181A to Term("环境传感器", "Environmental sensor"),
     )
 
     /** 输入设备的子类（外观编号的低 6 位）。 */
-    private val hidKinds: Map<Int, String> = mapOf(
-        0x01 to "键盘",
-        0x02 to "鼠标",
-        0x03 to "摇杆",
-        0x04 to "游戏手柄",
+    private val hidKinds: Map<Int, Term> = mapOf(
+        0x01 to Term("键盘", "Keyboard"),
+        0x02 to Term("鼠标", "Mouse"),
+        0x03 to Term("摇杆", "Joystick"),
+        0x04 to Term("游戏手柄", "Gamepad"),
     )
 
-    fun company(id: Int): String? = companies[id]
+    /** 公司的中文名 → 官方英文名。中文名在上面两张表里会出现几次，所以单列。 */
+    private val englishCompanies: Map<String, String> = mapOf(
+        "达发" to "Airoha",
+        "百度" to "Baidu",
+        "腾讯" to "Tencent",
+        "华米" to "Zepp Health",
+        "泰凌微" to "Telink",
+        "华为" to "Huawei",
+        "恒玄" to "Bestechnic",
+        "联想" to "Lenovo",
+        "乐鑫" to "Espressif",
+        "小米" to "Xiaomi",
+        "魅族" to "Meizu",
+        "炬芯" to "Actions",
+        "汇顶" to "Goodix",
+        "杰理" to "JieLi",
+        "美的" to "Midea",
+        "一加" to "OnePlus",
+        "青萍" to "Qingping",
+        "涂鸦" to "Tuya",
+        "漫步者" to "Edifier",
+        "大疆" to "DJI",
+        "海尔" to "Haier",
+        "中兴" to "ZTE",
+        "荣耀" to "HONOR",
+        "绿米" to "Lumi United",
+        "蔚来" to "NIO",
+        "比亚迪" to "BYD",
+        "安克" to "Anker",
+        "格力" to "Gree",
+        "海康威视" to "Hikvision",
+        "阿里巴巴" to "Alibaba",
+        "九号" to "Segway-Ninebot",
+    )
+
+    private fun companyName(name: String): String = englishCompanies[name]?.let { tr(name, it) } ?: name
+
+    /** 全部公司名，单元测试查有没有漏配英文。 */
+    internal val companyNames: Set<String> get() = (companies.values + members.values).mapTo(LinkedHashSet(), ::companyName)
+
+    fun company(id: Int): String? = companies[id]?.let(::companyName)
 
     /** 服务名称，分给公司的编号写公司名；不是 16 位短 UUID 或者不认识时为 null。 */
-    fun service(uuid: String): String? = short16(uuid)?.let { services[it] ?: members[it] }
+    fun service(uuid: String): String? = short16(uuid)?.let { services[it]?.text ?: members[it]?.let(::companyName) }
 
     /** 这个服务 UUID 分给了哪家公司；不是这一类时为 null。 */
-    fun member(uuid: String): String? = short16(uuid)?.let { members[it] }
+    fun member(uuid: String): String? = short16(uuid)?.let { members[it] }?.let(::companyName)
 
     /** 按提供的服务猜是什么设备；猜不出为 null。 */
     fun kindOfServices(uuids: List<String>): String? {
         val ids = uuids.mapNotNull(::short16)
-        return serviceKinds.firstOrNull { it.first in ids }?.second
+        return serviceKinds.firstOrNull { it.first in ids }?.second?.text
     }
 
     private fun short16(uuid: String): Int? = bleShortUuid(uuid)?.takeIf { it <= 0xFFFF }?.toInt()
@@ -327,8 +369,8 @@ object BleNames {
     /** 外观名称：输入设备细分到键盘、鼠标等，其余只按类别；不认识时为 null。 */
     fun appearance(value: Int): String? {
         val category = (value shr 6) and 0x3FF
-        if (category == 0x00F) hidKinds[value and 0x3F]?.let { return it }
-        return appearances[category]
+        if (category == 0x00F) hidKinds[value and 0x3F]?.let { return it.text }
+        return appearances[category]?.text
     }
 }
 

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.noiserng
 
+import dev.toolbox.core.AppLanguage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -50,6 +51,19 @@ class ResultDotsTest {
         assertEquals(14, rows(DrawRequest.Coin, 1)!!.count { '#' in it })
         assertEquals(14, rows(DrawRequest.Coin, 0)!!.count { '#' in it })
         assertTrue(rows(DrawRequest.Coin, 1) != rows(DrawRequest.Coin, 0))
+    }
+
+    @Test
+    fun `the coin shows letters in English`() {
+        val chinese = listOf(1L, 0L).map { rows(DrawRequest.Coin, it) }
+        try {
+            AppLanguage.english = true
+            val english = listOf(1L, 0L).map { rows(DrawRequest.Coin, it) }
+            assertEquals(4, (chinese + english).toSet().size)
+            english.forEach { assertEquals(14, it!!.count { row -> '#' in row }) }
+        } finally {
+            AppLanguage.english = false
+        }
     }
 
     @Test

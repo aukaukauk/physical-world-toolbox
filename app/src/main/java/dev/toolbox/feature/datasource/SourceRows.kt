@@ -3,6 +3,7 @@ package dev.toolbox.feature.datasource
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.csvRow
 import dev.toolbox.core.source.HISTORY_WINDOW_NANOS
+import dev.toolbox.core.tr
 
 /*
  * 数据源页录制、导出共用的纯逻辑：一行读数、最近 10 秒的行、节流、导出 CSV 的写法。单元测试覆盖。
@@ -75,7 +76,7 @@ internal fun Int?.orNaN(): Double = this?.toDouble() ?: Double.NaN
 object SourceCsv {
 
     /** 第一列的表头。 */
-    private const val TIME_HEADER = "从第一行起的时间 (s)"
+    private val TIME_HEADER: String get() = tr("从第一行起的时间 (s)", "Time from first row (s)")
 
     fun build(columns: List<RecordColumn>, rows: List<TimedRow>): String = buildString {
         append('\uFEFF')

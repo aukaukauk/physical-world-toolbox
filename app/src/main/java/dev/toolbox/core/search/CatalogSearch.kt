@@ -1,5 +1,6 @@
 package dev.toolbox.core.search
 
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -83,6 +84,59 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     )
 }
 
+/** 英文界面另加的别名：上面那张表里只有中文说法的，补上英文的。中文界面不用，免得改变中文搜索的结果。 */
+private fun englishToolAliases(id: ToolId): List<String> = when (id) {
+    ToolId.LIGHT_METER -> listOf("illuminance", "brightness", "exposure")
+    ToolId.COLOR_PICKER -> listOf("eyedropper", "colour picker", "color identifier")
+    ToolId.COLOR_TEMPERATURE -> listOf("white balance", "warm", "cool", "colour temperature")
+    ToolId.FLASH -> listOf("flashlight", "torch", "blink", "tachometer")
+    ToolId.COLOR_GENERATOR -> listOf("solid color", "swatch", "colour generator", "screen test")
+    ToolId.SOUND_LEVEL -> listOf("decibel", "loudness", "volume", "noise meter")
+    ToolId.PITCH -> listOf("musical note", "singing", "vocal range")
+    ToolId.OSCILLOSCOPE -> listOf("sound wave")
+    ToolId.SPECTRUM -> listOf("frequency analyzer")
+    ToolId.ACOUSTIC_STOPWATCH -> listOf("clap", "timer")
+    ToolId.SOUND_GENERATOR -> listOf("signal generator", "frequency generator")
+    ToolId.METRONOME -> listOf("tempo", "beat", "rhythm")
+    ToolId.G_METER -> listOf("acceleration", "overload")
+    ToolId.ATTITUDE -> listOf("artificial horizon", "pitch and roll")
+    ToolId.VIBRATION_SPECTRUM -> listOf("tachometer", "seismometer")
+    ToolId.PEDOMETER -> listOf("walking", "step counter")
+    ToolId.RULER -> listOf("tape measure", "centimeter", "inch")
+    ToolId.LEVEL -> listOf("spirit level", "bubble level", "clinometer", "tilt", "slope")
+    ToolId.GYRO_ANGLE -> listOf("protractor", "degrees", "gyroscope")
+    ToolId.WIFI_RTT -> listOf("round-trip time", "distance")
+    ToolId.COMPASS -> listOf("direction", "north", "heading", "azimuth")
+    ToolId.GPS -> listOf("coordinates", "longitude", "position", "satellites")
+    ToolId.SKY_VIEW -> listOf("satellites", "constellation")
+    ToolId.SPEEDOMETER -> listOf("velocity", "km/h", "mph")
+    ToolId.ALTITUDE_PRESSURE -> listOf("barometer", "elevation", "height", "weather")
+    ToolId.CELLULAR -> listOf("phone signal", "mobile network", "base station", "cell tower")
+    ToolId.WIFI_SIGNAL -> listOf("wireless network", "router", "channel")
+    ToolId.BLE_SCAN -> listOf("paired devices", "headphone battery", "earbuds", "advertising")
+    ToolId.NFC -> listOf("contactless", "transit card", "credit card", "tag emulation", "card reader")
+    ToolId.IR_REMOTE -> listOf("remote control", "TV remote", "IR blaster")
+    ToolId.BATTERY -> listOf("charge", "watt", "wattage", "voltage", "current")
+    ToolId.USB -> listOf("webcam", "serial port", "OTG")
+    ToolId.BARCODE -> listOf("QR generator")
+    ToolId.LIGHT_CODE -> listOf("file transfer", "send file", "offline transfer")
+    ToolId.LASER_DISTANCE -> listOf("tape measure", "time of flight")
+    ToolId.TEXT_BOARD -> listOf("speech", "deaf", "large text", "sign")
+    ToolId.HEARING_TEST -> listOf("ears", "high frequency")
+    ToolId.RADIO_CLOCK -> listOf("atomic watch", "radio-controlled watch")
+    ToolId.DICE -> listOf("roll", "shake")
+    ToolId.SEXTANT -> listOf("star", "celestial navigation")
+    ToolId.GNSS_TIME -> listOf("standard time", "leap second")
+    ToolId.DUAL_FREQ -> listOf("ionosphere")
+    ToolId.BLE_FINDER -> listOf("lost earbuds", "find headphones", "tracker")
+    ToolId.BLUETOOTH_HID -> listOf("touchpad", "slides", "clicker")
+    ToolId.READER_PROBE -> listOf("polling", "payment terminal")
+    ToolId.IR_SHUTTER -> listOf("camera remote", "time-lapse")
+    ToolId.INPUT_TEST -> listOf("ghosting", "key test")
+    ToolId.NOISE_RNG -> listOf("coin flip", "key", "noise")
+    ToolId.HARDWARE_CHECK -> listOf("self-test", "diagnostics", "hidden tools", "speaker", "microphone", "near-ultrasound")
+}
+
 /** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把「综合」这一类都找出来。 */
 private val categoryAliases = mapOf(
     Category.OTHER to listOf("杂项", "其他"),
@@ -114,7 +168,8 @@ private fun sourceAliases(id: DataSourceId): List<String> = when (id) {
 fun catalogSearchEntries(strings: (Int) -> String): List<SearchEntry> = buildList {
     for (tool in ToolCatalog.all) {
         val subtitle = listOf(strings(tool.blurb), strings(tool.category.title)).filter(String::isNotBlank)
-        val keywords = toolAliases(tool.id) + categoryAliases[tool.category].orEmpty()
+        val keywords = toolAliases(tool.id) + categoryAliases[tool.category].orEmpty() +
+            if (AppLanguage.english) englishToolAliases(tool.id) else emptyList()
         add(SearchEntry("tool:${tool.id.name}", strings(tool.name), subtitle.joinToString(" · "), keywords))
     }
     for (source in DataSourceId.entries) {

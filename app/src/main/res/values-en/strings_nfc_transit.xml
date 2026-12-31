@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nfc_transit_line_apps">%1$d\u00A0transit applications</string>
+    <string name="nfc_transit_line_failed">Read failed</string>
+    <string name="nfc_transit_line_lost">Card moved away</string>
+    <string name="nfc_transit_failed_at">“%1$s”, %2$s: read failed, %3$s.</string>
+    <string name="nfc_transit_failed_select">Cannot confirm “%1$s”: %2$s while selecting the application.</string>
+    <string name="nfc_transit_part_identify">select application</string>
+    <string name="nfc_transit_part_balance">balance</string>
+    <string name="nfc_transit_part_card_info">card number and validity</string>
+    <string name="nfc_transit_part_card_number">card number</string>
+    <string name="nfc_transit_part_validity">validity</string>
+    <string name="nfc_transit_part_card_details">card details</string>
+    <string name="nfc_transit_part_transactions">transactions</string>
+    <string name="nfc_transit_part_extra">other information</string>
+    <string name="nfc_transit_cause_lost">card moved away</string>
+    <string name="nfc_transit_cause_refused">card refused (status word %1$s)</string>
+    <string name="nfc_transit_cause_malformed">wrong length or format in the response</string>
+    <string name="nfc_transit_cause_out_of_time">took too long, stopped</string>
+    <string name="nfc_transit_cause_implausible">abnormal reading; the card format may differ from the expected one</string>
+    <string name="nfc_transit_gap_field">%1$s: read failed, %2$s.</string>
+    <string name="nfc_transit_gap_tx">Transactions incomplete: %1$s. Only those before the error are shown (%2$d). The balance is not affected.</string>
+    <string name="nfc_transit_gap_tx_skipped">Balance read failed, so transactions were not read.</string>
+    <string name="nfc_transit_unit_cny">CNY</string>
+    <string name="nfc_transit_unit_jpy">JPY</string>
+    <string name="nfc_transit_unit_hkd">HKD</string>
+    <string name="nfc_transit_unit_krw">KRW</string>
+    <string name="nfc_transit_unit_sgd">SGD</string>
+    <string name="nfc_transit_unit_aud">AUD</string>
+    <string name="nfc_transit_unit_usd">USD</string>
+    <string name="nfc_transit_balance_missing">Balance not read</string>
+    <string name="nfc_transit_money">%1$s\u00A0%2$s</string>
+    <string name="nfc_transit_key_scheme">Card type</string>
+    <string name="nfc_transit_valid_until">until %1$s</string>
+    <string name="nfc_transit_valid_from">from %1$s</string>
+    <string name="nfc_transit_tx_balance_after">Balance\u00A0%1$s</string>
+    <string name="nfc_transit_code_from_to">In\u00A0%1$s Out\u00A0%2$s</string>
+    <string name="nfc_transit_code_from">In\u00A0%1$s</string>
+    <string name="nfc_transit_code_to">Out\u00A0%1$s</string>
+    <string name="nfc_transit_code_line">Line\u00A0%1$s</string>
+    <string name="nfc_transit_code_agency">Agency\u00A0%1$s</string>
+    <string name="nfc_transit_scheme_city_union">China City Union (MOHURD interoperable)</string>
+    <string name="nfc_transit_scheme_shenzhen">Shenzhen Tong</string>
+    <string name="nfc_transit_scheme_wuhan">Wuhan Tong</string>
+    <string name="nfc_transit_scheme_lingnan">Lingnan Pass / Yang Cheng Tong</string>
+    <string name="nfc_transit_scheme_japan_ic">Japan transit IC card</string>
+    <string name="nfc_transit_scheme_octopus">Octopus</string>
+    <string name="nfc_transit_scheme_tmoney">T-\u2060money</string>
+    <string name="nfc_transit_scheme_cashbee">Cashbee</string>
+    <string name="nfc_transit_scheme_ez_link">EZ-\u2060Link</string>
+    <string name="nfc_transit_scheme_nets_flashpay">NETS FlashPay</string>
+    <string name="nfc_transit_scheme_cepas_other">Singapore CEPAS card</string>
+    <string name="nfc_transit_scheme_opal">Opal</string>
+    <string name="nfc_transit_scheme_clipper">Clipper</string>
+    <string name="nfc_transit_fact_city_code">City code</string>
+    <string name="nfc_transit_fact_serial_raw">Application serial number</string>
+    <string name="nfc_transit_fact_last_tap">Last tap</string>
+    <string name="nfc_transit_fact_last_mode">Last mode</string>
+    <string name="nfc_transit_fact_weekly_trips">Paid trips</string>
+    <string name="nfc_transit_fact_auto_top_up">Auto top-up</string>
+    <string name="nfc_transit_fact_blocked">Card status</string>
+    <string-array name="nfc_transit_opal_modes">
+        <item>Rail</item>
+        <item>Ferry or light rail</item>
+        <item>Bus</item>
+    </string-array>
+    <string name="nfc_transit_count_trips">%1$d</string>
+    <string name="nfc_transit_count_trips_max">15 or more</string>
+    <string name="nfc_transit_flag_on">On</string>
+    <string name="nfc_transit_flag_off">Off</string>
+    <string name="nfc_transit_blocked_yes">Blocked</string>
+    <string name="nfc_transit_blocked_no">Normal</string>
+    <string name="nfc_transit_notice_city_union">“Application serial number” is the raw number stored in the card. It is calculated differently from the number printed on it, so the two normally differ.</string>
+    <string name="nfc_transit_notice_lingnan">Records on this card contain only month, day and time, not the year.</string>
+    <string name="nfc_transit_notice_japan">Suica, PASMO, ICOCA and the other seven interoperable cards share one format, so the issuer cannot be told apart. Stations are shown as raw codes, and trips are dated to the day only. Each amount is the difference between adjacent balances; the earliest one cannot be calculated. PiTaPa is postpaid, so its balance has no meaning.</string>
+    <string name="nfc_transit_notice_octopus">The balance is the stored value minus HK$50. For physical cards issued before October 2017 it may be minus HK$35, in which case the actual balance is HK$15 higher; the card does not show which applies. Transactions cannot be read.</string>
+    <string name="nfc_transit_notice_ksx_not_prepaid">This is not an ordinary stored-value card. The balance may have no meaning.</string>
+    <string name="nfc_transit_notice_cepas">Account-based cards (SimplyGo) keep the balance on the operator’s server. The value on the card may be the old balance from before conversion; the card does not show which applies.</string>
+    <string name="nfc_transit_notice_opal">Opal cards store only the balance and the last tap. “Paid trips” is the number of paid trips in the week of the last tap. The card does not reset it, so it may not be for this week. Times are Sydney local time.</string>
+    <string name="nfc_transit_notice_clipper">Next-generation Clipper cards keep the balance on the operator’s server. The value on the card may be the old balance from before the upgrade; the official channels are authoritative. Cards not upgraded are unaffected. Times are San Francisco local time.</string>
+</resources>

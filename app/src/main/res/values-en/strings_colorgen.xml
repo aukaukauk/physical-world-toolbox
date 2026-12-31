@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
+    <string name="colorgen_copy_hex_action">Copy color value as HEX</string>
+    <string name="colorgen_sv">Saturation and brightness</string>
+    <string name="colorgen_sv_state">Saturation %1$d%%, brightness %2$d%%</string>
+    <string name="colorgen_hue">Hue</string>
+    <string name="colorgen_hue_state">%1$d°</string>
+    <string-array name="colorgen_channel_descriptions">
+        <item>Red R, 0 to 255</item>
+        <item>Green G, 0 to 255</item>
+        <item>Blue B, 0 to 255</item>
+    </string-array>
+    <string name="colorgen_channel_invalid">%1$s must be an integer from 0 to 255</string>
+    <string name="colorgen_hex_label">HEX</string>
+    <string name="colorgen_hex_field_description">HEX color value, 3 or 6 digits</string>
+    <string name="colorgen_hex_invalid">HEX must have 3 or 6\u00A0digits</string>
+    <string name="colorgen_fullscreen">Full screen</string>
+    <string name="colorgen_paste">Paste color</string>
+    <string name="colorgen_paste_empty">Clipboard is empty</string>
+    <string name="colorgen_paste_not_color">Not a color</string>
+    <string name="colorgen_copied">Copied</string>
+    <string name="colorgen_clip_label">Color</string>
+    <string name="colorgen_info_what">Fills the whole screen with one color, as a fill light, a dead pixel test or a color card.</string>
+    <string name="colorgen_info_principle">The screen shows the set sRGB values without color correction, so the actual color varies by screen. Eye comfort and night modes change the color.</string>
+    <string name="colorgen_info_usage">Pick a color on the wheel, or enter RGB or HEX values, then tap “Full screen”. Avoid showing one color on an OLED screen at high brightness for long.</string>
+</resources>

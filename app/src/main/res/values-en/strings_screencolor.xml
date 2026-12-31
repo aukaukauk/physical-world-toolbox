@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screencolor_mode_camera">Camera</string>
+    <string name="screencolor_mode_screen">On screen</string>
+    <string name="screencolor_warm_up">Preparing\nRemove the object</string>
+    <string name="screencolor_warm_up_first">First use: calibrate\nRemove the object</string>
+    <string name="screencolor_clear">Clear the top edge\nof the screen</string>
+    <string name="screencolor_dim">Screen too dim\nRaise brightness</string>
+    <string name="screencolor_wait_paper">Hold a stack of white\npaper on the top edge</string>
+    <string name="screencolor_wait_paper_loose">Not flat\nPlace the paper again</string>
+    <string name="screencolor_calibrating">Calibrating\nKeep still</string>
+    <string name="screencolor_ready">Hold the object flat\non the top edge</string>
+    <string name="screencolor_ready_loose">Not flat\nPlace it again</string>
+    <string name="screencolor_shifted">Brightness changed\nPlace it again</string>
+    <string name="screencolor_remove_paper">Calibrated\nRemove the paper</string>
+    <string name="screencolor_unreadable">No reading from\nthe light sensor</string>
+    <string name="screencolor_measure_now">Measure now</string>
+    <string name="screencolor_paper_ready">In place</string>
+    <string name="screencolor_cleared">Removed</string>
+    <string name="screencolor_again">Measure again</string>
+    <string name="screencolor_recalibrate">Recalibrate</string>
+    <string name="screencolor_fold">Hide colors</string>
+    <string name="screencolor_info_what">Identifies a color and shows its values and nearest color name. Point the camera at the target, or place the object on the screen.</string>
+    <string name="screencolor_info_screen">Switch to “On screen” and hold the object flat against the very top edge of the screen. The screen lights the object and the light sensor under it receives the reflection; the color is what remains after ambient light is subtracted. On first use, or after changing the screen protector, calibrate with a stack of white paper as prompted. Transparent, reflective, fluorescent or uneven objects cannot be measured accurately.</string>
+</resources>

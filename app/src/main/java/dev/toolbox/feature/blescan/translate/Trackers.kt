@@ -4,6 +4,7 @@ import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.COMPANY_APPLE
 import dev.toolbox.core.source.bluetooth.bleUuid16
+import dev.toolbox.core.tr
 
 /*
  * 认查找网络的跟踪器（AirTag 一类）：哪个网络、自己报的是否已和主人分开、电量。蓝牙扫描页的广播翻译用。
@@ -117,14 +118,14 @@ private fun serviceData(ad: BleAdData, uuid: String): BleBytes? =
 fun trackerTitle(s: TrackerSighting): String = when (s.network) {
     TrackerNetwork.APPLE_FIND_MY -> when (s.appleKind) {
         AppleKind.AIRTAG -> "AirTag"
-        AppleKind.ACCESSORY -> "查找网络配件"
+        AppleKind.ACCESSORY -> tr("查找网络配件", "Find My accessory")
         AppleKind.AIRPODS -> "AirPods"
-        AppleKind.DEVICE -> "离线的苹果设备"
-        null -> "查找网络设备"
+        AppleKind.DEVICE -> tr("离线的苹果设备", "Offline Apple device")
+        null -> tr("查找网络设备", "Find My device")
     }
-    TrackerNetwork.GOOGLE_FIND_HUB -> "Find Hub 跟踪器"
-    TrackerNetwork.DULT -> "防跟踪标准跟踪器"
-    TrackerNetwork.SAMSUNG_SMARTTAG -> "三星 SmartTag"
+    TrackerNetwork.GOOGLE_FIND_HUB -> tr("Find Hub 跟踪器", "Find Hub tracker")
+    TrackerNetwork.DULT -> tr("防跟踪标准跟踪器", "DULT tracker")
+    TrackerNetwork.SAMSUNG_SMARTTAG -> tr("三星 SmartTag", "Samsung SmartTag")
     TrackerNetwork.TILE -> "Tile"
     TrackerNetwork.CHIPOLO -> "Chipolo"
     TrackerNetwork.PEBBLEBEE -> "Pebblebee"

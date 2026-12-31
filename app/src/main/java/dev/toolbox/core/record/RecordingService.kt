@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import dev.toolbox.MainActivity
 import dev.toolbox.R
 import dev.toolbox.ToolboxApp
+import dev.toolbox.core.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -133,7 +134,7 @@ class RecordingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_recording)
-            .setContentTitle(all.joinToString("、") { it.name }.ifEmpty { getString(R.string.recording_channel) })
+            .setContentTitle(all.joinToString(tr("、", ", ")) { it.name }.ifEmpty { getString(R.string.recording_channel) })
             .setContentText(getString(R.string.records_status_recording))
             .setWhen(all.minOfOrNull { it.startedAtEpochMillis } ?: System.currentTimeMillis())
             .setUsesChronometer(true)

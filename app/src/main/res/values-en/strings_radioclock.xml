@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="radioclock_unsupported_text">No sound output on this phone.</string>
+    <string name="radioclock_auto_stopped">Stopped automatically after 30\u00A0minutes.</string>
+    <string name="radioclock_clock_description_sending">Sending %1$s time code, %2$s %3$d:%4$02d</string>
+    <string name="radioclock_clock_description_idle">%1$s %2$d:%3$02d</string>
+    <string name="radioclock_clock_description_missing">No time yet</string>
+    <string-array name="radioclock_station_codes">
+        <item>BPC</item>
+        <item>JJY40</item>
+        <item>JJY60</item>
+        <item>WWVB</item>
+        <item>DCF77</item>
+        <item>MSF</item>
+    </string-array>
+    <string-array name="radioclock_station_places">
+        <item>China</item>
+        <item>Japan</item>
+        <item>Japan</item>
+        <item>USA</item>
+        <item>Germany</item>
+        <item>UK</item>
+    </string-array>
+    <string-array name="radioclock_station_times">
+        <item>China time</item>
+        <item>Japan time</item>
+        <item>Japan time</item>
+        <item>UTC</item>
+        <item>Germany time</item>
+        <item>UK time</item>
+    </string-array>
+    <string name="radioclock_station_title">Station</string>
+    <string-array name="radioclock_waves">
+        <item>Sine</item>
+        <item>Square</item>
+    </string-array>
+    <string name="radioclock_compare_system">the system clock</string>
+    <string name="radioclock_compare_network">the last network time</string>
+    <string name="radioclock_satellite_faster">Now using satellite time, %2$s\u00A0s ahead of %1$s.</string>
+    <string name="radioclock_satellite_slower">Now using satellite time, %2$s\u00A0s behind %1$s.</string>
+    <string name="radioclock_satellite_same">Now using satellite time, same as %1$s.</string>
+    <string name="radioclock_satellite_rejected">Satellite time differs from %1$s by %2$s\u00A0s. Abnormal result, not used.</string>
+    <string name="radioclock_satellite_waiting">Waiting for a satellite fix. Faster outdoors or by a window.</string>
+    <string name="radioclock_satellite_timeout">No satellite fix within 90\u00A0s. Keeping the current time. Try again by a window or outdoors.</string>
+    <string name="radioclock_satellite_location_off">Location is off. Keeping the current time. Turn it on to sync again.</string>
+    <string name="radioclock_satellite_permanently_denied">Precise location was denied. Keeping the current time. Enable it in system settings.</string>
+    <string name="radioclock_satellite_denied">No precise location access. Keeping the current time.</string>
+    <string name="radioclock_satellite_interrupted">Page closed during sync, canceled. Keeping the current time.</string>
+    <string name="radioclock_satellite_apply">Sync</string>
+    <string name="radioclock_satellite_cancel">Cancel</string>
+    <string name="radioclock_volume">Volume</string>
+    <string name="radioclock_warn_bluetooth">Bluetooth output is not supported. Use the speaker or wired headphones.</string>
+    <string name="radioclock_start">Start sending</string>
+    <string name="radioclock_stop">Stop</string>
+    <string name="radioclock_info_what">Simulates a time signal station to set radio-controlled watches and clocks.</string>
+    <string name="radioclock_info_principle">When the speaker plays a high tone, the audio circuit also emits a weak electromagnetic signal, part of it at the station’s frequency. A radio-controlled watch can receive it within a few centimeters. Success varies by phone and watch.</string>
+    <string name="radioclock_info_usage">Select the station for the city set on the watch, turn the volume to maximum, hold the watch against the speaker, start manual reception and wait 3–10\u00A0minutes. The high tone is loud; keep it away from your ears.</string>
+    <string name="radioclock_info_satellite">System time is used by default and can be off by a second or two. Tap “Sync” to use satellite time, accurate to within about 0.2\u00A0s. Requires precise location access and a fix outdoors or by a window.</string>
+</resources>

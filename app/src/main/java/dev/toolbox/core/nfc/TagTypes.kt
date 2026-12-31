@@ -1,5 +1,7 @@
 package dev.toolbox.core.nfc
 
+import dev.toolbox.core.tr
+
 /** 一次贴卡读到的摘要。ATQA 按空中传输的字节顺序显示，UID 各字节以冒号隔开。 */
 data class NfcTagSummary(
     val uidHex: String,
@@ -64,16 +66,16 @@ internal fun classicLabel(family: String, size: Int): String = when (size) {
 
 /** 缺少型号响应或系统专用技术时，显示协议或兼容系列。ATQA 单独不足以识别芯片。 */
 internal fun tagFamilyLabel(techs: List<String>, sak: Int?, atqa: ByteArray?): String = when {
-    "IsoDep" in techs -> "ISO 14443-4 (CPU 卡)"
+    "IsoDep" in techs -> tr("ISO 14443-4 (CPU 卡)", "ISO 14443-4 (smart card)")
     "NfcF" in techs -> "FeliCa"
     "NfcV" in techs -> "ISO 15693 (NFC-V)"
     "NfcB" in techs -> "ISO 14443-3 B"
     "NfcA" in techs -> when {
-        sak != null && sak and 0x24 == 0x20 -> "ISO 14443-4 (CPU 卡)"
-        mayBeType2(sak, atqa) -> "NFC-A（可能为 Type 2 标签）"
-        sak == 0x08 || sak == 0x18 -> "MIFARE Classic / Plus 兼容卡"
+        sak != null && sak and 0x24 == 0x20 -> tr("ISO 14443-4 (CPU 卡)", "ISO 14443-4 (smart card)")
+        mayBeType2(sak, atqa) -> tr("NFC-A（可能为 Type 2 标签）", "NFC-A (possibly a Type 2 tag)")
+        sak == 0x08 || sak == 0x18 -> tr("MIFARE Classic / Plus 兼容卡", "MIFARE Classic / Plus compatible")
         else -> "ISO 14443-3 A"
     }
-    "NfcBarcode" in techs -> "NFC 条码"
-    else -> "未知 NFC 标签"
+    "NfcBarcode" in techs -> tr("NFC 条码", "NFC barcode")
+    else -> tr("未知 NFC 标签", "Unknown NFC tag")
 }

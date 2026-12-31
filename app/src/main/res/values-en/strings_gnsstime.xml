@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gnsstime_rationale">Needs precise location access to read satellite time. Used only on this page; no background location, and location is not saved.</string>
+    <string name="gnsstime_unsupported_text">No GNSS receiver on this phone.</string>
+    <string name="gnsstime_info_what">Receives satellite time and shows how far the phone clock is ahead or behind.</string>
+    <string name="gnsstime_info_principle">Navigation satellites carry atomic clocks. The GNSS chip decodes satellite time, and subtracting leap seconds gives UTC. The error comes mainly from aligning the chip with the phone clock and is several to tens of milliseconds.</string>
+    <string name="gnsstime_info_usage">Wait for a fix outdoors or by a window. “Second tick” sounds on every satellite second, through the phone speaker only. Tap the dial for full screen.</string>
+    <string name="gnsstime_unit_ms">ms</string>
+    <string name="gnsstime_unit_s">s</string>
+    <string name="gnsstime_unit_s_default">s\u00A0built-in</string>
+    <string name="gnsstime_unit_ms_spoken">milliseconds</string>
+    <string name="gnsstime_unit_s_spoken">seconds</string>
+    <string name="gnsstime_offset_description">Phone clock and satellite time differ by %1$s %2$s, %3$s</string>
+    <string name="gnsstime_offset_missing_description">No satellite time yet</string>
+    <string name="gnsstime_fast">Phone clock is %1$s\u00A0ms ahead</string>
+    <string name="gnsstime_slow">Phone clock is %1$s\u00A0ms behind</string>
+    <string name="gnsstime_fast_seconds">Phone clock is %1$s\u00A0s ahead</string>
+    <string name="gnsstime_slow_seconds">Phone clock is %1$s\u00A0s behind</string>
+    <string name="gnsstime_same">Within 1\u00A0ms of satellite time</string>
+    <string name="gnsstime_same_coarse">Within 0.1\u00A0s of GNSS time</string>
+    <string name="gnsstime_within_jitter">Difference within jitter, ahead or behind unknown</string>
+    <string name="gnsstime_unpaired_verdict">The chip gives no paired timestamp. The reading includes tens to hundreds of milliseconds of delay (reads ahead); ahead or behind unknown</string>
+    <string name="gnsstime_clock_description">Satellite time %1$s, %2$s</string>
+    <string name="gnsstime_tile_fast">Phone ahead</string>
+    <string name="gnsstime_tile_slow">Phone behind</string>
+    <string name="gnsstime_tile_offset">Clock offset</string>
+    <string name="gnsstime_error">Error</string>
+    <string name="gnsstime_error_coarse">±0.1</string>
+    <string name="gnsstime_plus_minus">±%1$s</string>
+    <string name="gnsstime_lost">Signal lost</string>
+    <string name="gnsstime_leap">Leap seconds</string>
+    <string name="gnsstime_chart_description">Difference between the phone clock and satellite time over the last ten minutes</string>
+    <string name="gnsstime_detail_jitter">Jitter</string>
+    <string name="gnsstime_detail_drift">Phone drift</string>
+    <string name="gnsstime_unpaired">Unpaired</string>
+    <string name="gnsstime_drift_unit">ms/h</string>
+    <string name="gnsstime_tick_start">Second tick</string>
+    <string name="gnsstime_tick_stop">Stop tick</string>
+    <string name="gnsstime_tick_speaker_only">Tick plays on the speaker only</string>
+</resources>

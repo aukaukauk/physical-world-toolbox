@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pitch_rationale">Needs microphone access to analyze pitch. Used only on this page; nothing is recorded or saved.</string>
+    <string-array name="pitch_views">
+        <item>Deviation</item>
+        <item>Curve</item>
+    </string-array>
+    <string name="pitch_hz">%1$s&#160;Hz</string>
+    <string name="pitch_status_listening">Sampling…</string>
+    <string name="pitch_status_quiet">Too quiet</string>
+    <string name="pitch_status_unclear">No clear pitch detected</string>
+    <string name="pitch_no_signal">No sound signal</string>
+    <string name="pitch_reading_description">%1$s, %2$s hertz, deviation %3$s\u00A0cents</string>
+    <string name="pitch_no_reading_description">No reading, %1$s</string>
+    <string name="pitch_cents_axis_low">−50</string>
+    <string name="pitch_cents_axis_label">cents</string>
+    <string name="pitch_cents_axis_high">+50</string>
+    <string name="pitch_deviation">Deviation</string>
+    <string name="pitch_clarity">Clarity</string>
+    <string name="pitch_curve_description">Pitch curve over the last ten seconds</string>
+    <string name="pitch_curve_description_empty">Pitch curve over the last ten seconds, no sound yet</string>
+    <string name="pitch_reference_title">Reference</string>
+    <string name="pitch_clear">Clear</string>
+    <string name="pitch_info_what">Identifies the pitch of a sound and shows its note name, frequency and deviation.</string>
+    <string name="pitch_info_principle">The microphone samples sound and the repetition period of the waveform gives the fundamental frequency, which is matched to the nearest note in twelve-tone equal temperament. Deviation is in cents; a semitone is 100\u00A0cents.</string>
+    <string name="pitch_info_usage">Stay close to the source and keep a single, sustained tone. A positive deviation is sharp, a negative one flat. Chords, several voices or a noisy environment cannot be identified. Tap the reading for full screen.</string>
+    <string name="pitch_mic_stream_error">Microphone stream interrupted. Reading stopped.</string>
+</resources>

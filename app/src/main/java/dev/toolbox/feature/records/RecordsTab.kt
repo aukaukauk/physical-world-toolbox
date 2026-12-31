@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -110,7 +111,7 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions) {
         } else {
             item(key = "records-header") {
                 Header(
-                    summary = stringResource(R.string.records_summary, state.items.size, state.totalBytesText),
+                    summary = pluralStringResource(R.plurals.records_summary, state.items.size, state.items.size, state.totalBytesText),
                     ui = ui,
                     actions = actions,
                     modifier = Modifier

@@ -3,6 +3,7 @@ package dev.toolbox.core.ir
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.ConsumerIrManager
+import dev.toolbox.core.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -38,9 +39,9 @@ class IrTransmitter(context: Context) {
         val signal = pattern.copy(timingsMicros = pattern.timingsMicros.copyOf())
         withContext(Dispatchers.IO) {
             val problems = signal.validate()
-            require(problems.isEmpty()) { problems.joinToString("；") }
-            val emitter = checkNotNull(manager?.takeIf { hasEmitter }) { "设备没有红外发射器" }
-            require(supports(signal)) { "红外发射器未报告对该载波频率的支持" }
+            require(problems.isEmpty()) { problems.joinToString(tr("；", "; ")) }
+            val emitter = checkNotNull(manager?.takeIf { hasEmitter }) { tr("设备没有红外发射器", "no IR emitter on this phone") }
+            require(supports(signal)) { tr("红外发射器未报告对该载波频率的支持", "the IR emitter does not report support for this carrier frequency") }
             emitter.transmit(signal.carrierHz, signal.timingsMicros)
         }
     }

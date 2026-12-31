@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gnss_raw_per_epoch">per epoch</string>
+    <string name="gnss_raw_dual_frequency">Dual-frequency</string>
+    <string name="gnss_raw_agc">AGC L1 dB</string>
+    <string name="gnss_raw_col_satellite">Sat.</string>
+    <string name="gnss_raw_col_band">Band</string>
+    <string name="gnss_raw_col_cn0">C&#8288;/&#8288;N0</string>
+    <string name="gnss_raw_col_rate">Range rate m&#8288;/&#8288;s</string>
+    <string name="gnss_raw_col_phase">Carrier phase</string>
+    <string name="gnss_raw_adr_valid">Valid</string>
+    <string name="gnss_raw_adr_reset">Reset</string>
+    <string name="gnss_raw_adr_cycle_slip">Slip</string>
+    <string name="gnss_raw_adr_invalid">None</string>
+    <string name="gnss_raw_footer">Showing %1$d / %2$d · Sorted by C/N0</string>
+    <string name="gnss_raw_footer_legend">%1$s · %2$s</string>
+    <string name="gnss_raw_legend_separator">,\u0020</string>
+    <string name="gnss_raw_legend_gps">G GPS</string>
+    <string name="gnss_raw_legend_beidou">C BeiDou</string>
+    <string name="gnss_raw_legend_galileo">E Galileo</string>
+    <string name="gnss_raw_legend_glonass">R GLONASS</string>
+    <string name="gnss_raw_legend_qzss">J QZSS</string>
+    <string name="gnss_raw_legend_irnss">I NavIC</string>
+    <string name="gnss_raw_legend_sbas">S SBAS</string>
+    <string name="gnss_raw_not_supported">The GNSS chip or system on this phone does not expose raw measurements. The sky plot still works.</string>
+    <string name="gnss_raw_not_allowed">The system does not allow reading raw measurements.</string>
+    <string name="gnss_raw_absent">No GNSS receiver on this phone.</string>
+    <string name="gnss_raw_rationale">Needs precise location access to receive raw satellite measurements. Used only on this page and while recording. The recording location can be solved from the RINEX files produced.</string>
+    <string name="gnss_raw_col_range">Range km</string>
+    <string name="gnss_raw_record_rinex">Record RINEX</string>
+    <string name="gnss_raw_rinex_label">RINEX</string>
+    <string name="gnss_raw_rinex_progress">Epochs written: %1$d · %2$s · Satellites in last epoch: %3$d</string>
+    <string name="gnss_raw_rinex_skipped">; epochs skipped: %1$d (receiver clock not yet aligned: %2$d)</string>
+    <string name="gnss_raw_rinex_note_label">RINEX content</string>
+    <string name="gnss_raw_rinex_note">Each epoch is one line in GPS time. Each satellite has four observations: pseudorange C, carrier phase L, Doppler D and signal strength S, with observation codes set by band and signal (GPS L1 C/A is C1C, L5 Q is C5Q, BeiDou B1I is C2I). If a satellite’s time of week is not yet decoded, its time uncertainty is too large or the receiver clock is not aligned, no pseudorange can be calculated: C is left blank and the rest is written. Phase is omitted for signals whose phase cannot be aligned to the standard, and GLONASS satellites with unknown slot numbers are omitted. Location privacy: the file contains no coordinates, but pseudoranges are enough to solve the recording location. Consider this before sharing.</string>
+</resources>

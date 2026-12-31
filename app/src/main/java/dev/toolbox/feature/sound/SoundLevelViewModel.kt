@@ -16,6 +16,7 @@ import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.onBeat
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.core.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -163,9 +164,9 @@ internal object SoundRecording {
      * 两列：A 计权、Fast 时间计权的声级（已含校准偏移；数字静音的帧留空），和这一帧用的用户校准偏移
      * （没校准为 0）。计权方式写在列名里：这个工具只有 A 计权、Fast 一种。
      */
-    val COLUMNS = listOf(
-        RecordColumn("laf", "A 计权声级 LAF", "dB(A)"),
-        RecordColumn("user_offset", "校准偏移", "dB"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("laf", tr("A 计权声级 LAF", "A-weighted sound level LAF"), "dB(A)"),
+        RecordColumn("user_offset", tr("校准偏移", "Calibration offset"), "dB"),
     )
 }
 

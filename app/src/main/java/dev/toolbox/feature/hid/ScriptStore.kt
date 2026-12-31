@@ -1,5 +1,7 @@
 package dev.toolbox.feature.hid
 
+import dev.toolbox.core.AppLanguage
+import dev.toolbox.core.tr
 import java.io.File
 import java.io.IOException
 
@@ -39,12 +41,13 @@ class FileScriptStore(private val dir: File) : ScriptStore {
         val done = if (dir.isDirectory) readText(startersFile)?.trim()?.toIntOrNull() ?: 1 else 0
         if (done >= STARTER_BATCH) return
         // 改了名的自带脚本：内容没动过的跟着改名，位置不变
-        for ((old, new) in RENAMED_STARTERS) {
+        if (!AppLanguage.english) for ((old, new) in RENAMED_STARTERS) {
             val starter = STARTER_SCRIPTS.first { it.name == new }
             if (readText(file(old)) == starter.text && !file(new).exists()) write(starter, replacing = old)
         }
+        val second = SECOND_BATCH
         STARTER_SCRIPTS.asReversed()
-            .filter { (if (it in SECOND_BATCH) 2 else 1) > done && !file(it.name).exists() }
+            .filter { (if (it in second) 2 else 1) > done && !file(it.name).exists() }
             .forEach { write(it, null) }
         replace(startersFile, STARTER_BATCH.toString())
     }
@@ -122,7 +125,7 @@ fun decodeScript(bytes: ByteArray): String? {
 /** 自带脚本现在到第几批。 */
 internal const val STARTER_BATCH = 4
 
-/** 第三、四批没有新脚本，只给以前的改名：旧名称 → 新名称。 */
+/** 第三、四批没有新脚本，只给以前的改名：旧名称 → 新名称。那时只有中文，英文界面下用不到。 */
 private val RENAMED_STARTERS =
     listOf("打开项目主页", "打开记事本", "锁屏", "截图", "投影").associateWith { "Win $it" }
 
@@ -131,11 +134,11 @@ private val RENAMED_STARTERS =
  * Windows 上用 Alt 加小键盘打网址，开着中文输入法也不会被拿去拼音；Mac 没有这种输入方式，
  * 多按一次回车，让输入法里还没上屏的英文先上屏。
  */
-private val SECOND_BATCH = listOf(
+private val SECOND_BATCH: List<StoredScript> get() = listOf(
     StoredScript(
-        "Win 打开项目主页",
+        tr("Win 打开项目主页", "Win open project page"),
         """
-        REM 在浏览器里打开这个工具箱的主页
+        REM ${tr("在浏览器里打开这个工具箱的主页", "Open the home page of this toolbox in a browser")}
         GUI r
         DELAY 600
         ALTSTRING https://github.com/aukaukauk/physical-world-toolbox
@@ -144,9 +147,9 @@ private val SECOND_BATCH = listOf(
         """.trimIndent(),
     ),
     StoredScript(
-        "Mac 打开项目主页",
+        tr("Mac 打开项目主页", "Mac open project page"),
         """
-        REM 在浏览器里打开这个工具箱的主页
+        REM ${tr("在浏览器里打开这个工具箱的主页", "Open the home page of this toolbox in a browser")}
         GUI SPACE
         DELAY 600
         STRING https://github.com/aukaukauk/physical-world-toolbox
@@ -159,11 +162,11 @@ private val SECOND_BATCH = listOf(
 )
 
 /** 第一次打开时就有的几份：几个快捷键，和一份能看出脚本怎么写的例子。用户可以改、可以删，删了不会再出现。 */
-val STARTER_SCRIPTS = listOf(
+val STARTER_SCRIPTS: List<StoredScript> get() = listOf(
     StoredScript(
-        "Win 打开记事本",
+        tr("Win 打开记事本", "Win open Notepad"),
         """
-        REM 打开记事本写一句话
+        REM ${tr("打开记事本写一句话", "Open Notepad and write a line")}
         DELAY 500
         GUI r
         DELAY 300
@@ -173,9 +176,9 @@ val STARTER_SCRIPTS = listOf(
         STRING Hello from phone
         """.trimIndent(),
     ),
-    StoredScript("Win 锁屏", "GUI l"),
-    StoredScript("Win 截图", "GUI SHIFT s"),
-    StoredScript("Win 投影", "GUI p"),
-    StoredScript("Mac 锁屏", "CTRL GUI q"),
-    StoredScript("Mac 截图", "GUI SHIFT 4"),
+    StoredScript(tr("Win 锁屏", "Win lock screen"), "GUI l"),
+    StoredScript(tr("Win 截图", "Win screenshot"), "GUI SHIFT s"),
+    StoredScript(tr("Win 投影", "Win project screen"), "GUI p"),
+    StoredScript(tr("Mac 锁屏", "Mac lock screen"), "CTRL GUI q"),
+    StoredScript(tr("Mac 截图", "Mac screenshot"), "GUI SHIFT 4"),
 ) + SECOND_BATCH

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wifisignal_ap_back_to_list">Back to list</string>
+    <string name="wifisignal_ap_row_action">View access point details</string>
+    <string name="wifisignal_ap_hero_description">Signal strength of this access point: %1$s\u00A0dBm</string>
+    <string name="wifisignal_ap_fact_vendor">Vendor</string>
+    <string name="wifisignal_ap_fact_model">Model</string>
+    <string name="wifisignal_ap_fact_bssid">BSSID</string>
+    <string name="wifisignal_ap_fact_band">Band</string>
+    <string name="wifisignal_ap_fact_channel">Channel</string>
+    <string name="wifisignal_ap_fact_age">Result age</string>
+    <string name="wifisignal_ap_fact_siblings">Same router</string>
+    <string name="wifisignal_ap_fact_country">Country code</string>
+    <string name="wifisignal_ap_fact_generation">Generation</string>
+    <string name="wifisignal_ap_fact_width">Width</string>
+    <string name="wifisignal_ap_fact_streams">Spatial streams</string>
+    <string name="wifisignal_ap_fact_security">Security</string>
+    <string name="wifisignal_ap_fact_stations">Stations</string>
+    <string name="wifisignal_ap_fact_utilization">Channel utilization</string>
+    <string name="wifisignal_ap_fact_roaming">Roaming</string>
+    <string name="wifisignal_ap_fact_ranging">Ranging</string>
+    <string name="wifisignal_ap_fact_multilink">Multi-link</string>
+    <string name="wifisignal_ap_vendor_guessed">%1$s (inferred from derived address)</string>
+    <string name="wifisignal_ap_vendor_local">Derived address, vendor lookup not possible</string>
+    <string name="wifisignal_ap_vendor_unknown">%1$s (not in vendor table)</string>
+    <string name="wifisignal_ap_stations_value">%1$d</string>
+    <string name="wifisignal_ap_utilization_value">%1$d%%</string>
+    <string name="wifisignal_ap_roaming_k">k</string>
+    <string name="wifisignal_ap_roaming_v">v</string>
+    <string name="wifisignal_ap_roaming_r">r</string>
+    <string name="wifisignal_ap_ranging_mc">802.11mc</string>
+    <string name="wifisignal_ap_ranging_az">802.11az</string>
+    <string name="wifisignal_ap_yes">Yes</string>
+    <string name="wifisignal_ap_sibling">%1$s (%2$s)</string>
+</resources>

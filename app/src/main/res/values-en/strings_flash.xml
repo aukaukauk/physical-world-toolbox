@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="flash_modes">
+        <item>Strobe</item>
+        <item>Morse code</item>
+    </string-array>
+    <string-array name="flash_sources">
+        <item>Flash</item>
+        <item>Screen</item>
+    </string-array>
+    <string-array name="flash_speeds">
+        <item>Slow</item>
+        <item>Medium</item>
+        <item>Fast</item>
+    </string-array>
+    <string name="flash_hz">Hz</string>
+    <string name="flash_hz_field">Frequency, in hertz</string>
+    <string name="flash_cap">Limit</string>
+    <string name="flash_period">Period</string>
+    <string name="flash_ruler">Frequency scale</string>
+    <string name="flash_ruler_state">%1$s\u00A0hertz</string>
+    <string name="flash_morse_description">Morse code, sending: %1$s</string>
+    <string name="flash_morse_edit">Edit text</string>
+    <string name="flash_morse_field">Text to send</string>
+    <string name="flash_morse_hint">Letters, digits and common punctuation</string>
+    <string name="flash_start">Start</string>
+    <string name="flash_stop">Stop</string>
+    <string name="flash_screen_stop">Tap anywhere to stop</string>
+    <string name="flash_in_use">Camera in use, flash unavailable</string>
+    <string name="flash_disabled">Camera disabled by the system, flash unavailable</string>
+    <string name="flash_failed">Flash not responding</string>
+    <string name="flash_confirm_title">Photosensitivity warning</string>
+    <string name="flash_confirm_close">Cancel</string>
+    <string name="flash_confirm_text">Rapid flashing can trigger photosensitive epilepsy. Not suitable for anyone with a history of it; keep the light out of people’s eyes. Tap an empty area of the screen or press back to stop at any time.</string>
+    <string name="flash_confirm_ok">Understood, start</string>
+    <string name="flash_confirm_dont_remind">Don’t remind me again</string>
+    <string name="flash_info_what">Flashes the flash or the screen at a set frequency, or sends Morse code in a loop.</string>
+    <string name="flash_info_principle">When the flash rate equals an object’s revolutions per second, the same position is lit each time and the object appears still; this makes the rotation of fans and motors visible. The flash usually reaches about 15\u00A0Hz, the screen half its refresh rate.</string>
+    <string name="flash_info_usage">Drag the scale, or tap the frequency to enter it. Rapid flashing can trigger photosensitive epilepsy; do not use with a history of it, and do not point the light at the eyes.</string>
+</resources>

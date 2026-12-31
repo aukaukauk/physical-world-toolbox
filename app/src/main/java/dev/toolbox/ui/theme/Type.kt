@@ -79,8 +79,6 @@ class ToolboxTypography internal constructor(
     val tag: TextStyle,
     /** 11 / 600。键值格的项目名（「型号」「量程」）、图例。 */
     val labelSmall: TextStyle,
-    /** 14 / 800。底部导航栏的项目名。 */
-    val navLabel: TextStyle,
     /** 13 / 800。小号按钮和药丸（「全部导出 CSV」「用到它的工具」里的工具名）。 */
     val pillButton: TextStyle,
     /** 24 / 800。主读数后面的单位（dB、lux）。 */
@@ -181,7 +179,6 @@ internal val DefaultTypography = ToolboxTypography(
     chip = ui(12, FontWeight.Bold),
     tag = ui(11, FontWeight.Bold),
     labelSmall = ui(11, FontWeight.SemiBold),
-    navLabel = ui(14, FontWeight.ExtraBold),
     pillButton = ui(13, FontWeight.ExtraBold),
     unitLarge = ui(24, FontWeight.ExtraBold),
     unitMedium = ui(18, FontWeight.ExtraBold),

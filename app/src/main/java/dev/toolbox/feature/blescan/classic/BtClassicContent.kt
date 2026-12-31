@@ -38,6 +38,7 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.signed
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.BleScanActions
 import dev.toolbox.feature.blescan.BleScanScreen
 import dev.toolbox.feature.blescan.BleScanUiState
@@ -193,7 +194,7 @@ private fun DeviceRow(row: BtRow, onClick: () -> Unit) {
     val bonded = stringResource(R.string.btclassic_bond_bonded).takeIf { row.bonded }
     val facts = listOfNotNull(kind, bonded)
     val rssi = row.rssiDbm?.let(::signed)
-    val spoken = (listOf(tail) + facts).joinToString("，")
+    val spoken = (listOf(tail) + facts).joinToString(tr("，", ", "))
     SignalRow(
         level = row.rssiDbm?.let(::signalFraction),
         title = name,

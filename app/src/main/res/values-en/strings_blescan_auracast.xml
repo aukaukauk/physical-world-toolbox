@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blescan_aura_group">Broadcast audio</string>
+    <string name="blescan_aura_name">Broadcast name</string>
+    <string name="blescan_aura_encrypted">Encrypted</string>
+    <string name="blescan_aura_quality">Audio quality</string>
+    <string name="blescan_aura_quality_standard">Standard</string>
+    <string name="blescan_aura_quality_high">High</string>
+    <string name="blescan_aura_quality_both">Standard and high</string>
+    <string name="blescan_aura_quality_none">Not stated</string>
+    <string name="blescan_aura_id">Broadcast ID</string>
+    <string name="blescan_aura_program">Program</string>
+    <string name="blescan_aura_language">Language</string>
+    <string name="blescan_aura_interval">Periodic advertising interval</string>
+    <string name="blescan_aura_interval_value">≈\u00A0%1$s\u00A0ms</string>
+    <string name="blescan_aura_row_name">“%1$s”</string>
+    <string name="blescan_aura_empty">No broadcast audio nearby.</string>
+    <string name="blescan_aura_unsupported">This phone does not support extended advertising, so broadcast audio cannot be found.</string>
+</resources>

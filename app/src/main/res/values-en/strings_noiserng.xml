@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="noiserng_info_what">Generates random numbers, passwords, keys or coin flips from the noise of the phone’s sensors.</string>
+    <string name="noiserng_info_principle">Noise from the camera, microphone and motion sensors is collected, compressed to 256\u00A0bits, mixed with system random numbers and reduced by modulo to the result. As long as either the noise or the system source is sound, the result cannot be predicted. Compression, mixing and reduction are formally verified in Lean\u00A04, but not security certified.</string>
+    <string name="noiserng_info_usage">Choose a type, set the range or length and tap “Generate”. Turning on the camera and microphone adds noise sources. Noise is discarded after use.</string>
+    <string-array name="noiserng_modes">
+        <item>Number</item>
+        <item>Password</item>
+        <item>Key</item>
+        <item>Coin</item>
+    </string-array>
+    <string-array name="noiserng_steps">
+        <item>Collect</item>
+        <item>Compute</item>
+    </string-array>
+    <string-array name="noiserng_lanes">
+        <item>Cam</item>
+        <item>Mic</item>
+        <item>Accel</item>
+        <item>Gyro</item>
+        <item>Mag</item>
+        <item>Baro</item>
+        <item>Light</item>
+        <item>Prox</item>
+        <item>Batt</item>
+        <item>WiFi</item>
+        <item>Cell</item>
+        <item>Touch</item>
+        <item>Clock</item>
+        <item>Sys</item>
+    </string-array>
+    <string-array name="noiserng_lane_descriptions">
+        <item>Camera</item>
+        <item>Microphone</item>
+        <item>Accelerometer</item>
+        <item>Gyroscope</item>
+        <item>Magnetometer</item>
+        <item>Barometer</item>
+        <item>Light sensor</item>
+        <item>Proximity sensor</item>
+        <item>Battery</item>
+        <item>WiFi</item>
+        <item>Cellular network</item>
+        <item>Touch</item>
+        <item>Clock</item>
+        <item>System random numbers</item>
+    </string-array>
+    <string name="noiserng_heads">Heads</string>
+    <string name="noiserng_tails">Tails</string>
+    <string name="noiserng_description_result">Draw %1$d, result %2$s</string>
+    <string name="noiserng_description_none">No result yet</string>
+    <string name="noiserng_description_lanes">14 sources</string>
+    <string name="noiserng_action_enable">Turn on %1$s</string>
+    <string name="noiserng_action_copy">Copy result</string>
+    <string name="noiserng_min">Min</string>
+    <string name="noiserng_max">Max</string>
+    <string name="noiserng_count">Count</string>
+    <string name="noiserng_length">Length</string>
+    <string-array name="noiserng_charsets">
+        <item>Digits</item>
+        <item>+Letters</item>
+        <item>+Symbols</item>
+    </string-array>
+    <string-array name="noiserng_hex_sizes">
+        <item>8\u00A0bytes</item>
+        <item>16\u00A0bytes</item>
+        <item>32\u00A0bytes</item>
+    </string-array>
+    <string name="noiserng_sources">Sources</string>
+    <string name="noiserng_camera">Camera</string>
+    <string name="noiserng_mic">Microphone</string>
+    <string name="noiserng_source_failed">Failed to turn on. It may be in use by another app.</string>
+    <string name="noiserng_source_absent">Not supported</string>
+    <string name="noiserng_others">Motion, environment and system</string>
+    <string name="noiserng_auto">Auto</string>
+    <string name="noiserng_system_only">Not enough noise last time; mostly system random numbers were used.</string>
+    <string name="noiserng_history">Recent</string>
+    <string name="noiserng_privacy">Noise is processed on this phone only and discarded after use.</string>
+    <string name="noiserng_generate">Generate</string>
+    <string name="noiserng_copy">Copy</string>
+    <string name="noiserng_copied">Copied</string>
+    <string name="noiserng_clip_label">Random number</string>
+</resources>

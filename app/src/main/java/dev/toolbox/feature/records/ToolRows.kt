@@ -17,6 +17,7 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.add
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.location.GnssLocation
+import dev.toolbox.core.tr
 import dev.toolbox.feature.altitude.AltitudeRecording
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
@@ -44,52 +45,52 @@ import kotlinx.coroutines.launch
  */
 internal object ToolRows {
 
-    val ATTITUDE = listOf(
-        RecordColumn("pitch", "俯仰（顶边抬起为正）", "°"),
-        RecordColumn("roll", "横滚（手机接近竖直时留空）", "°"),
-        RecordColumn("heading", "航向（磁北起顺时针；手机接近竖直时留空）", "°"),
+    val ATTITUDE: List<RecordColumn> get() = listOf(
+        RecordColumn("pitch", tr("俯仰（顶边抬起为正）", "Pitch (top edge up is positive)"), "°"),
+        RecordColumn("roll", tr("横滚（手机接近竖直时留空）", "Roll (blank when the phone is near vertical)"), "°"),
+        RecordColumn("heading", tr("航向（磁北起顺时针；手机接近竖直时留空）", "Heading (clockwise from magnetic north; blank when the phone is near vertical)"), "°"),
     )
 
-    val COMPASS = listOf(
-        RecordColumn("azimuth", "方位（磁北起顺时针；手机竖直时留空）", "°"),
-        RecordColumn("field", "磁场强度", "µT"),
+    val COMPASS: List<RecordColumn> get() = listOf(
+        RecordColumn("azimuth", tr("方位（磁北起顺时针；手机竖直时留空）", "Azimuth (clockwise from magnetic north; blank when the phone is vertical)"), "°"),
+        RecordColumn("field", tr("磁场强度", "Magnetic field strength"), "µT"),
     )
 
-    val LEVEL = listOf(
-        RecordColumn("tilt", "倾斜角（屏幕和水平面的夹角，0 平放、90 竖直、180 朝下）", "°"),
-        RecordColumn("tilt_x", "左右倾角（右边高为正）", "°"),
-        RecordColumn("tilt_y", "前后倾角（顶边高为正）", "°"),
-        RecordColumn("edge", "立放时下边的坡度（右边高为正；平放时留空）", "°"),
+    val LEVEL: List<RecordColumn> get() = listOf(
+        RecordColumn("tilt", tr("倾斜角（屏幕和水平面的夹角，0 平放、90 竖直、180 朝下）", "Tilt (angle between screen and horizontal, 0 flat, 90 vertical, 180 face down)"), "°"),
+        RecordColumn("tilt_x", tr("左右倾角（右边高为正）", "Left–right tilt (right side up is positive)"), "°"),
+        RecordColumn("tilt_y", tr("前后倾角（顶边高为正）", "Front–back tilt (top edge up is positive)"), "°"),
+        RecordColumn("edge", tr("立放时下边的坡度（右边高为正；平放时留空）", "Slope of the lower edge when upright (right side up is positive; blank when flat)"), "°"),
     )
 
-    val GYRO_ANGLE = listOf(
-        RecordColumn("angle_x", "绕左右方向的轴转过的角度（从开始录制时算起，0–180）", "°"),
-        RecordColumn("angle_y", "绕上下方向的轴转过的角度（从开始录制时算起，0–180）", "°"),
-        RecordColumn("angle_z", "绕垂直于屏幕的轴转过的角度（从开始录制时算起，0–180）", "°"),
+    val GYRO_ANGLE: List<RecordColumn> get() = listOf(
+        RecordColumn("angle_x", tr("绕左右方向的轴转过的角度（从开始录制时算起，0–180）", "Left–right axis rotation (from the start of recording, 0–180)"), "°"),
+        RecordColumn("angle_y", tr("绕上下方向的轴转过的角度（从开始录制时算起，0–180）", "Up–down axis rotation (from the start of recording, 0–180)"), "°"),
+        RecordColumn("angle_z", tr("绕垂直于屏幕的轴转过的角度（从开始录制时算起，0–180）", "Screen-normal axis rotation (from the start of recording, 0–180)"), "°"),
     )
 
-    val STEPS = listOf(
-        RecordColumn("steps", "步数（从开始录制算起）", "步"),
-        RecordColumn("cadence", "步频（最近 20 秒）", "步/分"),
+    val STEPS: List<RecordColumn> get() = listOf(
+        RecordColumn("steps", tr("步数（从开始录制算起）", "Steps (from the start of recording)"), tr("步", "steps")),
+        RecordColumn("cadence", tr("步频（最近 20 秒）", "Cadence (last 20 s)"), tr("步/分", "steps/min")),
     )
 
-    val DISTANCE = listOf(
-        RecordColumn("distance", "距离（误差过大的读数留空）", "mm"),
-        RecordColumn("sigma", "传感器估计的误差", "mm"),
+    val DISTANCE: List<RecordColumn> get() = listOf(
+        RecordColumn("distance", tr("距离（误差过大的读数留空）", "Distance (blank when the error is too large)"), "mm"),
+        RecordColumn("sigma", tr("传感器估计的误差", "Error estimated by the sensor"), "mm"),
     )
 
     // 经纬度的单位写在列名里：有单位的列先画成曲线，几个工具一起录时只画第一列，画经纬度没有意思
-    val GPS = listOf(
-        RecordColumn("latitude", "纬度（WGS84，°）", null),
-        RecordColumn("longitude", "经度（WGS84，°）", null),
-        RecordColumn("altitude_msl", "海拔（海平面起算；系统不提供时留空）", "m"),
-        RecordColumn("altitude", "椭球高（WGS84）", "m"),
-        RecordColumn("accuracy", "水平精度（系统估计，68%）", "m"),
-        RecordColumn("vertical_accuracy", "垂直精度（系统估计，68%）", "m"),
-        RecordColumn("speed", "速度", "m/s"),
-        RecordColumn("bearing", "运动方向（真北起顺时针）", "°"),
-        RecordColumn("used", "参与定位的卫星数", "颗"),
-        RecordColumn("visible", "可见卫星数", "颗"),
+    val GPS: List<RecordColumn> get() = listOf(
+        RecordColumn("latitude", tr("纬度（WGS84，°）", "Latitude (WGS84, °)"), null),
+        RecordColumn("longitude", tr("经度（WGS84，°）", "Longitude (WGS84, °)"), null),
+        RecordColumn("altitude_msl", tr("海拔（海平面起算；系统不提供时留空）", "Altitude (above mean sea level; blank if not provided by the system)"), "m"),
+        RecordColumn("altitude", tr("椭球高（WGS84）", "Ellipsoidal height (WGS84)"), "m"),
+        RecordColumn("accuracy", tr("水平精度（系统估计，68%）", "Horizontal accuracy (system estimate, 68%)"), "m"),
+        RecordColumn("vertical_accuracy", tr("垂直精度（系统估计，68%）", "Vertical accuracy (system estimate, 68%)"), "m"),
+        RecordColumn("speed", tr("速度", "Speed"), "m/s"),
+        RecordColumn("bearing", tr("运动方向（真北起顺时针）", "Course (clockwise from true north)"), "°"),
+        RecordColumn("used", tr("参与定位的卫星数", "Satellites used in fix"), tr("颗", "satellites")),
+        RecordColumn("visible", tr("可见卫星数", "Satellites in view"), tr("颗", "satellites")),
     )
 
     fun attitude(r: SensorReading): SourceRow {

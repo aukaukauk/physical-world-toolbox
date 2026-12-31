@@ -4,7 +4,9 @@
     <string name="search_placeholder">搜索工具和数据源</string>
 
     <!-- 结果 -->
-    <string name="search_result_count">%1$d 个结果</string>
+    <plurals name="search_result_count">
+        <item quantity="other">%1$d 个结果</item>
+    </plurals>
     <string name="search_kind_tool">工具</string>
     <string name="search_kind_source">数据源</string>
     <string name="search_status_todo">待做</string>

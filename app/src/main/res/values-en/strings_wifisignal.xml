@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wifisignal_rationale">Needs precise location access, with location on, to scan nearby access points. Used only on this page; location is not saved.</string>
+    <string name="wifisignal_absent">No Wi-Fi on this phone.</string>
+    <string name="wifisignal_hero_description">Signal strength of the current connection: %1$s\u00A0dBm</string>
+    <string name="wifisignal_off">Wi-Fi is off</string>
+    <string name="wifisignal_disconnected">Not connected</string>
+    <string name="wifisignal_channel">Channel</string>
+    <string name="wifisignal_speed">Link speed</string>
+    <string name="wifisignal_mhz">%1$s\u00A0MHz</string>
+    <string name="wifisignal_unit_mbps">Mbps</string>
+    <string name="wifisignal_best_channel">Best channel</string>
+    <string name="wifisignal_chart_description">Channel occupancy in the %1$s band, access points: %2$d</string>
+    <string name="wifisignal_scan_count">Access points</string>
+    <string name="wifisignal_seconds">%1$d\u00A0s</string>
+    <string name="wifisignal_minutes">%1$d\u00A0min</string>
+    <string name="wifisignal_hidden">Hidden network</string>
+    <string name="wifisignal_row_channel">Channel %1$d</string>
+    <string name="wifisignal_tag_current">Connected</string>
+    <string name="wifisignal_row_description">%1$s, %2$s\u00A0dBm, %3$s</string>
+    <string name="wifisignal_band_2_4">2.4\u00A0GHz</string>
+    <string name="wifisignal_band_5">5\u00A0GHz</string>
+    <string name="wifisignal_band_6">6\u00A0GHz</string>
+    <string name="wifisignal_band_60">60\u00A0GHz</string>
+    <string name="wifisignal_sec_open">Open</string>
+    <string name="wifisignal_sec_owe">Enhanced Open (OWE)</string>
+    <string name="wifisignal_sec_wep">WEP</string>
+    <string name="wifisignal_sec_wpa_psk">WPA/WPA2</string>
+    <string name="wifisignal_sec_wpa2_wpa3">WPA2/WPA3</string>
+    <string name="wifisignal_sec_wpa3">WPA3</string>
+    <string name="wifisignal_sec_eap">Enterprise (802.1X)</string>
+    <string name="wifisignal_sec_eap_192">WPA3 Enterprise 192-bit</string>
+    <string name="wifisignal_sec_wapi_psk">WAPI</string>
+    <string name="wifisignal_sec_wapi_cert">WAPI certificate</string>
+    <string name="wifisignal_sec_other">Other</string>
+    <string name="wifisignal_scan">Scan</string>
+    <string name="wifisignal_stop_scan">Stop</string>
+    <string name="wifisignal_raw">Raw data</string>
+    <string name="wifisignal_info_what">Shows the signal strength, channel and link speed of the current Wi-Fi, and nearby access points.</string>
+    <string name="wifisignal_info_principle">Data comes from the phone’s Wi-Fi chip. The closer signal strength is to 0, the stronger: above −60\u00A0dBm is good, below −80\u00A0dBm the connection drops easily. “Best channel” is estimated from the number and strength of nearby access points.</string>
+    <string name="wifisignal_info_usage">Tap “Scan” to refresh the list; tap an access point for details. The channel is changed in the router’s admin page. The system limits scans by default, so the list updates about every 30\u00A0s.</string>
+</resources>

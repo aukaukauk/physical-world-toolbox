@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_pick">Select</string>
+    <string name="ui_close">Close</string>
+    <string name="ui_decrease">Decrease</string>
+    <string name="ui_increase">Increase</string>
+    <string name="ui_pad_dot">Decimal point</string>
+    <string name="ui_pad_sign">Sign</string>
+    <string name="ui_pad_delete">Delete</string>
+    <string name="ui_pad_done">Done</string>
+    <string name="ui_pad_cancel">Cancel</string>
+    <string name="ui_number_edit">Enter value</string>
+    <string name="ui_wheel_hours">h</string>
+    <string name="ui_wheel_minutes">min</string>
+    <string name="ui_wheel_seconds">s</string>
+    <string name="ui_wheel_hundreds">Hundreds</string>
+    <string name="ui_wheel_tens">Tens</string>
+    <string name="ui_wheel_ones">Ones</string>
+    <string name="ui_wheel_confirm">OK</string>
+    <string name="ui_hold">Hold</string>
+    <string name="ui_held">Held\u00A0· Tap to resume</string>
+    <string name="ui_hold_release">Resume</string>
+    <string name="ui_retry">Retry</string>
+    <string name="ui_delete">Delete</string>
+    <string name="ui_delete_cancel">Cancel</string>
+    <string name="ui_field_paste">Paste</string>
+    <string name="ui_field_clear">Clear</string>
+    <string name="ui_main_navigation">Main navigation</string>
+    <string name="ui_info_principle">How it works</string>
+    <string name="ui_info_usage">Usage</string>
+    <string name="ui_info_show">Show info card</string>
+    <string name="ui_minute_ago">60\u00A0s ago</string>
+    <string name="ui_now">Now</string>
+    <string name="ui_info_close">Close info card</string>
+    <string name="ui_full_open">Full screen</string>
+    <string name="ui_full_close">Exit full screen</string>
+    <string name="ui_note_reference">Reference</string>
+    <string name="ui_note_caution">Caution</string>
+    <string name="ui_note_usage">Usage</string>
+    <string name="ui_note_formula">Formula</string>
+    <string name="ui_note_limit">Limits</string>
+    <string name="ui_wifi_gen_legacy">802.11a/b/g</string>
+    <string name="ui_wifi_gen_4">Wi-Fi 4</string>
+    <string name="ui_wifi_gen_5">Wi-Fi 5</string>
+    <string name="ui_wifi_gen_6">Wi-Fi 6</string>
+    <string name="ui_wifi_gen_6e">Wi-Fi 6E</string>
+    <string name="ui_wifi_gen_7">Wi-Fi 7</string>
+    <string name="ui_wifi_gen_wigig">WiGig</string>
+    <string name="ui_cell_nr_sa">5G SA</string>
+    <string name="ui_cell_nr_nsa">5G NSA</string>
+    <string name="ui_cell_lte">LTE</string>
+    <string name="ui_cell_wcdma">WCDMA</string>
+    <string name="ui_cell_tdscdma">TD-SCDMA</string>
+    <string name="ui_cell_gsm">GSM</string>
+    <string name="ui_cell_cdma">CDMA</string>
+    <string-array name="ui_output_kinds">
+        <item>Sound</item>
+        <item>Vibration</item>
+        <item>Both</item>
+    </string-array>
+</resources>

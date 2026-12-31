@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_failure_no_back">No usable back camera on this phone.</string>
+    <string name="camera_failure_no_front">No usable front camera on this phone.</string>
+    <string name="camera_failure_in_use">Camera in use by another app. Resumes when released.</string>
+    <string name="camera_failure_disabled">Camera disabled by privacy settings or device policy.</string>
+    <string name="camera_failure_error">Camera failed to open. Try again.</string>
+</resources>

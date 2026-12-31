@@ -10,6 +10,7 @@ import dev.toolbox.core.source.gnss.adrStateOf
 import dev.toolbox.core.source.gnss.agcL1Db
 import dev.toolbox.core.source.gnss.agcL5Db
 import dev.toolbox.core.source.gnss.dualFrequencyCount
+import dev.toolbox.core.tr
 
 /**
  * GNSS 原始观测量页录什么：每个历元（约每秒一次）一行摘要，不录每颗卫星每个频点的明细。
@@ -36,21 +37,21 @@ internal object GnssMeasurementsRecording {
         GnssStatus.CONSTELLATION_GLONASS,
     )
 
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("observations", "这一历元的观测量条数（每颗卫星每个频点一条）", "条"),
-        RecordColumn("satellites", "有观测量的卫星数（多频点算一颗）", "颗"),
-        RecordColumn("gps", "GPS 观测量条数", "条"),
-        RecordColumn("beidou", "北斗观测量条数", "条"),
-        RecordColumn("galileo", "Galileo 观测量条数", "条"),
-        RecordColumn("glonass", "GLONASS 观测量条数", "条"),
-        RecordColumn("other", "其他星座观测量条数（QZSS、NavIC、SBAS 等）", "条"),
-        RecordColumn("dual_frequency", "双频卫星数（两个及以上频段都有观测量）", "颗"),
-        RecordColumn("cn0_mean", "所有观测量的平均载噪比 C/N0", "dB-Hz"),
-        RecordColumn("cn0_max", "最高载噪比 C/N0", "dB-Hz"),
-        RecordColumn("adr_valid", "载波相位有效的观测量条数", "条"),
-        RecordColumn("adr_broken", "载波相位重置或周跳的观测量条数", "条"),
-        RecordColumn("agc_l1", "L1 频点的自动增益 AGC（系统不报告时留空）", "dB"),
-        RecordColumn("agc_l5", "L5 频点的自动增益 AGC（系统不报告时留空）", "dB"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("observations", tr("这一历元的观测量条数（每颗卫星每个频点一条）", "Measurements in this epoch (one per satellite and frequency)"), tr("条", "count")),
+        RecordColumn("satellites", tr("有观测量的卫星数（多频点算一颗）", "Satellites with measurements (multi-frequency counts as one)"), tr("颗", "satellites")),
+        RecordColumn("gps", tr("GPS 观测量条数", "GPS measurements"), tr("条", "count")),
+        RecordColumn("beidou", tr("北斗观测量条数", "BeiDou measurements"), tr("条", "count")),
+        RecordColumn("galileo", tr("Galileo 观测量条数", "Galileo measurements"), tr("条", "count")),
+        RecordColumn("glonass", tr("GLONASS 观测量条数", "GLONASS measurements"), tr("条", "count")),
+        RecordColumn("other", tr("其他星座观测量条数（QZSS、NavIC、SBAS 等）", "Other constellations, measurements (QZSS, NavIC, SBAS etc.)"), tr("条", "count")),
+        RecordColumn("dual_frequency", tr("双频卫星数（两个及以上频段都有观测量）", "Dual-frequency satellites (measurements in two or more bands)"), tr("颗", "satellites")),
+        RecordColumn("cn0_mean", tr("所有观测量的平均载噪比 C/N0", "Mean C/N0 of all measurements"), "dB-Hz"),
+        RecordColumn("cn0_max", tr("最高载噪比 C/N0", "Highest C/N0"), "dB-Hz"),
+        RecordColumn("adr_valid", tr("载波相位有效的观测量条数", "Measurements with valid carrier phase"), tr("条", "count")),
+        RecordColumn("adr_broken", tr("载波相位重置或周跳的观测量条数", "Measurements with carrier phase reset or cycle slip"), tr("条", "count")),
+        RecordColumn("agc_l1", tr("L1 频点的自动增益 AGC（系统不报告时留空）", "AGC at L1 (blank if not reported)"), "dB"),
+        RecordColumn("agc_l5", tr("L5 频点的自动增益 AGC（系统不报告时留空）", "AGC at L5 (blank if not reported)"), "dB"),
     )
 
     /** 把一个历元填进 [out]（长度等于 [COLUMNS]）；[snapshot] 为 null（断了）时整行留空。 */

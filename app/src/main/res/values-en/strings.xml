@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Toolbox</string>
+    <string name="action_back">Back</string>
+    <string name="action_raw_data">Raw data</string>
+    <string name="value_missing">—</string>
+    <string name="accuracy_no_contact">No contact</string>
+    <string name="accuracy_unreliable">Unreliable</string>
+    <string name="accuracy_low">Low</string>
+    <string name="accuracy_medium">Medium</string>
+    <string name="accuracy_high">High</string>
+</resources>

@@ -4,6 +4,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.location.GnssLocation
+import dev.toolbox.core.tr
 
 /**
  * 速度表录什么：每次卫星定位（约每秒一次）记一行；超过 [EMPTY_ROW_AFTER_NANOS] 没有新定位时，每秒记一行
@@ -20,14 +21,14 @@ internal object SpeedRecording {
     /** 超过这么久没有新定位，每秒补一行空的定位（GNSS 每秒一次，留出到达延迟的余量）。 */
     const val EMPTY_ROW_AFTER_NANOS = 2_000_000_000L
 
-    val COLUMNS = listOf(
-        RecordColumn("speed_mps", "水平速度（卫星定位）", "m/s"),
-        RecordColumn("speed_accuracy_mps", "速度精度（系统估计，68%）", "m/s"),
-        RecordColumn("bearing_deg", "运动方向（真北起顺时针）", "°"),
-        RecordColumn("latitude", "纬度（WGS84）", "°"),
-        RecordColumn("longitude", "经度（WGS84）", "°"),
-        RecordColumn("accuracy_m", "水平位置精度（系统估计，68%）", "m"),
-        RecordColumn("vertical_mps", "垂直速度（气压计，向上为正）", "m/s"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("speed_mps", tr("水平速度（卫星定位）", "Horizontal speed (GNSS)"), "m/s"),
+        RecordColumn("speed_accuracy_mps", tr("速度精度（系统估计，68%）", "Speed accuracy (system estimate, 68%)"), "m/s"),
+        RecordColumn("bearing_deg", tr("运动方向（真北起顺时针）", "Course (clockwise from true north)"), "°"),
+        RecordColumn("latitude", tr("纬度（WGS84）", "Latitude (WGS84)"), "°"),
+        RecordColumn("longitude", tr("经度（WGS84）", "Longitude (WGS84)"), "°"),
+        RecordColumn("accuracy_m", tr("水平位置精度（系统估计，68%）", "Horizontal position accuracy (system estimate, 68%)"), "m"),
+        RecordColumn("vertical_mps", tr("垂直速度（气压计，向上为正）", "Vertical speed (barometer, up is positive)"), "m/s"),
     )
 
     /**

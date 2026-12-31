@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorExtras
+import dev.toolbox.core.tr
 import java.math.BigDecimal
 
 /**
@@ -29,15 +30,15 @@ object SensorListCsv {
             }
 
         /** 「Android 14（API 34）」。 */
-        val system: String get() = "Android ${release.trim()}（API $sdkInt）"
+        val system: String get() = tr("Android ${release.trim()}（API $sdkInt）", "Android ${release.trim()} (API $sdkInt)")
     }
 
-    val HEADER: List<String> = listOf(
-        "名称", "厂商", "类型", "类型编号", "字符串类型", "来历", "版本",
-        "量程", "分辨率", "单位", "功耗 (mA)",
-        "最快采样间隔 (µs)", "最慢采样间隔 (µs)", "标称最高采样率 (Hz)",
-        "FIFO 预留 (条)", "FIFO 最多 (条)",
-        "唤醒", "上报方式", "外接", "设备", "系统版本",
+    val HEADER: List<String> get() = listOf(
+        tr("名称", "Name"), tr("厂商", "Vendor"), tr("类型", "Type"), tr("类型编号", "Type number"), tr("字符串类型", "String type"), tr("来历", "Origin"), tr("版本", "Version"),
+        tr("量程", "Range"), tr("分辨率", "Resolution"), tr("单位", "Unit"), tr("功耗 (mA)", "Power (mA)"),
+        tr("最快采样间隔 (µs)", "Min sampling interval (µs)"), tr("最慢采样间隔 (µs)", "Max sampling interval (µs)"), tr("标称最高采样率 (Hz)", "Nominal max sample rate (Hz)"),
+        tr("FIFO 预留 (条)", "FIFO reserved (events)"), tr("FIFO 最多 (条)", "FIFO max (events)"),
+        tr("唤醒", "Wake-up"), tr("上报方式", "Reporting"), tr("外接", "External"), tr("设备", "Device"), tr("系统版本", "System version"),
     )
 
     /**

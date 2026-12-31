@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="actimer_rationale">Needs microphone access to detect sounds. Used only while listening; nothing is recorded or saved.</string>
+    <string name="actimer_mic_open_failed">Microphone cannot be opened. It may be in use by another app.</string>
+    <string name="actimer_mic_stream_error">Microphone stream interrupted. Listening stopped.</string>
+    <string name="actimer_unit_seconds">s</string>
+    <string name="actimer_reading_description">Time %1$s\u00A0seconds</string>
+    <string name="actimer_track_description">Sound over the last 4\u00A0s; trigger line %1$d\u00A0dB above ambient</string>
+    <string-array name="actimer_modes">
+        <item>Single</item>
+        <item>Continuous</item>
+    </string-array>
+    <string name="actimer_threshold">Trigger threshold</string>
+    <string name="actimer_unit_db">dB</string>
+    <string name="actimer_start">Start</string>
+    <string name="actimer_stop">Stop</string>
+    <string name="actimer_clear">Clear</string>
+    <string name="actimer_info_what">Times by sound: the first sound starts, the next one stops.</string>
+    <string name="actimer_info_principle">The microphone listens continuously; anything louder than the threshold counts as a sound. Time is counted in audio samples and is not affected by system latency. Sound takes about 2.9\u00A0ms to travel 1\u00A0m, so keep both sources at similar distances from the phone.</string>
+    <string name="actimer_info_usage">“Single” takes one time from two sounds, such as claps or an object landing. “Continuous” records each interval between sounds, such as a bouncing ball or dripping water. The dashed line is the trigger line; raise “Trigger threshold” if it triggers falsely. Tap the reading for full screen.</string>
+</resources>

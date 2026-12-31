@@ -52,6 +52,7 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FadingReading
@@ -338,7 +339,7 @@ private fun CellRowView(row: CellRow, operatorName: String?) {
         title = title,
         caption = caption.ifEmpty { null },
         value = power,
-        description = (listOfNotNull(role, title, stringResource(R.string.cellsignal_dbm, power)) + details + ids).joinToString("，"),
+        description = (listOfNotNull(role, title, stringResource(R.string.cellsignal_dbm, power)) + details + ids).joinToString(tr("，", ", ")),
         captionLines = 4,
     )
 }

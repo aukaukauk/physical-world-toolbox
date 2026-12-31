@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bt_nearby">nearby</string>
+    <string name="bt_connectable">Connectable</string>
+    <string name="bt_strongest">Strongest dBm</string>
+    <string name="bt_col_name">Name</string>
+    <string name="bt_col_address">Address</string>
+    <string name="bt_col_type">Type</string>
+    <string name="bt_col_rssi">RSSI dBm</string>
+    <string name="bt_type_ble">BLE</string>
+    <string name="bt_unnamed">Unnamed</string>
+    <string name="bt_address_tail">…%1$s</string>
+    <string name="bt_footer">Showing %1$d / %2$d · Sorted by signal strength · Devices that advertise no name are listed as unnamed</string>
+    <string name="bt_waiting">The system allows at most 5 scan starts in 30\u00A0s. Scanning starts in a few seconds.</string>
+    <string name="bt_failed">Scan failed to start. Retrying.</string>
+    <string name="bt_failed_code">Scan failed to start (error %1$d). Retrying.</string>
+    <string name="bt_off_title">Bluetooth is off</string>
+    <string name="bt_off_text">Scanning starts when Bluetooth is turned on.</string>
+    <string name="bt_open_settings">Bluetooth settings</string>
+    <string name="bt_absent">No Bluetooth LE on this phone.</string>
+    <string name="bt_rationale">Needs nearby devices access to receive Bluetooth advertising. Scans only on this page and while recording; no device is connected, and location is not derived.</string>
+    <string name="bt_rationale_location">Needs precise location access, with location on, to receive Bluetooth advertising. Scans only on this page and while recording; no device is connected, and location is not saved.</string>
+    <string name="radio_table_cell">%1$s %2$s</string>
+    <string name="radio_table_separator">,\u0020</string>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="datasource_wifi_rssi">RSSI</string>
+    <string name="datasource_wifi_frequency">Frequency</string>
+    <string name="datasource_wifi_channel">Channel</string>
+    <string name="datasource_wifi_width">Width</string>
+    <string name="datasource_wifi_link_speed">Link speed</string>
+    <string name="datasource_wifi_generation">Generation</string>
+    <string name="datasource_wifi_security">Security</string>
+    <string name="datasource_wifi_mhz">MHz</string>
+    <string name="datasource_wifi_mbps">Mbps</string>
+    <string name="datasource_wifi_sec_open">Open</string>
+    <string name="datasource_wifi_sec_wep">WEP</string>
+    <string name="datasource_wifi_sec_wpa_psk">WPA/WPA2</string>
+    <string name="datasource_wifi_sec_wpa_eap">WPA/WPA2 Enterprise</string>
+    <string name="datasource_wifi_sec_wpa3_sae">WPA3</string>
+    <string name="datasource_wifi_sec_wpa3_eap">WPA3 Enterprise</string>
+    <string name="datasource_wifi_sec_wpa3_eap_192">WPA3 Enterprise 192-bit</string>
+    <string name="datasource_wifi_sec_owe">OWE</string>
+    <string name="datasource_wifi_sec_wapi_psk">WAPI</string>
+    <string name="datasource_wifi_sec_wapi_cert">WAPI certificate</string>
+    <string name="datasource_wifi_sec_osen">OSEN</string>
+    <string name="datasource_wifi_sec_passpoint">Passpoint</string>
+    <string name="datasource_wifi_sec_dpp">DPP</string>
+    <string name="datasource_wifi_absent">No Wi-Fi on this phone.</string>
+    <string name="datasource_wifi_off_title">Wi-Fi is off</string>
+    <string name="datasource_wifi_off">The signal strength of the current connection appears here once Wi-Fi is on and connected.</string>
+    <string name="datasource_wifi_disconnected_title">Wi-Fi not connected</string>
+    <string name="datasource_wifi_disconnected">Wi-Fi is on but not connected. The signal strength of the current connection appears here once connected.</string>
+</resources>

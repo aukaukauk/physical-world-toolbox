@@ -4,6 +4,7 @@ import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.bleUuid16
+import dev.toolbox.core.tr
 
 /*
  * 广播音频（Auracast，LE Audio 的广播）：从广播里认出一路正在播的广播，读出公告里写明的几项。
@@ -22,8 +23,8 @@ private val BROADCAST_AUDIO_UUID = bleUuid16(BROADCAST_AUDIO_ANNOUNCEMENT.toLong
 private val PUBLIC_BROADCAST_UUID = bleUuid16(PUBLIC_BROADCAST_ANNOUNCEMENT.toLong())
 
 /** 卡片上的名称；列表行里用短的那个。 */
-internal const val AURACAST_TITLE = "广播音频（Auracast）"
-internal const val AURACAST_SHORT_TITLE = "广播音频"
+internal val AURACAST_TITLE: String get() = tr("广播音频（Auracast）", "Broadcast audio (Auracast)")
+internal val AURACAST_SHORT_TITLE: String get() = tr("广播音频", "Broadcast audio")
 
 /**
  * 一路广播音频。读不出的项为 null（页面写「不知道」）。

@@ -54,6 +54,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.tr
 import dev.toolbox.feature.irremote.SendBlock
 import dev.toolbox.feature.irremote.SystemIrEmitter
 import dev.toolbox.feature.irremote.formatCarrier
@@ -408,7 +409,7 @@ private fun blockText(block: SendBlock, ranges: List<IntRange>): String = when (
     SendBlock.NoEmitter -> stringResource(R.string.irshutter_block_no_emitter)
     SendBlock.NoRanges -> stringResource(R.string.irshutter_block_no_ranges)
     is SendBlock.CarrierOutOfRange -> stringResource(R.string.irshutter_block_carrier, formatCarrier(block.carrierHz), formatRanges(ranges))
-    is SendBlock.Invalid -> stringResource(R.string.irshutter_block_invalid, block.problems.joinToString("；"))
+    is SendBlock.Invalid -> stringResource(R.string.irshutter_block_invalid, block.problems.joinToString(tr("；", "; ")))
 }
 
 // ── 预览 ──

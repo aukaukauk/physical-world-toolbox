@@ -1,6 +1,7 @@
 package dev.toolbox.core.record
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.tr
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -74,15 +75,19 @@ data class RecordTime(val kind: Kind, val year: Int, val month: Int, val day: In
 /** 录制的默认标题。 */
 object RecordTitles {
     /**
-     * 「工具名 + 月日 时:分」，例如「声级计 12月3日 20:45」。标题是写进记录里的数据，ViewModel 里生成，不经过资源；
-     * 界面只有中文。用户可以在详情页改名。
+     * 「工具名 + 月日 时:分」，例如「声级计 12月3日 20:45」「Level Dec 3 20:45」。标题是写进记录里的数据，ViewModel 里
+     * 按当时的语言生成，不经过资源，换了语言也不改。用户可以在详情页改名。
      */
     fun default(toolName: String, epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
-        return String.format(Locale.ROOT, "%s %d月%d日 %02d:%02d", toolName, t.monthValue, t.dayOfMonth, t.hour, t.minute)
+        val day = tr("${t.monthValue}月${t.dayOfMonth}日", "${MONTHS[t.monthValue - 1]} ${t.dayOfMonth}")
+        return String.format(Locale.ROOT, "%s %s %02d:%02d", toolName, day, t.hour, t.minute)
     }
 
-    private val DEFAULT_TIME = Regex(""" \d{1,2}月\d{1,2}日 \d{2}:\d{2}$""")
+    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+    /** 两种语言的写法都认：换语言以前录的也要去得掉。 */
+    private val DEFAULT_TIME = Regex(""" (\d{1,2}月\d{1,2}日|(${MONTHS.joinToString("|")}) \d{1,2}) \d{2}:\d{2}$""")
 
     /** 标题去掉 [default] 加在后面的时间：旁边已经写着开始时间，不用再写一遍。自己改过的名字原样返回。 */
     fun withoutTime(title: String): String = title.replace(DEFAULT_TIME, "").ifBlank { title }

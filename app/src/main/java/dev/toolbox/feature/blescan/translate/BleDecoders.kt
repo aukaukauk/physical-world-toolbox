@@ -5,6 +5,7 @@ import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
 import dev.toolbox.core.source.bluetooth.EddystoneFrame
 import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.hexPreview
 
 /*
@@ -35,9 +36,9 @@ internal fun microsoft(d: BleBytes): BleTranslation? {
                 name?.let { BleFact(FactLabel.NAME, FactValue.Text(it)) },
                 BleFact(FactLabel.PAIRING, FactValue.Code(ValueCode.YES)),
             )
-            BleTranslation(BleKind.SWIFT_PAIR, "Swift Pair 设备", BleOrigin.MICROSOFT, facts)
+            BleTranslation(BleKind.SWIFT_PAIR, tr("Swift Pair 设备", "Swift Pair device"), BleOrigin.MICROSOFT, facts)
         }
-        MS_BEACON -> BleTranslation(BleKind.WINDOWS_BEACON, "Windows 设备", BleOrigin.MICROSOFT)
+        MS_BEACON -> BleTranslation(BleKind.WINDOWS_BEACON, tr("Windows 设备", "Windows device"), BleOrigin.MICROSOFT)
         else -> null
     }
 }
@@ -88,7 +89,7 @@ internal fun fastPair(d: BleBytes): BleTranslation? {
     return BleTranslation(BleKind.FAST_PAIR, FAST_PAIR_TITLE, BleOrigin.GOOGLE, facts)
 }
 
-private const val FAST_PAIR_TITLE = "快速配对设备"
+private val FAST_PAIR_TITLE: String get() = tr("快速配对设备", "Fast Pair device")
 
 private fun fastPairLevel(b: Int): FactValue.Level {
     val level = b and 0x7F
@@ -133,7 +134,7 @@ internal fun btHome(d: BleBytes): BleTranslation? {
     return BleTranslation(BleKind.BTHOME, BTHOME_TITLE, BleOrigin.BTHOME, facts)
 }
 
-private const val BTHOME_TITLE = "BTHome 传感器"
+private val BTHOME_TITLE: String get() = tr("BTHome 传感器", "BTHome sensor")
 
 private fun btHomeFact(id: Int, d: BleBytes, at: Int): BleFact? {
     fun q(label: FactLabel, value: Double, decimals: Int, unit: FactUnit, inRow: Boolean = false) =
@@ -197,7 +198,7 @@ internal fun miBeacon(d: BleBytes): BleTranslation? {
             i = at + length
         }
     }
-    return BleTranslation(BleKind.MIBEACON, "米家设备", BleOrigin.XIAOMI, facts, unreadable = encrypted)
+    return BleTranslation(BleKind.MIBEACON, tr("米家设备", "Xiaomi Home device"), BleOrigin.XIAOMI, facts, unreadable = encrypted)
 }
 
 private fun miObjectFacts(id: Int, d: BleBytes, at: Int, length: Int): List<BleFact> {
@@ -215,7 +216,7 @@ private fun miObjectFacts(id: Int, d: BleBytes, at: Int, length: Int): List<BleF
 // ── 暴露通知、Eddystone、Remote ID、测试广播 ──
 
 /** 暴露通知（服务数据 0xFD6F）：内容是轮换的随机标识，只写名称。 */
-internal fun exposureNotification(): BleTranslation = BleTranslation(BleKind.EXPOSURE, "暴露通知", BleOrigin.APPLE_GOOGLE)
+internal fun exposureNotification(): BleTranslation = BleTranslation(BleKind.EXPOSURE, tr("暴露通知", "Exposure Notification"), BleOrigin.APPLE_GOOGLE)
 
 private const val EDDYSTONE_URL_FRAME = 0x10
 private const val EDDYSTONE_URL_HEADER = 3
@@ -269,7 +270,7 @@ internal fun remoteId(d: BleBytes): BleTranslation? {
     if (d.isEmpty() || d[0] != REMOTE_ID_APP_CODE) return null
     return BleTranslation(
         BleKind.REMOTE_ID,
-        "无人机 Remote ID",
+        tr("无人机 Remote ID", "Drone Remote ID"),
         BleOrigin.DRONE_ID,
         emptyList(),
     )
@@ -286,4 +287,4 @@ internal fun testAdvert(d: BleBytes): BleTranslation = BleTranslation(
 )
 
 /** 测试广播的名称；别的页面认「这是不是测试广播」时也用它。 */
-const val TEST_ADVERT_TITLE = "测试广播"
+val TEST_ADVERT_TITLE: String get() = tr("测试广播", "Test advertisement")

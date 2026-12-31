@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gyroangle_no_sensor">No gyroscope on this phone.</string>
+    <string name="gyroangle_unit">°</string>
+    <string name="gyroangle_reading_description">Turned %1$s degrees</string>
+    <string name="gyroangle_reading_none">No reading</string>
+    <string name="gyroangle_supplement">Supplement</string>
+    <string name="gyroangle_half">Half angle</string>
+    <string name="gyroangle_dial_description">Angle diagram: the open circle is the direction at zero, the filled circle the current direction</string>
+    <string name="gyroangle_axis_x">Left–right axis</string>
+    <string name="gyroangle_axis_y">Up–down axis</string>
+    <string name="gyroangle_axis_z">Axis perpendicular to the screen</string>
+    <string name="gyroangle_zero">Zero</string>
+    <string name="gyroangle_info_what">Measures how far the phone turns about the selected axis. Suits wall corners, bevels, laptop hinges and other angles.</string>
+    <string name="gyroangle_info_principle">The gyroscope measures the rate of rotation, which is summed into an angle. Only rotation about the selected axis counts; lifting the phone and putting it back does not affect the reading. The error grows with time and is about ±1° within half a minute.</string>
+    <string name="gyroangle_info_usage">With the phone upright, the three icons are the left–right axis, the up–down axis and the axis perpendicular to the screen. Hold the phone against one side of the angle, keep it still, tap “Zero”, then turn it onto the other side and read when still. For inside corners read “Supplement”; for miter cuts read “Half angle”.</string>
+</resources>

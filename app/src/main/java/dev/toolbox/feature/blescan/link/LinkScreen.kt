@@ -44,6 +44,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.CharacteristicRow
 import dev.toolbox.feature.blescan.DetailLines
 import dev.toolbox.feature.blescan.MessagePanel
@@ -300,7 +301,7 @@ private fun CharacteristicRow(state: State<LinkUiState>, item: CharKey, onSelect
         caption = caption,
         view = view,
         selected = selected,
-        description = listOf(title, value, caption).joinToString("，"),
+        description = listOf(title, value, caption).joinToString(tr("，", ", ")),
         onClickLabel = stringResource(R.string.blelink_row_action),
         onClick = { onSelect(item) },
     )

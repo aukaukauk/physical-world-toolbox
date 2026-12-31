@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cellsignal_rationale">Needs precise location access, with location on, to read cell information; signal strength does not need it. Used only on this page and while recording. Coordinates are not saved; recordings include the PCI and channel number of the serving cell.</string>
+    <string name="cellsignal_absent">No cellular modem on this phone.</string>
+    <string name="cellsignal_airplane_title">Airplane mode</string>
+    <string name="cellsignal_no_sim_title">No SIM card</string>
+    <string name="cellsignal_no_service_title">No service</string>
+    <string name="cellsignal_hero_description">%1$s %2$s\u00A0dBm, signal bars: %3$d</string>
+    <string name="cellsignal_rat_nr">5G NR</string>
+    <string name="cellsignal_label_rsrp">RSRP</string>
+    <string name="cellsignal_label_ss_rsrp">SS-\u2060RSRP</string>
+    <string name="cellsignal_label_rscp">RSCP</string>
+    <string name="cellsignal_label_rssi">RSSI</string>
+    <string name="cellsignal_label_pci">PCI</string>
+    <string name="cellsignal_label_psc">PSC</string>
+    <string name="cellsignal_label_cpid">CPID</string>
+    <string name="cellsignal_label_bsic">BSIC</string>
+    <string name="cellsignal_label_earfcn">EARFCN</string>
+    <string name="cellsignal_label_nrarfcn">NR-ARFCN</string>
+    <string name="cellsignal_label_uarfcn">UARFCN</string>
+    <string name="cellsignal_label_arfcn">ARFCN</string>
+    <string name="cellsignal_label_eci">ECI</string>
+    <string name="cellsignal_label_nci">NCI</string>
+    <string name="cellsignal_label_cid">CID</string>
+    <string name="cellsignal_label_tac">TAC</string>
+    <string name="cellsignal_label_lac">LAC</string>
+    <string name="cellsignal_tile_network">Network</string>
+    <string name="cellsignal_tile_carriers">Carriers</string>
+    <string name="cellsignal_tile_sinr">SNR</string>
+    <string name="cellsignal_tile_quality">Quality</string>
+    <string name="cellsignal_unit_db">dB</string>
+    <string name="cellsignal_dbm">%1$s\u00A0dBm</string>
+    <string name="cellsignal_mhz">%1$s\u00A0MHz</string>
+    <string name="cellsignal_chart_description">%1$s over the last 60\u00A0s</string>
+    <string name="cellsignal_cells_location_off">Location is off. Cell information cannot be read.</string>
+    <string name="cellsignal_sim">SIM %1$d</string>
+    <string name="cellsignal_role_serving">Serving cell</string>
+    <string name="cellsignal_role_secondary">Secondary cell</string>
+    <string name="cellsignal_row_id">%1$s\u00A0%2$s</string>
+    <string name="cellsignal_raw">Raw data</string>
+    <string name="cellsignal_info_what">Shows the phone’s network type, signal strength and nearby cells.</string>
+    <string name="cellsignal_info_principle">Data comes from the phone’s modem. The closer signal strength is to 0, the stronger: on 4G, above −85\u00A0dBm is good and below −105\u00A0dBm data may slow down. The higher the SNR, the lower the interference.</string>
+    <string name="cellsignal_info_usage">Move around to compare signal strength. On dual-SIM phones, switch between the cards. The band and cell list require precise location access, with location on.</string>
+</resources>

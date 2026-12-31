@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_remember_options">Remember last options</string>
+    <string name="settings_home_tiles">Home readings</string>
+    <string name="settings_home_tiles_separator">,\u0020</string>
+    <string name="settings_tools">Tools shown</string>
+    <string name="settings_tools_value">%1$d\u00A0/\u00A0%2$d</string>
+    <string name="settings_tools_description">Showing %1$d of %2$d</string>
+    <string name="settings_accessibility">Accessibility</string>
+    <string name="settings_haptics">Haptic feedback</string>
+    <string name="settings_high_contrast">High contrast</string>
+    <string name="settings_reduced_motion">Reduce motion</string>
+    <string name="settings_about">About</string>
+    <string name="settings_source">Source code</string>
+    <string name="settings_source_host">GitHub</string>
+    <string name="settings_issues">Report an issue</string>
+    <string name="settings_licenses">Open source licenses</string>
+    <string name="settings_unsupported">Unavailable tools</string>
+    <string name="settings_unsupported_note">Required hardware missing</string>
+    <string name="settings_tile_in_use">Already on home</string>
+    <string name="settings_license_androidx">AndroidX</string>
+    <string name="settings_license_kotlin">Kotlin</string>
+    <string name="settings_license_zxing">ZXing</string>
+    <string name="settings_license_font">Space Grotesk</string>
+    <string name="settings_license_mono">JetBrains Mono</string>
+    <string name="settings_license_pinyin">Unihan</string>
+    <string name="settings_license_map">Natural Earth</string>
+    <string name="settings_license_vendors">IEEE MA-L</string>
+    <string name="settings_license_androidx_note">UI, navigation and camera</string>
+    <string name="settings_license_kotlin_note">Language and coroutines</string>
+    <string name="settings_license_zxing_note">Barcodes and error correction</string>
+    <string name="settings_license_font_note">Numeral font</string>
+    <string name="settings_license_mono_note">Monospaced font</string>
+    <string name="settings_license_pinyin_note">Pinyin search</string>
+    <string name="settings_license_map_note">Land outlines</string>
+    <string name="settings_license_vendors_note">Router vendors</string>
+    <string name="settings_license_apache">Apache 2.0</string>
+    <string name="settings_license_ofl">OFL 1.1</string>
+    <string name="settings_license_unicode">Unicode 3.0</string>
+    <string name="settings_license_public_domain">Public domain</string>
+    <string name="settings_license_public_registry">Public registry</string>
+</resources>

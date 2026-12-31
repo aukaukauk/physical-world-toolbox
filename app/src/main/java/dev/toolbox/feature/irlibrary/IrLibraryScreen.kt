@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.core.sentenceGap
 import dev.toolbox.feature.irremote.BarSpec
 import dev.toolbox.feature.irremote.IrMode
 import dev.toolbox.feature.irremote.IrRemoteActions
@@ -169,11 +170,11 @@ private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
 private fun noticeText(notice: LibraryNotice): String = when (notice) {
     is LibraryNotice.Imported -> buildString {
         append(stringResource(R.string.irlibrary_imported, notice.title, notice.count))
-        if (notice.unsendable > 0) append(stringResource(R.string.irlibrary_imported_unsendable, notice.unsendable))
+        if (notice.unsendable > 0) append(sentenceGap + stringResource(R.string.irlibrary_imported_unsendable, notice.unsendable))
         if (notice.skippedAt.isNotEmpty()) {
-            append(stringResource(R.string.irlibrary_imported_skipped, notice.skippedAt.size, notice.skippedAt.take(3).joinToString(stringResource(R.string.irlibrary_line_separator))))
+            append(sentenceGap + stringResource(R.string.irlibrary_imported_skipped, notice.skippedAt.size, notice.skippedAt.take(3).joinToString(stringResource(R.string.irlibrary_line_separator))))
         }
-        if (notice.truncated) append(stringResource(R.string.irlibrary_imported_truncated, MAX_SIGNALS))
+        if (notice.truncated) append(sentenceGap + stringResource(R.string.irlibrary_imported_truncated, MAX_SIGNALS))
     }
     is LibraryNotice.ImportFailed -> stringResource(
         when (notice.reason) {
