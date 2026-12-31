@@ -62,7 +62,7 @@ import dev.toolbox.core.record.BackgroundStart
 import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.tr
-import dev.toolbox.feature.altitude.PreferencesReferenceStore
+import dev.toolbox.feature.altitude.ReferenceStore
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
@@ -96,7 +96,7 @@ fun NewRecordingRoute(nav: AppNavigator) {
     val vm = appViewModel {
         val app = context.applicationContext
         val tools = ToolRecordings(
-            it.sources, SoundCalibration(PreferencesCalibrationStore(app)), PreferencesReferenceStore(app), it.options.of(ToolId.LIGHT_METER),
+            it.sources, SoundCalibration(PreferencesCalibrationStore(app)), ReferenceStore(app), it.options.of(ToolId.LIGHT_METER),
         )
         NewRecordingViewModel(it.sources, it.background, tools)
     }
