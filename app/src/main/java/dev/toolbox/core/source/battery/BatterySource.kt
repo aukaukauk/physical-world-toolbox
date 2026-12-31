@@ -53,7 +53,6 @@ class BatterySource(
 ) : DataSource<BatteryReading> {
     override val key: SourceKey = DataSourceId.BATTERY.key
     override val id = DataSourceId.BATTERY
-    override val info: BatteryInfo = BatteryInfo()
 
     private val manager: BatteryManager? = context.getSystemService(BatteryManager::class.java)
 

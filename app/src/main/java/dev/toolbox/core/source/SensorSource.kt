@@ -102,8 +102,9 @@ class SensorReading(
 
 /** 系统报告的传感器硬件信息。 */
 data class SensorHardwareInfo(
-    override val name: String,
-    override val vendor: String,
+    val name: String,
+    /** 厂商；系统不报告时为空字符串。 */
+    val vendor: String,
     val version: Int,
     /** 量程，单位同读数。 */
     val maximumRange: Float,
@@ -124,7 +125,7 @@ data class SensorHardwareInfo(
     val type: Int = 0,
     /** 系统给的字符串类型（`Sensor.getStringType()`），如 `android.sensor.accelerometer`、`com.xxx.sensor.yyy`。 */
     val stringType: String = "",
-) : SourceInfo {
+) {
 
     /** 系统声明的最快采样率（Hz）：只对「连续」上报且最快间隔有效的传感器有意义，其余为 null。 */
     val nominalRateHz: Float?
@@ -208,7 +209,7 @@ class SensorSource internal constructor(
     private val registration: CoroutineContext = EmptyCoroutineContext,
 ) : DataSource<SensorReading> {
 
-    override val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
+    val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
 
     private val label: String = key.builtinId?.name ?: "type=${sensor.type} \"${sensor.name}\""
 

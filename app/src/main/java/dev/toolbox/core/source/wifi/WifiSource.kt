@@ -24,7 +24,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
@@ -70,9 +69,6 @@ data class WifiReading(
     val channel: Int? get() = frequencyMhz?.let(WifiMath::channelOf)
 }
 
-/** Wi-Fi 数据源没有型号、厂商可报（系统不提供网卡型号）。 */
-data class WifiSourceInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
-
 /**
  * Wi-Fi 数据源：当前连接的 RSSI、频率、协商速率、代际、加密方式，不需要运行时权限
  * （清单里的 `ACCESS_WIFI_STATE`、`ACCESS_NETWORK_STATE` 是安装时就给的普通权限）。
@@ -96,7 +92,6 @@ class WifiSource(
 ) : DataSource<WifiReading> {
     override val key: SourceKey = DataSourceId.WIFI.key
     override val id = DataSourceId.WIFI
-    override val info: WifiSourceInfo = WifiSourceInfo()
 
     private val app = context.applicationContext
 

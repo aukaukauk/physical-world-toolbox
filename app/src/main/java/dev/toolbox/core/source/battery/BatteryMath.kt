@@ -4,7 +4,6 @@ import android.os.BatteryManager
 import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -140,9 +139,6 @@ data class BatteryCounters(
         val NONE = BatteryCounters()
     }
 }
-
-/** 电池没有型号、厂商可报，两项都是空字符串。 */
-data class BatteryInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
 
 object BatteryMath {
 

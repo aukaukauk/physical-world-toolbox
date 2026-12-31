@@ -24,7 +24,6 @@ import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.nearbyDevicesPermissions
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -71,9 +70,6 @@ data class BleScanSnapshot(
     val paused: Boolean = false,
 ) : Reading
 
-/** 蓝牙的硬件信息。适配器名称要 `BLUETOOTH_CONNECT` 才能读，这里不读。 */
-data class BluetoothInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
-
 /**
  * 蓝牙数据源：BLE 广播扫描（低延迟模式），每秒发一份设备表快照。
  *
@@ -101,7 +97,6 @@ class BluetoothScanSource(
 ) : DataSource<BleScanSnapshot> {
     override val key: SourceKey = DataSourceId.BLUETOOTH.key
     override val id = DataSourceId.BLUETOOTH
-    override val info: BluetoothInfo = BluetoothInfo()
 
     private val appContext = context.applicationContext
 
