@@ -26,9 +26,6 @@
     <string name="datasource_cell_rationale">Needs precise location access to read band, PCI, channel number, bandwidth and neighbor cells; signal strength does not need it. Used only on this page and while recording.</string>
     <string name="datasource_cell_absent">No cellular network on this phone.</string>
     <string name="datasource_cell_airplane_title">Airplane mode is on</string>
-    <string name="datasource_cell_airplane">The signal strength of the serving cell appears here once airplane mode is off and a mobile network is connected.</string>
     <string name="datasource_cell_no_sim_title">No SIM card</string>
-    <string name="datasource_cell_no_sim">The signal strength of the serving cell appears here once a SIM or eSIM is active and a mobile network is connected.</string>
     <string name="datasource_cell_no_service_title">No service</string>
-    <string name="datasource_cell_no_service">A SIM card is present, but no mobile network is connected. The signal strength of the serving cell appears here once connected.</string>
 </resources>

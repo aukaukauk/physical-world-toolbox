@@ -119,7 +119,7 @@
     <string name="records_attachment_heading">附件</string>
     <!-- 「.obs · 356 KB」 -->
     <string name="records_attachment_meta">.%1$s · %2$s</string>
-    <string name="records_attachment_rinex_note">和 CSV 同时录下的 RINEX 3.05 混合观测文件：每个历元的伪距、载波相位、多普勒和信号强度，RTKLIB 等后处理软件可以直接打开。文件里不写坐标，但能解算出录制地点，分享前请留意。</string>
+    <string name="records_attachment_rinex_note">与 CSV 同步录制的 RINEX\u00A03.05 观测文件，可用 RTKLIB 等软件打开。文件不含坐标，但可解算出录制地点，分享前请注\u2060意。</string>
     <string name="records_attachment_generic_note">与 CSV 同步录制的附件。</string>
     <!-- 「…分享前请留意。CSV 本身 12 KB。」 -->
     <string name="records_attachment_with_csv">%1$sCSV 本身 %2$s。</string>

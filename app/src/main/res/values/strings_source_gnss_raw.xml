@@ -48,5 +48,5 @@
     <!-- 接在进度后面：「…；跳过 3 个历元（接收机钟还没校准 2 个）」 -->
     <string name="gnss_raw_rinex_skipped">；跳过 %1$d 个历元（接收机钟还没校准 %2$d 个）</string>
     <string name="gnss_raw_rinex_note_label">RINEX 内容</string>
-    <string name="gnss_raw_rinex_note">每个历元按 GPS 时间写一行，每颗卫星写伪距 C、载波相位 L、多普勒 D、信号强度 S 四种观测值，观测码由频段和码型定（如 GPS L1 C/A 是 C1C、L5 Q 路是 C5Q，北斗 B1I 是 C2I）。还没解出卫星的周内时、时间不确定度太大或者接收机钟还没校准时算不出伪距，那颗卫星的 C 留空，其余照写；相位对不齐标准的信号不写相位；GLONASS 不知道轨位号的卫星不写。位置隐私：文件里不写坐标，但伪距足以解算出录制地点，分享前请留意。</string>
+    <string name="gnss_raw_rinex_note">每个历元记录伪距、载波相位、多普勒和信号强度，格式为 RINEX\u00A03.05。无法计算伪距时该项留空。文件不含坐标，但可解算出录制地点，分享前请注\u2060意。</string>
 </resources>

@@ -31,7 +31,7 @@ import dev.toolbox.ui.theme.headingLineBreak
 @Composable
 fun EmptyState(
     title: String,
-    message: String,
+    message: String?,
     modifier: Modifier = Modifier,
     icon: ImageVector = ToolboxIcons.NavRecords,
     action: String? = null,
@@ -62,7 +62,7 @@ fun EmptyState(
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        Text(message, style = typography.note, color = colors.inkSecondary, textAlign = TextAlign.Center)
+        if (message != null) Text(message, style = typography.note, color = colors.inkSecondary, textAlign = TextAlign.Center)
         if (action != null) SmallPillButton(action, onAction, containerColor = colors.track)
     }
 }

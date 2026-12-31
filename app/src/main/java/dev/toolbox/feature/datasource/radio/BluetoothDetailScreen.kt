@@ -31,13 +31,13 @@ import dev.toolbox.feature.datasource.HeadPanel
 import dev.toolbox.feature.datasource.PartCards
 import dev.toolbox.feature.datasource.PartValue
 import dev.toolbox.feature.datasource.SourcePage
-import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
@@ -128,7 +128,7 @@ fun BluetoothDetailScreen(
             if (nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) R.string.bt_rationale_location else R.string.bt_rationale,
         )
         when {
-            !state.present -> StatusPanel(stringResource(R.string.datasource_blocked_title), stringResource(R.string.bt_absent))
+            !state.present -> ReasonPanel(stringResource(R.string.bt_absent), Category.WIRELESS.color.container)
             // 权限提示占读数区的位置，用分类色底
             !permission.isReady -> PermissionPrompt(
                 state = permission,
@@ -136,10 +136,7 @@ fun BluetoothDetailScreen(
                 onAction = onPermissionAction,
                 containerColor = Category.WIRELESS.color.container,
             )
-            state.scan == BleScanState.BLUETOOTH_OFF -> StatusPanel(
-                title = stringResource(R.string.bt_off_title),
-                text = stringResource(R.string.bt_off_text),
-            ) {
+            state.scan == BleScanState.BLUETOOTH_OFF -> ReasonPanel(stringResource(R.string.bt_off_title), Category.WIRELESS.color.container) {
                 PrimaryActionButton(
                     text = stringResource(R.string.bt_open_settings),
                     onClick = onBluetoothSettings,
@@ -147,11 +144,8 @@ fun BluetoothDetailScreen(
                 )
             }
             // 下面两种闸门一般先拦住了；数据源每秒自己再查一遍，防中途变化
-            state.scan == BleScanState.LOCATION_OFF -> StatusPanel(
-                stringResource(R.string.datasource_blocked_title),
-                stringResource(R.string.permission_location_off),
-            )
-            state.scan == BleScanState.NO_PERMISSION -> StatusPanel(stringResource(R.string.datasource_blocked_title), rationale)
+            state.scan == BleScanState.LOCATION_OFF -> ReasonPanel(stringResource(R.string.permission_location_off), Category.WIRELESS.color.container)
+            state.scan == BleScanState.NO_PERMISSION -> ReasonPanel(rationale, Category.WIRELESS.color.container)
             else -> {
                 BluetoothHead(state, title)
                 BluetoothTable(state)

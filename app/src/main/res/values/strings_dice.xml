@@ -36,7 +36,7 @@
     <string name="dice_roll">掷</string>
     <string name="dice_roll_rest">重掷其余</string>
     <string name="dice_clear">清空</string>
-    <string name="dice_undo">撤回</string>
+    <string name="dice_undo">撤销</string>
 
     <string name="dice_action_hold">留住</string>
     <string name="dice_action_release">放开</string>

@@ -25,9 +25,9 @@
         <item>磁力</item>
         <item>气压</item>
         <item>光线</item>
-        <item>距离</item>
+        <item>接近</item>
         <item>电池</item>
-        <item>WiFi</item>
+        <item>Wi-Fi</item>
         <item>蜂窝</item>
         <item>触摸</item>
         <item>时钟</item>
@@ -41,9 +41,9 @@
         <item>磁力计</item>
         <item>气压计</item>
         <item>光线传感器</item>
-        <item>距离传感器</item>
+        <item>接近传感器</item>
         <item>电池</item>
-        <item>WiFi</item>
+        <item>Wi-Fi</item>
         <item>蜂窝网络</item>
         <item>触摸</item>
         <item>时钟</item>

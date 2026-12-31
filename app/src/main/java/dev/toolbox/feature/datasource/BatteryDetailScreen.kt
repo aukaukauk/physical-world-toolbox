@@ -24,8 +24,10 @@ import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus
 import dev.toolbox.ui.SourceGauge
+import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -98,14 +100,8 @@ fun BatteryDetailScreen(
         chart = chart,
     ) {
         when {
-            !state.present -> StatusPanel(
-                stringResource(R.string.datasource_blocked_title),
-                stringResource(R.string.source_battery_absent),
-            )
-            state.currentUnsupported -> StatusPanel(
-                stringResource(R.string.source_battery_current_unsupported_title),
-                stringResource(R.string.source_battery_current_unsupported),
-            )
+            !state.present -> ReasonPanel(stringResource(R.string.source_battery_absent), Category.DEVICE.color.container)
+            state.currentUnsupported -> ReasonPanel(stringResource(R.string.source_battery_current_unsupported), Category.DEVICE.color.container)
             else -> {
                 val missing = stringResource(R.string.value_missing)
                 HeadPanel(

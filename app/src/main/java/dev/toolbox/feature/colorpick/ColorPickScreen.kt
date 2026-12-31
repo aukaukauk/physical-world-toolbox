@@ -670,7 +670,7 @@ private fun HistoryGrid(history: List<Rgb>, onPick: (Int) -> Unit) {
                         Box(
                             slot
                                 .background(Color(c.argb), shape)
-                                .clickable(role = Role.Button, onClickLabel = description) { onPick(index) }
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.colorpick_history_view)) { onPick(index) }
                                 .semantics { contentDescription = description },
                         )
                     } else {

@@ -1,13 +1,11 @@
 package dev.toolbox.feature.datasource
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,7 +33,8 @@ import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.RetryPanel
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -148,10 +147,7 @@ fun MicDetailScreen(
         chart = chart,
     ) {
         when {
-            !frame.present -> StatusPanel(
-                stringResource(R.string.datasource_blocked_title),
-                stringResource(R.string.datasource_blocked_absent),
-            )
+            !frame.present -> ReasonPanel(stringResource(R.string.datasource_blocked_absent), Category.SOUND.color.container)
             // 和声级计一样：权限提示占读数区的位置，用分类色底
             !permission.isReady -> PermissionPrompt(
                 state = permission,
@@ -159,21 +155,16 @@ fun MicDetailScreen(
                 onAction = onPermissionAction,
                 containerColor = Category.SOUND.color.container,
             )
-            failure != null -> StatusPanel(
-                title = stringResource(R.string.datasource_blocked_title),
+            failure != null -> RetryPanel(
                 text = stringResource(
                     when (failure) {
                         MicFailure.OPEN_FAILED -> R.string.datasource_microphone_open_failed
                         MicFailure.STREAM_ERROR -> R.string.datasource_microphone_stream_error
                     },
                 ),
-            ) {
-                PrimaryActionButton(
-                    text = stringResource(R.string.datasource_microphone_retry),
-                    onClick = onRetry,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                containerColor = Category.SOUND.color.container,
+                onRetry = onRetry,
+            )
             else -> {
                 val missing = stringResource(R.string.value_missing)
                 Column {

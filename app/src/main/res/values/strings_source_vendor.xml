@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 厂商私有传感器的组页面 -->
-    <string name="source_vendor_list_note">手机厂商自己加的传感器，含义没有公开文档。点开一个，看系统返回的原始数组。</string>
+    <string name="source_vendor_list_note">厂商私有传感器，无公开文档，仅显示系统返回的原始数\u2060组。</string>
     <string name="source_vendor_list_empty_title">本机没有厂商私有传感器</string>
-    <string name="source_vendor_list_empty_message">系统传感器列表里没有厂商自己加的类型。</string>
 </resources>

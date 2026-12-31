@@ -26,7 +26,6 @@ import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
 import dev.toolbox.feature.datasource.SourcePage
-import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.WideChart
 import dev.toolbox.feature.datasource.referenceRow
@@ -36,7 +35,10 @@ import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.sourceBarActions
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
+import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.ReasonPanel
+import dev.toolbox.ui.components.WifiOffPanel
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -108,18 +110,9 @@ fun WifiDetailScreen(
     ) {
         StatusSwap(state.status.takeUnless { it == WifiStatus.WAITING } ?: WifiStatus.CONNECTED) { status ->
             when (status) {
-                WifiStatus.ABSENT -> StatusPanel(
-                    stringResource(R.string.datasource_blocked_title),
-                    stringResource(R.string.datasource_wifi_absent),
-                )
-                WifiStatus.OFF -> StatusPanel(
-                    stringResource(R.string.datasource_wifi_off_title),
-                    stringResource(R.string.datasource_wifi_off),
-                )
-                WifiStatus.DISCONNECTED -> StatusPanel(
-                    stringResource(R.string.datasource_wifi_disconnected_title),
-                    stringResource(R.string.datasource_wifi_disconnected),
-                )
+                WifiStatus.ABSENT -> ReasonPanel(stringResource(R.string.datasource_wifi_absent), Category.WIRELESS.color.container)
+                WifiStatus.OFF -> WifiOffPanel(Category.WIRELESS.color.container)
+                WifiStatus.DISCONNECTED -> ReasonPanel(stringResource(R.string.datasource_wifi_disconnected_title), Category.WIRELESS.color.container)
                 WifiStatus.WAITING, WifiStatus.CONNECTED -> {
                     SignalHead(title, SourceGauge.WIFI, chart, state.reading?.rssiDbm)
                     ChartSection(chart, look, span, onSpan, title)

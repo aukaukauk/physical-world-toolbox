@@ -2,7 +2,7 @@
 <resources>
     <string name="dualfreq_rationale">Needs precise location access to read raw satellite measurements. Used only on this page; no background location, and location is not saved.</string>
     <string name="dualfreq_info_what">Two experiments with dual-frequency satellite signals: the total electron content of the ionosphere, and small displacements of the phone.</string>
-    <string name="dualfreq_info_principle">The ionosphere delays the two frequencies differently; comparing them gives the electron content along the signal path. Displacement is derived from the change in carrier phase of each satellite, with an error of several centimeters.</string>
+    <string name="dualfreq_info_principle">The ionosphere delays the two frequencies differently; comparing them gives the electron content along the signal path. The result includes satellite and phone hardware bias and is not calibrated; only its changes are reliable. Displacement is derived from the change in carrier phase of each satellite, with an error of several centimeters.</string>
     <string name="dualfreq_info_usage">Ionosphere: place the phone in the open, outdoors, and wait for 30\u00A0s of continuous carrier phase. Displacement: lay the phone flat, tap “Start”, leave it still for 20\u00A0s, slide it to a new position within 4\u00A0s without rotating it, then leave it still for another 10\u00A0s. Requires a chip that supports dual-frequency and carrier phase.</string>
     <string name="dualfreq_no_gnss">No GNSS receiver on this phone.</string>
     <string name="dualfreq_raw_unsupported">This phone does not provide raw measurements.</string>

@@ -29,7 +29,7 @@
 
     <!-- 寻找 -->
     <string name="blefinder_reading_description">信号 %1$s\u00A0dBm</string>
-    <string name="blefinder_reading_missing_description">现在收不到这台设备的信号</string>
+    <string name="blefinder_reading_missing_description">未收到此设备的信号</string>
     <string name="blefinder_silent">无信号</string>
     <string name="blefinder_change">更换设备</string>
     <string name="blefinder_trend">趋势</string>

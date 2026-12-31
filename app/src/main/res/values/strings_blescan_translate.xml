@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 蓝牙扫描页「这是什么设备」卡片和「种类」筛选的文案。资源名用 blescan_tr_ 前缀。 -->
 <resources>
-    <string name="blescan_tr_encrypted">数据已加密，读不出读数。</string>
+    <string name="blescan_tr_encrypted">数据已加密，无法解\u2060析。</string>
     <string name="blescan_tr_line">%1$s：%2$s</string>
     <string name="blescan_tr_row_fact">%1$s %2$s</string>
 
@@ -32,7 +32,7 @@
     <string name="blescan_tr_label_state">状态</string>
     <string name="blescan_tr_label_model">型号编号</string>
     <string name="blescan_tr_label_model_name">型号名</string>
-    <string name="blescan_tr_label_pairing">正在等配对</string>
+    <string name="blescan_tr_label_pairing">等待配对</string>
     <string name="blescan_tr_label_name">显示名称</string>
     <string name="blescan_tr_label_advert_type">广播类型</string>
     <string name="blescan_tr_label_product">产品编号</string>
@@ -64,20 +64,20 @@
 
     <string name="blescan_tr_yes">是</string>
     <string name="blescan_tr_no">否</string>
-    <string name="blescan_tr_unknown">不知道</string>
+    <string name="blescan_tr_unknown">未知</string>
     <string name="blescan_tr_open">开</string>
     <string name="blescan_tr_closed">关</string>
     <string name="blescan_tr_detected">有</string>
-    <string name="blescan_tr_clear">没有</string>
-    <string name="blescan_tr_pressed">刚按过</string>
-    <string name="blescan_tr_separated">已和主人分开</string>
-    <string name="blescan_tr_near_owner">在主人身边</string>
-    <string name="blescan_tr_state_unknown">看不出是否和主人分开</string>
+    <string name="blescan_tr_clear">无</string>
+    <string name="blescan_tr_pressed">已按下</string>
+    <string name="blescan_tr_separated">已与物主分离</string>
+    <string name="blescan_tr_near_owner">在物主附近</string>
+    <string name="blescan_tr_state_unknown">无法判断是否与物主分离</string>
     <string name="blescan_tr_battery_full">满</string>
     <string name="blescan_tr_battery_medium">中</string>
     <string name="blescan_tr_battery_low">低</string>
     <string name="blescan_tr_battery_critical">很低</string>
-    <string name="blescan_tr_needs_network">要联网查，这里不联网</string>
+    <string name="blescan_tr_needs_network">需联网查询，不支持</string>
 
     <string name="blescan_tr_percent">%1$d%%</string>
     <string name="blescan_tr_charging">%1$s，充电中</string>

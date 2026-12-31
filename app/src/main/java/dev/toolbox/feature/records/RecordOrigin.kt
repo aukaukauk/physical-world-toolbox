@@ -78,7 +78,8 @@ object RecordOrigins {
 
     /** 这台手机上有没有这个数据源（详情页的「打开…」按钮只在有时出现）。 */
     fun sourceAvailable(key: SourceKey, hardware: HardwareInventory): Boolean = when (key) {
-        is SourceKey.Builtin -> !key.id.pending && hardware.has(key.id)
+        // 卫星定位没有自己的数据源页
+        is SourceKey.Builtin -> key.id != DataSourceId.GNSS && !key.id.pending && hardware.has(key.id)
         is SourceKey.Sensor -> hardware.sensorEntry(key) != null
     }
 }

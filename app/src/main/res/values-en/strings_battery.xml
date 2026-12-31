@@ -64,7 +64,7 @@
     <string name="battery_session_interruptions">Interruptions</string>
     <string name="battery_session_interruptions_value">%1$d, background time not counted</string>
     <string name="battery_session_note">Counts only while this page is in the foreground; reset when you leave.</string>
-    <string name="battery_reference">Current and power are fuel gauge estimates reported by the system; the unit or sign is wrong on some models. Power here is at the battery. The fast-charging voltage and current between charger and phone cannot be read by ordinary apps.</string>
+    <string name="battery_reference">Current and power come from the fuel gauge; the unit or sign is wrong on some models. Power is measured at the battery, not at the charger output.</string>
     <string name="battery_absent_message">This phone reports no battery information.</string>
     <string name="battery_raw_data">Raw data</string>
     <string name="battery_info_what">Shows battery voltage, current, power, temperature and health, and estimates the time to full or empty.</string>

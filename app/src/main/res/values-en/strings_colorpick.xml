@@ -28,7 +28,7 @@
     <string name="colorpick_history">History</string>
     <string name="colorpick_history_clear">Clear</string>
     <string name="colorpick_history_clear_action">Clear color history</string>
-    <string name="colorpick_history_item">Color %1$s from history, tap to view</string>
+    <string name="colorpick_history_item">Color history: %1$s</string>
     <string name="colorpick_copy">Copy HEX</string>
     <string name="colorpick_copied">Copied</string>
     <string name="colorpick_copy_hex_action">Copy color value as HEX</string>
@@ -95,4 +95,5 @@
         <item>Dark purple</item>
         <item>Lavender</item>
     </string-array>
+    <string name="colorpick_history_view">View</string>
 </resources>

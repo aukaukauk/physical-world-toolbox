@@ -47,6 +47,7 @@ import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -60,6 +61,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.WifiOffPanel
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -183,7 +185,9 @@ private fun ListContent(
         withFrameNanos { }
         latest()
     }
-    HeroPanel(state)
+    PanelSwap(target = state, key = { it.reading?.link == WifiLink.OFF }) { shown ->
+        if (shown.reading?.link == WifiLink.OFF) WifiOffPanel(category.container) else HeroPanel(shown)
+    }
     // 拿到权限：权限提示淡出，频段切换淡入（高度跟着过渡）；周围热点从下面展开出来
     AnimatedContent(
         targetState = permission.isReady,
@@ -221,14 +225,10 @@ private fun ListContent(
 @Composable
 private fun AbsentPanel() = ReasonPanel(stringResource(R.string.wifisignal_absent), Category.WIRELESS.color.container)
 
-/** 主读数区：当前连接的信号强度和各信道的占用。Wi-Fi 关着、没连上时写原因。 */
+/** 主读数区：当前连接的信号强度和各信道的占用。没连上时写原因。 */
 @Composable
 private fun HeroPanel(state: WifiSignalUiState) {
-    val reason = when (state.reading?.link) {
-        WifiLink.OFF -> stringResource(R.string.wifisignal_off)
-        WifiLink.DISCONNECTED -> stringResource(R.string.wifisignal_disconnected)
-        else -> null
-    }
+    val reason = if (state.reading?.link == WifiLink.DISCONNECTED) stringResource(R.string.wifisignal_disconnected) else null
     val value = state.rssiDbm?.let(::signed)
     val name = state.reading?.ssid?.takeIf { state.connected }
     val reads = reason ?: stringResource(R.string.wifisignal_hero_description, value ?: stringResource(R.string.value_missing))

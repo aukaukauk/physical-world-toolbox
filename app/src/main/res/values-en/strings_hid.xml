@@ -84,7 +84,7 @@
     <string name="hid_script_continue">Resume</string>
     <string name="hid_script_unknown_line">Unrecognized line: %1$d</string>
     <string name="hid_script_none">No scripts yet</string>
-    <string name="hid_script_blank">Empty</string>
+    <string name="hid_script_blank">Empty script</string>
     <string name="hid_script_skipped">Skipped</string>
     <string name="hid_script_partial">Partly skipped</string>
     <string name="hid_script_unknown">Not recognized</string>

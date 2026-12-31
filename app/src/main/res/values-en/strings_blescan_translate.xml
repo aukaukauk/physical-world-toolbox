@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="blescan_tr_encrypted">Data is encrypted and cannot be read.</string>
+    <string name="blescan_tr_encrypted">Data is encrypted and cannot be decoded.</string>
     <string name="blescan_tr_line">%1$s: %2$s</string>
     <string name="blescan_tr_row_fact">%1$s %2$s</string>
     <string name="blescan_tr_group_label">Kind</string>
@@ -63,7 +63,7 @@
     <string name="blescan_tr_closed">Closed</string>
     <string name="blescan_tr_detected">Detected</string>
     <string name="blescan_tr_clear">Clear</string>
-    <string name="blescan_tr_pressed">Just pressed</string>
+    <string name="blescan_tr_pressed">Pressed</string>
     <string name="blescan_tr_separated">Separated from owner</string>
     <string name="blescan_tr_near_owner">Near owner</string>
     <string name="blescan_tr_state_unknown">Separation unknown</string>
@@ -71,7 +71,7 @@
     <string name="blescan_tr_battery_medium">Medium</string>
     <string name="blescan_tr_battery_low">Low</string>
     <string name="blescan_tr_battery_critical">Critical</string>
-    <string name="blescan_tr_needs_network">Needs an online lookup; not done here</string>
+    <string name="blescan_tr_needs_network">Needs an online lookup, not supported</string>
     <string name="blescan_tr_percent">%1$d%%</string>
     <string name="blescan_tr_charging">%1$s, charging</string>
     <string name="blescan_tr_unit_celsius">%1$s\u00A0°C</string>

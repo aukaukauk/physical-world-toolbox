@@ -23,7 +23,7 @@
         <item>Light</item>
         <item>Prox</item>
         <item>Batt</item>
-        <item>WiFi</item>
+        <item>Wi-Fi</item>
         <item>Cell</item>
         <item>Touch</item>
         <item>Clock</item>
@@ -39,7 +39,7 @@
         <item>Light sensor</item>
         <item>Proximity sensor</item>
         <item>Battery</item>
-        <item>WiFi</item>
+        <item>Wi-Fi</item>
         <item>Cellular network</item>
         <item>Touch</item>
         <item>Clock</item>

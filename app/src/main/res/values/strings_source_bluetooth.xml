@@ -13,14 +13,13 @@
     <string name="bt_unnamed">未命名</string>
     <!-- 地址末两段，前面加省略号：「…3A:9F」 -->
     <string name="bt_address_tail">…%1$s</string>
-    <string name="bt_footer">显示 %1$d / %2$d 台 · 按信号强度排序 · 没有广播名称的显示为未命名</string>
+    <string name="bt_footer">显示 %1$d / %2$d\u00A0台 · 按信号强度排\u2060序</string>
 
-    <string name="bt_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
-    <string name="bt_failed">系统没能开始扫描，稍后自动重试。</string>
-    <string name="bt_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
+    <string name="bt_waiting">系统限制扫描频率，稍后自动开\u2060始。</string>
+    <string name="bt_failed">扫描启动失败，稍后自动重\u2060试。</string>
+    <string name="bt_failed_code">扫描启动失败（错误码 %1$d），稍后自动重\u2060试。</string>
 
     <string name="bt_off_title">蓝牙已关闭</string>
-    <string name="bt_off_text">蓝牙开启后自动开始扫\u2060描。</string>
     <string name="bt_open_settings">打开蓝牙设置</string>
     <string name="bt_absent">本机缺少低功耗蓝牙。</string>
 
