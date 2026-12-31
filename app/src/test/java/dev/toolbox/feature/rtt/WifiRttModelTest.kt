@@ -31,7 +31,7 @@ class WifiRttModelTest {
 
     @Test
     fun `median handles odd even and empty`() {
-        assertNull(median(emptyList()))
+        assertNull(median(emptyList<Double>()))
         assertEquals(2.0, median(listOf(3.0, 1.0, 2.0))!!, 1e-9)
         assertEquals(2.5, median(listOf(4.0, 1.0, 2.0, 3.0))!!, 1e-9)
     }

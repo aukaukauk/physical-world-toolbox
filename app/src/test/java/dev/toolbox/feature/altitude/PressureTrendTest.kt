@@ -197,11 +197,4 @@ class PressureTrendTest {
         assertFalse(AltitudeLogic.isPlausibleAltitude(9000.1))
         assertFalse(AltitudeLogic.isPlausibleAltitude(Double.NaN))
     }
-
-    @Test
-    fun `median of gnss altitudes`() {
-        assertEquals(2.0, AltitudeLogic.median(listOf(3.0, 1.0, 2.0))!!, 0.0)
-        assertEquals(2.5, AltitudeLogic.median(listOf(10.0, 1.0, 3.0, 2.0))!!, 0.0)
-        assertNull(AltitudeLogic.median(emptyList()))
-    }
 }

@@ -116,8 +116,6 @@ class UsbDescriptorParserTest {
         assertEquals("10.0", UsbVersions.usb(0x1000))
         assertEquals("1.00", UsbVersions.device(0x0100))
         assertEquals("2.64", UsbVersions.device(0x0264))
-        assertEquals("2E8A", UsbVersions.hex4(0x2E8A))
-        assertEquals("000A", UsbVersions.hex4(0x000A))
         assertEquals("0xEF", UsbVersions.hex2(0xEF))
         assertEquals("0x02", UsbVersions.hex2(0x102))
     }

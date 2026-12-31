@@ -258,8 +258,6 @@ internal fun ByteArray.u8(offset: Int): Int = this[offset].toInt() and 0xFF
 /** 高字节在前的 16 位无符号数。 */
 internal fun ByteArray.uint16BeAt(offset: Int): Int = (u8(offset) shl 8) or u8(offset + 1)
 
-internal fun Int.hex4(): String = toString(16).uppercase().padStart(4, '0')
-
 internal fun ByteArray.uint32At(offset: Int): Long {
     var value = 0L
     for (i in offset until offset + 4) value = (value shl 8) or (this[i].toLong() and 0xFF)

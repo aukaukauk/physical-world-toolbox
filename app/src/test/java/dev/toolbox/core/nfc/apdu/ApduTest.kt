@@ -1,5 +1,6 @@
 package dev.toolbox.core.nfc.apdu
 
+import dev.toolbox.core.hex4
 import dev.toolbox.core.nfc.transit.ApduTransport
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -60,7 +61,7 @@ class ApduTest {
         done()
         assertEquals(0, reply.data.size)
         assertEquals(0x6A88, reply.sw)
-        assertEquals("6A88", swHex(reply.sw))
+        assertEquals("6A88", hex4(reply.sw))
     }
 
     @Test fun `transport failure becomes ApduLostException`() {

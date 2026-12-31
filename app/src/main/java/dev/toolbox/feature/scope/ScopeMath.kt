@@ -2,6 +2,7 @@ package dev.toolbox.feature.scope
 
 import androidx.compose.runtime.Immutable
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -244,7 +245,7 @@ object ScopeMath {
     }
 
     /** dBFS，一位小数，负号用「−」。 */
-    fun formatDb(db: Float): String = fixed(db, 1).replace('-', '−')
+    fun formatDb(db: Float): String = fixedMinus(db, 1)
 }
 
 /**

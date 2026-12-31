@@ -1,7 +1,6 @@
 package dev.toolbox.feature.readerprobe
 
 import dev.toolbox.core.fixed
-import java.util.Locale
 
 /** 观察模式要的最低系统版本：Android 15。 */
 const val OBSERVE_MIN_SDK = 35
@@ -101,6 +100,3 @@ fun formatMillis(micros: Long): String {
 
 /** 在找的卡：「A · B · F」（细空格，圆环里一行放得下）。 */
 fun formatTypes(types: List<Char>): String = types.joinToString("\u2009·\u2009")
-
-/** 系统码：四位十六进制大写。 */
-fun formatSystemCode(code: Int): String = String.format(Locale.ROOT, "%04X", code)

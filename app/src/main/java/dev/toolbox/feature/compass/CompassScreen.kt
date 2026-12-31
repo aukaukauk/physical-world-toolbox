@@ -223,7 +223,7 @@ private fun CompassCards(frame: CompassUiState, state: State<CompassUiState>) {
     val declination = when {
         locating && !longLocating -> DeclinationText("", numeric = true, kind = "")
         notice != null -> DeclinationText(stringResource(noticeText(notice)), numeric = false, kind = notice)
-        else -> frame.declination?.let { DeclinationText(CompassMath.formatDeclination(it), numeric = true, kind = Unit) }
+        else -> frame.declination?.let { DeclinationText(AngleMath.formatSigned(it), numeric = true, kind = Unit) }
     }
     // 收走的过程中写的还是最后的内容
     val shown = rememberLastNonNull(declination) ?: DeclinationText("", numeric = true, kind = "")

@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.hex4
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
@@ -300,7 +301,7 @@ private fun frameTitle(frame: FrameKind): String {
         FrameName.WUPA -> stringResource(R.string.readerprobe_frame_wupa)
         FrameName.REQB -> stringResource(R.string.readerprobe_frame_reqb)
         FrameName.WUPB -> stringResource(R.string.readerprobe_frame_wupb)
-        FrameName.SENSF_REQ -> stringResource(R.string.readerprobe_frame_sensf, formatSystemCode(frame.label.systemCode ?: 0))
+        FrameName.SENSF_REQ -> stringResource(R.string.readerprobe_frame_sensf, hex4(frame.label.systemCode ?: 0))
         FrameName.ECP -> return stringResource(R.string.readerprobe_frame_ecp)
         else -> return if (frame.type == PollFrame.UNKNOWN) stringResource(R.string.readerprobe_frame_unknown) else frame.type.toString()
     }

@@ -27,7 +27,7 @@ class IntegrityMathTest {
     fun median() {
         assertEquals(3.0, median(listOf(5.0, 1.0, 3.0))!!, 1e-9)
         assertEquals(2.5, median(listOf(4.0, 1.0, 3.0, 2.0))!!, 1e-9)
-        assertNull(median(emptyList()))
+        assertNull(median(emptyList<Double>()))
     }
 
     @Test

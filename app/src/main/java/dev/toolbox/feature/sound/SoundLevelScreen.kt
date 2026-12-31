@@ -44,6 +44,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -407,7 +408,7 @@ private fun SpectrumBarsCanvas(state: State<SoundLevelUiState>, modifier: Modifi
 
 /** 分贝读数，一位小数，负号用 U+2212；没有读数时为 null。 */
 internal fun formatDb(value: Float?): String? =
-    if (value == null || value.isNaN()) null else fixed(value, 1).replace('-', '−')
+    if (value == null || value.isNaN()) null else fixedMinus(value, 1)
 
 private fun formatHz(value: Float, hz: Phrase, khz: Phrase): String =
     if (value >= 1000f) khz(fixed(value / 1000f, 1)) else hz(value.roundToInt().toString())

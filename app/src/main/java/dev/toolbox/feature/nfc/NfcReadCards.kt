@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
-import dev.toolbox.core.nfc.apdu.swHex
+import dev.toolbox.core.hex4
 import dev.toolbox.core.nfc.emv.EmvCard
 import dev.toolbox.core.nfc.emv.EmvLogEntry
 import dev.toolbox.core.nfc.emv.EmvProblem
@@ -142,7 +142,7 @@ private fun moneyText(money: Money): String = when (val unit = money.unit) {
 private fun bankProblemText(problem: EmvProblem): String {
     val step = stringResource(stepName(problem.step))
     val sw = problem.sw
-    return if (sw != null) stringResource(R.string.nfc_bank_problem_rejected, step, swHex(sw)) else stringResource(R.string.nfc_bank_problem_lost, step)
+    return if (sw != null) stringResource(R.string.nfc_bank_problem_rejected, step, hex4(sw)) else stringResource(R.string.nfc_bank_problem_lost, step)
 }
 
 /** 银行卡没读成的原因；读到了或者不是银行卡（圆环里已经写了）时为 null。 */
@@ -153,6 +153,6 @@ internal fun bankFailureText(outcome: BankCardOutcome): String? = when (outcome)
     is BankCardOutcome.Failed -> {
         val step = stringResource(stepName(outcome.problem.step))
         val sw = outcome.problem.sw
-        if (sw != null) stringResource(R.string.nfc_bank_failed_rejected, step, swHex(sw)) else stringResource(R.string.nfc_bank_failed_lost, step)
+        if (sw != null) stringResource(R.string.nfc_bank_failed_rejected, step, hex4(sw)) else stringResource(R.string.nfc_bank_failed_lost, step)
     }
 }

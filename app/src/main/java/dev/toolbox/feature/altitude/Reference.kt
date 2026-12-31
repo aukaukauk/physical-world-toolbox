@@ -1,5 +1,6 @@
 package dev.toolbox.feature.altitude
 
+import dev.toolbox.core.measure.median
 import kotlin.math.sqrt
 
 /** 参考气压从哪来。 */
@@ -81,7 +82,7 @@ class GnssReferenceEstimator {
         }
         val good = qnhs.filterIndexed { i, _ -> accuracies[i] <= best * GOOD_RATIO }
         if (good.size < MIN_SAMPLES) return null
-        return AltitudeLogic.median(good)?.let { it to best }
+        return median(good)?.let { it to best }
     }
 
     companion object {

@@ -50,6 +50,3 @@ fun ApduTransport.send(command: ByteArray): ApduReply {
 }
 
 private const val MAX_ROUNDS = 8
-
-/** 状态字的四位十六进制写法（「6985」）。 */
-fun swHex(sw: Int): String = (sw and 0xFFFF).toString(16).uppercase().padStart(4, '0')

@@ -31,6 +31,7 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.signed
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.GlyphTiles
@@ -239,7 +240,7 @@ private fun AdjustCard(settings: SoundSettings, pad: NumberPadState, actions: So
                 label = stringResource(R.string.soundgen_volume),
                 value = settings.levelDb,
                 range = AudioLevel.MIN_DB..AudioLevel.MAX_DB,
-                text = AudioLevel.formatNumber(settings.levelDb),
+                text = signed(settings.levelDb),
                 unit = AudioLevel.UNIT,
                 onValue = actions.onLevel,
             )

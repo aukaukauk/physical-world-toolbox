@@ -86,18 +86,6 @@ internal object LevelMath {
         return dx to dy
     }
 
-    /** 带符号的一位小数：「+1.2°」「−0.8°」，四舍五入后为 0 时写「0.0°」。负号用 U+2212。NaN / 无穷大写「—」。 */
-    fun formatSigned(degrees: Float): String {
-        if (!degrees.isFinite()) return NO_READING_TEXT
-        val tenths = (degrees * 10f).roundToInt()
-        val body = "${fixed(abs(tenths) / 10f, 1)}°"
-        return when {
-            tenths > 0 -> "+$body"
-            tenths < 0 -> "−$body"
-            else -> body
-        }
-    }
-
     /** 不带符号的一位小数：「1.2°」。NaN / 无穷大写「—」。 */
     fun formatMagnitude(degrees: Float): String =
         if (!degrees.isFinite()) {

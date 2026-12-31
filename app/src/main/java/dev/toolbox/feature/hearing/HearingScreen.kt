@@ -43,6 +43,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.signed
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
@@ -176,7 +177,7 @@ fun HearingScreen(
                 label = stringResource(R.string.hearing_level_title),
                 value = state.levelDb,
                 range = HearingUiState.MIN_LEVEL_DB..HearingUiState.MAX_LEVEL_DB,
-                text = AudioLevel.formatNumber(state.levelDb),
+                text = signed(state.levelDb),
                 unit = AudioLevel.UNIT,
                 onValue = onLevel,
                 // 前后几题要一样响

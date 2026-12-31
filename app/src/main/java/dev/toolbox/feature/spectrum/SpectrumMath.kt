@@ -1,6 +1,7 @@
 package dev.toolbox.feature.spectrum
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.ceil
 import kotlin.math.exp
@@ -145,5 +146,5 @@ object SpectrumMath {
     }
 
     /** 电平，一位小数，负号用「−」。 */
-    fun formatLevel(db: Float): String = fixed(db, 1).replace('-', '−')
+    fun formatLevel(db: Float): String = fixedMinus(db, 1)
 }

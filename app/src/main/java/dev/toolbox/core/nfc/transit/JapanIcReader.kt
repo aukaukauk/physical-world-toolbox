@@ -1,5 +1,6 @@
 package dev.toolbox.core.nfc.transit
 
+import dev.toolbox.core.hex4
 import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -112,11 +113,11 @@ internal fun parseJapanIcRecord(block: ByteArray): JapanIcRecord? {
         // 零售终端、自动售货机：第 6、7 字节是时间，第 8、9 字节是终端号，不显示
         TERMINAL_RETAIL, TERMINAL_VENDING -> time = date?.let { japanIcTime(it, first) }
         // 车载终端（公交）：第 6、7 字节是线路；第 8、9 字节是站点，各处叫法不一，不显示
-        TERMINAL_BUS -> if (first != 0) codes += TransitCode(TransitCode.Kind.LINE, first.hex4())
+        TERMINAL_BUS -> if (first != 0) codes += TransitCode(TransitCode.Kind.LINE, hex4(first))
         // 闸机、售票机、充值机等：进站和出站的线路码加站码；售票机类、充值只有第一个，第二个是 0，自然不显示
         else -> {
-            if (first != 0) codes += TransitCode(TransitCode.Kind.FROM, first.hex4())
-            if (second != 0) codes += TransitCode(TransitCode.Kind.TO, second.hex4())
+            if (first != 0) codes += TransitCode(TransitCode.Kind.FROM, hex4(first))
+            if (second != 0) codes += TransitCode(TransitCode.Kind.TO, hex4(second))
         }
     }
     return JapanIcRecord(

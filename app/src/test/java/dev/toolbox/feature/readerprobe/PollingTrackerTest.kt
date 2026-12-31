@@ -200,10 +200,4 @@ class PollingTrackerTest {
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('U', "7F", 0)))
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('Z', "26", 0)))
     }
-
-    @Test fun `median of even and odd counts`() {
-        assertNull(PollingTracker.median(emptyList()))
-        assertEquals(140L, PollingTracker.median(listOf(160L, 120L, 140L)))
-        assertEquals(130L, PollingTracker.median(listOf(120L, 140L)))
-    }
 }
