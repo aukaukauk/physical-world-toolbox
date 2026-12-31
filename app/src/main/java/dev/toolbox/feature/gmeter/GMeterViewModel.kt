@@ -8,10 +8,8 @@ import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.SpringState
 import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.measure.map
-import dev.toolbox.core.record.FAST_ROW_INTERVAL_NANOS
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
-import dev.toolbox.core.record.RowThrottle
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.elapsedRealtimeRecorder
 import dev.toolbox.core.shareInScreen
@@ -55,14 +53,13 @@ class GMeterViewModel(
     private val maximumRange: Float = source?.info?.maximumRange ?: 0f
 
     /**
-     * 录制：每秒最多 100 条原始读数，一条一行，列见 [GMeterRecording]。时间戳用读数自带的 `elapsedRealtimeNanos`，
+     * 录制：每秒最多 100 条原始读数，一条一行，挤不下的留最猛的（[PeakRows]），列见 [GMeterRecording]。时间戳用读数自带的 `elapsedRealtimeNanos`，
      * 所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
     override val recorder = elapsedRealtimeRecorder(records, viewModelScope, appScope)
 
     // 传感器线程上串行复用，录制器会复制
-    private val row = DoubleArray(GMeterRecording.COLUMNS.size)
-    private val throttle = RowThrottle(FAST_ROW_INTERVAL_NANOS)
+    private val rows = PeakRows { row, nanos -> recorder.append(row, nanos) }
 
     init {
         // 传感器注册失败：再录下去只是空白，停止并保存已经录下的
@@ -101,7 +98,7 @@ class GMeterViewModel(
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {
         recorder.toggle {
-            throttle.reset()
+            rows.reset()
             recorder.start(ToolId.G_METER, toolName, GMeterRecording.COLUMNS, sourceKey = GMeterRecording.SOURCE_KEY)
         }
     }
@@ -113,9 +110,7 @@ class GMeterViewModel(
     }
 
     private fun recordRow(reading: SensorReading) {
-        if (!recorder.isRecording || !throttle.tryPass(reading.timestampNanos)) return
-        GMeterRecording.fill(reading.values, maximumRange, row)
-        recorder.append(row, reading.timestampNanos)
+        if (recorder.isRecording) rows.add(reading.timestampNanos) { GMeterRecording.fill(reading.values, maximumRange, it) }
     }
 
     private fun ballOf(v: FloatArray): Pair<Float, Float>? {
