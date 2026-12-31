@@ -371,14 +371,6 @@ private fun ResultLines(state: HearingUiState) {
     }
 }
 
-/** 一个结果在读数卡里的样子：「16.0 kHz」「≥ 20.0 kHz」「< 8.0 kHz」，还没有时「—」。 */
-@Composable
-private fun outcomeText(outcome: HearingOutcome?, missing: String): String = when (outcome) {
-    null -> missing
-    HearingOutcome.BelowFloor -> stringResource(R.string.hearing_below_floor)
-    is HearingOutcome.Limit -> stringResource(R.string.hearing_khz, HearingFormat.outcome(outcome) ?: missing)
-}
-
 /** 中途停下的原因；页面自己停的为 null。 */
 private fun interruptionText(interruption: HearingInterruption): Int? = when (interruption) {
     is HearingInterruption.Output -> interruption.reason.message

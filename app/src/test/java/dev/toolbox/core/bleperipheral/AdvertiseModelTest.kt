@@ -72,7 +72,7 @@ class AdvertiseModelTest {
     @Test
     fun `only starting and advertising count as active`() {
         assertTrue(AdvertiserState.Starting.isActive)
-        assertTrue(AdvertiserState.Advertising(0, -7).isActive)
+        assertTrue(AdvertiserState.Advertising(-7).isActive)
         assertFalse(AdvertiserState.Idle.isActive)
         assertFalse(AdvertiserState.Paused.isActive)
         assertFalse(AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2).isActive)
@@ -91,8 +91,8 @@ class AdvertiseModelTest {
 
     @Test
     fun `successful start advertises with the chip power`() {
-        val next = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -9), nowMillis = 1234)
-        assertEquals(AdvertiserState.Advertising(1234, -9), next.state)
+        val next = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -9))
+        assertEquals(AdvertiserState.Advertising(-9), next.state)
         assertEquals(-9, next.txPowerDbm)
         assertEquals(started.generation, next.generation)
     }
@@ -107,43 +107,43 @@ class AdvertiseModelTest {
             5 to AdvertiseFailure.UNSUPPORTED,
         )
         for ((code, reason) in expected) {
-            val failed = started.on(AdvertiseEvent.Started(started.generation, code, 0), nowMillis = 0)
+            val failed = started.on(AdvertiseEvent.Started(started.generation, code, 0))
             assertEquals(AdvertiserState.Failed(reason, code), failed.state)
             // 失败以后这一组作废，迟到的回调不再改状态
-            assertSame(failed, failed.on(AdvertiseEvent.Enabled(started.generation, enable = true, ADVERTISE_STATUS_SUCCESS), 9))
+            assertSame(failed, failed.on(AdvertiseEvent.Enabled(started.generation, enable = true, ADVERTISE_STATUS_SUCCESS)))
         }
     }
 
     @Test
     fun `system disabling or stopping the set pauses it`() {
-        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7), 0)
-        val disabled = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, ADVERTISE_STATUS_SUCCESS), 5)
+        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7))
+        val disabled = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, ADVERTISE_STATUS_SUCCESS))
         assertEquals(AdvertiserState.Paused, disabled.state)
-        val stopped = advertising.on(AdvertiseEvent.Stopped(advertising.generation), 5)
+        val stopped = advertising.on(AdvertiseEvent.Stopped(advertising.generation))
         assertEquals(AdvertiserState.Paused, stopped.state)
         // 收回以后的回调属于作废的一组
-        assertSame(stopped, stopped.on(AdvertiseEvent.Enabled(advertising.generation, enable = true, ADVERTISE_STATUS_SUCCESS), 9))
+        assertSame(stopped, stopped.on(AdvertiseEvent.Enabled(advertising.generation, enable = true, ADVERTISE_STATUS_SUCCESS)))
     }
 
     @Test
     fun `re-enabling after a pause advertises again with the remembered power`() {
-        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -15), 0)
-        val paused = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, ADVERTISE_STATUS_SUCCESS), 5)
-        val resumed = paused.on(AdvertiseEvent.Enabled(paused.generation, enable = true, ADVERTISE_STATUS_SUCCESS), 8)
-        assertEquals(AdvertiserState.Advertising(8, -15), resumed.state)
+        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -15))
+        val paused = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, ADVERTISE_STATUS_SUCCESS))
+        val resumed = paused.on(AdvertiseEvent.Enabled(paused.generation, enable = true, ADVERTISE_STATUS_SUCCESS))
+        assertEquals(AdvertiserState.Advertising(-15), resumed.state)
     }
 
     @Test
-    fun `enabled while already advertising keeps the start time`() {
-        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7), 100)
-        val again = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = true, ADVERTISE_STATUS_SUCCESS), 900)
-        assertEquals(AdvertiserState.Advertising(100, -7), again.state)
+    fun `enabled while already advertising changes nothing`() {
+        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7))
+        val again = advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = true, ADVERTISE_STATUS_SUCCESS))
+        assertEquals(AdvertiserState.Advertising(-7), again.state)
     }
 
     @Test
     fun `failed enable callbacks change nothing`() {
-        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7), 0)
-        assertSame(advertising, advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, 4), 5))
+        val advertising = started.on(AdvertiseEvent.Started(started.generation, ADVERTISE_STATUS_SUCCESS, -7))
+        assertSame(advertising, advertising.on(AdvertiseEvent.Enabled(advertising.generation, enable = false, 4)))
     }
 
     @Test
@@ -151,11 +151,11 @@ class AdvertiseModelTest {
         val old = started
         val restarted = old.end(AdvertiserState.Idle).begin()
         assertFalse(restarted.isCurrent(AdvertiseEvent.Started(old.generation, ADVERTISE_STATUS_SUCCESS, 1)))
-        assertSame(restarted, restarted.on(AdvertiseEvent.Started(old.generation, ADVERTISE_STATUS_SUCCESS, 1), 5))
-        assertSame(restarted, restarted.on(AdvertiseEvent.Stopped(old.generation), 5))
+        assertSame(restarted, restarted.on(AdvertiseEvent.Started(old.generation, ADVERTISE_STATUS_SUCCESS, 1)))
+        assertSame(restarted, restarted.on(AdvertiseEvent.Stopped(old.generation)))
         // 本应用停掉以后，系统补来的「已收回」不会把「未开始」改成「系统停了」
         val stopped = old.end(AdvertiserState.Idle)
-        assertEquals(AdvertiserState.Idle, stopped.on(AdvertiseEvent.Stopped(old.generation), 5).state)
+        assertEquals(AdvertiserState.Idle, stopped.on(AdvertiseEvent.Stopped(old.generation)).state)
     }
 
     @Test

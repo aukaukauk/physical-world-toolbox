@@ -126,7 +126,7 @@ class SampleClock {
     }
 }
 
-/** 按 RBJ 的 Audio EQ Cookbook 设计二阶高通、低通，返回声级计里的 [Biquad]（双精度、转置直接 II 型）。 */
+/** 按 RBJ 的 Audio EQ Cookbook 设计二阶高通，返回声级计里的 [Biquad]（双精度、转置直接 II 型）。 */
 object AudioFilters {
     /** 一节二阶巴特沃斯的 Q。 */
     const val BUTTERWORTH2_Q = 0.7071068
@@ -140,20 +140,6 @@ object AudioFilters {
             b0 = (1 + c) / 2 / a0,
             b1 = -(1 + c) / a0,
             b2 = (1 + c) / 2 / a0,
-            a1 = -2 * c / a0,
-            a2 = (1 - alpha) / a0,
-        )
-    }
-
-    fun lowPass(cutoffHz: Double, sampleRateHz: Int, q: Double = BUTTERWORTH2_Q): Biquad {
-        val w0 = 2 * PI * cutoffHz / sampleRateHz
-        val c = cos(w0)
-        val alpha = sin(w0) / (2 * q)
-        val a0 = 1 + alpha
-        return Biquad(
-            b0 = (1 - c) / 2 / a0,
-            b1 = (1 - c) / a0,
-            b2 = (1 - c) / 2 / a0,
             a1 = -2 * c / a0,
             a2 = (1 - alpha) / a0,
         )

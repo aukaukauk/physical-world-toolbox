@@ -505,7 +505,7 @@ private fun SearchSensorsPreview() {
             isWakeUp = false,
             hasWakeUpVariant = false,
             isDefault = false,
-            info = SensorHardwareInfo("LSM6DSO $name", "STMicro", 1, 1f, 1f, 0.1f, 0, ReportingMode.ON_CHANGE, false, 20_000, type, "com.vendor.sensor.$name"),
+            info = SensorHardwareInfo("LSM6DSO $name", "STMicro", 1, 1f, 1f, 0.1f, 0, ReportingMode.ON_CHANGE, false, type, "com.vendor.sensor.$name"),
         )
     }
     val entries = listOf(

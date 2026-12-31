@@ -83,7 +83,7 @@ class WifiSignalViewModelTest {
         val before = h.vm.state.value
         h.readings.value = h.readings.value.copy(timestampNanos = 101 * sec)
         h.scans.value = snapshot(router, cafe).copy(
-            status = WifiScanStatus(lastRequestMillis = 90_000L, nextRequestMillis = 120_000L, scanning = true),
+            status = WifiScanStatus(lastRequestMillis = 90_000L, scanning = true),
             timestampNanos = 101 * sec,
         )
         assertSame(before, h.vm.state.value)

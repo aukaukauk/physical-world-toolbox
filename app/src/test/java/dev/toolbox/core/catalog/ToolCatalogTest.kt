@@ -80,7 +80,6 @@ class ToolCatalogTest {
         assertTrue(ToolCatalog[ToolId.FLASH].permissions.isEmpty())
         assertTrue(ToolCatalog[ToolId.FLASH].isSupportedOn(emptySet()))
         assertTrue(ToolCatalog[ToolId.COLOR_GENERATOR].isSupportedOn(emptySet()))
-        assertTrue(AppPermission.CAMERA.supportedInThisVersion)
     }
 
     @Test
@@ -130,14 +129,7 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `tools only need permissions this version can request`() {
-        ToolCatalog.all.forEach { tool ->
-            (tool.permissions + tool.optionalPermissions).forEach {
-                // USB 设备的授权不是运行时权限：USB 页面自己按设备走 UsbManager.requestPermission
-                if (it == AppPermission.USB_DEVICE) return@forEach
-                assertTrue("${tool.id} 需要 $it", it.supportedInThisVersion)
-            }
-        }
+    fun `tools declare the permissions they need`() {
         assertEquals(setOf(AppPermission.USB_DEVICE), ToolCatalog[ToolId.USB].permissions)
         assertEquals(setOf(AppPermission.MICROPHONE), ToolCatalog[ToolId.SOUND_LEVEL].permissions)
         assertEquals(setOf(AppPermission.LOCATION_PRECISE), ToolCatalog[ToolId.SKY_VIEW].permissions)

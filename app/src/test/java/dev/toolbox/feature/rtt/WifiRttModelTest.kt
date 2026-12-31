@@ -27,7 +27,7 @@ class WifiRttModelTest {
         WifiAccessPoint(bssid, ssid, rssi, 5180, rtt = rtt)
 
     private fun scan(aps: List<WifiAccessPoint>, state: WifiScanState = WifiScanState.READY) =
-        WifiScanSnapshot(state, aps, 1_000_000_000L, WifiScanStatus(nextRequestMillis = 31_000L, throttleEnabled = true), 2_000_000_000L)
+        WifiScanSnapshot(state, aps, 1_000_000_000L, WifiScanStatus(throttleEnabled = true), 2_000_000_000L)
 
     @Test
     fun `median handles odd even and empty`() {

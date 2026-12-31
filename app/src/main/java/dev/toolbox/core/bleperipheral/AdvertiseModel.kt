@@ -81,13 +81,8 @@ sealed interface AdvertiserState {
     /** 已经交给系统，还没回话。 */
     data object Starting : AdvertiserState
 
-    /**
-     * 正在广播。
-     *
-     * @property sinceMillis 开始的时刻（`SystemClock.elapsedRealtime()` 基准）。
-     * @property txPowerDbm 芯片实际选的发射功率。
-     */
-    data class Advertising(val sinceMillis: Long, val txPowerDbm: Int) : AdvertiserState
+    /** 正在广播。[txPowerDbm] 是芯片实际选的发射功率。 */
+    data class Advertising(val txPowerDbm: Int) : AdvertiserState
 
     /** 系统自己停了这组广播（不是本应用停的）。 */
     data object Paused : AdvertiserState
@@ -117,9 +112,6 @@ interface PeripheralAdvertiser {
 
     /** 停掉。可以重复调用。 */
     fun stop()
-
-    /** 蓝牙被关掉了：系统已经收回了广播，只把状态归位。 */
-    fun onBluetoothOff()
 }
 
 /** `AdvertisingSetCallback.ADVERTISE_SUCCESS` 的数值。 */
@@ -163,19 +155,18 @@ data class AdvertiseTrack(
     fun isCurrent(event: AdvertiseEvent): Boolean = event.generation == generation
 
     /** 收到一个回调后的样子；不是当前这一组的回调原样返回。 */
-    fun on(event: AdvertiseEvent, nowMillis: Long): AdvertiseTrack {
+    fun on(event: AdvertiseEvent): AdvertiseTrack {
         if (!isCurrent(event)) return this
         return when (event) {
             is AdvertiseEvent.Started ->
                 if (event.status == ADVERTISE_STATUS_SUCCESS) {
-                    copy(state = AdvertiserState.Advertising(nowMillis, event.txPowerDbm), txPowerDbm = event.txPowerDbm)
+                    copy(state = AdvertiserState.Advertising(event.txPowerDbm), txPowerDbm = event.txPowerDbm)
                 } else {
                     end(AdvertiserState.Failed(advertiseFailureOf(event.status), event.status))
                 }
             is AdvertiseEvent.Enabled -> when {
                 event.status != ADVERTISE_STATUS_SUCCESS -> this
-                // 已经在发时不重置开始时刻
-                event.enable -> if (state is AdvertiserState.Advertising) this else copy(state = AdvertiserState.Advertising(nowMillis, txPowerDbm))
+                event.enable -> copy(state = AdvertiserState.Advertising(txPowerDbm))
                 // 本应用从不暂停广播组，收到「已关」就是系统停的
                 else -> copy(state = AdvertiserState.Paused)
             }

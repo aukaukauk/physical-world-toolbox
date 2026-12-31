@@ -14,7 +14,6 @@
     <string name="hearing_line_spread">The two ears differ considerably. If one side is also hard to hear with in daily life, a professional hearing test is advised.</string>
     <string name="hearing_line_ceiling">Upper limit of the test reached. Adults rarely hear this frequency; it may also be noise from device distortion.</string>
     <string name="hearing_route_changed">Output device changed. Test aborted; start again.</string>
-    <string name="hearing_khz">%1$s&#160;kHz</string>
     <string name="hearing_below_floor">&lt; 8.0\u00A0kHz</string>
     <string name="hearing_plan_title">Method</string>
     <string-array name="hearing_plans">

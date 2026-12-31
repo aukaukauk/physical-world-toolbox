@@ -115,12 +115,6 @@ data class SensorHardwareInfo(
     val minDelayMicros: Int,
     val reportingMode: ReportingMode,
     val isWakeUp: Boolean,
-    /**
-     * 工具页、数据源详情页向系统请求的采样间隔（微秒）：60 Hz 和 [minDelayMicros] 里较慢的那个。只有列表页在看时
-     * 按更慢的间隔注册（见 [SensorSource]），详情页打开时一定是这个。
-     * 「变了才报」的传感器只是上限，读数不变就没有新读数。
-     */
-    val requestedPeriodMicros: Int,
     /** 类型编号（`Sensor.getType()`）；厂商私有的 ≥ 65536。 */
     val type: Int = 0,
     /** 系统给的字符串类型（`Sensor.getStringType()`），如 `android.sensor.accelerometer`、`com.xxx.sensor.yyy`。 */
@@ -135,8 +129,7 @@ data class SensorHardwareInfo(
     val isVendorPrivate: Boolean get() = SensorTypes.isVendorType(type)
 
     companion object {
-        /** @param samplingPeriod 传给 `registerListener` 的值：`SENSOR_DELAY_*` 常量或微秒。 */
-        fun from(sensor: Sensor, samplingPeriod: Int) = SensorHardwareInfo(
+        fun from(sensor: Sensor) = SensorHardwareInfo(
             name = sensor.name.orEmpty(),
             vendor = sensor.vendor.orEmpty(),
             version = sensor.version,
@@ -146,7 +139,6 @@ data class SensorHardwareInfo(
             minDelayMicros = sensor.minDelay,
             reportingMode = ReportingMode.fromAndroid(sensor.reportingMode),
             isWakeUp = sensor.isWakeUpSensor,
-            requestedPeriodMicros = effectivePeriodMicros(samplingPeriod, sensor.minDelay),
             type = sensor.type,
             stringType = sensor.stringType.orEmpty(),
         )
@@ -209,7 +201,7 @@ class SensorSource internal constructor(
     private val registration: CoroutineContext = EmptyCoroutineContext,
 ) : DataSource<SensorReading> {
 
-    val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
+    val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor)
 
     private val label: String = key.builtinId?.name ?: "type=${sensor.type} \"${sensor.name}\""
 

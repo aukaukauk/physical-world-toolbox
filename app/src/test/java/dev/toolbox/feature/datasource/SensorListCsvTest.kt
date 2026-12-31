@@ -46,7 +46,7 @@ class SensorListCsvTest {
         stringType: String = "android.sensor.t$type",
     ) = RawSensor(
         type, stringType, name, vendor, wake, mode, default,
-        SensorHardwareInfo(name, vendor, 3, range, resolution, power, minDelay, mode, wake, 16_667, type, stringType),
+        SensorHardwareInfo(name, vendor, 3, range, resolution, power, minDelay, mode, wake, type, stringType),
     )
 
     private val raws = listOf(

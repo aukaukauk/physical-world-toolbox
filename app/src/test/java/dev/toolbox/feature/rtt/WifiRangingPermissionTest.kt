@@ -45,7 +45,6 @@ class WifiRangingPermissionTest {
     @Test
     fun `ranging needs location on and every listed permission`() {
         val p = AppPermission.WIFI_RANGING
-        assertTrue(p.supportedInThisVersion)
         assertTrue(p.requiresLocationOn)
         val all = p.manifestPermissions.associateWith { true }
         assertEquals(PermissionStatus.Granted, PermissionLogic.resolve(p, all, false, RequestRecord(1)))

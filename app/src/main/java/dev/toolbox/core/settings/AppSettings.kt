@@ -49,7 +49,7 @@ data class AppPreferences(
 
 /**
  * 整个应用的设置：首次启动的体检做过没有，加上设置页里的选项。
- * 接口，方便预览和单元测试换成 [MemoryAppSettings]。
+ * 接口，方便单元测试换成放在内存里的。
  */
 interface AppSettings {
     /** 首次启动的体检看完了没有。看完以后启动直接进首页。 */
@@ -129,25 +129,5 @@ class PreferencesAppSettings(context: Context) : AppSettings {
                 reducedMotion = prefs.getBoolean(KEY_REDUCED_MOTION, default.reducedMotion),
             )
         }
-    }
-}
-
-/** 只放在内存里：预览和单元测试用。 */
-class MemoryAppSettings(
-    onboarded: Boolean = true,
-    preferences: AppPreferences = AppPreferences(),
-) : AppSettings {
-    override var onboarded: Boolean = onboarded
-        private set
-
-    private val state = MutableStateFlow(preferences)
-    override val preferences: StateFlow<AppPreferences> = state.asStateFlow()
-
-    override fun markOnboarded() {
-        onboarded = true
-    }
-
-    override fun update(change: (AppPreferences) -> AppPreferences) {
-        state.value = change(state.value)
     }
 }

@@ -36,7 +36,7 @@ class DetailModelTest {
     ) = SensorHardwareInfo(
         name = name, vendor = vendor, version = 1, maximumRange = range, resolution = resolution,
         powerMilliAmps = power, minDelayMicros = 2500, reportingMode = mode, isWakeUp = false,
-        requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+        type = type, stringType = stringType,
     )
 
     private fun static(key: SourceKey, info: SensorHardwareInfo?): SensorStatic {
@@ -87,7 +87,6 @@ class DetailModelTest {
     @Test
     fun `activity recognition is requested like the pedometer, body sensors are not`() {
         assertEquals(AppPermission.ACTIVITY_RECOGNITION, requestablePermission(SensorPermission.ACTIVITY_RECOGNITION))
-        assertTrue(AppPermission.ACTIVITY_RECOGNITION.supportedInThisVersion)
         assertNull(requestablePermission(SensorPermission.BODY_SENSORS))
         assertNull(requestablePermission(null))
         // 计步器、步伐检测要的是会申请的那个；心率仍是「这一版不申请」

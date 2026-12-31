@@ -89,7 +89,7 @@ class SearchModelTest {
     private fun raw(type: Int, name: String, vendor: String, stringType: String, default: Boolean = false, mode: ReportingMode = ReportingMode.CONTINUOUS) =
         RawSensor(
             type, stringType, name, vendor, false, mode, default,
-            SensorHardwareInfo(name, vendor, 1, 10f, 0.01f, 0.2f, 5_000, mode, false, 16_667, type, stringType),
+            SensorHardwareInfo(name, vendor, 1, 10f, 0.01f, 0.2f, 5_000, mode, false, type, stringType),
         )
 
     private val sensors = SensorListing.build(

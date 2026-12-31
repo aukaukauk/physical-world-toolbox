@@ -12,10 +12,12 @@ import org.junit.Test
 import java.io.File
 import java.util.Random
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class ResponseMathTest {
 
@@ -170,7 +172,7 @@ class ResponseMathTest {
     @Test
     fun `filtered system follows the theoretical response`() {
         val rate = 48_000
-        val make = { listOf(AudioFilters.highPass(600.0, rate), AudioFilters.lowPass(9_000.0, rate)) }
+        val make = { listOf(AudioFilters.highPass(600.0, rate), lowPass(9_000.0, rate)) }
         val result = measured(analyze(recording(sigma = 0.0005) { filtered(it, make()) }))
         val expected = theory(make(), rate)
         assertNoNaN(result)
@@ -186,7 +188,7 @@ class ResponseMathTest {
     @Test
     fun `loud noise invalidates only the top band`() {
         val rate = 48_000
-        val make = { listOf(AudioFilters.highPass(600.0, rate), AudioFilters.lowPass(9_000.0, rate)) }
+        val make = { listOf(AudioFilters.highPass(600.0, rate), lowPass(9_000.0, rate)) }
         val result = measured(analyze(recording(sigma = 0.02) { filtered(it, make()) }))
         val expected = theory(make(), rate)
         assertNoNaN(result)
@@ -430,6 +432,21 @@ class ResponseMathTest {
 
 /** 4 阶巴特沃斯低通：两节级联，各有各的 Q。 */
 private fun lowPass4(cutoffHz: Double, sampleRateHz: Int): List<Biquad> = listOf(
-    AudioFilters.lowPass(cutoffHz, sampleRateHz, q = 0.5411961),
-    AudioFilters.lowPass(cutoffHz, sampleRateHz, q = 1.3065630),
+    lowPass(cutoffHz, sampleRateHz, q = 0.5411961),
+    lowPass(cutoffHz, sampleRateHz, q = 1.3065630),
 )
+
+/** 二阶低通，设计方法和 [AudioFilters.highPass] 一样。 */
+private fun lowPass(cutoffHz: Double, sampleRateHz: Int, q: Double = AudioFilters.BUTTERWORTH2_Q): Biquad {
+    val w0 = 2 * PI * cutoffHz / sampleRateHz
+    val c = cos(w0)
+    val alpha = sin(w0) / (2 * q)
+    val a0 = 1 + alpha
+    return Biquad(
+        b0 = (1 - c) / 2 / a0,
+        b1 = (1 - c) / a0,
+        b2 = (1 - c) / 2 / a0,
+        a1 = -2 * c / a0,
+        a2 = (1 - alpha) / a0,
+    )
+}

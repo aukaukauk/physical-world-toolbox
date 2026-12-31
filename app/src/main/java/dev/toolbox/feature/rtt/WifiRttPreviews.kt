@@ -31,7 +31,7 @@ private fun previewScan(aps: List<WifiAccessPoint> = previewAps, state: WifiScan
     state = state,
     accessPoints = if (state == WifiScanState.READY) aps else emptyList(),
     newestResultNanos = 95 * SEC,
-    status = WifiScanStatus(lastRequestMillis = 90_000L, nextRequestMillis = 118_000L, throttleEnabled = true),
+    status = WifiScanStatus(lastRequestMillis = 90_000L, throttleEnabled = true),
     timestampNanos = 100 * SEC,
 )
 

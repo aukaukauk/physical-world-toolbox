@@ -84,9 +84,5 @@ fun asciiKeystroke(c: Char): Keystroke? {
     return null
 }
 
-/** 一次按键的两条键盘报告：按下、松开。 */
-fun keystrokeReports(stroke: Keystroke): List<ByteArray> =
-    listOf(keyboardReport(stroke.modifiers, stroke.usage), keyboardReport(0, 0))
-
 /** 一段文字里有几个字符发得出去。 */
 fun typeableCount(text: String): Int = text.count { asciiKeystroke(it) != null }

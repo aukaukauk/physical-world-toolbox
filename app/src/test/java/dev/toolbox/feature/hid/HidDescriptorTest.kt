@@ -116,3 +116,33 @@ class HidDescriptorTest {
         const val REPORT_COUNT = 0x94
     }
 }
+
+/** 描述符里的一项（短格式）：类型（0 主项、1 全局、2 局部）、标签、数据（按小端读出的无符号数）和它在描述符里的起点。 */
+private data class HidItem(val type: Int, val tag: Int, val data: Long, val size: Int, val offset: Int) {
+    /** 前缀字节里的「类型 + 标签」部分（去掉长度位），例如 Collection 是 0xA0、Report ID 是 0x84。 */
+    val code: Int get() = (tag shl 4) or (type shl 2)
+}
+
+/**
+ * 把描述符逐项拆开（只认短格式，HID 1.11 §6.2.2.2）。遇到长格式项或末尾不够一项时抛 [IllegalArgumentException]。
+ */
+private fun hidItems(descriptor: ByteArray): List<HidItem> {
+    val items = mutableListOf<HidItem>()
+    var i = 0
+    while (i < descriptor.size) {
+        val prefix = descriptor[i].toInt() and 0xFF
+        require(prefix != LONG_ITEM_PREFIX) { "long item at $i" }
+        val size = when (prefix and 0x03) {
+            3 -> 4
+            else -> prefix and 0x03
+        }
+        require(i + 1 + size <= descriptor.size) { "truncated item at $i" }
+        var data = 0L
+        for (b in 0 until size) data = data or ((descriptor[i + 1 + b].toLong() and 0xFF) shl (8 * b))
+        items += HidItem(type = (prefix shr 2) and 0x03, tag = prefix shr 4, data = data, size = size, offset = i)
+        i += 1 + size
+    }
+    return items
+}
+
+private const val LONG_ITEM_PREFIX = 0xFE

@@ -175,7 +175,7 @@ class WifiSource(
      *
      * @param continuous 要不要连续主动扫描（页面上的「扫描周围」）。
      * @param rescans 「重新扫描」：每发一次，就在次数限制允许的最早时刻请求一次主动扫描
-     *   （不管现有结果新不新；已经在扫描时不重复请求）。还没轮到时快照的 [WifiScanStatus.nextRequestMillis] 是预计时刻。
+     *   （不管现有结果新不新；已经在扫描时不重复请求）。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun scans(continuous: Flow<Boolean>, rescans: Flow<Unit> = emptyFlow()): Flow<WifiScanSnapshot> =
@@ -245,7 +245,7 @@ class WifiSource(
                 if (state != WifiScanState.READY) {
                     results = emptyList()
                     readAt = Long.MIN_VALUE / 2
-                    val status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis)
+                    val status = status(pendingSince, throttle)
                     trySend(WifiScanSnapshot(state, emptyList(), null, status, nowNanos))
                     continue
                 }
@@ -269,7 +269,7 @@ class WifiSource(
                         state = WifiScanState.READY,
                         accessPoints = results,
                         newestResultNanos = newest,
-                        status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis),
+                        status = status(pendingSince, throttle),
                         timestampNanos = nowNanos,
                     ),
                 )
@@ -284,15 +284,8 @@ class WifiSource(
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun status(
-        continuousOn: Boolean,
-        initialWanted: Boolean,
-        pendingSince: Long?,
-        throttle: Boolean?,
-        nowMillis: Long,
-    ) = WifiScanStatus(
+    private fun status(pendingSince: Long?, throttle: Boolean?) = WifiScanStatus(
         lastRequestMillis = planner.lastRequestMillis,
-        nextRequestMillis = if (continuousOn || initialWanted) planner.nextAllowedMillis(nowMillis, throttle != false) else null,
         refused = planner.refused,
         scanning = pendingSince != null,
         throttleEnabled = throttle,

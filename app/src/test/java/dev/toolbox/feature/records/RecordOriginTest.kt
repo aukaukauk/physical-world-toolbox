@@ -132,7 +132,7 @@ class RecordOriginTest {
     }
 
     @Test fun sourceAvailabilityFollowsTheHardwareInventory() {
-        val info = SensorHardwareInfo("qti.sensor.amd_lite", "Qualcomm", 1, 1f, 1f, 0f, 0, ReportingMode.ON_CHANGE, false, 16_667, 65_601, "qti.sensor.amd")
+        val info = SensorHardwareInfo("qti.sensor.amd_lite", "Qualcomm", 1, 1f, 1f, 0f, 0, ReportingMode.ON_CHANGE, false, 65_601, "qti.sensor.amd")
         val raw = RawSensor(65_601, "qti.sensor.amd", "qti.sensor.amd_lite", "Qualcomm", false, ReportingMode.ON_CHANGE, false, info)
         val sensors = SensorListing.build(listOf(raw))
         val phone = HardwareInventory(setOf(Hardware.BAROMETER, Hardware.VENDOR_SENSORS), sensors)

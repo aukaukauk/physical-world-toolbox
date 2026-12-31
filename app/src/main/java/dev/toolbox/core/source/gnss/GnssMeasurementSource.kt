@@ -237,9 +237,7 @@ private fun GnssMeasurementsEvent.toSnapshot(tracker: ClockReferenceTracker): Gn
             receivedSvTimeNanos = m.receivedSvTimeNanos,
             receivedSvTimeUncertaintyNanos = m.receivedSvTimeUncertaintyNanos,
             timeOffsetNanos = m.timeOffsetNanos,
-            pseudorangeRateUncertaintyMps = m.pseudorangeRateUncertaintyMetersPerSecond,
             adrMeters = m.accumulatedDeltaRangeMeters,
-            adrUncertaintyMeters = m.accumulatedDeltaRangeUncertaintyMeters,
             codeType = if (m.hasCodeType()) m.codeType.takeIf { it != CODE_TYPE_UNKNOWN } else null,
             multipathIndicator = m.multipathIndicator,
         ).withRange(clockData.timeNanos, reference, clockData.leapSecond)
