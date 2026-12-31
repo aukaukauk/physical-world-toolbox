@@ -72,6 +72,13 @@ class ArchitectureRulesTest {
         assertTrue("数据流与硬件访问约束失败：\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
+    // Android 10 的 LocationListener 里开关位置信息的两个方法没有默认实现，只写 onLocationChanged 的话，用户一关位置信息就闪退
+    @Test
+    fun `location listeners use the compat interface`() {
+        val offenders = ktFiles(File("src/main/java")).filter { Regex("""\bandroid\.location\.LocationListener\b""").containsMatchIn(stripComments(it.readText())) }
+        assertTrue("请改用 LocationListenerCompat：\n${offenders.joinToString("\n") { it.path }}", offenders.isEmpty())
+    }
+
     @Test
     fun `recorder and audio output owners pair teardown and lifecycle hooks`() {
         val violations = mutableListOf<String>()
