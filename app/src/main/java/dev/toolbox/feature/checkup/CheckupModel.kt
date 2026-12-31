@@ -27,9 +27,15 @@ data class CheckupGroup(val group: HardwareGroup, val items: List<CheckupItem>) 
  *
  * @property groups 目录里有工具用到的硬件，按组列出；没有工具用到的硬件不列。
  * @property totalTools 目录里的工具总数。
- * @property unsupported 本机缺硬件的工具，按目录顺序。
+ * @property unsupported 本机用不了的工具（缺硬件，或者系统版本低），按目录顺序。
+ * @property tooOld 只差系统版本的工具，按要的 Android 版本（「15」）分。
  */
-data class CheckupReport(val groups: List<CheckupGroup>, val totalTools: Int, val unsupported: List<Tool>) {
+data class CheckupReport(
+    val groups: List<CheckupGroup>,
+    val totalTools: Int,
+    val unsupported: List<Tool>,
+    val tooOld: Map<Int, List<Tool>> = emptyMap(),
+) {
     val supportedTools: Int get() = totalTools - unsupported.size
 
     /** 本机没有的硬件，按组的顺序。 */
@@ -37,7 +43,7 @@ data class CheckupReport(val groups: List<CheckupGroup>, val totalTools: Int, va
 }
 
 /** 从目录和本机硬件生成体检结果。纯函数，单元测试覆盖。 */
-fun buildCheckupReport(catalog: ToolCatalog, present: Set<Hardware>): CheckupReport {
+fun buildCheckupReport(catalog: ToolCatalog, present: Set<Hardware>, sdkInt: Int = Int.MAX_VALUE): CheckupReport {
     val used = catalog.all.flatMapTo(HashSet()) { tool -> tool.requires.flatMap { it.anyOf } }
     val groups = HardwareGroup.entries.mapNotNull { group ->
         val items = Hardware.entries.filter { it in used && it.group == group }.map { hardware ->
@@ -55,7 +61,9 @@ fun buildCheckupReport(catalog: ToolCatalog, present: Set<Hardware>): CheckupRep
     return CheckupReport(
         groups = groups,
         totalTools = catalog.all.size,
-        unsupported = catalog.all.filterNot { it.isSupportedOn(present) },
+        unsupported = catalog.all.filterNot { it.isSupportedOn(present, sdkInt) },
+        // 从 33（Android 13）起，版本号都是接口级别减 20
+        tooOld = catalog.all.filter { it.minSdk > sdkInt && it.isSupportedOn(present) }.groupBy { it.minSdk - 20 },
     )
 }
 
@@ -70,7 +78,7 @@ internal val Hardware.group: HardwareGroup
 
         Hardware.CAMERA, Hardware.BACK_CAMERA, Hardware.FLASH -> HardwareGroup.CAMERA
 
-        Hardware.GNSS, Hardware.WIFI, Hardware.WIFI_RTT, Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC,
+        Hardware.GNSS, Hardware.WIFI, Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC,
         Hardware.BLUETOOTH_CS, Hardware.NFC, Hardware.NFC_HCE, Hardware.CONSUMER_IR, Hardware.UWB,
         Hardware.TELEPHONY,
         -> HardwareGroup.RADIO
@@ -101,7 +109,6 @@ internal val Hardware.label: Int
         Hardware.FLASH -> R.string.checkup_hardware_flash
         Hardware.GNSS -> R.string.checkup_hardware_gnss
         Hardware.WIFI -> R.string.checkup_hardware_wifi
-        Hardware.WIFI_RTT -> R.string.checkup_hardware_wifi_rtt
         Hardware.BLUETOOTH_LE -> R.string.checkup_hardware_bluetooth_le
         Hardware.BLUETOOTH_CLASSIC -> R.string.checkup_hardware_bluetooth_classic
         Hardware.BLUETOOTH_CS -> R.string.checkup_hardware_bluetooth_cs
@@ -133,7 +140,6 @@ enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
     GNSS(R.string.checkup_cell_gnss, setOf(Hardware.GNSS)),
     TELEPHONY(R.string.checkup_cell_telephony, setOf(Hardware.TELEPHONY)),
     WIFI(R.string.checkup_hardware_wifi, setOf(Hardware.WIFI)),
-    WIFI_RTT(R.string.checkup_cell_wifi_rtt, setOf(Hardware.WIFI_RTT)),
     BLUETOOTH(R.string.checkup_cell_bluetooth, setOf(Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC)),
     NFC(R.string.checkup_hardware_nfc, setOf(Hardware.NFC)),
     CONSUMER_IR(R.string.checkup_cell_consumer_ir, setOf(Hardware.CONSUMER_IR)),

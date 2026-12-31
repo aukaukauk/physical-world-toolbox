@@ -179,7 +179,7 @@ internal fun V2Sections() {
                 0 -> ToolTile("照度计", "照度与曝光值", {}, wide = isWide)
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
                 2 -> ToolTile("直尺", "在屏幕上量长度", {}, wide = isWide)
-                3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
+                3 -> ToolTile("Wi-Fi 信号", "", {}, wide = isWide)
                 4 -> ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 5 -> ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)

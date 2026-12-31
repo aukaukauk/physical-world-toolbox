@@ -26,7 +26,7 @@ class CheckupViewModel(
     hardware: HardwareInventory,
     private val options: ToolOptions = ToolOptions.None,
 ) : ViewModel() {
-    val report: CheckupReport = buildCheckupReport(catalog, hardware.present)
+    val report: CheckupReport = buildCheckupReport(catalog, hardware.present, hardware.sdkInt)
 
     /** 有扬声器和麦克风才有「声音」那一栏。 */
     val hasSound: Boolean = hardware.has(Hardware.SPEAKER) && hardware.has(Hardware.MICROPHONE)
@@ -56,7 +56,7 @@ class OnboardingViewModel(
     private val settings: AppSettings,
     private val stepMillis: Long = 380L,
 ) : ViewModel() {
-    private val report = buildCheckupReport(catalog, hardware.present)
+    private val report = buildCheckupReport(catalog, hardware.present, hardware.sdkInt)
 
     private val _state = MutableStateFlow(OnboardingUiState(OnboardingPhase.INTRO, report))
     val state: StateFlow<OnboardingUiState> = _state.asStateFlow()

@@ -17,6 +17,7 @@
     <string name="checkup_of_total">/\u00A0%1$d</string>
     <string name="checkup_missing">本机不支持</string>
     <string name="checkup_blocked">无法使用：%1$s</string>
+    <string name="checkup_needs_android">需要 Android\u00A0%1$d</string>
     <string name="checkup_grid_present">本机有：%1$s。</string>
     <string name="checkup_grid_missing">本机没有：%1$s。</string>
 
@@ -31,7 +32,6 @@
     <string name="checkup_cell_vibrator">马达</string>
     <string name="checkup_cell_gnss">卫星</string>
     <string name="checkup_cell_telephony">蜂窝</string>
-    <string name="checkup_cell_wifi_rtt">Wi-Fi 测距</string>
     <string name="checkup_cell_bluetooth">蓝牙</string>
     <string name="checkup_cell_consumer_ir">红外</string>
     <string name="checkup_cell_usb_host">USB</string>
@@ -62,7 +62,6 @@
     <string name="checkup_hardware_flash">闪光灯</string>
     <string name="checkup_hardware_gnss">卫星定位</string>
     <string name="checkup_hardware_wifi">Wi-Fi</string>
-    <string name="checkup_hardware_wifi_rtt">Wi-Fi 测距</string>
     <string name="checkup_hardware_bluetooth_le">低功耗蓝牙</string>
     <string name="checkup_hardware_bluetooth_classic">经典蓝牙</string>
     <string name="checkup_hardware_bluetooth_cs">蓝牙信道探测</string>

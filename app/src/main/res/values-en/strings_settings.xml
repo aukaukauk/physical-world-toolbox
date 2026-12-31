@@ -17,7 +17,7 @@
     <string name="settings_issues">Report an issue</string>
     <string name="settings_licenses">Open source licenses</string>
     <string name="settings_unsupported">Unavailable tools</string>
-    <string name="settings_unsupported_note">Required hardware missing</string>
+    <string name="settings_unsupported_note">Hardware missing or Android too old</string>
     <string name="settings_tile_in_use">Already on home</string>
     <string name="settings_license_androidx">AndroidX</string>
     <string name="settings_license_kotlin">Kotlin</string>

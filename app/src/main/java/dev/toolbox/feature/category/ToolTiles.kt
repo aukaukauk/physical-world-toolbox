@@ -57,10 +57,10 @@ private fun CatalogToolTilePreview() {
         ToolCardUi(ToolCatalog[ToolId.SOUND_LEVEL], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.PITCH], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.LASER_DISTANCE], ToolCardStatus.UNSUPPORTED),
-        ToolCardUi(ToolCatalog[ToolId.WIFI_RTT], ToolCardStatus.UNSUPPORTED),
+        ToolCardUi(ToolCatalog[ToolId.PEDOMETER], ToolCardStatus.UNSUPPORTED),
     )
     ToolboxTheme(reducedMotion = true) {
-        // 五张：最后一张（Wi-Fi RTT 测距）横跨整行
+        // 五张：最后一张横跨整行
         TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp)) { i ->
             val card = cards[i]
             CatalogToolTile(card, onTool = {}, wide = isWide)

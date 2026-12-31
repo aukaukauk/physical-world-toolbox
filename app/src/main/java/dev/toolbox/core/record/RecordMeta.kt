@@ -33,7 +33,7 @@ data class RecordGap(val source: Int, val fromMillis: Long, val toMillis: Long? 
 /** 一条记录里断开过的几段怎么记。纯计算，单元测试覆盖。 */
 object RecordGaps {
     /** 最多记这么多段：断断续续一整夜也不会把元数据撑大，再多的不记。 */
-    const val MAX = 200
+    const val MAX = 1_000
 
     private val GAP = Regex("(\\d{1,4}):(\\d{1,15})-(\\d{0,15})")
 

@@ -53,6 +53,7 @@ import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.Tool
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
@@ -425,7 +426,7 @@ private fun CheckupReportBody(report: CheckupReport, block: (index: Int) -> Modi
         HardwareGrid(remember(report) { report.cells() }, Modifier.padding(top = 12.dp))
     }
     val missing = report.missing
-    if (missing.isNotEmpty()) {
+    if (missing.isNotEmpty() || report.tooOld.isNotEmpty()) {
         SettingGroupLabel(stringResource(R.string.checkup_missing), modifier = block(1))
         Column(
             block(2)
@@ -433,22 +434,25 @@ private fun CheckupReportBody(report: CheckupReport, block: (index: Int) -> Modi
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            missing.forEach { item ->
-                Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        stringResource(item.hardware.label),
-                        style = typography.cardTitle.headingLineBreak(),
-                        color = colors.ink,
-                    )
-                    if (item.blocked.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.checkup_blocked, item.blocked.map { stringResource(it.name) }.joinToString(tr("、", ", "))),
-                            style = typography.label,
-                            color = colors.inkSecondary,
-                        )
-                    }
-                }
-            }
+            missing.forEach { item -> MissingItem(stringResource(item.hardware.label), item.blocked) }
+            report.tooOld.forEach { (version, tools) -> MissingItem(stringResource(R.string.checkup_needs_android, version), tools) }
+        }
+    }
+}
+
+/** 本机没有的一项，和因此用不了的工具。 */
+@Composable
+private fun MissingItem(title: String, blocked: List<Tool>) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = typography.cardTitle.headingLineBreak(), color = colors.ink)
+        if (blocked.isNotEmpty()) {
+            Text(
+                stringResource(R.string.checkup_blocked, blocked.map { stringResource(it.name) }.joinToString(tr("、", ", "))),
+                style = typography.label,
+                color = colors.inkSecondary,
+            )
         }
     }
 }
@@ -519,7 +523,6 @@ private val HardwareCell.icon: ImageVector
         HardwareCell.GNSS -> SourceIcons.Gnss
         HardwareCell.TELEPHONY -> SourceIcons.Cellular
         HardwareCell.WIFI -> SourceIcons.Wifi
-        HardwareCell.WIFI_RTT -> HardwareIcons.WifiRange
         HardwareCell.BLUETOOTH -> SourceIcons.Bluetooth
         HardwareCell.NFC -> HardwareIcons.Nfc
         HardwareCell.CONSUMER_IR -> HardwareIcons.Infrared
@@ -529,9 +532,9 @@ private val HardwareCell.icon: ImageVector
 
 // ── 预览 ──
 
-/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、Wi-Fi 测距、激光测距。 */
+/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、激光测距。 */
 private val typicalPhone = HardwareInventory.EVERYTHING.present -
-    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.WIFI_RTT, Hardware.TOF)
+    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.TOF)
 
 private fun previewReport(present: Set<Hardware> = typicalPhone) = buildCheckupReport(ToolCatalog, present)
 

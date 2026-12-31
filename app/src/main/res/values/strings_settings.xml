@@ -22,7 +22,7 @@
 
     <!-- 显示的工具 -->
     <string name="settings_unsupported">不可用的工具</string>
-    <string name="settings_unsupported_note">本机缺少所需硬件</string>
+    <string name="settings_unsupported_note">缺少所需硬件或系统版本过低</string>
 
     <!-- 首页读数 -->
     <string name="settings_tile_in_use">已在首页显示</string>

@@ -52,7 +52,6 @@ import dev.toolbox.feature.radioclock.RadioClockRoute
 import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.NewRecordingRoute
 import dev.toolbox.feature.records.RecordDetailRoute
-import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
 import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
@@ -181,7 +180,6 @@ fun ToolboxNavHost(
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
 
         // 综合
         composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }

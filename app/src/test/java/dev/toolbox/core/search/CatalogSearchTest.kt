@@ -53,7 +53,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(49, ToolId.entries.size)
+        assertEquals(48, ToolId.entries.size)
         // 卫星定位没有自己的数据源页，不进搜索
         val sources = DataSourceId.entries - DataSourceId.GNSS
         assertEquals(ToolId.entries.size + sources.size, entries.size)
@@ -66,7 +66,6 @@ class CatalogSearchTest {
         val light = entries.single { it.id == "tool:LIGHT_METER" }
         assertEquals("照度计", light.title)
         assertEquals("环境照度测量 · 光学", light.subtitle)
-        assertEquals("路由器距离测量 · 射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("前置照度", entries.single { it.id == "source:LIGHT" }.title)
     }
 
@@ -157,16 +156,8 @@ class CatalogSearchTest {
     }
 
     @Test
-    fun rangingFindsAllRangingTools() {
-        val ranging = setOf(
-            "tool:WIFI_RTT", "tool:LASER_DISTANCE",
-        )
-        for (query in listOf("测距", "ceju")) {
-            val ids = index.search(query).map { it.entry.id }
-            assertEquals(query, ranging, ids.filter { it in ranging }.toSet())
-            // 都排在最前面，不被说明里偶然带「测距」的条目挤下去
-            assertEquals(query, ranging, ids.take(ranging.size).toSet())
-        }
+    fun rangingFindsTheLaserFirst() {
+        for (query in listOf("测距", "ceju")) assertEquals(query, "tool:LASER_DISTANCE", index.search(query).first().entry.id)
     }
 
     @Test

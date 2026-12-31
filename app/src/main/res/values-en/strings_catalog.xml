@@ -11,7 +11,6 @@
     <string name="direction_emit">Emit</string>
     <string name="section_measure">Measure</string>
     <string name="section_emit">Emit</string>
-    <string name="section_ranging">Ranging</string>
     <string name="section_angle">Angle</string>
     <string name="section_random">Random</string>
     <string name="section_display">Display</string>
@@ -276,8 +275,6 @@
     <string name="tool_reader_probe_blurb">Reader card types</string>
     <string name="tool_ir_shutter">IR shutter</string>
     <string name="tool_ir_shutter_blurb">Camera remote</string>
-    <string name="tool_wifi_rtt">Wi-Fi ranging</string>
-    <string name="tool_wifi_rtt_blurb">Distance to routers</string>
     <string name="tool_ruler">Ruler</string>
     <string name="tool_ruler_blurb">Screen edge length</string>
     <string name="tool_dice">Dice</string>

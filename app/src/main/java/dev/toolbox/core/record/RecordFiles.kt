@@ -14,9 +14,12 @@ import java.util.Properties
 
 private val precision = MathContext(9, RoundingMode.HALF_UP)
 
-internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
+private const val TIME_ZH = "时间 (s)"
+private const val TIME_EN = "Time (s)"
+
+internal fun csvHeader(columns: List<RecordColumn>, time: String = tr(TIME_ZH, TIME_EN)): ByteArray = buildString {
     append('\uFEFF')
-    append(tr("时间 (s)", "Time (s)"))
+    append(time)
     for (column in columns) {
         append(',')
         val label = column.unit?.takeIf(String::isNotBlank)?.let { "${column.label} ($it)" } ?: column.label
@@ -28,6 +31,17 @@ internal fun csvHeader(columns: List<RecordColumn>): ByteArray = buildString {
     }
     append("\r\n")
 }.toByteArray(Charsets.UTF_8)
+
+/**
+ * 文件开头实际写着的表头：录的时候和现在的语言可能不一样，两种都认。写到一半的，按对得上的那种算；都对不上时为 null。
+ */
+internal fun writtenHeader(file: RandomAccessFile, columns: List<RecordColumn>): ByteArray? {
+    val headers = listOf(tr(TIME_ZH, TIME_EN), TIME_ZH, TIME_EN).distinct().map { csvHeader(columns, it) }
+    val start = ByteArray(minOf(file.length(), headers.maxOf { it.size }.toLong()).toInt())
+    file.seek(0)
+    file.readFully(start)
+    return headers.firstOrNull { header -> (0 until minOf(start.size, header.size)).all { start[it] == header[it] } }
+}
 
 internal fun csvRow(elapsedNanos: Long, values: DoubleArray): ByteArray = buildString {
     append(BigDecimal.valueOf(elapsedNanos, 9).setScale(6, RoundingMode.HALF_UP).toPlainString())
@@ -127,17 +141,18 @@ internal fun recoverAttachment(file: File, meta: RecordMeta): RecordMeta {
  * @param written 登记的行数和长度都已经写进文件了：从那里往后看就行，不把整个文件（最大 2 GB）重读一遍。
  */
 internal fun recoverCsv(file: File, meta: RecordMeta, written: Boolean = false): RecordMeta {
-    val header = csvHeader(meta.columns)
     var rowCount = 0L
-    var lastComplete = header.size.toLong()
+    var lastComplete = 0L
     RandomAccessFile(file, "rw").use { data ->
-        val prefix = ByteArray(minOf(data.length(), header.size.toLong()).toInt())
-        data.readFully(prefix)
         // 只补写缺失的后缀。即使文件很短，已有内容也必须与已登记的表头完全吻合。
-        require(prefix.indices.all { prefix[it] == header[it] }) { "录制表头与元数据不一致" }
-        if (prefix.size < header.size) {
-            data.write(header, prefix.size, header.size - prefix.size)
+        val header = requireNotNull(writtenHeader(data, meta.columns)) { "录制表头与元数据不一致" }
+        lastComplete = header.size.toLong()
+        val length = data.length()
+        if (length < header.size) {
+            data.seek(length)
+            data.write(header, length.toInt(), header.size - length.toInt())
         } else {
+            data.seek(lastComplete)
             if (written && meta.fileBytes in lastComplete..data.length()) {
                 rowCount = meta.rowCount
                 lastComplete = meta.fileBytes

@@ -124,6 +124,8 @@ data class BackgroundState(
  *
  * 数据源中途断了：隔一阵重开一次，别的照录，断开的那一段空着、记进元数据（[RecordMeta.gaps]）；
  * 全部断了、一直没好就停止并保存，原因记成 [RecordStopReason.SOURCE_LOST]。
+ *
+ * 系统可能把整个进程冻结几分钟，前台服务也拦不住：醒来以后数据源都还好好的，中间却什么都没有。这一段同样记进元数据。
  */
 class BackgroundRecorder(
     store: () -> RecordStore,
@@ -200,6 +202,31 @@ class BackgroundRecorder(
             recorder.markGap(source, lost = false, at)
             allDown.value = false
         }
+        // 各个数据源最近一条读数是哪一刻的，还没来过的是 0
+        val latest = LongArray(sources.size)
+        // 上一次到点（每条都记的是上一次 [Event.Beat]）是哪一刻，还没有过的是 0
+        var ticked = 0L
+        val stepMillis = if (every > 0) every else BEAT_MILLIS
+        suspend fun missed(source: Int, from: Long, to: Long) {
+            recorder.markGap(source, lost = true, from)
+            recorder.markGap(source, lost = false, to)
+        }
+
+        /**
+         * 又到点了，在 [at]：离上一次太久，就是进程被冻结过，中间没有行。不等各个数据源自己发现：
+         * 醒来以后哪个先来了读数，哪个就看不出断过。
+         * 每条都记、又一直在报的不在这里算：硬件可能替它攒着读数，按读数自己的时刻看隔了多久更准。
+         */
+        suspend fun beat(at: Long) {
+            val before = ticked
+            ticked = at
+            val limit = (stepMillis + timing.confirmMillis) * NANOS_PER_MILLI
+            if (before == 0L || at - before <= limit) return
+            sources.forEachIndexed { i, source ->
+                if (every > 0 && !source.onChange && at - latest[i] > limit) mixer.drop(i)
+                if (i !in down && (every > 0 || !source.steady)) missed(i, before, at)
+            }
+        }
         // 每条都记的，读数先攒一小会儿再拼成行；后面一直没有新的（光线不变），攒够了也要写下去
         val unsettled = Channel<Unit>(Channel.CONFLATED)
         // 全部并进一条协程：行是按顺序拼的
@@ -213,6 +240,7 @@ class BackgroundRecorder(
             if (every > 0) {
                 launch { tick(someHeard, allHeard, every) { send(Event.Tick(it)) } }
             } else {
+                launch { tick(someHeard, allHeard, stepMillis) { send(Event.Beat(it)) } }
                 launch {
                     while (true) {
                         unsettled.receive()
@@ -255,7 +283,13 @@ class BackgroundRecorder(
                     // 光线这样不变就不再报的，刚打开时先给的是以前的那一条，算在打开的那一刻；一直在报的，以前的不要
                     val onChange = sources[i].onChange
                     // 断着的来了读数就是好了
-                    down[i]?.let { lostAt -> if (onChange) back(i, clock()) else if (t > lostAt) back(i, t) }
+                    val lostAt = down[i]
+                    if (lostAt != null) {
+                        if (onChange) back(i, clock()) else if (t > lostAt) back(i, t)
+                    } else if (every == 0L && sources[i].steady && latest[i] >= began && t - latest[i] > timing.confirmMillis * NANOS_PER_MILLI) {
+                        missed(i, latest[i], t)
+                    }
+                    latest[i] = maxOf(latest[i], t)
                     if (t >= began || onChange) {
                         if (heard.getAndSet(i, clock()) == 0L) {
                             someHeard.complete()
@@ -269,7 +303,11 @@ class BackgroundRecorder(
                         }
                     }
                 }
-                is Event.Tick -> mixer.tick(event.timestampNanos)
+                is Event.Tick -> {
+                    beat(event.timestampNanos)
+                    mixer.tick(event.timestampNanos)
+                }
+                is Event.Beat -> beat(event.timestampNanos)
                 is Event.Settle -> mixer.settle(event.timestampNanos)
                 // 刚说断了、又处理到一条更晚的读数：不算。真的断了，过一会儿还会再说
                 is Event.Lost -> if (event.source !in down && heard.get(event.source) <= event.timestampNanos) {
@@ -282,7 +320,9 @@ class BackgroundRecorder(
                 is Event.Stop -> Unit
             }
         }
-        mixer.finish(clock())
+        val end = clock()
+        beat(end)
+        mixer.finish(end)
         recorder.stop(cause)
         recorder.state.first { !it.isActive }
     }
@@ -373,6 +413,9 @@ class BackgroundRecorder(
     private sealed interface Event {
         class Row(val source: Int, val row: SourceRow) : Event
         class Tick(val timestampNanos: Long) : Event
+
+        /** 每条都记时按 [BEAT_MILLIS] 来一次，不写行，只用来发现进程被冻结过。 */
+        class Beat(val timestampNanos: Long) : Event
         class Settle(val timestampNanos: Long) : Event
         class Lost(val source: Int, val timestampNanos: Long) : Event
         class Back(val source: Int, val timestampNanos: Long) : Event
@@ -381,6 +424,7 @@ class BackgroundRecorder(
 
     private companion object {
         const val FIRST_TICK_MILLIS = 500L
+        const val BEAT_MILLIS = 1_000L
         const val NANOS_PER_MILLI = 1_000_000L
 
         /** 比 [RowMixer.SETTLE_NANOS] 多一点：最后一条往后挪过的，也写得下去。 */

@@ -210,7 +210,7 @@ fun RecordDetailScreen(
         },
         bottomBar = detail?.let { d ->
             {
-                Column {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // 消息条展开、收起，按钮被平滑地顶上去、落回来。收起时还显示刚才那句
                     val shownMessage = rememberLastNonNull(message)
                     AnimatedVisibility(

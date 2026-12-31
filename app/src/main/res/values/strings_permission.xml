@@ -9,7 +9,5 @@
     <string name="permission_approximate_only">仅授予大致位置，需要精确位\u2060置。</string>
     <string name="permission_approximate_only_settings">仅授予大致位置，请在系统设置中改为精确位\u2060置。</string>
     <string name="permission_location_off">系统定位已关闭，请先开启。</string>
-    <!-- Wi-Fi RTT 测距的权限名（AppPermission.WIFI_RANGING，Android 13 起）。12L 及以下用「精确位置」 -->
-    <string name="permission_wifi_ranging">精确位置和附近设备</string>
 
 </resources>

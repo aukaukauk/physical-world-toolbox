@@ -238,7 +238,7 @@ private fun ToolTilePreview() {
             { ToolTile("照度计", "照度与曝光值", {}, wide = it) },
             { ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = it) },
             { ToolTile("直尺", "在屏幕上量长度", {}, wide = it) },
-            { ToolTile("Wi-Fi RTT 测距", "到路由器的距离", {}, wide = it) },
+            { ToolTile("Wi-Fi 信号", "强度与信道占用", {}, wide = it) },
             { ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },

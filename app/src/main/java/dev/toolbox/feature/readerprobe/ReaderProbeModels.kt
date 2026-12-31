@@ -1,9 +1,11 @@
 package dev.toolbox.feature.readerprobe
 
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.fixed
 
 /** 观察模式要的最低系统版本：Android 15。 */
-const val OBSERVE_MIN_SDK = 35
+val OBSERVE_MIN_SDK: Int get() = ToolCatalog[ToolId.READER_PROBE].minSdk
 
 /** 这台手机能不能探测读卡器，按排查顺序。 */
 enum class ProbeSupport {

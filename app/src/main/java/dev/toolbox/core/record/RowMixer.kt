@@ -85,8 +85,8 @@ class RowMixer(
     /** 收到过的读数里最晚的时刻。 */
     private var newest = Long.MIN_VALUE
 
-    /** 上一行之后收到过读数（[collect]）。 */
-    private var collected = false
+    /** 上一行之后各数据源收到过读数没有（[collect]）。 */
+    private val collected = BooleanArray(widths.size)
 
     /** 收下一条。[values] 要留一会儿，交进来以后不能再改。 */
     fun add(source: Int, timestampNanos: Long, values: DoubleArray) {
@@ -137,8 +137,14 @@ class RowMixer(
     }
 
     fun collect(source: Int, values: DoubleArray) {
-        collected = true
+        collected[source] = true
         windows[source].add(values)
+    }
+
+    /** 第 [source] 个数据源收着、还没写的不要了：隔得太久，不能算在下一行的时刻上。 */
+    fun drop(source: Int) {
+        collected[source] = false
+        windows[source].take(DoubleArray(widths[source]), 0)
     }
 
     /** 第 [source] 个数据源断了：来新读数之前它那几格空着。 */
@@ -146,8 +152,8 @@ class RowMixer(
 
     /** 到点了：写一行。一个读数都没有时不写；来过读数、只是都没有值的（丢了定位），写一行空的，曲线在这里断开。 */
     fun tick(timestampNanos: Long) {
-        val received = collected
-        collected = false
+        val received = collected.any { it }
+        collected.fill(false)
         windows.forEachIndexed { i, window -> window.take(row, offsets[i]) }
         if (received || row.any { !it.isNaN() }) write(timestampNanos, row)
         row.fill(Double.NaN)
@@ -157,7 +163,7 @@ class RowMixer(
     fun finish(timestampNanos: Long) {
         place(Long.MAX_VALUE)
         flush()
-        if (collected) tick(timestampNanos)
+        if (collected.any { it }) tick(timestampNanos)
     }
 
     companion object {

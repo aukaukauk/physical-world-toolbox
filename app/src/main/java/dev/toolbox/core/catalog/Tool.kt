@@ -23,7 +23,7 @@ enum class ToolId {
     DICE,
 
     // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
-    RULER, LEVEL, GYRO_ANGLE, WIFI_RTT,
+    RULER, LEVEL, GYRO_ANGLE,
 
     // 定位
     COMPASS, GPS, SKY_VIEW, SPEEDOMETER, ALTITUDE_PRESSURE,
@@ -50,6 +50,7 @@ enum class ToolId {
  * @property sources 工具实际读取的数据源，工具页的「原始数据」入口用它。
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。
+ * @property minSdk 最低系统版本，比应用本身的要求高时才写。
  */
 data class Tool(
     val id: ToolId,
@@ -61,7 +62,9 @@ data class Tool(
     val optionalPermissions: Set<AppPermission> = emptySet(),
     val sources: List<DataSourceId> = emptyList(),
     val requires: List<HardwareRequirement> = emptyList(),
+    val minSdk: Int = 0,
 ) {
-    /** 在给定的硬件集合上是否可用。 */
-    fun isSupportedOn(present: Set<Hardware>): Boolean = requires.all { it.isMetBy(present) }
+    /** 有这些硬件、系统版本是 [sdkInt] 时是否可用。 */
+    fun isSupportedOn(present: Set<Hardware>, sdkInt: Int = Int.MAX_VALUE): Boolean =
+        sdkInt >= minSdk && requires.all { it.isMetBy(present) }
 }

@@ -20,13 +20,12 @@ import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
 import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
-import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、测距、发出、红外、角度、随机、显示、工具，射频按技术分栏
- *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；定位分导航、卫星。
+ * @property title 栏标题：测量、实验、发出、红外、角度、随机、显示、工具，射频按技术分栏
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、NFC）；定位分导航、卫星。
  * @property tools 按显示顺序。
  */
 data class ToolSection(
@@ -229,18 +228,14 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
         ),
         Tool(
-            ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, WIRELESS, M,
-            permissions = setOf(WIFI_RANGING),
-            sources = listOf(DataSourceId.WIFI),
-            requires = listOf(needs(Hardware.WIFI_RTT)),
-        ),
-        Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
             requires = listOf(needs(Hardware.NFC)),
         ),
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
+            // 观察模式从 Android 15 开始有
+            minSdk = 35,
         ),
 
         // ── 综合 ──
@@ -372,12 +367,6 @@ object ToolCatalog {
                 ),
             ),
             ToolSection(
-                R.string.section_ranging,
-                listOf(
-                    ToolId.WIFI_RTT,
-                ),
-            ),
-            ToolSection(
                 R.string.section_nfc,
                 listOf(
                     ToolId.NFC, ToolId.READER_PROBE,
@@ -454,7 +443,7 @@ object ToolCatalog {
         DataSourceId.MICROPHONE to listOf(ToolId.SOUND_LEVEL, ToolId.SPECTRUM, ToolId.OSCILLOSCOPE),
         DataSourceId.GNSS_MEASUREMENTS to listOf(ToolId.SKY_VIEW),
         DataSourceId.CELLULAR to listOf(ToolId.CELLULAR),
-        DataSourceId.WIFI to listOf(ToolId.WIFI_SIGNAL, ToolId.WIFI_RTT),
+        DataSourceId.WIFI to listOf(ToolId.WIFI_SIGNAL),
         DataSourceId.BLUETOOTH to listOf(ToolId.BLE_SCAN),
         DataSourceId.BATTERY to listOf(ToolId.BATTERY),
         DataSourceId.VENDOR_SENSORS to listOf(ToolId.LASER_DISTANCE),

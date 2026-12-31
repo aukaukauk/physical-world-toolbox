@@ -1,5 +1,6 @@
 package dev.toolbox.core.record
 
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.ToolId
 import java.io.File
 import java.time.Instant
@@ -56,6 +57,41 @@ class RecordStoreTest {
             assertEquals(3L, meta.rowCount)
         } finally {
             Locale.setDefault(previous)
+        }
+    }
+
+    /** 换了语言再打开：录完的、没录完的都要认得出，没录完的照样收拾好。 */
+    @Test fun recordsWrittenInAnotherLanguageAreStillRecovered() = runBlocking {
+        try {
+            for (writtenInEnglish in listOf(false, true)) {
+                AppLanguage.english = writtenInEnglish
+                val root = temp.newFolder()
+                val store = RecordStore(root) { time }
+                val done = store.begin()
+                done.append(1_000_000_000, doubleArrayOf(1.0))
+                val doneMeta = done.stop()
+                val cut = store.begin()
+                val cutId = cut.meta.value.id
+                // 写到一半进程没了：旁文件里登记的只有表头
+                store.csvFile(cutId).appendText("1.000000,40\r\n2.000000,41\r\n3.0")
+                // 只写了半个表头
+                val short = store.begin()
+                val shortFile = store.csvFile(short.meta.value.id)
+                val header = shortFile.readBytes()
+                shortFile.writeBytes(header.copyOf(7))
+
+                AppLanguage.english = !writtenInEnglish
+                val reopened = RecordStore(root) { time }.records.value.associateBy { it.id }
+                assertEquals(3, reopened.size)
+                assertEquals(doneMeta, reopened[doneMeta.id])
+                val recovered = reopened.getValue(cutId)
+                assertEquals(RecordStatus.INTERRUPTED, recovered.status)
+                assertEquals(2L, recovered.rowCount)
+                // 补上的也是原来的语言
+                assertArrayEquals(header, shortFile.readBytes())
+            }
+        } finally {
+            AppLanguage.english = false
         }
     }
 

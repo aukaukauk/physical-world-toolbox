@@ -36,7 +36,7 @@ class IconCenteringTest {
                     Export, Trash, Rotate, Bolt, Paste, Phone,
                 )
             } +
-            with(HardwareIcons) { listOf(Speaker, Vibrator, Camera, LaserRange, Nfc, Infrared, Usb, WifiRange) } +
+            with(HardwareIcons) { listOf(Speaker, Vibrator, Camera, LaserRange, Nfc, Infrared, Usb) } +
             CodeKind.entries.map { it.glyph } + TerminalIcons.Expand + TerminalIcons.Shrink
 
     /** 按外框居中就好看，往外接圆那边挪反而歪的：箭头、放大镜的柄、两边的折线把外接圆带偏了。 */
