@@ -70,7 +70,7 @@ internal val Hardware.group: HardwareGroup
 
         Hardware.CAMERA, Hardware.BACK_CAMERA, Hardware.FLASH -> HardwareGroup.CAMERA
 
-        Hardware.GNSS, Hardware.WIFI, Hardware.WIFI_RTT, Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC,
+        Hardware.GNSS, Hardware.WIFI, Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC,
         Hardware.BLUETOOTH_CS, Hardware.NFC, Hardware.NFC_HCE, Hardware.CONSUMER_IR, Hardware.UWB,
         Hardware.TELEPHONY,
         -> HardwareGroup.RADIO
@@ -101,7 +101,6 @@ internal val Hardware.label: Int
         Hardware.FLASH -> R.string.checkup_hardware_flash
         Hardware.GNSS -> R.string.checkup_hardware_gnss
         Hardware.WIFI -> R.string.checkup_hardware_wifi
-        Hardware.WIFI_RTT -> R.string.checkup_hardware_wifi_rtt
         Hardware.BLUETOOTH_LE -> R.string.checkup_hardware_bluetooth_le
         Hardware.BLUETOOTH_CLASSIC -> R.string.checkup_hardware_bluetooth_classic
         Hardware.BLUETOOTH_CS -> R.string.checkup_hardware_bluetooth_cs
@@ -133,7 +132,6 @@ enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
     GNSS(R.string.checkup_cell_gnss, setOf(Hardware.GNSS)),
     TELEPHONY(R.string.checkup_cell_telephony, setOf(Hardware.TELEPHONY)),
     WIFI(R.string.checkup_hardware_wifi, setOf(Hardware.WIFI)),
-    WIFI_RTT(R.string.checkup_cell_wifi_rtt, setOf(Hardware.WIFI_RTT)),
     BLUETOOTH(R.string.checkup_cell_bluetooth, setOf(Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC)),
     NFC(R.string.checkup_hardware_nfc, setOf(Hardware.NFC)),
     CONSUMER_IR(R.string.checkup_cell_consumer_ir, setOf(Hardware.CONSUMER_IR)),

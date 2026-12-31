@@ -99,7 +99,6 @@ object Routes {
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
     const val READER_PROBE = "tool/reader_probe"
     const val IR_SHUTTER = "tool/ir_shutter"
-    const val WIFI_RTT = "tool/wifi_rtt"
 
     // 综合
     const val RULER = "tool/ruler"
@@ -180,7 +179,6 @@ object Routes {
         ToolId.PEDOMETER -> PEDOMETER
         ToolId.RULER -> RULER
         ToolId.GYRO_ANGLE -> GYRO_ANGLE
-        ToolId.WIFI_RTT -> WIFI_RTT
         ToolId.ALTITUDE_PRESSURE -> ALTITUDE
         ToolId.GPS -> GPS
         ToolId.SPEEDOMETER -> SPEEDOMETER

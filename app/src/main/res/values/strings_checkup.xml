@@ -31,7 +31,6 @@
     <string name="checkup_cell_vibrator">马达</string>
     <string name="checkup_cell_gnss">卫星</string>
     <string name="checkup_cell_telephony">蜂窝</string>
-    <string name="checkup_cell_wifi_rtt">Wi-Fi 测距</string>
     <string name="checkup_cell_bluetooth">蓝牙</string>
     <string name="checkup_cell_consumer_ir">红外</string>
     <string name="checkup_cell_usb_host">USB</string>
@@ -62,7 +61,6 @@
     <string name="checkup_hardware_flash">闪光灯</string>
     <string name="checkup_hardware_gnss">卫星定位</string>
     <string name="checkup_hardware_wifi">Wi-Fi</string>
-    <string name="checkup_hardware_wifi_rtt">Wi-Fi 测距</string>
     <string name="checkup_hardware_bluetooth_le">低功耗蓝牙</string>
     <string name="checkup_hardware_bluetooth_classic">经典蓝牙</string>
     <string name="checkup_hardware_bluetooth_cs">蓝牙信道探测</string>

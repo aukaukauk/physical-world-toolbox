@@ -47,7 +47,6 @@ enum class WifiApSecurity {
  * @property rtt 支持 802.11mc 测距（Wi-Fi RTT）。
  * @property lastSeenNanos 最近一次扫到它的时间（`elapsedRealtimeNanos` 基准）。
  * @property rtt80211az 支持 802.11az 非触发式测距（Android 15 起系统才报；更早的系统一直是 false）。
- *   Wi-Fi RTT 测距页把它和 [rtt] 一样当作「能测」；别的页面不看它。
  * @property beacon 从信息元素里解析出来的国家码、负载、WPS 型号等（Android 11 起有；更早的系统为 null）。
  * @property mldAddress Wi-Fi 7 多链路设备的地址（Android 13 起系统才报；不是多链路为 null）。
  */
@@ -68,9 +67,6 @@ data class WifiAccessPoint(
     val mldAddress: String? = null,
 ) {
     val hidden: Boolean get() = ssid == null
-
-    /** 能用 Wi-Fi RTT 测距（802.11mc 或 802.11az）。 */
-    val rangeable: Boolean get() = rtt || rtt80211az
     val band: WifiBand? get() = WifiMath.bandOf(frequencyMhz)
     val channel: Int? get() = WifiMath.channelOf(frequencyMhz)
 }

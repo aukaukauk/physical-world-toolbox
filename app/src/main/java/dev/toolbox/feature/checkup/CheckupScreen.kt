@@ -519,7 +519,6 @@ private val HardwareCell.icon: ImageVector
         HardwareCell.GNSS -> SourceIcons.Gnss
         HardwareCell.TELEPHONY -> SourceIcons.Cellular
         HardwareCell.WIFI -> SourceIcons.Wifi
-        HardwareCell.WIFI_RTT -> HardwareIcons.WifiRange
         HardwareCell.BLUETOOTH -> SourceIcons.Bluetooth
         HardwareCell.NFC -> HardwareIcons.Nfc
         HardwareCell.CONSUMER_IR -> HardwareIcons.Infrared
@@ -529,9 +528,9 @@ private val HardwareCell.icon: ImageVector
 
 // ── 预览 ──
 
-/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、Wi-Fi 测距、激光测距。 */
+/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、激光测距。 */
 private val typicalPhone = HardwareInventory.EVERYTHING.present -
-    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.WIFI_RTT, Hardware.TOF)
+    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.TOF)
 
 private fun previewReport(present: Set<Hardware> = typicalPhone) = buildCheckupReport(ToolCatalog, present)
 

@@ -94,20 +94,6 @@ internal object HardwareIcons {
         }
     }
 
-    /** Wi-Fi 测距：两道弧，下面一根双向箭头。 */
-    val WifiRange: ImageVector by lazy {
-        icon("HardwareWifiRange", dy = -1.52f) {
-            fill { circle(12f, 12.6f, 1.6f) }
-            stroke(W) {
-                moveTo(4.8f, 7.4f)
-                arcTo(10.4f, 10.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 19.2f, y1 = 7.4f)
-                moveTo(8.2f, 9.8f)
-                arcTo(5.4f, 5.4f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 15.8f, y1 = 9.8f)
-                spanArrow(3.5f, 20.5f, 19f, 2.4f)
-            }
-        }
-    }
-
     private fun PathBuilder.spanArrow(left: Float, right: Float, y: Float, head: Float) {
         moveTo(left, y); lineTo(right, y)
         moveTo(left + head, y - head); lineTo(left, y); lineTo(left + head, y + head)

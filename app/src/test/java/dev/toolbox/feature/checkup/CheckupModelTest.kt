@@ -150,9 +150,9 @@ class CheckupModelTest {
 
     @Test
     fun `missing hardware comes last, each part in the declared order`() {
-        val present = everything - setOf(Hardware.BAROMETER, Hardware.WIFI_RTT)
+        val present = everything - setOf(Hardware.BAROMETER, Hardware.NFC)
         val cells = buildCheckupReport(ToolCatalog, present).cells()
-        val missing = listOf(HardwareCell.BAROMETER, HardwareCell.WIFI_RTT)
+        val missing = listOf(HardwareCell.BAROMETER, HardwareCell.NFC)
         assertEquals(HardwareCell.entries - missing.toSet() + missing, cells.map { it.first })
         assertEquals(missing, cells.filterNot { it.second }.map { it.first })
     }

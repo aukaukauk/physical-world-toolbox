@@ -42,7 +42,6 @@ enum class Hardware {
     // 定位与无线
     GNSS,
     WIFI,
-    WIFI_RTT,
     BLUETOOTH_LE,
 
     /** 经典蓝牙（`FEATURE_BLUETOOTH`）：查找周围的经典蓝牙设备、把手机当蓝牙键鼠（HID 设备）。 */

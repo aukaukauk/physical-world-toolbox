@@ -16,7 +16,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 fun minuteBuffer() = TimeSeriesBuffer(capacity = 128)
 
 /**
- * 最近 60 秒的曲线卡，蓝牙、蜂窝、Wi‑Fi 测距共用：纵轴的刻度写在图上，横轴两端写在图下面，不另写标题。
+ * 最近 60 秒的曲线卡，蓝牙、蜂窝共用：纵轴的刻度写在图上，横轴两端写在图下面，不另写标题。
  * 还没有点时留着同样大的空白。
  *
  * @param unit 纵轴是什么、单位是什么，写在横轴中间；页面上已经看得出来的不写。

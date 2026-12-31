@@ -19,8 +19,6 @@ HPLdev/toolbox/feature/steps/**->**(**)**
 Ldev/toolbox/feature/steps/**;
 HPLdev/toolbox/feature/usb/**->**(**)**
 Ldev/toolbox/feature/usb/**;
-HPLdev/toolbox/feature/rtt/**->**(**)**
-Ldev/toolbox/feature/rtt/**;
 HPLdev/toolbox/feature/blescan/**->**(**)**
 Ldev/toolbox/feature/blescan/**;
 HPLdev/toolbox/feature/datasource/BatteryDetail**->**(**)**

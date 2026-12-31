@@ -174,7 +174,6 @@ class HardwareProbe(private val context: Context) {
         feature(PackageManager.FEATURE_CAMERA_FLASH, Hardware.FLASH)
         feature(PackageManager.FEATURE_LOCATION_GPS, Hardware.GNSS)
         feature(PackageManager.FEATURE_WIFI, Hardware.WIFI)
-        feature(PackageManager.FEATURE_WIFI_RTT, Hardware.WIFI_RTT)
         feature(PackageManager.FEATURE_BLUETOOTH_LE, Hardware.BLUETOOTH_LE)
         feature(PackageManager.FEATURE_BLUETOOTH, Hardware.BLUETOOTH_CLASSIC)
         feature(FEATURE_BLUETOOTH_CS, Hardware.BLUETOOTH_CS)

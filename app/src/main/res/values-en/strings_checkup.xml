@@ -27,7 +27,6 @@
     <string name="checkup_cell_vibrator">Vibration</string>
     <string name="checkup_cell_gnss">GNSS</string>
     <string name="checkup_cell_telephony">Cellular</string>
-    <string name="checkup_cell_wifi_rtt">RTT</string>
     <string name="checkup_cell_bluetooth">Bluetooth</string>
     <string name="checkup_cell_consumer_ir">IR</string>
     <string name="checkup_cell_usb_host">USB</string>
@@ -56,7 +55,6 @@
     <string name="checkup_hardware_flash">Flash</string>
     <string name="checkup_hardware_gnss">GNSS</string>
     <string name="checkup_hardware_wifi">Wi-Fi</string>
-    <string name="checkup_hardware_wifi_rtt">Wi-Fi ranging</string>
     <string name="checkup_hardware_bluetooth_le">Bluetooth LE</string>
     <string name="checkup_hardware_bluetooth_classic">Bluetooth Classic</string>
     <string name="checkup_hardware_bluetooth_cs">Bluetooth Channel Sounding</string>

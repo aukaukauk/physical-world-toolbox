@@ -8,5 +8,4 @@
     <string name="permission_approximate_only">Only approximate location is granted. Precise location is required.</string>
     <string name="permission_approximate_only_settings">Only approximate location is granted. Change it to precise in system settings.</string>
     <string name="permission_location_off">Location is off. Turn it on first.</string>
-    <string name="permission_wifi_ranging">Precise location and nearby devices</string>
 </resources>

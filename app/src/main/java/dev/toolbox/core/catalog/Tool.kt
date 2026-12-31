@@ -23,7 +23,7 @@ enum class ToolId {
     DICE,
 
     // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
-    RULER, LEVEL, GYRO_ANGLE, WIFI_RTT,
+    RULER, LEVEL, GYRO_ANGLE,
 
     // 定位
     COMPASS, GPS, SKY_VIEW, SPEEDOMETER, ALTITUDE_PRESSURE,

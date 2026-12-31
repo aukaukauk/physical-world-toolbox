@@ -43,13 +43,13 @@ class CategoryModelTest {
 
     @Test
     fun `a section whose tools are all hidden goes away`() {
-        // 测距一栏只有 Wi-Fi RTT，要一种少见的硬件
-        val plain = HardwareInventory(everything.present - Hardware.WIFI_RTT)
+        // NFC 一栏的两个工具都要 NFC 硬件
+        val plain = HardwareInventory(everything.present - setOf(Hardware.NFC, Hardware.NFC_HCE))
         val all = state(Category.WIRELESS, plain, showUnsupported = true)
         val hidden = state(Category.WIRELESS, plain, showUnsupported = false)
         assertEquals(all.sections.size - 1, hidden.sections.size)
         assertTrue(hidden.sections.all { it.cards.isNotEmpty() })
-        assertEquals(all.sections.sumOf { it.cards.size } - 1, hidden.sections.sumOf { it.cards.size })
+        assertEquals(all.sections.sumOf { it.cards.size } - 2, hidden.sections.sumOf { it.cards.size })
     }
 
     @Test
@@ -82,7 +82,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 9, 7, 7, 8, 4, 4), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 9, 7, 7, 7, 4, 4), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     // ── 工具卡 ──

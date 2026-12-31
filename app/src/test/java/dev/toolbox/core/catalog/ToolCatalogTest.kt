@@ -1,6 +1,5 @@
 package dev.toolbox.core.catalog
 
-import dev.toolbox.R
 import dev.toolbox.core.permission.AppPermission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,8 +9,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `49 tools, one per id`() {
-        assertEquals(49, ToolCatalog.all.size)
+    fun `48 tools, one per id`() {
+        assertEquals(48, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -22,7 +21,7 @@ class ToolCatalogTest {
             Category.SOUND to 9,
             Category.MOTION to 7,
             Category.POSITION to 7,
-            Category.WIRELESS to 8,
+            Category.WIRELESS to 7,
             Category.OTHER to 4,
             Category.DEVICE to 4,
         )
@@ -47,23 +46,12 @@ class ToolCatalogTest {
         }
         // 指南针不动
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
-        // 无线测距按硬件回到射频
-        assertEquals(Category.WIRELESS, category(ToolId.WIFI_RTT))
         // 综合：直尺、骰子、随机数和大字板
         assertEquals(
             listOf(ToolId.RULER, ToolId.DICE, ToolId.NOISE_RNG, ToolId.TEXT_BOARD),
             ToolCatalog.inCategory(Category.OTHER).map { it.id },
         )
         assertFalse(ToolId.NOISE_RNG in ToolCatalog.inCategory(Category.DEVICE).map { it.id })
-    }
-
-    @Test
-    fun `ranging tools get a ranging section in wireless`() {
-        fun section(c: Category, id: ToolId) = ToolCatalog.sections(c).single { id in it.tools }
-        assertTrue(ToolCatalog.sections(Category.SOUND).none { it.title == R.string.section_ranging })
-        val wireless = section(Category.WIRELESS, ToolId.WIFI_RTT)
-        assertEquals(R.string.section_ranging, wireless.title)
-        assertEquals(listOf(ToolId.WIFI_RTT), wireless.tools)
     }
 
     @Test
@@ -93,7 +81,7 @@ class ToolCatalogTest {
         assertEquals(listOf(5, 4), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
         assertEquals(listOf(4, 3), counts(Category.POSITION))
-        assertEquals(listOf(2, 3, 1, 2), counts(Category.WIRELESS))
+        assertEquals(listOf(2, 3, 2), counts(Category.WIRELESS))
         assertEquals(listOf(1, 2, 1), counts(Category.OTHER))
         assertEquals(listOf(4), counts(Category.DEVICE))
     }
