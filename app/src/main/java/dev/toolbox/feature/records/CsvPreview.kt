@@ -2,6 +2,7 @@ package dev.toolbox.feature.records
 
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.csvHeader
+import dev.toolbox.core.record.writtenHeader
 import java.io.File
 import java.io.RandomAccessFile
 import kotlin.math.floor
@@ -176,7 +177,7 @@ class PreviewDownsampler(
 }
 
 /**
- * 流式读记录的 CSV 做预览：跳过表头（按元数据算出的字节数，表头里可能有带引号的换行），逐行解析，不把文件读进内存。
+ * 流式读记录的 CSV 做预览：跳过表头（表头里可能有带引号的换行，不能只跳过第一行），逐行解析，不把文件读进内存。
  *
  * 录了一整夜的有一两 GB：直接在读进来的字节上认数，不一行行转成字符串；大文件按大小分成几份同时扫，扫完再并起来。
  */
@@ -200,7 +201,7 @@ object CsvPreviewReader {
 
     /** @param partBytes 一份至少多大。单元测试里换成很小的。 */
     internal suspend fun read(file: File, columns: List<RecordColumn>, buckets: Int, partBytes: Long, blockBytes: Int): RecordPreview = coroutineScope {
-        val header = csvHeader(columns).size.toLong()
+        val header = (RandomAccessFile(file, "r").use { writtenHeader(it, columns) } ?: csvHeader(columns)).size.toLong()
         val length = (file.length() - header).coerceAtLeast(0)
         val parts = (length / partBytes).coerceIn(1, MAX_PARTS.toLong())
         fun edge(part: Int) = header + length * part / parts

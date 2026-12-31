@@ -1,5 +1,6 @@
 package dev.toolbox.feature.records
 
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
@@ -176,6 +177,27 @@ class CsvPreviewTest {
         val buffer = points(p, 0, TimeWindow(0, RecordChart.totalMillis(p)))
         assertTrue(buffer.isNotEmpty())
         assertTrue(buffer.zipWithNext().all { (a, b) -> a.first <= b.first })
+    }
+
+    /** 换了语言看以前的记录：表头长度不一样，第一行不能被切掉一截。 */
+    @Test fun theLanguageAtRecordingTimeDecidesWhereTheRowsStart() = runBlocking {
+        val columns = listOf(RecordColumn("lux", "Illuminance", "lx"))
+        val file = temp.newFile("language.csv")
+        try {
+            for (writtenInEnglish in listOf(false, true)) {
+                AppLanguage.english = writtenInEnglish
+                file.writeBytes(csvHeader(columns) + "0.125000,30\r\n1.125000,31\r\n2.125000,32\r\n".toByteArray())
+                for (shownInEnglish in listOf(false, true)) {
+                    AppLanguage.english = shownInEnglish
+                    val p = CsvPreviewReader.read(file, columns)
+                    assertEquals(3L, p.rows)
+                    assertEquals(2.125, p.lastTimeSeconds!!, 0.0)
+                    assertEquals(30.0 to 32.0, p.range(0))
+                }
+            }
+        } finally {
+            AppLanguage.english = false
+        }
     }
 
     @Test fun shortOrHeaderOnlyFilesGiveAnEmptyPreview() = runBlocking {
