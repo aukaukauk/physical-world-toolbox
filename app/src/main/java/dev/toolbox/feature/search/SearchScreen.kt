@@ -67,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModelWithSavedState
-import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.SensorTypes
@@ -91,7 +90,6 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
-import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionSwapItem
@@ -112,10 +110,12 @@ fun SearchRoute(nav: AppNavigator) {
             { catalogSearchEntries(app::getString).withSensors(container.hardware.sensors, app::getString) },
             container.hardware,
             saved,
+            PreferencesSearchHistoryStore(app),
             preferences = container.settings.preferences.value,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
     // 输入框的字随页面保存（进工具页再回来还在）；ViewModel 另存一份，进程被回收后也能恢复
     val field = rememberTextFieldState(vm.initialQuery)
     LaunchedEffect(field, vm) {
@@ -124,15 +124,18 @@ fun SearchRoute(nav: AppNavigator) {
     SearchScreen(
         state = state,
         field = field,
+        history = history,
         onBack = nav::back,
+        onSearched = vm::remember,
+        onClearHistory = vm::clearHistory,
         onResult = { target ->
+            vm.remember()
             when (target) {
                 is SearchTarget.Tool -> nav.openTool(target.id)
                 is SearchTarget.Source -> nav.openDataSource(target.id)
                 is SearchTarget.Sensor -> nav.openDataSource(target.entry.key)
             }
         },
-        onCategory = nav::openCategory,
     )
 }
 
@@ -142,7 +145,9 @@ fun SearchRoute(nav: AppNavigator) {
  * - 进页面、转场走完后自动聚焦输入框、弹出键盘，只在第一次进来时；从工具页回来不再弹。
  *   输入框有焦点时，系统返回键先收键盘、放掉焦点，再按才退出。
  * - 列表底部按 safe drawing 留白，它包含键盘：键盘弹出时最后一行也能滚到键盘上面。拖动列表时收起键盘。
- * - 空输入：「搜索示例」（点了填入）和七个分类入口。没有结果：说明没找到，提示换拼音 / 英文。
+ * - 空输入：只有搜索历史（点了填入）和「清除」，没有历史就空着。没有结果：说明没找到，提示可用拼音 / 英文。
+ *
+ * @param onSearched 按了键盘上的搜索键，而且有结果：记进历史。点开结果由 [onResult] 那边记。
  * - 结果行：分类色圆里的图标（工具用分类图标，数据源用数据源图标）、标题（命中的字用分类色底高亮）、
  *   「工具 / 数据源」小标签和说明。本机不支持、没做完、本机没有的和分类页一样画成浅灰、不可点，右边写明原因。
  */
@@ -150,9 +155,11 @@ fun SearchRoute(nav: AppNavigator) {
 fun SearchScreen(
     state: SearchUiState,
     field: TextFieldState,
+    history: List<String>,
     onBack: () -> Unit,
+    onSearched: () -> Unit,
+    onClearHistory: () -> Unit,
     onResult: (SearchTarget) -> Unit,
-    onCategory: (Category) -> Unit,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -216,7 +223,10 @@ fun SearchScreen(
                     focusRequester.requestFocus()
                     keyboard?.show()
                 },
-                onSearchAction = { keyboard?.hide() },
+                onSearchAction = {
+                    keyboard?.hide()
+                    if (state.results.isNotEmpty()) onSearched()
+                },
                 focusRequester = focusRequester,
                 modifier = Modifier
                     .weight(1f),
@@ -256,14 +266,7 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(RowGap),
             ) {
                 when (shown.phase) {
-                    SearchPhase.IDLE -> idleContent(
-                        onExample = { field.setTextAndPlaceCursorAtEnd(it) },
-                        onCategory = { category ->
-                            keyboard?.hide()
-                            focusManager.clearFocus()
-                            onCategory(category)
-                        },
-                    )
+                    SearchPhase.IDLE -> historyContent(history, onPick = { field.setTextAndPlaceCursorAtEnd(it) }, onClear = onClearHistory)
                     SearchPhase.SEARCHING -> Unit
                     SearchPhase.NO_RESULTS -> item(key = "empty") {
                         EmptyState(
@@ -303,43 +306,29 @@ fun SearchScreen(
 /** 行与行之间 8（和首页数据源列表一样）。 */
 private val RowGap = 8.dp
 
-private fun LazyListScope.idleContent(
-    onExample: (String) -> Unit,
-    onCategory: (Category) -> Unit,
-) {
-    item(key = "examples") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SectionLabel(stringResource(R.string.search_examples_label))
-            Text(
-                text = stringResource(R.string.search_examples_note),
-                style = ToolboxTheme.typography.note,
-                color = ToolboxTheme.colors.inkSecondary,
-            )
-            PillRow {
-                SearchExample.shown.forEach { example ->
-                    val query = stringResource(example.query)
-                    SmallPillButton(
-                        text = stringResource(R.string.search_example_pill, query, stringResource(example.kind)),
-                        onClick = { onExample(query) },
+/** 空输入：搜过的词，点了填入；标题右边是「清除」。没有历史时什么也不显示。 */
+private fun LazyListScope.historyContent(history: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
+    if (history.isEmpty()) return
+    item(key = "history") {
+        Column(Modifier.motionSwapItem(this, ToolboxTheme.motion)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(stringResource(R.string.search_history), Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .heightIn(min = ToolboxDimens.MinTouchTarget)
+                        .pressable(onClickLabel = stringResource(R.string.search_history_clear_action), onClick = onClear)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.search_history_clear),
+                        style = ToolboxTheme.typography.pillButton,
+                        color = ToolboxTheme.colors.ink,
                     )
                 }
             }
-        }
-    }
-    item(key = "categories") {
-        Column(
-            modifier = Modifier.padding(top = ToolboxDimens.SectionGapCompact),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SectionLabel(stringResource(R.string.search_categories_label))
             PillRow {
-                Category.entries.forEach { category ->
-                    ToolPill(
-                        text = stringResource(category.title),
-                        containerColor = category.color.container,
-                        onClick = { onCategory(category) },
-                    )
-                }
+                history.forEach { word -> SmallPillButton(text = word, onClick = { onPick(word) }) }
             }
         }
     }
@@ -461,6 +450,7 @@ private fun SearchPreview(
     query: String,
     hardware: HardwareInventory = HardwareInventory.EVERYTHING,
     entries: List<SearchEntry> = previewEntries(),
+    history: List<String> = emptyList(),
 ) {
     val catalog = remember(hardware) { SearchCatalog(entries, hardware, AppPreferences(showUnsupported = true)) }
     val results = if (query.isBlank()) emptyList() else catalog.search(query)
@@ -474,11 +464,15 @@ private fun SearchPreview(
         results = results,
     )
     ToolboxTheme(reducedMotion = true) {
-        SearchScreen(state, rememberTextFieldState(query), onBack = {}, onResult = {}, onCategory = {})
+        SearchScreen(state, rememberTextFieldState(query), history, onBack = {}, onSearched = {}, onClearHistory = {}, onResult = {})
     }
 }
 
-@Preview(name = "搜索 · 空输入", widthDp = 390, heightDp = 844)
+@Preview(name = "搜索 · 历史", widthDp = 390, heightDp = 844)
+@Composable
+private fun SearchHistoryPreview() = SearchPreview("", history = listOf("水平", "lux", "shengji", "气压", "红外", "NFC", "陀螺仪"))
+
+@Preview(name = "搜索 · 没有历史", widthDp = 390, heightDp = 844)
 @Composable
 private fun SearchIdlePreview() = SearchPreview("")
 

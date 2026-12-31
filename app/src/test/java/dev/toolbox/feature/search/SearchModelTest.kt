@@ -253,11 +253,11 @@ class SearchModelTest {
     }
 
     @Test
-    fun everyExampleFindsSomething() {
-        for (example in SearchExample.all) {
-            val query = strings(example.query)
-            assertTrue(query, everything.search(query).isNotEmpty())
-        }
+    fun searchedWordsGoToTheFrontOnceAndAreCapped() {
+        assertEquals(listOf("LUX", "a"), listOf("a", "lux").withSearched("  LUX "))
+        assertEquals(listOf("a"), listOf("a").withSearched("  "))
+        val full = (1..SEARCH_HISTORY_MAX).map { "w$it" }
+        assertEquals(listOf("new") + full.dropLast(1), full.withSearched("new"))
     }
 
     @Test

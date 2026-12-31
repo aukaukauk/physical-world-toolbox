@@ -2,7 +2,6 @@ package dev.toolbox.feature.search
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
-import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -156,7 +155,7 @@ data class SearchResultUi(
 }
 
 enum class SearchPhase {
-    /** 搜索词是空的：显示示例和分类入口。 */
+    /** 搜索词是空的：显示搜索历史。 */
     IDLE,
 
     /** 索引还没建好（刚进页面、进程恢复后），结果马上就到。 */
@@ -205,21 +204,6 @@ fun titleSegments(title: String, highlights: List<IntRange>): List<TitleSegment>
         }
     }
     return segments
-}
-
-/** 空输入时的「搜索示例」：搜索词和它是哪一种写法。点了把 [query] 填进输入框。 */
-data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
-    companion object {
-        val all = listOf(
-            SearchExample(R.string.search_example_chinese, R.string.search_example_chinese_kind),
-            SearchExample(R.string.search_example_pinyin, R.string.search_example_pinyin_kind),
-            SearchExample(R.string.search_example_initials, R.string.search_example_initials_kind),
-            SearchExample(R.string.search_example_english, R.string.search_example_english_kind),
-        )
-
-        /** 现在的语言下摆出来的几个。英文界面不举拼音的例子。 */
-        val shown: List<SearchExample> get() = if (AppLanguage.english) listOf(all.first(), all.last()) else all
-    }
 }
 
 /**

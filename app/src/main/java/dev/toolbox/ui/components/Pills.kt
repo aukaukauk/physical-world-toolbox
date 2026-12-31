@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -166,6 +167,8 @@ fun SmallPillButton(
                 .animateContentSize(motion.layoutChange(IntSize.VisibilityThreshold))
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 16.dp, vertical = 13.dp)
+                // 中英文行高不同，都在药丸里居中
+                .wrapContentHeight()
                 .graphicsLayer { alpha = label.alpha() }
                 .clearAndSetSemantics { this.text = spoken },
         )

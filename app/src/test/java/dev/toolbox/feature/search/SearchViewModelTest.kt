@@ -46,10 +46,33 @@ class SearchViewModelTest {
         hardware: HardwareInventory = HardwareInventory.EVERYTHING,
         source: () -> List<SearchEntry> = { entries },
         showUnsupported: Boolean = false,
+        store: SearchHistoryStore = FakeStore(),
     ): SearchViewModel {
-        val vm = SearchViewModel(source, hardware, saved, AppPreferences(showUnsupported = showUnsupported), compute = dispatcher)
+        val vm = SearchViewModel(source, hardware, saved, store, AppPreferences(showUnsupported = showUnsupported), compute = dispatcher)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
+    }
+
+    private class FakeStore(var words: List<String> = emptyList()) : SearchHistoryStore {
+        override fun load() = words
+        override fun save(history: List<String>) {
+            words = history
+        }
+    }
+
+    @Test
+    fun `only remembered words enter the history and clearing empties it`() = runTest(dispatcher) {
+        val store = FakeStore(listOf("lux"))
+        val vm = viewModel(store = store)
+        vm.setQuery("s")
+        vm.setQuery("sjj")
+        assertEquals(listOf("lux"), vm.history.value)
+        vm.remember()
+        assertEquals(listOf("sjj", "lux"), vm.history.value)
+        assertEquals(listOf("sjj", "lux"), store.words)
+        vm.clearHistory()
+        assertEquals(emptyList<String>(), vm.history.value)
+        assertEquals(emptyList<String>(), store.words)
     }
 
     @Test
@@ -120,7 +143,7 @@ class SearchViewModelTest {
         val saved = SavedStateHandle(mapOf(SearchViewModel.KEY_QUERY to "znz"))
         // 后台线程先不跑：索引还没建好
         val compute = StandardTestDispatcher(testScheduler)
-        val vm = SearchViewModel({ entries }, HardwareInventory.EVERYTHING, saved, compute = compute)
+        val vm = SearchViewModel({ entries }, HardwareInventory.EVERYTHING, saved, FakeStore(), compute = compute)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         assertEquals(SearchUiState("znz", SearchPhase.SEARCHING), vm.state.value)
         advanceUntilIdle()
