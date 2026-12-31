@@ -1,6 +1,7 @@
 package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.replaceFile
 import dev.toolbox.core.tr
 import java.io.File
 import java.io.RandomAccessFile
@@ -8,7 +9,6 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.Collections
 import java.util.Properties
 
@@ -64,14 +64,7 @@ internal fun saveMeta(file: File, meta: RecordMeta) {
         p.setProperty("column.$i.label", column.label)
         column.unit?.let { p.setProperty("column.$i.unit", it) }
     }
-    // 同一文件系统内原子替换，即使进程在改名或停止时退出，也能读到完整的一版元数据。
-    val temporary = File(file.parentFile, file.name + ".tmp")
-    try {
-        temporary.bufferedWriter(Charsets.UTF_8).use { p.store(it, null) }
-        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-    } finally {
-        Files.deleteIfExists(temporary.toPath())
-    }
+    replaceFile(file) { p.store(it, null) }
 }
 
 internal fun loadMeta(file: File): RecordMeta {

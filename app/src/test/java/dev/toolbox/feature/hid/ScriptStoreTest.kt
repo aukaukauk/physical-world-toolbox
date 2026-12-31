@@ -66,6 +66,8 @@ class ScriptStoreTest {
         assertEquals("abc", cleanScriptName(" ../a:b*c. "))
         assertEquals("", cleanScriptName("///"))
         assertEquals(MAX_SCRIPT_NAME, cleanScriptName("x".repeat(100)).length)
+        // 不把表情切成两半：半个字符不能做文件名
+        assertEquals("x".repeat(MAX_SCRIPT_NAME - 1), cleanScriptName("x".repeat(MAX_SCRIPT_NAME - 1) + "\uD83D\uDE00"))
         assertEquals("锁屏", freeScriptName("锁屏", listOf("截图")))
         assertEquals("Lock 3", freeScriptName("Lock", listOf("lock", "Lock 2")))
         assertEquals(MAX_SCRIPT_NAME, freeScriptName("x".repeat(40), listOf("x".repeat(40))).length)

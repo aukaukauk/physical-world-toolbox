@@ -1,5 +1,6 @@
 package dev.toolbox.feature.hid
 
+import dev.toolbox.core.replaceFile
 import dev.toolbox.core.tr
 import java.io.File
 import java.io.IOException
@@ -21,7 +22,7 @@ interface ScriptStore {
 /**
  * 存在 [dir] 下：每份脚本一个 `<名称>.txt`，和 Flipper 的 badusb 文件夹里一样；`order` 记着先后，一行一个名称。
  * 有 `starters` 这个文件就是自带脚本已经放过，用户删掉的不会再放回来。
- * 先写临时文件再改名，写到一半被杀掉也不会留下半份。
+ * 写到一半被杀掉也不会留下半份（[replaceFile]）。
  */
 class FileScriptStore(private val dir: File) : ScriptStore {
     private val orderFile get() = File(dir, "order")
@@ -68,15 +69,7 @@ class FileScriptStore(private val dir: File) : ScriptStore {
         null
     }
 
-    private fun replace(target: File, text: String) {
-        val tmp = File(dir, target.name + ".tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (!tmp.renameTo(target)) {
-            // 有的文件系统不允许改名覆盖已有文件：先删再改
-            target.delete()
-            if (!tmp.renameTo(target)) throw IOException("rename failed")
-        }
-    }
+    private fun replace(target: File, text: String) = replaceFile(target) { it.write(text) }
 
     private companion object {
         const val EXTENSION = ".txt"
@@ -88,14 +81,17 @@ const val MAX_SCRIPT_NAME = 40
 
 /** 去掉文件名里不能用的字符和首尾的空格、点；什么都不剩时为空串。 */
 fun cleanScriptName(name: String): String =
-    name.filter { it >= ' ' && it !in "/\\:*?\"<>|\u007F" }.trim(' ', '.', '\u00A0').take(MAX_SCRIPT_NAME).trimEnd(' ', '.')
+    name.filter { it >= ' ' && it !in "/\\:*?\"<>|\u007F" }.trim(' ', '.', '\u00A0').cut(MAX_SCRIPT_NAME).trimEnd(' ', '.')
+
+/** 最多留 [length] 个字符。表情占两个，正好切在中间时整个去掉：半个字符不能做文件名。 */
+private fun String.cut(length: Int): String = take(length).dropLastWhile(Char::isHighSurrogate)
 
 /** 和 [taken] 重名（不分大小写）时在后面加数字：「锁屏 2」。 */
 fun freeScriptName(name: String, taken: Collection<String>): String {
     val used = taken.map { it.lowercase() }.toSet()
     if (name.lowercase() !in used) return name
     return generateSequence(2) { it + 1 }
-        .map { n -> " $n".let { name.take(MAX_SCRIPT_NAME - it.length) + it } }
+        .map { n -> " $n".let { name.cut(MAX_SCRIPT_NAME - it.length) + it } }
         .first { it.lowercase() !in used }
 }
 
