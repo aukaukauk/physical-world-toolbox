@@ -123,13 +123,15 @@ object UsbClassify {
     }
 
     /**
-     * 第一个配置声明的最大电流（mA）。系统给的数按 2 mA 一档换算；超高速设备是 8 mA 一档，
-     * 有原始描述符并且推测是超高速时按描述符重算。没有配置时为 null。
+     * 第一个配置声明的最大电流（mA）。系统给的数一律按 2 mA 一档换算；推测是超高速的设备是 8 mA 一档，
+     * 有原始描述符时按描述符重算，还没有（没授权）时补上差的四倍。没有配置时为 null。
      */
     fun maxPowerMilliAmps(s: UsbDeviceSnapshot, details: UsbDetails?): Int? {
         val config = details?.descriptors?.configurations?.firstOrNull()
-        if (config != null && speed(s, details) == UsbSpeedGuess.SUPER) return config.maxPowerMilliAmps(superSpeed = true)
-        return s.configurations.firstOrNull()?.maxPowerMilliAmps ?: config?.maxPowerMilliAmps(superSpeed = false)
+        val superSpeed = speed(s, details) == UsbSpeedGuess.SUPER
+        if (config != null && superSpeed) return config.maxPowerMilliAmps(superSpeed = true)
+        val reported = s.configurations.firstOrNull()?.maxPowerMilliAmps
+        return if (superSpeed) reported?.times(4) else reported ?: config?.maxPowerMilliAmps(superSpeed = false)
     }
 }
 

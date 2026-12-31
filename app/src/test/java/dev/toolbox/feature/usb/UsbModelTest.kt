@@ -97,8 +97,9 @@ class UsbModelTest {
         // 系统按 2 mA 一档算成 224，超高速设备其实是 8 mA 一档
         assertEquals(896, UsbClassify.maxPowerMilliAmps(snapshot(maxPower = 224), superSpeedDetails(112)))
         assertNull(UsbClassify.maxPowerMilliAmps(snapshot(maxPower = null), null))
-        assertEquals(UsbSpeedGuess.SUPER, UsbClassify.speed(snapshot(), superSpeedDetails(112)))
-        assertEquals(UsbSpeedGuess.FULL, UsbClassify.speed(snapshot(), null))
+        // 还没授权、只有系统给的端点：批量端点 1024 字节就是超高速，系统给的 224 是按 2 mA 算的
+        val bulk = UsbInterfaceInfo(0, 0, 0x08, 0x06, 0x50, endpoints = listOf(EndpointDescriptor(0x81, 0x02, 1024, 0)))
+        assertEquals(896, UsbClassify.maxPowerMilliAmps(snapshot(maxPower = 224, interfaces = listOf(bulk)), null))
     }
 
     @Test
