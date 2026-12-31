@@ -66,6 +66,8 @@ interface AppNavigator {
  * 绑定在某个导航目的地上的实现。只有它是最上面的一页时才响应：
  * 连点第二下时最上面已经是新的那页，不会重复跳转；上一页还在收回时，下面这页已经是最上面，可以点。
  * 还没展开到位的页不接受点击，在 `pageSurface` 里挡掉。
+ *
+ * 不用 `launchSingleTop`：它只比较目的地、不比较参数，从「厂商私有」的列表点开其中一个传感器会把列表顶掉，返回时跳过一层。
  */
 internal class NavControllerNavigator(
     private val navController: NavController,
@@ -116,6 +118,6 @@ internal class NavControllerNavigator(
     }
 
     private fun go(route: String) {
-        if (active) navController.navigate(route) { launchSingleTop = true }
+        if (active) navController.navigate(route)
     }
 }
