@@ -26,6 +26,7 @@ import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorThread
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.source.battery.BATTERY_POLL_MILLIS
 import dev.toolbox.core.source.battery.BatterySource
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import dev.toolbox.core.source.gnss.GnssSnapshot
@@ -133,7 +134,7 @@ class ToolRecordings(
         ToolId.ATTITUDE -> sources.sensor(DataSourceId.ROTATION_VECTOR)?.let { s ->
             sensor(tool, s, ToolRows.ATTITUDE, s.at(interval).map(ToolRows::attitude))
         }
-        ToolId.VIBRATION_SPECTRUM -> sources.sensor(DataSourceId.ACCELEROMETER)?.let { sensor(tool, it, VibrationRecording.COLUMNS, vibration(it)) }
+        ToolId.VIBRATION_SPECTRUM -> sources.sensor(DataSourceId.ACCELEROMETER)?.let { sensor(tool, it, VibrationRecording.COLUMNS, vibration(it, interval)) }
         ToolId.PEDOMETER -> steps()
         ToolId.LEVEL -> (sources.sensor(DataSourceId.GRAVITY) ?: sources.sensor(DataSourceId.ACCELEROMETER))?.let { s ->
             sensor(tool, s, ToolRows.LEVEL, ToolRows.level(s.at(interval)))
@@ -175,7 +176,7 @@ class ToolRecordings(
                 tool = tool,
             )
         }
-        ToolId.BATTERY -> sources.battery?.let { RecordedSource(it.key, BatteryRecording.COLUMNS, battery(it), tool = tool) }
+        ToolId.BATTERY -> sources.battery?.let { RecordedSource(it.key, BatteryRecording.COLUMNS, battery(it, interval), tool = tool) }
         else -> null
     }
 
@@ -253,8 +254,8 @@ class ToolRecordings(
         }.flowOn(Dispatchers.Default)
     }
 
-    /** 和振动分析页的「标准」档一样：每秒 200 条进缓冲，每四分之一秒分析一次。 */
-    private fun vibration(source: SensorSource): Flow<SourceRow> = channelFlow {
+    /** 和振动分析页的「标准」档一样：每秒 200 条进缓冲，每四分之一秒分析一次；记得稀时少分析几次。 */
+    private fun vibration(source: SensorSource, interval: RecordInterval): Flow<SourceRow> = channelFlow {
         val analyzer = VibrationAnalyzer()
         val newest = AtomicLong()
         launch(SensorThread.dispatcher) {
@@ -265,7 +266,7 @@ class ToolRecordings(
         }
         var analysed = 0L
         while (true) {
-            delay(VIBRATION_ROW_MILLIS)
+            delay(NewRecording.pollMillis(interval, VIBRATION_ROW_MILLIS))
             // 传感器断了以后缓冲里还是旧的，不能接着写
             val now = newest.get()
             if (now == analysed) continue
@@ -283,9 +284,10 @@ class ToolRecordings(
         }.collect(::send)
     }
 
-    private fun battery(source: BatterySource): Flow<SourceRow> = flow {
+    private fun battery(source: BatterySource, interval: RecordInterval): Flow<SourceRow> = flow {
         val throttle = RowThrottle(BatteryRecording.MIN_ROW_INTERVAL_NANOS)
-        source.readings.collect { r ->
+        val poll = NewRecording.pollMillis(interval, BATTERY_POLL_MILLIS)
+        (if (poll > BATTERY_POLL_MILLIS) source.polling(poll) else source.readings).collect { r ->
             if (throttle.tryPass(r.timestampNanos)) emit(row(r.timestampNanos, BatteryRecording.COLUMNS) { BatteryRecording.fill(r, it) })
         }
     }

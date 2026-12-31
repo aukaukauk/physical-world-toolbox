@@ -242,12 +242,23 @@ enum class CurrentUnit { MICRO, MILLI }
  * @property unit 已经认定的单位；null 是还没认定。
  * @property milliStreak 没认定单位时，连续几条「放电、数值又小到只能是毫安」的读数。
  * @property inverted 本机放电时报正数（和文档相反）；null 是还没见过足够大的放电读数。
+ * @property dischargeStreak 连续几条放电读数的正负号都和 [inverted] 一致。
+ * @property chargeStreak 之后连续几条充电读数的正负号都和放电时相反。
  */
 data class CurrentConvention(
     val unit: CurrentUnit? = null,
     val milliStreak: Int = 0,
     val inverted: Boolean? = null,
-)
+    val dischargeStreak: Int = 0,
+    val chargeStreak: Int = 0,
+) {
+    /**
+     * 充电、放电报的正负号相反，而且都稳定了一阵：正负号可信，以后充电时也照着它写，[inverted] 不再改。
+     * 不管充放电都报同一个符号的机器（模拟器）永远到不了这里。
+     */
+    val signTrusted: Boolean
+        get() = dischargeStreak >= BatteryCurrent.SIGN_STREAK && chargeStreak >= BatteryCurrent.SIGN_STREAK
+}
 
 /** 换算结果：电流（mA，充电为正、放电为负；不支持时为 null）和更新后的约定。 */
 data class NormalizedCurrent(val milliAmps: Float?, val convention: CurrentConvention)
@@ -267,8 +278,8 @@ data class NormalizedCurrent(val milliAmps: Float?, val convention: CurrentConve
  *
  * **正负号看充电状态。**
  * - 放电（没接电源，或系统说在放电）：负数。顺便记下本机放电时报的是正还是负（|I| ≥ [SIGN_EVIDENCE_MILLIAMPS] 才算数）。
- * - 充电：正数。不照记下的约定换算：约定认错一次（模拟器不管充放电都报 +900000）充电就会一直显示成负数，
- *   代价是耗电比充电器给的还多时也写正数。
+ * - 充电：正数。正负号可信（[CurrentConvention.signTrusted]）以后照记下的约定，耗电比充电器给的还多时是负数；
+ *   可信之前不照约定：约定认错一次（模拟器不管充放电都报 +900000）充电就会一直显示成负数。
  * - 方向不明（充满、接着电源但没在充，电流在 0 上下）：照记下的约定；没有约定时照文档（原样）。
  *
  * 0 就是 0。[UNSUPPORTED]（`Int.MIN_VALUE`，本机不上报）给 null，约定不变。
@@ -285,6 +296,12 @@ object BatteryCurrent {
 
     /** 放电电流至少这么大（mA）才拿来认正负号，接近 0 的读数不算。 */
     const val SIGN_EVIDENCE_MILLIAMPS = 10f
+
+    /**
+     * 正负号连续这么多条不变才算稳定（平时约 5 秒）：插上、拔掉充电器以后，电流值要过一会儿才跟上充电状态，
+     * 那几条的正负号对不上。
+     */
+    const val SIGN_STREAK = 20
 
     /** 电流方向：没接电源一定是放电；接着电源时看系统报的充电状态。 */
     fun direction(status: BatteryStatus?, plugged: BatteryPlugged?): CurrentDirection = when {
@@ -322,21 +339,28 @@ object BatteryCurrent {
             CurrentUnit.MILLI -> raw.toFloat()
         }
         val size = abs(asReported)
-        if (direction == CurrentDirection.DISCHARGING && size >= SIGN_EVIDENCE_MILLIAMPS) {
-            next = next.copy(inverted = raw > 0)
-        }
+        if (size >= SIGN_EVIDENCE_MILLIAMPS && !next.signTrusted) next = next.withSign(raw > 0, direction)
         val signed = when (direction) {
             CurrentDirection.DISCHARGING -> -size
-            CurrentDirection.CHARGING -> size
+            CurrentDirection.CHARGING -> if (!next.signTrusted) size else if (next.inverted == true) -asReported else asReported
             CurrentDirection.UNKNOWN -> if (next.inverted == true) -asReported else asReported
         }
         // 不写「−0」
         return NormalizedCurrent(if (signed == 0f) 0f else signed, next)
     }
+
+    /** 又见到一条够大的读数，[positive] 是它原来的正负号。 */
+    private fun CurrentConvention.withSign(positive: Boolean, direction: CurrentDirection): CurrentConvention = when (direction) {
+        CurrentDirection.DISCHARGING ->
+            if (inverted == positive) copy(dischargeStreak = dischargeStreak + 1) else copy(inverted = positive, dischargeStreak = 1, chargeStreak = 0)
+        CurrentDirection.CHARGING ->
+            if (dischargeStreak >= SIGN_STREAK && inverted != positive) copy(chargeStreak = chargeStreak + 1) else copy(chargeStreak = 0)
+        CurrentDirection.UNKNOWN -> this
+    }
 }
 
 /**
- * 有状态的换算器：数据源持有一个，跨订阅保留本机的约定。只在一条轮询协程里按顺序调用。
+ * 有状态的换算器：数据源持有一个，跨订阅保留本机的约定。页面和录制可能各有一条轮询协程在用。
  *
  * @param onChange 约定变了（认定了单位、正负号）时回调，数据源用它打日志。
  */
@@ -347,6 +371,7 @@ class CurrentNormalizer(
     var convention: CurrentConvention = initial
         private set
 
+    @Synchronized
     fun next(raw: Int, state: BatteryState): Float? {
         val result = BatteryCurrent.normalize(raw, BatteryCurrent.direction(state.status, state.plugged), convention)
         val before = convention
