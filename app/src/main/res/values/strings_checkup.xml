@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 硬件体检：首次启动的流程和设备本体里的工具页共用 -->
-    <string name="checkup_intro_heading">本机硬件体检</string>
-    <string name="checkup_intro_body">检测本机的传感器和无线硬件，据此决定显示哪些工具。只读取系统信息，无需任何权\u2060限。</string>
-    <string name="checkup_start">开始体检</string>
-    <string name="checkup_checking_heading">体检中</string>
-    <string name="checkup_checking_wait">正在检查</string>
+    <string name="checkup_intro_heading">硬件体检</string>
+    <string name="checkup_intro_body">检测传感器与无线硬件，隐藏本机不支持的工\u2060具。</string>
+    <string name="checkup_start">开始检测</string>
+    <string name="checkup_checking_heading">正在检测</string>
+    <string name="checkup_checking_wait">待检测</string>
     <string name="checkup_group_result">%1$d\u00A0/\u00A0%2$d</string>
     <string name="checkup_group_description">%1$s，%2$d 项里有 %3$d 项</string>
-    <string name="checkup_done_heading">体检完成</string>
+    <string name="checkup_done_heading">可用工具</string>
     <string name="checkup_finish">开始使用</string>
 
     <string name="checkup_supported_description">本机可用 %1$d 个工具，共 %2$d 个</string>

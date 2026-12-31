@@ -190,7 +190,7 @@ fun CheckupScreen(
 
 /**
  * 首次启动的三步：说明、体检中、报告。换步时旧内容先淡出，新内容一块一块浮上来；后两步的标题在同一个地方，原位换字。
- * 底部一个主按钮：「开始体检」→ 体检中往下退掉 →「开始使用」升回来。
+ * 底部一个主按钮：「开始检测」→ 体检中往下退掉 →「开始使用」升回来。
  */
 @Composable
 fun OnboardingScreen(
@@ -322,7 +322,7 @@ private fun Intro() {
     }
 }
 
-/** 体检中：每组一行，查完的写「有几项 / 共几项」，还没查到的写「检查中」。 */
+/** 体检中：每组一行，查完的写「有几项 / 共几项」，还没查到的写「待检测」。 */
 @Composable
 private fun Checking(report: CheckupReport, checkedGroups: Int) {
     val motion = ToolboxTheme.motion
