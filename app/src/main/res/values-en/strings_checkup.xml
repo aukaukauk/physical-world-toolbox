@@ -18,6 +18,7 @@
     <string name="checkup_grid_present">On this phone: %1$s.</string>
     <string name="checkup_grid_missing">Not on this phone: %1$s.</string>
     <string name="checkup_cell_accelerometer">Accel.</string>
+    <string name="checkup_cell_gyroscope">Gyro</string>
     <string name="checkup_cell_magnetometer">Magnetic</string>
     <string name="checkup_cell_light">Light</string>
     <string name="checkup_cell_barometer">Pressure</string>
@@ -26,7 +27,7 @@
     <string name="checkup_cell_vibrator">Vibration</string>
     <string name="checkup_cell_gnss">GNSS</string>
     <string name="checkup_cell_telephony">Cellular</string>
-    <string name="checkup_cell_wifi_rtt">Wi-Fi RTT</string>
+    <string name="checkup_cell_wifi_rtt">RTT</string>
     <string name="checkup_cell_bluetooth">Bluetooth</string>
     <string name="checkup_cell_consumer_ir">IR</string>
     <string name="checkup_cell_usb_host">USB</string>

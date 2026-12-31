@@ -47,6 +47,9 @@
     <string name="home_point_nw">西北</string>
     <!-- 数据源格子里的名字。中文和全名一样；英文全名放不下，另给短的 -->
     <string name="home_source_linear_acceleration">线性加速度</string>
+    <string name="home_source_accelerometer">加速度计</string>
+    <string name="home_source_magnetic_field">磁力计</string>
+    <string name="home_source_rotation_vector">旋转向量</string>
     <string name="home_source_front_light">前置照度</string>
     <string name="home_source_back_light">后置照度</string>
     <string name="home_source_back_cct">后置色温</string>

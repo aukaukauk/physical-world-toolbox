@@ -20,7 +20,7 @@
     <string name="battery_unit_mah">mAh</string>
     <string name="battery_session_charged_now">Charged</string>
     <string name="battery_session_drained_now">Drained</string>
-    <string name="battery_temperature">Temperature</string>
+    <string name="battery_temperature">Temp</string>
     <string name="battery_cycles">Cycles</string>
     <string name="battery_health">Health</string>
     <string name="battery_temperature_value">%1$s\u00A0°C</string>

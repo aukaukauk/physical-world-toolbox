@@ -49,7 +49,7 @@
     <string name="hid_page_down">Next page</string>
     <string name="hid_slideshow_start">Start slide show</string>
     <string name="hid_slideshow_end">End slide show</string>
-    <string name="hid_blank_screen">Black screen</string>
+    <string name="hid_blank_screen">Blank</string>
     <string name="hid_pad_start">Start</string>
     <string name="hid_pad_end">End</string>
     <string name="hid_previous_track">Previous track</string>

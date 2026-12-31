@@ -16,7 +16,7 @@
     <string name="wifisignal_ap_fact_streams">Spatial streams</string>
     <string name="wifisignal_ap_fact_security">Security</string>
     <string name="wifisignal_ap_fact_stations">Stations</string>
-    <string name="wifisignal_ap_fact_utilization">Channel utilization</string>
+    <string name="wifisignal_ap_fact_utilization">Utilization</string>
     <string name="wifisignal_ap_fact_roaming">Roaming</string>
     <string name="wifisignal_ap_fact_ranging">Ranging</string>
     <string name="wifisignal_ap_fact_multilink">Multi-link</string>

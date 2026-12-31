@@ -71,7 +71,7 @@
     <string name="noiserng_mic">Microphone</string>
     <string name="noiserng_source_failed">Failed to turn on. It may be in use by another app.</string>
     <string name="noiserng_source_absent">Not supported</string>
-    <string name="noiserng_others">Motion, environment and system</string>
+    <string name="noiserng_others">Other sources</string>
     <string name="noiserng_auto">Auto</string>
     <string name="noiserng_system_only">Not enough noise last time; mostly system random numbers were used.</string>
     <string name="noiserng_history">Recent</string>

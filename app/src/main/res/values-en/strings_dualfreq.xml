@@ -16,7 +16,7 @@
     <string name="dualfreq_single">No second frequency received. This phone may be single-frequency.</string>
     <string name="dualfreq_card_l1_delay">L1 delay</string>
     <string name="dualfreq_card_reference">Reference satellite</string>
-    <string name="dualfreq_elevation">Elevation %1$s°</string>
+    <string name="dualfreq_elevation">El. %1$s°</string>
     <string name="dualfreq_card_noise">Code noise</string>
     <string name="dualfreq_unit_m">m</string>
     <string name="dualfreq_noise_value">±%1$s</string>
@@ -41,7 +41,7 @@
     <string name="dualfreq_cancel">Cancel</string>
     <string name="dualfreq_no_phase">This phone does not provide carrier phase. Displacement cannot be measured.</string>
     <string name="dualfreq_unit_seconds">s</string>
-    <string name="dualfreq_ready">Ready to measure displacement</string>
+    <string name="dualfreq_ready">Ready to measure</string>
     <string name="dualfreq_not_ready">Satellites with continuous signal: %1$d (min\u00A0%2$d)</string>
     <string name="dualfreq_step_still">Set down and keep still</string>
     <string name="dualfreq_step_move">Slide to a new position, no rotation</string>

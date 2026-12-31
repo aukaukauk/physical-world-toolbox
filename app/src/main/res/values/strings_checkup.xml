@@ -22,6 +22,7 @@
 
     <!-- 图标格子里的短名字，一格最多四个字宽 -->
     <string name="checkup_cell_accelerometer">加速度</string>
+    <string name="checkup_cell_gyroscope">陀螺仪</string>
     <string name="checkup_cell_magnetometer">磁力</string>
     <string name="checkup_cell_light">光线</string>
     <string name="checkup_cell_barometer">气压</string>

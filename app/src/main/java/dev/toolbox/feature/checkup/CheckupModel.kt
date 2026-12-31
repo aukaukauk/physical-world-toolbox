@@ -120,7 +120,7 @@ internal val Hardware.label: Int
  */
 enum class HardwareCell(@StringRes val label: Int, val anyOf: Set<Hardware>) {
     ACCELEROMETER(R.string.checkup_cell_accelerometer, setOf(Hardware.ACCELEROMETER)),
-    GYROSCOPE(R.string.checkup_hardware_gyroscope, setOf(Hardware.GYROSCOPE)),
+    GYROSCOPE(R.string.checkup_cell_gyroscope, setOf(Hardware.GYROSCOPE)),
     MAGNETOMETER(R.string.checkup_cell_magnetometer, setOf(Hardware.MAGNETOMETER)),
     LIGHT(R.string.checkup_cell_light, setOf(Hardware.LIGHT)),
     BAROMETER(R.string.checkup_cell_barometer, setOf(Hardware.BAROMETER)),

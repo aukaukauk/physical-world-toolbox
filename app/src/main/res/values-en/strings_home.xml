@@ -4,7 +4,7 @@
     <string name="home_search">Search tools</string>
     <string name="home_settings">Settings</string>
     <string name="home_tab_tools">Tools</string>
-    <string name="home_tab_sources">Data sources</string>
+    <string name="home_tab_sources">Sources</string>
     <string name="home_tab_records">Recordings</string>
     <string name="home_tile_level_caption">Tilt</string>
     <string name="home_tile_compass_caption">Heading</string>
@@ -35,6 +35,9 @@
     <string name="home_point_w">W</string>
     <string name="home_point_nw">NW</string>
     <string name="home_source_linear_acceleration">Linear accel.</string>
+    <string name="home_source_accelerometer">Acceleration</string>
+    <string name="home_source_magnetic_field">Magnetic field</string>
+    <string name="home_source_rotation_vector">Rotation</string>
     <string name="home_source_front_light">Front light</string>
     <string name="home_source_back_light">Back light</string>
     <string name="home_source_back_cct">Back CCT</string>

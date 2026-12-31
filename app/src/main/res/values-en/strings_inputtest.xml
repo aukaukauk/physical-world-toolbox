@@ -19,7 +19,7 @@
     <string name="inputtest_drawing_pressed">Diagram, pressed: %1$s</string>
     <string name="inputtest_gamepad_details">All axes and buttons</string>
     <string name="inputtest_keyboard_details">All keys</string>
-    <string name="inputtest_details_back">Back to gamepad &amp; keyboard</string>
+    <string name="inputtest_details_back">Back to input test</string>
     <string name="inputtest_stick_left">Left stick</string>
     <string name="inputtest_stick_right">Right stick</string>
     <string name="inputtest_stick_x">X %1$s</string>
