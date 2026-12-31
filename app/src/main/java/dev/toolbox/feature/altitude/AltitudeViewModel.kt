@@ -342,7 +342,7 @@ class AltitudeViewModel(
      * 自动校准：页面在前台、精确位置权限和定位开关都有时调用，取消即停止听卫星。
      * 比现在的参考气压更准时才换上（[Reference.errorMeters]），精度够好、次数够多就结束。
      * 用户这次自己定过参考气压时不动它；录制中也不动，免得录下的海拔中间跳一截，但照样听着，录完马上换上准的。
-     * 用户一定下参考气压就结束，不等下一次定位（室内可能一直没有）。
+     * 用户一定下参考气压就结束，不等下一次定位（室内可能一直没有）。[AUTO_TIMEOUT_MILLIS] 还没定准也结束，免得在室内一直开着卫星定位。
      */
     suspend fun autoCalibrate() {
         if (!gnssSupported || controls.value.chosenByUser) return
@@ -351,7 +351,7 @@ class AltitudeViewModel(
         val estimator = GnssReferenceEstimator()
         // 重放的旧定位、模拟位置不算
         val finished = location.gnssLocations.filter { it.timestampNanos >= start && !it.isMock && useFix(it, estimator) }
-        merge(finished, controls.filter { it.chosenByUser }).first()
+        withTimeoutOrNull(AUTO_TIMEOUT_MILLIS) { merge(finished, controls.filter { it.chosenByUser }).first() }
     }
 
     /** 自动校准收进一次定位，更准就换上。返回是不是够准了、不用再听。 */
@@ -393,6 +393,9 @@ class AltitudeViewModel(
 
     companion object {
         const val GNSS_TIMEOUT_MILLIS = 90_000L
+
+        /** 自动校准最多听多久：冷启动加上收够次数，在室外一般一两分钟。 */
+        const val AUTO_TIMEOUT_MILLIS = 180_000L
         const val GNSS_SAMPLES = 5
 
         /** 误差至少小两成才自动换参考气压，不为一点点改善让海拔来回变。 */

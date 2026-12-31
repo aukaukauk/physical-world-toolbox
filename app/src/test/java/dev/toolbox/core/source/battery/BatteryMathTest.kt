@@ -191,7 +191,8 @@ class BatteryMathTest {
         assertMilliAmps(-410f, n.next(410_000, unplugged))
         // 认定了一次（单位、正负号同时），之后不变就不再回调
         assertEquals(1, changes.size)
-        assertEquals(CurrentConvention(CurrentUnit.MICRO, 0, true), n.convention)
+        assertEquals(CurrentUnit.MICRO, n.convention.unit)
+        assertEquals(true, n.convention.inverted)
         val charging = BatteryState(status = BatteryStatus.CHARGING, plugged = BatteryPlugged.AC)
         assertMilliAmps(1200f, n.next(-1_200_000, charging))
         assertNull(n.next(BatteryCurrent.UNSUPPORTED, charging))
@@ -368,5 +369,41 @@ class BatteryMathTest {
         runCurrent()
         assertEquals(listOf(40, 41), out.map { it.state.levelPercent })
         assertTrue(out.all { it.currentMilliAmps == null })
+    }
+
+    // ── 正负号可信以后 ──
+
+    private fun steady(raw: Int, direction: CurrentDirection, start: CurrentConvention = CurrentConvention(), times: Int = BatteryCurrent.SIGN_STREAK) =
+        run(*Array(times) { raw to direction }, start = start).second
+
+    @Test
+    fun `耗电比充电器给的多时，充电中也写负数`() {
+        val trusted = steady(1_500_000, CHARGING, steady(-400_000, DISCHARGING))
+        assertMilliAmps(-300f, normalize(-300_000, CHARGING, trusted).milliAmps)
+        assertMilliAmps(300f, normalize(300_000, CHARGING, trusted).milliAmps)
+        // 正负号反着报的机器
+        val inverted = steady(-1_500_000, CHARGING, steady(400_000, DISCHARGING))
+        assertMilliAmps(-300f, normalize(300_000, CHARGING, inverted).milliAmps)
+    }
+
+    @Test
+    fun `不管充放电都报正数的机器，充电一直是正数`() {
+        val c = steady(900_000, CHARGING, steady(900_000, DISCHARGING), times = 200)
+        assertMilliAmps(900f, normalize(900_000, CHARGING, c).milliAmps)
+        assertMilliAmps(-900f, normalize(900_000, DISCHARGING, c).milliAmps)
+    }
+
+    @Test
+    fun `拔插充电器时没跟上的几条读数不会认错正负号`() {
+        // 刚拔掉时还报着充电的电流，马上又插上时还报着放电的电流
+        val slow = run(
+            1_500_000 to DISCHARGING, 1_500_000 to DISCHARGING, -400_000 to CHARGING, -400_000 to CHARGING,
+            *Array(100) { 1_500_000 to CHARGING },
+        ).second
+        assertMilliAmps(1500f, normalize(1_500_000, CHARGING, slow).milliAmps)
+        // 可信以后，拔掉的那一下也不会改约定
+        val trusted = steady(1_500_000, CHARGING, steady(-400_000, DISCHARGING))
+        val after = steady(1_500_000, DISCHARGING, trusted, times = 8)
+        assertMilliAmps(1500f, normalize(1_500_000, CHARGING, after).milliAmps)
     }
 }

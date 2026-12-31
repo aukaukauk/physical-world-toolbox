@@ -100,6 +100,11 @@ object NewRecording {
      */
     fun periodMicros(interval: RecordInterval): Int? =
         if (interval == RecordInterval.ALL) null else (interval.millis * 1_000 / 5).coerceAtMost(1_000_000).toInt()
+
+    /** 要自己去读、去算的（电池、振动）隔多久一次（毫秒）：平时 [usual]，记得稀时也是比记的快五倍，最慢十秒一次。 */
+    fun pollMillis(interval: RecordInterval, usual: Long): Long = (interval.millis / 5).coerceIn(usual, SLOWEST_POLL_MILLIS)
+
+    private const val SLOWEST_POLL_MILLIS = 10_000L
 }
 
 /** 麦克风隔一段记一次：这段时间的声音都算进去，电平按能量平均，峰值取最大，中间响过的不会漏。 */

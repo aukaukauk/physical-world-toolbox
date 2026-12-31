@@ -22,6 +22,9 @@ internal object GMeterRecording {
         RecordColumn("saturated", tr("顶到量程（1 是，0 否；量程未知时留空）", "At range limit (1 yes, 0 no; blank if the range is unknown)"), null),
     )
 
+    /** 合成加速度在第几列。 */
+    const val TOTAL = 3
+
     /**
      * 一条加速度计读数（m/s²）→ 一行，写进 [out]（长度 = [COLUMNS] 的列数）。
      * 分量不足三个或含非有限值时整行是 NaN（CSV 里留空）；量程未知（≤ 0）时「顶到量程」一格留空。

@@ -58,4 +58,12 @@ class NewRecordingTest {
         assertEquals("甲、乙、丙、丁", NewRecording.name(listOf("甲", "乙", "丙", "丁"), many))
         assertEquals("甲、乙、丙等 5 项", NewRecording.name(listOf("甲", "乙", "丙", "丁", "戊"), many))
     }
+
+    @Test
+    fun `记得稀时少读几次，最慢十秒一次`() {
+        assertEquals(250L, NewRecording.pollMillis(RecordInterval.ALL, 250))
+        assertEquals(250L, NewRecording.pollMillis(RecordInterval.SECOND, 250))
+        assertEquals(2_000L, NewRecording.pollMillis(RecordInterval.TEN_SECONDS, 250))
+        assertEquals(10_000L, NewRecording.pollMillis(RecordInterval.TEN_MINUTES, 250))
+    }
 }

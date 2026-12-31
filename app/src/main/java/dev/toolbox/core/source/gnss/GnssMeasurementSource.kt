@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.GnssMeasurementRequest
 import android.location.GnssMeasurementsEvent
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
@@ -12,6 +11,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.core.location.LocationListenerCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
@@ -151,7 +151,7 @@ class GnssMeasurementSource(
             }
         }
         // 只为让接收机保持工作，结果不用
-        val keepAlive = LocationListener { }
+        val keepAlive = LocationListenerCompat { }
         val registered = try {
             val ok = register(lm, callback, fullTracking)
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, keepAlive, handler.looper)
