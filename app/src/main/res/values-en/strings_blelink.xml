@@ -48,7 +48,7 @@
     <string name="blelink_phy">PHY</string>
     <string name="blelink_phy_1m">1M</string>
     <string name="blelink_phy_2m">2M</string>
-    <string name="blelink_phy_coded">Long range</string>
+    <string name="blelink_phy_coded">Coded</string>
     <string name="blelink_bond">Pairing</string>
     <string name="blelink_bond_none">Not paired</string>
     <string name="blelink_bond_pairing">Pairing</string>

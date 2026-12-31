@@ -83,7 +83,7 @@
     <string name="source_battery">Battery</string>
     <string name="source_battery_reference">Current and voltage are reported by the system. Implementations differ by maker; on some models the unit or sign of the current is wrong.</string>
     <string name="source_vendor_sensors">Vendor sensors</string>
-    <string name="source_vendor_sensors_short">Vendor</string>
+    <string name="source_vendor_sensors_short">Vendor sensors</string>
     <string name="source_vendor_sensors_reference">Sensors added by the phone maker, with no public documentation. Only the raw array returned by the system is shown.</string>
     <string name="sensor_kind_hardware">Hardware sensor</string>
     <string name="sensor_kind_composite">Fusion sensor</string>

@@ -4,7 +4,7 @@
     <string name="level_status_level">Level</string>
     <string name="level_status_waiting">Waiting</string>
     <string name="level_status_out_of_range">Out of range</string>
-    <string name="level_face_down">Screen facing down, cannot measure</string>
+    <string name="level_face_down">Face down, cannot measure</string>
     <string name="level_stage_description">Level gauge: the bubble moves to the higher side</string>
     <string name="level_tilt">Tilt</string>
     <string name="level_x">Left–right X</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nfc_transit_line_apps">Transit applications: %1$d</string>
+    <string name="nfc_transit_line_apps">%1$d\u00A0transit applications</string>
     <string name="nfc_transit_line_failed">Read failed</string>
     <string name="nfc_transit_line_lost">Card moved away</string>
     <string name="nfc_transit_failed_at">“%1$s”, %2$s: read failed, %3$s.</string>

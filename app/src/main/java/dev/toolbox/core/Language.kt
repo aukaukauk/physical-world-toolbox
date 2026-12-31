@@ -17,6 +17,9 @@ object AppLanguage {
  */
 fun tr(zh: String, en: String): String = if (AppLanguage.english) en else zh
 
+/** 两句话接在一起写时中间隔的：中文句号后面不空，英文空一格。 */
+val sentenceGap: String get() = tr("", " ")
+
 /** 查表用的中英名称，用到时再按语言取 [text]。 */
 class Term(private val zh: String, private val en: String) {
     val text: String get() = tr(zh, en)

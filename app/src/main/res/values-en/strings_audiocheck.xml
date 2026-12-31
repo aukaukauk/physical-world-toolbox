@@ -29,7 +29,7 @@
     <string name="audiocheck_grade_weak">Weak</string>
     <string name="audiocheck_grade_none">Not supported</string>
     <string name="audiocheck_grade_unknown">No result</string>
-    <string name="audiocheck_warn_external">Output is on %1$s. Disconnect it to measure frequency response.</string>
+    <string name="audiocheck_warn_external">Output: %1$s. Disconnect it to measure frequency response.</string>
     <string name="audiocheck_section_system">Declared by the system</string>
     <string name="audiocheck_key_mic_near_ultrasound">Mic near-ultrasound</string>
     <string name="audiocheck_key_speaker_near_ultrasound">Speaker near-ultrasound</string>
@@ -45,7 +45,7 @@
     <string name="audiocheck_value_no">No</string>
     <string name="audiocheck_value_hz">%1$d\u00A0Hz</string>
     <string name="audiocheck_value_frames">%1$d\u00A0frames</string>
-    <string name="audiocheck_vendor_missing">Not provided by the maker</string>
+    <string name="audiocheck_vendor_missing">Not provided</string>
     <string name="audiocheck_mic_title">Microphone %1$d · %2$s</string>
     <string name="audiocheck_mic_name">Microphone\u00A0%1$d</string>
     <string name="audiocheck_mic_no_place">Location not provided by the maker</string>

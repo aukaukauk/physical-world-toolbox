@@ -3,7 +3,7 @@
     <string name="inputtest_info_what">Tests the buttons, sticks, triggers and vibration of external gamepads and keyboards.</string>
     <string name="inputtest_info_principle">Gamepads and keyboards report their state to the system over USB or Bluetooth. Drift is how far a released stick rests from center; circularity error is how far a full sweep of the stick deviates from a true circle.</string>
     <string name="inputtest_info_usage">Connect a device, then press each button in turn. For circularity, push the stick to its edge and sweep a full circle. If buttons are mapped wrongly, see “All axes”.</string>
-    <string name="inputtest_waiting_title">Connect a gamepad or keyboard</string>
+    <string name="inputtest_waiting_title">Connect gamepad or\u00A0keyboard</string>
     <string name="inputtest_waiting_text">Then press any key</string>
     <string name="inputtest_open_bluetooth">Bluetooth settings</string>
     <string name="inputtest_device_unnamed">Unnamed device</string>
@@ -71,7 +71,7 @@
     <string name="inputtest_chip_seen">%1$s, pressed before</string>
     <string name="inputtest_chip_pressed">%1$s, being pressed</string>
     <string name="inputtest_axes_title">All axes</string>
-    <string name="inputtest_axis_value">%1$s  range\u00A0%2$s–%3$s  dead zone\u00A0%4$s</string>
+    <string name="inputtest_axis_value">%1$s  range\u00A0%2$s–%3$s  dead\u00A0zone\u00A0%4$s</string>
     <string name="inputtest_axis_value_no_flat">%1$s  range\u00A0%2$s–%3$s</string>
     <string name="inputtest_axes_empty">This device reports no stick axes</string>
     <string name="inputtest_keys_title">Keys tested</string>

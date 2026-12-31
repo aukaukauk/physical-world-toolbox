@@ -13,8 +13,8 @@
     <string name="usb_device_unnamed">USB device</string>
     <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
     <string name="usb_none_title">Connect a device</string>
-    <string name="usb_unsupported_title">This phone cannot connect USB devices</string>
-    <string name="usb_kind_board">Development board</string>
+    <string name="usb_unsupported_title">USB host not supported</string>
+    <string name="usb_kind_board">Dev board</string>
     <string name="usb_kind_board_note">Serial data in and out</string>
     <string name="usb_kind_camera">Camera</string>
     <string name="usb_kind_camera_note">Live image</string>
@@ -38,8 +38,8 @@
     <string name="usb_unit_ma">mA</string>
     <string name="usb_details">All descriptors</string>
     <string name="usb_details_back">Back to USB</string>
-    <string name="usb_desc_vendor_id">Vendor ID\u00A0VID</string>
-    <string name="usb_desc_product_id">Product ID\u00A0PID</string>
+    <string name="usb_desc_vendor_id">Vendor ID\u00A0(VID)</string>
+    <string name="usb_desc_product_id">Product ID\u00A0(PID)</string>
     <string name="usb_desc_title">Device descriptor</string>
     <string name="usb_desc_class">Device class</string>
     <string name="usb_desc_function">Main function</string>

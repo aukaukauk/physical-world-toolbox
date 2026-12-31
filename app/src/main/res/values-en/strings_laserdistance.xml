@@ -8,7 +8,7 @@
     <string name="laserdistance_lost">Weak return</string>
     <string name="laserdistance_shortest">Shortest</string>
     <string name="laserdistance_spot">Spot diameter</string>
-    <string name="laserdistance_reset_shortest">Reset shortest</string>
+    <string name="laserdistance_reset_shortest">Reset</string>
     <string name="laserdistance_info_what">Measures the distance from the back of the phone to an object ahead, up to about 3\u00A0m.</string>
     <string name="laserdistance_info_principle">The sensor emits invisible infrared laser light and calculates distance from the time it takes to return. The beam spreads: the spot is about 44\u00A0cm wide at 1\u00A0m, and nearer objects inside it shorten the reading.</string>
     <string name="laserdistance_info_usage">Point the back of the phone at the target and hold it steady. For the perpendicular distance to a wall, turn the phone slowly and read “Shortest”. Bright light, glass, mirrors and dark surfaces affect the result.</string>

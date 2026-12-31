@@ -60,7 +60,7 @@
         <item>RC6</item>
     </string-array>
     <string name="irremote_address">Address</string>
-    <string name="irremote_command">Command</string>
+    <string name="irremote_command">Cmd</string>
     <string name="irremote_field_invalid_hex">Hex digits 0–9 and A–F only</string>
     <string name="irremote_field_invalid_dec">Digits 0–9 only</string>
     <string name="irremote_field_description">%1$s, %2$s</string>
@@ -73,8 +73,8 @@
     <string name="irremote_pronto_error">Cannot parse: %1$s</string>
     <string name="irremote_block_note">Cannot transmit: %1$s</string>
     <string name="irremote_block_no_emitter">No IR emitter on this phone.</string>
-    <string name="irremote_block_no_ranges">The system reports no IR carrier range. Cannot transmit.</string>
-    <string name="irremote_block_carrier">Carrier %1$s is outside the range of this phone (%2$s). Cannot transmit.</string>
+    <string name="irremote_block_no_ranges">The system reports no IR carrier range.</string>
+    <string name="irremote_block_carrier">Carrier %1$s is outside the range of this phone (%2$s).</string>
     <string name="irremote_block_invalid">Invalid waveform: %1$s</string>
     <string name="irremote_failure">Transmission failed: %1$s</string>
 </resources>

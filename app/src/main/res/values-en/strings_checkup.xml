@@ -47,7 +47,7 @@
     <string name="checkup_hardware_tof">Laser rangefinder</string>
     <string name="checkup_hardware_step_counter">Step counter</string>
     <string name="checkup_hardware_vendor_sensors">Vendor sensors</string>
-    <string name="checkup_hardware_microphone">Microphone</string>
+    <string name="checkup_hardware_microphone">Mic</string>
     <string name="checkup_hardware_speaker">Speaker</string>
     <string name="checkup_hardware_vibrator">Vibration motor</string>
     <string name="checkup_hardware_camera">Camera</string>

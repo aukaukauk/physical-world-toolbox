@@ -20,11 +20,11 @@
         <item quantity="other">%1$d tools</item>
     </plurals>
     <string name="home_sources_count_label">Sensors</string>
-    <string name="home_sources_reading">Reading %1$d</string>
+    <string name="home_sources_reading">Live %1$d</string>
     <string name="home_sources_count_description">Sensors on this phone: %1$d; being read: %2$d</string>
     <string name="home_source_ordinal">%1$s %2$d</string>
     <string name="home_source_orientation">Orientation</string>
-    <string name="home_source_temperature">Device temperature</string>
+    <string name="home_source_temperature">Device temp</string>
     <string name="home_records_title">Recordings</string>
     <string name="home_point_n">N</string>
     <string name="home_point_ne">NE</string>
@@ -34,4 +34,15 @@
     <string name="home_point_sw">SW</string>
     <string name="home_point_w">W</string>
     <string name="home_point_nw">NW</string>
+    <string name="home_source_linear_acceleration">Linear accel.</string>
+    <string name="home_source_front_light">Front light</string>
+    <string name="home_source_back_light">Back light</string>
+    <string name="home_source_back_cct">Back CCT</string>
+    <string name="home_source_tof">Laser range</string>
+    <string name="home_source_game_rotation">Game rotation</string>
+    <string name="home_source_geomagnetic_rotation">Mag. rotation</string>
+    <string name="home_source_accelerometer_uncalibrated">Uncal. accel.</string>
+    <string name="home_source_gyroscope_uncalibrated">Uncal. gyro</string>
+    <string name="home_source_magnetic_uncalibrated">Uncal. mag.</string>
+    <string name="home_source_ambient_temperature">Ambient temp</string>
 </resources>

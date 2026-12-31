@@ -20,10 +20,10 @@
         <item>No bag, thank you</item>
         <item>Please stop at the next intersection</item>
     </string-array>
-    <string name="textboard_phrases_empty">No phrases yet. Enter a sentence, then tap “Save as phrase” here.</string>
+    <string name="textboard_phrases_empty">No phrases yet. Enter a sentence, then tap “Save” here.</string>
     <string name="textboard_phrases_back">Back to editing</string>
     <string name="textboard_phrase_use">Insert into the text field</string>
-    <string name="textboard_save_phrase">Save as phrase</string>
+    <string name="textboard_save_phrase">Save</string>
     <string name="textboard_type">Type</string>
     <string name="textboard_edit">Edit</string>
     <string name="textboard_done">Done</string>

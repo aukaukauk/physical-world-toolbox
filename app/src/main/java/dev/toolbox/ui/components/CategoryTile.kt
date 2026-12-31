@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -89,18 +90,21 @@ fun CategoryTile(
             Icon(icon, null, tint = color.content, modifier = Modifier.padding(start = 8.dp).size(28.dp))
         }
     } else {
-        Row(modifier = base.heightIn(min = contentMin), verticalAlignment = Alignment.Bottom) {
+        // 图标叠在右下角，不占分类名那一行：英文名长，和图标并排会断开
+        Box(base.heightIn(min = contentMin)) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = contentMin)
-                    .fillMaxHeight(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = contentMin).fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(title, style = typography.tileTitle.headingLineBreak(), color = color.content)
-                Text(subtitle, style = typography.label.headingLineBreak(), color = color.onContainerSecondary)
+                Text(
+                    subtitle,
+                    style = typography.label.headingLineBreak(),
+                    color = color.onContainerSecondary,
+                    modifier = Modifier.padding(end = 44.dp),
+                )
             }
-            Icon(icon, null, tint = color.content, modifier = Modifier.padding(start = 8.dp).size(36.dp))
+            Icon(icon, null, tint = color.content, modifier = Modifier.align(Alignment.BottomEnd).size(36.dp))
         }
     }
 }

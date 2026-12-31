@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gnss_raw_per_epoch">Per epoch</string>
+    <string name="gnss_raw_per_epoch">per epoch</string>
     <string name="gnss_raw_dual_frequency">Dual-frequency</string>
     <string name="gnss_raw_agc">AGC L1 dB</string>
-    <string name="gnss_raw_col_satellite">Satellite</string>
+    <string name="gnss_raw_col_satellite">Sat.</string>
     <string name="gnss_raw_col_band">Band</string>
     <string name="gnss_raw_col_cn0">C&#8288;/&#8288;N0</string>
     <string name="gnss_raw_col_rate">Range rate m&#8288;/&#8288;s</string>

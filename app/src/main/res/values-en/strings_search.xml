@@ -15,7 +15,7 @@
     <string name="search_empty_title">No match for “%1$s”</string>
     <string name="search_empty_message">Try another word, or a unit or abbreviation such as lux, SPL or GNSS.</string>
     <string name="search_examples_label">Search examples</string>
-    <string name="search_examples_note">Names, uses, units and abbreviations all work. Tap to fill in.</string>
+    <string name="search_examples_note">Names, uses, units and abbreviations all work. Tap to fill.</string>
     <string name="search_example_pill">%1$s · %2$s</string>
     <string name="search_example_chinese">level</string>
     <string name="search_example_chinese_kind">Name</string>

@@ -34,6 +34,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
+import dev.toolbox.core.sentenceGap
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSection
@@ -265,4 +266,4 @@ private fun cardNotices(read: ReadOutcome?): List<InfoSection> =
     (read as? ReadOutcome.Transit)?.outcome?.listedCards().orEmpty()
         .filter { it.notices.isNotEmpty() }
         .distinctBy { it.scheme }
-        .map { card -> InfoSection(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString("")) }
+        .map { card -> InfoSection(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString(sentenceGap)) }

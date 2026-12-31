@@ -1,7 +1,9 @@
 package dev.toolbox.feature.noiserng
 
+import dev.toolbox.core.AppLanguage
+
 /**
- * 把结果拼成 16 × 16 的格子：三位以内的整数和硬币的「正」「反」。纯函数，格子的行列和密钥那 256 格一样。
+ * 把结果拼成 16 × 16 的格子：三位以内的整数和硬币的「正」「反」（英文是 H、T）。纯函数，格子的行列和密钥那 256 格一样。
  *
  * 数字有两套：横竖都占两格的大字，和一格粗的小字。大字放不下才用小字。
  */
@@ -10,9 +12,14 @@ internal object ResultDots {
 
     /** 每一格亮不亮，一行一行排；放不下为 null。 */
     fun of(request: DrawRequest, values: List<Long>): BooleanArray? = when (request) {
-        DrawRequest.Coin -> layout(listOf(if (values.single() == 1L) HEADS else TAILS), 0)
+        DrawRequest.Coin -> layout(listOf(coin(values.single() == 1L)), 0)
         is DrawRequest.Integer -> values.singleOrNull()?.let { number(it) }
         else -> null
+    }
+
+    private fun coin(heads: Boolean) = when {
+        AppLanguage.english -> if (heads) HEADS_EN else TAILS_EN
+        else -> if (heads) HEADS else TAILS
     }
 
     private fun number(v: Long): BooleanArray? {
@@ -108,6 +115,44 @@ internal object ResultDots {
         .##.####..###.
         ##..###....###
         ##..#.......##
+        """,
+    )
+
+    /** 英文的 H 和 T，10 × 14。 */
+    private val HEADS_EN = glyph(
+        """
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        ##########
+        ##########
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        ##......##
+        """,
+    )
+    private val TAILS_EN = glyph(
+        """
+        ##########
+        ##########
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
+        ....##....
         """,
     )
 }

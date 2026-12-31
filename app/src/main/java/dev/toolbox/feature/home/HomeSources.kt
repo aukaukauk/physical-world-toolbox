@@ -180,6 +180,24 @@ data class HomeSourceRow(
             TEMPERATURE to R.string.home_source_temperature,
         )
 
+        /** 格子上写的名字。中文就是全名；英文全名放不下的换成短的，点进去仍是全名。 */
+        @StringRes
+        fun cellTitle(@StringRes title: Int): Int = CELL_TITLES[title] ?: title
+
+        private val CELL_TITLES = mapOf(
+            R.string.source_linear_acceleration to R.string.home_source_linear_acceleration,
+            R.string.source_front_light to R.string.home_source_front_light,
+            R.string.source_back_light to R.string.home_source_back_light,
+            R.string.source_back_cct to R.string.home_source_back_cct,
+            R.string.source_tof to R.string.home_source_tof,
+            R.string.sensor_type_game_rotation_vector to R.string.home_source_game_rotation,
+            R.string.sensor_type_geomagnetic_rotation_vector to R.string.home_source_geomagnetic_rotation,
+            R.string.sensor_type_accelerometer_uncalibrated to R.string.home_source_accelerometer_uncalibrated,
+            R.string.sensor_type_gyroscope_uncalibrated to R.string.home_source_gyroscope_uncalibrated,
+            R.string.sensor_type_magnetic_field_uncalibrated to R.string.home_source_magnetic_uncalibrated,
+            R.string.sensor_type_ambient_temperature to R.string.home_source_ambient_temperature,
+        )
+
         private val TRIGGER_TYPES = setOf(
             Sensor.TYPE_STEP_DETECTOR, Sensor.TYPE_SIGNIFICANT_MOTION, Sensor.TYPE_STATIONARY_DETECT, Sensor.TYPE_MOTION_DETECT,
             Sensor.TYPE_HEART_BEAT, Sensor.TYPE_LOW_LATENCY_OFFBODY_DETECT, SensorTypes.TYPE_DYNAMIC_SENSOR_META,

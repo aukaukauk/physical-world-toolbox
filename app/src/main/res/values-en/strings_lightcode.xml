@@ -12,8 +12,8 @@
     <string name="lightcode_text_field">Text to send</string>
     <string name="lightcode_no_file">No file selected</string>
     <string name="lightcode_pick_file">Select file</string>
-    <string name="lightcode_back_to_text">Send text instead</string>
-    <string name="lightcode_change_file">Change file</string>
+    <string name="lightcode_back_to_text">Text</string>
+    <string name="lightcode_change_file">Change</string>
     <string name="lightcode_text_too_large">Text exceeds the 256\u00A0KB limit</string>
     <string name="lightcode_file_too_large">File exceeds the 5\u00A0MB limit</string>
     <string name="lightcode_file_no_picker">No file picker on this phone</string>

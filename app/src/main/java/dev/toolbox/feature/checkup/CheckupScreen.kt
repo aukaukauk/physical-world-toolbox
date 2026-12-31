@@ -59,6 +59,7 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.sentenceGap
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.tr
@@ -338,7 +339,7 @@ private fun Checking(report: CheckupReport, checkedGroups: Int) {
             val description = if (done) {
                 stringResource(R.string.checkup_group_description, name, group.items.size, group.presentCount)
             } else {
-                name + stringResource(R.string.checkup_checking_wait)
+                name + tr("", ", ") + stringResource(R.string.checkup_checking_wait)
             }
             Row(
                 modifier = Modifier
@@ -465,7 +466,7 @@ private fun HardwareGrid(cells: List<Pair<HardwareCell, Boolean>>, modifier: Mod
             ?.let { have -> stringResource(R.string.checkup_grid_present, have.joinToString(separator) { it.first }) },
         names.filterNot { it.second }.takeIf { it.isNotEmpty() }
             ?.let { lack -> stringResource(R.string.checkup_grid_missing, lack.joinToString(separator) { it.first }) },
-    ).joinToString("")
+    ).joinToString(sentenceGap)
     Column(modifier.clearAndSetSemantics { contentDescription = description }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         cells.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {

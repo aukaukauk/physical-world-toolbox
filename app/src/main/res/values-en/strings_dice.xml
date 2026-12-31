@@ -20,8 +20,8 @@
     </string-array>
     <string-array name="dice_picks">
         <item>Sum</item>
-        <item>Highest</item>
-        <item>Lowest</item>
+        <item>High</item>
+        <item>Low</item>
     </string-array>
     <string name="dice_dock_add">Add one</string>
     <string name="dice_dock_remove">Remove one</string>

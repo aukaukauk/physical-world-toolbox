@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="bt_nearby">Nearby devices</string>
+    <string name="bt_nearby">nearby</string>
     <string name="bt_connectable">Connectable</string>
     <string name="bt_strongest">Strongest dBm</string>
     <string name="bt_col_name">Name</string>
-    <string name="bt_col_address">Address end</string>
+    <string name="bt_col_address">Address</string>
     <string name="bt_col_type">Type</string>
     <string name="bt_col_rssi">RSSI dBm</string>
     <string name="bt_type_ble">BLE</string>

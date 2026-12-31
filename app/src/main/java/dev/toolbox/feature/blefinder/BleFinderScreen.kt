@@ -46,6 +46,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.sentenceGap
 import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
@@ -495,7 +496,7 @@ private fun LostNote(note: FinderLostNote, onSwitch: (FinderPickRow) -> Unit) {
             )
         }
     }
-    NoteBar(text = texts.joinToString(""), content = pill)
+    NoteBar(text = texts.joinToString(sentenceGap), content = pill)
 }
 
 // ── 预览 ──

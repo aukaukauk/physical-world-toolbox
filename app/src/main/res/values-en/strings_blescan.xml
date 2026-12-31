@@ -19,7 +19,7 @@
     <string name="blescan_sort_signal">Signal</string>
     <string name="blescan_sort_name">Name</string>
     <string name="blescan_sort_recent">Newest</string>
-    <string name="blescan_signal_label">Minimum signal (dBm)</string>
+    <string name="blescan_signal_label">Min dBm</string>
     <string name="blescan_signal_any">Any</string>
     <string name="blescan_type_label">Type</string>
     <string name="blescan_all">All</string>

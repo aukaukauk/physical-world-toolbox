@@ -21,7 +21,7 @@
     <string name="dualfreq_unit_m">m</string>
     <string name="dualfreq_noise_value">±%1$s</string>
     <string name="dualfreq_card_dual">Dual-frequency</string>
-    <string name="dualfreq_unit_satellites_short">satellites, at least %1$d needed</string>
+    <string name="dualfreq_unit_satellites_short">(min\u00A0%1$d)</string>
     <string name="dualfreq_total">Total electron content</string>
     <string name="dualfreq_band_low">L1</string>
     <string name="dualfreq_band_high">L5</string>
@@ -53,10 +53,10 @@
     <string name="dualfreq_card_up">Up</string>
     <string name="dualfreq_unit_mm">mm</string>
     <string name="dualfreq_ring_label">%1$d\u00A0cm</string>
-    <string name="dualfreq_step_name_still">Set down</string>
+    <string name="dualfreq_step_name_still">Still</string>
     <string name="dualfreq_step_name_move">Slide</string>
-    <string name="dualfreq_step_name_still_after">Set down again</string>
-    <string name="dualfreq_card_continuous">Continuous</string>
+    <string name="dualfreq_step_name_still_after">Still</string>
+    <string name="dualfreq_card_continuous">Continuous satellites</string>
     <string name="dualfreq_card_residual">Residual</string>
     <string name="dualfreq_result_description">Horizontal displacement %1$s centimeters</string>
     <string name="dualfreq_fail_epochs">Not enough measurements. Measurement failed.</string>

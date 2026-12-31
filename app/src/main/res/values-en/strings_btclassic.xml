@@ -4,7 +4,7 @@
     <string name="btclassic_info_principle">The phone sends an inquiry, and discoverable devices return their name, type and address. Signal strength is measured only once, at discovery.</string>
     <string name="btclassic_info_usage">Put the target device in pairing mode first; the phone searches automatically, about 12\u00A0s per round. Tap a device for its type and services. Connected Bluetooth headphones may stutter during the search.</string>
     <string name="btclassic_off_text">Bluetooth is off.</string>
-    <string name="btclassic_failed_text">Scan failed to start</string>
+    <string name="btclassic_failed_text">Scan failed</string>
     <string name="btclassic_start">Start scan</string>
     <string name="btclassic_stop">Stop scan</string>
     <string name="btclassic_bonded_entry">Show paired</string>
