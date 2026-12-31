@@ -2,7 +2,7 @@
 <resources>
     <string-array name="flash_modes">
         <item>Strobe</item>
-        <item>Morse code</item>
+        <item>Morse</item>
     </string-array>
     <string-array name="flash_sources">
         <item>Flash</item>

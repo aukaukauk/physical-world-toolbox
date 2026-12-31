@@ -32,8 +32,8 @@
     <string name="rtt_blocked_none">No router nearby supports ranging</string>
     <string name="rtt_blocked_none_hint">Most home routers do not support 802.11mc; newer commercial access points more often do.</string>
     <string name="rtt_tile_latest">Latest</string>
-    <string name="rtt_tile_std_dev">Std deviation</string>
-    <string name="rtt_tile_success">Success rate</string>
+    <string name="rtt_tile_std_dev">Std dev</string>
+    <string name="rtt_tile_success">Success</string>
     <string name="rtt_ratio">%1$d/%2$d</string>
     <string name="rtt_chart_description">Distance to %1$s over the last 60 seconds</string>
     <string name="rtt_axis_unit">Distance m</string>

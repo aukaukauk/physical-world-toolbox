@@ -13,14 +13,14 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "CCT", "color temperature", "kelvin")
     ToolId.FLASH -> listOf("爆闪", "闪光灯", "求救信号", "转速", "flash", "strobe", "stroboscope", "morse", "SOS")
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
-    ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")
+    ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise", "sound level meter")
     ToolId.PITCH -> listOf("调音器", "音名", "基频", "嗓音", "声线", "说话音高", "音域", "pitch", "tuner", "voice", "F0")
     ToolId.OSCILLOSCOPE -> listOf("音频波形", "声波", "oscilloscope", "waveform")
-    ToolId.SPECTRUM -> listOf("频谱", "频率分析", "spectrum", "FFT")
+    ToolId.SPECTRUM -> listOf("频谱", "频率分析", "spectrum", "FFT", "spectrum analyzer")
     ToolId.ACOUSTIC_STOPWATCH -> listOf("声音计时", "拍手计时", "acoustic stopwatch")
     ToolId.SOUND_GENERATOR -> listOf(
         "信号发生器", "纯音", "单音", "正弦波", "扫频", "白噪声", "粉红噪声",
-        "tone generator", "sine", "sweep", "white noise", "pink noise",
+        "tone generator", "sound generator", "sine", "sweep", "white noise", "pink noise",
     )
     ToolId.METRONOME -> listOf("拍子", "节奏", "metronome", "BPM")
     ToolId.G_METER -> listOf("过载", "超重", "加速度表", "g force", "G meter")
@@ -72,8 +72,8 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")
     ToolId.GNSS_TIME -> listOf("对时", "校时", "标准时间", "闰秒", "UTC", "atomic clock", "time sync")
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")
-    ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "hot cold")
-    ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter")
+    ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "bluetooth finder", "hot cold")
+    ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter", "bluetooth remote")
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")
     ToolId.IR_SHUTTER -> listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse")
     ToolId.INPUT_TEST -> listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard")

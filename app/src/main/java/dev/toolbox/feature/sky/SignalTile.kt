@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -152,7 +153,8 @@ private fun ConstellationColumn(
             color = colors.ink,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.graphicsLayer { alpha = strength.value },
+            // 英文的 GLONASS 比柱子宽一点点，居中往两边多占，不裁
+            modifier = Modifier.wrapContentWidth(unbounded = true).graphicsLayer { alpha = strength.value },
         )
     }
 }

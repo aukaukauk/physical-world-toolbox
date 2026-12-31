@@ -185,6 +185,9 @@ data class HomeSourceRow(
         fun cellTitle(@StringRes title: Int): Int = CELL_TITLES[title] ?: title
 
         private val CELL_TITLES = mapOf(
+            R.string.source_accelerometer to R.string.home_source_accelerometer,
+            R.string.source_magnetic_field to R.string.home_source_magnetic_field,
+            R.string.source_rotation_vector to R.string.home_source_rotation_vector,
             R.string.source_linear_acceleration to R.string.home_source_linear_acceleration,
             R.string.source_front_light to R.string.home_source_front_light,
             R.string.source_back_light to R.string.home_source_back_light,

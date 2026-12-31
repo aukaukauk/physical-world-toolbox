@@ -57,9 +57,9 @@
     <string name="barcode_kv_version">Version</string>
     <string name="barcode_kv_data">Data</string>
     <string name="barcode_kv_bytes">%1$d\u00A0B</string>
-    <string name="barcode_kv_cell">Module, full screen</string>
+    <string name="barcode_kv_cell">Module size</string>
     <string name="barcode_kv_modules">Modules</string>
-    <string name="barcode_kv_line">Bar, full screen</string>
+    <string name="barcode_kv_line">Bar width</string>
     <string name="barcode_kv_check">Check digit</string>
     <string name="barcode_kv_check_auto">Auto</string>
     <string name="barcode_kv_px">%1$d\u00A0px</string>
