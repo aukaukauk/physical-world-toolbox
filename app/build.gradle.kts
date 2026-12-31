@@ -14,7 +14,6 @@ val screenshots = providers.gradleProperty("screenshots")
 val screenshotsEnabled = screenshots.isPresent
 
 android {
-    // 包名在 1.0 之前不改；改了系统会当成另一个应用，已经装了的人要重新安装
     namespace = "dev.toolbox"
     // 只影响编译时能用哪些 API；当前的 AndroidX 要求至少 37.1
     compileSdk {
@@ -22,6 +21,7 @@ android {
     }
 
     defaultConfig {
+        // 平时开发、测试用的包名；发布的包另有包名，见下面的 androidComponents
         applicationId = "dev.toolbox"
         minSdk = 29
         targetSdk = 36
@@ -117,6 +117,12 @@ baselineProfile {
     mergeIntoMain = true
     saveInSrc = true
     automaticGenerationDuringBuild = false
+}
+
+androidComponents {
+    // 发布的包用正式包名和正式签名，和测试包是两个应用，能同时装着；测试包一直用调试签名，盖不到正式包上。
+    // 发布以后不能再改：改了系统会当成另一个应用，已经装了的人收不到更新
+    onVariants(selector().withBuildType("release")) { it.applicationId.set("com.aukaukauk.toolbox") }
 }
 
 dependencies {
