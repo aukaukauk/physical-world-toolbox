@@ -138,6 +138,9 @@ object ToolboxDurations {
     /** 等着的读数到了：直接淡入，不等别的。只是免得硬跳出来，短到不觉得慢。 */
     const val ReadingIn = 100
 
+    /** 一步走完换下一步时，旧的那一步淡出。 */
+    const val StepOut = 100
+
     /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
     const val ItemFade = 150
 
@@ -344,6 +347,19 @@ class ToolboxMotion(
             targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
             initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
             sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
+
+    /**
+     * 一步走完换下一步（首次启动的说明 → 体检中 → 报告）：旧的先淡出，新的由自己一块一块浮上来（`rememberStepRise`），这里不管。
+     * 两步的版面差得多，叠在一起淡的话两边的字会混成一团。
+     */
+    fun stepSwap(): ContentTransform {
+        if (reduced) return contentSwap()
+        return ContentTransform(
+            targetContentEnter = EnterTransition.None,
+            initialContentExit = fadeOut(tween(ToolboxDurations.StepOut, easing = ToolboxEasing.Ease)),
+            sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
         )
     }
 

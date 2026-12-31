@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.R
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -34,6 +36,7 @@ import dev.toolbox.ui.theme.ToolboxDurations
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /*
  * 页面里「一块内容换成另一块」「多出一块、少掉一块」的过渡，工具页共用。规格都来自 ToolboxMotion，
@@ -140,14 +143,17 @@ private class LastShown<T>(var value: T, var waiting: Boolean)
 /**
  * [waiting] 是不是已经持续了一会儿。刚打开页面时读数马上就来，先写「—」再换成数字只是闪一下；
  * 所以先空着，过了这么久还没有才写「—」。已经写着「—」的页面被盖住再露出来，接着写，不从头等。
+ * 页面还没露出来（首次启动时垫在引导页下面的首页）不算在等，露出来才开始数。
  */
 @Composable
 fun rememberLongWait(waiting: Boolean): Boolean {
     var long by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(waiting) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(waiting, lifecycle) {
         if (!waiting) {
             long = false
         } else if (!long) {
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
             delay(LONG_WAIT_MILLIS)
             long = true
         }
