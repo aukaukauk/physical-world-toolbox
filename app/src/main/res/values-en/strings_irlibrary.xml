@@ -14,7 +14,7 @@
     <string name="irlibrary_imported_unsendable">Not transmittable yet: %1$d.</string>
     <string name="irlibrary_imported_skipped">Unrecognized sections skipped: %1$d (from line %2$s).</string>
     <string name="irlibrary_line_separator">,\u0020</string>
-    <string name="irlibrary_imported_truncated">Only the first %1$d were imported.</string>
+    <string name="irlibrary_imported_truncated">Only the first %1$d\u00A0keys were imported.</string>
     <string name="irlibrary_deleted">Deleted “%1$s”.</string>
     <string name="irlibrary_fail_empty">File is empty.</string>
     <string name="irlibrary_fail_too_large">File exceeds the 512\u00A0KB limit.</string>

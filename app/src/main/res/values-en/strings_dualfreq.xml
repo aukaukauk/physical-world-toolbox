@@ -42,7 +42,7 @@
     <string name="dualfreq_no_phase">This phone does not provide carrier phase. Displacement cannot be measured.</string>
     <string name="dualfreq_unit_seconds">s</string>
     <string name="dualfreq_ready">Ready to measure displacement</string>
-    <string name="dualfreq_not_ready">Satellites with continuous signal: %1$d, at least %2$d needed</string>
+    <string name="dualfreq_not_ready">Satellites with continuous signal: %1$d (min\u00A0%2$d)</string>
     <string name="dualfreq_step_still">Set down and keep still</string>
     <string name="dualfreq_step_move">Slide to a new position, no rotation</string>
     <string name="dualfreq_step_still_after">Set down again and keep still</string>

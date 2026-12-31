@@ -51,7 +51,7 @@
     <string name="datasource_rate_on_change">On change only</string>
     <string name="datasource_bit_depth_16">16 bit</string>
     <string name="datasource_mono">Mono</string>
-    <string name="datasource_frame_samples">%1$d samples</string>
+    <string name="datasource_frame_samples">%1$d\u00A0samples</string>
     <string name="datasource_clipping_yes">Yes</string>
     <string name="datasource_clipping_no">No</string>
     <string name="datasource_range_symmetric">±%1$s</string>

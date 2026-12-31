@@ -38,7 +38,7 @@
     <string name="rtt_chart_description">Distance to %1$s over the last 60 seconds</string>
     <string name="rtt_axis_unit">Distance m</string>
     <string name="rtt_list_title">Nearby routers</string>
-    <string name="rtt_list_more">Not supported: %1$d more</string>
+    <string name="rtt_list_more">Also not supported: %1$d</string>
     <string name="rtt_row_channel">Channel %1$d</string>
     <string name="rtt_row_rssi">%1$s\u00A0dBm</string>
     <string name="rtt_row_az">11az</string>

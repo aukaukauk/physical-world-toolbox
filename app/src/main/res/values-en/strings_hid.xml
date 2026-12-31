@@ -82,7 +82,7 @@
     <string name="hid_typing_hint">ASCII letters, digits or symbols</string>
     <string name="hid_script_run">Run</string>
     <string name="hid_script_continue">Resume</string>
-    <string name="hid_script_unknown_line">Line %1$d not recognized</string>
+    <string name="hid_script_unknown_line">Unrecognized line: %1$d</string>
     <string name="hid_script_none">No scripts yet</string>
     <string name="hid_script_blank">Empty</string>
     <string name="hid_script_skipped">Skipped</string>

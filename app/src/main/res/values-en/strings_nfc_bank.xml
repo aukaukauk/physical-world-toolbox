@@ -10,7 +10,7 @@
     <string name="nfc_bank_problem_lost">The card moved away during “%1$s”. Only what was read before is shown. Read again for the rest.</string>
     <string name="nfc_bank_key_network">Network</string>
     <string name="nfc_bank_key_kind">Type</string>
-    <string name="nfc_bank_key_expiry">Valid thru</string>
+    <string name="nfc_bank_key_expiry">Valid until</string>
     <string name="nfc_bank_key_country">Issuer country</string>
     <string name="nfc_bank_key_atc">Transaction counter</string>
     <string name="nfc_bank_key_pin_tries">PIN tries left</string>

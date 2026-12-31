@@ -8,7 +8,7 @@
     <string name="vibration_too_weak">Too weak</string>
     <string name="vibration_no_peak">No clear dominant frequency</string>
     <string name="vibration_capped">Sample rate limited by the system, measured %1$s\u00A0Hz</string>
-    <string name="vibration_reading_description">Dominant frequency %1$s hertz, about %2$d revolutions per minute</string>
+    <string name="vibration_reading_description">Dominant frequency %1$s hertz, about %2$d\u00A0revolutions per minute</string>
     <string name="vibration_spectrum_description">Vibration spectrum, 0 to %1$s hertz</string>
     <string name="vibration_axis_zero">0</string>
     <string name="vibration_hz">%1$s\u00A0Hz</string>

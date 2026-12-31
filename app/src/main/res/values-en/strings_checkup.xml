@@ -9,7 +9,7 @@
     <string name="checkup_group_description">%1$s, %3$d of %2$d</string>
     <string name="checkup_done_heading">Tools available</string>
     <string name="checkup_finish">Get started</string>
-    <string name="checkup_supported_description">%1$d of %2$d tools available on this phone</string>
+    <string name="checkup_supported_description">Tools available on this phone: %1$d of %2$d</string>
     <string name="checkup_tab_hardware">Hardware</string>
     <string name="checkup_tab_sound">Sound</string>
     <string name="checkup_of_total">/\u00A0%1$d</string>

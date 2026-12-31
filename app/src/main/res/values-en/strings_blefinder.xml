@@ -16,7 +16,7 @@
     <string name="blefinder_pick_waiting">Scan rate limited by the system. Starting shortly.</string>
     <string name="blefinder_pick_failed">Scan failed to start. Retrying.</string>
     <string name="blefinder_pick_failed_code">Scan failed to start (error %1$d). Retrying.</string>
-    <string name="blefinder_pick_footer_capped">Only the %1$d strongest are listed</string>
+    <string name="blefinder_pick_footer_capped">Strongest signals only (%1$d)</string>
     <string name="blefinder_pick_row_action">Find this device</string>
     <string name="blefinder_pick_row_description">%1$s, %2$s\u00A0dBm</string>
     <string name="blefinder_unnamed">Unnamed</string>

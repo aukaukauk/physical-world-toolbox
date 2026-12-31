@@ -11,7 +11,7 @@
     <string name="integrity_blocked_agc_missing">C/N0 down %1$s\u00A0dB. No comparable gain yet, so obstruction and interference cannot be told apart.</string>
     <string name="integrity_reason_agc_only">Receiver gain down %1$s\u00A0dB with satellite signals still present. There may be a transmitter nearby.</string>
     <string name="integrity_reason_time_vs_system">Satellite time and the phone clock differ by %1$s\u00A0s. The phone clock may also be wrong.</string>
-    <string name="integrity_reason_uniform">%1$d satellites have almost identical signal strength (within 1\u00A0dB). The signals may not be genuine.</string>
+    <string name="integrity_reason_uniform">%1$d\u00A0satellites have almost identical signal strength (within 1\u00A0dB). The signals may not be genuine.</string>
     <string name="integrity_reason_mock">The current position comes from a mock location app, not from satellites.</string>
     <string name="integrity_reason_jamming">Receiver gain down %1$s\u00A0dB, C/N0 down %2$s\u00A0dB. There may be a strong signal on the same frequency nearby.</string>
     <string name="integrity_reason_position_jump">Position jumped %2$s\u00A0km within %1$s\u00A0s.</string>

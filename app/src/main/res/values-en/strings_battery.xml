@@ -42,7 +42,7 @@
     <string name="battery_estimate_minutes">about %1$d\u00A0min</string>
     <string name="battery_estimate_hours">about %1$d\u00A0h %2$d\u00A0min</string>
     <string name="battery_estimate_over_days">over %1$d\u00A0days</string>
-    <string name="battery_estimate_basis_current_full">From the average charging current of the last few minutes and the remaining charge. Charging slows above 80%, so the actual time is usually longer.</string>
+    <string name="battery_estimate_basis_current_full">From the average charging current of the last few minutes and the remaining charge. Charging slows above 80%. The actual time is usually longer.</string>
     <string name="battery_estimate_basis_current_empty">From the average discharging current of the last few minutes and the remaining charge.</string>
     <string name="battery_estimate_basis_level">From the change in level since opening; less accurate.</string>
     <string name="battery_estimate_basis_system">Time to full as estimated by the system.</string>

@@ -15,7 +15,6 @@
     <string name="recording_channel">Recording</string>
     <string name="recording_notification_stop">Stop</string>
     <string name="recording_notification_stop_all">Stop all</string>
-    <string name="recording_special_use">Records phone sensor readings continuously in the background at the user’s request; the user stops it from the notification or in the app</string>
     <string name="recording_view">View</string>
     <string name="recording_dismiss">Dismiss</string>
     <plurals name="records_summary">
@@ -32,7 +31,7 @@
     <string name="records_select">Select</string>
     <string name="records_share_selected">Share</string>
     <string name="records_stop">Stop recording</string>
-    <string name="records_delete_many">Delete %1$d recordings?</string>
+    <string name="records_delete_many">Delete %1$d\u00A0recordings?</string>
     <string name="records_tool_unknown">Unknown tool</string>
     <string name="records_source_unnamed">Sensor (type %1$d)</string>
     <string name="records_time_today">Today %1$s</string>
