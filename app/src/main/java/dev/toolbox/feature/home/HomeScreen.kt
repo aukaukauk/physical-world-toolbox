@@ -478,13 +478,13 @@ private fun LiveTiles(
             val number = remember(live, tile, caption, missing) { { live().tiles[tile]?.let { HomeFormat.liveNumber(tile, it) } ?: missing } }
             // 电量和电池温度打开的是同一个工具，同一页里不能有两个一样的键：两格都在时后一格用自己的键，点的时候说一声是哪一格
             val route = tile.route
-            val cardKey = if (tiles.indexOfFirst { it.route == route } == i) route else route?.let { "$it#$i" }
+            val cardKey = if (tiles.indexOfFirst { it.route == route } == i) route else "$route#$i"
             ReadingCard(
                 label = stringResource(tile.label),
                 value = number,
                 caption = stringResource(caption),
                 onClick = {
-                    if (route != null && cardKey != null) transitions?.openFrom(route, cardKey)
+                    transitions?.openFrom(route, cardKey)
                     if (tool != null) onTool(tool) else onSource(SourceKey.Builtin(DataSourceId.MAGNETIC_FIELD))
                 },
                 onLongClick = { onEdit(i) },

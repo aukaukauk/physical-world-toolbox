@@ -56,8 +56,8 @@ fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
 }
 
 /**
- * 白底小标签上写状态（「待做」「本机不支持」）：11 / 700 深字、白底全圆角、内边距 8 / 3。
- * 放在浅灰（track）底的不可点卡片、药丸、列表行里，和 [ToolTile] 的待做标签同一个样子。
+ * 白底小标签上写状态（「本机不支持」）：11 / 700 深字、白底全圆角、内边距 8 / 3。
+ * 放在浅灰（track）底的不可点卡片、药丸、列表行里，和 [ToolTile] 的状态标签同一个样子。
  */
 @Composable
 internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
@@ -75,11 +75,11 @@ internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
  * 数据源药丸（v2 分类页「背后的数据源」）：白底胶囊，8 dp 分类色圆点 + 名称（13 / 700），可点。
  * 看起来 40 高，可点击区域上下各补 4 dp 到 48；放进 [PillRow] 时行距已经算好了。
  *
- * 不可点（[enabled] = false，本机没有、这一轮不接的数据源）：浅灰（track）底、次要文字色、灰圆点，没有点击和按下反馈。
- * 稿里没画，按工具卡「待做」的语言补的。
+ * 不可点（[enabled] = false，本机没有的数据源）：浅灰（track）底、次要文字色、灰圆点，没有点击和按下反馈。
+ * 稿里没画，按工具卡「本机不支持」的样子补的。
  *
  * @param dotColor 所属分类的 `container`。圆点是装饰，读屏只念名称。不可点时圆点一律画成灰的。
- * @param disabledReason 不可点时读屏在名称后面念的原因（「待做」「本机不具备」），从 strings.xml 取。
+ * @param disabledReason 不可点时读屏在名称后面念的原因（「本机不具备」），从 strings.xml 取。
  */
 @Composable
 fun SourcePill(
@@ -105,10 +105,10 @@ fun SourcePill(
 /**
  * 工具药丸（v2 数据源详情页「用到它的工具」）：工具所属分类色底、深字 13 / 800，可点。尺寸同 [SourcePill]。
  *
- * [statusLabel] 不为 null 时是「待做 / 本机不支持」的样子：浅灰（track）底、工具名后面跟一个白底小标签写明状态，
- * 不可点、没有按下反馈，[containerColor] 不用（和分类页工具卡的待做样式一致，不用半透明）。
+ * [statusLabel] 不为 null 时是「本机不支持」的样子：浅灰（track）底、工具名后面跟一个白底小标签写明状态，
+ * 不可点、没有按下反馈，[containerColor] 不用（和分类页工具卡的不支持样式一致，不用半透明）。
  *
- * @param statusLabel 状态标签上的字（「待做」「本机不支持」），从 strings.xml 取；null 是普通可点的药丸。
+ * @param statusLabel 状态标签上的字（「本机不支持」），从 strings.xml 取；null 是普通可点的药丸。
  */
 @Composable
 fun ToolPill(
@@ -250,10 +250,10 @@ private fun PillsPreview() {
                 SourcePill("线性加速度", {}, dotColor = c.motion.container)
                 SourcePill("陀螺仪", {}, dotColor = c.motion.container)
                 SourcePill("气压计", {}, dotColor = c.position.container, enabled = false, disabledReason = "本机没有")
-                SourcePill("GNSS 原始观测量", {}, dotColor = c.position.container, enabled = false, disabledReason = "待做")
+                SourcePill("GNSS 原始观测量", {}, dotColor = c.position.container, enabled = false, disabledReason = "本机不具备")
             }
             PillRow {
-                ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "待做")
+                ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "本机不支持")
                 ToolPill("水平仪", c.motion.container, {})
                 ToolPill("直尺", c.other.container, {}, statusLabel = "本机不支持")
             }

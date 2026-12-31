@@ -76,7 +76,6 @@
     <string name="datasource_microphone_stream_error">麦克风数据中断，读数已停\u2060止。</string>
 
     <!-- 用到它的工具 -->
-    <string name="datasource_tool_todo">待做</string>
     <string name="datasource_tool_unsupported">本机不支持</string>
 
     <!-- 底部按钮 -->

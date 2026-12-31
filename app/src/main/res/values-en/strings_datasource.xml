@@ -60,7 +60,6 @@
     <string name="datasource_microphone_silent">All samples are 0. The microphone may be muted by the system or another app.</string>
     <string name="datasource_microphone_open_failed">Microphone cannot be opened. It may be in use by another app.</string>
     <string name="datasource_microphone_stream_error">Microphone stream interrupted. Reading stopped.</string>
-    <string name="datasource_tool_todo">To do</string>
     <string name="datasource_tool_unsupported">Not supported</string>
     <string name="datasource_export_csv">Export CSV</string>
     <string name="datasource_exporting">Exporting…</string>

@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.datasource.ToolChip
-import dev.toolbox.feature.datasource.ToolState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ColumnFontFit
 import dev.toolbox.ui.components.LocalColumnFontFit
@@ -284,13 +284,13 @@ internal fun RadioActionBar(
 
 /**
  * 链到工具的按钮（稿里「蓝牙扫描」「卫星天空图」）：工具所属分类色的胶囊，高 60，15 / 800 深字。
- * 工具还没做或本机不支持时是浅灰底、不可点，后面跟白色小标签「待做」「本机不支持」
- * （和「用到它的工具」药丸、分类页工具卡的待做样式一致）。浮在内容上方时和旁边的主按钮一样四周带一圈淡阴影。
+ * 本机不支持时是浅灰底、不可点，后面跟白色小标签「本机不支持」
+ * （和「用到它的工具」药丸、分类页工具卡的不支持样式一致）。浮在内容上方时和旁边的主按钮一样四周带一圈淡阴影。
  */
 @Composable
 internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit) {
     val colors = ToolboxTheme.colors
-    val ready = tool.state == ToolState.READY
+    val ready = tool.state == ToolCardStatus.READY
     val shape = ToolboxTheme.shapes.pill
     Row(
         modifier = Modifier
@@ -309,10 +309,6 @@ internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit) {
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f, fill = false),
         )
-        when (tool.state) {
-            ToolState.READY -> Unit
-            ToolState.TODO -> StatusTag(stringResource(R.string.datasource_tool_todo))
-            ToolState.UNSUPPORTED -> StatusTag(stringResource(R.string.datasource_tool_unsupported))
-        }
+        if (!ready) StatusTag(stringResource(R.string.datasource_tool_unsupported))
     }
 }

@@ -280,7 +280,7 @@ internal inline fun DrawScope.clipRounded(
  * 打开页面的卡片：点它打开的页面从这张卡片展开，关闭时收回这里。
  *
  * - [key] 用目标页面的路由（`Routes.tool(id)`、`Routes.category(c)`、`Routes.dataSource(key)`），为 null 时什么也不做
- *   （例如还没实现的工具）。同一屏上不要有两张同键的卡片。
+ *   （例如本机不支持的工具）。同一屏上不要有两张同键的卡片。
  * - [shape] 是卡片的形状（`ToolboxTheme.shapes.card` 这类圆角矩形），转场时页面的圆角从它的圆角开始变；
  *   [color] 是卡片的底色，展开的开头和收回的末尾由它铺满容器。
  * - 只给成格的卡片和「记录」里的每一条用；别处通栏的列表行、设置项和按钮不加，从那里打开的页面整屏滑入。

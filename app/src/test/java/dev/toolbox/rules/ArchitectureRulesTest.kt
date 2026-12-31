@@ -27,25 +27,25 @@ class ArchitectureRulesTest {
             "ToolboxNavHost 不应导入 androidx.navigation.compose.composable，必须使用本包的转场包装",
             navHost.contains("androidx.navigation.compose.composable"),
         )
-        // 从 Routes.kt 反查每个常量值对应的常量名，确保每个已实现工具都在导航图里注册了 composable(Routes.XXX)
+        // 从 Routes.kt 反查每个常量值对应的常量名，确保每个工具都在导航图里注册了 composable(Routes.XXX)
         val constRegex = Regex("""const\s+val\s+([A-Z0-9_]+)\s*=\s*"([^"]+)"""")
         val valueToConst = constRegex.findAll(stripComments(routesFile.readText()))
             .associate { it.groupValues[2] to it.groupValues[1] }
 
         val missing = mutableListOf<String>()
         for (tool in ToolCatalog.all) {
-            val route = Routes.toolRoute(tool.id)
+            val route = Routes.tool(tool.id)
             val constName = valueToConst[route]
             if (constName == null) {
                 missing += "${tool.id}: Routes 中未找到对应路由常量 ($route)"
                 continue
             }
             val registered = Regex("""composable\s*\(\s*Routes\.$constName\b""").containsMatchIn(navHost)
-            if (tool.implemented && !registered) {
-                missing += "${tool.id} (Routes.$constName) 已标记 implemented = true 但未注册到 ToolboxNavHost"
+            if (!registered) {
+                missing += "${tool.id} (Routes.$constName) 未注册到 ToolboxNavHost"
             }
         }
-        assertTrue("导航图缺少已实现工具的注册：\n${missing.joinToString("\n")}", missing.isEmpty())
+        assertTrue("导航图缺少工具的注册：\n${missing.joinToString("\n")}", missing.isEmpty())
     }
 
     @Test

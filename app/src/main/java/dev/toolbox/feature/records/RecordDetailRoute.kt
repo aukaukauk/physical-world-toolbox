@@ -431,7 +431,7 @@ private fun HeaderActions(
             if (RecordDetails.openLabelNeedsSpace(toolName)) R.string.records_open_tool_spaced else R.string.records_open_tool,
             toolName,
         )
-        if (tool != null && detail.toolOpenable) {
+        if (tool != null) {
             SmallPillButton(
                 openLabel,
                 { onOpenTool(tool) },

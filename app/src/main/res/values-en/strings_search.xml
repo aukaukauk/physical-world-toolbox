@@ -8,9 +8,7 @@
     </plurals>
     <string name="search_kind_tool">Tool</string>
     <string name="search_kind_source">Data source</string>
-    <string name="search_status_todo">To do</string>
     <string name="search_status_unsupported">Not supported</string>
-    <string name="search_status_pending">To do</string>
     <string name="search_status_absent">Not available</string>
     <string name="search_empty_title">No match for “%1$s”</string>
     <string name="search_empty_message">Try another word, or a unit or abbreviation such as lux, SPL or GNSS.</string>

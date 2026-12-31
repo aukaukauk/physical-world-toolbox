@@ -151,7 +151,7 @@ class DataSources(
         if (hardware.has(Hardware.BLUETOOTH_LE)) BluetoothScanSource(context, gate.of(DataSourceId.BLUETOOTH.key), scope) else null
     }
 
-    /** 按 id 取任意数据源；没有实现、这一轮不接（[DataSourceId.pending]）或本机没有返回 null。 */
+    /** 按 id 取任意数据源；本机没有、或不是单个数据源（厂商私有那一组）时返回 null。 */
     fun get(id: DataSourceId): DataSource<Reading>? = when (id) {
         DataSourceId.MICROPHONE -> microphone
         DataSourceId.GNSS -> gnssStatus
@@ -160,7 +160,7 @@ class DataSources(
         DataSourceId.CELLULAR -> cellular
         DataSourceId.GNSS_MEASUREMENTS -> gnssMeasurements
         DataSourceId.BLUETOOTH -> bluetooth
-        else -> if (id.pending) null else sensor(id)
+        else -> sensor(id)
     }
 
     /** 按键取任意数据源。 */

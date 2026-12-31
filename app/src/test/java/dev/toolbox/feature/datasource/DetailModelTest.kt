@@ -15,6 +15,7 @@ import dev.toolbox.core.source.SensorKind
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.feature.category.ToolCardStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -164,14 +165,14 @@ class DetailModelTest {
     // ── 工具 ──
 
     @Test
-    fun `tool pills are ready, todo or unsupported with missing hardware first`() {
+    fun `tool pills are ready or unsupported`() {
         val tools = ToolCatalog.usingSource(DataSourceId.ACCELEROMETER)
         val chips = toolChips(tools) { it.id != ToolId.VIBRATION_SPECTRUM }
         assertEquals(tools.map { it.id }, chips.map { it.id })
         val byId = chips.associateBy { it.id }
-        assertEquals(ToolState.UNSUPPORTED, byId.getValue(ToolId.VIBRATION_SPECTRUM).state)
+        assertEquals(ToolCardStatus.UNSUPPORTED, byId.getValue(ToolId.VIBRATION_SPECTRUM).state)
         tools.filter { it.id != ToolId.VIBRATION_SPECTRUM }.forEach {
-            assertEquals(if (it.implemented) ToolState.READY else ToolState.TODO, byId.getValue(it.id).state)
+            assertEquals(ToolCardStatus.READY, byId.getValue(it.id).state)
         }
     }
 

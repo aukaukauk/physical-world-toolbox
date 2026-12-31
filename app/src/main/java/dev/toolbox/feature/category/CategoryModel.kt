@@ -8,15 +8,12 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 
-/** 工具卡的三种样子。 */
+/** 工具卡的两种样子（数据源页「用到它的工具」也用）。 */
 enum class ToolCardStatus {
-    /** 已实现、本机支持：可点。 */
+    /** 本机支持：可点。 */
     READY,
 
-    /** 还没实现：浅灰卡片，标「待做」，不可点。 */
-    TODO,
-
-    /** 本机硬件不满足：浅灰卡片，标「本机不支持」，不可点。优先于 [TODO]。 */
+    /** 本机硬件不满足：浅灰卡片，标「本机不支持」，不可点。 */
     UNSUPPORTED,
 }
 
@@ -27,11 +24,7 @@ data class ToolCardUi(val tool: Tool, val status: ToolCardStatus) {
     companion object {
         fun of(tool: Tool, hardware: HardwareInventory) = ToolCardUi(
             tool = tool,
-            status = when {
-                !hardware.supports(tool) -> ToolCardStatus.UNSUPPORTED
-                !tool.implemented -> ToolCardStatus.TODO
-                else -> ToolCardStatus.READY
-            },
+            status = if (hardware.supports(tool)) ToolCardStatus.READY else ToolCardStatus.UNSUPPORTED,
         )
     }
 }
@@ -41,13 +34,10 @@ data class CategorySectionUi(@StringRes val title: Int, val cards: List<ToolCard
 
 /** 「背后的数据源」里一个药丸。只有 [AVAILABLE] 的可点。 */
 enum class SourcePillStatus {
-    /** 本机有、这一轮接了：白底，可点，打开数据源页。 */
+    /** 本机有：白底，可点，打开数据源页。 */
     AVAILABLE,
 
-    /** 这一轮不接（目录里 `pending`）：灰的，不可点。 */
-    PENDING,
-
-    /** 本机没有这个硬件：灰的，不可点。优先于 [PENDING]。 */
+    /** 本机没有这个硬件：灰的，不可点。 */
     ABSENT,
 }
 
@@ -83,11 +73,7 @@ fun buildCategoryUiState(
     val sources = catalog.sourcesBehind(category).map { id ->
         SourcePillUi(
             source = id,
-            status = when {
-                !hardware.has(id) -> SourcePillStatus.ABSENT
-                id.pending -> SourcePillStatus.PENDING
-                else -> SourcePillStatus.AVAILABLE
-            },
+            status = if (hardware.has(id)) SourcePillStatus.AVAILABLE else SourcePillStatus.ABSENT,
         )
     }.filter { preferences.showUnsupported || it.status != SourcePillStatus.ABSENT }
     return CategoryUiState(

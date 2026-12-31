@@ -56,6 +56,5 @@ class WifiRangingPermissionTest {
     @Test
     fun `catalog declares the ranging permission for the tool`() {
         assertEquals(setOf(AppPermission.WIFI_RANGING), ToolCatalog[ToolId.WIFI_RTT].permissions)
-        assertTrue(ToolCatalog[ToolId.WIFI_RTT].implemented)
     }
 }

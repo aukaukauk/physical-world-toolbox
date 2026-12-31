@@ -16,8 +16,7 @@ import dev.toolbox.ui.components.ToolTileStatus
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 目录里的一张工具卡 → v2 的 [ToolTile]：名称、说明、硬件要求标签、
- * 「待做 / 本机不支持」状态。
+ * 目录里的一张工具卡 → v2 的 [ToolTile]：名称、说明、「本机不支持」状态。
  *
  * 分类页每一栏用 [TileGrid] 两列排这些卡，同一行等高；一栏是单数张时最后一张横跨整行（[wide]）。
  *
@@ -37,7 +36,6 @@ fun CatalogToolTile(
         status = card.status.tileStatus,
         statusLabel = when (card.status) {
             ToolCardStatus.READY -> null
-            ToolCardStatus.TODO -> stringResource(R.string.category_todo)
             ToolCardStatus.UNSUPPORTED -> stringResource(R.string.category_unsupported)
         },
         wide = wide,
@@ -48,7 +46,6 @@ fun CatalogToolTile(
 private val ToolCardStatus.tileStatus: ToolTileStatus
     get() = when (this) {
         ToolCardStatus.READY -> ToolTileStatus.Available
-        ToolCardStatus.TODO -> ToolTileStatus.Todo
         ToolCardStatus.UNSUPPORTED -> ToolTileStatus.Unsupported
     }
 
@@ -58,9 +55,9 @@ private fun CatalogToolTilePreview() {
     val cards = listOf(
         ToolCardUi(ToolCatalog[ToolId.LIGHT_METER], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.SOUND_LEVEL], ToolCardStatus.READY),
-        ToolCardUi(ToolCatalog[ToolId.PITCH], ToolCardStatus.TODO),
+        ToolCardUi(ToolCatalog[ToolId.PITCH], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.LASER_DISTANCE], ToolCardStatus.UNSUPPORTED),
-        ToolCardUi(ToolCatalog[ToolId.WIFI_RTT], ToolCardStatus.TODO),
+        ToolCardUi(ToolCatalog[ToolId.WIFI_RTT], ToolCardStatus.UNSUPPORTED),
     )
     ToolboxTheme(reducedMotion = true) {
         // 五张：最后一张（Wi-Fi RTT 测距）横跨整行

@@ -35,10 +35,7 @@ data class HardwareInventory(
     /** 本机实际有的数据层数据源，按数据层顺序。v0.0.1 首页「数据源」一栏用它。 */
     val dataLayer: List<DataSourceId> get() = DataSourceId.dataLayer.filter { has(it) }
 
-    /**
-     * 新稿首页「数据源」页签的行（[DataSourceId.homeList] 里本机有的）。
-     * 其中 [DataSourceId.pending] 的只显示名称和「待做」。
-     */
+    /** 新稿首页「数据源」页签的行（[DataSourceId.homeList] 里本机有的）。 */
     val homeSources: List<DataSourceId> get() = DataSourceId.homeList.filter { has(it) }
 
     /** 「厂商私有」那一组（[DataSourceId.VENDOR_SENSORS]）里的传感器：认得含义的单独列，不在这里。 */

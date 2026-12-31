@@ -95,7 +95,7 @@ fun CategoryScreen(
 
 /**
  * 「背后的数据源」。圆点用本页分类色（新稿如此：数据源属于别的分类时也用本页的颜色）。
- * 本机没有的、这一轮不接的画成灰的、不可点，读屏念「名称，待做 / 本机没有」。
+ * 本机没有的画成灰的、不可点，读屏念「名称，本机不具备」。
  */
 @Composable
 private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource: (DataSourceId) -> Unit) {
@@ -109,7 +109,6 @@ private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource:
                 enabled = pill.clickable,
                 disabledReason = when (pill.status) {
                     SourcePillStatus.AVAILABLE -> null
-                    SourcePillStatus.PENDING -> stringResource(R.string.category_source_pending)
                     SourcePillStatus.ABSENT -> stringResource(R.string.category_source_absent)
                 },
             )

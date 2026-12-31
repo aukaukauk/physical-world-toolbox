@@ -2,7 +2,6 @@ package dev.toolbox.core.nav
 
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.SourceKey
-import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import java.util.Base64
 
@@ -124,9 +123,9 @@ object Routes {
     /** 记录详情页的路由；id 不是 `RecordStore` 给出的那种形式时返回 null。 */
     fun record(id: String): String? = id.takeIf(RECORD_ID::matches)?.let { "record/$it" }
 
-    /** 直接找某台设备的蓝牙寻物路由。[address] 是 `AA:BB:CC:DD:EE:FF` 形式；不合法或蓝牙寻物还没实现时返回 null。 */
+    /** 直接找某台设备的蓝牙寻物路由。[address] 是 `AA:BB:CC:DD:EE:FF` 形式；不合法时返回 null。 */
     fun bleFinderDevice(address: String): String? {
-        if (!ToolCatalog[ToolId.BLE_FINDER].implemented || !MAC_ADDRESS.matches(address)) return null
+        if (!MAC_ADDRESS.matches(address)) return null
         return "tool/ble_finder/${address.replace(":", "").uppercase()}"
     }
 
@@ -158,14 +157,8 @@ object Routes {
     private val MAC_ADDRESS = Regex("(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
     private val MAC_HEX = Regex("[0-9A-Fa-f]{12}")
 
-    /**
-     * 工具页的路由；还没实现的工具（目录里 `implemented = false`）返回 null，[AppNavigator.openTool] 因此什么也不做。
-     * 导航图里每个工具都已经接好（见 [toolRoute]），做完一个工具只要在目录里把 `implemented` 改成 true。
-     */
-    fun tool(id: ToolId): String? = toolRoute(id).takeIf { ToolCatalog[id].implemented }
-
-    /** 每个工具的路由，不管做没做完。导航图用它注册目的地。 */
-    fun toolRoute(id: ToolId): String = when (id) {
+    /** 工具页的路由。 */
+    fun tool(id: ToolId): String = when (id) {
         ToolId.LIGHT_METER -> LIGHT_METER
         ToolId.LEVEL -> LEVEL
         ToolId.COMPASS -> COMPASS
