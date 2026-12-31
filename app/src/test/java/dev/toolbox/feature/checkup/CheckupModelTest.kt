@@ -79,6 +79,19 @@ class CheckupModelTest {
     }
 
     @Test
+    fun `an old system blocks the tools that need a newer one`() {
+        val old = buildCheckupReport(ToolCatalog, everything, sdkInt = 31)
+        assertEquals(listOf(ToolId.READER_PROBE), old.unsupported.map { it.id })
+        assertEquals(mapOf(15 to listOf(ToolId.READER_PROBE)), old.tooOld.mapValues { (_, tools) -> tools.map { it.id } })
+        assertFalse(HardwareInventory(everything, sdkInt = 34).supports(ToolCatalog[ToolId.READER_PROBE]))
+        assertTrue(HardwareInventory(everything, sdkInt = 35).supports(ToolCatalog[ToolId.READER_PROBE]))
+        // 硬件也没有的，按缺硬件说
+        val neither = buildCheckupReport(ToolCatalog, everything - Hardware.NFC, sdkInt = 31)
+        assertTrue(neither.tooOld.isEmpty())
+        assertTrue(ToolId.READER_PROBE in neither.unsupported.map { it.id })
+    }
+
+    @Test
     fun `the checkup itself needs no hardware`() {
         assertTrue(ToolCatalog[ToolId.HARDWARE_CHECK].isSupportedOn(emptySet()))
     }

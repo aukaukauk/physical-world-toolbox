@@ -17,6 +17,7 @@
     <string name="checkup_of_total">/\u00A0%1$d</string>
     <string name="checkup_missing">本机不支持</string>
     <string name="checkup_blocked">无法使用：%1$s</string>
+    <string name="checkup_needs_android">需要 Android\u00A0%1$d</string>
     <string name="checkup_grid_present">本机有：%1$s。</string>
     <string name="checkup_grid_missing">本机没有：%1$s。</string>
 

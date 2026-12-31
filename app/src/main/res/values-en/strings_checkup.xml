@@ -15,6 +15,7 @@
     <string name="checkup_of_total">/\u00A0%1$d</string>
     <string name="checkup_missing">Not on this phone</string>
     <string name="checkup_blocked">Unavailable: %1$s</string>
+    <string name="checkup_needs_android">Needs Android\u00A0%1$d</string>
     <string name="checkup_grid_present">On this phone: %1$s.</string>
     <string name="checkup_grid_missing">Not on this phone: %1$s.</string>
     <string name="checkup_cell_accelerometer">Accel.</string>

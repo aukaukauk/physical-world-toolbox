@@ -21,16 +21,18 @@ import dev.toolbox.core.catalog.Tool
  *
  * @property sensors 系统传感器列表去重后的清单（「数据源」页签、搜索、导出清单用），规则见 [SensorListing]。
  *   只是静态信息，拿到清单不会打开任何传感器；读数要按项的 [SensorEntry.key] 去 `DataSources.sensor(key)` 订阅。
+ * @property sdkInt 系统版本：有的工具要新一点的系统（[Tool.minSdk]）。
  */
 data class HardwareInventory(
     val present: Set<Hardware>,
     val sensors: List<SensorEntry> = emptyList(),
+    val sdkInt: Int = Int.MAX_VALUE,
 ) {
     fun has(hardware: Hardware): Boolean = hardware in present
 
     fun has(source: DataSourceId): Boolean = source.hardware in present
 
-    fun supports(tool: Tool): Boolean = tool.isSupportedOn(present)
+    fun supports(tool: Tool): Boolean = tool.isSupportedOn(present, sdkInt)
 
     /** 本机实际有的数据层数据源，按数据层顺序。v0.0.1 首页「数据源」一栏用它。 */
     val dataLayer: List<DataSourceId> get() = DataSourceId.dataLayer.filter { has(it) }
@@ -201,7 +203,7 @@ class HardwareProbe(private val context: Context) {
                     "${e.reportingMode} wake=${e.isWakeUp} pair=${e.hasWakeUpVariant} known=${e.typeInfo != null}",
             )
         }
-        return HardwareInventory(present, sensors)
+        return HardwareInventory(present, sensors, Build.VERSION.SDK_INT)
     }
 
     private fun hasVibrator(): Boolean =

@@ -234,6 +234,8 @@ object ToolCatalog {
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
+            // 观察模式从 Android 15 开始有
+            minSdk = 35,
         ),
 
         // ── 综合 ──
