@@ -1,6 +1,5 @@
 package dev.toolbox.feature.hid
 
-import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.tr
 import java.io.File
 import java.io.IOException
@@ -10,7 +9,7 @@ data class StoredScript(val name: String, val text: String)
 
 /** 脚本的存储。所有方法都在后台线程调用；写不了时抛 [IOException]。 */
 interface ScriptStore {
-    /** 全部脚本，新加的在前。第一次用时先放进 [STARTER_SCRIPTS]；以后的版本多带了几份的，也各放一次。 */
+    /** 全部脚本，新加的在前。第一次用时先放进 [STARTER_SCRIPTS]。 */
     fun load(): List<StoredScript>
 
     /** 写一份；[replacing] 是它原来的名称（改了名时旧文件删掉，位置不变），新加的为 null。 */
@@ -21,7 +20,7 @@ interface ScriptStore {
 
 /**
  * 存在 [dir] 下：每份脚本一个 `<名称>.txt`，和 Flipper 的 badusb 文件夹里一样；`order` 记着先后，一行一个名称。
- * `starters` 记着自带脚本放到了第几批，用户删掉的不会再放回来。
+ * 有 `starters` 这个文件就是自带脚本已经放过，用户删掉的不会再放回来。
  * 先写临时文件再改名，写到一半被杀掉也不会留下半份。
  */
 class FileScriptStore(private val dir: File) : ScriptStore {
@@ -36,20 +35,11 @@ class FileScriptStore(private val dir: File) : ScriptStore {
             .mapNotNull { name -> readText(file(name))?.let { StoredScript(name, it) } }
     }
 
-    /** 放进还没放过的自带脚本。最早的版本没有记批次，文件夹在就当第一批已经放过；同名的不覆盖。 */
+    /** 没放过自带脚本就全部放一遍，再记下来；同名的不覆盖。以前的版本在标记里写第几批，有就算放过。 */
     private fun addStarters() {
-        val done = if (dir.isDirectory) readText(startersFile)?.trim()?.toIntOrNull() ?: 1 else 0
-        if (done >= STARTER_BATCH) return
-        // 改了名的自带脚本：内容没动过的跟着改名，位置不变
-        if (!AppLanguage.english) for ((old, new) in RENAMED_STARTERS) {
-            val starter = STARTER_SCRIPTS.first { it.name == new }
-            if (readText(file(old)) == starter.text && !file(new).exists()) write(starter, replacing = old)
-        }
-        val second = SECOND_BATCH
-        STARTER_SCRIPTS.asReversed()
-            .filter { (if (it in second) 2 else 1) > done && !file(it.name).exists() }
-            .forEach { write(it, null) }
-        replace(startersFile, STARTER_BATCH.toString())
+        if (startersFile.isFile) return
+        STARTER_SCRIPTS.asReversed().filter { !file(it.name).exists() }.forEach { write(it, null) }
+        replace(startersFile, "1")
     }
 
     override fun write(script: StoredScript, replacing: String?) {
@@ -122,19 +112,28 @@ fun decodeScript(bytes: ByteArray): String? {
     }
 }
 
-/** 自带脚本现在到第几批。 */
-internal const val STARTER_BATCH = 4
-
-/** 第三、四批没有新脚本，只给以前的改名：旧名称 → 新名称。那时只有中文，英文界面下用不到。 */
-private val RENAMED_STARTERS =
-    listOf("打开项目主页", "打开记事本", "锁屏", "截图", "投影").associateWith { "Win $it" }
-
-/**
- * 第二批：打开这个项目的主页。
- * Windows 上用 Alt 加小键盘打网址，开着中文输入法也不会被拿去拼音；Mac 没有这种输入方式，
- * 多按一次回车，让输入法里还没上屏的英文先上屏。
- */
-private val SECOND_BATCH: List<StoredScript> get() = listOf(
+/** 第一次打开时就有的几份：几个快捷键，和一份能看出脚本怎么写的例子。用户可以改、可以删，删了不会再出现。 */
+val STARTER_SCRIPTS: List<StoredScript> get() = listOf(
+    StoredScript(
+        tr("Win 打开记事本", "Win open Notepad"),
+        """
+        REM ${tr("打开记事本写一句话", "Open Notepad and write a line")}
+        DELAY 500
+        GUI r
+        DELAY 300
+        STRING notepad
+        ENTER
+        DELAY 800
+        STRING Hello from phone
+        """.trimIndent(),
+    ),
+    StoredScript(tr("Win 锁屏", "Win lock screen"), "GUI l"),
+    StoredScript(tr("Win 截图", "Win screenshot"), "GUI SHIFT s"),
+    StoredScript(tr("Win 投影", "Win project screen"), "GUI p"),
+    StoredScript(tr("Mac 锁屏", "Mac lock screen"), "CTRL GUI q"),
+    StoredScript(tr("Mac 截图", "Mac screenshot"), "GUI SHIFT 4"),
+    // 打开这个项目的主页。Windows 上用 Alt 加小键盘打网址，开着中文输入法也不会被拿去拼音；
+    // Mac 没有这种输入方式，多按一次回车，让输入法里还没上屏的英文先上屏
     StoredScript(
         tr("Win 打开项目主页", "Win open project page"),
         """
@@ -160,25 +159,3 @@ private val SECOND_BATCH: List<StoredScript> get() = listOf(
         """.trimIndent(),
     ),
 )
-
-/** 第一次打开时就有的几份：几个快捷键，和一份能看出脚本怎么写的例子。用户可以改、可以删，删了不会再出现。 */
-val STARTER_SCRIPTS: List<StoredScript> get() = listOf(
-    StoredScript(
-        tr("Win 打开记事本", "Win open Notepad"),
-        """
-        REM ${tr("打开记事本写一句话", "Open Notepad and write a line")}
-        DELAY 500
-        GUI r
-        DELAY 300
-        STRING notepad
-        ENTER
-        DELAY 800
-        STRING Hello from phone
-        """.trimIndent(),
-    ),
-    StoredScript(tr("Win 锁屏", "Win lock screen"), "GUI l"),
-    StoredScript(tr("Win 截图", "Win screenshot"), "GUI SHIFT s"),
-    StoredScript(tr("Win 投影", "Win project screen"), "GUI p"),
-    StoredScript(tr("Mac 锁屏", "Mac lock screen"), "CTRL GUI q"),
-    StoredScript(tr("Mac 截图", "Mac screenshot"), "GUI SHIFT 4"),
-) + SECOND_BATCH
