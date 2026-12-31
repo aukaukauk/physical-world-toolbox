@@ -289,7 +289,7 @@ class RecorderTest {
         assertEquals(emptyList<RecordGap>(), RecordGaps.decode(""))
         assertEquals(listOf(RecordGap(1, 5)), RecordGaps.decode("x,1:5-,-1:2-3,0:9,0:1-99999999999999999999"))
         // 断断续续一整夜：记满为止，最后那一段照样能收尾
-        val many = (1..500).fold(emptyList<RecordGap>()) { all, i -> RecordGaps.back(RecordGaps.lost(all, 0, i * 10L), 0, i * 10L + 5) }
+        val many = (1..RecordGaps.MAX + 300).fold(emptyList<RecordGap>()) { all, i -> RecordGaps.back(RecordGaps.lost(all, 0, i * 10L), 0, i * 10L + 5) }
         assertEquals(RecordGaps.MAX, many.size)
         assertTrue(many.all { it.toMillis == it.fromMillis + 5 })
         assertEquals(many, RecordGaps.decode(RecordGaps.encode(many)))

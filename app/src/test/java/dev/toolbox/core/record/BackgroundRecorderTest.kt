@@ -4,7 +4,11 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.source.SourceGate
 import java.io.IOException
+import dev.toolbox.feature.records.CsvPreviewReader
+import dev.toolbox.feature.records.RecordChart
+import dev.toolbox.feature.records.TimeWindow
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,8 +54,12 @@ class BackgroundRecorderTest {
     @Volatile private var full = false
     private var timing = LossTiming()
     private val recorder by lazy {
-        BackgroundRecorder({ if (full) throw IOException("存储满了") else store }, scope, live, System::nanoTime, timing = timing)
+        BackgroundRecorder({ if (full) throw IOException("存储满了") else store }, scope, live, ::now, timing = timing)
     }
+
+    /** 进程被冻结过多久（纳秒）：钟走了，协程没有动。 */
+    private val frozen = AtomicLong()
+    private fun now() = System.nanoTime() + frozen.get()
 
     @After fun stop() = scope.cancel()
 
@@ -302,6 +311,47 @@ class BackgroundRecorderTest {
         assertTrue("最后一行在 $lastRow 毫秒，断在 ${gap.fromMillis}", gap.fromMillis in (lastRow - 150).toLong()..(lastRow + 1).toLong())
         val length = gap.toMillis!! - gap.fromMillis
         assertTrue("断了 $length 毫秒", length >= 550)
+    }
+
+    /** 进程被冻结几分钟再醒来：哪个数据源先来读数都一样，这一段每条曲线都断开，不拿冻结前的读数当现在的。 */
+    @Test fun aFrozenProcessLeavesAGapInEverySource() = runBlocking {
+        for (interval in listOf(20L, 0L)) {
+            fun reading(value: Double) = flow {
+                while (true) {
+                    emit(SourceRow(now(), doubleArrayOf(value)))
+                    delay(5)
+                }
+            }
+            val light = MutableStateFlow(SourceRow(1, doubleArrayOf(5.0)))
+            val plan = plan(
+                source(DataSourceId.LIGHT, light, onChange = true),
+                source(DataSourceId.GYROSCOPE, reading(1.0), steady = true),
+                source(DataSourceId.PRESSURE, reading(1000.0), steady = true),
+                interval = interval,
+            )
+            start(plan)
+            val id = recorder.state.value!!.recordId
+            suspend fun written(rows: Long) = withTimeout(10_000) { store.records.first { all -> all.single { it.id == id }.rowCount >= rows } }
+            written(20)
+            delay(1_200)
+            frozen.addAndGet(400_000_000_000)
+            written(store.records.value.single { it.id == id }.rowCount + 20)
+            delay(1_200)
+            recorder.stop()
+            withTimeout(10_000) { recorder.state.first { it == null } }
+            val meta = store.records.value.single { it.id == id }
+            assertEquals(RecordStatus.COMPLETE, meta.status)
+            assertEquals(setOf(0, 1, 2), meta.gaps.map { it.source }.toSet())
+            assertTrue("${meta.gaps}", meta.gaps.all { it.toMillis!! - it.fromMillis > 395_000 })
+            val preview = CsvPreviewReader.read(store.csvFile(id!!), meta.columns)
+            for (choice in RecordChart.choices(meta.columns, SourceKeys.decode(meta.sourceKey), meta.gaps)) {
+                val line = RecordChart.buffer(preview, choice, TimeWindow(0, RecordChart.totalMillis(preview)))
+                val joined = (1 until line.size).any {
+                    line.valueAt(0, it - 1).isFinite() && line.valueAt(0, it).isFinite() && line.timeAt(it) - line.timeAt(it - 1) > 10_000
+                }
+                assertFalse("隔 $interval 毫秒记一次，${choice.label} 连过去了", joined)
+            }
+        }
     }
 
     /** 报错来得晚：断开从最后一条读数算起，不从报错的时候算起。 */
