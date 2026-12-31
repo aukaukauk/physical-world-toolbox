@@ -85,4 +85,6 @@
         <item>振动</item>
         <item>同时</item>
     </string-array>
+    <string name="ui_wifi_off">Wi-Fi 已关闭</string>
+    <string name="ui_open_wifi_settings">打开 Wi-Fi 设置</string>
 </resources>

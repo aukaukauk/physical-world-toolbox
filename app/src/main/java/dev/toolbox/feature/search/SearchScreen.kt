@@ -306,29 +306,34 @@ fun SearchScreen(
 /** 行与行之间 8（和首页数据源列表一样）。 */
 private val RowGap = 8.dp
 
-/** 空输入：搜过的词，点了填入；标题右边是「清除」。没有历史时什么也不显示。 */
+/** 空输入：搜过的词，点了填入；下面居中一行「清除搜索历史」。没有历史时什么也不显示。 */
 private fun LazyListScope.historyContent(history: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
     if (history.isEmpty()) return
     item(key = "history") {
-        Column(Modifier.motionSwapItem(this, ToolboxTheme.motion)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(stringResource(R.string.search_history), Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .heightIn(min = ToolboxDimens.MinTouchTarget)
-                        .pressable(onClickLabel = stringResource(R.string.search_history_clear_action), onClick = onClear)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.search_history_clear),
-                        style = ToolboxTheme.typography.pillButton,
-                        color = ToolboxTheme.colors.ink,
-                    )
-                }
-            }
+        Column(
+            Modifier.motionSwapItem(this, ToolboxTheme.motion).padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SectionLabel(stringResource(R.string.search_history))
             PillRow {
                 history.forEach { word -> SmallPillButton(text = word, onClick = { onPick(word) }) }
+            }
+        }
+    }
+    item(key = "clear") {
+        Box(Modifier.fillMaxWidth().motionSwapItem(this, ToolboxTheme.motion), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .heightIn(min = ToolboxDimens.MinTouchTarget)
+                    .pressable(onClick = onClear)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.search_history_clear),
+                    style = ToolboxTheme.typography.label,
+                    color = ToolboxTheme.colors.inkSecondary,
+                )
             }
         }
     }

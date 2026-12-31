@@ -23,8 +23,6 @@
     <string name="rtt_fail_rejected">Ranging request refused by the system.</string>
     <string name="rtt_blocked_unsupported">This phone does not support Wi-Fi RTT</string>
     <string name="rtt_blocked_unsupported_hint">Requires a Wi-Fi chip with 802.11mc (FTM) ranging.</string>
-    <string name="rtt_blocked_wifi_off">Wi-Fi is off</string>
-    <string name="rtt_blocked_wifi_off_hint">Turn it on to scan routers and measure. No connection is needed.</string>
     <string name="rtt_blocked_location_off">Location is off</string>
     <string name="rtt_blocked_location_off_hint">Wi-Fi scanning and ranging need location on.</string>
     <string name="rtt_blocked_unavailable">Ranging unavailable</string>

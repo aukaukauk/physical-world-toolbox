@@ -54,9 +54,11 @@ class CatalogSearchTest {
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
         assertEquals(49, ToolId.entries.size)
-        assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
+        // 卫星定位没有自己的数据源页，不进搜索
+        val sources = DataSourceId.entries - DataSourceId.GNSS
+        assertEquals(ToolId.entries.size + sources.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
-        assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
+        assertEquals(sources.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
         for (entry in entries) {
             assertTrue(entry.id, entry.keywords.any { alias -> alias.any { it in 'A'..'Z' || it in 'a'..'z' } })
             if (entry.id.startsWith("tool:")) assertTrue(entry.id, entry.keywords.any { alias -> alias.any(Char::isIdeographicChar) })
@@ -88,7 +90,7 @@ class CatalogSearchTest {
             "声级" to "tool:SOUND_LEVEL", "sjj" to "tool:SOUND_LEVEL", "shengj" to "tool:SOUND_LEVEL",
             "shengjiji" to "tool:SOUND_LEVEL", "shengjj" to "tool:SOUND_LEVEL", "fenbei" to "tool:SOUND_LEVEL",
             "db" to "tool:SOUND_LEVEL", "ｄ Ｂ" to "tool:SOUND_LEVEL", "Lux" to "tool:LIGHT_METER",
-            "ｇＰＳ" to "tool:GPS", "dingwei" to "source:GNSS", "zhinanzhen" to "tool:COMPASS",
+            "ｇＰＳ" to "tool:GPS", "dingwei" to "tool:GPS", "zhinanzhen" to "tool:COMPASS",
             "znz" to "tool:COMPASS", "jiasudu" to "source:ACCELEROMETER", "qiya" to "source:PRESSURE",
             "wifi" to "source:WIFI", "蓝牙" to "source:BLUETOOTH", "lanya" to "source:BLUETOOTH",
             "nfc" to "tool:NFC", "hongwai" to "tool:IR_REMOTE", "jibu" to "tool:PEDOMETER",
@@ -102,8 +104,6 @@ class CatalogSearchTest {
             if (actual == expected) null else "$query：期望 $expected，实际 $actual"
         }
         assertTrue(differences.joinToString("\n"), differences.isEmpty())
-        // 卫星定位的标题命中先于 GPS 的「定位」别名，两者都可达。
-        assertTrue(index.search("dingwei").any { it.entry.id == "tool:GPS" })
     }
 
     @Test
@@ -113,10 +113,10 @@ class CatalogSearchTest {
         assertEquals("tool:LIGHT_METER", ids("lux").first())
         assertTrue("source:LIGHT" in ids("lux"))
         assertTrue("source:LIGHT" in ids("zhaodu"))
-        // GPS：名字就叫 GPS 的工具在前，用卫星定位的其他工具和两个数据源也要出来
+        // GPS：名字就叫 GPS 的工具在前，用卫星定位的其他工具和原始观测量也要出来
         val gps = ids("gps")
         assertEquals("tool:GPS", gps.first())
-        for (id in listOf("tool:SKY_VIEW", "tool:SPEEDOMETER", "source:GNSS", "source:GNSS_MEASUREMENTS")) {
+        for (id in listOf("tool:SKY_VIEW", "tool:SPEEDOMETER", "source:GNSS_MEASUREMENTS")) {
             assertTrue(id, id in gps)
         }
         assertTrue("tool:SKY_VIEW" in ids("gnss") && "tool:GPS" in ids("gnss"))

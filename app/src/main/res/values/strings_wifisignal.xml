@@ -5,7 +5,6 @@
     <string name="wifisignal_absent">本机缺少 Wi-Fi，无法使\u2060用。</string>
 
     <string name="wifisignal_hero_description">当前连接的信号强度 %1$s\u00A0dBm</string>
-    <string name="wifisignal_off">Wi-Fi 已关闭</string>
     <string name="wifisignal_disconnected">未连接</string>
 
     <string name="wifisignal_channel">信道</string>

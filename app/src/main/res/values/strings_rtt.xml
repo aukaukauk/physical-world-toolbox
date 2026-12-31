@@ -29,8 +29,6 @@
 
     <string name="rtt_blocked_unsupported">本机不支持 Wi-Fi RTT 测\u2060距</string>
     <string name="rtt_blocked_unsupported_hint">需要 Wi-Fi 芯片支持 802.11mc（FTM）测\u2060距。</string>
-    <string name="rtt_blocked_wifi_off">Wi-Fi 已关闭</string>
-    <string name="rtt_blocked_wifi_off_hint">开启后可扫描路由器并测距，无需连接网\u2060络。</string>
     <string name="rtt_blocked_location_off">系统定位已关闭</string>
     <string name="rtt_blocked_location_off_hint">Wi-Fi 扫描和测距需要开启定\u2060位。</string>
     <string name="rtt_blocked_unavailable">测距暂不可用</string>

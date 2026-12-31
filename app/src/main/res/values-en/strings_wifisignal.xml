@@ -3,7 +3,6 @@
     <string name="wifisignal_rationale">Needs precise location access, with location on, to scan nearby access points. Used only on this page; location is not saved.</string>
     <string name="wifisignal_absent">No Wi-Fi on this phone.</string>
     <string name="wifisignal_hero_description">Signal strength of the current connection: %1$s\u00A0dBm</string>
-    <string name="wifisignal_off">Wi-Fi is off</string>
     <string name="wifisignal_disconnected">Not connected</string>
     <string name="wifisignal_channel">Channel</string>
     <string name="wifisignal_speed">Link speed</string>

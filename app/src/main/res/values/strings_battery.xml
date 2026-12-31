@@ -75,7 +75,7 @@
     <string name="battery_session_interruptions_value">%1$d\u00A0次，后台时段不计入</string>
     <string name="battery_session_note">仅统计本页在前台的时间，离开后清\u2060零。</string>
 
-    <string name="battery_reference">电流、功率来自系统上报的电量计估算，个别机型的单位或正负号不对。这里的功率是电池这一端的；充电器和手机之间快充协议的电压电流，普通应用读不到。</string>
+    <string name="battery_reference">电流和功率来自电量计，部分机型的单位或正负号有误。功率为电池一端的数值，不是充电器的输出功\u2060率。</string>
     <string name="battery_absent_message">本机未报告电池信息，无法使用。</string>
 
     <string name="battery_raw_data">原始数据</string>

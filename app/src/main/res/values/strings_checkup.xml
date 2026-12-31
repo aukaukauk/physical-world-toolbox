@@ -50,7 +50,7 @@
     <string name="checkup_hardware_magnetometer">磁力计</string>
     <string name="checkup_hardware_light">光线传感器</string>
     <string name="checkup_hardware_barometer">气压计</string>
-    <string name="checkup_hardware_proximity">距离传感器</string>
+    <string name="checkup_hardware_proximity">接近传感器</string>
     <string name="checkup_hardware_tof">激光测距传感器</string>
     <string name="checkup_hardware_step_counter">计步传感器</string>
     <string name="checkup_hardware_vendor_sensors">厂商私有传感器</string>

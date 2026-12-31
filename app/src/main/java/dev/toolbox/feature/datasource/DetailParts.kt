@@ -47,25 +47,6 @@ internal fun blockerText(blocker: Blocker): String = when (blocker) {
     Blocker.RegisterFailed -> stringResource(R.string.datasource_blocked_register_failed)
 }
 
-/**
- * 主读数区的位置换成「无法读取」和原因：白卡片、圆角 32，
- * 一眼看得出这里本该是读数。
- */
-@Composable
-internal fun StatusPanel(title: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.dataPanel)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        Text(text, style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
-        action?.invoke()
-    }
-}
-
 // ── 硬件信息 ──
 
 /** 数字带单位：「9.81 m/s²」「22 °C」中间空一格；角度的「°」紧跟数字（「360°」），见 [DetailFormat.unitHugsNumber]。 */

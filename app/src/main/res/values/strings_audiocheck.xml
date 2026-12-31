@@ -50,7 +50,7 @@
     <string name="audiocheck_value_supported">支持</string>
     <string name="audiocheck_value_unsupported">不支持</string>
     <string name="audiocheck_value_yes">有</string>
-    <string name="audiocheck_value_no">没有</string>
+    <string name="audiocheck_value_no">无</string>
     <string name="audiocheck_value_hz">%1$d\u00A0Hz</string>
     <string name="audiocheck_value_frames">%1$d\u00A0帧</string>
     <string name="audiocheck_vendor_missing">厂商未提供</string>

@@ -61,7 +61,7 @@ fun VendorSensorsScreen(
         if (rows.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.source_vendor_list_empty_title),
-                message = stringResource(R.string.source_vendor_list_empty_message),
+                message = null,
                 icon = SourceIcons.Sensor,
             )
         } else {

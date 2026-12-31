@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="source_vendor_list_note">Sensors added by the phone maker, with no public documentation. Open one to see the raw array returned by the system.</string>
+    <string name="source_vendor_list_note">Vendor sensors with no public documentation. Only the raw array returned by the system is shown.</string>
     <string name="source_vendor_list_empty_title">No vendor sensors on this phone</string>
-    <string name="source_vendor_list_empty_message">The system sensor list contains no types added by the maker.</string>
 </resources>

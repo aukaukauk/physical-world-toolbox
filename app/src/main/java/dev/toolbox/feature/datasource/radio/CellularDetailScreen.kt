@@ -34,7 +34,6 @@ import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
 import dev.toolbox.feature.datasource.SourcePage
-import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.WideChart
 import dev.toolbox.feature.datasource.referenceRow
@@ -46,6 +45,7 @@ import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FactCard
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -129,22 +129,10 @@ fun CellularDetailScreen(
     ) {
         StatusSwap(state.status) { status ->
             when (status) {
-                CellularStatus.ABSENT -> StatusPanel(
-                    stringResource(R.string.datasource_blocked_title),
-                    stringResource(R.string.datasource_cell_absent),
-                )
-                CellularStatus.AIRPLANE -> StatusPanel(
-                    stringResource(R.string.datasource_cell_airplane_title),
-                    stringResource(R.string.datasource_cell_airplane),
-                )
-                CellularStatus.NO_SIM -> StatusPanel(
-                    stringResource(R.string.datasource_cell_no_sim_title),
-                    stringResource(R.string.datasource_cell_no_sim),
-                )
-                CellularStatus.NO_SERVICE -> StatusPanel(
-                    stringResource(R.string.datasource_cell_no_service_title),
-                    stringResource(R.string.datasource_cell_no_service),
-                )
+                CellularStatus.ABSENT -> ReasonPanel(stringResource(R.string.datasource_cell_absent), Category.WIRELESS.color.container)
+                CellularStatus.AIRPLANE -> ReasonPanel(stringResource(R.string.datasource_cell_airplane_title), Category.WIRELESS.color.container)
+                CellularStatus.NO_SIM -> ReasonPanel(stringResource(R.string.datasource_cell_no_sim_title), Category.WIRELESS.color.container)
+                CellularStatus.NO_SERVICE -> ReasonPanel(stringResource(R.string.datasource_cell_no_service_title), Category.WIRELESS.color.container)
                 CellularStatus.LIVE -> {
                     SignalHead(title, SourceGauge.CELLULAR, chart, state.reading?.primary?.power)
                     ChartSection(chart, look, span, onSpan, title)

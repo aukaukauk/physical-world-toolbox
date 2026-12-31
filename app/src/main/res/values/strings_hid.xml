@@ -105,7 +105,7 @@
     <string name="hid_script_continue">继续</string>
     <string name="hid_script_unknown_line">第 %1$d\u00A0行无法识别</string>
     <string name="hid_script_none">暂无脚本</string>
-    <string name="hid_script_blank">空的</string>
+    <string name="hid_script_blank">空脚本</string>
     <string name="hid_script_skipped">跳过</string>
     <string name="hid_script_partial">部分跳过</string>
     <string name="hid_script_unknown">无法识别</string>

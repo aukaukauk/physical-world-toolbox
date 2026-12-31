@@ -19,23 +19,21 @@
     <string name="datasource_proximity_reference">多数手机只报告远和近两个值。这台手机上 %1$s 表示远，0 表示有东西贴近听筒。</string>
     <string name="datasource_generic_reference">各分量的含义来自 Android 文档；文档没有写的分量只显示 values[i]，不做解读。</string>
     <string name="datasource_vendor_title">含义未公开</string>
-    <string name="datasource_vendor_body">这是手机厂商自己加的传感器。下面是系统返回的原始数组，每个数字代表什么要靠自己对照实验来猜。</string>
+    <string name="datasource_vendor_body">厂商私有传感器，无公开文档。以下为系统返回的原始数\u2060组。</string>
     <string name="datasource_unknown_title">未知类型编号</string>
-    <string name="datasource_unknown_body">类型编号 %1$d 不在本应用的类型表里，可能是更新的 Android 版本加的。下面是系统返回的原始数组，不做解\u2060读。</string>
+    <string name="datasource_unknown_body">类型编号 %1$d 不在已知类型中。以下为系统返回的原始数组，不做解\u2060读。</string>
 
     <!-- 原始数组的格子 -->
     <string name="datasource_value_index">values[%1$d]</string>
 
     <!-- 读不到读数 -->
-    <string name="datasource_blocked_title">无法读取</string>
     <string name="datasource_blocked_absent">本机缺少此传感器。</string>
-    <string name="datasource_blocked_trigger_only">这是一次性触发的传感器：触发一次系统就自动注销，用来做「拿起亮屏」这类事。这一版只列出，不读取。</string>
-    <string name="datasource_blocked_permission">读数需要「%1$s」权限。这一版不申请这个权限，所以只列出，不读取。</string>
-    <string name="datasource_blocked_permission_requested">读数需要「%1$s」权限，还没有拿到。授权后这里显示读数。</string>
+    <string name="datasource_blocked_trigger_only">一次性触发的传感器，不提供连续读\u2060数。</string>
+    <string name="datasource_blocked_permission">读取需要「%1$s」权限，本应用不申请此权\u2060限。</string>
+    <string name="datasource_blocked_permission_requested">缺少「%1$s」权限，无法读\u2060取。</string>
     <string name="datasource_activity_rationale">需要「身体活动」权限，用于读取计步器和步伐检测。仅在本页和录制时使\u2060用。</string>
-    <string name="datasource_blocked_permission_unknown">读数需要额外的权限。这一版不申请，所以只列出，不读取。</string>
-    <string name="datasource_blocked_register_failed">系统拒绝注册这个传感器，多半是只开放给系统应用的厂商传感器。</string>
-    <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权\u2060限。</string>
+    <string name="datasource_blocked_permission_unknown">读取需要额外权限，本应用不申\u2060请。</string>
+    <string name="datasource_blocked_register_failed">系统拒绝读取此传感器，可能仅向系统应用开\u2060放。</string>
 
     <!-- 硬件信息 -->
     <string name="datasource_info_name">型号</string>
@@ -73,10 +71,9 @@
 
     <!-- 麦克风 -->
     <string name="datasource_microphone_rationale">需要麦克风权限，用于读取电平。仅在本页和录制时采集，不录\u2060音。</string>
-    <string name="datasource_microphone_silent">收到的采样全是 0：这是数字静音，不是环境安静。模拟器的麦克风、或者麦克风被系统或其他应用静音时会这样。</string>
-    <string name="datasource_microphone_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
-    <string name="datasource_microphone_stream_error">麦克风的数据中途断了，读数已停止。</string>
-    <string name="datasource_microphone_retry">重试</string>
+    <string name="datasource_microphone_silent">采样全为 0，麦克风可能已被系统或其他应用静\u2060音。</string>
+    <string name="datasource_microphone_open_failed">麦克风无法开启，可能被其他应用占\u2060用。</string>
+    <string name="datasource_microphone_stream_error">麦克风数据中断，读数已停\u2060止。</string>
 
     <!-- 用到它的工具 -->
     <string name="datasource_tool_todo">待做</string>
@@ -86,7 +83,7 @@
     <string name="datasource_export_csv">导出 CSV</string>
     <string name="datasource_exporting">正在导出…</string>
     <string name="datasource_export_chooser">导出 CSV</string>
-    <string name="datasource_export_done">已导出最近 10 秒的 %1$d 行读数。要更长的数据，请用「录制」。</string>
+    <string name="datasource_export_done">已导出最近 10\u00A0秒的 %1$d\u00A0行读数。更长的数据请使用「录\u2060制」。</string>
     <string name="datasource_export_empty">暂无读数，无可导出内容。</string>
     <string name="datasource_export_failed">导出失败，请重试。</string>
     <string name="datasource_export_dismiss">关闭提示</string>

@@ -9,7 +9,7 @@
     <string name="blescan_aura_quality_standard">标准</string>
     <string name="blescan_aura_quality_high">高</string>
     <string name="blescan_aura_quality_both">标准和高</string>
-    <string name="blescan_aura_quality_none">没写</string>
+    <string name="blescan_aura_quality_none">未注明</string>
     <string name="blescan_aura_id">广播编号</string>
     <string name="blescan_aura_program">节目</string>
     <string name="blescan_aura_language">语言</string>

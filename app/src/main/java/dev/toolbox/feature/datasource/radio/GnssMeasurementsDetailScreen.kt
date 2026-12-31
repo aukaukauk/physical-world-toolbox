@@ -43,7 +43,6 @@ import dev.toolbox.feature.datasource.HeadPanel
 import dev.toolbox.feature.datasource.PartCards
 import dev.toolbox.feature.datasource.PartValue
 import dev.toolbox.feature.datasource.SourcePage
-import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.showSourceBar
@@ -53,6 +52,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordButton
 import dev.toolbox.ui.components.RecordingStatus
 import dev.toolbox.ui.components.ToolActionRow
@@ -169,19 +169,18 @@ fun GnssMeasurementsDetailScreen(
             null
         },
     ) {
-        val blocked = stringResource(R.string.datasource_blocked_title)
         when {
-            !state.present -> StatusPanel(blocked, stringResource(R.string.gnss_raw_absent))
+            !state.present -> ReasonPanel(stringResource(R.string.gnss_raw_absent), Category.POSITION.color.container)
             !permission.isReady -> PermissionPrompt(
                 state = permission,
                 rationale = stringResource(R.string.gnss_raw_rationale),
                 onAction = onPermissionAction,
                 containerColor = Category.POSITION.color.container,
             )
-            state.status == GnssRawStatus.NOT_SUPPORTED -> StatusPanel(blocked, stringResource(R.string.gnss_raw_not_supported))
+            state.status == GnssRawStatus.NOT_SUPPORTED -> ReasonPanel(stringResource(R.string.gnss_raw_not_supported), Category.POSITION.color.container)
             state.status == GnssRawStatus.LOCATION_DISABLED ->
-                StatusPanel(blocked, stringResource(R.string.permission_location_off))
-            state.status == GnssRawStatus.NOT_ALLOWED -> StatusPanel(blocked, stringResource(R.string.gnss_raw_not_allowed))
+                ReasonPanel(stringResource(R.string.permission_location_off), Category.POSITION.color.container)
+            state.status == GnssRawStatus.NOT_ALLOWED -> ReasonPanel(stringResource(R.string.gnss_raw_not_allowed), Category.POSITION.color.container)
             else -> {
                 GnssHead(state, title)
                 GnssTable(state)

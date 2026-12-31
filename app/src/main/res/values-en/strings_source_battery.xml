@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="source_battery_note">Current is reported by the system; units and signs vary by maker. Here the magnitude decides between microamps and milliamps, and the charging state sets the sign: negative when discharging, positive when charging. Some models may still be wrong. Power is voltage times current.</string>
-    <string name="source_battery_absent">This phone reports no battery.</string>
-    <string name="source_battery_current_unsupported_title">Current unavailable</string>
-    <string name="source_battery_current_unsupported">This phone does not report battery current. Voltage, temperature and level are still shown.</string>
+    <string name="source_battery_note">Current is reported by the system; units and signs vary by maker. Here it is negative when discharging and positive when charging; some models may be wrong. Power is voltage times current.</string>
+    <string name="source_battery_absent">This phone reports no battery information.</string>
+    <string name="source_battery_current_unsupported">This phone does not report battery current.</string>
     <string name="source_battery_voltage">Voltage</string>
     <string name="source_battery_power">Power</string>
     <string name="source_battery_temperature">Temperature</string>

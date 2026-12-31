@@ -91,7 +91,7 @@
     <string name="records_chart_description">%1$s, full duration, vertical axis %2$s to %3$s</string>
     <string name="records_attachment_heading">Attachment</string>
     <string name="records_attachment_meta">.%1$s · %2$s</string>
-    <string name="records_attachment_rinex_note">RINEX 3.05 mixed observation file recorded alongside the CSV: pseudorange, carrier phase, Doppler and signal strength for each epoch. It opens directly in RTKLIB and other post-processing software. The file contains no coordinates, but the recording location can be solved from it. Consider this before sharing.</string>
+    <string name="records_attachment_rinex_note">RINEX\u00A03.05 observation file recorded alongside the CSV, for RTKLIB and similar software. The file contains no coordinates, but the recording location can be solved from it. Consider this before sharing.</string>
     <string name="records_attachment_generic_note">Attachment recorded in sync with the CSV.</string>
     <string name="records_attachment_with_csv">%1$s The CSV itself is %2$s.</string>
     <string name="records_attachment_share">Share attachment</string>

@@ -15,6 +15,5 @@
     <string name="search_empty_title">No match for “%1$s”</string>
     <string name="search_empty_message">Try another word, or a unit or abbreviation such as lux, SPL or GNSS.</string>
     <string name="search_history">Recent searches</string>
-    <string name="search_history_clear">Clear</string>
-    <string name="search_history_clear_action">Clear search history</string>
+    <string name="search_history_clear">Clear search history</string>
 </resources>

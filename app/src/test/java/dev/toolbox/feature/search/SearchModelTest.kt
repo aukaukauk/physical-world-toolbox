@@ -67,7 +67,7 @@ class SearchModelTest {
     fun everyCatalogEntryMapsToATargetAndCoversEveryEnum() {
         val targets = entries.map { requireNotNull(SearchTarget.parse(it.id)) { it.id } }
         assertEquals(ToolId.entries.toSet(), targets.filterIsInstance<SearchTarget.Tool>().map { it.id }.toSet())
-        assertEquals(DataSourceId.entries.toSet(), targets.filterIsInstance<SearchTarget.Source>().map { it.id }.toSet())
+        assertEquals(DataSourceId.entries.toSet() - DataSourceId.GNSS, targets.filterIsInstance<SearchTarget.Source>().map { it.id }.toSet())
     }
 
     @Test

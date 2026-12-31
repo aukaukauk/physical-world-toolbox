@@ -57,6 +57,7 @@ import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.WifiOffPanel
 import dev.toolbox.ui.components.minuteBuffer
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -154,7 +155,7 @@ fun WifiRttScreen(
                             onAction = onPermissionAction,
                             containerColor = category.container,
                         )
-                        RttPanel.WIFI_OFF -> BlockedPanel(R.string.rtt_blocked_wifi_off, R.string.rtt_blocked_wifi_off_hint)
+                        RttPanel.WIFI_OFF -> WifiOffPanel(category.container)
                         RttPanel.LOCATION_OFF -> BlockedPanel(R.string.rtt_blocked_location_off, R.string.rtt_blocked_location_off_hint)
                         RttPanel.UNAVAILABLE -> BlockedPanel(R.string.rtt_blocked_unavailable, R.string.rtt_blocked_unavailable_hint)
                         RttPanel.NONE_SUPPORTED -> BlockedPanel(R.string.rtt_blocked_none, R.string.rtt_blocked_none_hint)

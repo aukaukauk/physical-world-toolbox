@@ -15,8 +15,8 @@
 
     <string name="sky_gps">GPS</string>
     <string name="sky_beidou">北斗</string>
-    <string name="sky_galileo">伽利略</string>
-    <string name="sky_glonass">格洛纳斯</string>
+    <string name="sky_galileo">Galileo</string>
+    <string name="sky_glonass">GLONASS</string>
     <string name="sky_other">其他</string>
 
     <string name="sky_used">参与定位</string>

@@ -32,7 +32,7 @@
     <string name="colorpick_history">取色历史</string>
     <string name="colorpick_history_clear">清空</string>
     <string name="colorpick_history_clear_action">清空取色历史</string>
-    <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
+    <string name="colorpick_history_item">历史颜色 %1$s</string>
 
     <string name="colorpick_copy">复制 HEX</string>
     <string name="colorpick_copied">已复制</string>
@@ -103,4 +103,5 @@
         <item>深紫</item>
         <item>淡紫</item>
     </string-array>
+    <string name="colorpick_history_view">查看</string>
 </resources>

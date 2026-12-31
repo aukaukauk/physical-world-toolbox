@@ -7,9 +7,9 @@
     <string name="datasource_wifi_frequency">频率</string>
     <string name="datasource_wifi_channel">信道</string>
     <string name="datasource_wifi_width">带宽</string>
-    <string name="datasource_wifi_link_speed">协商速率</string>
+    <string name="datasource_wifi_link_speed">速率</string>
     <string name="datasource_wifi_generation">代际</string>
-    <string name="datasource_wifi_security">安全</string>
+    <string name="datasource_wifi_security">加密</string>
     <string name="datasource_wifi_mhz">MHz</string>
     <string name="datasource_wifi_mbps">Mbps</string>
 
@@ -17,11 +17,11 @@
     <string name="datasource_wifi_sec_open">开放</string>
     <string name="datasource_wifi_sec_wep">WEP</string>
     <string name="datasource_wifi_sec_wpa_psk">WPA/WPA2</string>
-    <string name="datasource_wifi_sec_wpa_eap">WPA/WPA2 企业</string>
+    <string name="datasource_wifi_sec_wpa_eap">WPA/WPA2 企业级</string>
     <string name="datasource_wifi_sec_wpa3_sae">WPA3</string>
-    <string name="datasource_wifi_sec_wpa3_eap">WPA3 企业</string>
-    <string name="datasource_wifi_sec_wpa3_eap_192">WPA3 企业 192 位</string>
-    <string name="datasource_wifi_sec_owe">OWE</string>
+    <string name="datasource_wifi_sec_wpa3_eap">WPA3 企业级</string>
+    <string name="datasource_wifi_sec_wpa3_eap_192">WPA3 企业级 192\u00A0位</string>
+    <string name="datasource_wifi_sec_owe">增强开放（OWE）</string>
     <string name="datasource_wifi_sec_wapi_psk">WAPI</string>
     <string name="datasource_wifi_sec_wapi_cert">WAPI 证书</string>
     <string name="datasource_wifi_sec_osen">OSEN</string>
@@ -30,8 +30,5 @@
 
     <!-- 读不到读数 -->
     <string name="datasource_wifi_absent">本机缺少 Wi-Fi。</string>
-    <string name="datasource_wifi_off_title">Wi-Fi 已关闭</string>
-    <string name="datasource_wifi_off">打开 Wi-Fi 并连上一个网络后，这里显示当前连接的信号强度。</string>
     <string name="datasource_wifi_disconnected_title">未连接 Wi-Fi</string>
-    <string name="datasource_wifi_disconnected">Wi-Fi 开着，但还没有连上网络。连上以后，这里显示当前连接的信号强度。</string>
 </resources>

@@ -34,9 +34,6 @@
     <!-- 读不到读数 -->
     <string name="datasource_cell_absent">本机缺少蜂窝网络。</string>
     <string name="datasource_cell_airplane_title">飞行模式已开启</string>
-    <string name="datasource_cell_airplane">关闭飞行模式、连上移动网络后，这里显示服务小区的信号强度。</string>
     <string name="datasource_cell_no_sim_title">无 SIM 卡</string>
-    <string name="datasource_cell_no_sim">插入 SIM 卡或启用 eSIM、连上移动网络后，这里显示服务小区的信号强度。</string>
     <string name="datasource_cell_no_service_title">无服务</string>
-    <string name="datasource_cell_no_service">有 SIM 卡，但现在没有连上移动网络。连上以后，这里显示服务小区的信号强度。</string>
 </resources>

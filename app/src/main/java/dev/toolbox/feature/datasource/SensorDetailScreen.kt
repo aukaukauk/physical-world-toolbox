@@ -47,6 +47,7 @@ import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.FactCard
 import dev.toolbox.ui.components.FactRow
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -228,7 +229,7 @@ private fun SensorDetailScreen(
                     onAction = onPermissionAction,
                     containerColor = category.color.container,
                 )
-                is SensorPanel.Blocked -> StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(shown.blocker))
+                is SensorPanel.Blocked -> ReasonPanel(blockerText(shown.blocker), category.color.container)
                 SensorPanel.Readings -> Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
                     if (look == null) {
                         LanesPanel(

@@ -154,7 +154,7 @@ private fun sourceAliases(id: DataSourceId): List<String> = when (id) {
     DataSourceId.PRESSURE -> listOf("barometer", "pressure")
     DataSourceId.PROXIMITY -> listOf("proximity")
     DataSourceId.MICROPHONE -> listOf("microphone", "mic")
-    DataSourceId.GNSS -> listOf("GNSS", "GPS", "satellite positioning")
+    DataSourceId.GNSS -> emptyList()
     DataSourceId.STEP_COUNTER -> listOf("step counter")
     DataSourceId.GNSS_MEASUREMENTS -> listOf("伪距", "GNSS measurements", "raw GNSS", "GPS", "RINEX")
     DataSourceId.CELLULAR -> listOf("cellular", "cell info")
@@ -172,7 +172,8 @@ fun catalogSearchEntries(strings: (Int) -> String): List<SearchEntry> = buildLis
             if (AppLanguage.english) englishToolAliases(tool.id) else emptyList()
         add(SearchEntry("tool:${tool.id.name}", strings(tool.name), subtitle.joinToString(" · "), keywords))
     }
-    for (source in DataSourceId.entries) {
+    // 卫星定位没有自己的数据源页，搜「定位」「GPS」去工具
+    for (source in DataSourceId.entries - DataSourceId.GNSS) {
         add(SearchEntry("source:${source.name}", strings(source.title), strings(source.category.title), sourceAliases(source)))
     }
 }
