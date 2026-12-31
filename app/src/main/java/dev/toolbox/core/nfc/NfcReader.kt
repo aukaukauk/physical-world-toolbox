@@ -13,6 +13,7 @@ import android.nfc.tech.Ndef
 import android.nfc.tech.NdefFormatable
 import android.os.Handler
 import android.os.Looper
+import dev.toolbox.core.tr
 import dev.toolbox.ui.theme.PageTransitionCount
 import java.io.IOException
 
@@ -129,16 +130,16 @@ fun writeNdef(tag: Tag, records: List<NdefRecordData>): NdefWriteResult {
         }
         NdefWriteResult.Written
     } catch (_: TagLostException) {
-        NdefWriteResult.Failed("写入未完成，标签已移开")
+        NdefWriteResult.Failed(tr("写入未完成，标签已移开", "Write incomplete. The tag was moved away"))
     } catch (_: UnsupportedOperationException) {
-        NdefWriteResult.Failed("本机不支持此标签的 NFC 技术")
+        NdefWriteResult.Failed(tr("本机不支持此标签的 NFC 技术", "This phone does not support the tag’s NFC technology"))
     } catch (_: SecurityException) {
-        NdefWriteResult.Failed("系统拒绝访问标签，请重新贴卡")
+        NdefWriteResult.Failed(tr("系统拒绝访问标签，请重新贴卡", "The system refused access to the tag. Hold it again"))
     } catch (_: FormatException) {
-        NdefWriteResult.Failed("无法识别要写入的内容格式")
+        NdefWriteResult.Failed(tr("无法识别要写入的内容格式", "The format of the content to write is not recognized"))
     } catch (_: NdefFormatException) {
-        NdefWriteResult.Failed("要写入的内容格式错误")
+        NdefWriteResult.Failed(tr("要写入的内容格式错误", "The content to write is malformed"))
     } catch (_: IOException) {
-        NdefWriteResult.Failed("写入失败，请重新读取标签确认内容")
+        NdefWriteResult.Failed(tr("写入失败，请重新读取标签确认内容", "Write failed. Read the tag again to check its content"))
     }
 }

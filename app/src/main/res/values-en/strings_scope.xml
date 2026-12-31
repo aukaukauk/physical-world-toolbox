@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scope_rationale">Needs microphone access to show the sound waveform. Used only on this page; nothing is recorded or saved.</string>
+    <string name="scope_timebase_label">Timebase %1$d\u00A0ms/div</string>
+    <string name="scope_triggered">Trigger: rising edge</string>
+    <string name="scope_free_run">Not triggered</string>
+    <string name="scope_listening">Sampling…</string>
+    <string name="scope_no_signal">No sound signal</string>
+    <string name="scope_frozen_too_short">Not enough samples. Shorten the timebase</string>
+    <string name="scope_waveform_description">Live microphone waveform, %1$s, %2$s, %3$s</string>
+    <string name="scope_waveform_empty">Live microphone waveform, no waveform yet, %1$s</string>
+    <string name="scope_axis_start">0</string>
+    <string name="scope_axis_scale">Vertical %1$s\u00A0FS/div</string>
+    <string name="scope_axis_unit">FS</string>
+    <string name="scope_axis_end">%1$d&#160;ms</string>
+    <string name="scope_peak_to_peak">Peak-to-peak</string>
+    <string name="scope_unit_fs">FS</string>
+    <string name="scope_rms">RMS</string>
+    <string name="scope_unit_dbfs">dBFS</string>
+    <string name="scope_timebase_title">Timebase</string>
+    <string name="scope_timebase_option">%1$d\u00A0ms/div</string>
+    <string name="scope_info_what">Shows the waveform of a sound, with its peak-to-peak and RMS values.</string>
+    <string name="scope_info_principle">The microphone samples sound and the waveform is drawn in time order. Each sweep starts at a rising edge, so periodic sounds appear stationary. Amplitude is relative and cannot be compared between phones.</string>
+    <string name="scope_info_usage">Set the time span with “Timebase”: longer for low frequencies, shorter for high ones. Tap the waveform for full screen; tap “Hold” to keep the current waveform.</string>
+    <string name="scope_mic_stream_error">Microphone stream interrupted. Waveform stopped.</string>
+</resources>

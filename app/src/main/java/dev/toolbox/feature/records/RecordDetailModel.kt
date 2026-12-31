@@ -17,6 +17,7 @@ import dev.toolbox.core.record.RecordTitles
 import dev.toolbox.core.record.durationMillis
 import dev.toolbox.core.record.status
 import dev.toolbox.core.record.totalBytes
+import dev.toolbox.core.tr
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
@@ -264,7 +265,7 @@ object RecordDetails {
         val whole = labels.all { it.length == common || it[common] == ' ' }
         val cut = if (whole) common else labels[0].lastIndexOf(' ', common - 1) + 1
         if (cut <= 0) return labels
-        val stripped = labels.map { if (it.length == cut) it else it.substring(cut).trim() }
+        val stripped = labels.map { if (it.length == cut) it else it.substring(cut).trim().let { s -> tr(s, s.replaceFirstChar(Char::uppercaseChar)) } }
         return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 

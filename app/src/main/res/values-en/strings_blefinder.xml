@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blefinder_info_what">Finds nearby headphones, wristbands and other devices by the strength of their Bluetooth signal.</string>
+    <string name="blefinder_info_principle">The closer the device, the stronger the signal usually is, and the faster the cue. Obstructions and orientation also affect the signal, so it only shows closer or farther, not distance or direction.</string>
+    <string name="blefinder_info_usage">Select a device and move slowly, pausing every few steps for the reading to update. Earbuds in their case and devices connected to another phone usually send no signal and cannot be found.</string>
+    <string name="blefinder_rationale">Needs nearby devices access to receive Bluetooth advertising and judge distance. Scans only on this page; no device is connected, and location is not derived.</string>
+    <string name="blefinder_rationale_location">On this system version, Bluetooth scanning needs precise location access, with location on. Scans only on this page; no device is connected, and location is not saved.</string>
+    <string name="blefinder_unsupported_text">No Bluetooth LE on this phone.</string>
+    <string name="blefinder_off_text">Bluetooth is off. Scanning starts when it is turned on.</string>
+    <string name="blefinder_location_off">On this system version, Bluetooth scanning needs location on. Scanning starts when it is turned on.</string>
+    <string name="blefinder_no_permission">Nearby devices access was revoked. Cannot scan.</string>
+    <string name="blefinder_open_settings">Bluetooth settings</string>
+    <string name="blefinder_pick_title">Select device</string>
+    <string name="blefinder_scan_stop">Stop scan</string>
+    <string name="blefinder_scan_start">Resume scan</string>
+    <string name="blefinder_pick_waiting">Scan rate limited by the system. Starting shortly.</string>
+    <string name="blefinder_pick_failed">Scan failed to start. Retrying.</string>
+    <string name="blefinder_pick_failed_code">Scan failed to start (error %1$d). Retrying.</string>
+    <string name="blefinder_pick_footer_capped">Only the %1$d strongest are listed</string>
+    <string name="blefinder_pick_row_action">Find this device</string>
+    <string name="blefinder_pick_row_description">%1$s, %2$s\u00A0dBm</string>
+    <string name="blefinder_unnamed">Unnamed</string>
+    <string name="blefinder_address_tail">…%1$s</string>
+    <string name="blefinder_reading_description">Signal %1$s\u00A0dBm</string>
+    <string name="blefinder_reading_missing_description">No signal from this device now</string>
+    <string name="blefinder_silent">No signal</string>
+    <string name="blefinder_change">Change device</string>
+    <string name="blefinder_trend">Trend</string>
+    <string name="blefinder_trend_near">Very close</string>
+    <string name="blefinder_trend_warmer">Closer</string>
+    <string name="blefinder_trend_colder">Farther</string>
+    <string name="blefinder_trend_steady">Steady</string>
+    <string name="blefinder_trend_settling">Hold still</string>
+    <string name="blefinder_best">Best so far</string>
+    <string name="blefinder_mode_title">Cue</string>
+    <string name="blefinder_lost">The device may be off, connected elsewhere or using a new address. Tap “Change device” to select again.</string>
+    <string name="blefinder_candidate">A device with the same traits is nearby: %1$s (…%2$s, %3$s dBm).</string>
+    <string name="blefinder_candidate_button">Address may have changed; find this one</string>
+    <string name="blefinder_pause">Pause cue</string>
+    <string name="blefinder_resume">Resume cue</string>
+    <string name="blefinder_back_to_pick">Back to device selection</string>
+    <string name="blefinder_entry_button">Find device</string>
+</resources>

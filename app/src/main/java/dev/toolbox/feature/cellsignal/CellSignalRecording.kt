@@ -9,6 +9,7 @@ import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import dev.toolbox.core.tr
 
 /**
  * 蜂窝信号录什么：数据卡每报一次信号（调制解调器变了才报，几秒一次）记一行，不按固定节拍补行。
@@ -47,13 +48,13 @@ internal object CellRecording {
     const val CHANNEL = 15
 
     /** 顺序和上面的下标一致。 */
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("service", "服务状态（1 在服务中，0 无服务，−1 没有 SIM 卡，−2 飞行模式）", null),
-        RecordColumn("mode", "制式（1 GSM，2 CDMA，3 WCDMA，4 TD-SCDMA，5 LTE，6 5G NSA，7 5G SA）", null),
-        RecordColumn("slot", "数据卡卡槽（1 = SIM 1）", null),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("service", tr("服务状态（1 在服务中，0 无服务，−1 没有 SIM 卡，−2 飞行模式）", "Service state (1 in service, 0 no service, −1 no SIM card, −2 airplane mode)"), null),
+        RecordColumn("mode", tr("制式（1 GSM，2 CDMA，3 WCDMA，4 TD-SCDMA，5 LTE，6 5G NSA，7 5G SA）", "Network type (1 GSM, 2 CDMA, 3 WCDMA, 4 TD-SCDMA, 5 LTE, 6 5G NSA, 7 5G SA)"), null),
+        RecordColumn("slot", tr("数据卡卡槽（1 = SIM 1）", "Data SIM slot (1 = SIM 1)"), null),
         RecordColumn("lte_rsrp", "LTE RSRP", "dBm"),
         RecordColumn("lte_rsrq", "LTE RSRQ", "dB"),
-        RecordColumn("lte_rssnr", "LTE RSSNR（SINR）", "dB"),
+        RecordColumn("lte_rssnr", tr("LTE RSSNR（SINR）", "LTE RSSNR (SINR)"), "dB"),
         RecordColumn("nr_ss_rsrp", "5G SS-RSRP", "dBm"),
         RecordColumn("nr_ss_rsrq", "5G SS-RSRQ", "dB"),
         RecordColumn("nr_ss_sinr", "5G SS-SINR", "dB"),
@@ -62,8 +63,8 @@ internal object CellRecording {
         RecordColumn("tdscdma_rscp", "TD-SCDMA RSCP", "dBm"),
         RecordColumn("gsm_rssi", "GSM RSSI", "dBm"),
         RecordColumn("cdma_rssi", "CDMA RSSI", "dBm"),
-        RecordColumn("pci", "服务小区 PCI（WCDMA 为 PSC，TD-SCDMA 为 CPID，GSM 为 BSIC）", null),
-        RecordColumn("channel", "服务小区信道号（EARFCN / NR-ARFCN / UARFCN / ARFCN）", null),
+        RecordColumn("pci", tr("服务小区 PCI（WCDMA 为 PSC，TD-SCDMA 为 CPID，GSM 为 BSIC）", "Serving cell PCI (PSC on WCDMA, CPID on TD-SCDMA, BSIC on GSM)"), null),
+        RecordColumn("channel", tr("服务小区信道号（EARFCN / NR-ARFCN / UARFCN / ARFCN）", "Serving cell channel number (EARFCN / NR-ARFCN / UARFCN / ARFCN)"), null),
     )
 
     /** 小区信息多久没更新就不再当成现在的（数据源约 3 秒请求一次，留出两次失败的余量）。 */

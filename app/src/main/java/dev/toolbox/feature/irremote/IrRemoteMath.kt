@@ -7,6 +7,7 @@ import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.core.ir.parsePronto
 import dev.toolbox.core.ir.toPronto
+import dev.toolbox.core.tr
 import java.util.Locale
 import kotlin.math.abs
 
@@ -73,7 +74,7 @@ fun formatField(value: Int, base: NumberBase, bits: Int): String = when (base) {
 /** 「0x00–0xFF（0–255）」 */
 fun formatRange(bits: Int): String {
     val max = IrFieldLimits.max(bits)
-    return "0x${formatField(0, NumberBase.HEX, bits)}–0x${formatField(max, NumberBase.HEX, bits)}（0–$max）"
+    return tr("0x${formatField(0, NumberBase.HEX, bits)}–0x${formatField(max, NumberBase.HEX, bits)}（0–$max）", "0x${formatField(0, NumberBase.HEX, bits)}–0x${formatField(max, NumberBase.HEX, bits)} (0–$max)")
 }
 
 /** 自定义码的输入（界面上的原文）。 */
@@ -205,7 +206,7 @@ fun formatCarrier(hz: Int): String = "${formatKhz(hz)}\u00A0kHz"
 
 /** 发射头公布的频段：「30–57 kHz」，单独的频点写一个数，几段用顿号隔开。 */
 fun formatRanges(ranges: List<IntRange>): String =
-    ranges.sortedBy { it.first }.joinToString("、") { r ->
+    ranges.sortedBy { it.first }.joinToString(tr("、", ", ")) { r ->
         if (r.first == r.last) formatCarrier(r.first) else "${formatKhz(r.first)}–${formatCarrier(r.last)}"
     }
 

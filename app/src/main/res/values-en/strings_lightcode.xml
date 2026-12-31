@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lightcode_info_what">Transfers text or small files between two phones by screen and camera, with no network or pairing.</string>
+    <string name="lightcode_info_principle">The sender splits the content into blocks and encodes them as a changing pattern; the receiver’s camera reads it frame by frame. The code is redundant, so the content can be restored even if some frames are missed. The content is not encrypted: any device that can see the screen can receive it.</string>
+    <string name="lightcode_info_usage">Keep the phones 20–30\u00A0cm apart and hold the receiver steady on the sender’s screen. If reading is slow, lower “fps” or raise the screen brightness. Files up to 5\u00A0MB.</string>
+    <string-array name="lightcode_modes">
+        <item>Send</item>
+        <item>Receive</item>
+    </string-array>
+    <string name="lightcode_issue_empty_file">Select a file, up to 5\u00A0MB</string>
+    <string name="lightcode_issue_unreadable">Cannot read file</string>
+    <string name="lightcode_text_field">Text to send</string>
+    <string name="lightcode_no_file">No file selected</string>
+    <string name="lightcode_pick_file">Select file</string>
+    <string name="lightcode_back_to_text">Send text instead</string>
+    <string name="lightcode_change_file">Change file</string>
+    <string name="lightcode_text_too_large">Text exceeds the 256\u00A0KB limit</string>
+    <string name="lightcode_file_too_large">File exceeds the 5\u00A0MB limit</string>
+    <string name="lightcode_file_no_picker">No file picker on this phone</string>
+    <string name="lightcode_speed_label">fps</string>
+    <string name="lightcode_card_size">Size</string>
+    <string name="lightcode_card_round">One pass</string>
+    <string name="lightcode_card_max_rate">Peak</string>
+    <string name="lightcode_card_received">Received</string>
+    <string name="lightcode_card_rate">Rate</string>
+    <string name="lightcode_card_remaining">Remaining</string>
+    <string name="lightcode_kbps">%1$s\u00A0KB/s</string>
+    <string name="lightcode_blocks_ratio">%1$d / %2$d</string>
+    <string name="lightcode_start">Start sending</string>
+    <string name="lightcode_playing_stop">Stop sending</string>
+    <string name="lightcode_code_description">Code to send, blocks: %1$d</string>
+    <string name="lightcode_playing_description">Code being sent, blocks: %1$d</string>
+    <string name="lightcode_unsupported_text">No back camera on this phone. Send only.</string>
+    <string name="lightcode_rationale">Needs camera access to scan codes when receiving. Used only while receiving; no photos are taken and no images are saved.</string>
+    <string name="lightcode_viewfinder_description">Camera view. Aim at the sender’s code</string>
+    <string name="lightcode_percent_description">Received %1$d%%</string>
+    <string name="lightcode_percent_missing">Waiting to receive</string>
+    <string name="lightcode_result_truncated">Showing the first 2000 characters; copy takes the full text</string>
+    <string name="lightcode_result_file_size">%1$s</string>
+    <string name="lightcode_preview">Preview</string>
+    <string name="lightcode_close_preview">Close preview</string>
+    <string name="lightcode_picture_description">Received image</string>
+    <string name="lightcode_share">Share</string>
+    <string name="lightcode_result_failed">Checksum failed. Receive again</string>
+    <string name="lightcode_outcome_saved">Saved</string>
+    <string name="lightcode_outcome_save_failed">Save failed. Try again, or share instead</string>
+    <string name="lightcode_outcome_share_failed">Cannot open share</string>
+    <string name="lightcode_outcome_write_failed">File write failed. Receive again</string>
+    <string name="lightcode_share_title">Share received file</string>
+    <string name="lightcode_clip_label">Received text</string>
+    <string name="lightcode_restart">Start over</string>
+    <string name="lightcode_save">Save to…</string>
+    <string name="lightcode_copy">Copy</string>
+    <string name="lightcode_copied">Copied</string>
+    <string name="lightcode_again">Receive another</string>
+</resources>

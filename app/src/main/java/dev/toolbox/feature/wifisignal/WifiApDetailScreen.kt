@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.signed
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
@@ -112,7 +113,7 @@ private fun detailFacts(detail: ApDetail): List<KeyValue> {
         KeyValue(stringResource(R.string.wifisignal_ap_fact_bssid), ap.bssid.uppercase(), wide = true),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_ranging), ranging ?: missing, wide = true),
         siblings.takeIf { it.isNotEmpty() }
-            ?.let { KeyValue(stringResource(R.string.wifisignal_ap_fact_siblings), it.joinToString("、"), wide = true) },
+            ?.let { KeyValue(stringResource(R.string.wifisignal_ap_fact_siblings), it.joinToString(tr("、", ", ")), wide = true) },
         KeyValue(stringResource(R.string.wifisignal_ap_fact_band), ap.band?.let { stringResource(bandLabel(it)) } ?: missing),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_channel), ap.channel?.toString() ?: missing),
         KeyValue(

@@ -3,6 +3,7 @@ package dev.toolbox.feature.battery
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryStatus
+import dev.toolbox.core.tr
 
 /**
  * 充电与电池的录制：列定义、一条读数到一行的映射、每秒最多一行的节流。纯逻辑，单元测试覆盖。
@@ -18,13 +19,13 @@ object BatteryRecording {
     const val STATUS_NOT_CHARGING = 2.0
     const val STATUS_FULL = 3.0
 
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("voltage", "电池电压", "V"),
-        RecordColumn("current", "电池电流（充电为正、放电为负）", "mA"),
-        RecordColumn("power", "电池功率（充电为正、放电为负）", "W"),
-        RecordColumn("temperature", "电池温度", "°C"),
-        RecordColumn("level", "电量", "%"),
-        RecordColumn("status", "充电状态（0 放电中 / 1 充电中 / 2 接着电源未充电 / 3 已充满）", null),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("voltage", tr("电池电压", "Battery voltage"), "V"),
+        RecordColumn("current", tr("电池电流（充电为正、放电为负）", "Battery current (positive charging, negative discharging)"), "mA"),
+        RecordColumn("power", tr("电池功率（充电为正、放电为负）", "Battery power (positive charging, negative discharging)"), "W"),
+        RecordColumn("temperature", tr("电池温度", "Battery temperature"), "°C"),
+        RecordColumn("level", tr("电量", "Battery level"), "%"),
+        RecordColumn("status", tr("充电状态（0 放电中 / 1 充电中 / 2 接着电源未充电 / 3 已充满）", "Charging status (0 discharging / 1 charging / 2 plugged in, not charging / 3 full)"), null),
     )
 
     /** 电池数据每秒约 4 条（电流轮询），录的时候每秒最多留一行。 */

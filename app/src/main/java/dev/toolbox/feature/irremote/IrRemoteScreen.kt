@@ -65,6 +65,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.core.ir.toPronto
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.tr
 import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
@@ -648,7 +649,7 @@ private fun blockText(block: SendBlock, ranges: List<IntRange>): String = when (
         formatCarrier(block.carrierHz),
         formatRanges(ranges),
     )
-    is SendBlock.Invalid -> stringResource(R.string.irremote_block_invalid, block.problems.joinToString("；"))
+    is SendBlock.Invalid -> stringResource(R.string.irremote_block_invalid, block.problems.joinToString(tr("；", "; ")))
 }
 
 /**

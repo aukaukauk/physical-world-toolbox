@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="level_status_not_level">Not level</string>
+    <string name="level_status_level">Level</string>
+    <string name="level_status_waiting">Waiting</string>
+    <string name="level_status_out_of_range">Out of range</string>
+    <string name="level_face_down">Screen facing down, cannot measure</string>
+    <string name="level_stage_description">Level gauge: the bubble moves to the higher side</string>
+    <string name="level_tilt">Tilt</string>
+    <string name="level_x">Left–right X</string>
+    <string name="level_y">Front–back Y</string>
+    <string name="level_rise">Rise per meter</string>
+    <string name="level_lean">Front–back</string>
+    <string name="level_no_sensor">No accelerometer or gravity sensor on this phone.</string>
+    <string name="level_unit_mm">mm</string>
+    <string name="level_zero">Zero</string>
+    <string name="level_zero_again">Zero again</string>
+    <string name="level_info_what">Shows whether a surface or edge is level, and its tilt angle.</string>
+    <string name="level_info_principle">The accelerometer measures the direction of gravity, from which the angle between the phone and the horizontal is calculated. The error after zeroing is about ±0.3°.</string>
+    <string name="level_info_usage">Lay the phone flat to measure a tabletop or other surface; stand it on its side edge to measure beams and picture frames. For precise work, tap “Zero” on a surface known to be level. The zero is lost when you leave this page.</string>
+</resources>

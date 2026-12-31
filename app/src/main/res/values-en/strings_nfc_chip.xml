@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nfc_chip_check_description">Chip information</string>
+    <string name="nfc_chip_key_signature">Originality signature</string>
+    <string name="nfc_chip_signature_ntag">Valid\u00A0· NTAG21x public key</string>
+    <string name="nfc_chip_signature_ev1">Valid\u00A0· Ultralight EV1 public key</string>
+    <string name="nfc_chip_signature_legacy">Valid\u00A0· NXP legacy public key</string>
+    <string name="nfc_chip_signature_mismatch">No match</string>
+    <string name="nfc_chip_signature_none">None</string>
+    <string name="nfc_chip_key_counter">Counter</string>
+    <string name="nfc_chip_counter_reads">%1$d</string>
+    <string name="nfc_chip_counter_disabled">Off</string>
+    <string name="nfc_chip_counter_unreadable">Unreadable</string>
+    <string name="nfc_chip_key_protection">Password protection</string>
+    <string name="nfc_chip_protection_off">Off</string>
+    <string name="nfc_chip_protection_write">Write only</string>
+    <string name="nfc_chip_protection_read_write">Read and write</string>
+    <string name="nfc_chip_protection_from">from page 0x%1$s</string>
+    <string name="nfc_chip_protection_unknown">Unreadable</string>
+    <string name="nfc_chip_key_lock">Lock bits</string>
+    <string name="nfc_chip_lock_open">Not locked</string>
+    <string name="nfc_chip_lock_locked">Some pages read-only</string>
+    <string name="nfc_chip_key_system_codes">System code</string>
+    <string name="nfc_chip_list_separator">,\u0020</string>
+    <string name="nfc_chip_key_pmm">Manufacture parameter (PMm)</string>
+    <string name="nfc_chip_memory_description">Memory in hexadecimal, pages: %1$d</string>
+    <string name="nfc_chip_memory_same_through">same through %1$s</string>
+    <string name="nfc_chip_memory_unreadable_from">Unreadable from page 0x%1$s: password protected, or the tag was moved away.</string>
+    <string name="nfc_chip_role_uid">UID</string>
+    <string name="nfc_chip_role_internal_lock">Internal / lock bits</string>
+    <string name="nfc_chip_role_capability">Capability container (CC)</string>
+    <string name="nfc_chip_role_dynamic_lock">Dynamic lock bits</string>
+    <string name="nfc_chip_role_config">Configuration</string>
+    <string name="nfc_chip_role_password">Password</string>
+    <string name="nfc_chip_role_password_ack">Password acknowledge</string>
+    <string name="nfc_chip_role_key">Key (not readable)</string>
+</resources>

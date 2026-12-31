@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.core.AppLanguage
 import dev.toolbox.core.camera.CameraReleaseQueue
 import dev.toolbox.core.camera.CameraWarmup
 import dev.toolbox.core.catalog.Hardware
@@ -38,6 +39,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 换语言会重建页面，这时先于界面更新代码里的那份文字
+        AppLanguage.english = resources.getBoolean(R.bool.language_english)
         enableEdgeToEdge()
         val container = (application as ToolboxApp).container
         setContent {

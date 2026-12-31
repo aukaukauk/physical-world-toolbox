@@ -6,6 +6,7 @@ import android.nfc.NdefRecord
 import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.Ndef
+import dev.toolbox.core.tr
 import java.io.IOException
 
 /**
@@ -31,10 +32,10 @@ fun eraseNdef(tag: Tag): NdefWriteResult = ndefJob {
 fun lockNdef(tag: Tag): NdefWriteResult = ndefJob {
     val ndef = Ndef.get(tag) ?: return@ndefJob NdefWriteResult.NotNdef
     if (!ndef.isWritable) return@ndefJob NdefWriteResult.ReadOnly
-    if (!ndef.canMakeReadOnly()) return@ndefJob NdefWriteResult.Failed("此标签不支持锁定")
+    if (!ndef.canMakeReadOnly()) return@ndefJob NdefWriteResult.Failed(tr("此标签不支持锁定", "This tag cannot be locked"))
     ndef.connect()
     val locked = ndef.use { it.makeReadOnly() }
-    if (locked) NdefWriteResult.Written else NdefWriteResult.Failed("标签拒绝锁定")
+    if (locked) NdefWriteResult.Written else NdefWriteResult.Failed(tr("标签拒绝锁定", "The tag refused to lock"))
 }
 
 /**
@@ -53,13 +54,13 @@ private const val MAX_SHORT_PAYLOAD = 255
 private inline fun ndefJob(block: () -> NdefWriteResult): NdefWriteResult = try {
     block()
 } catch (_: TagLostException) {
-    NdefWriteResult.Failed("操作未完成，标签已移开")
+    NdefWriteResult.Failed(tr("操作未完成，标签已移开", "Not completed. The tag was moved away"))
 } catch (_: UnsupportedOperationException) {
-    NdefWriteResult.Failed("本机不支持此标签的 NFC 技术")
+    NdefWriteResult.Failed(tr("本机不支持此标签的 NFC 技术", "This phone does not support the tag’s NFC technology"))
 } catch (_: SecurityException) {
-    NdefWriteResult.Failed("系统拒绝访问标签，请重新贴卡")
+    NdefWriteResult.Failed(tr("系统拒绝访问标签，请重新贴卡", "The system refused access to the tag. Hold it again"))
 } catch (_: FormatException) {
-    NdefWriteResult.Failed("标签不支持此内容")
+    NdefWriteResult.Failed(tr("标签不支持此内容", "The tag does not support this content"))
 } catch (_: IOException) {
-    NdefWriteResult.Failed("标签通信失败，请重新贴卡")
+    NdefWriteResult.Failed(tr("标签通信失败，请重新贴卡", "Communication with the tag failed. Hold it again"))
 }

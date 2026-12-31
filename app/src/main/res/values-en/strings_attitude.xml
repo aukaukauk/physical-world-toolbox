@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="attitude_horizon_description">Artificial horizon. White is sky, dark is ground, the bar in the middle is the phone.</string>
+    <string name="attitude_horizon_reading">Pitch %1$s, roll %2$s</string>
+    <string name="attitude_pitch">Pitch</string>
+    <string name="attitude_roll">Roll</string>
+    <string name="attitude_heading">Heading</string>
+    <string name="attitude_no_sensor">No rotation vector sensor on this phone.</string>
+    <string name="attitude_info_what">Shows the phone’s pitch, roll and heading.</string>
+    <string name="attitude_info_principle">The accelerometer gives the direction of gravity, the gyroscope tracks rotation and the magnetometer gives magnetic north. The three are fused into the attitude.</string>
+    <string name="attitude_info_usage">Zero is the phone lying flat, screen up, with the top edge as the nose. Top edge raised: positive pitch. Right side down: positive roll. Readings deviate when a vehicle accelerates or turns, or near magnets.</string>
+</resources>

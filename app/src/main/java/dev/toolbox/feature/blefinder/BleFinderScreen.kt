@@ -49,6 +49,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.signed
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.CountGraphicHeight
 import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
@@ -340,7 +341,7 @@ private fun PickRowView(row: FinderPickRow, onClick: () -> Unit) {
         title = title,
         caption = caption,
         value = rssi,
-        description = { resources.getString(R.string.blefinder_pick_row_description, "$title，$caption", current.value) },
+        description = { resources.getString(R.string.blefinder_pick_row_description, tr("$title，$caption", "$title, $caption"), current.value) },
         onClickLabel = stringResource(R.string.blefinder_pick_row_action),
         onClick = onClick,
     )

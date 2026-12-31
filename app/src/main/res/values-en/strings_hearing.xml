@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hearing_unsupported_text">No sound output on this phone.</string>
+    <string name="hearing_ear_left">Left ear</string>
+    <string name="hearing_ear_right">Right ear</string>
+    <string name="hearing_unit">kHz</string>
+    <string name="hearing_unit_ear">%1$s · %2$s</string>
+    <string name="hearing_hero_testing_description">Testing %1$s kilohertz</string>
+    <string name="hearing_hero_done_description">Highest heard: %1$s kilohertz</string>
+    <string name="hearing_axis">%1$d&#160;k</string>
+    <string name="hearing_chart_empty">Answers, not started</string>
+    <string name="hearing_chart_description">Answered: %1$d, correct: %2$d</string>
+    <string name="hearing_line_below">8\u00A0kHz was not heard. Check the volume and headphones, then test again.</string>
+    <string name="hearing_line_spread">The two ears differ considerably. If one side is also hard to hear with in daily life, a professional hearing test is advised.</string>
+    <string name="hearing_line_ceiling">Upper limit of the test reached. Adults rarely hear this frequency; it may also be noise from device distortion.</string>
+    <string name="hearing_route_changed">Output device changed. Test aborted; start again.</string>
+    <string name="hearing_khz">%1$s&#160;kHz</string>
+    <string name="hearing_below_floor">&lt; 8.0\u00A0kHz</string>
+    <string name="hearing_plan_title">Method</string>
+    <string-array name="hearing_plans">
+        <item>Separate ears</item>
+        <item>Both ears</item>
+    </string-array>
+    <string name="hearing_level_title">Volume</string>
+    <string name="hearing_start">Start test</string>
+    <string name="hearing_first">First</string>
+    <string name="hearing_second">Second</string>
+    <string name="hearing_unsure">Not sure</string>
+    <string name="hearing_retry">Test again</string>
+    <string name="hearing_preview">Preview 1\u00A0kHz</string>
+    <string name="hearing_stop_preview">Stop preview</string>
+    <string name="hearing_info_what">Tests the highest frequency you can hear with the current headphones and volume.</string>
+    <string name="hearing_info_principle">Each question has two intervals, only one of which contains a high tone, between 8 and 20\u00A0kHz. The hearing limit is inferred from the right and wrong answers, allowing for lucky guesses. It usually falls with age. The result depends on the headphones and does not replace a medical hearing test.</string>
+    <string name="hearing_info_usage">Wear wired headphones and set the preview tone so that it is just clearly audible. After both intervals, choose the one with sound; if you cannot tell, tap “Not sure”. Do not raise the volume, to avoid hearing damage. Each ear takes under a minute. Filled dots are correct answers, open dots wrong or not sure. Speakers and Bluetooth headphones are weak at high frequencies and may give a low result.</string>
+</resources>

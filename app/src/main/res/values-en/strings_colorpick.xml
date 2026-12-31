@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="colorpick_rationale">Needs camera access to sample colors. Used only on this page; no photos are taken and no images are saved.</string>
+    <string name="colorpick_viewfinder_description">Camera view. The circle at the center is the sampling point</string>
+    <string name="colorpick_name">≈ %1$s</string>
+    <string name="colorpick_reading_description">Color %1$s, close to %2$s</string>
+    <string name="colorpick_waiting">Aim at the target</string>
+    <string name="colorpick_dark">Too dark, large deviation</string>
+    <string name="colorpick_bright">Too bright, close to overexposed</string>
+    <string name="colorpick_frozen_hint">Reading held</string>
+    <string name="colorpick_badge_dark">Too dark</string>
+    <string name="colorpick_badge_bright">Near clipping</string>
+    <string name="colorpick_badge_frozen">Held</string>
+    <string name="colorpick_viewfinder_with_hint">%1$s. %2$s</string>
+    <string name="colorpick_rgb">RGB</string>
+    <string name="colorpick_hsl">HSL</string>
+    <string name="colorpick_luminance_caption">Relative luminance</string>
+    <string-array name="colorpick_rgb_channels">
+        <item>R</item>
+        <item>G</item>
+        <item>B</item>
+    </string-array>
+    <string-array name="colorpick_hsl_channels">
+        <item>H°</item>
+        <item>S%</item>
+        <item>L%</item>
+    </string-array>
+    <string name="colorpick_history">History</string>
+    <string name="colorpick_history_clear">Clear</string>
+    <string name="colorpick_history_clear_action">Clear color history</string>
+    <string name="colorpick_history_item">Color %1$s from history, tap to view</string>
+    <string name="colorpick_copy">Copy HEX</string>
+    <string name="colorpick_copied">Copied</string>
+    <string name="colorpick_copy_hex_action">Copy color value as HEX</string>
+    <string name="colorpick_copy_rgb_action">Copy color value as RGB</string>
+    <string name="colorpick_copy_hsl_action">Copy color value as HSL</string>
+    <string name="colorpick_clip_label">Color</string>
+    <string name="colorpick_info_what">Identifies the color at the center of the image and shows its values and nearest color name.</string>
+    <string name="colorpick_info_principle">The pixels in a small area at the center are averaged and converted to HEX, RGB and HSL. The light source and the camera’s white balance affect the result, so it deviates from the object’s own color.</string>
+    <string name="colorpick_info_usage">Aim the center at the target and tap “Hold”. Most accurate in ample, even light; avoid reflections.</string>
+    <string-array name="colorpick_names">
+        <item>Black</item>
+        <item>Charcoal</item>
+        <item>Dark gray</item>
+        <item>Gray</item>
+        <item>Silver</item>
+        <item>Light gray</item>
+        <item>White</item>
+        <item>Off-white</item>
+        <item>Blue gray</item>
+        <item>Red</item>
+        <item>Dark red</item>
+        <item>Wine</item>
+        <item>Brick red</item>
+        <item>Vermilion</item>
+        <item>Coral</item>
+        <item>Rose</item>
+        <item>Pink</item>
+        <item>Light pink</item>
+        <item>Magenta</item>
+        <item>Orange</item>
+        <item>Apricot</item>
+        <item>Pale peach</item>
+        <item>Gold</item>
+        <item>Ocher</item>
+        <item>Brown</item>
+        <item>Coffee</item>
+        <item>Dark brown</item>
+        <item>Camel</item>
+        <item>Khaki</item>
+        <item>Taupe</item>
+        <item>Beige</item>
+        <item>Yellow</item>
+        <item>Lemon</item>
+        <item>Light yellow</item>
+        <item>Olive</item>
+        <item>Yellow green</item>
+        <item>Grass green</item>
+        <item>Green</item>
+        <item>Dark green</item>
+        <item>Blackish green</item>
+        <item>Army green</item>
+        <item>Mint</item>
+        <item>Teal</item>
+        <item>Cyan</item>
+        <item>Lake blue</item>
+        <item>Sky blue</item>
+        <item>Light blue</item>
+        <item>Blue</item>
+        <item>Royal blue</item>
+        <item>Dark blue</item>
+        <item>Navy</item>
+        <item>Indigo</item>
+        <item>Purple</item>
+        <item>Dark purple</item>
+        <item>Lavender</item>
+    </string-array>
+</resources>

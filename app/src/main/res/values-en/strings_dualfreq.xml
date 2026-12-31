@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dualfreq_rationale">Needs precise location access to read raw satellite measurements. Used only on this page; no background location, and location is not saved.</string>
+    <string name="dualfreq_info_what">Two experiments with dual-frequency satellite signals: the total electron content of the ionosphere, and small displacements of the phone.</string>
+    <string name="dualfreq_info_principle">The ionosphere delays the two frequencies differently; comparing them gives the electron content along the signal path. Displacement is derived from the change in carrier phase of each satellite, with an error of several centimeters.</string>
+    <string name="dualfreq_info_usage">Ionosphere: place the phone in the open, outdoors, and wait for 30\u00A0s of continuous carrier phase. Displacement: lay the phone flat, tap “Start”, leave it still for 20\u00A0s, slide it to a new position within 4\u00A0s without rotating it, then leave it still for another 10\u00A0s. Requires a chip that supports dual-frequency and carrier phase.</string>
+    <string name="dualfreq_no_gnss">No GNSS receiver on this phone.</string>
+    <string name="dualfreq_raw_unsupported">This phone does not provide raw measurements.</string>
+    <string-array name="dualfreq_tabs">
+        <item>Ionosphere</item>
+        <item>Carrier phase</item>
+    </string-array>
+    <string name="dualfreq_unit_tecu">TECU</string>
+    <string name="dualfreq_ref_description">Ionospheric change, reference satellite %1$s: %2$s\u00A0TECU</string>
+    <string name="dualfreq_code_ref_description">TEC from pseudorange, satellite %1$s: %2$s\u00A0TECU</string>
+    <string name="dualfreq_single">No second frequency received. This phone may be single-frequency.</string>
+    <string name="dualfreq_card_l1_delay">L1 delay</string>
+    <string name="dualfreq_card_reference">Reference satellite</string>
+    <string name="dualfreq_elevation">Elevation %1$s°</string>
+    <string name="dualfreq_card_noise">Code noise</string>
+    <string name="dualfreq_unit_m">m</string>
+    <string name="dualfreq_noise_value">±%1$s</string>
+    <string name="dualfreq_card_dual">Dual-frequency</string>
+    <string name="dualfreq_unit_satellites_short">satellites, at least %1$d needed</string>
+    <string name="dualfreq_total">Total electron content</string>
+    <string name="dualfreq_band_low">L1</string>
+    <string name="dualfreq_band_high">L5</string>
+    <string name="dualfreq_chart_phase">Carrier phase</string>
+    <string name="dualfreq_chart_code">Pseudorange</string>
+    <string name="dualfreq_chart_description">TEC of the reference satellite over the last ten minutes: one curve from carrier phase, one from pseudorange</string>
+    <string name="dualfreq_sat_bands">%1$s + %2$s</string>
+    <string name="dualfreq_sat_caption">Elevation %1$s° · Continuous %2$s · Cycle slips: %3$d</string>
+    <string name="dualfreq_sat_caption_broken">Elevation %1$s° · Carrier phase not continuous · Cycle slips: %2$d</string>
+    <string name="dualfreq_sat_description">%1$s, %2$s, ionospheric change %3$s\u00A0TECU</string>
+    <string name="dualfreq_sats_description">Elevation, continuous time and ionospheric change of each dual-frequency satellite</string>
+    <string name="dualfreq_sats_footer_capped">Showing %1$d of %2$d</string>
+    <string name="dualfreq_duration_seconds">%d\u00A0s</string>
+    <string name="dualfreq_duration_minutes">%1$d\u00A0min %2$d\u00A0s</string>
+    <string name="dualfreq_reset">Restart</string>
+    <string name="dualfreq_start">Start</string>
+    <string name="dualfreq_cancel">Cancel</string>
+    <string name="dualfreq_no_phase">This phone does not provide carrier phase. Displacement cannot be measured.</string>
+    <string name="dualfreq_unit_seconds">s</string>
+    <string name="dualfreq_ready">Ready to measure displacement</string>
+    <string name="dualfreq_not_ready">Satellites with continuous signal: %1$d, at least %2$d needed</string>
+    <string name="dualfreq_step_still">Set down and keep still</string>
+    <string name="dualfreq_step_move">Slide to a new position, no rotation</string>
+    <string name="dualfreq_step_still_after">Set down again and keep still</string>
+    <string name="dualfreq_countdown_description">%1$s, %2$d\u00A0s left</string>
+    <string name="dualfreq_unit_cm">cm</string>
+    <string name="dualfreq_card_east">East</string>
+    <string name="dualfreq_card_north">North</string>
+    <string name="dualfreq_card_up">Up</string>
+    <string name="dualfreq_unit_mm">mm</string>
+    <string name="dualfreq_ring_label">%1$d\u00A0cm</string>
+    <string name="dualfreq_step_name_still">Set down</string>
+    <string name="dualfreq_step_name_move">Slide</string>
+    <string name="dualfreq_step_name_still_after">Set down again</string>
+    <string name="dualfreq_card_continuous">Continuous</string>
+    <string name="dualfreq_card_residual">Residual</string>
+    <string name="dualfreq_result_description">Horizontal displacement %1$s centimeters</string>
+    <string name="dualfreq_fail_epochs">Not enough measurements. Measurement failed.</string>
+    <string name="dualfreq_fail_satellites">Continuous satellites: only %d. Measurement failed.</string>
+    <string name="dualfreq_fail_geometry">Satellites too clustered in one direction. Displacement cannot be solved.</string>
+    <string name="dualfreq_fail_residual">Satellites disagree, residual %s\u00A0cm.</string>
+    <string name="dualfreq_step_caption">From displacement %1$s\u00A0cm · Difference %2$s\u00A0cm</string>
+    <string name="dualfreq_step_description">%1$s, measured %2$s centimeters, %3$s</string>
+    <string name="dualfreq_steps_description">Phase step measured by each satellite</string>
+</resources>

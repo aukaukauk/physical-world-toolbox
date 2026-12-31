@@ -23,6 +23,7 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.core.tr
 import dev.toolbox.feature.light.LightMath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -294,11 +295,11 @@ internal object ColorTempRecording {
     const val METHOD_AWB_NEUTRAL = 1.0
     const val METHOD_DAYLIGHT_PRESET = 2.0
 
-    val COLUMNS = listOf(
-        RecordColumn("cct", "相关色温（摄像头估计，约 1 秒中位数）", "K"),
-        RecordColumn("duv", "Duv（离黑体轨迹的距离，正为偏绿）", null),
-        RecordColumn("lux", "照度（光线传感器，同页面显示）", "lx"),
-        RecordColumn("method", "估计办法（1 = 白平衡中性点 + 色彩标定，2 = 日光白平衡下的画面平均色）", null),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("cct", tr("相关色温（摄像头估计，约 1 秒中位数）", "Correlated color temperature (camera estimate, median over about 1 s)"), "K"),
+        RecordColumn("duv", tr("Duv（离黑体轨迹的距离，正为偏绿）", "Duv (distance from the Planckian locus, positive is greenish)"), null),
+        RecordColumn("lux", tr("照度（光线传感器，同页面显示）", "Illuminance (light sensor, as shown on the page)"), "lx"),
+        RecordColumn("method", tr("估计办法（1 = 白平衡中性点 + 色彩标定，2 = 日光白平衡下的画面平均色）", "Method (1 = white balance neutral point + color calibration, 2 = mean image color under daylight white balance)"), null),
     )
 
     /** 办法 → 编码；没有办法或不支持时 NaN（这时本来不会有估计）。 */

@@ -5,6 +5,7 @@ import dev.toolbox.core.record.RecordAttachment
 import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.source.gnss.RinexInfo
 import dev.toolbox.core.source.gnss.RinexOutput
+import dev.toolbox.core.tr
 
 /**
  * GNSS 原始观测量页录制时附带的 RINEX 观测文件（见 `core/source/gnss/RinexWriter.kt`）。
@@ -20,7 +21,7 @@ internal object GnssMeasurementsRinex {
     val ATTACHMENT = RecordAttachment(
         kind = KIND,
         extension = "obs",
-        displayName = "RINEX 3.05 观测文件",
+        displayName = tr("RINEX 3.05 观测文件", "RINEX 3.05 observation file"),
         mimeType = "application/octet-stream",
     )
 

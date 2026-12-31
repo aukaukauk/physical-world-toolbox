@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="light_unit">lx</string>
+    <string-array name="light_scale_labels">
+        <item>1</item>
+        <item>10</item>
+        <item>100</item>
+        <item>1\u00A0k</item>
+        <item>10\u00A0k</item>
+        <item>100\u00A0k</item>
+    </string-array>
+    <string name="light_scale_description">Logarithmic scale, 1 to 100\u00A0000\u00A0lx</string>
+    <string name="light_side_front">Front</string>
+    <string name="light_side_back">Back</string>
+    <string name="light_min">Min</string>
+    <string name="light_avg">Average</string>
+    <string name="light_max">Max</string>
+    <string name="light_cct">Back color temp</string>
+    <string name="light_cct_description">Back color temperature %1$s</string>
+    <string name="light_no_sensor">No light sensor on this phone.</string>
+    <string name="light_info_what">Measures ambient light, in lx.</string>
+    <string name="light_info_principle">The light sensor measures the light falling on the phone and converts it to illuminance. Sensors are not calibrated individually; differences of more than 20% from a professional light meter are common.</string>
+    <string name="light_info_usage">Face the screen toward the light and keep the sensor at the top of the screen uncovered. In the dark, lower the screen brightness to reduce its effect. Tap the reading for full screen.</string>
+    <string name="light_both_info_usage">Face the selected sensor, “Front” or “Back”, toward the light and keep it uncovered. The two face different directions, so different readings are normal. In the dark, lower the screen brightness to reduce its effect. Tap the reading for full screen.</string>
+</resources>

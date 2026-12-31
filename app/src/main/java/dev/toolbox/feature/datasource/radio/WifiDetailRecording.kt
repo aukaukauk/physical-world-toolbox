@@ -4,6 +4,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.wifi.WifiChannelWidth
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
+import dev.toolbox.core.tr
 import dev.toolbox.feature.datasource.orNaN
 
 /**
@@ -20,13 +21,13 @@ object WifiDetailRecording {
     const val LINK_DISCONNECTED = 1.0
     const val LINK_CONNECTED = 2.0
 
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("link", "Wi-Fi 连接状态（0 已关闭 / 1 未连接 / 2 已连接）", null),
-        RecordColumn("rssi", "当前连接的信号强度 RSSI", "dBm"),
-        RecordColumn("frequency", "当前连接的频率", "MHz"),
-        RecordColumn("channel", "当前连接的信道（由频率推出）", null),
-        RecordColumn("link_speed", "协商速率", "Mbps"),
-        RecordColumn("channel_width", "信道带宽（80+80 记为 160；没有精确位置权限时留空）", "MHz"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("link", tr("Wi-Fi 连接状态（0 已关闭 / 1 未连接 / 2 已连接）", "Wi-Fi state (0 off / 1 not connected / 2 connected)"), null),
+        RecordColumn("rssi", tr("当前连接的信号强度 RSSI", "RSSI of the current connection"), "dBm"),
+        RecordColumn("frequency", tr("当前连接的频率", "Frequency of the current connection"), "MHz"),
+        RecordColumn("channel", tr("当前连接的信道（由频率推出）", "Channel of the current connection (from the frequency)"), null),
+        RecordColumn("link_speed", tr("协商速率", "Link speed"), "Mbps"),
+        RecordColumn("channel_width", tr("信道带宽（80+80 记为 160；没有精确位置权限时留空）", "Channel width (80+80 recorded as 160; blank without precise location access)"), "MHz"),
     )
 
     /** 把 [reading] 填进 [out]（长度等于 [COLUMNS]）。没连上时只有连接状态。 */

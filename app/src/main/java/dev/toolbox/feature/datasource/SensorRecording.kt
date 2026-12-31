@@ -4,6 +4,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.core.tr
 import kotlin.math.sqrt
 
 /**
@@ -99,8 +100,8 @@ object SensorRecording {
             val key = (meaning?.let { KEYS[it] } ?: "v$i").takeIf { used.add(it) } ?: "v$i".also { used.add(it) }
             val label = when {
                 meaning == null -> "$title values[$i]"
-                meaning in DEVICE_AXES -> "$title ${text(meaning)} 轴（设备坐标系）"
-                meaning in QUATERNION -> "$title 四元数 ${text(meaning)} 分量"
+                meaning in DEVICE_AXES -> tr("$title ${text(meaning)} 轴（设备坐标系）", "$title ${text(meaning)} axis (device coordinates)")
+                meaning in QUATERNION -> tr("$title 四元数 ${text(meaning)} 分量", "$title quaternion ${text(meaning)}")
                 text(meaning) == title -> title
                 else -> "$title ${text(meaning)}"
             }
@@ -108,13 +109,13 @@ object SensorRecording {
             list += RecordColumn(key, label, own.takeIf { meaning != null && meaning !in UNITLESS })
         }
         if (spec.magnitude) {
-            list += RecordColumn("magnitude", "$title 合成值（前三个分量算出的 √(X²+Y²+Z²)）", unit)
+            list += RecordColumn("magnitude", tr("$title 合成值（前三个分量算出的 √(X²+Y²+Z²)）", "$title magnitude (√(X²+Y²+Z²) of the first three components)"), unit)
         }
-        list += RecordColumn("accuracy", "$title 系统报告的精度（−1 未接触 / 0 不可信 / 1 低 / 2 中 / 3 高）", null)
+        list += RecordColumn("accuracy", tr("$title 系统报告的精度（−1 未接触 / 0 不可信 / 1 低 / 2 中 / 3 高）", "$title accuracy reported by the system (−1 no contact / 0 unreliable / 1 low / 2 medium / 3 high)"), null)
         if (spec.lengthColumn) {
             list += RecordColumn(
                 "array_length",
-                "$title 这条读数的数组长度（开始录制时是 ${spec.components}；变长时多出的分量不录，变短时缺的格子留空）",
+                tr("$title 这条读数的数组长度（开始录制时是 ${spec.components}；变长时多出的分量不录，变短时缺的格子留空）", "$title array length of this reading (${spec.components} at the start of recording; extra components are not recorded, missing ones are left blank)"),
                 null,
             )
         }

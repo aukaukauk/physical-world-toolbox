@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="irremote_info_what">Sends remote control signals from the phone’s IR emitter to TVs, air conditioners and other devices.</string>
+    <string name="irremote_info_principle">A remote sends codes as rapid flashes of infrared light; the phone transmits the same codes at the same carrier frequency. Phones have no IR receiver and cannot learn from an existing remote.</string>
+    <string name="irremote_info_usage">Choose a format and enter the address and command, or import a .ir or .csv remote file under “Files”. Point the emitter at the device from within a few meters.</string>
+    <string-array name="irremote_sources">
+        <item>NEC</item>
+        <item>Samsung</item>
+        <item>Sony</item>
+        <item>RC</item>
+        <item>Pronto</item>
+        <item>Files</item>
+    </string-array>
+    <string name="irremote_sub_format">Format</string>
+    <string-array name="irremote_sub_nec">
+        <item>Standard</item>
+        <item>Extended</item>
+    </string-array>
+    <string name="irremote_sub_bits">Bits</string>
+    <string-array name="irremote_sub_sony">
+        <item>12</item>
+        <item>15</item>
+        <item>20</item>
+    </string-array>
+    <string name="irremote_sub_version">Version</string>
+    <string-array name="irremote_sub_rc">
+        <item>RC5</item>
+        <item>RC6</item>
+    </string-array>
+    <string name="irremote_no_emitter">No IR emitter on this phone.</string>
+    <string name="irremote_format_pronto">Pronto</string>
+    <string name="irremote_frame_millis">%1$s\u00A0ms</string>
+    <string name="irremote_caption_separator">" · "</string>
+    <string name="irremote_save">Save</string>
+    <string name="irremote_save_confirm">Save</string>
+    <string name="irremote_save_title">Save to file</string>
+    <string name="irremote_save_close">Collapse</string>
+    <string name="irremote_save_new">New file</string>
+    <string name="irremote_save_file_name">File name</string>
+    <string name="irremote_save_key_name">Key name</string>
+    <string name="irremote_save_suggested">%1$s %2$s/%3$s</string>
+    <string name="irremote_saved">Saved to “%1$s”: %2$s</string>
+    <string name="irremote_save_fail_full">The limit of 30\u00A0files is reached.</string>
+    <string name="irremote_save_fail_keys">This file has reached the limit of 200\u00A0keys.</string>
+    <string name="irremote_save_fail_lost">File cannot be read.</string>
+    <string name="irremote_save_fail_io">Save failed. Storage may be full.</string>
+    <string name="irremote_copy_pronto">Copy</string>
+    <string name="irremote_copied">Copied</string>
+    <string name="irremote_clip_label">IR Pronto code</string>
+    <string name="irremote_signal_empty_description">No signal to send yet</string>
+    <string name="irremote_sentence_separator">.\u0020</string>
+    <string-array name="irremote_protocols">
+        <item>NEC</item>
+        <item>NEC extended</item>
+        <item>Samsung 32</item>
+        <item>Sony 12</item>
+        <item>Sony 15</item>
+        <item>Sony 20</item>
+        <item>RC5</item>
+        <item>RC6</item>
+    </string-array>
+    <string name="irremote_address">Address</string>
+    <string name="irremote_command">Command</string>
+    <string name="irremote_field_invalid_hex">Hex digits 0–9 and A–F only</string>
+    <string name="irremote_field_invalid_dec">Digits 0–9 only</string>
+    <string name="irremote_field_description">%1$s, %2$s</string>
+    <string name="irremote_field_error">%1$s: %2$s</string>
+    <string name="irremote_field_out_of_range">Out of range, maximum 0x%1$s (%2$d)</string>
+    <string name="irremote_send">Send</string>
+    <string name="irremote_sending_button">Sending</string>
+    <string name="irremote_pronto_hint">Paste Pronto hex starting with 0000, in groups of four separated by spaces</string>
+    <string name="irremote_pronto_field">Pronto code field</string>
+    <string name="irremote_pronto_error">Cannot parse: %1$s</string>
+    <string name="irremote_block_note">Cannot transmit: %1$s</string>
+    <string name="irremote_block_no_emitter">No IR emitter on this phone.</string>
+    <string name="irremote_block_no_ranges">The system reports no IR carrier range. Cannot transmit.</string>
+    <string name="irremote_block_carrier">Carrier %1$s is outside the range of this phone (%2$s). Cannot transmit.</string>
+    <string name="irremote_block_invalid">Invalid waveform: %1$s</string>
+    <string name="irremote_failure">Transmission failed: %1$s</string>
+</resources>

@@ -6,6 +6,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.location.LocationFix
+import dev.toolbox.core.tr
 
 /**
  * 天空图录什么：每次卫星状态回调（约每秒一次）记一行摘要，不录每颗卫星。
@@ -29,17 +30,17 @@ internal object SkyRecording {
         Constellation.OTHER,
     )
 
-    val COLUMNS = listOf(
-        RecordColumn("visible", "可见卫星数（收到信号的，多频点算一颗）", "颗"),
-        RecordColumn("used", "参与定位的卫星数", "颗"),
-        RecordColumn("cn0_mean", "可见卫星的平均载噪比 C/N0", "dB-Hz"),
-        RecordColumn("cn0_max", "最强载噪比 C/N0", "dB-Hz"),
-        RecordColumn("gps", "GPS 可见数", "颗"),
-        RecordColumn("beidou", "北斗可见数", "颗"),
-        RecordColumn("galileo", "Galileo 可见数", "颗"),
-        RecordColumn("glonass", "GLONASS 可见数", "颗"),
-        RecordColumn("other", "其他星座可见数（QZSS、NavIC、SBAS 等）", "颗"),
-        RecordColumn("accuracy_m", "水平精度（系统估计，68%；没有新鲜定位时留空）", "m"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("visible", tr("可见卫星数（收到信号的，多频点算一颗）", "Satellites in view (signal received, multi-frequency counts as one)"), tr("颗", "satellites")),
+        RecordColumn("used", tr("参与定位的卫星数", "Satellites used in fix"), tr("颗", "satellites")),
+        RecordColumn("cn0_mean", tr("可见卫星的平均载噪比 C/N0", "Mean C/N0 of satellites in view"), "dB-Hz"),
+        RecordColumn("cn0_max", tr("最强载噪比 C/N0", "Highest C/N0"), "dB-Hz"),
+        RecordColumn("gps", tr("GPS 可见数", "GPS in view"), tr("颗", "satellites")),
+        RecordColumn("beidou", tr("北斗可见数", "BeiDou in view"), tr("颗", "satellites")),
+        RecordColumn("galileo", tr("Galileo 可见数", "Galileo in view"), tr("颗", "satellites")),
+        RecordColumn("glonass", tr("GLONASS 可见数", "GLONASS in view"), tr("颗", "satellites")),
+        RecordColumn("other", tr("其他星座可见数（QZSS、NavIC、SBAS 等）", "Other constellations in view (QZSS, NavIC, SBAS etc.)"), tr("颗", "satellites")),
+        RecordColumn("accuracy_m", tr("水平精度（系统估计，68%；没有新鲜定位时留空）", "Horizontal accuracy (system estimate, 68%; blank without a fresh fix)"), "m"),
     )
 
     /**

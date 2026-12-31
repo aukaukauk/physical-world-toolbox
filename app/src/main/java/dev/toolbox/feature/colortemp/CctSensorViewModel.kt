@@ -22,6 +22,7 @@ import dev.toolbox.core.source.Smoother
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.startingWithLast
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.core.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -242,9 +243,9 @@ class CctSensorViewModel(
 
 /** 用传感器时录什么：每条读数一行，都是传感器给的原值。太暗时的色温也照记，旁边那列照度看得出可不可信。 */
 internal object CctSensorRecording {
-    val COLUMNS = listOf(
-        RecordColumn("cct", "相关色温（后置传感器原始读数，${CctSensorReader.DARK_ENTER_LUX.toInt()} lx 以下不可靠）", "K"),
-        RecordColumn("lux", "照度（后置传感器原始读数）", "lx"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("cct", tr("相关色温（后置传感器原始读数，${CctSensorReader.DARK_ENTER_LUX.toInt()} lx 以下不可靠）", "Correlated color temperature (raw back sensor reading, unreliable below ${CctSensorReader.DARK_ENTER_LUX.toInt()} lx)"), "K"),
+        RecordColumn("lux", tr("照度（后置传感器原始读数）", "Illuminance (raw back sensor reading)"), "lx"),
     )
 
     /** 把一条读数填进 [row]（按 [COLUMNS] 的顺序）。没测出色温时那一格留空。 */

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string-array name="metronome_meters" tools:ignore="TypographyFractions">
+        <item>2/4</item>
+        <item>3/4</item>
+        <item>4/4</item>
+        <item>5/4</item>
+        <item>6/8</item>
+        <item>7/8</item>
+    </string-array>
+    <string-array name="metronome_divisions_quarter">
+        <item>None</item>
+        <item>Eighths</item>
+        <item>Triplets</item>
+        <item>Sixteenths</item>
+    </string-array>
+    <string-array name="metronome_divisions_eighth">
+        <item>None</item>
+        <item>Sixteenths</item>
+        <item>Triplets</item>
+        <item>Thirty-seconds</item>
+    </string-array>
+    <string-array name="metronome_accents">
+        <item>Accent</item>
+        <item>Secondary accent</item>
+        <item>Normal</item>
+        <item>Mute</item>
+    </string-array>
+    <string name="metronome_bpm">%1$d&#160;BPM</string>
+    <string name="metronome_entering">Entering tempo</string>
+    <string name="metronome_ruler">Tempo scale, 1\u00A0BPM per division</string>
+    <string name="metronome_meter_title">Time signature</string>
+    <string name="metronome_division">Subdivision</string>
+    <string name="metronome_beat_description">Beat %1$d, %2$s</string>
+    <string name="metronome_beat_change">Change accent</string>
+    <string name="metronome_start">Start</string>
+    <string name="metronome_stop">Stop</string>
+    <string name="metronome_tap">Tap tempo</string>
+    <string name="metronome_info_what">Marks the beat with sound or vibration at the set tempo and time signature.</string>
+    <string name="metronome_info_principle">Beats are placed by audio sample position, so no error builds up over long runs. The motor responds slowly: vibration comes over ten milliseconds after the sound, and with fine subdivisions only the main beats vibrate.</string>
+    <string name="metronome_info_usage">Drag the scale or tap the number to set the tempo, choose a time signature, then tap “Start”. Tap a beat block to switch between accent, secondary accent, normal and mute. To find the tempo of a piece, tap “Tap tempo” along with it. Bluetooth headphones add latency; use the speaker or wired headphones when playing with others. Stops when you leave this page.</string>
+</resources>

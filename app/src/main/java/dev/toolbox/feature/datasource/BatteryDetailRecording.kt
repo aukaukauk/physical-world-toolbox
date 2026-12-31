@@ -4,6 +4,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.battery.BatteryHealth
 import dev.toolbox.core.source.battery.BatteryPlugged
 import dev.toolbox.core.source.battery.BatteryReading
+import dev.toolbox.core.tr
 import dev.toolbox.feature.battery.BatteryRecording
 
 /**
@@ -16,10 +17,10 @@ import dev.toolbox.feature.battery.BatteryRecording
  */
 object BatteryDetailRecording {
 
-    val COLUMNS: List<RecordColumn> = BatteryRecording.COLUMNS + listOf(
-        RecordColumn("plugged", "电源（0 未接 / 1 交流充电器 / 2 USB / 3 无线 / 4 底座 / 5 其他）", null),
-        RecordColumn("health", "电池健康（0 良好 / 1 过热 / 2 损坏 / 3 过压 / 4 故障 / 5 过冷）", null),
-        RecordColumn("cycle_count", "充放电循环次数（Android 14 起）", "次"),
+    val COLUMNS: List<RecordColumn> get() = BatteryRecording.COLUMNS + listOf(
+        RecordColumn("plugged", tr("电源（0 未接 / 1 交流充电器 / 2 USB / 3 无线 / 4 底座 / 5 其他）", "Power source (0 none / 1 AC / 2 USB / 3 wireless / 4 dock / 5 other)"), null),
+        RecordColumn("health", tr("电池健康（0 良好 / 1 过热 / 2 损坏 / 3 过压 / 4 故障 / 5 过冷）", "Battery health (0 good / 1 overheated / 2 dead / 3 over-voltage / 4 failure / 5 cold)"), null),
+        RecordColumn("cycle_count", tr("充放电循环次数（Android 14 起）", "Charge cycle count (Android 14 or later)"), tr("次", "cycles")),
     )
 
     /** 每秒最多留一行，和工具一样。 */

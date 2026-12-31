@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="category_breadcrumb">Tools / %1$s</string>
+    <string name="category_back">Back to home</string>
+    <string name="category_todo">To do</string>
+    <string name="category_unsupported">Not supported</string>
+    <string name="category_sources_title">Data sources</string>
+    <string name="category_source_pending">To do</string>
+    <string name="category_source_absent">Not available</string>
+</resources>

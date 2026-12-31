@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="irshutter_info_what">Triggers a camera by infrared, as single shots or at intervals.</string>
+    <string name="irshutter_info_principle">The phone emits the same shutter signals as the original Sony, Canon, Nikon, Pentax and Olympus remotes. The camera sends nothing back; the shot count is the number of signals sent.</string>
+    <string name="irshutter_info_usage">Turn on remote shooting in the camera first, then point the phone at the IR window on the front of the camera from within 5\u00A0m. The interval should be longer than the time needed for exposure and saving. Stay on this page during interval shooting.</string>
+    <string name="irshutter_no_emitter">No IR emitter on this phone.</string>
+    <string name="irshutter_taken_description">Shots taken: %1$d</string>
+    <string name="irshutter_stopped_background">Moved to the background. Shooting stopped.</string>
+    <string-array name="irshutter_brands">
+        <item>Sony</item>
+        <item>Canon</item>
+        <item>Nikon</item>
+        <item>Pentax</item>
+        <item>Olympus</item>
+    </string-array>
+    <string-array name="irshutter_commands">
+        <item>Shutter</item>
+        <item>2\u00A0s delay</item>
+        <item>Video</item>
+    </string-array>
+    <string name="irshutter_interval_label">Interval</string>
+    <string name="irshutter_shots_label">Shots</string>
+    <string name="irshutter_shots_unlimited">No limit</string>
+    <string name="irshutter_block_no_emitter">No IR emitter on this phone.</string>
+    <string name="irshutter_block_no_ranges">The system reports no IR carrier range. Cannot transmit.</string>
+    <string name="irshutter_block_carrier">This brand’s carrier, %1$s, is too far from the range of this phone (%2$s) to transmit. Try another brand.</string>
+    <string name="irshutter_block_invalid">Invalid waveform: %1$s</string>
+    <string name="irshutter_degraded">This phone does not support a %1$s carrier; using %2$s instead (deviation %3$s). Move closer to the camera. It may still not respond.</string>
+    <string name="irshutter_failure">Transmission failed: %1$s</string>
+    <string name="irshutter_start">Start interval</string>
+    <string name="irshutter_stop">Stop</string>
+    <string name="irshutter_shoot_once">Single shot</string>
+    <string name="irshutter_video">Start or stop video</string>
+</resources>

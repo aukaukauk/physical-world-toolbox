@@ -21,7 +21,9 @@
     <string name="home_tile_battery_temperature">电池温度</string>
     <!-- 读屏念的「长按做什么」 -->
     <string name="home_tile_edit">更换读数</string>
-    <string name="home_category_tools">%1$d 个工具</string>
+    <plurals name="home_category_tools">
+        <item quantity="other">%1$d 个工具</item>
+    </plurals>
 
     <!-- 数据源页签 -->
     <string name="home_sources_count_label">传感器</string>

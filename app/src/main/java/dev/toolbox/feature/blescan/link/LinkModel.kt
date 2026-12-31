@@ -13,6 +13,7 @@ import dev.toolbox.core.gatt.parseWithPresentationFormat
 import dev.toolbox.core.gatt.shortOrNull
 import dev.toolbox.core.gatt.uuid16
 import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.tr
 import dev.toolbox.ui.haptics.HapticKind
 import java.math.BigInteger
 import java.math.RoundingMode
@@ -101,9 +102,9 @@ fun wrappedId(uuid: UUID): String = shortId(uuid).let { if (it.length > 20) it.s
 /** 行里没有名称时用的短写法：标准短号，或者 128 位 UUID 的前 8 位。 */
 fun briefId(uuid: UUID): String = shortId(uuid).take(8)
 
-fun serviceName(uuid: UUID): String = GattNames.service(uuid)?.let { it.chinese ?: it.english } ?: briefId(uuid)
+fun serviceName(uuid: UUID): String = GattNames.service(uuid)?.display ?: briefId(uuid)
 
-fun characteristicName(uuid: UUID): String? = GattNames.characteristic(uuid)?.let { it.chinese ?: it.english }
+fun characteristicName(uuid: UUID): String? = GattNames.characteristic(uuid)?.display
 
 enum class OpKind { READ, WRITE, SUBSCRIBE }
 
@@ -158,9 +159,9 @@ fun valueView(uuid: UUID, value: BleBytes, format: BleBytes? = null): ValueView 
 /** 太短的一串字节碰巧也是可打印的字（0x41 是「A」），不当文字。 */
 private const val MIN_TEXT_BYTES = 4
 
-const val FIELD_HEX = "十六进制"
-const val FIELD_TEXT = "文本"
-const val FIELD_INTEGER = "整数"
+val FIELD_HEX: String get() = tr("十六进制", "Hex")
+val FIELD_TEXT: String get() = tr("文本", "Text")
+val FIELD_INTEGER: String get() = tr("整数", "Integer")
 
 /** 全部是看得见的字时返回文字（末尾的 0 不算），否则 null。 */
 private fun readableText(bytes: ByteArray): String? {

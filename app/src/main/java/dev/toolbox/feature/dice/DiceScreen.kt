@@ -49,6 +49,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
@@ -252,13 +253,13 @@ private fun trayDescription(state: DiceUiState): String {
     return when {
         state.phase != DicePhase.RESTING -> stringResource(R.string.dice_description_rolling)
         state.dice.isEmpty() -> stringResource(R.string.dice_description_empty)
-        total == null -> stringResource(R.string.dice_description_waiting, state.dice.joinToString("、") { names[it.kind.ordinal] })
+        total == null -> stringResource(R.string.dice_description_waiting, state.dice.joinToString(tr("、", ", ")) { names[it.kind.ordinal] })
         else -> stringResource(
             R.string.dice_description_result,
             // 点数一样的两把念的话也不一样，读屏才会再念一遍
             state.lastThrow?.number ?: 1,
             DiceMath.formatTotal(total),
-            state.dice.joinToString("、") { "${names[it.kind.ordinal]} ${it.face}" },
+            state.dice.joinToString(tr("、", ", ")) { "${names[it.kind.ordinal]} ${it.face}" },
         )
     }
 }

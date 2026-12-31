@@ -3,6 +3,7 @@ package dev.toolbox.feature.spectrum
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.tr
 import dev.toolbox.feature.sound.SoundMath
 import kotlin.math.ceil
 import kotlin.math.max
@@ -40,7 +41,7 @@ internal object SpectrumRecording {
         (1000.0 * 2.0.pow(it - 5.5)).toFloat()
     }
 
-    private const val LEVEL = "近似声压级，不计权"
+    private val LEVEL: String get() = tr("近似声压级，不计权", "approximate SPL, unweighted")
 
     const val PEAK_HZ = 0
     const val PEAK_DB = 1
@@ -49,15 +50,15 @@ internal object SpectrumRecording {
     val OFFSET_DB: Int = FIRST_OCTAVE + OCTAVE_CENTERS_HZ.size
     val CLIPPED: Int = OFFSET_DB + 1
 
-    val COLUMNS: List<RecordColumn> = buildList {
-        add(RecordColumn("peak_hz", "峰值频率（20 Hz 以上最强的频率）", "Hz"))
-        add(RecordColumn("peak_db", "峰值电平（$LEVEL）", "dB"))
-        add(RecordColumn("total_db", "总电平，20 Hz 以上（$LEVEL）", "dB"))
+    val COLUMNS: List<RecordColumn> get() = buildList {
+        add(RecordColumn("peak_hz", tr("峰值频率（20 Hz 以上最强的频率）", "Peak frequency (strongest above 20 Hz)"), "Hz"))
+        add(RecordColumn("peak_db", tr("峰值电平（$LEVEL）", "Peak level ($LEVEL)"), "dB"))
+        add(RecordColumn("total_db", tr("总电平，20 Hz 以上（$LEVEL）", "Total level above 20 Hz ($LEVEL)"), "dB"))
         OCTAVE_NAMES.forEachIndexed { i, name ->
-            add(RecordColumn("oct_${OCTAVE_KEYS[i]}", "倍频程 $name（$LEVEL）", "dB"))
+            add(RecordColumn("oct_${OCTAVE_KEYS[i]}", tr("倍频程 $name（$LEVEL）", "Octave $name ($LEVEL)"), "dB"))
         }
-        add(RecordColumn("offset_db", "换算偏移（音源标称灵敏度 + 校准，电平减去它即 dBFS）", "dB"))
-        add(RecordColumn("clipped", "削波（1 = 这一行里有采样接近满幅）", null))
+        add(RecordColumn("offset_db", tr("换算偏移（音源标称灵敏度 + 校准，电平减去它即 dBFS）", "Conversion offset (nominal source sensitivity + calibration; level minus this is dBFS)"), "dB"))
+        add(RecordColumn("clipped", tr("削波（1 = 这一行里有采样接近满幅）", "Clipping (1 = a sample in this row is near full scale)"), null))
     }
 }
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gmeter_unit">g</string>
+    <string name="gmeter_collecting">Sampling</string>
+    <string name="gmeter_total_description">Total acceleration %1$s\u00A0g</string>
+    <string name="gmeter_ball_description">The ball shows lateral and longitudinal acceleration: inner ring 0.5\u00A0g, outer ring 1\u00A0g. It is centered when the phone lies flat and still.</string>
+    <string name="gmeter_scale_half">0.5</string>
+    <string name="gmeter_scale_one">1\u00A0g</string>
+    <string name="gmeter_longitudinal">Longitudinal</string>
+    <string name="gmeter_lateral">Lateral</string>
+    <string name="gmeter_vertical">Vertical</string>
+    <string name="gmeter_no_sensor">No accelerometer on this phone.</string>
+    <string name="gmeter_info_what">Measures the acceleration acting on the phone, in g.</string>
+    <string name="gmeter_info_principle">The accelerometer measures acceleration on three axes. Gravity is included, so the reading is about 1\u00A0g at rest and close to 0 in free fall. Emergency braking in a car is about 0.8–1\u00A0g.</string>
+    <string name="gmeter_info_usage">Fix the phone firmly before reading. Hand movement is added to the reading when the phone is held.</string>
+</resources>

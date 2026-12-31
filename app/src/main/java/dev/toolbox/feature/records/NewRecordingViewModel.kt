@@ -20,6 +20,7 @@ import dev.toolbox.core.record.SourceRow
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.tr
 import dev.toolbox.feature.datasource.MicRecording
 import dev.toolbox.feature.datasource.SensorLayouts
 import dev.toolbox.feature.datasource.SensorRecording
@@ -89,7 +90,7 @@ object NewRecording {
 
     /** 记录的名称。最多写 [NAMES_SHOWN] 个，再多就写前三个和一共几项（[many]，`%1$s` 是名字，`%2$d` 是项数）。 */
     fun name(names: List<String>, many: String): String =
-        if (names.size <= NAMES_SHOWN) names.joinToString("、") else String.format(Locale.ROOT, many, names.take(NAMES_SHOWN - 1).joinToString("、"), names.size)
+        if (names.size <= NAMES_SHOWN) names.joinToString(tr("、", ", ")) else String.format(Locale.ROOT, many, names.take(NAMES_SHOWN - 1).joinToString(tr("、", ", ")), names.size)
 
     private const val NAMES_SHOWN = 4
 

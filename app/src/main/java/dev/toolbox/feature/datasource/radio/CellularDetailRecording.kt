@@ -5,6 +5,7 @@ import dev.toolbox.core.source.cellular.CellInfoSnapshot
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellularMath
 import dev.toolbox.core.source.cellular.CellularReading
+import dev.toolbox.core.tr
 import dev.toolbox.feature.cellsignal.CellRecording
 import dev.toolbox.feature.datasource.orNaN
 
@@ -31,9 +32,9 @@ object CellularDetailRecording {
     const val BANDWIDTH = 17
 
     /** 前面和工具页的一样，多最后两列。 */
-    val COLUMNS: List<RecordColumn> = CellRecording.COLUMNS + listOf(
-        RecordColumn("band", "服务小区频段号（LTE 的 B、NR 的 n 后面的数字，报了几个时取第一个）", null),
-        RecordColumn("bandwidth", "服务小区带宽（只有 LTE 报告）", "MHz"),
+    val COLUMNS: List<RecordColumn> get() = CellRecording.COLUMNS + listOf(
+        RecordColumn("band", tr("服务小区频段号（LTE 的 B、NR 的 n 后面的数字，报了几个时取第一个）", "Serving cell band number (the digits after B in LTE or n in NR; the first if several are reported)"), null),
+        RecordColumn("bandwidth", tr("服务小区带宽（只有 LTE 报告）", "Serving cell bandwidth (reported on LTE only)"), "MHz"),
     )
 
     /**

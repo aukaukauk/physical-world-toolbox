@@ -36,6 +36,7 @@ import dev.toolbox.core.source.wifi.RttFailure
 import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiRttRanger
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.FollowedBy
@@ -321,7 +322,7 @@ private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
         R.string.rtt_row_description,
         name,
         right,
-        listOfNotNull(details, stringResource(R.string.rtt_row_focused).takeIf { row.focused }, bssid).joinToString("，"),
+        listOfNotNull(details, stringResource(R.string.rtt_row_focused).takeIf { row.focused }, bssid).joinToString(tr("，", ", ")),
     )
     ListRow(
         title = name,

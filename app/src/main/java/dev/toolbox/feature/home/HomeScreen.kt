@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -553,7 +554,7 @@ private fun HomeCategoryTile(
 ) {
     CategoryTile(
         title = stringResource(tile.category.title),
-        subtitle = stringResource(R.string.home_category_tools, tile.toolCount),
+        subtitle = pluralStringResource(R.plurals.home_category_tools, tile.toolCount, tile.toolCount),
         color = tile.category.color,
         icon = tile.category.icon,
         onClick = { onCategory(tile.category) },

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_title">Toolbox</string>
+    <string name="home_search">Search tools</string>
+    <string name="home_settings">Settings</string>
+    <string name="home_tab_tools">Tools</string>
+    <string name="home_tab_sources">Data sources</string>
+    <string name="home_tab_records">Recordings</string>
+    <string name="home_tile_level_caption">Tilt</string>
+    <string name="home_tile_compass_caption">Heading</string>
+    <string name="home_tile_g_force">G-force</string>
+    <string name="home_tile_g_force_unit">g</string>
+    <string name="home_tile_pressure">Pressure</string>
+    <string name="home_tile_magnetic">Magnetic field</string>
+    <string name="home_tile_battery_level">Battery</string>
+    <string name="home_tile_battery_temperature">Battery temp</string>
+    <string name="home_tile_edit">Change readings</string>
+    <plurals name="home_category_tools">
+        <item quantity="one">%1$d tool</item>
+        <item quantity="other">%1$d tools</item>
+    </plurals>
+    <string name="home_sources_count_label">Sensors</string>
+    <string name="home_sources_reading">Reading %1$d</string>
+    <string name="home_sources_count_description">Sensors on this phone: %1$d; being read: %2$d</string>
+    <string name="home_source_ordinal">%1$s %2$d</string>
+    <string name="home_source_orientation">Orientation</string>
+    <string name="home_source_temperature">Device temperature</string>
+    <string name="home_records_title">Recordings</string>
+    <string name="home_point_n">N</string>
+    <string name="home_point_ne">NE</string>
+    <string name="home_point_e">E</string>
+    <string name="home_point_se">SE</string>
+    <string name="home_point_s">S</string>
+    <string name="home_point_sw">SW</string>
+    <string name="home_point_w">W</string>
+    <string name="home_point_nw">NW</string>
+</resources>

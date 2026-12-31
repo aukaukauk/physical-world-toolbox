@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nfc_content_status_no_hce">Tag emulation not supported</string>
+    <string name="nfc_content_status_not_preferred">Could not become the preferred service. Another app may respond.</string>
+    <string name="nfc_content_start">Start emulation</string>
+    <string name="nfc_content_stop">Stop emulation</string>
+    <string name="nfc_content_reads">Reads</string>
+    <string name="nfc_content_content_title">Tag content</string>
+    <string-array name="nfc_content_kinds">
+        <item>URL</item>
+        <item>Text</item>
+        <item>Wi-Fi</item>
+        <item>Contact</item>
+    </string-array>
+    <string name="nfc_content_field_uri">URL</string>
+    <string name="nfc_content_field_uri_hint">example.com</string>
+    <string name="nfc_content_field_text">Text</string>
+    <string name="nfc_content_field_text_hint">Text content</string>
+    <string name="nfc_content_field_ssid">Network name</string>
+    <string name="nfc_content_field_password">Password</string>
+    <string name="nfc_content_field_password_hint">Password, blank if none</string>
+    <string name="nfc_content_field_name">Name</string>
+    <string name="nfc_content_field_phone">Phone</string>
+    <string name="nfc_content_field_email">Email</string>
+    <string name="nfc_content_problem_bad_uri">Invalid URL.</string>
+    <string name="nfc_content_problem_ssid_missing">Enter the network name.</string>
+    <string name="nfc_content_problem_ssid_too_long">Network name too long. The limit is 32\u00A0bytes.</string>
+    <string name="nfc_content_problem_password_length">A WPA2 password has 8–63\u00A0characters.</string>
+    <string name="nfc_content_problem_password_chars">Passwords may contain only ASCII letters, digits, spaces and symbols.</string>
+    <string name="nfc_content_problem_name_missing">Enter a name.</string>
+    <string name="nfc_content_problem_contact_missing">Enter a phone number or an email.</string>
+    <string name="nfc_content_problem_too_large">Content too large. The limit is 2046\u00A0bytes.</string>
+</resources>

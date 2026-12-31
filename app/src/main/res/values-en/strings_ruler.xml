@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ruler_unit_mm">mm</string>
+    <string name="ruler_inches">%1$s\u00A0in</string>
+    <string name="ruler_length_description">Ruler. Two lines mark the length to measure. Drag up or down to move the line nearer your finger</string>
+    <string name="ruler_reading_state">%1$s millimeters, %2$s inches</string>
+    <string name="ruler_calibrate">Calibrate</string>
+    <string name="ruler_card_title">Place a bank card</string>
+    <string name="ruler_card_text">Drag up or down until the frame matches the card</string>
+    <string name="ruler_card_description">Calibration. Place a bank card and drag up or down until the frame matches it</string>
+    <string name="ruler_save_calibration">Save</string>
+    <string name="ruler_cancel_calibration">Cancel</string>
+    <string name="ruler_reset_calibration">Restore system value</string>
+    <string name="ruler_info_what">Measures small objects placed on the screen or against its edge.</string>
+    <string name="ruler_info_principle">The scale is drawn from the screen’s pixel density. The density given by the system can be off; after calibration the error is about ±0.3\u00A0mm.</string>
+    <string name="ruler_info_usage">On first use, tap “Calibrate” and match a bank card or ID card. Hold the object against the screen, drag the two lines to its ends and read the length.</string>
+</resources>

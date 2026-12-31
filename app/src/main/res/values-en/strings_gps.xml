@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gps_rationale">Needs precise location access for satellite positioning. Used only on this page; no background location.</string>
+    <string name="gps_no_gnss">No GNSS receiver on this phone.</string>
+    <string name="gps_coordinates_description">Latitude %1$s, longitude %2$s</string>
+    <string name="gps_found">Satellites found:\u00A0%1$s</string>
+    <string name="gps_searching">Searching for satellites</string>
+    <string name="gps_accuracy">Accuracy</string>
+    <string name="gps_lost">Signal lost</string>
+    <string name="gps_satellites">Satellites</string>
+    <string name="gps_altitude_ellipsoid">Ellipsoidal height</string>
+    <string name="gps_altitude">Altitude</string>
+    <string name="gps_altitude_accuracy">Altitude error</string>
+    <string name="gps_speed_accuracy">Speed error</string>
+    <string name="gps_plus_minus">±%1$s</string>
+    <string name="gps_unit_meters">m</string>
+    <string name="gps_unit_kmh">km/h</string>
+    <string name="gps_unit_seconds">s</string>
+    <string-array name="gps_headings">
+        <item>N</item>
+        <item>NE</item>
+        <item>E</item>
+        <item>SE</item>
+        <item>S</item>
+        <item>SW</item>
+        <item>W</item>
+        <item>NW</item>
+    </string-array>
+    <string name="gps_speed">Speed</string>
+    <string name="gps_bearing">Course</string>
+    <string name="gps_format_decimal">Decimal</string>
+    <string name="gps_format_dms">DMS</string>
+    <string name="gps_format_utm">UTM</string>
+    <string name="gps_copy">Copy coordinates</string>
+    <string name="gps_copied">Copied</string>
+    <string name="gps_copy_label">Coordinates</string>
+    <string name="gps_time_utc">Time UTC</string>
+    <string name="gps_ttff">First fix</string>
+    <string name="gps_info_what">Shows latitude, longitude, altitude, speed and course.</string>
+    <string name="gps_info_principle">The phone receives signals from several satellites and calculates its position from their arrival times. The error is about 3\u00A0m in the open and can exceed 20\u00A0m between buildings. The accuracy shown is the system’s estimate.</string>
+    <string name="gps_info_usage">Use outdoors; the first fix can take from 30\u00A0s to several minutes. Requires precise location access, with location on. At rest the course is meaningless.</string>
+</resources>

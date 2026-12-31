@@ -61,6 +61,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.BackgroundStart
 import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.tr
 import dev.toolbox.feature.altitude.PreferencesReferenceStore
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
@@ -251,7 +252,7 @@ private val RecordGroup.color: Color
 private fun GroupRow(group: RecordGroup, selected: Set<String>, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val title = stringResource(group.title)
-    val names = group.choices.filter { it.id in selected }.map { stringResource(it.title) }.joinToString("、")
+    val names = group.choices.filter { it.id in selected }.map { stringResource(it.title) }.joinToString(tr("、", ", "))
     val spoken = if (names.isEmpty()) title else stringResource(R.string.records_group_description, title, names)
     Row(
         Modifier

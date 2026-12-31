@@ -52,6 +52,7 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.awaitPermissionOutcome
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HoldButton
 import dev.toolbox.ui.components.InstrumentStage
@@ -301,7 +302,7 @@ private fun CompassStage(frame: CompassUiState, state: State<CompassUiState>, di
         center == DialCenter.EMPTY || dirName == null -> Modifier.clearAndSetSemantics { }
         else -> Modifier.spoken {
             resources.getString(R.string.compass_dial_description, dirName, number.text()) +
-                if (interference) "，$interferenceText" else ""
+                if (interference) tr("，$interferenceText", ", $interferenceText") else ""
         }
     }
 

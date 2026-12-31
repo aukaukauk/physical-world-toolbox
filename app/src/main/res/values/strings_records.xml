@@ -26,7 +26,9 @@
 
     <!-- 首页「记录」页签 -->
     <!-- 「12 条记录 · 占用 3.4 MB」 -->
-    <string name="records_summary">%1$d 条记录 · 占用 %2$s</string>
+    <plurals name="records_summary">
+        <item quantity="other">%1$d 条记录 · 占用 %2$s</item>
+    </plurals>
     <string name="records_loading">正在读取记录…</string>
     <string name="records_empty_title">暂无记录</string>
     <string name="records_empty_message">在工具页、数据源页点击「录制」，或从这里新建。锁屏后继续录\u2060制。</string>

@@ -44,6 +44,7 @@ import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.core.source.wifi.WpsInfo
+import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -240,7 +241,7 @@ private fun HeroPanel(state: WifiSignalUiState) {
         containerColor = Category.WIRELESS.color.container,
         value = value,
         unit = stringResource(R.string.unit_dbm),
-        description = listOfNotNull(name, reads, chart).joinToString("，"),
+        description = listOfNotNull(name, reads, chart).joinToString(tr("，", ", ")),
         sentence = reason,
         // 信道图离左右和底边都留了边，画不到圆角上
         clipContent = false,
@@ -302,7 +303,7 @@ private fun AccessPointRow(row: ApRow, bringIntoView: Boolean, onClick: () -> Un
         row.band?.let { stringResource(bandLabel(it)) },
         row.channel?.let { stringResource(R.string.wifisignal_row_channel, it) },
         stringResource(apSecurityLabel(row.security)),
-    ).joinToString("，")
+    ).joinToString(tr("，", ", "))
     val requester = remember { BringIntoViewRequester() }
     val scrollHere = remember { bringIntoView }
     if (scrollHere) {

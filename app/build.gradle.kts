@@ -67,8 +67,10 @@ android {
     }
 
     androidResources {
-        // 应用自己的文字只有中文。不写的话，各个库自带的八十多种语言都会打进包里，占一兆多
-        localeFilters += "zh-rCN"
+        // 应用自己的文字只有中文（默认）和英文。不写的话，各个库自带的八十多种语言都会打进包里，占一兆多
+        localeFilters += listOf("zh-rCN", "en")
+        // Android 13 起可以在系统设置里单独给应用选语言，清单按有哪些 values 目录生成；默认那份是中文，写在 res/resources.properties
+        generateLocaleConfig = true
     }
 
     packaging {

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_back">Back</string>
+    <string name="search_placeholder">Search tools and data sources</string>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="search_kind_tool">Tool</string>
+    <string name="search_kind_source">Data source</string>
+    <string name="search_status_todo">To do</string>
+    <string name="search_status_unsupported">Not supported</string>
+    <string name="search_status_pending">To do</string>
+    <string name="search_status_absent">Not available</string>
+    <string name="search_empty_title">No match for “%1$s”</string>
+    <string name="search_empty_message">Try another word, or a unit or abbreviation such as lux, SPL or GNSS.</string>
+    <string name="search_examples_label">Search examples</string>
+    <string name="search_examples_note">Names, uses, units and abbreviations all work. Tap to fill in.</string>
+    <string name="search_example_pill">%1$s · %2$s</string>
+    <string name="search_example_chinese">level</string>
+    <string name="search_example_chinese_kind">Name</string>
+    <string name="search_example_pinyin_kind">Pinyin</string>
+    <string name="search_example_initials_kind">Initials</string>
+    <string name="search_example_english_kind">Unit</string>
+    <string name="search_categories_label">Browse by category</string>
+</resources>

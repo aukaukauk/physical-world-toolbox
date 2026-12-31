@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="textboard_info_what">Shows text in large type for others to read. The less text, the larger the type.</string>
+    <string name="textboard_info_usage">Enter text and tap “Show”. Sentences you use often can be saved as “Phrases”. In sunlight, change “Colors” for more contrast. Entered text is not saved; phrases are saved only on this phone.</string>
+    <string name="textboard_field">Text to show</string>
+    <string name="textboard_show">Show</string>
+    <string name="textboard_clear">Clear</string>
+    <string name="textboard_undo">Undo</string>
+    <string name="textboard_rotate">Rotate</string>
+    <string name="textboard_palette">Colors</string>
+    <string name="textboard_palette_paper">Dark on white</string>
+    <string name="textboard_palette_yellow">Dark on yellow</string>
+    <string name="textboard_palette_dark">White on dark</string>
+    <string name="textboard_palette_dark_yellow">Yellow on dark</string>
+    <string name="textboard_phrases">Phrases</string>
+    <string-array name="textboard_default_phrases">
+        <item>I’ve lost my voice, so I’m typing</item>
+        <item>I can’t hear. Please type it for me</item>
+        <item>Where is the restroom?</item>
+        <item>No bag, thank you</item>
+        <item>Please stop at the next intersection</item>
+    </string-array>
+    <string name="textboard_phrases_empty">No phrases yet. Enter a sentence, then tap “Save as phrase” here.</string>
+    <string name="textboard_phrases_back">Back to editing</string>
+    <string name="textboard_phrase_use">Insert into the text field</string>
+    <string name="textboard_save_phrase">Save as phrase</string>
+    <string name="textboard_type">Type</string>
+    <string name="textboard_edit">Edit</string>
+    <string name="textboard_done">Done</string>
+    <string name="textboard_delete">Delete</string>
+</resources>

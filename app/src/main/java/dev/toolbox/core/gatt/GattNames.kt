@@ -1,5 +1,6 @@
 package dev.toolbox.core.gatt
 
+import dev.toolbox.core.AppLanguage
 import java.util.UUID
 
 private val bluetoothBase = UUID.fromString("00000000-0000-1000-8000-00805f9b34fb")
@@ -15,7 +16,10 @@ fun UUID.shortOrNull(): Int? {
     return short.takeIf { this == uuid16(it) }
 }
 
-data class GattName(val english: String, val chinese: String?)
+data class GattName(val english: String, val chinese: String?) {
+    /** 界面上写的名称：中文没有收录的写英文；英文去掉每个服务都有的「Service」。 */
+    val display: String get() = if (AppLanguage.english) english.removeSuffix(" Service") else chinese ?: english
+}
 
 /** Bluetooth SIG Assigned Numbers §3.4、3.7、3.8；厂商自定义 UUID 单独匹配。 */
 object GattNames {

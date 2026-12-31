@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blesim_tab">Simulate</string>
+    <string name="blesim_heart">Heart rate</string>
+    <string name="blesim_battery">Battery</string>
+    <string name="blesim_climate">Climate</string>
+    <string name="blesim_custom">Custom</string>
+    <string name="blesim_unit_heart">bpm</string>
+    <string name="blesim_unit_percent">%</string>
+    <string name="blesim_unit_celsius">°C</string>
+    <string name="blesim_temperature">Temperature</string>
+    <string name="blesim_humidity">Humidity</string>
+    <string name="blesim_start">Start</string>
+    <string name="blesim_stop">Stop</string>
+    <string name="blesim_edit">Edit</string>
+    <string name="blesim_add">Add characteristic</string>
+    <string name="blesim_name">Advertise phone name</string>
+    <string name="blesim_connected">Connected</string>
+    <string name="blesim_devices">%1$d</string>
+    <string name="blesim_reads">Reads</string>
+    <string name="blesim_writes">Writes</string>
+    <string name="blesim_times">%1$d</string>
+    <string name="blesim_copied">Advertising data from %1$s</string>
+    <string name="blesim_copied_drop">Cancel</string>
+    <string name="blesim_unnamed">Unnamed device</string>
+    <string name="blesim_panel_description">Value being simulated: %1$s</string>
+    <string name="blesim_no_characteristic">No characteristics yet</string>
+    <string name="blesim_empty_value">empty</string>
+    <string name="blesim_failed_large">Advertising data too long</string>
+    <string name="blesim_failed_many">Advertising slots full</string>
+    <string name="blesim_failed_internal">Failed to start</string>
+    <string name="blesim_failed_unsupported">Simulation not supported</string>
+    <string name="blesim_failed_permission">Missing permission</string>
+    <string name="blesim_editor">Characteristic</string>
+    <string name="blesim_service">Service</string>
+    <string name="blesim_characteristic">Characteristic</string>
+    <string name="blesim_uuid_hint">FFF0 or full UUID</string>
+    <string name="blesim_uuid_bad">A UUID has 4 or 32\u00A0hex digits</string>
+    <string name="blesim_no_property">Select at least one of read, write and notify</string>
+    <string name="blesim_save">Save</string>
+    <string name="blesim_delete_question">Delete this characteristic?</string>
+    <string name="blesim_info_what">Makes the phone act as a Bluetooth LE device that other phones or computers can find and connect to.</string>
+    <string name="blesim_info_principle">The phone advertises over Bluetooth LE and serves heart rate, battery, temperature and humidity or custom data for the other side to read, write and subscribe to.</string>
+    <string name="blesim_info_usage">Choose a type, tap “Start”, then search and connect from another device. The advertisement carries no name by default; turn on “Advertise phone name” to make it easier to identify. Stops when you leave this page.</string>
+</resources>

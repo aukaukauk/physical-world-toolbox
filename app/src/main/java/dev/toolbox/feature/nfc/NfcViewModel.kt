@@ -14,6 +14,7 @@ import dev.toolbox.core.settings.OptionKey
 import dev.toolbox.core.settings.ToolOptions
 import dev.toolbox.core.settings.choice
 import dev.toolbox.core.settings.put
+import dev.toolbox.core.tr
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -239,7 +240,7 @@ class NfcController(
 
     private companion object {
         const val TECH_FELICA = "NfcF"
-        val LOST = NdefWriteResult.Failed("标签通信中断，请重新贴卡")
+        val LOST = NdefWriteResult.Failed(tr("标签通信中断，请重新贴卡", "Communication with the tag was interrupted. Hold it again"))
     }
 }
 

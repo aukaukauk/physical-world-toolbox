@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="barcode_preview_description">Barcode preview, content: %1$s</string>
+    <string name="barcode_preview_empty">Barcode preview: no content yet</string>
+    <string name="barcode_summary_wifi">Wi-Fi: %1$s</string>
+    <string name="barcode_preview_dense">Preview too dense. Scan in full screen</string>
+    <string name="barcode_issue_empty_text">Enter text or a URL</string>
+    <string name="barcode_issue_empty_ean">Enter 12 or 13 digits</string>
+    <string name="barcode_issue_empty_code128">Enter ASCII letters, digits or symbols</string>
+    <string name="barcode_issue_too_long_bytes">Content exceeds the %1$d\u00A0B limit</string>
+    <string name="barcode_issue_ssid_too_long">Wi-Fi name is limited to %1$d\u00A0B</string>
+    <string name="barcode_issue_ean_too_long">EAN-13 is limited to %1$d\u00A0digits</string>
+    <string name="barcode_issue_code128_too_long">Code 128 is limited to %1$d\u00A0characters</string>
+    <string name="barcode_issue_ean_need">Digits still needed: %1$d</string>
+    <string name="barcode_issue_ean_check">Check digit should be %1$d</string>
+    <string name="barcode_issue_code128_char">Only ASCII letters, digits and common symbols</string>
+    <string name="barcode_issue_no_ssid">Enter the Wi-Fi name</string>
+    <string name="barcode_issue_no_password">Enter the password, or select “None”</string>
+    <string-array name="barcode_kinds">
+        <item>QR code</item>
+        <item>EAN-13</item>
+        <item>Code 128</item>
+        <item>Wi-Fi</item>
+    </string-array>
+    <string name="barcode_ssid_hint">Wi-Fi name</string>
+    <string name="barcode_ssid_field">Wi-Fi name field</string>
+    <string name="barcode_password_hint">Password</string>
+    <string name="barcode_password_field">Wi-Fi password field, shown in plain text</string>
+    <string name="barcode_security_label">Security</string>
+    <string-array name="barcode_wifi_security">
+        <item>WPA</item>
+        <item>WEP</item>
+        <item>None</item>
+    </string-array>
+    <string name="barcode_visibility_label">Network</string>
+    <string-array name="barcode_wifi_visibility">
+        <item>Visible</item>
+        <item>Hidden</item>
+    </string-array>
+    <string name="barcode_text_hint">Text or URL</string>
+    <string name="barcode_text_field">QR code content field</string>
+    <string name="barcode_ean_hint">12 or 13 digits</string>
+    <string name="barcode_ean_field">EAN-13 digits field</string>
+    <string name="barcode_code128_hint">Letters, digits and symbols</string>
+    <string name="barcode_code128_field">Code 128 content field</string>
+    <string name="barcode_hint_bytes">%1$d / %2$d\u00A0B used</string>
+    <string name="barcode_hint_chars">%1$d / %2$d\u00A0characters used</string>
+    <string name="barcode_hint_wpa">WPA passwords usually have 8–63 characters</string>
+    <string name="barcode_hint_thin">Bars are only %1$d\u00A0px wide and may not scan. Shorten the content</string>
+    <string name="barcode_level_label">Error correction</string>
+    <string-array name="barcode_levels">
+        <item>L</item>
+        <item>M</item>
+        <item>Q</item>
+        <item>H</item>
+    </string-array>
+    <string name="barcode_kv_version">Version</string>
+    <string name="barcode_kv_data">Data</string>
+    <string name="barcode_kv_bytes">%1$d\u00A0B</string>
+    <string name="barcode_kv_cell">Cell, full screen</string>
+    <string name="barcode_kv_modules">Modules</string>
+    <string name="barcode_kv_line">Bar, full screen</string>
+    <string name="barcode_kv_check">Check digit</string>
+    <string name="barcode_kv_check_auto">Auto</string>
+    <string name="barcode_kv_px">%1$d\u00A0px</string>
+    <string name="barcode_kv_mm">%1$s\u00A0mm</string>
+    <string name="barcode_fullscreen">Full screen</string>
+    <string name="barcode_info_what">Generates a QR code or linear barcode from text, a URL, digits or Wi-Fi settings.</string>
+    <string name="barcode_info_principle">Encoded on this phone to the QR code, EAN-13 and Code\u00A0128 standards; no network, nothing saved. The higher the error correction level of a QR code, the easier it scans when partly covered, and the denser the pattern.</string>
+    <string name="barcode_info_usage">Choose a type, enter the content and show the screen to the scanner. If it is hard to scan, tap “Full screen”. A Wi-Fi QR code contains the password in plain text, readable by anyone who scans it.</string>
+</resources>

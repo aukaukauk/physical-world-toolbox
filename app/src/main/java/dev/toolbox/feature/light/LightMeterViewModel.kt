@@ -27,6 +27,7 @@ import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.core.tr
 import dev.toolbox.feature.colortemp.CctMethod
 import dev.toolbox.feature.colortemp.ColorTempUiState
 import kotlinx.coroutines.CoroutineScope
@@ -255,14 +256,14 @@ class LightMeterViewModel(
 /** 照度计录什么：每条读数一行。 */
 internal object LightRecording {
     /** 传感器给的原始照度（不平滑，和最小 / 平均 / 最大同一个口径）。 */
-    val COLUMNS = listOf(
-        RecordColumn("lux", "照度（传感器原始读数）", "lx"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("lux", tr("照度（传感器原始读数）", "Illuminance (raw sensor reading)"), "lx"),
     )
 
     /** 后置传感器的记录在列名里写明，和正面的分得开；标识和单位不变。 */
     fun columns(side: LightSide): List<RecordColumn> = when (side) {
         LightSide.FRONT -> COLUMNS
-        LightSide.BACK -> listOf(COLUMNS.single().copy(label = "照度（后置传感器原始读数）"))
+        LightSide.BACK -> listOf(COLUMNS.single().copy(label = tr("照度（后置传感器原始读数）", "Illuminance (raw back sensor reading)")))
     }
 
     /** 把一条读数填进 [row]（长度 = [COLUMNS]）。非有限的照度留空。 */

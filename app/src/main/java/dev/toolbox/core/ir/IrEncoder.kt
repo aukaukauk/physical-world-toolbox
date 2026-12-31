@@ -1,5 +1,7 @@
 package dev.toolbox.core.ir
 
+import dev.toolbox.core.tr
+
 enum class IrProtocol { NEC, NEC_EXTENDED, SAMSUNG32, SONY12, SONY15, SONY20, RC5, RC6_MODE0 }
 
 /**
@@ -49,8 +51,8 @@ object IrEncoder {
             IrProtocol.SONY12, IrProtocol.SONY15, IrProtocol.SONY20, IrProtocol.RC5 -> 7
             else -> 8
         }
-        require(code.address in 0 until (1 shl addressBits)) { "地址超出协议的 ${addressBits} 位范围" }
-        require(code.command in 0 until (1 shl commandBits)) { "命令超出协议的 ${commandBits} 位范围" }
+        require(code.address in 0 until (1 shl addressBits)) { tr("地址超出协议的 ${addressBits} 位范围", "address exceeds the protocol’s $addressBits bits") }
+        require(code.command in 0 until (1 shl commandBits)) { tr("命令超出协议的 ${commandBits} 位范围", "command exceeds the protocol’s $commandBits bits") }
     }
 
     private fun pulseDistance(code: IrCode): IrPattern {

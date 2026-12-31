@@ -18,6 +18,7 @@ import dev.toolbox.R
 import dev.toolbox.core.bleperipheral.AdvertiseFailure
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.tr
 import dev.toolbox.feature.blescan.CharacteristicRow
 import dev.toolbox.feature.blescan.MultiChoice
 import dev.toolbox.feature.blescan.SheetField
@@ -188,7 +189,7 @@ private fun CustomList(state: SimUiState, actions: SimActions, onAdd: () -> Unit
                 caption = caption,
                 view = view,
                 selected = i == state.selected,
-                description = listOfNotNull(title, view?.let { it.main + it.unit.orEmpty() }, caption).joinToString("，"),
+                description = listOfNotNull(title, view?.let { it.main + it.unit.orEmpty() }, caption).joinToString(tr("，", ", ")),
                 onClickLabel = stringResource(R.string.blelink_row_action),
                 onClick = { actions.onSelect(i) },
             )

@@ -8,6 +8,7 @@ import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
 import dev.toolbox.core.source.bluetooth.iBeaconOf
+import dev.toolbox.core.tr
 
 /**
  * 蓝牙数据源页录什么：数据源每秒一份扫描快照，每份记一行摘要，不录每台设备。
@@ -32,15 +33,15 @@ internal object BluetoothRecording {
     const val STATE_FAILED = 3.0
     const val STATE_PAUSED = 4.0
 
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("scan_state", "扫描状态（0 扫描中 / 1 蓝牙已关闭 / 2 已达系统扫描次数限制 / 3 系统拒绝扫描，稍后重试 / 4 熄屏，系统暂停扫描）", null),
-        RecordColumn("devices", "附近 BLE 设备数（最近 10 秒内收到过广播的）", "台"),
-        RecordColumn("connectable", "其中发过可连接广播的设备数", "台"),
-        RecordColumn("named", "其中广播了设备名称的设备数", "台"),
-        RecordColumn("ibeacon", "其中广播 iBeacon 的设备数", "台"),
-        RecordColumn("eddystone", "其中广播 Eddystone 的设备数", "台"),
-        RecordColumn("rssi_max", "最强 RSSI（各设备最近一条广播的原始值）", "dBm"),
-        RecordColumn("rssi_median", "RSSI 中位数（各设备最近一条广播的原始值）", "dBm"),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("scan_state", tr("扫描状态（0 扫描中 / 1 蓝牙已关闭 / 2 已达系统扫描次数限制 / 3 系统拒绝扫描，稍后重试 / 4 熄屏，系统暂停扫描）", "Scan state (0 scanning / 1 Bluetooth off / 2 system scan limit reached / 3 scan refused by the system, retrying / 4 screen off, scan paused by the system)"), null),
+        RecordColumn("devices", tr("附近 BLE 设备数（最近 10 秒内收到过广播的）", "Nearby BLE devices (advertising received in the last 10 s)"), tr("台", "devices")),
+        RecordColumn("connectable", tr("其中发过可连接广播的设备数", "Devices with connectable advertising"), tr("台", "devices")),
+        RecordColumn("named", tr("其中广播了设备名称的设备数", "Devices advertising a name"), tr("台", "devices")),
+        RecordColumn("ibeacon", tr("其中广播 iBeacon 的设备数", "Devices advertising iBeacon"), tr("台", "devices")),
+        RecordColumn("eddystone", tr("其中广播 Eddystone 的设备数", "Devices advertising Eddystone"), tr("台", "devices")),
+        RecordColumn("rssi_max", tr("最强 RSSI（各设备最近一条广播的原始值）", "Strongest RSSI (raw value of each device’s latest advertisement)"), "dBm"),
+        RecordColumn("rssi_median", tr("RSSI 中位数（各设备最近一条广播的原始值）", "Median RSSI (raw value of each device’s latest advertisement)"), "dBm"),
     )
 
     /** 这些状态下录制停止（数据源中断）：要用户自己去改设置，不会自己恢复。 */

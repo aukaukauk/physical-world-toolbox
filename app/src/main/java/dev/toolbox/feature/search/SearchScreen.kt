@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -275,7 +276,7 @@ fun SearchScreen(
                     SearchPhase.RESULTS -> {
                         item(key = "count") {
                             SectionLabel(
-                                text = stringResource(R.string.search_result_count, shown.results.size),
+                                text = pluralStringResource(R.plurals.search_result_count, shown.results.size, shown.results.size),
                                 modifier = Modifier
                                     .motionSwapItem(this, ToolboxTheme.motion)
                                     .semantics { liveRegion = LiveRegionMode.Polite },
@@ -315,7 +316,7 @@ private fun LazyListScope.idleContent(
                 color = ToolboxTheme.colors.inkSecondary,
             )
             PillRow {
-                SearchExample.all.forEach { example ->
+                SearchExample.shown.forEach { example ->
                     val query = stringResource(example.query)
                     SmallPillButton(
                         text = stringResource(R.string.search_example_pill, query, stringResource(example.kind)),

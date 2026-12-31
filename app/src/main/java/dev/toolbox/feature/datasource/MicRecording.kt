@@ -2,6 +2,7 @@ package dev.toolbox.feature.datasource
 
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.source.audio.MicAudioSource
+import dev.toolbox.core.tr
 import kotlin.math.log10
 
 /**
@@ -19,12 +20,12 @@ object MicRecording {
     const val SOURCE_UNPROCESSED = 0.0
     const val SOURCE_VOICE_RECOGNITION = 1.0
 
-    val COLUMNS: List<RecordColumn> = listOf(
-        RecordColumn("level_rms", "麦克风电平（每 20 ms 一帧的均方根，未校准、不计权；全零帧留空）", "dBFS"),
-        RecordColumn("level_peak", "麦克风峰值（这一帧里绝对值最大的采样，未校准；全零帧留空）", "dBFS"),
-        RecordColumn("silent", "全零帧（1 这一帧的采样全是 0，没有电平 / 0 否）", null),
-        RecordColumn("clipped", "削波（1 这一帧有采样到了满幅 / 0 否）", null),
-        RecordColumn("audio_source", "音源（0 未处理 UNPROCESSED / 1 语音识别 VOICE_RECOGNITION）", null),
+    val COLUMNS: List<RecordColumn> get() = listOf(
+        RecordColumn("level_rms", tr("麦克风电平（每 20 ms 一帧的均方根，未校准、不计权；全零帧留空）", "Microphone level (RMS of each 20 ms frame, uncalibrated, unweighted; blank for all-zero frames)"), "dBFS"),
+        RecordColumn("level_peak", tr("麦克风峰值（这一帧里绝对值最大的采样，未校准；全零帧留空）", "Microphone peak (largest absolute sample in the frame, uncalibrated; blank for all-zero frames)"), "dBFS"),
+        RecordColumn("silent", tr("全零帧（1 这一帧的采样全是 0，没有电平 / 0 否）", "All-zero frame (1 all samples are 0, no level / 0 no)"), null),
+        RecordColumn("clipped", tr("削波（1 这一帧有采样到了满幅 / 0 否）", "Clipping (1 a sample reached full scale / 0 no)"), null),
+        RecordColumn("audio_source", tr("音源（0 未处理 UNPROCESSED / 1 语音识别 VOICE_RECOGNITION）", "Audio source (0 UNPROCESSED / 1 VOICE_RECOGNITION)"), null),
     )
 
     /** 把一帧填进 [out]（长度等于 [COLUMNS]）。 */

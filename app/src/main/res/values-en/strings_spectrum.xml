@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spectrum_rationale">Needs microphone access to analyze sound frequency. Used only on this page and while recording; no audio is recorded, only peaks and band levels are saved.</string>
+    <string name="spectrum_mode_recent">Last 8\u00A0s</string>
+    <string name="spectrum_peak">Peak %1$s</string>
+    <string name="spectrum_listening">Sampling…</string>
+    <string name="spectrum_clipping">Too loud</string>
+    <string name="spectrum_no_signal">No sound signal</string>
+    <string name="spectrum_description">Spectrum, %1$s, %2$s</string>
+    <string name="spectrum_description_empty">Spectrum, no data yet</string>
+    <string name="spectrum_unit_hz">Hz</string>
+    <string name="spectrum_unit_khz">kHz</string>
+    <string name="spectrum_unit_db">dB</string>
+    <string name="spectrum_hz">%1$s&#160;Hz</string>
+    <string name="spectrum_khz">%1$s&#160;kHz</string>
+    <string name="spectrum_k">%1$s k</string>
+    <string name="spectrum_peak_frequency">Peak frequency</string>
+    <string name="spectrum_peak_level">Peak level</string>
+    <string name="spectrum_view_title">View</string>
+    <string name="spectrum_view_bars">Bars</string>
+    <string name="spectrum_view_spectrogram">Spectrogram</string>
+    <string name="spectrum_info_what">Shows the strength of a sound at each frequency.</string>
+    <string name="spectrum_info_principle">The microphone samples sound and a Fourier transform (FFT) splits it into frequency components. Frequency resolution is about 12\u00A0Hz; levels are approximate.</string>
+    <string name="spectrum_info_usage">Bars show the current sound: the white bar is the strongest frequency, the line above each bar its recent maximum. The spectrogram shows the last 8\u00A0s, newest at the top; darker means stronger. Sound that is too loud distorts and produces frequencies that are not there. Tap the chart for full screen.</string>
+    <string name="spectrum_mic_stream_error">Microphone stream interrupted. Spectrum stopped.</string>
+</resources>

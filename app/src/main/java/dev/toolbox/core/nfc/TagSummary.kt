@@ -6,6 +6,7 @@ import android.nfc.tech.MifareClassic
 import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import android.nfc.tech.NfcA
+import dev.toolbox.core.tr
 import java.io.IOException
 
 /**
@@ -30,8 +31,8 @@ fun Tag.summarize(): NfcTagSummary {
     }
     val model = version?.let(::versionModel) ?: when (ultralight?.type) {
         MifareUltralight.TYPE_ULTRALIGHT_C -> "MIFARE Ultralight C"
-        MifareUltralight.TYPE_ULTRALIGHT -> "MIFARE Ultralight 系列"
-        MifareUltralight.TYPE_UNKNOWN -> "MIFARE Ultralight 兼容卡"
+        MifareUltralight.TYPE_ULTRALIGHT -> tr("MIFARE Ultralight 系列", "MIFARE Ultralight family")
+        MifareUltralight.TYPE_UNKNOWN -> tr("MIFARE Ultralight 兼容卡", "MIFARE Ultralight compatible")
         else -> null
     }
     val classicName = classic?.let {
@@ -39,7 +40,7 @@ fun Tag.summarize(): NfcTagSummary {
             MifareClassic.TYPE_CLASSIC -> "MIFARE Classic"
             MifareClassic.TYPE_PLUS -> "MIFARE Plus"
             MifareClassic.TYPE_PRO -> "MIFARE Pro"
-            else -> "MIFARE Classic 兼容卡"
+            else -> tr("MIFARE Classic 兼容卡", "MIFARE Classic compatible")
         }
         classicLabel(family, it.size)
     }

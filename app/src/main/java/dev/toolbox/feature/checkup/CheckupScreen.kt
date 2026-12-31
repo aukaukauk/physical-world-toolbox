@@ -61,6 +61,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.tr
 import dev.toolbox.feature.audiocheck.AcousticHardware
 import dev.toolbox.feature.audiocheck.AudioCheckUiState
 import dev.toolbox.feature.audiocheck.CheckMeasure
@@ -440,7 +441,7 @@ private fun CheckupReportBody(report: CheckupReport, block: (index: Int) -> Modi
                     )
                     if (item.blocked.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.checkup_blocked, item.blocked.map { stringResource(it.name) }.joinToString("、")),
+                            stringResource(R.string.checkup_blocked, item.blocked.map { stringResource(it.name) }.joinToString(tr("、", ", "))),
                             style = typography.label,
                             color = colors.inkSecondary,
                         )
@@ -458,7 +459,7 @@ private fun HardwareGrid(cells: List<Pair<HardwareCell, Boolean>>, modifier: Mod
     // 大字体下五格一行放不下四个字
     val columns = if (LocalDensity.current.fontScale > 1.15f) 4 else 5
     val names = cells.map { (cell, present) -> stringResource(cell.label) to present }
-    val separator = "、"
+    val separator = tr("、", ", ")
     val description = listOfNotNull(
         names.filter { it.second }.takeIf { it.isNotEmpty() }
             ?.let { have -> stringResource(R.string.checkup_grid_present, have.joinToString(separator) { it.first }) },

@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.tr
 import dev.toolbox.feature.datasource.WideFrame
 import dev.toolbox.ui.components.ChartEnds
 import dev.toolbox.ui.components.ChartHold
@@ -75,7 +76,7 @@ internal class RecordCurve(
     val unit: String? get() = choice?.columns?.firstOrNull()?.let { columns[it].unit }?.takeIf { it.isNotBlank() }
 
     /** 选中这几列完整的名称，读屏用。 */
-    val fullName: String get() = choice?.columns.orEmpty().joinToString("、") { columns[it].label }
+    val fullName: String get() = choice?.columns.orEmpty().joinToString(tr("、", ", ")) { columns[it].label }
 }
 
 @Composable
