@@ -2,6 +2,7 @@ package dev.toolbox.feature.checkup
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,7 +76,6 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SettingGroupLabel
@@ -77,6 +83,9 @@ import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolInfo
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.rememberStepRise
+import dev.toolbox.ui.components.rises
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -101,17 +110,17 @@ fun CheckupRoute(nav: AppNavigator) {
     )
 }
 
-/** 首次启动的体检流程。[onDone] 在用户看完报告、点「开始使用」时调用。 */
+/** 首次启动的体检流程。[onDone] 在用户看完报告、点「开始使用」时调用，传这个按钮在屏幕上的框，首页从那里长大。 */
 @Composable
-fun OnboardingRoute(onDone: () -> Unit) {
+fun OnboardingRoute(onDone: (from: Rect) -> Unit) {
     val vm = appViewModel { OnboardingViewModel(it.catalog, it.hardware, it.settings) }
     val state by vm.state.collectAsStateWithLifecycle()
     OnboardingScreen(
         state = state,
         onStart = vm::start,
-        onFinish = {
+        onFinish = { from ->
             vm.finish()
-            onDone()
+            onDone(from)
         },
     )
 }
@@ -180,16 +189,17 @@ fun CheckupScreen(
 }
 
 /**
- * 首次启动的三步：说明、体检中、报告。三步在同一个位置切换（只按步骤切，组数变化不触发过渡），
- * 底部一个主按钮：「开始体检」→ 体检中不可点 →「开始使用」。
+ * 首次启动的三步：说明、体检中、报告。换步时旧内容先淡出，新内容一块一块浮上来；后两步的标题在同一个地方，原位换字。
+ * 底部一个主按钮：「开始体检」→ 体检中往下退掉 →「开始使用」升回来。
  */
 @Composable
 fun OnboardingScreen(
     state: OnboardingUiState,
     onStart: () -> Unit,
-    onFinish: () -> Unit,
+    onFinish: (from: Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = ToolboxTheme.motion
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -197,33 +207,88 @@ fun OnboardingScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = ToolboxDimens.ScreenPadding),
     ) {
-        PanelSwap(
-            target = state,
-            key = { it.phase },
+        AnimatedContent(
+            targetState = state.phase == OnboardingPhase.INTRO,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            label = "onboarding-phase",
-        ) { shown ->
-            when (shown.phase) {
-                OnboardingPhase.INTRO -> Intro()
-                OnboardingPhase.CHECKING -> Checking(shown.report, shown.checkedGroups)
-                OnboardingPhase.REPORT -> Report(shown.report)
+            transitionSpec = { motion.stepSwap() },
+            label = "onboarding-intro",
+        ) { intro ->
+            Box(Modifier.fillMaxSize().leavingHidden(this)) {
+                if (intro) Intro() else CheckingAndReport(state)
             }
         }
-        val finished = state.phase == OnboardingPhase.REPORT
-        val checking = state.phase == OnboardingPhase.CHECKING
-        // 体检中没有可按的东西：按钮留着位置但不画、不给读屏，几秒后换成「开始使用」
-        PrimaryActionButton(
-            text = stringResource(if (finished) R.string.checkup_finish else R.string.checkup_start),
-            onClick = if (finished) onFinish else onStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = ToolboxDimens.SectionGap)
-                .then(if (checking) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier),
-            enabled = !checking,
-            textKey = finished,
-        )
+        StepButton(state.phase, onStart, onFinish)
+    }
+}
+
+/** 体检中没有可按的东西：按钮留着位置，往下退掉、不给读屏，几秒后换成「开始使用」升回来。字在看不见的时候换。 */
+@Composable
+private fun StepButton(phase: OnboardingPhase, onStart: () -> Unit, onFinish: (from: Rect) -> Unit) {
+    val checking = phase == OnboardingPhase.CHECKING
+    val finished = phase == OnboardingPhase.REPORT
+    val shown = animateFloatAsState(if (checking) 0f else 1f, ToolboxTheme.motion.stateChange(), label = "onboarding-button")
+    val gone by remember { derivedStateOf { shown.value == 0f } }
+    val place = remember { ButtonPlace() }
+    PrimaryActionButton(
+        text = stringResource(if (finished || (checking && gone)) R.string.checkup_finish else R.string.checkup_start),
+        onClick = {
+            when (phase) {
+                OnboardingPhase.INTRO -> onStart()
+                OnboardingPhase.CHECKING -> Unit
+                OnboardingPhase.REPORT -> onFinish(place.coordinates?.takeIf { it.isAttached }?.boundsInRoot() ?: Rect.Zero)
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = ToolboxDimens.SectionGap)
+            .onPlaced { place.coordinates = it }
+            .graphicsLayer {
+                alpha = shown.value
+                translationY = (1f - shown.value) * ButtonDrop.toPx()
+            }
+            .then(if (checking) Modifier.clearAndSetSemantics {} else Modifier),
+        // 字直接换：换的时候按钮看不见
+        textKey = Unit,
+    )
+}
+
+private class ButtonPlace {
+    var coordinates: LayoutCoordinates? = null
+}
+
+/** 体检中按钮往下退多远。 */
+private val ButtonDrop = 24.dp
+
+/** 体检中和报告：标题在同一个地方，一起滚动；下面的几行先退掉，报告再浮上来。 */
+@Composable
+private fun CheckingAndReport(state: OnboardingUiState) {
+    val motion = ToolboxTheme.motion
+    val rise = rememberStepRise(1)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = ToolboxDimens.HomeSectionGap),
+        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap),
+    ) {
+        val done = state.phase == OnboardingPhase.REPORT
+        AnimatedContent(
+            targetState = done,
+            modifier = Modifier.rises(rise, 0),
+            transitionSpec = { motion.contentSwap() },
+            label = "onboarding-heading",
+        ) { finished ->
+            Box(Modifier.leavingHidden(this)) {
+                PhaseHeading(stringResource(if (finished) R.string.checkup_done_heading else R.string.checkup_checking_heading))
+            }
+        }
+        AnimatedContent(targetState = done, transitionSpec = { motion.stepSwap() }, label = "onboarding-body") { finished ->
+            Box(Modifier.leavingHidden(this)) {
+                if (finished) Report(state.report) else Checking(state.report, state.checkedGroups)
+            }
+        }
     }
 }
 
@@ -260,14 +325,12 @@ private fun Intro() {
 /** 体检中：每组一行，查完的写「有几项 / 共几项」，还没查到的写「检查中」。 */
 @Composable
 private fun Checking(report: CheckupReport, checkedGroups: Int) {
+    val motion = ToolboxTheme.motion
+    val rise = rememberStepRise(report.groups.size + 1)
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = ToolboxDimens.HomeSectionGap),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap),
     ) {
-        PhaseHeading(stringResource(R.string.checkup_checking_heading))
         report.groups.forEachIndexed { index, group ->
             val done = index < checkedGroups
             val name = stringResource(group.group.title)
@@ -278,6 +341,7 @@ private fun Checking(report: CheckupReport, checkedGroups: Int) {
             }
             Row(
                 modifier = Modifier
+                    .rises(rise, index + 1)
                     .fillMaxWidth()
                     .background(ToolboxTheme.colors.card, ToolboxTheme.shapes.tile)
                     .heightIn(min = 60.dp)
@@ -292,7 +356,12 @@ private fun Checking(report: CheckupReport, checkedGroups: Int) {
                     color = ToolboxTheme.colors.ink,
                     modifier = Modifier.weight(1f),
                 )
-                PanelSwap(target = done, key = { it }, label = "checkup-group") { finished ->
+                AnimatedContent(
+                    targetState = done,
+                    transitionSpec = { motion.contentSwap() },
+                    contentAlignment = Alignment.CenterEnd,
+                    label = "checkup-group",
+                ) { finished ->
                     if (finished) {
                         NumericText(
                             stringResource(R.string.checkup_group_result, group.presentCount, group.items.size),
@@ -314,15 +383,12 @@ private fun Checking(report: CheckupReport, checkedGroups: Int) {
 
 @Composable
 private fun Report(report: CheckupReport) {
+    val rise = rememberStepRise(3)
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = ToolboxDimens.HomeSectionGap),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
     ) {
-        PhaseHeading(stringResource(R.string.checkup_done_heading))
-        CheckupReportBody(report)
+        CheckupReportBody(report) { index -> Modifier.rises(rise, index) }
     }
 }
 
@@ -338,12 +404,16 @@ private fun PhaseHeading(text: String) {
     )
 }
 
-/** 体检报告的正文，首次启动的最后一步和工具页共用：可用几个工具、硬件格子、缺哪些。放在一列里用。 */
+/**
+ * 体检报告的正文，首次启动的最后一步和工具页共用：可用几个工具、硬件格子、缺哪些。放在一列里用。
+ *
+ * @param block 第几块要加的修饰（首次启动时一块一块浮上来），一共三块。
+ */
 @Composable
-private fun CheckupReportBody(report: CheckupReport) {
+private fun CheckupReportBody(report: CheckupReport, block: (index: Int) -> Modifier = { Modifier }) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    InstrumentPanel(containerColor = Category.DEVICE.color.container, modifier = block(0), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val description = stringResource(R.string.checkup_supported_description, report.supportedTools, report.totalTools)
         HeroReading(
             value = report.supportedTools.toString(),
@@ -354,9 +424,9 @@ private fun CheckupReportBody(report: CheckupReport) {
     }
     val missing = report.missing
     if (missing.isNotEmpty()) {
-        SettingGroupLabel(stringResource(R.string.checkup_missing))
+        SettingGroupLabel(stringResource(R.string.checkup_missing), modifier = block(1))
         Column(
-            Modifier
+            block(2)
                 .whiteTile()
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

@@ -1,15 +1,8 @@
 package dev.toolbox.core.nav
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -81,28 +74,20 @@ import dev.toolbox.feature.textboard.TextBoardRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
-import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 应用的根：第一次启动先做硬件体检（[OnboardingRoute]），看完报告再进导航图；以后启动直接进导航图。
+ * 应用的根：第一次启动先做硬件体检（[OnboardingRoute]），看完报告再进导航图（[FirstEntry]）；以后启动直接进导航图。
  *
  * @param startOnboarded 启动时体检看过没有（`AppSettings.onboarded`）。
  */
 @Composable
 fun ToolboxRoot(startOnboarded: Boolean, modifier: Modifier = Modifier) {
-    var onboarded by rememberSaveable { mutableStateOf(startOnboarded) }
-    val reduced = ToolboxTheme.motion.reduced
-    Crossfade(
-        targetState = onboarded,
+    FirstEntry(
+        started = startOnboarded,
+        intro = { onDone -> OnboardingRoute(onDone) },
         modifier = modifier,
-        animationSpec = if (reduced) snap() else tween(ROOT_FADE_MILLIS),
-        label = "root",
-    ) { done ->
-        if (done) ToolboxNavHost() else OnboardingRoute(onDone = { onboarded = true })
-    }
+    ) { ToolboxNavHost() }
 }
-
-private const val ROOT_FADE_MILLIS = 220
 
 /**
  * 导航图。每个页面的入口函数签名在这里固定下来：做页面的人只改自己包里的文件，不改这里。
