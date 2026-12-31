@@ -18,6 +18,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.RecordingActionRow
@@ -79,7 +80,7 @@ internal fun InfoValue.text(): String = when (this) {
 
 // ── 用到它的工具 ──
 
-/** 用到这个数据源的工具，一排药丸，点了打开。没做的、本机缺硬件的是浅灰的，后面写原因，不可点。没有工具时什么也不放。 */
+/** 用到这个数据源的工具，一排药丸，点了打开。本机缺硬件的是浅灰的，后面写原因，不可点。没有工具时什么也不放。 */
 @Composable
 internal fun UsedByRow(tools: List<ToolChip>, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
     if (tools.isEmpty()) return
@@ -90,9 +91,8 @@ internal fun UsedByRow(tools: List<ToolChip>, onTool: (ToolId) -> Unit, modifier
                 containerColor = tool.category.color.container,
                 onClick = { onTool(tool.id) },
                 statusLabel = when (tool.state) {
-                    ToolState.READY -> null
-                    ToolState.TODO -> stringResource(R.string.datasource_tool_todo)
-                    ToolState.UNSUPPORTED -> stringResource(R.string.datasource_tool_unsupported)
+                    ToolCardStatus.READY -> null
+                    ToolCardStatus.UNSUPPORTED -> stringResource(R.string.datasource_tool_unsupported)
                 },
             )
         }

@@ -121,12 +121,3 @@ class PreferencesToolOptionStore(context: Context, private val enabled: () -> Bo
 
     override fun clear() = prefs.edit { clear() }
 }
-
-/** 只放在内存里：单元测试用。 */
-class MemoryToolOptions(private val values: MutableMap<String, String> = mutableMapOf()) : ToolOptions {
-    override fun read(key: String): String? = values[key]
-
-    override fun write(key: String, value: String) {
-        values[key] = value
-    }
-}

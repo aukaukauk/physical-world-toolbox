@@ -96,7 +96,7 @@ class GnssMeasurementsDetailViewModel(
             rinexWriter = RinexObsWriter(
                 GnssMeasurementsRinex.info(
                     appVersion = appVersion,
-                    hardwareModel = source?.info?.name.orEmpty(),
+                    hardwareModel = source?.hardwareModel.orEmpty(),
                     androidRelease = Build.VERSION.RELEASE.orEmpty(),
                     nowMillis = System.currentTimeMillis(),
                 ),

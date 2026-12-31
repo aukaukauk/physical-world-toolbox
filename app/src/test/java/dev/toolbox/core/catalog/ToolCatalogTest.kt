@@ -1,12 +1,9 @@
 package dev.toolbox.core.catalog
 
 import dev.toolbox.R
-import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.permission.AppPermission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,23 +67,6 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `v0_0_1 tools plus the first light tools are implemented and only implemented tools open`() {
-        val implemented = ToolCatalog.all.filter { it.implemented }.map { it.id }.toSet()
-        assertTrue(
-            implemented.containsAll(
-                setOf(ToolId.LIGHT_METER, ToolId.LEVEL, ToolId.COMPASS, ToolId.SOUND_LEVEL, ToolId.SKY_VIEW) +
-                    setOf(
-                        ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE,
-                        ToolId.FLASH, ToolId.COLOR_GENERATOR,
-                    ),
-            ),
-        )
-        ToolId.entries.forEach { id ->
-            if (id in implemented) assertNotNull(Routes.tool(id)) else assertNull(Routes.tool(id))
-        }
-    }
-
-    @Test
     fun `camera tools need the camera permission and a back camera, emitters need none`() {
         listOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE).forEach {
             val tool = ToolCatalog[it]
@@ -100,7 +80,6 @@ class ToolCatalogTest {
         assertTrue(ToolCatalog[ToolId.FLASH].permissions.isEmpty())
         assertTrue(ToolCatalog[ToolId.FLASH].isSupportedOn(emptySet()))
         assertTrue(ToolCatalog[ToolId.COLOR_GENERATOR].isSupportedOn(emptySet()))
-        assertTrue(AppPermission.CAMERA.supportedInThisVersion)
     }
 
     @Test
@@ -150,14 +129,7 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `implemented tools only need permissions this version can request`() {
-        ToolCatalog.all.filter { it.implemented }.forEach { tool ->
-            (tool.permissions + tool.optionalPermissions).forEach {
-                // USB 设备的授权不是运行时权限：USB 页面自己按设备走 UsbManager.requestPermission
-                if (it == AppPermission.USB_DEVICE) return@forEach
-                assertTrue("${tool.id} 需要 $it", it.supportedInThisVersion)
-            }
-        }
+    fun `tools declare the permissions they need`() {
         assertEquals(setOf(AppPermission.USB_DEVICE), ToolCatalog[ToolId.USB].permissions)
         assertEquals(setOf(AppPermission.MICROPHONE), ToolCatalog[ToolId.SOUND_LEVEL].permissions)
         assertEquals(setOf(AppPermission.LOCATION_PRECISE), ToolCatalog[ToolId.SKY_VIEW].permissions)
@@ -215,9 +187,7 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `every catalog data source is wired now`() {
-        // 这一轮把剩下的六个数据源都接上了：目录里不再有「待做」的数据源
-        assertEquals(emptySet<DataSourceId>(), DataSourceId.entries.filter { it.pending }.toSet())
+    fun `the home list has ten data sources`() {
         assertEquals(10, DataSourceId.homeList.size)
     }
 

@@ -61,6 +61,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.hex4
 import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
@@ -379,7 +380,7 @@ private fun statusLine(device: InputDeviceInfo?, idle: IdleHint): String = when 
     idle == IdleHint.WAITING -> stringResource(R.string.inputtest_hint_waiting)
     idle == IdleHint.SLOW -> stringResource(R.string.inputtest_hint_slow)
     device.batteryPercent != null -> stringResource(R.string.inputtest_battery, device.batteryPercent)
-    else -> stringResource(R.string.inputtest_vid_pid, InputTestFormat.hex4(device.vendorId), InputTestFormat.hex4(device.productId))
+    else -> stringResource(R.string.inputtest_vid_pid, hex4(device.vendorId), hex4(device.productId))
 }
 
 // ── 手柄 ──
@@ -812,8 +813,8 @@ private fun KeyboardDetails(state: State<InputTestUiState>) {
 @Composable
 private fun DeviceIds(device: InputDeviceInfo) {
     SettingGroup {
-        ValueRow(stringResource(R.string.inputtest_vid), InputTestFormat.hex4(device.vendorId), numeric = true)
-        ValueRow(stringResource(R.string.inputtest_pid), InputTestFormat.hex4(device.productId), numeric = true)
+        ValueRow(stringResource(R.string.inputtest_vid), hex4(device.vendorId), numeric = true)
+        ValueRow(stringResource(R.string.inputtest_pid), hex4(device.productId), numeric = true)
         if (device.controllerNumber > 0) {
             ValueRow(stringResource(R.string.inputtest_controller_number), device.controllerNumber.toString(), numeric = true)
         }

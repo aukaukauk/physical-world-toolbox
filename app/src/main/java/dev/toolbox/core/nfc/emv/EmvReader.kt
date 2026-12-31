@@ -50,22 +50,6 @@ object EmvReader {
 /** 支付目录或直接选中得到的候选应用。 */
 private class Candidate(val aidHex: String, val label: String?, val priority: Int?)
 
-/** 一个应用读出来的东西。卡号只剩后四位和位数。 */
-private class AppRead(
-    val app: EmvApp,
-    val panLast4: String?,
-    val panLength: Int?,
-    val expiry: YearMonth?,
-    val effective: LocalDate?,
-    val issuerCountry: Int?,
-    val atc: Int?,
-    val pinTries: Int?,
-    val cashBalanceMinor: Long?,
-    val log: List<EmvLogEntry>,
-    val logStatus: LogStatus,
-    val problem: EmvProblem?,
-)
-
 /** 读到一半通信断了：带上当时在哪一步。 */
 private class Lost(val step: EmvStep) : Exception()
 
@@ -91,8 +75,8 @@ private class Session(
         if (candidates.isEmpty()) return EmvResult.NotPaymentCard
 
         val listed = mutableListOf<EmvApp>()
-        var primary: AppRead? = null
-        var first: AppRead? = null
+        var primary: EmvCard? = null
+        var first: EmvCard? = null
         var lastRejected: Int? = null
         var lostAt: EmvStep? = null
         for (candidate in candidates) {
@@ -123,21 +107,10 @@ private class Session(
         }
         val chosen = primary ?: first
             ?: return EmvResult.Failed(EmvProblem(EmvStep.SELECT, if (lostAt != null) null else lastRejected))
-        val apps = listOf(chosen.app) + listed.filter { it !== chosen.app }
+        val app = chosen.apps.single()
         return EmvResult.Card(
-            EmvCard(
-                network = networkOf(chosen.app.aidHex),
-                apps = apps,
-                panLast4 = chosen.panLast4,
-                panLength = chosen.panLength,
-                expiry = chosen.expiry,
-                effective = chosen.effective,
-                issuerCountry = chosen.issuerCountry,
-                atc = chosen.atc,
-                pinTries = chosen.pinTries,
-                cashBalanceMinor = chosen.cashBalanceMinor,
-                log = chosen.log,
-                logStatus = chosen.logStatus,
+            chosen.copy(
+                apps = listOf(app) + listed.filter { it !== app },
                 problem = chosen.problem ?: lostAt?.let { EmvProblem(it, null) },
             ),
         )
@@ -166,7 +139,8 @@ private class Session(
         return found.ifEmpty { null }
     }
 
-    private fun readApp(app: EmvApp, fci: ByteArray): AppRead {
+    /** 读一个应用，应用列表里只有它自己。 */
+    private fun readApp(app: EmvApp, fci: ByteArray): EmvCard {
         val fields = CardFields()
         var problem: EmvProblem? = null
         var atc: Int? = null
@@ -236,8 +210,9 @@ private class Session(
         val effective = fields.effective()
         val country = fields.country()
         fields.clear()
-        return AppRead(
-            app = app,
+        return EmvCard(
+            network = networkOf(app.aidHex),
+            apps = listOf(app),
             panLast4 = pan?.first,
             panLength = pan?.second,
             expiry = expiry,

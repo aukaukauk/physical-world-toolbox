@@ -69,12 +69,4 @@ object AltitudeLogic {
     }.take(MAX_INPUT_LENGTH)
 
     const val MAX_INPUT_LENGTH = 7
-
-    /** 中位数（卫星海拔取几次定位的中位数，去掉偶尔的跳变）。空列表返回 null。 */
-    fun median(values: List<Double>): Double? {
-        val sorted = values.filter { it.isFinite() }.sorted()
-        if (sorted.isEmpty()) return null
-        val mid = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
-    }
 }

@@ -25,12 +25,6 @@ object AudioLevel {
     /** 电平的单位。 */
     const val UNIT = "dB"
 
-    /** 「−12 dB」：负号用 U+2212。 */
-    fun formatDb(db: Int): String = "${formatNumber(db)} $UNIT"
-
-    /** 不带单位的「−12」。 */
-    fun formatNumber(db: Int): String = if (db < 0) "−${-db}" else db.toString()
-
     /**
      * 升余弦淡变：[progress] 从 0 到 1 时增益从 0 平滑升到 1，两端斜率为 0（不会在开头或结尾「咔」一下）。
      * 超出 0..1 的部分夹住。

@@ -88,7 +88,7 @@ class RecordsModelTest {
         val done = RecordDetails.of(meta("a", 60_000, 30_000, true, RecordStopReason.USER), now, zone)
         assertNull(done.endReason)
         assertTrue(done.canExport)
-        assertTrue(done.toolOpenable) // 声级计已经做好
+        assertEquals(ToolId.SOUND_LEVEL, done.tool)
         assertEquals("0:30", done.durationText)
         assertEquals(columns, done.columns)
 
@@ -112,7 +112,7 @@ class RecordsModelTest {
         assertEquals(EndReason.BUFFER_LIMIT, limited(RecordStopReason.BUFFER_LIMIT))
 
         val unknown = RecordDetails.of(meta("f", 5_000, 1_000, true, RecordStopReason.USER, tool = null), now, zone)
-        assertFalse(unknown.toolOpenable)
+        assertNull(unknown.tool)
         assertNull(unknown.category)
     }
 

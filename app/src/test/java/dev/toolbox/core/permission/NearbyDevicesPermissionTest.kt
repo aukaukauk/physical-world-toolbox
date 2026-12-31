@@ -33,7 +33,6 @@ class NearbyDevicesPermissionTest {
 
     @Test
     fun `nearby devices can be requested and resolves like any single permission`() {
-        assertTrue(AppPermission.NEARBY_DEVICES.supportedInThisVersion)
         val p = AppPermission.NEARBY_DEVICES.manifestPermissions.single()
         assertEquals(
             PermissionStatus.Granted,

@@ -40,7 +40,6 @@ class DiceMathTest {
     fun `totals and signs`() {
         assertNull(DiceMath.total(emptyList(), DicePick.SUM, 3))
         assertEquals(-6, DiceMath.total(listOf(4), DicePick.SUM, -10))
-        assertEquals("\u22126", DiceMath.formatTotal(-6))
         assertEquals(listOf("+4", "0", "\u22122"), listOf(4, 0, -2).map(DiceMath::formatModifier))
     }
 

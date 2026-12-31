@@ -45,7 +45,6 @@ class WifiRangingPermissionTest {
     @Test
     fun `ranging needs location on and every listed permission`() {
         val p = AppPermission.WIFI_RANGING
-        assertTrue(p.supportedInThisVersion)
         assertTrue(p.requiresLocationOn)
         val all = p.manifestPermissions.associateWith { true }
         assertEquals(PermissionStatus.Granted, PermissionLogic.resolve(p, all, false, RequestRecord(1)))
@@ -56,6 +55,5 @@ class WifiRangingPermissionTest {
     @Test
     fun `catalog declares the ranging permission for the tool`() {
         assertEquals(setOf(AppPermission.WIFI_RANGING), ToolCatalog[ToolId.WIFI_RTT].permissions)
-        assertTrue(ToolCatalog[ToolId.WIFI_RTT].implemented)
     }
 }

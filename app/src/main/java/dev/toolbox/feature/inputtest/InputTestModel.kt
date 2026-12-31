@@ -162,7 +162,4 @@ object InputTestFormat {
 
     /** 上报频率取整：125.3 → `125`。 */
     fun hz(v: Float): String = if (v.isFinite()) v.roundToInt().toString() else NO_READING_TEXT
-
-    /** VID / PID：四位大写十六进制。 */
-    fun hex4(v: Int): String = String.format(Locale.ROOT, "%04X", v and 0xFFFF)
 }

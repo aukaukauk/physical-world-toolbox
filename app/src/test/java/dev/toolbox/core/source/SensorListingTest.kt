@@ -30,7 +30,7 @@ class SensorListingTest {
         SensorHardwareInfo(
             name = name, vendor = vendor, version = 1, maximumRange = 10f, resolution = 0.1f,
             powerMilliAmps = 0.1f, minDelayMicros = 5_000, reportingMode = mode, isWakeUp = wake,
-            requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+            type = type, stringType = stringType,
         ),
     )
 

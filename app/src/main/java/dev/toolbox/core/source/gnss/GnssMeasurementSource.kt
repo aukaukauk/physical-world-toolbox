@@ -87,8 +87,11 @@ class GnssMeasurementSource(
 
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
 
-    // 要问系统服务，用到才问：数据源在应用启动时就建好了，那时主线程正忙着画第一帧
-    override val info: GnssInfo by lazy { GnssInfo.from(manager) }
+    /**
+     * GNSS 芯片的型号；系统不报告时为空字符串。
+     * 要问系统服务，用到才问：数据源在应用启动时就建好了，那时主线程正忙着画第一帧。
+     */
+    val hardwareModel: String by lazy { runCatching { manager?.gnssHardwareModelName }.getOrNull().orEmpty() }
 
     // 回调在这条线程上转换，不占主线程
     private val handler: Handler by lazy { Handler(HandlerThread("gnss-measurements").apply { start() }.looper) }
@@ -234,9 +237,7 @@ private fun GnssMeasurementsEvent.toSnapshot(tracker: ClockReferenceTracker): Gn
             receivedSvTimeNanos = m.receivedSvTimeNanos,
             receivedSvTimeUncertaintyNanos = m.receivedSvTimeUncertaintyNanos,
             timeOffsetNanos = m.timeOffsetNanos,
-            pseudorangeRateUncertaintyMps = m.pseudorangeRateUncertaintyMetersPerSecond,
             adrMeters = m.accumulatedDeltaRangeMeters,
-            adrUncertaintyMeters = m.accumulatedDeltaRangeUncertaintyMeters,
             codeType = if (m.hasCodeType()) m.codeType.takeIf { it != CODE_TYPE_UNKNOWN } else null,
             multipathIndicator = m.multipathIndicator,
         ).withRange(clockData.timeNanos, reference, clockData.leapSecond)

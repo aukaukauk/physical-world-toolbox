@@ -1,6 +1,7 @@
 package dev.toolbox.feature.gnsstime
 
 import dev.toolbox.core.fixed
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.source.gnss.NANOS_PER_SECOND
 import java.util.Locale
 import kotlin.math.abs
@@ -22,8 +23,7 @@ data class ClockSample(val ertNanos: Long, val wallMillis: Long)
 /** 曲线上的点：每 [bucketNanos] 一段取中位数。逐秒的钟差带着一两毫秒的抖动，十分钟画在一起只是一条粗带子，看不出走势。 */
 fun offsetTrend(points: List<OffsetPoint>, bucketNanos: Long = 5_000_000_000L): List<OffsetPoint> =
     points.groupBy { Math.floorDiv(it.ertNanos, bucketNanos) }.values.map { bucket ->
-        val sorted = bucket.map { it.offsetNanos }.sorted()
-        OffsetPoint(bucket.last().ertNanos, (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2)
+        OffsetPoint(bucket.last().ertNanos, median(bucket.map { it.offsetNanos })!!)
     }
 
 /** 一个钟差样本：历元在 [ertNanos]，手机比卫星快 [offsetNanos]。 */
@@ -248,13 +248,7 @@ class OffsetTracker {
     }
 
     /** 最近 [GnssTimeMath.MEDIAN_COUNT] 个的中位数；还没有样本为 null。 */
-    val medianNanos: Long?
-        get() {
-            if (window.isEmpty()) return null
-            val recent = window.toList().takeLast(GnssTimeMath.MEDIAN_COUNT).sorted()
-            val n = recent.size
-            return if (n % 2 == 1) recent[n / 2] else (recent[n / 2 - 1] + recent[n / 2]) / 2
-        }
+    val medianNanos: Long? get() = median(window.toList().takeLast(GnssTimeMath.MEDIAN_COUNT))
 
     /** 窗口里 (P90 − P10) / 2；不足 3 个样本为 null。 */
     val jitterNanos: Long?

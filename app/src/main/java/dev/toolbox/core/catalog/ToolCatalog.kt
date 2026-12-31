@@ -50,7 +50,6 @@ object ToolCatalog {
         id, name, blurb, LIGHT_COLOR, M,
         permissions = setOf(CAMERA),
         requires = listOf(needs(Hardware.BACK_CAMERA)),
-        implemented = true,
     )
 
     // 顺序即分类页的顺序（新稿）
@@ -60,7 +59,6 @@ object ToolCatalog {
             ToolId.LIGHT_METER, R.string.tool_light_meter, R.string.tool_light_meter_blurb, LIGHT_COLOR, M,
             sources = listOf(DataSourceId.LIGHT),
             requires = listOf(needs(Hardware.LIGHT)),
-            implemented = true,
         ),
         camera(ToolId.COLOR_PICKER, R.string.tool_color_picker, R.string.tool_color_picker_blurb),
         camera(ToolId.COLOR_TEMPERATURE, R.string.tool_color_temperature, R.string.tool_color_temperature_blurb),
@@ -69,62 +67,52 @@ object ToolCatalog {
             ToolId.LASER_DISTANCE, R.string.tool_laser_distance, R.string.tool_laser_distance_blurb, LIGHT_COLOR, M,
             sources = listOf(DataSourceId.VENDOR_SENSORS),
             requires = listOf(needs(Hardware.TOF)),
-            implemented = true,
         ),
         // 闪光灯或屏幕，屏幕总是有，所以不设硬件要求；用闪光灯（CameraManager.setTorchMode）也不需要相机权限
         Tool(
             ToolId.FLASH, R.string.tool_flash, R.string.tool_flash_blurb, LIGHT_COLOR, E,
-            implemented = true,
         ),
         Tool(
             ToolId.COLOR_GENERATOR, R.string.tool_color_generator, R.string.tool_color_generator_blurb, LIGHT_COLOR, E,
-            implemented = true,
         ),
-        Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E, implemented = true),
+        Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E),
         Tool(
             ToolId.LIGHT_CODE, R.string.tool_light_code, R.string.tool_light_code_blurb, LIGHT_COLOR, E,
             optionalPermissions = setOf(CAMERA),
-            implemented = true,
         ),
 
         // 红外发射头发的是近红外光（约 940 nm），不是无线电：归在光学，不在射频
         Tool(
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
-            implemented = true,
         ),
         Tool(
             ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
-            implemented = true,
         ),
 
         // ── 声学 ──
-        mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
-        mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
-        mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
-        mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
-        mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
+        mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb),
+        mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb),
+        mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb),
+        mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb),
+        mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb),
         Tool(
             ToolId.SOUND_GENERATOR, R.string.tool_sound_generator, R.string.tool_sound_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
-            implemented = true,
         ),
         Tool(
             ToolId.METRONOME, R.string.tool_metronome, R.string.tool_metronome_blurb, SOUND, E,
             requires = listOf(anyOf(Hardware.SPEAKER, Hardware.VIBRATOR)),
-            implemented = true,
         ),
         Tool(
             ToolId.HEARING_TEST, R.string.tool_hearing_test, R.string.tool_hearing_test_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
-            implemented = true,
         ),
         Tool(
             ToolId.RADIO_CLOCK, R.string.tool_radio_clock, R.string.tool_radio_clock_blurb, SOUND, E,
             optionalPermissions = setOf(LOCATION_PRECISE),
             requires = listOf(needs(Hardware.SPEAKER)),
-            implemented = true,
         ),
 
         // ── 惯性 ──
@@ -133,47 +121,40 @@ object ToolCatalog {
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         Tool(
             ToolId.ATTITUDE, R.string.tool_attitude, R.string.tool_attitude_blurb, MOTION, M,
             sources = listOf(DataSourceId.ROTATION_VECTOR),
             requires = listOf(needs(Hardware.ROTATION_VECTOR)),
-            implemented = true,
         ),
         Tool(
             ToolId.VIBRATION_SPECTRUM, R.string.tool_vibration_spectrum, R.string.tool_vibration_spectrum_blurb,
             MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         Tool(
             ToolId.PEDOMETER, R.string.tool_pedometer, R.string.tool_pedometer_blurb, MOTION, M,
             permissions = setOf(ACTIVITY_RECOGNITION),
             sources = listOf(DataSourceId.STEP_COUNTER),
             requires = listOf(needs(Hardware.STEP_COUNTER)),
-            implemented = true,
         ),
         Tool(
             ToolId.LEVEL, R.string.tool_level, R.string.tool_level_blurb, MOTION, M,
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         // 靠转动手机量夹角，读陀螺仪
         Tool(
             ToolId.GYRO_ANGLE, R.string.tool_gyro_angle, R.string.tool_gyro_angle_blurb, MOTION, M,
             sources = listOf(DataSourceId.GYROSCOPE),
             requires = listOf(needs(Hardware.GYROSCOPE)),
-            implemented = true,
         ),
         Tool(
             ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, MOTION, M,
             optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
 
         // ── 定位 ──
@@ -183,7 +164,6 @@ object ToolCatalog {
             sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.MAGNETIC_FIELD, DataSourceId.ACCELEROMETER),
             // 有旋转向量用旋转向量，没有就退回加速度计 + 磁力计；磁力计两种方案都要
             requires = listOf(needs(Hardware.MAGNETOMETER), anyOf(Hardware.ROTATION_VECTOR, Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         Tool(
             ToolId.ALTITUDE_PRESSURE, R.string.tool_altitude_pressure, R.string.tool_altitude_pressure_blurb,
@@ -192,19 +172,17 @@ object ToolCatalog {
             optionalPermissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.BAROMETER)),
-            implemented = true,
         ),
-        gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
+        gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb),
         Tool(
             ToolId.SPEEDOMETER, R.string.tool_speedometer, R.string.tool_speedometer_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.GNSS)),
-            implemented = true,
         ),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
         gnss(
-            ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
+            ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
         ),
         Tool(
@@ -212,12 +190,10 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS_MEASUREMENTS),
             requires = listOf(needs(Hardware.GNSS)),
-            implemented = true,
         ),
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
-            implemented = true,
         ),
 
         // ── 射频 ──
@@ -227,14 +203,12 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.CELLULAR),
             requires = listOf(needs(Hardware.TELEPHONY)),
-            implemented = true,
         ),
         Tool(
             ToolId.WIFI_SIGNAL, R.string.tool_wifi_signal, R.string.tool_wifi_signal_blurb, WIRELESS, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI)),
-            implemented = true,
         ),
         Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
@@ -242,48 +216,41 @@ object ToolCatalog {
             optionalPermissions = setOf(BLUETOOTH_CONNECT, BLUETOOTH_PERIPHERAL),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
         ),
         Tool(
             ToolId.BLE_FINDER, R.string.tool_ble_finder, R.string.tool_ble_finder_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
         ),
         Tool(
             ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
             permissions = setOf(BLUETOOTH_PERIPHERAL),
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
-            implemented = true,
         ),
         Tool(
             ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, WIRELESS, M,
             permissions = setOf(WIFI_RANGING),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
-            implemented = true,
         ),
         Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
             requires = listOf(needs(Hardware.NFC)),
-            implemented = true,
         ),
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
-            implemented = true,
         ),
 
         // ── 综合 ──
         // 不按传感器归类的：屏幕上的直尺，掷骰子和随机数，给人看的大字板
-        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
+        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M),
         Tool(
             ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, OTHER, M,
             // 加速度计听摇动；三样的噪声都掺进点数里，缺了哪样也能掷
             sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         // 相机、麦克风（都可选）和各种传感器的噪声 → Toeplitz 哈希 → 异或系统随机数 → 取余。
         // 前五样里有一样就能用，后面的只掺入
@@ -296,9 +263,8 @@ object ToolCatalog {
                 DataSourceId.BATTERY, DataSourceId.WIFI, DataSourceId.CELLULAR,
             ),
             requires = listOf(anyOf(Hardware.BACK_CAMERA, Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
-            implemented = true,
         ),
-        Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, OTHER, E, implemented = true),
+        Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, OTHER, E),
 
         // ── 设备本体 ──
         // 体检本身不依赖任何硬件：它列出别的工具缺什么。「声音」那一栏要扬声器和麦克风，没有就不出现；
@@ -306,13 +272,11 @@ object ToolCatalog {
         Tool(
             ToolId.HARDWARE_CHECK, R.string.tool_hardware_check, R.string.tool_hardware_check_blurb, DEVICE, M,
             optionalPermissions = setOf(MICROPHONE),
-            implemented = true,
         ),
         Tool(
             ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M,
             sources = listOf(DataSourceId.BATTERY),
             requires = listOf(needs(Hardware.BATTERY)),
-            implemented = true,
         ),
         Tool(
             ToolId.USB, R.string.tool_usb, R.string.tool_usb_blurb, DEVICE, M,
@@ -320,9 +284,8 @@ object ToolCatalog {
             // UVC 摄像头的预览要相机权限，只在点「打开预览」时申请
             optionalPermissions = setOf(CAMERA),
             requires = listOf(needs(Hardware.USB_HOST)),
-            implemented = true,
         ),
-        Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
+        Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }
@@ -501,25 +464,22 @@ object ToolCatalog {
     fun usingSource(source: DataSourceId): List<Tool> =
         usedBy[source]?.map { get(it) } ?: all.filter { source in it.sources }
 
-    private fun mic(id: ToolId, name: Int, blurb: Int, implemented: Boolean = false) = Tool(
+    private fun mic(id: ToolId, name: Int, blurb: Int) = Tool(
         id, name, blurb, SOUND, M,
         permissions = setOf(MICROPHONE),
         sources = listOf(DataSourceId.MICROPHONE),
         requires = listOf(needs(Hardware.MICROPHONE)),
-        implemented = implemented,
     )
 
     private fun gnss(
         id: ToolId,
         name: Int,
         blurb: Int,
-        implemented: Boolean = false,
         extraSources: List<DataSourceId> = emptyList(),
     ) = Tool(
         id, name, blurb, POSITION, M,
         permissions = setOf(LOCATION_PRECISE),
         sources = listOf(DataSourceId.GNSS) + extraSources,
         requires = listOf(needs(Hardware.GNSS)),
-        implemented = implemented,
     )
 }

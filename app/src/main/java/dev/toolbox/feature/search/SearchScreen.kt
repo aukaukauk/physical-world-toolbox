@@ -149,7 +149,7 @@ fun SearchRoute(nav: AppNavigator) {
  *
  * @param onSearched 按了键盘上的搜索键，而且有结果：记进历史。点开结果由 [onResult] 那边记。
  * - 结果行：分类色圆里的图标（工具用分类图标，数据源用数据源图标）、标题（命中的字用分类色底高亮）、
- *   「工具 / 数据源」小标签和说明。本机不支持、没做完、本机没有的和分类页一样画成浅灰、不可点，右边写明原因。
+ *   「工具 / 数据源」小标签和说明。本机不支持、本机没有的和分类页一样画成浅灰、不可点，右边写明原因。
  */
 @Composable
 fun SearchScreen(
@@ -505,7 +505,7 @@ private fun SearchSensorsPreview() {
             isWakeUp = false,
             hasWakeUpVariant = false,
             isDefault = false,
-            info = SensorHardwareInfo("LSM6DSO $name", "STMicro", 1, 1f, 1f, 0.1f, 0, ReportingMode.ON_CHANGE, false, 20_000, type, "com.vendor.sensor.$name"),
+            info = SensorHardwareInfo("LSM6DSO $name", "STMicro", 1, 1f, 1f, 0.1f, 0, ReportingMode.ON_CHANGE, false, type, "com.vendor.sensor.$name"),
         )
     }
     val entries = listOf(

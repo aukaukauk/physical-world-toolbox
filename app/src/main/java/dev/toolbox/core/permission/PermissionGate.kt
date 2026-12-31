@@ -185,8 +185,7 @@ class PermissionGate internal constructor(
 }
 
 /**
- * 页面里拿到某个权限的闸门。只有 [AppPermission.supportedInThisVersion] 的权限能真正申请
- * （其余的没在清单里声明，系统会直接拒绝）。
+ * 页面里拿到某个权限的闸门。[AppPermission.USB_DEVICE] 不走这里：它由系统按设备授权。
  *
  * 用法：
  * ```

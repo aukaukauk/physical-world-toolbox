@@ -17,17 +17,8 @@ interface Reading {
     val timestampNanos: Long
 }
 
-/** 系统报告的硬件信息（型号、厂商、量程……）。每种数据源有自己的实现。 */
-interface SourceInfo {
-    /** 型号或名称，如「Goldfish Light sensor」。 */
-    val name: String
-
-    /** 厂商；系统不报告时为空字符串。 */
-    val vendor: String
-}
-
 /**
- * 一个可订阅的读数流，附带硬件信息。
+ * 一个可订阅的读数流。
  *
  * 约定（所有实现都要遵守）：
  * - [readings] 是热流：多个订阅者共享同一次硬件注册（传感器只注册一次，麦克风只开一个 AudioRecord）。
@@ -47,7 +38,6 @@ interface DataSource<out R : Reading> {
     /** 枚举里有的数据源对应的 id；系统传感器列表里的其余传感器为 null。 */
     val id: DataSourceId? get() = key.builtinId
 
-    val info: SourceInfo
     val readings: Flow<R>
 }
 

@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
@@ -20,7 +19,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -58,25 +56,14 @@ enum class MicAudioSource(val androidSource: Int, @StringRes val label: Int) {
     VOICE_RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION, R.string.sound_source_voice_recognition),
 }
 
-/**
- * 麦克风的硬件信息：用了哪个音源、实际采样率。
- *
- * @param builtInName 内置麦克风的名字。要跨进程问音频服务，而数据源在应用启动时就在主线程上建好，
- *   所以等真有人看 [name] 时才去问。
- */
+/** 麦克风用了哪个音源、实际采样率。 */
 data class MicrophoneInfo(
-    private val builtInName: Lazy<String>,
-    override val vendor: String,
     val sampleRateHz: Int,
     /** 实际用上的音源，如「未处理」或「语音识别」。 */
     val audioSourceName: String,
     /** 实际用上的音源。打开前是按系统声明预计会用的那个。 */
-    val audioSource: MicAudioSource = MicAudioSource.VOICE_RECOGNITION,
-    /** 系统是否声明支持「未处理」音源。 */
-    val unprocessedSupported: Boolean = false,
-) : SourceInfo {
-    override val name: String get() = builtInName.value
-}
+    val audioSource: MicAudioSource,
+)
 
 /**
  * 麦克风数据源：48 kHz 单声道 16 位 `AudioRecord`，每帧 20 ms（960 个采样）。
@@ -100,24 +87,19 @@ class MicrophoneSource(
     override val key: SourceKey = DataSourceId.MICROPHONE.key
     override val id = DataSourceId.MICROPHONE
 
-    private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
-
-    private val unprocessedSupported: Boolean =
-        runCatching { audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true" }
-            .getOrDefault(false)
+    private val unprocessedSupported: Boolean = runCatching {
+        context.getSystemService(AudioManager::class.java)?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+    }.getOrDefault(false)
 
     @Volatile
     private var currentInfo: MicrophoneInfo = MicrophoneInfo(
-        builtInName = lazy { builtInMicName() },
-        vendor = "",
         sampleRateHz = PREFERRED_SAMPLE_RATE,
         audioSourceName = sourceName(preferredSources().first()),
         audioSource = preferredSources().first(),
-        unprocessedSupported = unprocessedSupported,
     )
 
     /** 打开之后反映实际用上的音源和采样率。打开之前是按系统声明预计的值；要实际值看 [status]。 */
-    override val info: MicrophoneInfo get() = currentInfo
+    val info: MicrophoneInfo get() = currentInfo
 
     private val statusFlow = MutableStateFlow<MicStatus>(MicStatus.Idle)
 
@@ -272,12 +254,6 @@ class MicrophoneSource(
         }
 
     private fun sourceName(source: MicAudioSource): String = context.getString(source.label)
-
-    private fun builtInMicName(): String = runCatching {
-        audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
-            ?.productName?.toString()
-    }.getOrNull().orEmpty()
 
     private companion object {
         const val TAG = "MicrophoneSource"

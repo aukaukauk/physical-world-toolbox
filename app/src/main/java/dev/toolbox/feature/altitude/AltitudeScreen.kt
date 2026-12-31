@@ -106,7 +106,7 @@ fun AltitudeRoute(nav: AppNavigator) {
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
             location = it.sources.location,
             gnssPresent = it.hardware.has(Hardware.GNSS),
-            referenceStore = PreferencesReferenceStore(appContext),
+            referenceStore = ReferenceStore(appContext),
             records = { it.records },
             appScope = it.appScope,
         )

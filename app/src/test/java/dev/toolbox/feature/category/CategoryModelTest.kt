@@ -88,19 +88,17 @@ class CategoryModelTest {
     // ── 工具卡 ──
 
     @Test
-    fun `card status follows implementation and hardware`() {
+    fun `card status follows hardware`() {
         val sound = cards(Category.SOUND)
         assertEquals(ToolCardStatus.READY, sound.getValue(ToolId.SOUND_LEVEL).status)
         assertTrue(sound.getValue(ToolId.SOUND_LEVEL).clickable)
-        // 硬件齐全时：做完的工具可以点，没做完的显示「待做」、不可点。跟着目录走，不写死哪个工具没做完
+        // 硬件齐全时每个工具都可以点
         Category.entries.flatMap { cards(it).values }.forEach { card ->
-            val expected = if (card.tool.implemented) ToolCardStatus.READY else ToolCardStatus.TODO
-            assertEquals(card.tool.id.name, expected, card.status)
-            assertEquals(card.tool.id.name, card.tool.implemented, card.clickable)
+            assertEquals(card.tool.id.name, ToolCardStatus.READY, card.status)
+            assertTrue(card.tool.id.name, card.clickable)
         }
 
         val withoutMic = cards(Category.SOUND, HardwareInventory(everything.present - Hardware.MICROPHONE))
-        // 本机不支持优先于待做，已实现的工具也不可点
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.SOUND_LEVEL).status)
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.PITCH).status)
         assertEquals(ToolCardStatus.READY, withoutMic.getValue(ToolId.SOUND_GENERATOR).status)
@@ -139,7 +137,7 @@ class CategoryModelTest {
     }
 
     @Test
-    fun `pending and absent sources are grey and not clickable`() {
+    fun `absent sources are grey and not clickable`() {
         val position = state(Category.POSITION).sources.associate { it.source to it.status }
         assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.MAGNETIC_FIELD])
         assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.PRESSURE])
@@ -152,16 +150,15 @@ class CategoryModelTest {
         assertEquals(SourcePillStatus.ABSENT, pressure.status)
         assertFalse(pressure.clickable)
 
-        // 本机没有优先于待做
         val noWifi = HardwareInventory(everything.present - Hardware.WIFI)
         val wireless = state(Category.WIRELESS, noWifi).sources.associate { it.source to it.status }
         assertEquals(SourcePillStatus.ABSENT, wireless[DataSourceId.WIFI])
         assertEquals(SourcePillStatus.AVAILABLE, wireless[DataSourceId.CELLULAR])
 
-        // 只有本机有、这一轮接了的可点
+        // 本机有的都可点
         Category.entries.forEach { c ->
             state(c).sources.forEach { pill ->
-                assertEquals(!pill.source.pending, pill.clickable)
+                assertTrue(pill.source.name, pill.clickable)
             }
         }
     }

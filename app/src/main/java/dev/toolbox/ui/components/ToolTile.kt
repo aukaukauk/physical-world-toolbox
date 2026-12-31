@@ -29,13 +29,10 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
 
-/** 分类页工具卡的状态。和目录里的「实现了没有」「本机支持不支持」对应，由页面换算。 */
+/** 分类页工具卡的状态。由页面从「本机支持不支持」换算。 */
 enum class ToolTileStatus {
     /** 可用：白卡片，可点。 */
     Available,
-
-    /** 还没做：浅灰卡片，带「待做」标签，不可点。 */
-    Todo,
 
     /** 本机缺硬件：浅灰卡片，带「本机不支持」标签，不可点。 */
     Unsupported,
@@ -46,7 +43,7 @@ enum class ToolTileStatus {
  * 下面一行说明（12 / 600）。
  *
  * - **普通**：白底，说明是次要文字色。
- * - **待做 / 本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
+ * - **本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
  *   深色 / 次要文字色（不再整体半透明，v0.0.1 那种做法在半透明的白卡上次要文字只有约 2.6:1），
  *   工具名后面跟一个白底小标签写明状态，整张卡不可点。
  *
@@ -54,10 +51,10 @@ enum class ToolTileStatus {
  *
  * **横跨整行**（[wide]，一栏是单数时 [TileGrid] 把最后一张拉满整行）：不是把半宽的卡片拉长，而是换成横排，
  * 和首页最后一行的「设备本体」色块同一个思路：左边工具名，后面跟说明，
- * 放不下时说明换到名字下面；右边是状态标签（「待做」），垂直居中。
+ * 放不下时说明换到名字下面；右边是状态标签，垂直居中。
  * 最低 [WideTileMinHeight] 高，比两列的卡（70）矮一档，一眼看得出是这一栏的最后一张。
  *
- * @param statusLabel 待做 / 本机不支持时标签上的字（从 strings.xml 取，例如「待做」）。
+ * @param statusLabel 本机不支持时标签上的字，从 strings.xml 取。
  * @param wide 横跨整行的横排版式，一般直接传 [TileGridScope.isWide]。
  * @param onClick 只在 [ToolTileStatus.Available] 时生效。
  * @param sharedKey 点开的页面的路由：页面从这张卡片展开、关闭时收回来（[sharedCard]）。只在可点时生效。
@@ -242,9 +239,9 @@ private fun ToolTilePreview() {
             { ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = it) },
             { ToolTile("直尺", "在屏幕上量长度", {}, wide = it) },
             { ToolTile("Wi-Fi RTT 测距", "到路由器的距离", {}, wide = it) },
-            { ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
+            { ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
-            { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
+            { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
         )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
             // 单数张：最后一张横跨整行

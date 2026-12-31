@@ -219,5 +219,6 @@ class ScopeMathTest {
         assertEquals("0.0007", ScopeMath.formatPeakToPeak(0.00071f))
         assertEquals("−12.3", ScopeMath.formatDb(-12.34f))
         assertEquals("0.0", ScopeMath.formatDb(0f))
+        assertEquals("0.0", ScopeMath.formatDb(-0.04f))
     }
 }

@@ -43,6 +43,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.signed
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
@@ -176,7 +177,7 @@ fun HearingScreen(
                 label = stringResource(R.string.hearing_level_title),
                 value = state.levelDb,
                 range = HearingUiState.MIN_LEVEL_DB..HearingUiState.MAX_LEVEL_DB,
-                text = AudioLevel.formatNumber(state.levelDb),
+                text = signed(state.levelDb),
                 unit = AudioLevel.UNIT,
                 onValue = onLevel,
                 // 前后几题要一样响
@@ -368,14 +369,6 @@ private fun ResultLines(state: HearingUiState) {
             shown.forEach { Text(stringResource(it), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink) }
         }
     }
-}
-
-/** 一个结果在读数卡里的样子：「16.0 kHz」「≥ 20.0 kHz」「< 8.0 kHz」，还没有时「—」。 */
-@Composable
-private fun outcomeText(outcome: HearingOutcome?, missing: String): String = when (outcome) {
-    null -> missing
-    HearingOutcome.BelowFloor -> stringResource(R.string.hearing_below_floor)
-    is HearingOutcome.Limit -> stringResource(R.string.hearing_khz, HearingFormat.outcome(outcome) ?: missing)
 }
 
 /** 中途停下的原因；页面自己停的为 null。 */

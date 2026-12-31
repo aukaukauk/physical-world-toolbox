@@ -81,7 +81,6 @@ class IrLibraryViewModel(
     private var toggle = false
 
     private val queue = SerialQueue<Int>(viewModelScope) { sendSignal(it) }
-    private var armJob: Job? = null
     private var openJob: Job? = null
 
     /** 读索引。导入要等它读完，才知道满没满、新遥控器排在哪些后面。 */

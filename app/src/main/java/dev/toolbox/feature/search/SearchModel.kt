@@ -65,20 +65,14 @@ sealed interface SearchTarget {
 }
 
 /**
- * 一条结果能不能点。判断和分类页一样：工具卡用 [ToolCardUi.of]（本机不支持优先于待做），
- * 数据源和「背后的数据源」药丸一样（本机没有优先于待做）。
+ * 一条结果能不能点。判断和分类页一样：工具卡用 [ToolCardUi.of]，
+ * 数据源和「背后的数据源」药丸一样。
  */
 enum class SearchResultStatus(@StringRes val label: Int?) {
     READY(null),
 
-    /** 工具还没做完（目录里 `implemented = false`）：`openTool` 什么也不做，所以不可点。 */
-    TODO(R.string.search_status_todo),
-
     /** 本机硬件不满足工具的要求。 */
     UNSUPPORTED(R.string.search_status_unsupported),
-
-    /** 数据源这一轮不接（`DataSourceId.pending`）。 */
-    PENDING(R.string.search_status_pending),
 
     /** 本机没有这个数据源的硬件。 */
     ABSENT(R.string.search_status_absent),
@@ -93,14 +87,9 @@ enum class SearchResultStatus(@StringRes val label: Int?) {
         fun of(target: SearchTarget, hardware: HardwareInventory): SearchResultStatus = when (target) {
             is SearchTarget.Tool -> when (ToolCardUi.of(ToolCatalog[target.id], hardware).status) {
                 ToolCardStatus.READY -> READY
-                ToolCardStatus.TODO -> TODO
                 ToolCardStatus.UNSUPPORTED -> UNSUPPORTED
             }
-            is SearchTarget.Source -> when {
-                !hardware.has(target.id) -> ABSENT
-                target.id.pending -> PENDING
-                else -> READY
-            }
+            is SearchTarget.Source -> if (hardware.has(target.id)) READY else ABSENT
             is SearchTarget.Sensor -> READY
         }
     }

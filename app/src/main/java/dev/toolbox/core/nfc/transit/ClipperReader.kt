@@ -1,5 +1,6 @@
 package dev.toolbox.core.nfc.transit
 
+import dev.toolbox.core.hex4
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -294,9 +295,9 @@ private fun parseClipperTrip(record: ByteArray): ClipperTrip? {
     val from = record.uint16BeAt(20)
     val to = record.uint16BeAt(22)
     val codes = buildList {
-        add(TransitCode(TransitCode.Kind.AGENCY, agency.hex4()))
-        if (from != 0 && from != NO_STATION) add(TransitCode(TransitCode.Kind.FROM, from.hex4()))
-        if (to != 0 && to != NO_STATION) add(TransitCode(TransitCode.Kind.TO, to.hex4()))
+        add(TransitCode(TransitCode.Kind.AGENCY, hex4(agency)))
+        if (from != 0 && from != NO_STATION) add(TransitCode(TransitCode.Kind.FROM, hex4(from)))
+        if (to != 0 && to != NO_STATION) add(TransitCode(TransitCode.Kind.TO, hex4(to)))
     }
     return ClipperTrip(
         entry = entry,
@@ -330,7 +331,7 @@ internal fun clipperTopUps(file: ByteArray): List<ClipperRecord> = file.records(
             amountMinor = record.uint16BeAt(14).toLong(),
             kind = TransitTransaction.Kind.RECHARGE,
             terminal = null,
-            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, record.uint16BeAt(2).hex4())),
+            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, hex4(record.uint16BeAt(2)))),
         ),
     )
 }

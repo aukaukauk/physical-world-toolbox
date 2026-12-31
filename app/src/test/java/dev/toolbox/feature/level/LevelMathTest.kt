@@ -80,11 +80,6 @@ class LevelMathTest {
 
     @Test
     fun `formatting uses explicit signs and a true minus`() {
-        assertEquals("+1.2°", LevelMath.formatSigned(1.24f))
-        assertEquals("−0.8°", LevelMath.formatSigned(-0.76f))
-        assertEquals("0.0°", LevelMath.formatSigned(-0.04f))
-        assertEquals("0.0°", LevelMath.formatSigned(0.04f))
-        assertEquals("+45.0°", LevelMath.formatSigned(44.96f))
         assertEquals("1.4°", LevelMath.formatMagnitude(1.44f))
         assertEquals("0.5°", LevelMath.formatMagnitude(0.46f))
     }
@@ -93,7 +88,6 @@ class LevelMathTest {
     fun `non-finite input gives no reading instead of crashing`() {
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
             assertFalse(LevelMath.isLevel(bad))
-            assertEquals("—", LevelMath.formatSigned(bad))
             assertEquals("—", LevelMath.formatMagnitude(bad))
             assertEquals(0f to 0f, LevelMath.bubbleOffset(bad, 1f))
             assertEquals(0f to 0f, LevelMath.bubbleOffset(1f, bad))

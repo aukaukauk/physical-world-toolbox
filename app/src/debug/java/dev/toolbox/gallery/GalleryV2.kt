@@ -180,9 +180,9 @@ internal fun V2Sections() {
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
                 2 -> ToolTile("直尺", "在屏幕上量长度", {}, wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
-                4 -> ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                4 -> ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 5 -> ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
-                else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
             }
         }
         Text("横跨整行的另外几种：可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
@@ -195,13 +195,13 @@ internal fun V2Sections() {
             SourcePill("陀螺仪", {}, dotColor = cats.motion.container)
             SourcePill("旋转向量", {}, dotColor = cats.motion.container)
             SourcePill("气压计", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "本机没有")
-            SourcePill("GNSS 观测量", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "待做")
+            SourcePill("GNSS 观测量", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "本机不具备")
         }
         SectionTitle("用到它的工具")
         PillRow {
             ToolPill("G 值仪表", cats.motion.container, {})
             ToolPill("水平仪", cats.motion.container, {})
-            ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
+            ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "本机不支持")
             ToolPill("直尺", cats.other.container, {}, statusLabel = "本机不支持")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.metronome
 
+import dev.toolbox.core.measure.median
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.floor
@@ -180,11 +181,8 @@ class TapTempo {
         if (last != null && (nanos - last > RESET_NANOS || nanos <= last)) taps.clear()
         taps.addLast(nanos)
         while (taps.size > MAX_TAPS) taps.removeFirst()
-        if (taps.size < 2) return null
-        val intervals = taps.zipWithNext { a, b -> b - a }.sorted()
-        val mid = intervals.size / 2
-        val median = if (intervals.size % 2 == 1) intervals[mid].toDouble() else (intervals[mid - 1] + intervals[mid]) / 2.0
-        return MetronomeMath.clampBpm((60e9 / median).roundToInt())
+        val interval = median(taps.zipWithNext { a, b -> (b - a).toDouble() }) ?: return null
+        return MetronomeMath.clampBpm((60e9 / interval).roundToInt())
     }
 
     companion object {

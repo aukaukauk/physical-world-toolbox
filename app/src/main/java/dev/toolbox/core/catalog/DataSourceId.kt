@@ -17,8 +17,6 @@ import dev.toolbox.R
  * @property axes 数值有几个分量：3 表示三轴（显示三轴 + 合成值），1 表示单值，0 表示不是数值型（麦克风、GNSS 等）。
  * @property reference 详情页的一句物理参照；没有为 null。
  * @property hasDetailPage v0.0.1 是否做了详情页（九种传感器 + 麦克风）。
- * @property pending 目录里留着的「待做」开关：标了的数据源列表里只显示名称并标「待做」，
- *   不订阅、不申请权限，`DataSources.get` 返回 null。
  */
 enum class DataSourceId(
     val category: Category,
@@ -29,7 +27,6 @@ enum class DataSourceId(
     @StringRes val reference: Int?,
     val hasDetailPage: Boolean,
     @StringRes val shortTitle: Int = title,
-    val pending: Boolean = false,
 ) {
     ACCELEROMETER(
         Category.MOTION, Hardware.ACCELEROMETER, R.string.source_accelerometer,
@@ -83,7 +80,7 @@ enum class DataSourceId(
         R.string.unit_steps, 1, null, false,
     ),
 
-    // 以下是非传感器数据源。标 pending 的还没接入，只有名称和单位，标「待做」
+    // 以下是非传感器数据源
     /** GNSS 原始观测量（`GnssMeasurementsEvent`）：每个历元每颗卫星每个频点一条。首页读数是每历元的条数。 */
     GNSS_MEASUREMENTS(
         Category.POSITION, Hardware.GNSS, R.string.source_gnss_measurements,
@@ -137,8 +134,7 @@ enum class DataSourceId(
         val dataLayer: List<DataSourceId> = entries.filter { it.hasDetailPage }
 
         /**
-         * 新稿首页「数据源」页签的行，按新稿顺序。是否出现还要看本机硬件（见 `HardwareInventory.homeSources`）；
-         * [pending] 的行显示名称和「待做」，不显示读数。
+         * 新稿首页「数据源」页签的行，按新稿顺序。是否出现还要看本机硬件（见 `HardwareInventory.homeSources`）。
          * 线性加速度、重力、旋转向量、接近不在这张表里，从分类页「背后的数据源」、「数据源」页签和搜索进入。
          */
         val homeList: List<DataSourceId> = listOf(

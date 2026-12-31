@@ -35,10 +35,7 @@ data class HardwareInventory(
     /** 本机实际有的数据层数据源，按数据层顺序。v0.0.1 首页「数据源」一栏用它。 */
     val dataLayer: List<DataSourceId> get() = DataSourceId.dataLayer.filter { has(it) }
 
-    /**
-     * 新稿首页「数据源」页签的行（[DataSourceId.homeList] 里本机有的）。
-     * 其中 [DataSourceId.pending] 的只显示名称和「待做」。
-     */
+    /** 新稿首页「数据源」页签的行（[DataSourceId.homeList] 里本机有的）。 */
     val homeSources: List<DataSourceId> get() = DataSourceId.homeList.filter { has(it) }
 
     /** 「厂商私有」那一组（[DataSourceId.VENDOR_SENSORS]）里的传感器：认得含义的单独列，不在这里。 */
@@ -95,7 +92,6 @@ internal val SENSOR_HARDWARE: Map<Hardware, Int> = mapOf(
  * 最快间隔比这慢的传感器（气压计常见 25 Hz）按自己的最快间隔跑；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
  * 硬件可能按自己支持的档位取整、给得比请求的快一些，界面每帧只取最新一条（见 [perFrame]），不会多画。
  * 这个间隔不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`（清单里声明它，是给振动频谱的「高采样」档用的）。
- * 硬件信息里的「请求的间隔」按它换算（[effectivePeriodMicros]）：数据源详情页打开时一定按这个间隔注册（见 [SensorSource]）。
  */
 internal const val SENSOR_PERIOD_MICROS = 16_667
 
@@ -145,7 +141,7 @@ class SystemSensors(val sensors: List<Sensor>, val raw: List<RawSensor>) {
                     isWakeUp = s.isWakeUpSensor,
                     reportingMode = ReportingMode.fromAndroid(s.reportingMode),
                     isDefault = defaults.any { it === s },
-                    info = SensorHardwareInfo.from(s, SENSOR_PERIOD_MICROS),
+                    info = SensorHardwareInfo.from(s),
                 )
             }
             return SystemSensors(all, raw)

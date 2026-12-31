@@ -354,7 +354,6 @@ private fun MorseControls(state: FlashUiState, focus: FocusRequester, onText: (S
     }
 }
 
-private val FieldHeight = 60.dp
 private val SourceWidth = 112.dp
 
 /** 摩斯电码的内容：自动转大写，只收发得出去的字符，边打上面的字母边跟着变。 */

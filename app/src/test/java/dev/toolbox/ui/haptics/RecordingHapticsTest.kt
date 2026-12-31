@@ -80,12 +80,12 @@ class RecordingHapticsTest {
 
     @Test
     fun toolPagesFollowTheCatalog() {
-        assertTrue(HapticPages.isSensitive(Routes.toolRoute(ToolId.SOUND_LEVEL), null))
-        assertTrue(HapticPages.isSensitive(Routes.toolRoute(ToolId.G_METER), null))
-        assertTrue(HapticPages.isSensitive(Routes.toolRoute(ToolId.VIBRATION_SPECTRUM), null))
-        assertFalse(HapticPages.isSensitive(Routes.toolRoute(ToolId.LIGHT_METER), null))
-        assertFalse(HapticPages.isSensitive(Routes.toolRoute(ToolId.BATTERY), null))
-        assertFalse(HapticPages.isSensitive(Routes.toolRoute(ToolId.SPEEDOMETER), null))
+        assertTrue(HapticPages.isSensitive(Routes.tool(ToolId.SOUND_LEVEL), null))
+        assertTrue(HapticPages.isSensitive(Routes.tool(ToolId.G_METER), null))
+        assertTrue(HapticPages.isSensitive(Routes.tool(ToolId.VIBRATION_SPECTRUM), null))
+        assertFalse(HapticPages.isSensitive(Routes.tool(ToolId.LIGHT_METER), null))
+        assertFalse(HapticPages.isSensitive(Routes.tool(ToolId.BATTERY), null))
+        assertFalse(HapticPages.isSensitive(Routes.tool(ToolId.SPEEDOMETER), null))
     }
 
     @Test
@@ -112,7 +112,7 @@ class RecordingHapticsTest {
     fun everyRecordingToolResolvesFromItsRoute() {
         // 每个工具的路由都认得出来（不会掉进「不认识，算敏感」）
         for (id in ToolId.entries) {
-            val route = Routes.toolRoute(id)
+            val route = Routes.tool(id)
             assertEquals(
                 id.name,
                 dev.toolbox.core.catalog.VibrationSensitivity.tool(dev.toolbox.core.catalog.ToolCatalog[id]),

@@ -398,7 +398,7 @@ private val previewScan = WifiScanSnapshot(
     state = WifiScanState.READY,
     accessPoints = previewAps,
     newestResultNanos = 95 * SEC,
-    status = WifiScanStatus(lastRequestMillis = 90_000L, nextRequestMillis = 118_000L, throttleEnabled = true),
+    status = WifiScanStatus(lastRequestMillis = 90_000L, throttleEnabled = true),
     timestampNanos = 100 * SEC,
 )
 

@@ -48,4 +48,22 @@ class DecimalsTest {
         for (v in listOf(1e9, 123456789012.345, -4.2e15, Double.MIN_VALUE, Float.MAX_VALUE.toDouble())) for (d in 0..3) check(v, d)
         check(1.23456789, 8)
     }
+
+    @Test
+    fun `readings use a true minus sign and zero has none`() {
+        assertEquals("−0.50", fixedMinus(-0.5, 2))
+        assertEquals("1.284", fixedMinus(1.2844, 3))
+        assertEquals("0.0", fixedMinus(-0.04, 1))
+        assertEquals("0", fixedMinus(-0.0, 0))
+        assertEquals("−6", signed(-6))
+        assertEquals("12", signed(12))
+    }
+
+    @Test
+    fun `ids and status words are four upper hex digits`() {
+        assertEquals("045E", hex4(0x045E))
+        assertEquals("000A", hex4(0x000A))
+        assertEquals("0000", hex4(0))
+        assertEquals("FFFF", hex4(0xFFFF))
+    }
 }

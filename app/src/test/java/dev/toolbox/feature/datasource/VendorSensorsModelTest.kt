@@ -25,7 +25,7 @@ class VendorSensorsModelTest {
         SensorHardwareInfo(
             name = name, vendor = vendor, version = 1, maximumRange = 1f, resolution = 1f,
             powerMilliAmps = 0.1f, minDelayMicros = minDelayMicros, reportingMode = mode, isWakeUp = false,
-            requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+            type = type, stringType = stringType,
         ),
     )
 

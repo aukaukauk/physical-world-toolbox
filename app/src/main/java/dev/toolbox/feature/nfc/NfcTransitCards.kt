@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
-import dev.toolbox.core.nfc.apdu.swHex
+import dev.toolbox.core.hex4
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCode
 import dev.toolbox.core.nfc.transit.TransitCurrency
@@ -205,7 +205,7 @@ internal fun noticeText(notice: TransitNotice): String = stringResource(
 private fun causeText(gap: TransitGap): String = when (gap.cause) {
     TransitGap.Cause.LOST -> stringResource(R.string.nfc_transit_cause_lost)
     TransitGap.Cause.REFUSED ->
-        stringResource(R.string.nfc_transit_cause_refused, gap.sw?.let(::swHex) ?: stringResource(R.string.value_missing))
+        stringResource(R.string.nfc_transit_cause_refused, gap.sw?.let(::hex4) ?: stringResource(R.string.value_missing))
     TransitGap.Cause.MALFORMED -> stringResource(R.string.nfc_transit_cause_malformed)
     TransitGap.Cause.OUT_OF_TIME -> stringResource(R.string.nfc_transit_cause_out_of_time)
     TransitGap.Cause.IMPLAUSIBLE -> stringResource(R.string.nfc_transit_cause_implausible)

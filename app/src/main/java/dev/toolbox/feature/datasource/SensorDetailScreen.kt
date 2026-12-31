@@ -380,7 +380,6 @@ private fun previewInfo(
     minDelayMicros = if (mode == ReportingMode.CONTINUOUS) 2_500 else 0,
     reportingMode = mode,
     isWakeUp = false,
-    requestedPeriodMicros = 20_000,
     type = type,
     stringType = stringType,
 )

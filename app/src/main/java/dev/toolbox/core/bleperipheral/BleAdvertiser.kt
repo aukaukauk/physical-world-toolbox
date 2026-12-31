@@ -7,7 +7,6 @@ import android.bluetooth.le.AdvertisingSet
 import android.bluetooth.le.AdvertisingSetCallback
 import android.bluetooth.le.AdvertisingSetParameters
 import android.os.ParcelUuid
-import android.os.SystemClock
 import dev.toolbox.core.source.bluetooth.BleAdData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,13 +21,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * 只有 [AdvertiseSpec.includeName] 为真时才带设备名（系统蓝牙名里常有人名），放在扫描响应里；不带发射功率。
  *
  * 所有方法在主线程上调；不传 Handler 时系统也在主线程上回调，所以字段只在主线程上读写。
- * 蓝牙中途被关掉系统不回调，由页面查开关后调 [onBluetoothOff]。
+ * 蓝牙中途被关掉系统不回调，由页面查开关后调 [stop]。
  */
 @SuppressLint("MissingPermission")
-class BleAdvertiser(
-    private val adapter: () -> BluetoothAdapter?,
-    private val clock: () -> Long = SystemClock::elapsedRealtime,
-) : PeripheralAdvertiser {
+class BleAdvertiser(private val adapter: () -> BluetoothAdapter?) : PeripheralAdvertiser {
     private val mutableState = MutableStateFlow<AdvertiserState>(AdvertiserState.Idle)
     override val state: StateFlow<AdvertiserState> = mutableState.asStateFlow()
 
@@ -84,13 +80,11 @@ class BleAdvertiser(
         guarded { current.enableAdvertising(true, 0, 0) }
     }
 
+    // 蓝牙关掉时系统已经收回了所有广播组，再停一次多半会抛 IllegalStateException，guarded 接住
     override fun stop() {
         release()
         finish(AdvertiserState.Idle)
     }
-
-    // 蓝牙关掉时系统已经收回了所有广播组；这里再停一次多半会抛 IllegalStateException，guarded 接住
-    override fun onBluetoothOff() = stop()
 
     /** 这一组结束：旧回调从此作废。 */
     private fun finish(state: AdvertiserState) {
@@ -101,7 +95,7 @@ class BleAdvertiser(
     /** 把一个回调交给归约；是当前这一组的才算数，返回是否算数。 */
     private fun deliver(event: AdvertiseEvent): Boolean {
         if (!track.isCurrent(event)) return false
-        track = track.on(event, clock())
+        track = track.on(event)
         mutableState.value = track.state
         return true
     }

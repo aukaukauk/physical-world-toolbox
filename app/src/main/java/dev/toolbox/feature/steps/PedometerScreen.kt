@@ -63,7 +63,7 @@ fun PedometerRoute(nav: AppNavigator) {
     val vm = appViewModel { c ->
         // 步伐检测没有对应的 DataSourceId：按清单里的类型找默认实例
         val detector = c.hardware.sensors.firstOrNull { it.type == Sensor.TYPE_STEP_DETECTOR && it.isDefault }?.key
-        PedometerViewModel(c.sources, detector, PreferencesStrideStore(appContext))
+        PedometerViewModel(c.sources, detector, StrideStore(appContext))
     }
     val state = vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.ACTIVITY_RECOGNITION)

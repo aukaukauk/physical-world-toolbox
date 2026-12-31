@@ -9,9 +9,7 @@
     </plurals>
     <string name="search_kind_tool">工具</string>
     <string name="search_kind_source">数据源</string>
-    <string name="search_status_todo">待做</string>
     <string name="search_status_unsupported">本机不支持</string>
-    <string name="search_status_pending">待做</string>
     <string name="search_status_absent">本机不具备</string>
 
     <!-- 没有结果 -->

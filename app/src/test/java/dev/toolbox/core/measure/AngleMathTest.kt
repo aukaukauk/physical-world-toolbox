@@ -49,4 +49,17 @@ class AngleMathTest {
         assertEquals(10f, AngleMath.lerp(350f, 10f, 1f), 1e-4f)
         assertEquals(350f, AngleMath.lerp(350f, 10f, 0f), 1e-4f)
     }
+
+    @Test
+    fun `signed degrees use explicit signs and a true minus`() {
+        assertEquals("+1.2°", AngleMath.formatSigned(1.24f))
+        assertEquals("−0.8°", AngleMath.formatSigned(-0.76f))
+        assertEquals("−5.8°", AngleMath.formatSigned(-5.83f))
+        assertEquals("0.0°", AngleMath.formatSigned(-0.04f))
+        assertEquals("0.0°", AngleMath.formatSigned(0.04f))
+        assertEquals("+45.0°", AngleMath.formatSigned(44.96f))
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertEquals("—", AngleMath.formatSigned(bad))
+        }
+    }
 }

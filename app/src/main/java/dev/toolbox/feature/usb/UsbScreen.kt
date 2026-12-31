@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.hex4
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
@@ -376,7 +377,7 @@ private fun DevicePanel(state: UsbUiState, previewStatus: PreviewStatus) {
     }
     val note = when {
         device != null -> device.manufacturer?.takeIf { it.isNotBlank() && it != name }
-            ?: stringResource(R.string.usb_vid_pid, UsbVersions.hex4(device.vendorId), UsbVersions.hex4(device.productId))
+            ?: stringResource(R.string.usb_vid_pid, hex4(device.vendorId), hex4(device.productId))
         else -> null
     }
     val status = stringResource(
@@ -533,7 +534,7 @@ private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, on
                     MotionRow(lookahead) {
                         ListRow(
                             title = TitleFit.breakable(UsbClassify.displayName(d) ?: stringResource(R.string.usb_device_unnamed)),
-                            caption = stringResource(R.string.usb_vid_pid, UsbVersions.hex4(d.vendorId), UsbVersions.hex4(d.productId)),
+                            caption = stringResource(R.string.usb_vid_pid, hex4(d.vendorId), hex4(d.productId)),
                             titleLines = 2,
                             selected = d.name == selected,
                             selectedColor = Category.DEVICE.color.container,
@@ -565,8 +566,8 @@ private fun DescriptorCard(state: UsbUiState, d: UsbDeviceSnapshot) {
     }
     val chip = state.chip
     val rows = buildList {
-        add(stringResource(R.string.usb_desc_vendor_id) to UsbVersions.hex4(d.vendorId))
-        add(stringResource(R.string.usb_desc_product_id) to UsbVersions.hex4(d.productId))
+        add(stringResource(R.string.usb_desc_vendor_id) to hex4(d.vendorId))
+        add(stringResource(R.string.usb_desc_product_id) to hex4(d.productId))
         add(stringResource(R.string.usb_desc_class) to stringResource(R.string.usb_class_value, UsbVersions.hex2(d.deviceClass), classLabel(d.deviceClass)))
         val primary = UsbClassify.primaryClass(d)
         if (primary != d.deviceClass) add(stringResource(R.string.usb_desc_function) to classLabel(primary))

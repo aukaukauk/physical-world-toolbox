@@ -44,10 +44,8 @@ class ReaderProbeModelsTest {
         assertEquals("10", formatMillis(10_000))
     }
 
-    @Test fun `types and system code`() {
+    @Test fun types() {
         assertEquals("A\u2009·\u2009B\u2009·\u2009F", formatTypes(listOf('A', 'B', 'F')))
-        assertEquals("FFFF", formatSystemCode(0xFFFF))
-        assertEquals("0003", formatSystemCode(3))
     }
 
     @Test fun `status follows phase, listening and quiet`() {

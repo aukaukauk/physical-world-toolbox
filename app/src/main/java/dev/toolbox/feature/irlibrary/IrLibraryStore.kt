@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.toolbox.core.replaceFile
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -33,7 +34,7 @@ interface IrLibraryStore {
 
 /**
  * 存在应用私有目录 `irlibrary/` 下：原文 `r_<编号>.txt`，索引 `index.txt`。
- * 写的时候先写临时文件再改名，写到一半被杀掉也不会留下半个文件。清除应用数据会一起清掉。
+ * 写到一半被杀掉也不会留下半个文件（[replaceFile]）。清除应用数据会一起清掉。
  */
 class FileIrLibraryStore(context: Context) : IrLibraryStore {
     private val dir by lazy { File(context.applicationContext.filesDir, "irlibrary") }
@@ -59,16 +60,9 @@ class FileIrLibraryStore(context: Context) : IrLibraryStore {
 
     override fun writeRemote(id: String, text: String) = replace(remoteFile(id), text)
 
-    /** 先写临时文件再改名，换掉 [target]。 */
     private fun replace(target: File, text: String) {
         dir.mkdirs()
-        val tmp = File(dir, "${target.nameWithoutExtension}.tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (!tmp.renameTo(target)) {
-            // 有的文件系统不允许改名覆盖已有文件：先删再改
-            target.delete()
-            if (!tmp.renameTo(target)) throw IOException("rename failed")
-        }
+        replaceFile(target) { it.write(text) }
     }
 
     override fun deleteRemote(id: String) {

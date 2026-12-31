@@ -66,7 +66,7 @@ class SimViewModelTest {
         override fun start(spec: AdvertiseSpec) {
             specs += spec
             state.value = AdvertiserState.Starting
-            state.value = failure?.let { AdvertiserState.Failed(it) } ?: AdvertiserState.Advertising(0, 0)
+            state.value = failure?.let { AdvertiserState.Failed(it) } ?: AdvertiserState.Advertising(0)
         }
 
         override fun update(data: BleAdData) = Unit
@@ -75,7 +75,6 @@ class SimViewModelTest {
             state.value = AdvertiserState.Idle
         }
 
-        override fun onBluetoothOff() = Unit
     }
 
     private class FakeStore(var saved: List<SimCharacteristic>? = null) : SimStore {

@@ -142,9 +142,6 @@ object UsbVersions {
     /** bcdDevice → 「2.64」「1.00」。 */
     fun device(bcd: Int): String = String.format(Locale.ROOT, "%x.%02x", (bcd shr 8) and 0xFF, bcd and 0xFF)
 
-    /** 四位十六进制大写（VID、PID）。 */
-    fun hex4(value: Int): String = String.format(Locale.ROOT, "%04X", value and 0xFFFF)
-
     /** 两位十六进制大写，带 0x（类代码、端点地址）。 */
     fun hex2(value: Int): String = String.format(Locale.ROOT, "0x%02X", value and 0xFF)
 

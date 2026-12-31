@@ -94,7 +94,6 @@ class RecordOriginTest {
         assertEquals(listOf(ToolId.SOUND_LEVEL, null), origin.tools)
         assertEquals(Category.SOUND, RecordOrigins.category(origin))
         val detail = RecordDetails.of(together, now, zone) { true }
-        assertFalse(detail.toolOpenable)
         assertFalse(detail.sourceOpenable)
         // 只有数据源的，和以前一样
         assertTrue((RecordOrigins.of(meta(null, "MICROPHONE,PRESSURE")) as RecordOrigin.Source).tools.isEmpty())
@@ -114,7 +113,6 @@ class RecordOriginTest {
             assertNull(item.category)
             val detail = RecordDetails.of(meta(null, bad), now, zone) { true }
             assertEquals(RecordOrigin.Unknown, detail.origin)
-            assertFalse(detail.toolOpenable)
             assertFalse(detail.sourceOpenable)
         }
     }
@@ -123,19 +121,18 @@ class RecordOriginTest {
         val pressure = meta(null, DataSourceId.PRESSURE.key.encode())
         val yes = RecordDetails.of(pressure, now, zone) { it == SourceKey.Builtin(DataSourceId.PRESSURE) }
         assertTrue(yes.sourceOpenable)
-        assertFalse(yes.toolOpenable)
         assertEquals(Category.POSITION, yes.category)
         assertFalse(RecordDetails.of(pressure, now, zone) { false }.sourceOpenable)
         assertFalse(RecordDetails.of(pressure, now, zone).sourceOpenable) // 默认：不知道硬件，不给按钮
 
         // 工具录的记录不看数据源
         val sound = RecordDetails.of(meta(ToolId.SOUND_LEVEL, DataSourceId.MICROPHONE.key.encode()), now, zone) { true }
-        assertTrue(sound.toolOpenable)
+        assertEquals(ToolId.SOUND_LEVEL, sound.tool)
         assertFalse(sound.sourceOpenable)
     }
 
     @Test fun sourceAvailabilityFollowsTheHardwareInventory() {
-        val info = SensorHardwareInfo("qti.sensor.amd_lite", "Qualcomm", 1, 1f, 1f, 0f, 0, ReportingMode.ON_CHANGE, false, 16_667, 65_601, "qti.sensor.amd")
+        val info = SensorHardwareInfo("qti.sensor.amd_lite", "Qualcomm", 1, 1f, 1f, 0f, 0, ReportingMode.ON_CHANGE, false, 65_601, "qti.sensor.amd")
         val raw = RawSensor(65_601, "qti.sensor.amd", "qti.sensor.amd_lite", "Qualcomm", false, ReportingMode.ON_CHANGE, false, info)
         val sensors = SensorListing.build(listOf(raw))
         val phone = HardwareInventory(setOf(Hardware.BAROMETER, Hardware.VENDOR_SENSORS), sensors)

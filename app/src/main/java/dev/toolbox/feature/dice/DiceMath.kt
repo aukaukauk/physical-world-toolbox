@@ -86,8 +86,5 @@ object DiceMath {
         else -> "0"
     }
 
-    /** 结果可能是负的（「d4 − 10」）。 */
-    fun formatTotal(total: Int): String = if (total < 0) "$MINUS${-total}" else total.toString()
-
     private const val MINUS = '\u2212'
 }

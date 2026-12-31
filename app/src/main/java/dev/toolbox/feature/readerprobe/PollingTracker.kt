@@ -1,5 +1,6 @@
 package dev.toolbox.feature.readerprobe
 
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.nfc.hce.PollFrame
 import dev.toolbox.feature.nfc.hexPreview
 
@@ -206,13 +207,6 @@ class PollingTracker {
             PollFrame.TYPE_A !in types -> null
             PollFrame.TYPE_B in types -> ReaderGuess.PAYMENT
             else -> ReaderGuess.ACCESS
-        }
-
-        internal fun median(values: List<Long>): Long? {
-            if (values.isEmpty()) return null
-            val sorted = values.sorted()
-            val mid = sorted.size / 2
-            return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
         }
     }
 }

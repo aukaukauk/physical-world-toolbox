@@ -168,11 +168,4 @@ class InputTestModelTest {
         assertEquals("4.1", InputTestFormat.percent1(0.041f))
         assertEquals("125", InputTestFormat.hz(125.3f))
     }
-
-    @Test
-    fun `vendor and product ids are four upper hex digits`() {
-        assertEquals("045E", InputTestFormat.hex4(0x045E))
-        assertEquals("0B13", InputTestFormat.hex4(0x0B13))
-        assertEquals("0000", InputTestFormat.hex4(0))
-    }
 }

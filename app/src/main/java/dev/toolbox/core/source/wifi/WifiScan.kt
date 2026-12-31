@@ -93,14 +93,12 @@ enum class WifiScanState {
  * 主动扫描的情况。时间都是 `elapsedRealtime` 毫秒。
  *
  * @property lastRequestMillis 本应用最近一次请求扫描的时间。
- * @property nextRequestMillis 按次数限制，下一次最早什么时候能请求；不打算再请求（不是连续扫描、结果也够新）时为 null。
  * @property refused 最近一次请求被系统拒绝（`startScan` 返回 false，或者扫描结果广播说没有更新）。多半是到了次数限制。
  * @property scanning 已经请求、结果还没回来。
  * @property throttleEnabled 系统的扫描次数限制开着（Android 11 起才问得到；Android 10 为 null，按开着算）。
  */
 data class WifiScanStatus(
     val lastRequestMillis: Long? = null,
-    val nextRequestMillis: Long? = null,
     val refused: Boolean = false,
     val scanning: Boolean = false,
     val throttleEnabled: Boolean? = null,

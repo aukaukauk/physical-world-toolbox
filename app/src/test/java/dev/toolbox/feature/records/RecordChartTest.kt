@@ -303,7 +303,7 @@ class RecordChartTest {
         val back = SourceKey.Sensor(65_601, "Back Light", "Vendor", wakeUp = false)
         fun entry(mode: ReportingMode) = SensorEntry(
             back, 65_601, "vendor.back_light", "Back Light", "Vendor", null, isVendorPrivate = true, mode, isWakeUp = false, hasWakeUpVariant = false,
-            isDefault = true, SensorHardwareInfo("Back Light", "Vendor", 1, 60_000f, 1f, 0.1f, 0, mode, false, 16_667, 65_601, "vendor.back_light"),
+            isDefault = true, SensorHardwareInfo("Back Light", "Vendor", 1, 60_000f, 1f, 0.1f, 0, mode, false, 65_601, "vendor.back_light"),
         )
         assertTrue(RecordChart.reportsOnChange(back, entry(ReportingMode.ON_CHANGE)))
         assertFalse(RecordChart.reportsOnChange(back, entry(ReportingMode.CONTINUOUS)))

@@ -49,6 +49,7 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.signed
 import dev.toolbox.core.tr
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CircleIconButton
@@ -234,7 +235,7 @@ private fun TrayPanel(state: DiceUiState, actions: DiceActions) {
 private fun Total(state: DiceUiState) {
     val resting = state.phase == DicePhase.RESTING
     val alpha by animateFloatAsState(if (resting) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "dice-total")
-    val text = state.total?.let(DiceMath::formatTotal) ?: stringResource(R.string.value_missing)
+    val text = state.total?.let(::signed) ?: stringResource(R.string.value_missing)
     // 淡出的过程中还是旧的数
     val last = remember { arrayOf(text) }
     if (resting) last[0] = text
@@ -258,7 +259,7 @@ private fun trayDescription(state: DiceUiState): String {
             R.string.dice_description_result,
             // 点数一样的两把念的话也不一样，读屏才会再念一遍
             state.lastThrow?.number ?: 1,
-            DiceMath.formatTotal(total),
+            signed(total),
             state.dice.joinToString(tr("、", ", ")) { "${names[it.kind.ordinal]} ${it.face}" },
         )
     }

@@ -10,6 +10,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroFilter
 import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.measure.median
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecordingPage
@@ -299,7 +300,8 @@ class AltitudeViewModel(
                     .take(GNSS_SAMPLES)
                     .toList()
             }
-            val msl = samples?.let { s -> AltitudeLogic.median(s.mapNotNull { it.mslAltitudeMeters }) }
+            // 取几次定位的中位数，去掉偶尔的跳变
+            val msl = samples?.let { s -> median(s.mapNotNull { it.mslAltitudeMeters }.filter { it.isFinite() }) }
             if (msl == null) {
                 fail(CalibrationError.GNSS_TIMEOUT)
             } else {

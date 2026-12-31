@@ -24,7 +24,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
@@ -70,9 +69,6 @@ data class WifiReading(
     val channel: Int? get() = frequencyMhz?.let(WifiMath::channelOf)
 }
 
-/** Wi-Fi 数据源没有型号、厂商可报（系统不提供网卡型号）。 */
-data class WifiSourceInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
-
 /**
  * Wi-Fi 数据源：当前连接的 RSSI、频率、协商速率、代际、加密方式，不需要运行时权限
  * （清单里的 `ACCESS_WIFI_STATE`、`ACCESS_NETWORK_STATE` 是安装时就给的普通权限）。
@@ -96,7 +92,6 @@ class WifiSource(
 ) : DataSource<WifiReading> {
     override val key: SourceKey = DataSourceId.WIFI.key
     override val id = DataSourceId.WIFI
-    override val info: WifiSourceInfo = WifiSourceInfo()
 
     private val app = context.applicationContext
 
@@ -180,7 +175,7 @@ class WifiSource(
      *
      * @param continuous 要不要连续主动扫描（页面上的「扫描周围」）。
      * @param rescans 「重新扫描」：每发一次，就在次数限制允许的最早时刻请求一次主动扫描
-     *   （不管现有结果新不新；已经在扫描时不重复请求）。还没轮到时快照的 [WifiScanStatus.nextRequestMillis] 是预计时刻。
+     *   （不管现有结果新不新；已经在扫描时不重复请求）。
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun scans(continuous: Flow<Boolean>, rescans: Flow<Unit> = emptyFlow()): Flow<WifiScanSnapshot> =
@@ -250,7 +245,7 @@ class WifiSource(
                 if (state != WifiScanState.READY) {
                     results = emptyList()
                     readAt = Long.MIN_VALUE / 2
-                    val status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis)
+                    val status = status(pendingSince, throttle)
                     trySend(WifiScanSnapshot(state, emptyList(), null, status, nowNanos))
                     continue
                 }
@@ -274,7 +269,7 @@ class WifiSource(
                         state = WifiScanState.READY,
                         accessPoints = results,
                         newestResultNanos = newest,
-                        status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis),
+                        status = status(pendingSince, throttle),
                         timestampNanos = nowNanos,
                     ),
                 )
@@ -289,15 +284,8 @@ class WifiSource(
         }
     }.flowOn(Dispatchers.IO)
 
-    private fun status(
-        continuousOn: Boolean,
-        initialWanted: Boolean,
-        pendingSince: Long?,
-        throttle: Boolean?,
-        nowMillis: Long,
-    ) = WifiScanStatus(
+    private fun status(pendingSince: Long?, throttle: Boolean?) = WifiScanStatus(
         lastRequestMillis = planner.lastRequestMillis,
-        nextRequestMillis = if (continuousOn || initialWanted) planner.nextAllowedMillis(nowMillis, throttle != false) else null,
         refused = planner.refused,
         scanning = pendingSince != null,
         throttleEnabled = throttle,

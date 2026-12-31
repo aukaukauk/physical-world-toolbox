@@ -19,6 +19,7 @@ import dev.toolbox.core.source.SensorKind
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.ui.SourceGauge
 
 /** 页面标题：枚举里的数据源和标准类型用中文名，厂商私有和不认识的类型用系统给的名称。 */
@@ -260,14 +261,11 @@ fun laneCount(size: Int): Int = size.coerceIn(1, SensorLayouts.MAX_LANES)
 
 // ── 用到它的工具 ──
 
-/** 工具药丸的状态。和分类页一致：本机缺硬件优先于「还没做」。 */
-enum class ToolState { READY, TODO, UNSUPPORTED }
-
 data class ToolChip(
     val id: ToolId,
     @StringRes val name: Int,
     val category: Category,
-    val state: ToolState,
+    val state: ToolCardStatus,
 )
 
 fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> = tools.map {
@@ -275,11 +273,7 @@ fun toolChips(tools: List<Tool>, supported: (Tool) -> Boolean): List<ToolChip> =
         id = it.id,
         name = it.name,
         category = it.category,
-        state = when {
-            !supported(it) -> ToolState.UNSUPPORTED
-            !it.implemented -> ToolState.TODO
-            else -> ToolState.READY
-        },
+        state = if (supported(it)) ToolCardStatus.READY else ToolCardStatus.UNSUPPORTED,
     )
 }
 

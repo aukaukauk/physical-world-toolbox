@@ -89,7 +89,7 @@ class SearchModelTest {
     private fun raw(type: Int, name: String, vendor: String, stringType: String, default: Boolean = false, mode: ReportingMode = ReportingMode.CONTINUOUS) =
         RawSensor(
             type, stringType, name, vendor, false, mode, default,
-            SensorHardwareInfo(name, vendor, 1, 10f, 0.01f, 0.2f, 5_000, mode, false, 16_667, type, stringType),
+            SensorHardwareInfo(name, vendor, 1, 10f, 0.01f, 0.2f, 5_000, mode, false, type, stringType),
         )
 
     private val sensors = SensorListing.build(
@@ -135,7 +135,6 @@ class SearchModelTest {
             for (tool in ToolCatalog.all) {
                 val expected = when (ToolCardUi.of(tool, hardware).status) {
                     ToolCardStatus.READY -> SearchResultStatus.READY
-                    ToolCardStatus.TODO -> SearchResultStatus.TODO
                     ToolCardStatus.UNSUPPORTED -> SearchResultStatus.UNSUPPORTED
                 }
                 assertEquals(tool.id.name, expected, SearchResultStatus.of(SearchTarget.Tool(tool.id), hardware))
@@ -144,12 +143,11 @@ class SearchModelTest {
     }
 
     @Test
-    fun sourceStatusAbsentBeatsPending() {
+    fun sourceStatusFollowsTheHardware() {
         val noLight = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.LIGHT)
         assertEquals(SearchResultStatus.ABSENT, SearchResultStatus.of(SearchTarget.Source(DataSourceId.LIGHT), noLight))
         for (id in DataSourceId.entries) {
-            val expected = if (id.pending) SearchResultStatus.PENDING else SearchResultStatus.READY
-            assertEquals(id.name, expected, SearchResultStatus.of(SearchTarget.Source(id), HardwareInventory.EVERYTHING))
+            assertEquals(id.name, SearchResultStatus.READY, SearchResultStatus.of(SearchTarget.Source(id), HardwareInventory.EVERYTHING))
             assertEquals(id.name, SearchResultStatus.ABSENT, SearchResultStatus.of(SearchTarget.Source(id), HardwareInventory(emptySet())))
         }
     }

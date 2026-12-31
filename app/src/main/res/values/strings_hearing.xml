@@ -20,7 +20,6 @@
     <string name="hearing_line_ceiling">已达测试上限。成年人很少能听到此频率，也可能是设备失真产生的杂&#8288;音。</string>
     <string name="hearing_route_changed">输出设备已变更，测试中止，请重新测&#8288;试。</string>
 
-    <string name="hearing_khz">%1$s&#160;kHz</string>
     <string name="hearing_below_floor">&lt;&#160;8.0&#160;kHz</string>
 
     <string name="hearing_plan_title">测试方法</string>

@@ -10,30 +10,26 @@ import dev.toolbox.core.gatt.gattPermissions
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、发蓝牙广播）、身体活动
- * （[supportedInThisVersion]）。其余几项只用于目录展示，做到对应工具时再进清单、再接入申请流程。
+ * 除了 [USB_DEVICE]（系统按设备授权），都在清单里声明了。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
  */
 enum class AppPermission(
     @StringRes val label: Int,
     val manifestPermissions: List<String>,
-    val supportedInThisVersion: Boolean,
 ) {
-    MICROPHONE(R.string.permission_microphone, listOf(Manifest.permission.RECORD_AUDIO), true),
+    MICROPHONE(R.string.permission_microphone, listOf(Manifest.permission.RECORD_AUDIO)),
 
     /** 大致位置。只申请 COARSE，系统对话框里只出现「大致位置」。 */
     LOCATION_APPROXIMATE(
         R.string.permission_location_approximate,
         listOf(Manifest.permission.ACCESS_COARSE_LOCATION),
-        true,
     ),
 
     /** 精确位置。Android 12 起必须和 COARSE 一起申请；用户可能只给大致位置，见 [PermissionStatus.ApproximateOnly]。 */
     LOCATION_PRECISE(
         R.string.permission_location_precise,
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-        true,
     ),
 
     /**
@@ -44,7 +40,6 @@ enum class AppPermission(
     CAMERA(
         R.string.permission_camera,
         listOf(Manifest.permission.CAMERA),
-        true,
     ),
 
     /**
@@ -58,7 +53,6 @@ enum class AppPermission(
     NEARBY_DEVICES(
         nearbyDevicesLabel(Build.VERSION.SDK_INT),
         nearbyDevicesPermissions(Build.VERSION.SDK_INT),
-        true,
     ),
 
     /**
@@ -68,18 +62,16 @@ enum class AppPermission(
     BLUETOOTH_CONNECT(
         R.string.permission_nearby_devices,
         gattPermissions(Build.VERSION.SDK_INT),
-        true,
     ),
 
     /** 身体活动：计步工具读计步器、步伐检测要它（Android 10 起是运行时权限）。 */
     ACTIVITY_RECOGNITION(
         R.string.permission_activity_recognition,
         listOf(Manifest.permission.ACTIVITY_RECOGNITION),
-        true,
     ),
 
     /** USB 由系统按设备弹窗授权，不是运行时权限。 */
-    USB_DEVICE(R.string.permission_usb_device, emptyList(), false),
+    USB_DEVICE(R.string.permission_usb_device, emptyList()),
 
     /**
      * Wi-Fi RTT 测距（`WifiRttManager.startRanging`）。SDK 的 `@RequiresPermission` 是精确位置加
@@ -91,7 +83,6 @@ enum class AppPermission(
     WIFI_RANGING(
         wifiRangingLabel(Build.VERSION.SDK_INT),
         wifiRangingPermissions(Build.VERSION.SDK_INT),
-        true,
     ),
 
     /**
@@ -101,14 +92,12 @@ enum class AppPermission(
     BLUETOOTH_PERIPHERAL(
         R.string.permission_nearby_devices,
         bluetoothPeripheralPermissions(Build.VERSION.SDK_INT),
-        true,
     ),
 
     /** 通知：后台录制时在通知栏里显示时长和「停止」。Android 13 起才要申请，更低的系统为空。 */
     NOTIFICATIONS(
         R.string.permission_notifications,
         notificationPermissions(Build.VERSION.SDK_INT),
-        true,
     ),
     ;
 

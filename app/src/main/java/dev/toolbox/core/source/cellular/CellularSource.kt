@@ -36,7 +36,6 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
-import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.location.hasFineLocation
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
@@ -114,9 +113,6 @@ data class SimCellsSnapshot(
     override val timestampNanos: Long,
 ) : Reading
 
-/** 蜂窝数据源没有型号、厂商可报。 */
-data class CellularSourceInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
-
 /**
  * 蜂窝小区数据源。跟着「移动数据」用的那张卡（双卡时是数据卡），不需要 `READ_PHONE_STATE`。
  * 页面开着时用户切换了数据卡，[readings] 和 [cellInfo] 几秒内换到新卡（见 [dataSubscription]）。
@@ -138,7 +134,6 @@ class CellularSource(
 ) : DataSource<CellularReading> {
     override val key: SourceKey = DataSourceId.CELLULAR.key
     override val id = DataSourceId.CELLULAR
-    override val info: CellularSourceInfo = CellularSourceInfo()
 
     private val app = context.applicationContext
     private val telephony: TelephonyManager? = app.getSystemService(TelephonyManager::class.java)

@@ -16,7 +16,7 @@ interface AppNavigator {
     fun back()
     fun openCategory(category: Category)
 
-    /** 打开工具页。还没实现的工具什么也不做。 */
+    /** 打开工具页。 */
     fun openTool(tool: ToolId)
 
     /** 打开任意一个数据源的页面，键来自 `HardwareInventory.sensors` 或 [DataSourceId.key]。 */
@@ -54,7 +54,7 @@ interface AppNavigator {
 
     /**
      * 打开蓝牙寻物并直接找 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台设备。
-     * 蓝牙寻物还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.BLE_FINDER)`。
+     * 地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.BLE_FINDER)`。
      */
     fun openBleFinder(address: String)
 
@@ -83,9 +83,7 @@ internal class NavControllerNavigator(
 
     override fun openCategory(category: Category) = go(Routes.category(category))
 
-    override fun openTool(tool: ToolId) {
-        Routes.tool(tool)?.let(::go)
-    }
+    override fun openTool(tool: ToolId) = go(Routes.tool(tool))
 
     override fun openDataSource(key: SourceKey) = go(Routes.dataSource(key))
 

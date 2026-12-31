@@ -15,6 +15,7 @@ import dev.toolbox.core.source.SensorKind
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.feature.category.ToolCardStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,7 +36,7 @@ class DetailModelTest {
     ) = SensorHardwareInfo(
         name = name, vendor = vendor, version = 1, maximumRange = range, resolution = resolution,
         powerMilliAmps = power, minDelayMicros = 2500, reportingMode = mode, isWakeUp = false,
-        requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+        type = type, stringType = stringType,
     )
 
     private fun static(key: SourceKey, info: SensorHardwareInfo?): SensorStatic {
@@ -86,7 +87,6 @@ class DetailModelTest {
     @Test
     fun `activity recognition is requested like the pedometer, body sensors are not`() {
         assertEquals(AppPermission.ACTIVITY_RECOGNITION, requestablePermission(SensorPermission.ACTIVITY_RECOGNITION))
-        assertTrue(AppPermission.ACTIVITY_RECOGNITION.supportedInThisVersion)
         assertNull(requestablePermission(SensorPermission.BODY_SENSORS))
         assertNull(requestablePermission(null))
         // 计步器、步伐检测要的是会申请的那个；心率仍是「这一版不申请」
@@ -164,14 +164,14 @@ class DetailModelTest {
     // ── 工具 ──
 
     @Test
-    fun `tool pills are ready, todo or unsupported with missing hardware first`() {
+    fun `tool pills are ready or unsupported`() {
         val tools = ToolCatalog.usingSource(DataSourceId.ACCELEROMETER)
         val chips = toolChips(tools) { it.id != ToolId.VIBRATION_SPECTRUM }
         assertEquals(tools.map { it.id }, chips.map { it.id })
         val byId = chips.associateBy { it.id }
-        assertEquals(ToolState.UNSUPPORTED, byId.getValue(ToolId.VIBRATION_SPECTRUM).state)
+        assertEquals(ToolCardStatus.UNSUPPORTED, byId.getValue(ToolId.VIBRATION_SPECTRUM).state)
         tools.filter { it.id != ToolId.VIBRATION_SPECTRUM }.forEach {
-            assertEquals(if (it.implemented) ToolState.READY else ToolState.TODO, byId.getValue(it.id).state)
+            assertEquals(ToolCardStatus.READY, byId.getValue(it.id).state)
         }
     }
 

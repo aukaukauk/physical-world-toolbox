@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.fixed
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.audio.MicFailure
@@ -78,7 +77,3 @@ internal fun MicPanelSwitch(
         }
     }
 }
-
-/** 固定小数位，负号用 U+2212。 */
-internal fun formatFixed(value: Double, decimals: Int): String =
-    fixed(value, decimals).replace('-', '−')

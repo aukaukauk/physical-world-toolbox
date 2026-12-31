@@ -35,10 +35,7 @@ class CompassMathTest {
     }
 
     @Test
-    fun `declination text`() {
-        assertEquals("−5.8°", CompassMath.formatDeclination(-5.83f))
-        assertEquals("+3.1°", CompassMath.formatDeclination(3.06f))
-        assertEquals("0.0°", CompassMath.formatDeclination(-0.02f))
+    fun `field text`() {
         assertEquals("47.3", CompassMath.formatField(47.26f))
     }
 
@@ -47,7 +44,6 @@ class CompassMathTest {
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
             assertNull(CompassMath.roundHeading(bad))
             assertEquals("—", CompassMath.formatHeading(bad))
-            assertEquals("—", CompassMath.formatDeclination(bad))
             assertEquals("—", CompassMath.formatField(bad))
         }
     }

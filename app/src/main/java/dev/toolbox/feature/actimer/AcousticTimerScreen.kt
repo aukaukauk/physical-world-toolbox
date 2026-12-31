@@ -28,6 +28,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.fixedMinus
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -214,7 +215,7 @@ private fun Seconds(state: State<AcousticTimerUiState>, style: TextStyle, unitSt
         val s = state.value
         val phase = s.phase
         val seconds = s.displaySeconds ?: if (s.listening && phase != null && phase != TimerPhase.CALIBRATING) 0.0 else null
-        seconds?.let { formatFixed(it, 3) } ?: missing
+        seconds?.let { fixedMinus(it, 3) } ?: missing
     }
     HeroReading(
         value = value,
@@ -243,7 +244,7 @@ private fun Results(history: List<TimerRecord>) {
                         MotionRow(lookahead) {
                             ReadingRow(
                                 label = record.number.toString(),
-                                value = formatFixed(record.seconds, 3),
+                                value = fixedMinus(record.seconds, 3),
                                 unit = stringResource(R.string.actimer_unit_seconds),
                                 first = i == 0,
                             )

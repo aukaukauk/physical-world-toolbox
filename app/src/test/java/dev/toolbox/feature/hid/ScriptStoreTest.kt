@@ -25,47 +25,31 @@ class ScriptStoreTest {
     }
 
     @Test
-    fun `an older folder gets only the starters it has not had`() {
+    fun `a folder without the mark gets the starters and keeps what is there`() {
         dir.mkdirs()
         store().write(StoredScript("mine", "GUI l"), null)
         store().write(StoredScript("Win 打开项目主页", "mine too"), null)
-        assertEquals(listOf("Mac 打开项目主页", "Win 打开项目主页", "mine"), names())
-        assertEquals("mine too", store().load()[1].text)
+        assertEquals(STARTER_SCRIPTS.map { it.name }.toSet() + "mine", names().toSet())
+        assertEquals("mine too", store().load().first { it.name == "Win 打开项目主页" }.text)
         store().delete("Mac 打开项目主页")
-        assertEquals(listOf("Win 打开项目主页", "mine"), names())
+        assertEquals(STARTER_SCRIPTS.map { it.name }.toSet() + "mine" - "Mac 打开项目主页", names().toSet())
     }
 
     @Test
-    fun `a renamed starter follows only when its text was not changed`() {
-        val text = STARTER_SCRIPTS.first { it.name == "Win 打开项目主页" }.text
-        for ((saved, expected) in listOf(text to "Win 打开项目主页", "GUI l" to "打开项目主页")) {
+    fun `any mark of an older version counts as placed`() {
+        for (mark in listOf("1", "2", "3", "4", "")) {
             dir.deleteRecursively()
             dir.mkdirs()
-            File(dir, "starters").writeText("$STARTER_BATCH")
-            store().write(StoredScript("打开项目主页", saved), null)
+            File(dir, "starters").writeText(mark)
             store().write(StoredScript("mine", "GUI l"), null)
-            File(dir, "starters").writeText("2")
-            assertEquals(listOf("mine", expected), names())
-            assertEquals(saved, store().load()[1].text)
+            assertEquals(mark, listOf("mine"), names())
         }
-    }
-
-    @Test
-    fun `every windows starter is renamed in place`() {
-        val old = STARTER_SCRIPTS.map { it.copy(name = if (it.name == "Win 打开项目主页") it.name else it.name.removePrefix("Win ")) }
-        dir.mkdirs()
-        File(dir, "starters").writeText("$STARTER_BATCH")
-        old.asReversed().forEach { store().write(it, null) }
-        assertEquals(old, store().load())
-        File(dir, "starters").writeText("3")
-        assertEquals(STARTER_SCRIPTS, store().load())
-        assertTrue(STARTER_SCRIPTS.all { it.name.startsWith("Win ") || it.name.startsWith("Mac ") })
     }
 
     @Test
     fun `new ones go first and a rename keeps its place`() {
         dir.mkdirs()
-        File(dir, "starters").writeText("$STARTER_BATCH")
+        File(dir, "starters").writeText("1")
         for (n in listOf("a", "b", "c")) store().write(StoredScript(n, n), null)
         assertEquals(listOf("c", "b", "a"), names())
         store().write(StoredScript("z", "zz"), replacing = "b")
@@ -82,6 +66,8 @@ class ScriptStoreTest {
         assertEquals("abc", cleanScriptName(" ../a:b*c. "))
         assertEquals("", cleanScriptName("///"))
         assertEquals(MAX_SCRIPT_NAME, cleanScriptName("x".repeat(100)).length)
+        // 不把表情切成两半：半个字符不能做文件名
+        assertEquals("x".repeat(MAX_SCRIPT_NAME - 1), cleanScriptName("x".repeat(MAX_SCRIPT_NAME - 1) + "\uD83D\uDE00"))
         assertEquals("锁屏", freeScriptName("锁屏", listOf("截图")))
         assertEquals("Lock 3", freeScriptName("Lock", listOf("lock", "Lock 2")))
         assertEquals(MAX_SCRIPT_NAME, freeScriptName("x".repeat(40), listOf("x".repeat(40))).length)

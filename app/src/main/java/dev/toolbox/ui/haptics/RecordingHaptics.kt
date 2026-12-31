@@ -49,7 +49,7 @@ object RecordingHaptics {
  * 判错的后果只是录制时少一下触感，不会让读数里混进马达的振动。
  */
 internal object HapticPages {
-    private val toolByRoute: Map<String, ToolId> = ToolId.entries.associateBy(Routes::toolRoute)
+    private val toolByRoute: Map<String, ToolId> = ToolId.entries.associateBy(Routes::tool)
 
     /** 不录制、不测量的页面。 */
     private val plainRoutes = setOf(Routes.HOME, Routes.CATEGORY, Routes.SEARCH, Routes.RECORD)

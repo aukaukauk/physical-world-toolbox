@@ -50,6 +50,7 @@ import androidx.compose.ui.util.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.DigitPace
 import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
@@ -213,12 +214,12 @@ private fun FlatCards(state: State<LevelUiState>) {
         )
         ReadingCard(
             label = stringResource(R.string.level_x),
-            value = { state.value.tilt?.let { LevelMath.formatSigned(it.x) } ?: missing },
+            value = { state.value.tilt?.let { AngleMath.formatSigned(it.x) } ?: missing },
             size = ReadingCardSize.Large,
         )
         ReadingCard(
             label = stringResource(R.string.level_y),
-            value = { state.value.tilt?.let { LevelMath.formatSigned(it.y) } ?: missing },
+            value = { state.value.tilt?.let { AngleMath.formatSigned(it.y) } ?: missing },
             size = ReadingCardSize.Large,
         )
     }
@@ -230,7 +231,7 @@ private fun UprightCards(state: State<LevelUiState>) {
     val measured = { state.value.run { upright.takeIf { mode != LevelMode.FACE_DOWN } } }
     ReadingCardRow {
         ReadingTile(stringResource(R.string.level_rise), { measured()?.let { UprightMath.formatRise(it.roll) } }, stringResource(R.string.level_unit_mm))
-        ReadingTile(stringResource(R.string.level_lean), { measured()?.let { LevelMath.formatSigned(it.lean) } }, null)
+        ReadingTile(stringResource(R.string.level_lean), { measured()?.let { AngleMath.formatSigned(it.lean) } }, null)
     }
 }
 

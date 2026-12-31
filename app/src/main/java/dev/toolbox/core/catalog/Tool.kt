@@ -50,7 +50,6 @@ enum class ToolId {
  * @property sources 工具实际读取的数据源，工具页的「原始数据」入口用它。
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。
- * @property implemented 是否已实现（有页面、可点进去）。没实现的在分类页标「待做」，不可点。
  */
 data class Tool(
     val id: ToolId,
@@ -62,7 +61,6 @@ data class Tool(
     val optionalPermissions: Set<AppPermission> = emptySet(),
     val sources: List<DataSourceId> = emptyList(),
     val requires: List<HardwareRequirement> = emptyList(),
-    val implemented: Boolean = false,
 ) {
     /** 在给定的硬件集合上是否可用。 */
     fun isSupportedOn(present: Set<Hardware>): Boolean = requires.all { it.isMetBy(present) }

@@ -65,7 +65,7 @@ class SensorMathTest {
     }
 
     @Test
-    fun `home sources follow the new design order and keep pending rows`() {
+    fun `home sources follow the new design order`() {
         val inventory = HardwareInventory(
             setOf(Hardware.ACCELEROMETER, Hardware.LIGHT, Hardware.MICROPHONE, Hardware.WIFI, Hardware.VENDOR_SENSORS),
         )
@@ -76,7 +76,5 @@ class SensorMathTest {
             ),
             inventory.homeSources,
         )
-        assertFalse(DataSourceId.WIFI.pending)
-        assertFalse(DataSourceId.LIGHT.pending)
     }
 }

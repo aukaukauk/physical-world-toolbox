@@ -19,12 +19,6 @@ class AudioLevelTest {
     }
 
     @Test
-    fun `level is shown with the unit and a real minus sign`() {
-        assertEquals("−12 dB", AudioLevel.formatDb(-12))
-        assertEquals("0 dB", AudioLevel.formatDb(0))
-    }
-
-    @Test
     fun `fade follows a raised cosine with flat ends`() {
         val ramp = GainRamp(0f)
         ramp.fadeTo(1f, 100)

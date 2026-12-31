@@ -5,12 +5,10 @@
     <string name="category_back">返回首页</string>
 
     <!-- 工具卡状态（数据源页「用到它的工具」也用） -->
-    <string name="category_todo">待做</string>
     <string name="category_unsupported">本机不支持</string>
 
     <!-- 数据源（原「背后的数据源」） -->
     <string name="category_sources_title">数据源</string>
     <!-- 灰色药丸的读屏说明 -->
-    <string name="category_source_pending">待做</string>
     <string name="category_source_absent">本机不具备</string>
 </resources>
