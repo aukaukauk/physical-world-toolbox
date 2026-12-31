@@ -245,7 +245,6 @@ private fun GalleryScreen(
             TypeSample("chip 12/700", type.chip, "未校准 · 相对值")
             TypeSample("tag 11/700", type.tag, "需要麦克风权限")
             TypeSample("labelSmall 11/600", type.labelSmall, "实际采样率")
-            TypeSample("navLabel 14/800", type.navLabel, "数据源")
             TypeSample("pillButton 13/800", type.pillButton, "全部导出 CSV")
             TypeSample("unitLarge 24/800", type.unitLarge, "dB lx")
             TypeSample("unitMedium 18/800", type.unitMedium, "m/s²")
