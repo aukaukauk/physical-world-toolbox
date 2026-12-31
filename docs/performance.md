@@ -71,6 +71,7 @@ adb -s <序列号> shell cmd package compile -m speed -f dev.toolbox
 - 前两个只读，不改手机上任何东西。`holds.ps1` 加 `-Wait 5` 可以先去按 Home 或锁屏再看。
 - 后台录制时只该有在录的数据源、一个前台服务和唤醒锁 `toolbox:recording`；停止后都要没有。
 - 内存看 Java 堆和原生堆：量之前系统先让 app 回收一遍，还一直往上涨就是有东西没放。
+- 显存另外看 `dumpsys gfxinfo dev.toolbox` 里的 `RenderTarget`：来回开关同几页，减去 purgeable 以后还在涨，就是有图没还。带模糊的画法（`BlurMaskFilter`）按路径这个对象缓存结果，每次新建路径就多留一张，所以浮动元素的阴影各页共用一份轮廓（`FloatingHalo.kt`）。
 
 ## 画面怎么写才不费电
 

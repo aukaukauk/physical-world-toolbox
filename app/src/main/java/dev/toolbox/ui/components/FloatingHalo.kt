@@ -1,17 +1,22 @@
 package dev.toolbox.ui.components
 
 import android.graphics.BlurMaskFilter
+import android.util.LruCache
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 
@@ -46,7 +51,7 @@ internal fun Modifier.floatingHalo(color: Color, enabled: Boolean = true, shape:
         this
     } else {
         drawWithCache {
-            val outline = shape().createOutline(size, layoutDirection, this)
+            val outline = haloOutline(shape(), size, layoutDirection, this)
             val paint = Paint().apply {
                 this.color = color.copy(alpha = color.alpha * FloatingHaloAlpha)
                 nativePaint.maskFilter = BlurMaskFilter(FloatingHaloBlur.toPx(), BlurMaskFilter.Blur.NORMAL)
@@ -54,6 +59,21 @@ internal fun Modifier.floatingHalo(color: Color, enabled: Boolean = true, shape:
             onDrawBehind { drawIntoCanvas { it.drawOutline(outline, paint) } }
         }
     }
+
+private data class HaloKey(val shape: Shape, val size: Size, val direction: LayoutDirection, val density: Float, val fontScale: Float)
+
+private val haloOutlines = LruCache<HaloKey, Outline>(16)
+
+/**
+ * [shape] 的轮廓，一样的只建一份，各页共用。
+ *
+ * 系统把算好的模糊阴影留在显存里，按路径这个对象认，不看形状：每开一页建一条新路径，就多留一张一两兆的图，
+ * 要攒到上百兆才会清。只在主线程用。
+ */
+private fun haloOutline(shape: Shape, size: Size, direction: LayoutDirection, density: Density): Outline {
+    val key = HaloKey(shape, size, direction, density.density, density.fontScale)
+    return haloOutlines[key] ?: shape.createOutline(size, direction, density).also { haloOutlines.put(key, it) }
+}
 
 /**
  * 给里面有浮动元素、自己又会淡入淡出或裁剪内容的容器（`AnimatedVisibility`、`AnimatedContent`）用。

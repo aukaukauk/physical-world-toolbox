@@ -42,6 +42,7 @@ import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import kotlin.math.roundToInt
 
 /**
  * 按钮是不是浮在滚动内容上方（[ToolScaffold] 的底部操作行里为 true）。为 true 时主 / 次按钮四周带一圈很淡的阴影
@@ -114,8 +115,8 @@ fun PrimaryActionButton(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
-            // 阴影跟着变形中的圆角走
-            .floatingHalo(colors.ink, LocalFloatingActions.current) { SmoothCornerShape(radius.value.coerceAtLeast(0.dp)) }
+            // 阴影跟着变形中的圆角走，取整到 dp：变形途中不会每一帧都是一个新形状，见 [floatingHalo]；阴影很淡，看不出台阶
+            .floatingHalo(colors.ink, LocalFloatingActions.current) { SmoothCornerShape(radius.value.value.roundToInt().coerceAtLeast(0).dp) }
             .filled({ SmoothCornerShape(radius.value.coerceAtLeast(0.dp)) }) { container.value }
             .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
