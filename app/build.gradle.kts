@@ -25,8 +25,8 @@ android {
         applicationId = "dev.toolbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 74
-        versionName = "0.9.73"
+        versionCode = 75
+        versionName = "0.9.74"
         // 应用内掉帧记录（core/perf/JankTracking），只在 profile 包里打开；别的包里是常量 false，R8 把整段去掉
         buildConfigField("boolean", "JANK_STATS", "false")
     }
@@ -72,6 +72,8 @@ android {
     }
 
     packaging {
+        // 代码压缩后再放进安装包：下载小三兆多，装好后系统要多存一份解压的代码，占用多不到四兆，启动时间实测没有差别
+        dex.useLegacyPackaging = true
         // 各个库附带的许可证全文、Kotlin 的编译期描述，运行时都用不到。许可证在「关于」里另有一份
         resources.excludes += listOf("META-INF/**/LICENSE.txt", "META-INF/*.version", "**/*.kotlin_builtins", "DebugProbesKt.bin")
     }
