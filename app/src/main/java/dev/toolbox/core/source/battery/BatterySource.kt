@@ -64,14 +64,17 @@ class BatterySource(
     // 广播在这条线程上收，不占主线程
     private val handler: Handler by lazy { Handler(HandlerThread("battery").apply { start() }.looper) }
 
-    override val readings: SharedFlow<BatteryReading> = flow {
+    override val readings: SharedFlow<BatteryReading> = polling(BATTERY_POLL_MILLIS).shareWhileForeground(foreground, scope)
+
+    /** 每 [intervalMillis] 读一次，不和别处共用。录得很稀的后台录制用：读得勤，自己耗的电也会算进被测的电流里。 */
+    fun polling(intervalMillis: Long): Flow<BatteryReading> = flow {
         val latest = AtomicReference(BatteryState.UNKNOWN)
         val receiver = register { latest.set(it) }
         Log.i(TAG, "register")
         try {
             emitAll(
                 batteryPolling(
-                    intervalMillis = BATTERY_POLL_MILLIS,
+                    intervalMillis = intervalMillis,
                     readRawCurrent = ::readRawCurrent,
                     latestState = latest::get,
                     normalizer = normalizer,
@@ -86,7 +89,6 @@ class BatterySource(
     }
         // getIntProperty 是一次跨进程调用，放在 IO 上
         .flowOn(Dispatchers.IO)
-        .shareWhileForeground(foreground, scope)
 
     /** 只跟着广播走的那部分：电量、温度、电源。不读电流，只显示这几样的地方（首页的格子）用它。 */
     val states: SharedFlow<BatteryState> = callbackFlow {

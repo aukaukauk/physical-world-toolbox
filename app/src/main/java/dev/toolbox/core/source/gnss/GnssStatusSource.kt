@@ -3,13 +3,13 @@ package dev.toolbox.core.source.gnss
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.GnssStatus
-import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.location.LocationListenerCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
@@ -112,7 +112,7 @@ class GnssStatusSource(
             }
         }
         // 只为让接收机保持工作，结果不用
-        val keepAlive = LocationListener { }
+        val keepAlive = LocationListenerCompat { }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 lm.registerGnssStatusCallback({ handler.post(it) }, callback)

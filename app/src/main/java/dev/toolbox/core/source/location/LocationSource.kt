@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
 import android.location.altitude.AltitudeConverter
 import android.os.Build
@@ -14,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
@@ -214,7 +214,7 @@ class LocationSource(
             return@callbackFlow
         }
         // 系统回调给的对象之后可能被改写，复制一份再交给下游
-        val listener = LocationListener { trySend(Location(it)) }
+        val listener = LocationListenerCompat { trySend(Location(it)) }
         try {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
         } catch (e: SecurityException) {
@@ -274,7 +274,7 @@ class LocationSource(
 
     @SuppressLint("MissingPermission")
     private fun singleUpdates(lm: LocationManager, provider: String) = callbackFlow {
-        val listener = LocationListener { trySend(it) }
+        val listener = LocationListenerCompat { trySend(it) }
         try {
             lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
         } catch (e: SecurityException) {
