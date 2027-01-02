@@ -110,4 +110,11 @@
     <string name="records_delete_failed">Delete failed</string>
     <string name="records_missing_title">Recording not found</string>
     <string name="records_missing_message">It may have been deleted.</string>
+
+    <!-- 开始录制前：还没有设成不受省电限制 -->
+    <string name="recording_power_title">Recording may be interrupted</string>
+    <string name="recording_power_close">Cancel</string>
+    <string name="recording_power_text">When you switch to another app, battery saving may pause this one, leaving a gap in the readings. To avoid this, set battery use to “Unrestricted” in App info.</string>
+    <string name="recording_power_settings">Open settings</string>
+    <string name="recording_power_skip">Record anyway</string>
 </resources>

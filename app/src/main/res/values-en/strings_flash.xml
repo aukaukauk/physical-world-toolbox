@@ -33,7 +33,6 @@
     <string name="flash_confirm_close">Cancel</string>
     <string name="flash_confirm_text">Rapid flashing can trigger photosensitive epilepsy. Not suitable for anyone with a history of it; keep the light out of people’s eyes. Tap an empty area of the screen or press back to stop at any time.</string>
     <string name="flash_confirm_ok">Understood, start</string>
-    <string name="flash_confirm_dont_remind">Don’t remind me again</string>
     <string name="flash_info_what">Flashes the flash or the screen at a set frequency, or sends Morse code in a loop.</string>
     <string name="flash_info_principle">When the flash rate equals an object’s revolutions per second, the same position is lit each time and the object appears still; this makes the rotation of fans and motors visible. The flash usually reaches about 15\u00A0Hz, the screen half its refresh rate.</string>
     <string name="flash_info_usage">Drag the scale, or tap the frequency to enter it. Rapid flashing can trigger photosensitive epilepsy; do not use with a history of it, and do not point the light at the eyes.</string>

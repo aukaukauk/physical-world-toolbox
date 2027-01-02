@@ -167,6 +167,7 @@ internal fun SourcePage(
     ToolScaffold(
         title = title,
         onBack = onBack,
+        category = category,
         onInfo = if (info.isEmpty()) null else ({ showInfo = true }),
         bottomBar = bottomBar,
         sectionGap = ToolboxDimens.SectionGapCompact,

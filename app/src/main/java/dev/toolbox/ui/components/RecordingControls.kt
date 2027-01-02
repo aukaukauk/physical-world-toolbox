@@ -89,6 +89,8 @@ fun RecordingActionRow(
  *
  * 触感按录制器状态的变化出（[RecordingHapticsEffect]）：开始确认、保存确认、到上限 / 数据源断了 / 出错拒绝。
  * 所在页面的数据来自加速度计、陀螺仪、磁力计或麦克风时，开始那一下不出，录制期间整个界面不出任何触感。
+ *
+ * 还受省电限制时，点「录制」先弹提示（[rememberRecordStart]）。
  */
 @Composable
 fun RecordButton(
@@ -105,9 +107,10 @@ fun RecordButton(
         else -> stringResource(R.string.recording_start)
     }
     val active = state is RecorderState.Starting || state is RecorderState.Recording || state is RecorderState.Saving
+    val start = rememberRecordStart(onClick)
     PrimaryActionButton(
         text = text,
-        onClick = onClick,
+        onClick = if (active) onClick else start,
         modifier = modifier,
         active = active,
         recordDot = true,

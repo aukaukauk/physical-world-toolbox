@@ -40,7 +40,6 @@
     <string name="flash_confirm_close">取消</string>
     <string name="flash_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史者不宜使用，避免直射人眼。点击屏幕空白处或按返回键可随时停\u2060止。</string>
     <string name="flash_confirm_ok">我已了解，开始</string>
-    <string name="flash_confirm_dont_remind">不再提醒</string>
 
     <string name="flash_info_what">让闪光灯或屏幕按设定的频率闪烁，也可循环发送摩斯电\u2060码。</string>
     <string name="flash_info_principle">闪烁频率与物体每秒的转数相同时，每次照亮的都是同一位置，物体看起来静止，由此可观察风扇、电机的转动。闪光灯一般最高约 15\u00A0Hz，屏幕最高为刷新率的一\u2060半。</string>

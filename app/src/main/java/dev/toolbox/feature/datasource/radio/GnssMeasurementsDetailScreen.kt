@@ -56,6 +56,7 @@ import dev.toolbox.ui.components.ReasonPanel
 import dev.toolbox.ui.components.RecordButton
 import dev.toolbox.ui.components.RecordingStatus
 import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.rememberRecordStart
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
@@ -214,7 +215,7 @@ private fun GnssActionBar(
                 } else {
                     PrimaryActionButton(
                         text = stringResource(R.string.gnss_raw_record_rinex),
-                        onClick = onRecord,
+                        onClick = rememberRecordStart(onRecord),
                         modifier = Modifier.fillMaxWidth(),
                         recordDot = true,
                         enabled = enabled,

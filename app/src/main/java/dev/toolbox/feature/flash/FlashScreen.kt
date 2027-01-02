@@ -4,8 +4,6 @@ import android.view.Display
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,14 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -55,10 +43,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +60,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.DontRemindRow
 import dev.toolbox.ui.components.CleanInput
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.FullPanel
@@ -97,7 +82,6 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.fullPanelSource
 import dev.toolbox.ui.components.liveDraw
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberFieldText
 import dev.toolbox.ui.components.rememberFullPanel
 import dev.toolbox.ui.components.rememberNumberPadState
@@ -393,48 +377,6 @@ private fun ConfirmSheet(visible: Boolean, accent: Color, onConfirm: (dontRemind
             primary = true,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-/** 确认卡上的「不再提醒」勾选框：整行可点（≥ 48 dp），读屏念成复选框。 */
-@Composable
-private fun DontRemindRow(checked: Boolean, accent: Color, onCheckedChange: (Boolean) -> Unit) {
-    val colors = ToolboxTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .pressable(role = Role.Checkbox) { onCheckedChange(!checked) }
-            .semantics { toggleableState = ToggleableState(checked) },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val tickIn = animateFloatAsState(if (checked) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "flash-tick")
-        Canvas(Modifier.size(22.dp)) {
-            val corner = CornerRadius(6.dp.toPx())
-            val shown = tickIn.value
-            if (shown > 0f) {
-                drawRoundRect(accent, cornerRadius = corner, alpha = shown)
-                val tick = Path().apply {
-                    moveTo(size.width * 0.26f, size.height * 0.52f)
-                    lineTo(size.width * 0.43f, size.height * 0.69f)
-                    lineTo(size.width * 0.75f, size.height * 0.34f)
-                }
-                drawPath(tick, colors.ink, alpha = shown, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            if (shown < 1f) {
-                val w = 2.dp.toPx()
-                drawRoundRect(
-                    colors.onInk,
-                    topLeft = Offset(w / 2, w / 2),
-                    size = Size(size.width - w, size.height - w),
-                    cornerRadius = corner,
-                    alpha = 1f - shown,
-                    style = Stroke(w),
-                )
-            }
-        }
-        Text(stringResource(R.string.flash_confirm_dont_remind), style = ToolboxTheme.typography.body, color = colors.onInk)
     }
 }
 
