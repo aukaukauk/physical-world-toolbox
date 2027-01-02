@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 设置页里能改的全部选项。默认值就是第一次安装时的样子。
+ * 设置页里能改的全部选项，加上 [powerPrompt]。默认值就是第一次安装时的样子。
  *
  * @property showUnsupported 本机缺硬件的工具显示不显示。默认不显示：分类页、首页的工具数、搜索结果里都没有它们。
  * @property hiddenTools 用户自己关掉的工具，和缺硬件的一样，哪里都不列出来。[ALWAYS_SHOWN] 里的关不掉。
@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property haptics 触感反馈。振动频谱、节拍器这类工具自己的马达不归它管。
  * @property highContrast 高对比度配色。
  * @property reducedMotion 减少动画。关着的时候仍然跟随系统：系统里关了动画，这里也不动。
+ * @property powerPrompt 还受省电限制时，开始录制前提示（见 `RecordingPower`）。在提示卡上勾「不再提醒」关掉。
  */
 data class AppPreferences(
     val showUnsupported: Boolean = false,
@@ -29,6 +30,7 @@ data class AppPreferences(
     val haptics: Boolean = true,
     val highContrast: Boolean = false,
     val reducedMotion: Boolean = false,
+    val powerPrompt: Boolean = true,
 ) {
     /** 这个工具现在列不列出来。 */
     fun shows(tool: Tool, hardware: HardwareInventory): Boolean =
@@ -95,6 +97,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
             putBoolean(KEY_HAPTICS, next.haptics)
             putBoolean(KEY_HIGH_CONTRAST, next.highContrast)
             putBoolean(KEY_REDUCED_MOTION, next.reducedMotion)
+            putBoolean(KEY_POWER_PROMPT, next.powerPrompt)
         }
     }
 
@@ -108,6 +111,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_HIGH_CONTRAST = "high_contrast"
         private const val KEY_REDUCED_MOTION = "reduced_motion"
+        private const val KEY_POWER_PROMPT = "power_prompt"
         private const val SEPARATOR = ","
 
         /** 让系统开始在后台读设置文件，马上返回。真正要用时多半已经读好了。 */
@@ -127,6 +131,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
                 haptics = prefs.getBoolean(KEY_HAPTICS, default.haptics),
                 highContrast = prefs.getBoolean(KEY_HIGH_CONTRAST, default.highContrast),
                 reducedMotion = prefs.getBoolean(KEY_REDUCED_MOTION, default.reducedMotion),
+                powerPrompt = prefs.getBoolean(KEY_POWER_PROMPT, default.powerPrompt),
             )
         }
     }

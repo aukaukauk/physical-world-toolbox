@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.core.perf.RefreshBoost
 import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
+import dev.toolbox.ui.components.LocalRecordingPower
 import dev.toolbox.ui.theme.Appearance
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberSystemReducedMotion
@@ -58,7 +60,9 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(ToolboxTheme.colors.background),
                 ) {
-                    ToolboxRoot(startOnboarded = container.settings.onboarded)
+                    CompositionLocalProvider(LocalRecordingPower provides container.power) {
+                        ToolboxRoot(startOnboarded = container.settings.onboarded)
+                    }
                 }
             }
         }

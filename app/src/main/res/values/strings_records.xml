@@ -144,4 +144,11 @@
 
     <string name="records_missing_title">未找到此记录</string>
     <string name="records_missing_message">记录可能已被删除。</string>
+
+    <!-- 开始录制前：还没有设成不受省电限制 -->
+    <string name="recording_power_title">后台录制可能中断</string>
+    <string name="recording_power_close">取消</string>
+    <string name="recording_power_text">切换到其他应用后，系统的省电策略可能暂停本应用，期间无读数。在应用信息中将省电策略设为「无限制」即可避\u2060免。</string>
+    <string name="recording_power_settings">前往设置</string>
+    <string name="recording_power_skip">直接录制</string>
 </resources>

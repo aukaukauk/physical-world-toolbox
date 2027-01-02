@@ -7,7 +7,9 @@ import dev.toolbox.core.record.BackgroundRecorder
 import dev.toolbox.core.record.LiveRecordings
 import dev.toolbox.core.record.PageRecordings
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecordingPower
 import dev.toolbox.core.record.RecordingService
+import dev.toolbox.core.record.SettingsRecordingPower
 import dev.toolbox.core.settings.AppSettings
 import dev.toolbox.core.settings.PreferencesAppSettings
 import dev.toolbox.core.settings.PreferencesToolOptionStore
@@ -72,6 +74,9 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
 
     /** 全部正在录的。 */
     val live: LiveRecordings = LiveRecordings(gate, onAdd = { RecordingService.start(app) })
+
+    /** 开始录制前的省电提示。 */
+    val power: RecordingPower = SettingsRecordingPower.forApp(app, settings)
 
     /** 工具页、数据源页里开始的录制：离开页面也接着录。 */
     val pages: PageRecordings = PageRecordings(live, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), appScope)

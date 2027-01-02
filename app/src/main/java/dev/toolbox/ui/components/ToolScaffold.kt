@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.ui.color
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -223,6 +224,7 @@ internal object TitleFit {
  * - [depth]：页面里换内容时现在在第几层，列表 0，点开一项的详情 1。每一层各有自己的滚动位置：
  *   进详情从最上面开始，回列表还在原来的地方。详情和列表共用一个滚动位置的话，滚下去再点开，短的详情会停在最底下。
  *   两层的内容各放在一个 [SwapPane] 里，过渡用 [dev.toolbox.ui.theme.ToolboxMotion.pageSwap]。
+ * - [category]：这一页的分类，录制前的省电提示（[RecordStartPrompt]）用它的颜色。没有 [info] 的页面要自己传。
  * - [held]：按了「锁定」，读数停住了。里面的读数当时就写成停住的那个数，不再等换数字的节奏（[LocalReadingsHeld]）。
  *
  * 例：
@@ -245,6 +247,7 @@ fun ToolScaffold(
     modifier: Modifier = Modifier,
     backContentDescription: String = stringResource(R.string.action_back),
     info: ToolInfo? = null,
+    category: Category = info?.category ?: Category.DEVICE,
     infoShown: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     onInfo: (() -> Unit)? = null,
     bottomBar: (@Composable () -> Unit)? = null,
@@ -258,6 +261,7 @@ fun ToolScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val backdrop = remember { PanelBackdrop() }
+    val recordStart = remember { RecordStart() }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -265,7 +269,7 @@ fun ToolScaffold(
     ) {
         ScrollingBody(
             sectionGap = sectionGap,
-            bottomBar = bottomBar,
+            bottomBar = bottomBar?.let { { CompositionLocalProvider(LocalRecordStart provides recordStart, content = it) } },
             depth = depth,
             held = held,
             topBar = {
@@ -300,6 +304,7 @@ fun ToolScaffold(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
         CompositionLocalProvider(LocalPanelBackdrop provides backdrop) { overlay() }
+        RecordStartPrompt(recordStart, category.color.container)
         if (info != null) InfoSheet(info, infoShown.value, onDismiss = { infoShown.value = false }, title)
     }
 }

@@ -82,6 +82,7 @@ import dev.toolbox.ui.components.WheelSheet
 import dev.toolbox.ui.components.durationItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberRecordStart
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.icon
@@ -219,7 +220,7 @@ fun NewRecordingScreen(
                 ToolActionRow(
                     primary = {
                         PrimaryActionButton(
-                            stringResource(R.string.recording_start), onStart, Modifier.fillMaxWidth(), recordDot = true, enabled = selected.isNotEmpty(),
+                            stringResource(R.string.recording_start), rememberRecordStart(onStart), Modifier.fillMaxWidth(), recordDot = true, enabled = selected.isNotEmpty(),
                         )
                     },
                 )
